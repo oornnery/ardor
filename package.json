@@ -1,0 +1,13 @@
+{
+  "name": "leve-frontend",
+  "private": true,
+  "description": "Ferramentas do renderizador: lint/format (Biome) e os ícones Lucide. Quem usa a lib não precisa de Node.",
+  "scripts": {
+    "lint": "biome check frontend",
+    "fmt": "biome check --write frontend"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2",
+    "lucide-static": "^0"
+  }
+}

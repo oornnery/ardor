@@ -1,0 +1,409 @@
+"""Entrada: botões, campos de texto, números, caixas de marcar, sliders e formulário (escolhas em pickers.py).
+
+Controles com valor aceitam três formas (ver `bind` em tree.py):
+- um campo da classe (`Slider(Dash.volume)`): lê e grava sozinho;
+- um `Field` do estado (`Input(s.name)`): acha pela identidade, lê e grava sozinho;
+- um valor simples + `on_change=` (`Switch(True, on_change=Dash.set_dark)`).
+`on_change=` também funciona junto com a ligação automática: aí quem grava é o handler. O dado que chega
+do JS é validado antes de gravar no rascunho do estado.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Iterable
+from typing import Any, Literal
+
+from ..icons import icon_svg
+from ..tree import UNSET, Node, bind
+from ._validate import (
+    _choice_cleaner,
+    _clean_bool,
+    _clean_choice,
+    _clean_handler,
+    _clean_number,
+    _clean_slider,
+    _clean_text,
+    _options,
+    _values,
+)
+
+type Handler = Callable[..., Any]
+type ButtonVariant = Literal["default", "primary", "secondary", "outline", "ghost", "destructive", "link"]
+type Size = Literal["sm", "md", "lg"]
+
+# ---------------------------------------------------------------- botões e campos simples
+
+
+class Button(Node):
+    """Botão com as variantes do shadcn. `value=` é o que o handler recebe (ações por item, sem lambda)."""
+
+    kind = "button"
+
+    def __init__(
+        self,
+        text: str = "",
+        *,
+        on_click: Handler | None = None,
+        value: Any = UNSET,
+        variant: ButtonVariant = "default",
+        size: Size = "md",
+        icon: str | None = None,
+        icon_right: str | None = None,
+        disabled: bool | None = None,
+        loading: bool | None = None,
+        submit: bool | None = None,
+        **props: Any,
+    ) -> None:
+        super().__init__(
+            text=text,
+            variant=variant,
+            size=size,
+            icon=icon_svg(icon) if icon else None,
+            icon_right=icon_svg(icon_right) if icon_right else None,
+            disabled=disabled,
+            loading=loading,
+            submit=submit,
+            **props,
+        )
+        self.on("click", on_click, value)
+
+
+class Input(Node):
+    """Campo de texto. `Input(s.name)` liga ao `Field`; `on_submit` roda com Enter."""
+
+    kind = "input"
+
+    def __init__(
+        self,
+        target: Any = "",
+        *,
+        label: str | None = None,
+        placeholder: str | None = None,
+        description: str | None = None,
+        error: str | None = None,
+        type: Literal["text", "password", "email", "search", "url", "tel", "number"] = "text",
+        on_change: Handler | None = None,
+        on_submit: Handler | None = None,
+        value: Any = UNSET,
+        disabled: bool | None = None,
+        icon: str | None = None,
+        **props: Any,
+    ) -> None:
+        current, setter = bind(target, kind="Input")
+        super().__init__(
+            value=str(current),
+            label=label,
+            placeholder=placeholder,
+            description=description,
+            error=error,
+            type=type,
+            disabled=disabled,
+            icon=icon_svg(icon) if icon else None,
+            **props,
+        )
+        self.on("change", on_change or setter, value)
+        self.on("submit", on_submit, value)
+
+
+class TextArea(Node):
+    """Várias linhas, como o `Input`. `auto_grow=True` cresce com o texto. `TextArea(s.notes, rows=4)`."""
+
+    kind = "textarea"
+
+    def __init__(
+        self,
+        target: Any = "",
+        *,
+        label: str | None = None,
+        placeholder: str | None = None,
+        description: str | None = None,
+        error: str | None = None,
+        rows: int = 3,
+        auto_grow: bool = False,
+        on_change: Handler | None = None,
+        value: Any = UNSET,
+        disabled: bool | None = None,
+        **props: Any,
+    ) -> None:
+        current, setter = bind(target, kind="TextArea")
+        super().__init__(
+            value=str(current),
+            label=label,
+            placeholder=placeholder,
+            description=description,
+            error=error,
+            rows=max(1, int(rows)),
+            auto_grow=auto_grow,
+            disabled=disabled,
+            **props,
+        )
+        self.on("change", on_change or _clean_handler(_clean_text, setter), value)
+
+
+class Number(Node):
+    """Número com mínimo, máximo e passo. `step` inteiro produz `int`; fracionário produz `float`."""
+
+    kind = "number"
+
+    def __init__(
+        self,
+        target: Any = 0,
+        *,
+        min: float | None = None,
+        max: float | None = None,
+        step: int | float = 1,
+        label: str | None = None,
+        placeholder: str | None = None,
+        description: str | None = None,
+        error: str | None = None,
+        on_change: Handler | None = None,
+        value: Any = UNSET,
+        disabled: bool | None = None,
+        **props: Any,
+    ) -> None:
+        if step <= 0:
+            raise ValueError("step precisa ser positivo")
+        if min is not None and max is not None and min > max:
+            raise ValueError("min não pode ser maior que max")
+        integer = (
+            isinstance(step, int) and (min is None or isinstance(min, int)) and (max is None or isinstance(max, int))
+        )
+        current, setter = bind(target, kind="Number")
+        if current is None:
+            current = min if min is not None else 0
+
+        def clean(data: Any) -> Any:
+            return _clean_number(data, minimum=min, maximum=max, integer=integer)
+
+        super().__init__(
+            value=current,
+            min=min,
+            max=max,
+            step=step,
+            label=label,
+            placeholder=placeholder,
+            description=description,
+            error=error,
+            disabled=disabled,
+            **props,
+        )
+        self.on("change", on_change or _clean_handler(clean, setter), value)
+
+
+class Switch(Node):
+    """Liga/desliga. `Switch(Dash.dark, "Escuro")` grava sozinho; ou valor + `on_change(state, novo)`."""
+
+    kind = "switch"
+
+    def __init__(
+        self,
+        target: Any = False,
+        label: str | None = None,
+        *,
+        on_change: Handler | None = None,
+        value: Any = UNSET,
+        description: str | None = None,
+        disabled: bool | None = None,
+        **props: Any,
+    ) -> None:
+        current, setter = bind(target, kind="Switch")
+        super().__init__(checked=bool(current), label=label, description=description, disabled=disabled, **props)
+        self.on("change", on_change or setter, value)
+
+
+class Checkbox(Node):
+    """Caixa de marcar nativa, com rótulo e estado misto (`indeterminate`)."""
+
+    kind = "checkbox"
+
+    def __init__(
+        self,
+        target: Any = False,
+        label: str | None = None,
+        *,
+        indeterminate: bool = False,
+        on_change: Handler | None = None,
+        value: Any = UNSET,
+        description: str | None = None,
+        disabled: bool | None = None,
+        **props: Any,
+    ) -> None:
+        current, setter = bind(target, kind="Checkbox")
+        indeterminate_prop = True if indeterminate else None
+        super().__init__(
+            checked=bool(current),
+            label=label,
+            indeterminate=indeterminate_prop,
+            description=description,
+            disabled=disabled,
+            **props,
+        )
+        self.on("change", on_change or _clean_handler(_clean_bool, setter), value)
+
+
+# ---------------------------------------------------------------- escolha de opções
+
+
+class RadioGroup(Node):
+    """Uma opção entre poucas, com setas do teclado. `RadioGroup(Dash.size, options=[("s", "P"), ...])`."""
+
+    kind = "radiogroup"
+
+    def __init__(
+        self,
+        target: Any = None,
+        options: Iterable[Iterable[Any]] = (),
+        *,
+        label: str | None = None,
+        description: str | None = None,
+        on_change: Handler | None = None,
+        value: Any = UNSET,
+        disabled: bool | None = None,
+        **props: Any,
+    ) -> None:
+        opts = _options(options)
+        choices = _values(opts)
+        current, setter = bind(target, kind="RadioGroup")
+        clean = _choice_cleaner(choices)
+        super().__init__(
+            value=current,
+            options=opts,
+            label=label,
+            description=description,
+            disabled=disabled,
+            **props,
+        )
+        self.on("change", on_change or _clean_handler(clean, setter), value)
+
+
+class Toggle(Node):
+    """Botão que fica pressionado (`aria-pressed`). `Toggle(Dash.bold, icon="bold")`."""
+
+    kind = "toggle"
+
+    def __init__(
+        self,
+        target: Any = False,
+        label: str | None = None,
+        *,
+        icon: str | None = None,
+        on_change: Handler | None = None,
+        value: Any = UNSET,
+        disabled: bool | None = None,
+        **props: Any,
+    ) -> None:
+        current, setter = bind(target, kind="Toggle")
+        super().__init__(
+            pressed=bool(current),
+            label=label,
+            icon=icon_svg(icon) if icon else None,
+            disabled=disabled,
+            **props,
+        )
+        self.on("change", on_change or _clean_handler(_clean_bool, setter), value)
+
+
+class ToggleGroup(Node):
+    """Grupo de toggles (segmented control). `options=[(valor, rótulo[, ícone])]`; `multi=True` → tupla."""
+
+    kind = "togglegroup"
+
+    def __init__(
+        self,
+        target: Any = None,
+        options: Iterable[Iterable[Any]] = (),
+        *,
+        multi: bool = False,
+        label: str | None = None,
+        disabled: bool | None = None,
+        on_change: Handler | None = None,
+        value: Any = UNSET,
+        **props: Any,
+    ) -> None:
+        opts = _options(options)
+        choices = _values(opts)
+        current, setter = bind(target, kind="ToggleGroup")
+        if multi:
+            clean_fn = _choice_cleaner(choices, multi=True)
+            written: Any = list(current) if isinstance(current, (list, tuple)) else []
+        else:
+
+            def clean_fn(data: Any) -> Any:
+                return None if data is None else _clean_choice(data, choices)
+
+            written = current
+        super().__init__(
+            value=written,
+            options=opts,
+            multi=True if multi else None,
+            label=label,
+            disabled=disabled,
+            **props,
+        )
+        self.on("change", on_change or _clean_handler(clean_fn, setter), value)
+
+
+# ---------------------------------------------------------------- valor contínuo e texto estruturado
+
+
+class Slider(Node):
+    """Deslizante nativo (`input` a cada movimento). `(low, high)` vira dois cursores; envia tupla ordenada."""
+
+    kind = "slider"
+
+    def __init__(
+        self,
+        target: Any = 0,
+        *,
+        min: float = 0,
+        max: float = 100,
+        step: int | float = 1,
+        label: str | None = None,
+        description: str | None = None,
+        on_change: Handler | None = None,
+        value: Any = UNSET,
+        disabled: bool | None = None,
+        **props: Any,
+    ) -> None:
+        if step <= 0:
+            raise ValueError("step precisa ser positivo")
+        if min > max:
+            raise ValueError("min não pode ser maior que max")
+        integer = isinstance(step, int) and isinstance(min, int) and isinstance(max, int)
+        current, setter = bind(target, kind="Slider")
+        shown: Any
+        if isinstance(current, (tuple, list)):
+            span = True
+            if len(current) != 2:
+                raise ValueError("slider de intervalo espera (low, high)")
+            first: Any = current[0]
+            second: Any = current[1]
+            shown = [first, second] if first <= second else [second, first]
+        else:
+            span = False
+            shown = min if current is None else current
+
+        def clean(data: Any) -> Any:
+            return _clean_slider(data, min, max, span=span, integer=integer)
+
+        super().__init__(
+            value=shown,
+            min=min,
+            max=max,
+            step=step,
+            label=label,
+            description=description,
+            disabled=disabled,
+            **props,
+        )
+        self.on("input", on_change or _clean_handler(clean, setter), value)
+
+
+class Form(Node):
+    """`<form>`: Enter num campo ou `Button(submit=True)` emite `submit` sem recarregar a página."""
+
+    kind = "form"
+
+    def __init__(self, *children: Any, on_submit: Handler | None = None, **props: Any) -> None:
+        super().__init__(*children, **props)
+        self.on("submit", on_submit)

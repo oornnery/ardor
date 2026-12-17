@@ -1,0 +1,193 @@
+"""Efeitos: funções soltas chamadas de dentro de um handler (`toast("Salvo")`).
+
+Durante um handler, a sessão guarda numa ContextVar a lista de efeitos daquele evento. Os efeitos de tela
+(toast, dialog, tema) saem no mesmo lote dos patches; as ações (thread, timer, diálogo de arquivo) rodam
+depois que o estado foi gravado. Se o handler der erro, tudo isso é descartado junto com o rascunho.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from contextvars import ContextVar
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Any, Literal
+
+from .tree import UNSET
+
+if TYPE_CHECKING:
+    from .session import Session
+
+type Handler = Callable[..., Any]
+type Tone = Literal["default", "success", "warning", "destructive", "info"]
+
+
+@dataclass
+class Effects:
+    """O que um handler pediu: patches de tela e ações para depois de gravar o estado."""
+
+    patches: list[list[Any]] = field(default_factory=list)
+    actions: list[Callable[[Session], None]] = field(default_factory=list)
+
+
+_current: ContextVar[Effects] = ContextVar("leve_effects")
+
+
+def _sink(name: str) -> Effects:
+    sink = _current.get(None)
+    if sink is None:
+        raise RuntimeError(f"{name}() só funciona dentro de um handler (um método do State ou um callback)")
+    return sink
+
+
+# ---------------------------------------------------------------- tela
+
+
+def toast(text: str, *, tone: Tone = "default", description: str | None = None, duration: float = 4.0) -> None:
+    """Aviso temporário no canto da janela."""
+    _sink("toast").patches.append(
+        ["toast", {"text": text, "tone": tone, "description": description, "duration": duration}]
+    )
+
+
+def set_theme(mode: Literal["light", "dark", "system"]) -> None:
+    """Claro, escuro ou o do sistema (que muda junto quando o sistema troca)."""
+    _sink("set_theme").actions.append(lambda session: session.set_theme(mode))
+
+
+def copy(text: str) -> None:
+    """Copia para a área de transferência."""
+    _sink("copy").patches.append(["copy", text])
+
+
+def focus(key: str | int) -> None:
+    """Põe o foco no componente com essa `key=`."""
+    _sink("focus").patches.append(["focus", key])
+
+
+def scroll_to(key: str | int) -> None:
+    """Rola até o componente com essa `key=`."""
+    _sink("scroll_to").patches.append(["scroll", key])
+
+
+# ---------------------------------------------------------------- perguntas prontas
+
+
+def confirm(
+    message: str,
+    on_yes: Handler,
+    *,
+    value: Any = UNSET,
+    on_no: Handler | None = None,
+    title: str | None = None,
+    yes: str = "Confirmar",
+    no: str = "Cancelar",
+    destructive: bool = False,
+) -> None:
+    """Pergunta sim/não. A resposta chama `on_yes` (ou `on_no`) como um handler comum, com `value=`."""
+    _sink("confirm").actions.append(
+        lambda session: session.open_dialog(
+            "confirm",
+            {"title": title, "message": message, "yes": yes, "no": no, "destructive": destructive},
+            {"yes": (on_yes, value), "no": (on_no, value)},
+        )
+    )
+
+
+def prompt(
+    message: str,
+    on_submit: Handler,
+    *,
+    value: Any = UNSET,
+    title: str | None = None,
+    initial: str = "",
+    placeholder: str = "",
+    ok: str = "OK",
+    cancel: str = "Cancelar",
+) -> None:
+    """Pede um texto. `on_submit(state, texto)`; com `value=`, `on_submit(state, value, texto)`."""
+    _sink("prompt").actions.append(
+        lambda session: session.open_dialog(
+            "prompt",
+            {
+                "title": title,
+                "message": message,
+                "initial": initial,
+                "placeholder": placeholder,
+                "yes": ok,
+                "no": cancel,
+            },
+            {"yes": (on_submit, value), "no": (None, UNSET)},
+        )
+    )
+
+
+def alert(message: str, *, title: str | None = None, ok: str = "OK") -> None:
+    """Aviso que precisa de um clique para fechar."""
+    _sink("alert").actions.append(
+        lambda session: session.open_dialog("alert", {"title": title, "message": message, "yes": ok}, {})
+    )
+
+
+# ---------------------------------------------------------------- trabalho fora do handler
+
+
+def background(
+    fn: Callable[..., Any],
+    *args: Any,
+    on_done: Handler | None = None,
+    on_error: Handler | None = None,
+    on_progress: Handler | None = None,
+) -> None:
+    """Roda `fn(*args)` numa thread. O resultado volta em `on_done(state, resultado)`.
+
+    Se `fn` for um gerador, cada `yield` chega em `on_progress(state, valor)` e o `return` em `on_done`.
+    Um erro chega em `on_error(state, exceção)`; sem ele, aparece como erro da app.
+    """
+    _sink("background").actions.append(lambda session: session.run_background(fn, args, on_done, on_error, on_progress))
+
+
+def every(seconds: float, handler: Handler) -> None:
+    """Chama `handler(state)` a cada `seconds`. Chamar de novo com o mesmo handler troca o intervalo."""
+    _sink("every").actions.append(lambda session: session.set_timer(handler, seconds))
+
+
+def stop_every(handler: Handler) -> None:
+    """Para o timer desse handler."""
+    _sink("stop_every").actions.append(lambda session: session.set_timer(handler, None))
+
+
+# ---------------------------------------------------------------- janela e sistema
+
+
+def open_file(on_pick: Handler, *, types: tuple[str, ...] = (), multiple: bool = False) -> None:
+    """Diálogo nativo de abrir. `on_pick(state, caminhos)` recebe uma tupla de caminhos."""
+    _sink("open_file").actions.append(
+        lambda session: session.file_dialog("open", on_pick, {"file_types": types, "allow_multiple": multiple})
+    )
+
+
+def save_file(on_pick: Handler, *, name: str = "", types: tuple[str, ...] = ()) -> None:
+    """Diálogo nativo de salvar. `on_pick(state, caminho)`."""
+    _sink("save_file").actions.append(
+        lambda session: session.file_dialog("save", on_pick, {"save_filename": name, "file_types": types})
+    )
+
+
+def pick_folder(on_pick: Handler) -> None:
+    """Diálogo nativo de escolher pasta. `on_pick(state, caminho)`."""
+    _sink("pick_folder").actions.append(lambda session: session.file_dialog("folder", on_pick, {}))
+
+
+def set_title(title: str) -> None:
+    """Troca o título da janela."""
+    _sink("set_title").actions.append(lambda session: session.transport.window("set_title", title))
+
+
+def window(action: Literal["minimize", "maximize", "restore", "fullscreen", "on_top", "off_top"]) -> None:
+    """Controla a janela (só no modo nativo)."""
+    _sink("window").actions.append(lambda session: session.transport.window(action, None))
+
+
+def quit_app() -> None:
+    """Fecha a app."""
+    _sink("quit_app").actions.append(lambda session: session.transport.close())

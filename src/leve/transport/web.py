@@ -1,0 +1,182 @@
+"""Modo navegador: a mesma app num navegador, servida em 127.0.0.1. Só stdlib.
+
+Python → JS por SSE (`GET /api/stream`); JS → Python por POST (`/api/ready`, `/api/event`, `/api/rows`).
+Um token aleatório por execução vai no fragmento da URL (`#token=...`) e volta no cabeçalho `X-Leve-Token`;
+só o SSE leva o token na query, porque o EventSource não manda cabeçalhos. Uma aba por vez: abrir outra
+remonta a tela nela.
+
+shortcut: um usuário por processo e sem login; para servir a outras pessoas faltam estado por aba e
+autenticação (fora de escopo, ver o desenho).
+"""
+
+from __future__ import annotations
+
+import hmac
+import json
+import mimetypes
+import os
+import queue
+import secrets
+import threading
+import time
+import webbrowser
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+from urllib.parse import parse_qs, urlparse
+
+from ..session import Session
+
+if TYPE_CHECKING:
+    from ..app import App
+    from ..state import State
+
+STATIC = Path(__file__).resolve().parent.parent / "static"
+TOKEN_HEADER = "X-Leve-Token"  # noqa: S105  nome do cabeçalho, não um segredo
+MAX_BODY = 1_000_000  # bytes num POST; um evento é pequeno
+MAX_ROWS = 500
+KEEPALIVE_S = 15
+
+
+class WebTransport:
+    def __init__(self) -> None:
+        self.outbox: queue.Queue[dict[str, Any] | None] = queue.Queue()
+        self.server: ThreadingHTTPServer | None = None
+
+    def send(self, message: dict[str, Any]) -> None:
+        self.outbox.put(message)
+
+    def window(self, action: str, arg: Any) -> None:
+        if action == "set_title":
+            self.send({"op": "patch", "patches": [["title", str(arg)]]})
+
+    def file_dialog(self, kind: str, options: dict[str, Any]) -> Any:
+        raise NotImplementedError("diálogos de arquivo só existem no modo nativo")
+
+    def close(self) -> None:
+        self.outbox.put(None)
+        if self.server is not None:
+            threading.Thread(target=self.server.shutdown, daemon=True).start()
+
+
+def _handler(session: Session, transport: WebTransport, token: str) -> type[BaseHTTPRequestHandler]:
+    class Handler(BaseHTTPRequestHandler):
+        server_version = "leve"
+
+        def log_message(self, format: str, *args: Any) -> None:
+            return  # sem log por pedido: o token apareceria nas URLs do SSE
+
+        def _authorized(self) -> bool:
+            sent = self.headers.get(TOKEN_HEADER) or parse_qs(urlparse(self.path).query).get("token", [""])[0]
+            return hmac.compare_digest(sent, token)
+
+        def _json(self, status: int, body: Any) -> None:
+            data = json.dumps(body).encode()
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        def do_GET(self) -> None:
+            path = urlparse(self.path).path
+            if path == "/api/stream":
+                if not self._authorized():
+                    self._json(HTTPStatus.FORBIDDEN, {"error": "token"})
+                    return
+                self._stream()
+                return
+            self._static(path)
+
+        def do_POST(self) -> None:
+            if not self._authorized():
+                self._json(HTTPStatus.FORBIDDEN, {"error": "token"})
+                return
+            length = int(self.headers.get("Content-Length") or 0)
+            if length > MAX_BODY:
+                self._json(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"error": "grande demais"})
+                return
+            try:
+                body = json.loads(self.rfile.read(length) or b"{}")
+            except ValueError:
+                self._json(HTTPStatus.BAD_REQUEST, {"error": "json"})
+                return
+            self._json(HTTPStatus.OK, self._api(urlparse(self.path).path, body))
+
+        def _api(self, path: str, body: dict[str, Any]) -> Any:
+            if path == "/api/ready":
+                session.ready()
+            elif path == "/api/event" and isinstance(body.get("name"), str):
+                if isinstance(body.get("id"), (int, str)):
+                    session.event(body["id"], body["name"], body.get("data"))
+            elif path == "/api/rows":
+                start, end, node = body.get("start"), body.get("end"), body.get("id")
+                ints = isinstance(start, int) and isinstance(end, int) and isinstance(node, int)
+                if ints and 0 <= end - start <= MAX_ROWS:
+                    return session.rows(node, start, end)
+                return {"rows": [], "count": 0}
+            return {"ok": True}
+
+        def _stream(self) -> None:
+            # cada aba tem a sua fila: a conexão antiga não pode pegar (e perder) a montagem da aba nova
+            mine: queue.Queue[dict[str, Any] | None] = queue.Queue()
+            old, transport.outbox = transport.outbox, mine
+            old.put(None)
+            self.send_response(HTTPStatus.OK)
+            self.send_header("Content-Type", "text/event-stream")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            while True:
+                try:
+                    message = mine.get(timeout=KEEPALIVE_S)
+                except queue.Empty:
+                    message = {"op": "ping"}
+                if message is None:
+                    return
+                try:
+                    self.wfile.write(f"data: {json.dumps(message)}\n\n".encode())
+                    self.wfile.flush()
+                except OSError:
+                    return  # a aba fechou; a próxima monta do zero com /api/ready
+
+        def _static(self, path: str) -> None:
+            name = "index.html" if path in {"", "/"} else path.lstrip("/")
+            file = (STATIC / name).resolve()
+            if not file.is_relative_to(STATIC) or not file.is_file():
+                self._json(HTTPStatus.NOT_FOUND, {"error": "não encontrado"})
+                return
+            data = file.read_bytes()
+            self.send_response(HTTPStatus.OK)
+            self.send_header("Content-Type", mimetypes.guess_type(file.name)[0] or "application/octet-stream")
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(data)
+
+    return Handler
+
+
+def run_web(app: App[Any], *, port: int = 0, smoke: float | None = None) -> State:
+    open_browser = not os.environ.get("LEVE_NO_BROWSER")  # testes e CI não abrem o navegador
+    token = secrets.token_urlsafe(24)
+    transport = WebTransport()
+    session = Session(app, transport)
+    server = ThreadingHTTPServer(("127.0.0.1", port), _handler(session, transport, token))
+    server.daemon_threads = True
+    transport.server = server
+    url = f"http://127.0.0.1:{server.server_address[1]}/#token={token}"
+    print(f"leve: {app.title} em {url}", flush=True)
+    if smoke is not None:
+        threading.Timer(smoke, transport.close).start()
+    elif open_browser:
+        threading.Timer(0.3, webbrowser.open, (url,)).start()
+    try:
+        server.serve_forever(poll_interval=0.2)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+        session.stop()
+        time.sleep(0.05)
+    return session.state

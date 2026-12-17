@@ -1,0 +1,73 @@
+"""Estado congelado, rascunho por evento e caminhos dentro do estado."""
+
+import pytest
+
+from leve import Field, FieldRef, FrozenStateError, State
+from leve.state import find_path, read_path, write_path
+
+
+class Host(State):
+    name: str = ""
+    up: bool = True
+
+
+class Dash(State):
+    hosts: tuple[Host, ...] = ()
+    selected: Host = Host()
+    name: Field = Field()
+    dark: bool = False
+
+
+def test_state_is_frozen_outside_handlers():
+    s = Dash()
+    with pytest.raises(FrozenStateError):
+        s.dark = True
+
+
+def test_set_returns_a_changed_copy():
+    s = Dash()
+    t = s.set(dark=True)
+    assert (s.dark, t.dark) == (False, True)
+    assert t.is_frozen
+
+
+def test_draft_is_mutable_and_freeze_freezes_nested():
+    draft = Dash().draft()
+    draft.dark = True
+    draft.selected.name = "srv"  # ler um State aninhado no rascunho devolve um rascunho dele
+    frozen = draft.freeze()
+    assert frozen.selected.name == "srv"
+    with pytest.raises(FrozenStateError):
+        frozen.selected.name = "x"
+
+
+def test_class_attribute_is_a_field_ref():
+    assert isinstance(Dash.dark, FieldRef)
+    assert find_path(Dash(), Dash.dark) == ("dark",)
+
+
+def test_each_instance_gets_its_own_default_field():
+    assert Dash().name is not Dash().name
+
+
+def test_find_path_by_identity_inside_tuples():
+    host = Host("b")
+    s = Dash(hosts=(Host("a"), host))
+    path = find_path(s, host)
+    assert path == ("hosts", 1)
+    assert read_path(s, path) is host
+
+
+def test_write_path_rebuilds_tuples_below_the_root_draft():
+    s = Dash(hosts=(Host("a"), Host("b")))
+    draft = s.draft()
+    write_path(draft, ("hosts", 1, "up"), False)
+    assert draft.freeze().hosts[1].up is False
+    assert s.hosts[1].up is True  # o original não muda
+
+
+def test_field_named_like_a_state_method_is_refused():
+    with pytest.raises(TypeError, match="draft"):
+
+        class Bad(State):
+            draft: str = ""  # ty: ignore[incompatible-attribute-override]

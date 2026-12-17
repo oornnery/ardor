@@ -1,0 +1,72 @@
+// Efeitos de tela pedidos pelo Python: toasts e diálogos prontos (confirm, prompt, alert).
+
+const TOAST_MAX = 4;
+
+UI.toast = ({ text, tone = "default", description, duration = 4 }) => {
+  let region = document.getElementById("ui-toasts");
+  if (!region) {
+    region = UI.h("section", "ui-toasts");
+    region.id = "ui-toasts";
+    region.setAttribute("aria-live", "polite");
+    region.setAttribute("aria-label", "Avisos");
+    document.body.append(region);
+  }
+  const toast = UI.h("div", `ui-toast ${tone}`);
+  toast.setAttribute("role", tone === "destructive" ? "alert" : "status");
+  toast.append(UI.h("div", "ui-toast-title", text));
+  if (description) toast.append(UI.h("div", "ui-toast-description", description));
+  const close = UI.h("button", "ui-toast-close", "×");
+  close.type = "button";
+  close.setAttribute("aria-label", "Fechar aviso");
+  close.addEventListener("click", () => toast.remove());
+  toast.append(close);
+  region.append(toast);
+  while (region.children.length > TOAST_MAX) region.firstElementChild.remove();
+  if (duration > 0) setTimeout(() => toast.remove(), duration * 1000);
+};
+
+/** Diálogo pronto sobre <dialog>: foco preso, Esc e fundo inerte vêm do navegador. */
+UI.dialog = ({
+  id,
+  kind,
+  title,
+  message,
+  yes = "OK",
+  no = "Cancelar",
+  destructive,
+  initial = "",
+  placeholder = "",
+}) => {
+  const dlg = UI.h("dialog", "ui-dialog ui-dialog-small");
+  const form = UI.h("form", "ui-dialog-body");
+  form.method = "dialog";
+  if (title) form.append(UI.h("h2", "ui-dialog-title", title));
+  form.append(UI.h("p", "ui-dialog-description", message));
+  let input = null;
+  if (kind === "prompt") {
+    input = UI.h("input", "ui-input-control");
+    input.value = initial;
+    input.placeholder = placeholder;
+    input.setAttribute("aria-label", title || message);
+    form.append(input);
+  }
+  const footer = UI.h("div", "ui-dialog-footer");
+  if (kind !== "alert") {
+    const cancel = UI.h("button", "ui-button outline md", no);
+    cancel.value = "no";
+    footer.append(cancel);
+  }
+  const ok = UI.h("button", `ui-button ${destructive ? "destructive" : "primary"} md`, yes);
+  ok.value = "yes";
+  footer.append(ok);
+  form.append(footer);
+  dlg.append(form);
+  document.body.append(dlg);
+  dlg.addEventListener("close", () => {
+    const reply = dlg.returnValue === "yes" ? "yes" : "no";
+    if (kind !== "alert") UI.transport.event(id, reply, input ? input.value : null);
+    dlg.remove();
+  });
+  dlg.showModal();
+  (input || ok).focus();
+};

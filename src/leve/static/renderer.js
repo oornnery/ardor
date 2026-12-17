@@ -1,0 +1,3726 @@
+// Gerado por tools/build.py a partir de frontend/src. Não edite aqui.
+// ---- src/00-core.js
+// Núcleo do renderizador: recebe a árvore e os patches do Python e aplica no DOM.
+// Não guarda estado de app: quem decide o que mudou é o Python. Os componentes se registram com UI.kind().
+
+const UI = {
+  kinds: Object.create(null),
+  els: new Map(), // id -> elemento: os patches chegam por id, sem procurar no DOM
+  transport: null,
+  keys: new Set(),
+  theme: "system",
+};
+window.UI = UI;
+
+const SPACING_REM = 0.25; // escala do Tailwind: gap=4 → 1rem
+
+/** Registra um tipo de componente: { create(node, ui) -> el, update?(el, prop, value, node) -> true, leaf? } */
+UI.kind = (name, spec) => {
+  UI.kinds[name] = spec;
+};
+
+/** Manda um evento ao Python, se o nó tiver handler para ele (o que ninguém escuta não atravessa a ponte). */
+UI.emit = (id, name, data = null) => {
+  const el = UI.els.get(id);
+  if (el && !(el._node.on || []).includes(name)) return;
+  UI.transport.event(id, name, data);
+};
+
+/** Converte um tamanho: número = escala do Tailwind, texto = CSS como veio. */
+UI.size = (v) => (typeof v === "number" ? `${v * SPACING_REM}rem` : v);
+
+UI.h = (tag, cls, text) => {
+  const el = document.createElement(tag);
+  if (cls) el.className = cls;
+  if (text != null) el.textContent = text;
+  return el;
+};
+
+/** Ícone Lucide: o Python manda o conteúdo interno do SVG (dado da própria lib, não do usuário). */
+UI.icon = (inner, size = 16) => {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  for (const [k, v] of Object.entries({
+    viewBox: "0 0 24 24",
+    width: size,
+    height: size,
+    fill: "none",
+    stroke: "currentColor",
+    "stroke-width": 2,
+    "stroke-linecap": "round",
+    "stroke-linejoin": "round",
+    "aria-hidden": "true",
+  }))
+    svg.setAttribute(k, v);
+  svg.classList.add("ui-icon");
+  svg.innerHTML = inner;
+  return svg;
+};
+
+// ---------------------------------------------------------------- props comuns a todo componente
+
+const ALIGN = { start: "flex-start", end: "flex-end", center: "center", stretch: "stretch", baseline: "baseline" };
+const JUSTIFY = { ...ALIGN, between: "space-between", around: "space-around", evenly: "space-evenly" };
+
+const common = {
+  gap: (el, v) => el.style.setProperty("--gap", v == null ? "" : UI.size(v)),
+  pad: (el, v) => {
+    el.style.padding = v == null ? "" : UI.size(v);
+  },
+  grow: (el, v) => el.classList.toggle("ui-grow", !!v),
+  width: (el, v) => {
+    el.style.width = v == null ? "" : UI.size(v);
+  },
+  height: (el, v) => {
+    el.style.height = v == null ? "" : UI.size(v);
+  },
+  align: (el, v) => {
+    el.style.alignItems = v == null ? "" : ALIGN[v] || v;
+  },
+  justify: (el, v) => {
+    el.style.justifyContent = v == null ? "" : JUSTIFY[v] || v;
+  },
+  hidden: (el, v) => {
+    el.hidden = !!v;
+  },
+  tooltip: (el, v) => {
+    if (v == null) el.removeAttribute("title");
+    else el.title = v;
+  },
+  cls: (el, v) => {
+    for (const c of el._extra || []) el.classList.remove(c);
+    el._extra = v ? String(v).split(/\s+/).filter(Boolean) : [];
+    for (const c of el._extra) el.classList.add(c);
+  },
+  css: (el, v) => {
+    for (const k of el._css || []) el.style.removeProperty(k);
+    el._css = [];
+    for (const [k, val] of Object.entries(v || {})) {
+      const name = k.replace(/_/g, "-");
+      el.style.setProperty(name, typeof val === "number" ? `${val}px` : val);
+      el._css.push(name);
+    }
+  },
+};
+
+function applyCommon(el, name, value, node) {
+  const fn = common[name];
+  if (!fn) return false;
+  fn(el, value, node);
+  return true;
+}
+
+// ---------------------------------------------------------------- montar
+
+UI.slot = (el) => el._slot || el;
+
+UI.build = (node) => {
+  const spec = UI.kinds[node.t] || UI.kinds.box;
+  const el = spec.create(node, UI);
+  el.dataset.id = node.id;
+  if (node.k != null) el.dataset.key = node.k;
+  el._node = node;
+  el._spec = spec;
+  UI.els.set(node.id, el);
+  for (const [name, value] of Object.entries(node.p || {})) applyCommon(el, name, value, node);
+  if (!spec.leaf) for (const child of node.c || []) UI.slot(el).append(UI.build(child));
+  spec.mounted?.(el, node);
+  return el;
+};
+
+function forget(el) {
+  UI.els.delete(Number(el.dataset.id));
+  for (const child of el.querySelectorAll("[data-id]")) UI.els.delete(Number(child.dataset.id));
+}
+
+/** Reconstrói um elemento com as props novas, levando junto os filhos que já existem. */
+function rebuild(el) {
+  const node = el._node;
+  const kids = [...UI.slot(el).children].filter((c) => c.dataset?.id);
+  const fresh = UI.build({ ...node, c: [] });
+  for (const kid of kids) UI.slot(fresh).append(kid);
+  el.replaceWith(fresh);
+  UI.els.set(node.id, fresh);
+}
+
+// ---------------------------------------------------------------- patches
+
+const ops = {
+  set(id, prop, value) {
+    const el = UI.els.get(id);
+    if (!el) return;
+    const node = el._node;
+    if (prop === "$on") {
+      node.on = value;
+      return;
+    }
+    if (value == null) delete node.p[prop];
+    else node.p[prop] = value;
+    if (el._spec.update?.(el, prop, value, node) === true) return;
+    if (applyCommon(el, prop, value, node)) return;
+    rebuild(el); // o componente não sabe atualizar essa prop: refaz o elemento, mantendo os filhos
+  },
+  insert(parentId, index, node) {
+    const parent = UI.els.get(parentId);
+    if (!parent) return;
+    const slot = UI.slot(parent);
+    const kids = [...slot.children].filter((c) => c.dataset?.id);
+    slot.insertBefore(UI.build(node), kids[index] || null);
+  },
+  remove(id) {
+    const el = UI.els.get(id);
+    if (!el) return;
+    forget(el);
+    el.remove();
+  },
+  replace(id, node) {
+    const el = UI.els.get(id);
+    if (!el) return;
+    forget(el);
+    el.replaceWith(UI.build(node));
+  },
+  order(parentId, ids) {
+    const parent = UI.els.get(parentId);
+    if (!parent) return;
+    const slot = UI.slot(parent);
+    for (const id of ids) {
+      const el = UI.els.get(id);
+      if (el) slot.append(el); // append move o elemento para o fim, na ordem nova
+    }
+  },
+  theme: (mode) => UI.setTheme(mode),
+  title: (text) => {
+    document.title = text;
+  },
+  toast: (props) => UI.toast(props),
+  dialog: (props) => UI.dialog(props),
+  copy: (text) => navigator.clipboard?.writeText(text),
+  focus(key) {
+    const el = byKey(key);
+    const target = el?.matches("input,textarea,select,button")
+      ? el
+      : el?.querySelector("input,textarea,select,button,[tabindex]");
+    (target || el)?.focus();
+  },
+  scroll: (key) => byKey(key)?.scrollIntoView({ behavior: "smooth", block: "nearest" }),
+};
+
+function byKey(key) {
+  return document.querySelector(`[data-key="${CSS.escape(String(key))}"]`);
+}
+
+// ---------------------------------------------------------------- mensagens do Python
+
+UI.receive = (msg) => {
+  if (msg.op === "mount") return mount(msg);
+  if (msg.op === "patch") {
+    for (const [op, ...args] of msg.patches) {
+      try {
+        ops[op]?.(...args);
+      } catch (err) {
+        console.error("leve: patch falhou", op, args, err);
+      }
+    }
+  }
+};
+
+function mount(msg) {
+  document.title = msg.title || document.title;
+  setStyle("leve-tokens", msg.tokens);
+  setStyle("leve-user", `@layer user{${(msg.css || []).join("\n")}}`);
+  UI.keys = new Set(msg.keys || []);
+  UI.dev = !!msg.dev;
+  UI.setTheme(msg.theme);
+  // o JS do usuário roda antes de montar: os tipos que ele registra (UI.kind) já valem na 1ª montagem
+  for (const code of msg.js || []) {
+    if (UI._loaded?.has(code)) continue;
+    const script = document.createElement("script");
+    script.textContent = code;
+    document.head.append(script);
+    UI._loaded = (UI._loaded || new Set()).add(code);
+  }
+  UI.els.clear();
+  document.getElementById("root").replaceChildren(UI.build(msg.tree));
+}
+
+function setStyle(id, css) {
+  let el = document.getElementById(id);
+  if (!el) {
+    el = document.createElement("style");
+    el.id = id;
+    document.head.append(el);
+  }
+  el.textContent = css || "";
+}
+
+// ---------------------------------------------------------------- tema
+
+const darkQuery = window.matchMedia("(prefers-color-scheme: dark)");
+UI.setTheme = (mode) => {
+  UI.theme = mode || "system";
+  const dark = UI.theme === "dark" || (UI.theme === "system" && darkQuery.matches);
+  document.documentElement.classList.toggle("dark", dark);
+  document.documentElement.style.colorScheme = dark ? "dark" : "light";
+};
+darkQuery.addEventListener("change", () => UI.theme === "system" && UI.setTheme("system"));
+
+// ---------------------------------------------------------------- atalhos da app
+
+const MODS = ["ctrl", "alt", "shift", "meta"];
+document.addEventListener("keydown", (ev) => {
+  if (!UI.keys.size || ev.repeat) return;
+  const key = ev.key.length === 1 ? ev.key.toLowerCase() : ev.key.toLowerCase();
+  if (MODS.includes(key)) return;
+  const combo = [...MODS.filter((m) => ev[`${m}Key`]), key].join("+");
+  if (UI.keys.has(combo)) {
+    ev.preventDefault();
+    UI.transport.event("app", "key", combo);
+  }
+});
+
+// ---- src/10-effects.js
+// Efeitos de tela pedidos pelo Python: toasts e diálogos prontos (confirm, prompt, alert).
+
+const TOAST_MAX = 4;
+
+UI.toast = ({ text, tone = "default", description, duration = 4 }) => {
+  let region = document.getElementById("ui-toasts");
+  if (!region) {
+    region = UI.h("section", "ui-toasts");
+    region.id = "ui-toasts";
+    region.setAttribute("aria-live", "polite");
+    region.setAttribute("aria-label", "Avisos");
+    document.body.append(region);
+  }
+  const toast = UI.h("div", `ui-toast ${tone}`);
+  toast.setAttribute("role", tone === "destructive" ? "alert" : "status");
+  toast.append(UI.h("div", "ui-toast-title", text));
+  if (description) toast.append(UI.h("div", "ui-toast-description", description));
+  const close = UI.h("button", "ui-toast-close", "×");
+  close.type = "button";
+  close.setAttribute("aria-label", "Fechar aviso");
+  close.addEventListener("click", () => toast.remove());
+  toast.append(close);
+  region.append(toast);
+  while (region.children.length > TOAST_MAX) region.firstElementChild.remove();
+  if (duration > 0) setTimeout(() => toast.remove(), duration * 1000);
+};
+
+/** Diálogo pronto sobre <dialog>: foco preso, Esc e fundo inerte vêm do navegador. */
+UI.dialog = ({
+  id,
+  kind,
+  title,
+  message,
+  yes = "OK",
+  no = "Cancelar",
+  destructive,
+  initial = "",
+  placeholder = "",
+}) => {
+  const dlg = UI.h("dialog", "ui-dialog ui-dialog-small");
+  const form = UI.h("form", "ui-dialog-body");
+  form.method = "dialog";
+  if (title) form.append(UI.h("h2", "ui-dialog-title", title));
+  form.append(UI.h("p", "ui-dialog-description", message));
+  let input = null;
+  if (kind === "prompt") {
+    input = UI.h("input", "ui-input-control");
+    input.value = initial;
+    input.placeholder = placeholder;
+    input.setAttribute("aria-label", title || message);
+    form.append(input);
+  }
+  const footer = UI.h("div", "ui-dialog-footer");
+  if (kind !== "alert") {
+    const cancel = UI.h("button", "ui-button outline md", no);
+    cancel.value = "no";
+    footer.append(cancel);
+  }
+  const ok = UI.h("button", `ui-button ${destructive ? "destructive" : "primary"} md`, yes);
+  ok.value = "yes";
+  footer.append(ok);
+  form.append(footer);
+  dlg.append(form);
+  document.body.append(dlg);
+  dlg.addEventListener("close", () => {
+    const reply = dlg.returnValue === "yes" ? "yes" : "no";
+    if (kind !== "alert") UI.transport.event(id, reply, input ? input.value : null);
+    dlg.remove();
+  });
+  dlg.showModal();
+  (input || ok).focus();
+};
+
+// ---- src/kinds/base.js
+// Tipos básicos: a raiz, caixas sem estilo, texto, HTML de t-string e elemento genérico.
+
+UI.kind("view", { create: () => UI.h("div", "ui-view") });
+UI.kind("box", { create: () => UI.h("div", "ui-box") });
+UI.kind("fragment", { create: () => UI.h("div", "ui-fragment") });
+
+const TEXT_CLASSES = ["muted", "truncate"];
+function textClasses(el, p) {
+  for (const c of TEXT_CLASSES) el.classList.toggle(c, !!p[c]);
+  el.dataset.size = p.size || "";
+  el.dataset.weight = p.weight || "";
+}
+
+UI.kind("text", {
+  leaf: true,
+  create(node) {
+    const el = UI.h("p", "ui-text", node.p.text);
+    textClasses(el, node.p);
+    return el;
+  },
+  update(el, prop, value, node) {
+    if (prop === "text") el.textContent = value ?? "";
+    else if (["muted", "truncate", "size", "weight"].includes(prop)) textClasses(el, node.p);
+    else return false;
+    return true;
+  },
+});
+
+// HTML vindo de uma t-string: o Python já escapou os valores; cliques em data-on-* viram eventos.
+const HTML_EVENTS = ["click", "input", "change", "submit", "keydown", "dblclick"];
+UI.kind("html", {
+  leaf: true,
+  create(node) {
+    const el = UI.h("div", "ui-html");
+    el.innerHTML = node.p.html;
+    for (const type of HTML_EVENTS) {
+      el.addEventListener(type, (ev) => {
+        const target = ev.target.closest(`[data-on-${type}]`);
+        if (!target || !el.contains(target)) return;
+        if (type === "submit") ev.preventDefault();
+        const value = "value" in target ? target.value : null;
+        UI.emit(el._node.id, target.getAttribute(`data-on-${type}`), value);
+      });
+    }
+    return el;
+  },
+  update(el, prop, value) {
+    if (prop !== "html") return false;
+    el.innerHTML = value;
+    return true;
+  },
+});
+
+UI.kind("element", {
+  create(node) {
+    const p = node.p;
+    const el = document.createElement(p.tag || "div");
+    if (p.text != null) el.textContent = p.text;
+    for (const [k, v] of Object.entries(p.attrs || {})) el.setAttribute(k, v);
+    el.addEventListener("click", () => UI.emit(el._node.id, "click"));
+    return el;
+  },
+});
+
+// ---- src/kinds/content.js
+// Conteúdo: títulos, cartões, etiquetas, ícones, avisos, progresso, listas e gráficos SVG.
+
+UI.kind("heading", {
+  leaf: true,
+  create(node) {
+    return UI.h(`h${node.p.level || 1}`, "ui-heading", node.p.text);
+  },
+  update(el, prop, value) {
+    if (prop !== "text") return false;
+    el.textContent = value ?? "";
+    return true;
+  },
+});
+
+function cardHeader(el, p) {
+  el._title.textContent = p.title || "";
+  el._title.hidden = !p.title;
+  el._desc.textContent = p.description || "";
+  el._desc.hidden = !p.description;
+  el._header.hidden = !(p.title || p.description);
+}
+
+UI.kind("card", {
+  create(node) {
+    const el = UI.h("section", "ui-card");
+    const header = UI.h("div", "ui-card-header");
+    const title = UI.h("h3", "ui-card-title");
+    const desc = UI.h("p", "ui-card-desc");
+    header.append(title, desc);
+    el.append(header);
+    el._header = header;
+    el._title = title;
+    el._desc = desc;
+    cardHeader(el, node.p);
+    return el;
+  },
+  update(el, prop, _value, node) {
+    if (prop !== "title" && prop !== "description") return false;
+    cardHeader(el, node.p);
+    return true;
+  },
+});
+
+UI.kind("card-footer", { create: () => UI.h("div", "ui-card-footer") });
+
+function renderStat(el, p) {
+  el.replaceChildren();
+  el.append(UI.h("span", "ui-stat-label", p.label || ""));
+  el.append(UI.h("strong", "ui-stat-value", p.value ?? ""));
+  if (p.delta) el.append(UI.h("span", `ui-stat-delta ${p.tone || "default"}`, p.delta));
+}
+
+UI.kind("stat", {
+  leaf: true,
+  create(node) {
+    const el = UI.h("div", "ui-stat");
+    renderStat(el, node.p);
+    return el;
+  },
+  update(el, prop, _value, node) {
+    if (!["label", "value", "delta", "tone"].includes(prop)) return false;
+    renderStat(el, node.p);
+    return true;
+  },
+});
+
+UI.kind("badge", {
+  leaf: true,
+  create(node) {
+    return UI.h("span", `ui-badge ${node.p.tone || "default"}`, node.p.text);
+  },
+  update(el, prop, value) {
+    if (prop === "text") {
+      el.textContent = value ?? "";
+      return true;
+    }
+    if (prop === "tone") {
+      el.className = `ui-badge ${value || "default"}`;
+      return true;
+    }
+    return false;
+  },
+});
+
+UI.kind("icon", {
+  leaf: true,
+  create(node) {
+    return UI.icon(node.p.svg, node.p.size || 16);
+  },
+  update(el, prop, value) {
+    if (prop === "svg") {
+      el.innerHTML = value;
+      return true;
+    }
+    if (prop === "size") {
+      el.setAttribute("width", value);
+      el.setAttribute("height", value);
+      return true;
+    }
+    return false;
+  },
+});
+
+UI.kind("avatar", {
+  leaf: true,
+  create(node) {
+    const p = node.p;
+    if (p.src) {
+      const img = UI.h("img", "ui-avatar");
+      img.src = p.src;
+      img.alt = p.name || p.initials || "";
+      return img;
+    }
+    const el = UI.h("span", "ui-avatar ui-avatar-fallback", p.initials || "?");
+    el.setAttribute("role", "img");
+    el.setAttribute("aria-label", p.name || p.initials || "avatar");
+    return el;
+  },
+});
+
+UI.kind("image", {
+  leaf: true,
+  create(node) {
+    const p = node.p;
+    const img = UI.h("img", "ui-image");
+    img.src = p.src;
+    img.alt = p.alt ?? "";
+    img.style.objectFit = p.fit || "cover";
+    return img;
+  },
+});
+
+UI.kind("link", {
+  leaf: true,
+  create(node) {
+    const p = node.p;
+    const el = UI.h("a", "ui-link", p.text || "");
+    if (p.href) {
+      el.href = p.href;
+      if (!p.href.startsWith("#")) {
+        el.target = "_blank";
+        el.rel = "noopener noreferrer";
+      }
+    } else {
+      el.href = "#";
+      el.setAttribute("role", "link");
+      el.tabIndex = 0;
+    }
+    el.addEventListener("click", (ev) => {
+      if (!el._node.p.href) ev.preventDefault();
+      UI.emit(el._node.id, "click");
+    });
+    el.addEventListener("keydown", (ev) => {
+      if (!el._node.p.href && (ev.key === "Enter" || ev.key === " ")) {
+        ev.preventDefault();
+        UI.emit(el._node.id, "click");
+      }
+    });
+    return el;
+  },
+});
+
+UI.kind("kbd", {
+  leaf: true,
+  create: (node) => UI.h("kbd", "ui-kbd", node.p.text),
+  update(el, prop, value) {
+    if (prop !== "text") return false;
+    el.textContent = value ?? "";
+    return true;
+  },
+});
+
+UI.kind("code", {
+  leaf: true,
+  create(node) {
+    const pre = UI.h("pre", "ui-code");
+    const code = UI.h("code", "", node.p.text);
+    pre.append(code);
+    pre._code = code;
+    return pre;
+  },
+  update(el, prop, value) {
+    if (prop !== "text") return false;
+    el._code.textContent = value ?? "";
+    return true;
+  },
+});
+
+UI.kind("empty", {
+  create(node) {
+    const p = node.p;
+    const el = UI.h("div", "ui-empty");
+    if (p.icon) {
+      const icon = UI.h("div", "ui-empty-icon");
+      icon.append(UI.icon(p.icon, 40));
+      el.append(icon);
+    }
+    if (p.title) el.append(UI.h("h3", "ui-empty-title", p.title));
+    if (p.description) el.append(UI.h("p", "ui-empty-desc", p.description));
+    const actions = UI.h("div", "ui-empty-actions");
+    el.append(actions);
+    el._slot = actions;
+    return el;
+  },
+});
+
+UI.kind("skeleton", {
+  leaf: true,
+  create() {
+    const el = UI.h("div", "ui-skeleton");
+    el.setAttribute("aria-hidden", "true");
+    return el;
+  },
+});
+
+UI.kind("alert", {
+  leaf: true,
+  create(node) {
+    const p = node.p;
+    const el = UI.h("div", `ui-alert ${p.tone || "default"}`);
+    el.setAttribute("role", "alert");
+    if (p.icon) {
+      const icon = UI.h("span", "ui-alert-icon");
+      icon.append(UI.icon(p.icon, 18));
+      el.append(icon);
+    }
+    const content = UI.h("div", "ui-alert-content");
+    if (p.title) content.append(UI.h("div", "ui-alert-title", p.title));
+    if (p.text) content.append(UI.h("p", "ui-alert-text", p.text));
+    el.append(content);
+    return el;
+  },
+});
+
+function syncProgress(el, p) {
+  el.max = Number(p.max ?? 100) || 100;
+  const indeterminate = !!p.indeterminate || p.value == null;
+  el.classList.toggle("indeterminate", indeterminate);
+  if (indeterminate) el.removeAttribute("value");
+  else el.value = Number(p.value);
+}
+
+UI.kind("progress", {
+  leaf: true,
+  create(node) {
+    const el = UI.h("progress", "ui-progress");
+    syncProgress(el, node.p);
+    return el;
+  },
+  update(el, prop, _value, node) {
+    if (!["value", "indeterminate", "max"].includes(prop)) return false;
+    syncProgress(el, node.p);
+    return true;
+  },
+});
+
+UI.kind("spinner", {
+  leaf: true,
+  create(node) {
+    const el = UI.h("span", "ui-spinner");
+    el.setAttribute("role", "status");
+    el.setAttribute("aria-label", node.p.label || "Carregando");
+    return el;
+  },
+});
+
+UI.kind("timeline", {
+  leaf: true,
+  create(node) {
+    const el = UI.h("ol", "ui-timeline");
+    for (const [title, text, time] of node.p.items || []) {
+      const item = UI.h("li", "ui-timeline-item");
+      item.append(UI.h("span", "ui-timeline-dot"));
+      const content = UI.h("div", "ui-timeline-content");
+      const head = UI.h("div", "ui-timeline-head");
+      if (title) head.append(UI.h("span", "ui-timeline-title", title));
+      if (time) head.append(UI.h("span", "ui-timeline-time", time));
+      content.append(head);
+      if (text) content.append(UI.h("p", "ui-timeline-text", text));
+      item.append(content);
+      el.append(item);
+    }
+    return el;
+  },
+});
+
+UI.kind("stepper", {
+  leaf: true,
+  create(node) {
+    const el = UI.h("ol", "ui-stepper");
+    const current = Number(node.p.current) || 0;
+    (node.p.steps || []).forEach(([title, desc], index) => {
+      const state = index < current ? "done" : index === current ? "current" : "upcoming";
+      const item = UI.h("li", `ui-step ${state}`);
+      if (state === "current") item.setAttribute("aria-current", "step");
+      const marker = UI.h("span", "ui-step-marker", state === "done" ? "✓" : String(index + 1));
+      marker.setAttribute("aria-hidden", "true");
+      const text = UI.h("span", "ui-step-text");
+      text.append(UI.h("span", "ui-step-title", title));
+      if (desc) text.append(UI.h("span", "ui-step-desc", desc));
+      item.append(marker, text);
+      el.append(item);
+    });
+    return el;
+  },
+});
+
+// O Python manda o SVG pronto; só o SVG gerado pela lib usa innerHTML aqui (rótulos já escapados).
+UI.kind("chart", {
+  leaf: true,
+  create(node) {
+    const el = UI.h("div", `ui-chart ${node.p.chart || ""}`);
+    el.innerHTML = node.p.svg || "";
+    return el;
+  },
+  update(el, prop, value) {
+    if (prop !== "svg") return false;
+    el.innerHTML = value;
+    return true;
+  },
+});
+
+// ---- src/kinds/data.js
+// Dados: tabela virtual (só as linhas visíveis, fatias pedidas ao Python), lista, paginação, log e árvore.
+
+const DATA_OVERSCAN = 8;
+
+// ---------------------------------------------------------------- tabela virtual
+
+function dataCols(columns) {
+  const parts = (columns || []).map((col) => {
+    if (col.width == null) return "1fr";
+    return typeof col.width === "number" ? `${col.width}px` : String(col.width);
+  });
+  return parts.join(" ") || "1fr";
+}
+
+function dataTableHead(el) {
+  const node = el._node;
+  const t = el._table;
+  const columns = node.p.columns || [];
+  const head = t.head;
+  head.replaceChildren();
+  for (const col of columns) {
+    const cell = UI.h("div", `ui-table-head-cell align-${col.align || "left"}`);
+    cell.setAttribute("role", "columnheader");
+    if (col.sortable) {
+      const active = t.st.sort && t.st.sort[0] === col.name ? (t.st.sort[1] ? "descending" : "ascending") : "none";
+      cell.setAttribute("aria-sort", active);
+      const btn = UI.h("button", "ui-table-sort");
+      btn.type = "button";
+      btn.append(UI.h("span", "", col.label));
+      const arrow = UI.h("span", "ui-table-arrow", active === "ascending" ? "↑" : active === "descending" ? "↓" : "↕");
+      arrow.setAttribute("aria-hidden", "true");
+      btn.append(arrow);
+      btn.addEventListener("click", () => {
+        const same = t.st.sort && t.st.sort[0] === col.name;
+        UI.emit(el._node.id, "sort", [col.name, same ? !t.st.sort[1] : false]);
+      });
+      cell.append(btn);
+    } else cell.textContent = col.label;
+    head.append(cell);
+  }
+}
+
+function dataTableSync(el) {
+  const t = el._table;
+  const p = el._node.p;
+  const count = Math.max(0, Number(p.count) || 0);
+  const rowh = Number(p.row_height) || 40;
+  t.st.count = count;
+  t.spacer.style.height = `${count * rowh}px`;
+  t.empty.hidden = count > 0;
+  t.empty.textContent = p.empty || "";
+  t.body.setAttribute("aria-rowcount", String(count));
+  if (t.st.selected != null && t.st.selected < count) {
+    t.body.setAttribute("aria-activedescendant", `ui-tr-${el._node.id}-${t.st.selected}`);
+  } else t.body.removeAttribute("aria-activedescendant");
+}
+
+function dataTableRow(el, index, cells) {
+  const p = el._node.p;
+  const st = el._table.st;
+  const rowh = Number(p.row_height) || 40;
+  const row = UI.h("div", "ui-table-row");
+  row.id = `ui-tr-${el._node.id}-${index}`;
+  row.dataset.index = String(index);
+  row.setAttribute("role", "row");
+  row.setAttribute("aria-rowindex", String(index + 1));
+  row.setAttribute("aria-selected", String(st.selected === index));
+  row.classList.toggle("selected", st.selected === index);
+  row.style.top = `${index * rowh}px`;
+  row.style.height = `${rowh}px`;
+  for (const col of p.columns || []) {
+    const value = cells && typeof cells === "object" ? cells[col.name] : "";
+    const cell = UI.h("div", `ui-table-cell align-${col.align || "left"}`, value ?? "");
+    cell.setAttribute("role", "gridcell");
+    row.append(cell);
+  }
+  return row;
+}
+
+function dataTableReset(el) {
+  const t = el._table;
+  t.st.gen += 1;
+  t.st.fetching = false;
+  for (const row of t.st.rows.values()) row.remove();
+  t.st.rows.clear();
+  t.layer.replaceChildren();
+}
+
+function dataTableFill(el) {
+  if (!el._node || !el.isConnected) return;
+  const t = el._table;
+  const st = t.st;
+  const p = el._node.p;
+  const rowh = Number(p.row_height) || 40;
+  const count = Math.max(0, Number(p.count) || 0);
+  t.spacer.style.height = `${count * rowh}px`;
+  const viewTop = t.body.scrollTop;
+  const viewH = t.body.clientHeight || 480;
+  const first = Math.max(0, Math.floor(viewTop / rowh) - DATA_OVERSCAN);
+  const last = Math.min(count, Math.ceil((viewTop + viewH) / rowh) + DATA_OVERSCAN);
+  for (const [i, row] of st.rows) {
+    if (i < first || i >= last) {
+      row.remove();
+      st.rows.delete(i);
+    }
+  }
+  const missing = [];
+  for (let i = first; i < last; i++) if (!st.rows.has(i)) missing.push(i);
+  if (!missing.length || st.fetching) return;
+  st.fetching = true;
+  const gen = st.gen;
+  const start = missing[0];
+  const end = missing[missing.length - 1] + 1;
+  Promise.resolve(UI.transport.rows(el._node.id, start, end))
+    .then((data) => {
+      if (gen !== st.gen || !el.isConnected) return;
+      st.fetching = false;
+      if (data && Number.isInteger(data.count) && data.count !== Number(el._node.p.count)) {
+        // o servidor corrigiu a contagem: espera o próximo patch ou pede de novo com o total certo
+        st.count = data.count;
+      }
+      if (data && Array.isArray(data.rows)) {
+        data.rows.forEach((cells, k) => {
+          const index = start + k;
+          if (index >= count || st.rows.has(index)) return;
+          const row = dataTableRow(el, index, cells);
+          t.layer.append(row);
+          st.rows.set(index, row);
+        });
+      }
+      dataTableFill(el);
+    })
+    .catch(() => {
+      st.fetching = false;
+    });
+}
+
+function dataTableSelect(el, index, emitPick, scroll) {
+  const t = el._table;
+  const st = t.st;
+  const count = Math.max(0, Number(el._node.p.count) || 0);
+  if (!Number.isInteger(index) || index < 0 || index >= count) return;
+  st.selected = index;
+  for (const [i, row] of st.rows) {
+    row.classList.toggle("selected", i === index);
+    row.setAttribute("aria-selected", String(i === index));
+  }
+  if (scroll) {
+    const rowh = Number(el._node.p.row_height) || 40;
+    const top = index * rowh;
+    const bottom = top + rowh;
+    if (top < t.body.scrollTop) t.body.scrollTop = top;
+    else if (bottom > t.body.scrollTop + t.body.clientHeight) t.body.scrollTop = bottom - t.body.clientHeight;
+  }
+  if (emitPick) {
+    // espera o patch de seleção? não: o índice é válido agora; a seleção visual já foi feita
+    dataTableSync(el);
+    UI.emit(el._node.id, "pick", index);
+  } else dataTableFill(el);
+}
+
+function dataTableKey(el, ev) {
+  const t = el._table;
+  const st = t.st;
+  const count = Math.max(0, Number(el._node.p.count) || 0);
+  if (!count) return;
+  const page = Math.max(1, Math.floor((t.body.clientHeight || 400) / (Number(el._node.p.row_height) || 40)));
+  const cur = st.selected == null ? null : st.selected;
+  let next = null;
+  if (ev.key === "ArrowDown") next = cur == null ? 0 : Math.min(count - 1, cur + 1);
+  else if (ev.key === "ArrowUp") next = cur == null ? count - 1 : Math.max(0, cur - 1);
+  else if (ev.key === "Home") next = 0;
+  else if (ev.key === "End") next = count - 1;
+  else if (ev.key === "PageDown") next = Math.min(count - 1, (cur ?? 0) + page);
+  else if (ev.key === "PageUp") next = Math.max(0, (cur ?? 0) - page);
+  else if (ev.key === "Enter") {
+    if (cur == null) return;
+    ev.preventDefault();
+    UI.emit(el._node.id, "pick", cur);
+    return;
+  } else return;
+  ev.preventDefault();
+  dataTableSelect(el, next, false, true);
+}
+
+UI.kind("table", {
+  leaf: true,
+  create(node) {
+    const p = node.p;
+    const el = UI.h("div", "ui-table");
+    el.style.setProperty("--tcols", dataCols(p.columns));
+    el.style.setProperty("--rowh", `${p.row_height || 40}px`);
+    const head = UI.h("div", "ui-table-head");
+    head.setAttribute("role", "row");
+    const body = UI.h("div", "ui-table-body");
+    body.setAttribute("role", "grid");
+    body.tabIndex = 0;
+    const spacer = UI.h("div", "ui-table-spacer");
+    const layer = UI.h("div", "ui-table-layer");
+    body.append(spacer, layer);
+    const empty = UI.h("div", "ui-table-empty", p.empty || "");
+    el.append(head, body, empty);
+    el._table = {
+      head,
+      body,
+      spacer,
+      layer,
+      empty,
+      st: {
+        rows: new Map(),
+        version: p.version,
+        fetching: false,
+        gen: 0,
+        count: p.count ?? 0,
+        selected: p.selected ?? null,
+        sort: p.sort || null,
+      },
+    };
+    body.addEventListener("scroll", () => {
+      if (el._raf) return;
+      el._raf = requestAnimationFrame(() => {
+        el._raf = null;
+        dataTableFill(el);
+      });
+    });
+    body.addEventListener("keydown", (ev) => dataTableKey(el, ev));
+    layer.addEventListener("click", (ev) => {
+      const row = ev.target.closest(".ui-table-row");
+      if (!row || row.parentElement !== layer) return;
+      body.focus({ preventScroll: true });
+      dataTableSelect(el, Number(row.dataset.index), true, false);
+    });
+    el._fill = () => dataTableFill(el);
+    return el;
+  },
+  mounted(el) {
+    dataTableHead(el);
+    dataTableSync(el);
+    // a montagem ainda não ligou o elemento ao documento: mede e pede a fatia no próximo microtask
+    queueMicrotask(() => dataTableFill(el));
+  },
+  update(el, prop, value, _node) {
+    const t = el._table;
+    if (prop === "version") {
+      t.st.version = value;
+      dataTableReset(el);
+      dataTableSync(el);
+      dataTableFill(el);
+    } else if (prop === "count") {
+      dataTableReset(el);
+      dataTableSync(el);
+      dataTableFill(el);
+    } else if (prop === "row_height") {
+      el.style.setProperty("--rowh", `${value || 40}px`);
+      dataTableReset(el);
+      dataTableSync(el);
+      dataTableFill(el);
+    } else if (prop === "selected") {
+      t.st.selected = value ?? null;
+      for (const [i, row] of t.st.rows) {
+        row.classList.toggle("selected", i === t.st.selected);
+        row.setAttribute("aria-selected", String(i === t.st.selected));
+      }
+      dataTableSync(el);
+    } else if (prop === "sort") {
+      t.st.sort = value || null;
+      dataTableHead(el);
+    } else if (prop === "empty") {
+      t.empty.textContent = value || "";
+    } else return false;
+    return true;
+  },
+});
+
+// ---------------------------------------------------------------- lista, paginação e log
+
+UI.kind("list", {
+  create(node) {
+    const el = UI.h("div", "ui-list");
+    el.setAttribute("role", "listbox");
+    el.tabIndex = 0;
+    if (node.p.label) el.setAttribute("aria-label", node.p.label);
+    el._list = { selected: node.p.selected ?? null };
+    const items = () => [...el.querySelectorAll(":scope > .ui-list-item")];
+    const sync = () => {
+      const sel = el._list.selected;
+      let current = null;
+      for (const item of items()) {
+        const on = sel != null && Number(item.dataset.index) === sel;
+        item.classList.toggle("selected", on);
+        item.setAttribute("aria-selected", String(on));
+        if (on) current = item;
+      }
+      if (current) el.setAttribute("aria-activedescendant", current.id);
+      else el.removeAttribute("aria-activedescendant");
+    };
+    const pick = (index, emit) => {
+      el._list.selected = index;
+      sync();
+      const cur = items().find((item) => Number(item.dataset.index) === index);
+      cur?.scrollIntoView({ block: "nearest" });
+      if (emit) UI.emit(el._node.id, "pick", index);
+    };
+    el._list.sync = sync;
+    el.addEventListener("click", (ev) => {
+      const item = ev.target.closest(".ui-list-item");
+      if (!item || item.parentElement !== el) return;
+      pick(Number(item.dataset.index), true);
+    });
+    el.addEventListener("keydown", (ev) => {
+      const all = items();
+      if (!all.length) return;
+      const indices = all.map((item) => Number(item.dataset.index));
+      const at = indices.indexOf(el._list.selected);
+      if (ev.key === "ArrowDown" || ev.key === "ArrowUp") {
+        ev.preventDefault();
+        const delta = ev.key === "ArrowDown" ? 1 : -1;
+        const next =
+          at < 0 ? (delta > 0 ? 0 : indices.length - 1) : Math.max(0, Math.min(indices.length - 1, at + delta));
+        pick(indices[next], false);
+      } else if (ev.key === "Home" || ev.key === "End") {
+        ev.preventDefault();
+        pick(indices[ev.key === "Home" ? 0 : indices.length - 1], false);
+      } else if ((ev.key === "Enter" || ev.key === " ") && el._list.selected != null) {
+        ev.preventDefault();
+        UI.emit(el._node.id, "pick", el._list.selected);
+      }
+    });
+    return el;
+  },
+  mounted(el) {
+    el._list.sync();
+  },
+  update(el, prop, value) {
+    if (prop !== "selected") return false;
+    el._list.selected = value ?? null;
+    el._list.sync();
+    return true;
+  },
+});
+
+UI.kind("listitem", {
+  create(node) {
+    const el = UI.h("div", "ui-list-item");
+    el.id = `ui-li-${node.id}`;
+    el.dataset.index = String(node.p.index ?? 0);
+    el.setAttribute("role", "option");
+    el.setAttribute("aria-selected", "false");
+    return el;
+  },
+});
+
+function dataPageList(page, pages) {
+  if (pages <= 7) return Array.from({ length: pages }, (_, i) => i + 1);
+  const out = [1];
+  const start = Math.max(2, page - 1);
+  const end = Math.min(pages - 1, page + 1);
+  if (start > 2) out.push("…");
+  for (let p = start; p <= end; p++) out.push(p);
+  if (end < pages - 1) out.push("…");
+  out.push(pages);
+  return out;
+}
+
+function dataPaginationRender(el) {
+  const p = el._node.p;
+  const page = Number(p.page) || 1;
+  const pages = Math.max(1, Number(p.pages) || 1);
+  el.replaceChildren();
+  const add = (text, target, aria, disabled, current) => {
+    const btn = UI.h("button", `ui-pagination-item${current ? " active" : ""}${aria ? " nav" : ""}`, text);
+    btn.type = "button";
+    if (aria) btn.setAttribute("aria-label", aria);
+    if (current) btn.setAttribute("aria-current", "page");
+    btn.disabled = !!disabled;
+    btn.dataset.page = String(target);
+    el.append(btn);
+  };
+  add("‹", page - 1, "Página anterior", page <= 1, false);
+  for (const item of dataPageList(page, pages)) {
+    if (item === "…") {
+      const dots = UI.h("span", "ui-page-dots", "…");
+      dots.setAttribute("aria-hidden", "true");
+      el.append(dots);
+    } else add(String(item), item, null, false, item === page);
+  }
+  add("›", page + 1, "Próxima página", page >= pages, false);
+}
+
+UI.kind("pagination", {
+  leaf: true,
+  create(_node) {
+    const el = UI.h("nav", "ui-pagination");
+    el.setAttribute("aria-label", "Paginação");
+    el.addEventListener("click", (ev) => {
+      const btn = ev.target.closest("button[data-page]");
+      if (!btn || btn.disabled) return;
+      const page = Number(btn.dataset.page);
+      if (page === el._node.p.page) return;
+      UI.emit(el._node.id, "change", page);
+    });
+    return el;
+  },
+  mounted(el) {
+    dataPaginationRender(el);
+  },
+  update(el, prop) {
+    if (prop !== "page" && prop !== "pages") return false;
+    dataPaginationRender(el);
+    return true;
+  },
+});
+
+UI.kind("log", {
+  leaf: true,
+  create(node) {
+    const el = UI.h("div", "ui-log");
+    el.setAttribute("role", "log");
+    el.setAttribute("aria-live", "polite");
+    el.tabIndex = 0;
+    el._paint = (lines) => {
+      el.replaceChildren();
+      for (const line of lines || []) el.append(UI.h("div", "ui-log-line", line));
+      if (node.p.follow !== false) {
+        queueMicrotask(() => {
+          el.scrollTop = el.scrollHeight;
+        });
+      }
+    };
+    el._paint(node.p.lines || []);
+    return el;
+  },
+  update(el, prop, value, node) {
+    if (prop === "lines") el._paint(value || []);
+    else if (prop === "follow") {
+      if (node.p.follow !== false) {
+        queueMicrotask(() => {
+          el.scrollTop = el.scrollHeight;
+        });
+      }
+    } else return false;
+    return true;
+  },
+});
+
+// ---------------------------------------------------------------- árvore (ARIA tree)
+
+function dataTreeIndex(nodes) {
+  const map = new Map();
+  const walk = (items, parent, level) => {
+    for (const item of items || []) {
+      const key = String(item.id);
+      map.set(key, { item, parent, level });
+      walk(item.children, key, level + 1);
+    }
+  };
+  walk(nodes, null, 1);
+  return map;
+}
+
+function dataTreeVisible(st) {
+  const out = [];
+  const roots = [];
+  for (const [key, entry] of st.index) if (entry.parent == null) roots.push(key);
+  const walk = (key) => {
+    const entry = st.index.get(key);
+    out.push(key);
+    const kids = entry.item.children || [];
+    if (kids.length && st.expanded.has(key)) for (const kid of kids) walk(String(kid.id));
+  };
+  for (const key of roots) walk(key);
+  return out;
+}
+
+function dataTreeRow(_el, st, key, entry) {
+  const item = entry.item;
+  const hasKids = (item.children || []).length > 0;
+  const open = st.expanded.has(key);
+  const row = UI.h("div", "ui-tree-item");
+  row.dataset.key = key;
+  row.setAttribute("role", "treeitem");
+  row.setAttribute("aria-level", String(entry.level));
+  row.setAttribute("aria-selected", String(st.selected === key));
+  row.classList.toggle("selected", st.selected === key);
+  row.tabIndex = key === st.active ? 0 : -1;
+  row.style.setProperty("--level", String(entry.level - 1));
+  if (hasKids) row.setAttribute("aria-expanded", String(open));
+  const caret = UI.h("span", "ui-tree-caret", hasKids ? (open ? "▾" : "▸") : "");
+  caret.setAttribute("aria-hidden", "true");
+  row.append(caret, UI.h("span", "ui-tree-label", item.label || ""));
+  return row;
+}
+
+function dataTreeRender(el, st) {
+  const hadFocus = el.contains(document.activeElement);
+  const visible = dataTreeVisible(st);
+  if (st.active == null || !visible.includes(st.active)) st.active = visible[0] || null;
+  el.replaceChildren();
+  for (const key of visible) el.append(dataTreeRow(el, st, key, st.index.get(key)));
+  if (hadFocus && st.active) {
+    const cur = [...el.children].find((row) => row.dataset.key === st.active);
+    cur?.focus();
+  }
+}
+
+function dataTreeMove(el, st, key) {
+  if (!key) return;
+  st.active = key;
+  for (const row of el.children) row.tabIndex = row.dataset.key === key ? 0 : -1;
+  const cur = [...el.children].find((row) => row.dataset.key === key);
+  cur?.focus();
+}
+
+function dataTreeSelect(el, st, key) {
+  st.selected = key;
+  st.active = key;
+  for (const row of el.children) {
+    const on = row.dataset.key === key;
+    row.classList.toggle("selected", on);
+    row.setAttribute("aria-selected", String(on));
+    row.tabIndex = on ? 0 : -1;
+  }
+  UI.emit(el._node.id, "pick", key);
+}
+
+function dataTreeToggle(el, st, key, open) {
+  if (open) st.expanded.add(key);
+  else st.expanded.delete(key);
+  st.active = key;
+  dataTreeRender(el, st);
+  const cur = [...el.children].find((row) => row.dataset.key === key);
+  cur?.focus();
+  UI.emit(el._node.id, "toggle", [key, open]);
+}
+
+UI.kind("tree", {
+  create(node) {
+    const p = node.p;
+    const el = UI.h("div", "ui-tree");
+    el.setAttribute("role", "tree");
+    el.tabIndex = -1;
+    if (p.label) el.setAttribute("aria-label", p.label);
+    const st = {
+      index: dataTreeIndex(p.nodes || []),
+      expanded: new Set((p.expanded || []).map(String)),
+      selected: p.selected != null ? String(p.selected) : null,
+      active: p.selected != null ? String(p.selected) : null,
+    };
+    el._tree = st;
+    el.addEventListener("click", (ev) => {
+      const row = ev.target.closest(".ui-tree-item");
+      if (!row || row.parentElement !== el) return;
+      const key = row.dataset.key;
+      const entry = st.index.get(key);
+      if (!entry) return;
+      const hasKids = (entry.item.children || []).length > 0;
+      if (ev.target.closest(".ui-tree-caret") && hasKids) dataTreeToggle(el, st, key, !st.expanded.has(key));
+      else dataTreeSelect(el, st, key);
+      const cur = [...el.children].find((item) => item.dataset.key === key);
+      cur?.focus();
+    });
+    el.addEventListener("keydown", (ev) => {
+      const row = ev.target.closest(".ui-tree-item");
+      if (!row) return;
+      const key = row.dataset.key;
+      const entry = st.index.get(key);
+      if (!entry) return;
+      const visible = dataTreeVisible(st);
+      const at = visible.indexOf(key);
+      const hasKids = (entry.item.children || []).length > 0;
+      const open = st.expanded.has(key);
+      let handled = true;
+      if (ev.key === "ArrowDown") dataTreeMove(el, st, visible[Math.min(visible.length - 1, at + 1)]);
+      else if (ev.key === "ArrowUp") dataTreeMove(el, st, visible[Math.max(0, at - 1)]);
+      else if (ev.key === "Home") dataTreeMove(el, st, visible[0]);
+      else if (ev.key === "End") dataTreeMove(el, st, visible[visible.length - 1]);
+      else if (ev.key === "ArrowRight") {
+        if (hasKids && !open) dataTreeToggle(el, st, key, true);
+        else if (hasKids && open) dataTreeMove(el, st, visible[at + 1]);
+        else handled = false;
+      } else if (ev.key === "ArrowLeft") {
+        if (hasKids && open) dataTreeToggle(el, st, key, false);
+        else if (entry.parent) dataTreeMove(el, st, entry.parent);
+        else handled = false;
+      } else if (ev.key === "Enter" || ev.key === " ") dataTreeSelect(el, st, key);
+      else handled = false;
+      if (handled) ev.preventDefault();
+    });
+    dataTreeRender(el, st);
+    return el;
+  },
+  update(el, prop, value) {
+    const st = el._tree;
+    if (prop === "expanded") {
+      st.expanded = new Set((value || []).map(String));
+      dataTreeRender(el, st);
+    } else if (prop === "selected") {
+      st.selected = value != null ? String(value) : null;
+      if (st.selected) st.active = st.selected;
+      for (const row of el.children) {
+        const on = row.dataset.key === st.selected;
+        row.classList.toggle("selected", on);
+        row.setAttribute("aria-selected", String(on));
+        row.tabIndex = row.dataset.key === st.active ? 0 : -1;
+      }
+    } else return false;
+    return true;
+  },
+});
+
+// ---- src/kinds/form.js
+// Entrada: botão, campo de texto, switch (e os demais controles de formulário).
+
+function buttonContent(el, p) {
+  el.replaceChildren();
+  if (p.loading) el.append(UI.h("span", "ui-spinner-inline"));
+  else if (p.icon) el.append(UI.icon(p.icon));
+  if (p.text) el.append(UI.h("span", "ui-button-label", p.text));
+  if (p.icon_right) el.append(UI.icon(p.icon_right));
+  el.disabled = !!(p.disabled || p.loading);
+  el.className = `ui-button ${p.variant || "default"} ${p.size || "md"}${p.text ? "" : " icon-only"}`;
+  if (!p.text && !el.getAttribute("aria-label")) el.setAttribute("aria-label", p.tooltip || "botão");
+}
+
+UI.kind("button", {
+  leaf: true,
+  create(node) {
+    const el = UI.h("button");
+    el.type = node.p.submit ? "submit" : "button";
+    buttonContent(el, node.p);
+    el.addEventListener("click", () => UI.emit(el._node.id, "click"));
+    return el;
+  },
+  update(el, prop, _value, node) {
+    if (["text", "icon", "icon_right", "variant", "size", "disabled", "loading"].includes(prop)) {
+      buttonContent(el, node.p);
+      return true;
+    }
+    return false;
+  },
+});
+
+/** Rótulo + controle + descrição/erro, como o Field do shadcn. */
+UI.field = (node, control) => {
+  const wrap = UI.h("div", "ui-field");
+  const id = `ui-control-${node.id}`;
+  control.id = id;
+  if (node.p.label) {
+    const label = UI.h("label", "ui-label", node.p.label);
+    label.htmlFor = id;
+    wrap.append(label);
+  }
+  wrap.append(control);
+  const help = UI.h("p", "ui-field-help");
+  wrap.append(help);
+  UI.fieldHelp(wrap, node.p);
+  wrap._control = control;
+  return wrap;
+};
+
+UI.fieldHelp = (wrap, p) => {
+  const help = wrap.querySelector(":scope > .ui-field-help");
+  help.textContent = p.error || p.description || "";
+  help.classList.toggle("error", !!p.error);
+  help.hidden = !(p.error || p.description);
+  const control = wrap._control || wrap.querySelector("input,textarea,select,button");
+  if (control) control.setAttribute("aria-invalid", p.error ? "true" : "false");
+};
+
+const INPUT_DEBOUNCE_MS = 0; // shortcut: manda a cada tecla (9 ms ida e volta); medir antes de pôr debounce
+
+UI.kind("input", {
+  leaf: true,
+  create(node) {
+    const p = node.p;
+    const box = UI.h("div", "ui-input");
+    const input = UI.h("input", "ui-input-control");
+    input.type = p.type || "text";
+    input.value = p.value ?? "";
+    input.placeholder = p.placeholder || "";
+    input.disabled = !!p.disabled;
+    if (p.icon) box.append(UI.icon(p.icon));
+    box.append(input);
+    const wrap = UI.field(node, input);
+    wrap.replaceChild(box, input);
+    box.append(input);
+    let timer = null;
+    input.addEventListener("input", () => {
+      clearTimeout(timer);
+      input._sent = input.value; // o Python só devolve o valor se for diferente: o cursor não pula
+      timer = setTimeout(() => UI.emit(wrap._node.id, "change", input.value), INPUT_DEBOUNCE_MS);
+    });
+    input.addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter" && !ev.isComposing) UI.emit(wrap._node.id, "submit", input.value);
+    });
+    return wrap;
+  },
+  update(el, prop, value, node) {
+    const input = el._control;
+    if (prop === "value") {
+      if (input.value !== (value ?? "") && value !== input._sent) input.value = value ?? "";
+      input._sent = undefined;
+    } else if (prop === "placeholder") input.placeholder = value || "";
+    else if (prop === "disabled") input.disabled = !!value;
+    else if (prop === "error" || prop === "description") UI.fieldHelp(el, node.p);
+    else return false;
+    return true;
+  },
+});
+
+UI.kind("switch", {
+  leaf: true,
+  create(node) {
+    const p = node.p;
+    const wrap = UI.h("label", "ui-switch-row");
+    const btn = UI.h("button", "ui-switch");
+    btn.type = "button";
+    btn.setAttribute("role", "switch");
+    btn.setAttribute("aria-checked", String(!!p.checked));
+    btn.disabled = !!p.disabled;
+    btn.append(UI.h("span", "ui-switch-thumb"));
+    // manda o valor novo, não "inverta": dois cliques rápidos terminam iguais à tela
+    btn.addEventListener("click", () => {
+      const next = btn.getAttribute("aria-checked") !== "true";
+      btn.setAttribute("aria-checked", String(next));
+      UI.emit(wrap._node.id, "change", next);
+    });
+    wrap.append(btn);
+    if (p.label) wrap.append(UI.h("span", "ui-switch-label", p.label));
+    wrap._control = btn;
+    return wrap;
+  },
+  update(el, prop, value) {
+    if (prop === "checked") el._control.setAttribute("aria-checked", String(!!value));
+    else if (prop === "disabled") el._control.disabled = !!value;
+    else return false;
+    return true;
+  },
+});
+
+// ---------------------------------------------------------------- helpers dos controles novos
+
+const formSame = (a, b) => a === b || (Number.isNaN(a) && Number.isNaN(b));
+
+/** Envolve um input com a caixa `.ui-input` e o rótulo/ajuda do `UI.field`. */
+function formBox(node, control, extra = "") {
+  const box = UI.h("div", `ui-input${extra ? ` ${extra}` : ""}`);
+  box.append(control);
+  const wrap = UI.field(node, control);
+  wrap.replaceChild(box, control);
+  box.append(control);
+  return wrap;
+}
+
+/** Caixa para controles que não são um `<input>` (grupos, sliders, botões). */
+function _formGroup(node, control) {
+  const wrap = UI.h("div", "ui-field");
+  if (node.p.label) {
+    wrap.append(UI.h("span", "ui-label", node.p.label));
+    if (!control.getAttribute("aria-label") && !control.getAttribute("aria-labelledby")) {
+      control.setAttribute("aria-label", node.p.label);
+    }
+  }
+  wrap.append(control);
+  const help = UI.h("p", "ui-field-help");
+  help.hidden = true;
+  wrap.append(help);
+  wrap._control = control;
+  if (node.p.description || node.p.error) UI.fieldHelp(wrap, node.p);
+  return wrap;
+}
+
+// ---------------------------------------------------------------- textarea, number, checkbox
+
+UI.kind("textarea", {
+  leaf: true,
+  create(node) {
+    const p = node.p;
+    const ta = UI.h("textarea", "ui-input-control ui-textarea");
+    ta.rows = p.rows || 3;
+    ta.value = p.value ?? "";
+    ta.placeholder = p.placeholder || "";
+    ta.disabled = !!p.disabled;
+    const wrap = formBox(node, ta, "ui-textarea-box");
+    const grow = () => {
+      if (!node.p.auto_grow) return;
+      ta.style.height = "auto";
+      ta.style.height = `${ta.scrollHeight}px`;
+    };
+    if (p.auto_grow) {
+      ta.classList.add("auto-grow");
+      queueMicrotask(grow);
+    }
+    let timer = null;
+    ta.addEventListener("input", () => {
+      grow();
+      clearTimeout(timer);
+      ta._sent = ta.value; // só devolve o valor se diferente: o cursor não pula
+      timer = setTimeout(() => UI.emit(wrap._node.id, "change", ta.value), INPUT_DEBOUNCE_MS);
+    });
+    return wrap;
+  },
+  update(el, prop, value, node) {
+    const ta = el._control;
+    if (prop === "value") {
+      const text = value ?? "";
+      if (ta.value !== text && text !== ta._sent) ta.value = text;
+      ta._sent = undefined;
+    } else if (prop === "placeholder") ta.placeholder = value || "";
+    else if (prop === "rows") ta.rows = value || 3;
+    else if (prop === "disabled") ta.disabled = !!value;
+    else if (prop === "auto_grow") {
+      ta.classList.toggle("auto-grow", !!value);
+      ta.style.height = "";
+      if (value) {
+        ta.style.height = "auto";
+        ta.style.height = `${ta.scrollHeight}px`;
+      }
+    } else if (prop === "error" || prop === "description") UI.fieldHelp(el, node.p);
+    else return false;
+    return true;
+  },
+});
+
+function formNumberOut(value, p) {
+  let v = value;
+  if (p.min != null) v = Math.max(v, p.min);
+  if (p.max != null) v = Math.min(v, p.max);
+  const step = p.step ?? 1;
+  const integer = Number.isInteger(step) && Number.isInteger(p.min ?? 0) && Number.isInteger(p.max ?? 0);
+  return integer ? Math.round(v) : v;
+}
+
+UI.kind("number", {
+  leaf: true,
+  create(node) {
+    const p = node.p;
+    const input = UI.h("input", "ui-input-control");
+    input.type = "number";
+    if (p.min != null) input.min = String(p.min);
+    if (p.max != null) input.max = String(p.max);
+    if (p.step != null) input.step = String(p.step);
+    input.value = p.value ?? "";
+    input.placeholder = p.placeholder || "";
+    input.disabled = !!p.disabled;
+    const wrap = formBox(node, input);
+    let timer = null;
+    input.addEventListener("input", () => {
+      const raw = input.valueAsNumber;
+      if (!Number.isFinite(raw)) return;
+      const out = formNumberOut(raw, node.p);
+      input._sent = String(out);
+      clearTimeout(timer);
+      timer = setTimeout(() => UI.emit(wrap._node.id, "change", out), INPUT_DEBOUNCE_MS);
+    });
+    return wrap;
+  },
+  update(el, prop, value, node) {
+    const input = el._control;
+    if (prop === "value") {
+      const text = value == null ? "" : String(value);
+      if (input.value !== text && text !== input._sent) input.value = text;
+      input._sent = undefined;
+    } else if (prop === "min" || prop === "max" || prop === "step") {
+      if (value == null) input.removeAttribute(prop);
+      else input.setAttribute(prop, String(value));
+    } else if (prop === "placeholder") input.placeholder = value || "";
+    else if (prop === "disabled") input.disabled = !!value;
+    else if (prop === "error" || prop === "description") UI.fieldHelp(el, node.p);
+    else return false;
+    return true;
+  },
+});
+
+UI.kind("checkbox", {
+  leaf: true,
+  create(node) {
+    const p = node.p;
+    const wrap = UI.h("div", "ui-field");
+    const row = UI.h("label", "ui-checkbox-row");
+    const input = UI.h("input", "ui-checkbox");
+    input.type = "checkbox";
+    input.id = `ui-control-${node.id}`;
+    input.checked = !!p.checked;
+    input.indeterminate = !!p.indeterminate;
+    if (p.indeterminate) input.setAttribute("aria-checked", "mixed");
+    input.disabled = !!p.disabled;
+    const text = UI.h("span", "ui-checkbox-label", p.label || "");
+    text.hidden = !p.label;
+    row.append(input, text);
+    wrap.append(row);
+    const help = UI.h("p", "ui-field-help");
+    help.hidden = true;
+    wrap.append(help);
+    wrap._control = input;
+    wrap._label = text;
+    if (p.description || p.error) UI.fieldHelp(wrap, p);
+    input.addEventListener("change", () => {
+      input.indeterminate = false;
+      input.removeAttribute("aria-checked");
+      UI.emit(wrap._node.id, "change", input.checked);
+    });
+    return wrap;
+  },
+  update(el, prop, value, node) {
+    const input = el._control;
+    if (prop === "checked") {
+      input.checked = !!value;
+      if (value) {
+        input.indeterminate = false;
+        input.removeAttribute("aria-checked");
+      }
+    } else if (prop === "indeterminate") {
+      input.indeterminate = !!value;
+      if (value) input.setAttribute("aria-checked", "mixed");
+      else if (input.getAttribute("aria-checked") === "mixed") input.removeAttribute("aria-checked");
+    } else if (prop === "label") {
+      el._label.textContent = value || "";
+      el._label.hidden = !value;
+    } else if (prop === "disabled") input.disabled = !!value;
+    else if (prop === "error" || prop === "description") UI.fieldHelp(el, node.p);
+    else return false;
+    return true;
+  },
+});
+
+// ---------------------------------------------------------------- radio, slider, toggle
+
+UI.kind("radiogroup", {
+  leaf: true,
+  create(node) {
+    const p = node.p;
+    const wrap = UI.h("div", "ui-field");
+    if (p.label) wrap.append(UI.h("span", "ui-label", p.label));
+    const group = UI.h("div", "ui-radiogroup");
+    group.setAttribute("role", "radiogroup");
+    if (p.label) group.setAttribute("aria-label", p.label);
+    if (p.disabled) group.setAttribute("aria-disabled", "true");
+    const name = `ui-radio-${node.id}`;
+    const st = { value: p.value };
+    const inputs = [];
+    const sync = () => {
+      const any = inputs.some((_input, i) => formSame(p.options[i].value, st.value));
+      inputs.forEach((input, i) => {
+        const on = formSame(p.options[i].value, st.value);
+        input.checked = on;
+        input.tabIndex = on || (!any && i === 0) ? 0 : -1;
+      });
+    };
+    p.options.forEach((opt, i) => {
+      const row = UI.h("label", "ui-radio-row");
+      const input = UI.h("input", "ui-radio");
+      input.type = "radio";
+      input.name = name;
+      input.value = String(i);
+      input.disabled = !!p.disabled;
+      input.addEventListener("change", () => {
+        st.value = p.options[i].value;
+        sync();
+        UI.emit(wrap._node.id, "change", st.value);
+      });
+      inputs.push(input);
+      row.append(input, UI.h("span", "ui-radio-label", opt.label));
+      group.append(row);
+    });
+    sync();
+    group.addEventListener("keydown", (ev) => {
+      if (p.disabled) return;
+      const dir = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[ev.key];
+      if (!dir) return;
+      const cur = inputs.indexOf(document.activeElement);
+      if (cur < 0) return;
+      ev.preventDefault();
+      const next = (cur + dir + inputs.length) % inputs.length;
+      inputs[next].focus();
+      if (!inputs[next].checked) inputs[next].click();
+    });
+    wrap.append(group);
+    const help = UI.h("p", "ui-field-help");
+    help.hidden = true;
+    wrap.append(help);
+    wrap._control = group;
+    wrap._radio = { state: st, sync, inputs };
+    if (p.description || p.error) UI.fieldHelp(wrap, p);
+    return wrap;
+  },
+  update(el, prop, value, node) {
+    const r = el._radio;
+    if (prop === "value") {
+      r.state.value = value;
+      r.sync();
+    } else if (prop === "disabled") {
+      for (const input of r.inputs) input.disabled = !!value;
+      if (value) el._control.setAttribute("aria-disabled", "true");
+      else el._control.removeAttribute("aria-disabled");
+    } else if (prop === "error" || prop === "description") UI.fieldHelp(el, node.p);
+    else return false;
+    return true;
+  },
+});
+
+UI.kind("slider", {
+  leaf: true,
+  create(node) {
+    const p = node.p;
+    const wrap = UI.h("div", "ui-field ui-slider-field");
+    if (p.label) wrap.append(UI.h("span", "ui-label", p.label));
+    const box = UI.h("div", "ui-slider");
+    const span = Array.isArray(p.value);
+    if (span) box.classList.add("range");
+    const min = p.min ?? 0;
+    const max = p.max ?? 100;
+    const step = p.step ?? 1;
+    const cur = (span ? p.value : [p.value ?? min]).map(Number);
+    const out = UI.h("span", "ui-slider-value");
+    const show = () => {
+      out.textContent = span ? `${cur[0]} – ${cur[1]}` : String(cur[0]);
+    };
+    const inputs = [];
+    for (let i = 0; i < (span ? 2 : 1); i++) {
+      const input = UI.h("input", "ui-slider-input");
+      input.type = "range";
+      input.min = String(min);
+      input.max = String(max);
+      input.step = String(step);
+      input.value = String(cur[i]);
+      input.disabled = !!p.disabled;
+      const side = span ? (i === 0 ? "mínimo" : "máximo") : "";
+      input.setAttribute("aria-label", p.label ? `${p.label}${side ? ` (${side})` : ""}` : side || "valor");
+      input.addEventListener("input", () => {
+        let v = Number(input.value);
+        if (span) {
+          // o cursor de baixo não passa do de cima, e vice-versa
+          v = i === 0 ? Math.min(v, cur[1]) : Math.max(v, cur[0]);
+          input.value = String(v);
+          cur[i] = v;
+        } else cur[0] = v;
+        show();
+        UI.emit(wrap._node.id, "input", span ? cur.slice() : cur[0]);
+      });
+      inputs.push(input);
+      box.append(input);
+    }
+    show();
+    wrap.append(box, out);
+    const help = UI.h("p", "ui-field-help");
+    help.hidden = true;
+    wrap.append(help);
+    wrap._control = inputs[0];
+    wrap._slider = { span, cur, inputs, show };
+    if (p.description || p.error) UI.fieldHelp(wrap, p);
+    return wrap;
+  },
+  update(el, prop, value, node) {
+    const s = el._slider;
+    if (prop === "value") {
+      const isSpan = Array.isArray(value);
+      if (isSpan !== s.span) return false;
+      const next = (isSpan ? value : [value ?? 0]).map(Number);
+      for (let i = 0; i < s.inputs.length; i++) {
+        if (s.cur[i] !== next[i]) {
+          s.cur[i] = next[i];
+          s.inputs[i].value = String(next[i]);
+        }
+      }
+      s.show();
+    } else if (prop === "disabled") {
+      for (const input of s.inputs) input.disabled = !!value;
+    } else if (prop === "min" || prop === "max" || prop === "step") {
+      for (const input of s.inputs) input.setAttribute(prop, String(value));
+    } else if (prop === "error" || prop === "description") UI.fieldHelp(el, node.p);
+    else return false;
+    return true;
+  },
+});
+
+function formToggleContent(el, p) {
+  el.replaceChildren();
+  if (p.icon) el.append(UI.icon(p.icon));
+  if (p.label) el.append(UI.h("span", "", p.label));
+  el.setAttribute("aria-label", p.label || p.tooltip || "alternar");
+}
+
+UI.kind("toggle", {
+  leaf: true,
+  create(node) {
+    const p = node.p;
+    const btn = UI.h("button", "ui-toggle");
+    btn.type = "button";
+    btn.setAttribute("aria-pressed", String(!!p.pressed));
+    btn.disabled = !!p.disabled;
+    formToggleContent(btn, p);
+    btn.addEventListener("click", () => {
+      const next = btn.getAttribute("aria-pressed") !== "true";
+      btn.setAttribute("aria-pressed", String(next));
+      UI.emit(btn._node.id, "change", next);
+    });
+    return btn;
+  },
+  update(el, prop, value, node) {
+    if (prop === "pressed") el.setAttribute("aria-pressed", String(!!value));
+    else if (prop === "disabled") el.disabled = !!value;
+    else if (prop === "label" || prop === "icon") formToggleContent(el, node.p);
+    else return false;
+    return true;
+  },
+});
+
+UI.kind("togglegroup", {
+  leaf: true,
+  create(node) {
+    const p = node.p;
+    const wrap = UI.h("div", "ui-field");
+    if (p.label) wrap.append(UI.h("span", "ui-label", p.label));
+    const group = UI.h("div", "ui-togglegroup");
+    group.setAttribute("role", "group");
+    if (p.label) group.setAttribute("aria-label", p.label);
+    const multi = !!p.multi;
+    const st = { value: p.value };
+    const buttons = [];
+    const sync = () => {
+      buttons.forEach((btn, i) => {
+        const v = p.options[i].value;
+        const on = multi
+          ? Array.isArray(st.value) && st.value.some((item) => formSame(item, v))
+          : formSame(st.value, v);
+        btn.setAttribute("aria-pressed", String(on));
+      });
+    };
+    p.options.forEach((opt, _i) => {
+      const btn = UI.h("button", "ui-toggle");
+      btn.type = "button";
+      btn.disabled = !!p.disabled;
+      if (opt.icon) btn.append(UI.icon(opt.icon));
+      if (opt.label) btn.append(UI.h("span", "", opt.label));
+      btn.setAttribute("aria-label", opt.label || "opção");
+      btn.addEventListener("click", () => {
+        if (multi) {
+          const cur = Array.isArray(st.value) ? [...st.value] : [];
+          const at = cur.findIndex((item) => formSame(item, opt.value));
+          if (at >= 0) cur.splice(at, 1);
+          else cur.push(opt.value);
+          st.value = cur;
+          sync();
+          UI.emit(wrap._node.id, "change", cur.slice());
+        } else {
+          st.value = formSame(st.value, opt.value) ? null : opt.value;
+          sync();
+          UI.emit(wrap._node.id, "change", st.value);
+        }
+      });
+      buttons.push(btn);
+      group.append(btn);
+    });
+    sync();
+    wrap.append(group);
+    wrap._control = group;
+    wrap._group = { state: st, sync, buttons };
+    return wrap;
+  },
+  update(el, prop, value, _node) {
+    const g = el._group;
+    if (prop === "value") {
+      g.state.value = value;
+      g.sync();
+    } else if (prop === "disabled") {
+      for (const btn of g.buttons) btn.disabled = !!value;
+    } else return false;
+    return true;
+  },
+});
+
+UI.kind("form", {
+  create() {
+    const el = UI.h("form", "ui-form");
+    el.noValidate = true;
+    el.addEventListener("submit", (ev) => {
+      ev.preventDefault();
+      UI.emit(el._node.id, "submit");
+    });
+    return el;
+  },
+});
+
+// ---- src/kinds/layout.js
+// Layout: linha, coluna, grade e célula de grade.
+
+UI.kind("row", {
+  create(node) {
+    const el = UI.h("div", "ui-row");
+    el.classList.toggle("wrap", !!node.p.wrap);
+    return el;
+  },
+  update(el, prop, value) {
+    if (prop !== "wrap") return false;
+    el.classList.toggle("wrap", !!value);
+    return true;
+  },
+});
+
+UI.kind("column", { create: () => UI.h("div", "ui-column") });
+
+function gridColumns(el, p) {
+  let cols = "";
+  if (p.min_cell != null) cols = `repeat(auto-fill, minmax(min(${UI.size(p.min_cell)}, 100%), 1fr))`;
+  else if (typeof p.cols === "number") cols = `repeat(${p.cols}, minmax(0, 1fr))`;
+  else if (p.cols) cols = p.cols;
+  el.style.gridTemplateColumns = cols;
+}
+
+UI.kind("grid", {
+  create(node) {
+    const el = UI.h("div", "ui-grid");
+    gridColumns(el, node.p);
+    return el;
+  },
+  update(el, prop, _value, node) {
+    if (prop !== "cols" && prop !== "min_cell") return false;
+    gridColumns(el, node.p);
+    return true;
+  },
+});
+
+UI.kind("span", {
+  create(node) {
+    const el = UI.h("div", "ui-span");
+    el.style.gridColumn = `span ${node.p.cols || 1}`;
+    el.style.gridRow = `span ${node.p.rows || 1}`;
+    return el;
+  },
+});
+
+// ---------------------------------------------------------------- estrutura
+
+UI.kind("stack", { create: () => UI.h("div", "ui-stack") });
+UI.kind("center", { create: () => UI.h("div", "ui-center") });
+UI.kind("spacer", { leaf: true, create: () => UI.h("div", "ui-spacer") });
+UI.kind("page", { create: () => UI.h("main", "ui-page") });
+
+UI.kind("sidebar", {
+  create(node) {
+    const p = node.p;
+    const el = UI.h("aside", "ui-sidebar");
+    el.setAttribute("aria-label", p.title || "Barra lateral");
+    el.classList.toggle("collapsed", !!p.collapsed);
+    const head = UI.h("div", "ui-sidebar-header");
+    head.append(UI.h("span", "ui-sidebar-title", p.title || ""));
+    if ((node.on || []).includes("toggle")) {
+      const btn = UI.h("button", "ui-sidebar-toggle");
+      btn.type = "button";
+      btn.setAttribute("aria-label", "Recolher ou expandir barra lateral");
+      btn.append(UI.icon(p.toggle_icon));
+      btn.addEventListener("click", () => UI.emit(el._node.id, "toggle"));
+      head.append(btn);
+    }
+    const body = UI.h("nav", "ui-sidebar-body");
+    el.append(head, body);
+    el._slot = body;
+    return el;
+  },
+  update(el, prop, value) {
+    if (prop !== "collapsed") return false;
+    el.classList.toggle("collapsed", !!value);
+    return true;
+  },
+});
+
+function navContent(el, p) {
+  el.replaceChildren();
+  if (p.icon) el.append(UI.icon(p.icon, 18));
+  el.append(UI.h("span", "ui-nav-label", p.text || ""));
+  el.classList.toggle("active", !!p.active);
+  if (p.active) el.setAttribute("aria-current", "page");
+  else el.removeAttribute("aria-current");
+  if (!p.text) el.setAttribute("aria-label", p.tooltip || "item");
+}
+
+UI.kind("nav-item", {
+  leaf: true,
+  create(node) {
+    const el = UI.h("button", "ui-nav-item");
+    el.type = "button";
+    navContent(el, node.p);
+    el.addEventListener("click", () => UI.emit(el._node.id, "click"));
+    return el;
+  },
+  update(el, prop, _value, node) {
+    if (!["text", "icon", "active"].includes(prop)) return false;
+    navContent(el, node.p);
+    return true;
+  },
+});
+
+// ---------------------------------------------------------------- Split
+
+const SPLIT_HANDLE = "6px";
+
+function splitBounds(p) {
+  const min = Number(p.minimum ?? 0.1);
+  const max = Number(p.maximum ?? 0.9);
+  return [Math.min(min, max), Math.max(min, max)];
+}
+
+function paintSplit(el, p, ratio) {
+  const [min, max] = splitBounds(p);
+  const r = Math.min(max, Math.max(min, Number(ratio) || 0));
+  el.classList.toggle("vertical", !!p.vertical);
+  if (p.vertical) {
+    el.style.gridTemplateColumns = "minmax(0, 1fr)";
+    el.style.gridTemplateRows = `${r}fr ${SPLIT_HANDLE} ${1 - r}fr`;
+  } else {
+    el.style.gridTemplateRows = "minmax(0, 1fr)";
+    el.style.gridTemplateColumns = `${r}fr ${SPLIT_HANDLE} ${1 - r}fr`;
+  }
+  el._ratio = r;
+  const div = el._divider;
+  div.setAttribute("aria-orientation", p.vertical ? "horizontal" : "vertical");
+  div.setAttribute("aria-valuenow", String(Math.round(r * 100)));
+  div.setAttribute("aria-valuemin", String(Math.round(min * 100)));
+  div.setAttribute("aria-valuemax", String(Math.round(max * 100)));
+  return r;
+}
+
+function splitPointerRatio(el, ev) {
+  const box = el.getBoundingClientRect();
+  const vertical = !!el._node.p.vertical;
+  const total = vertical ? box.height : box.width;
+  if (!total) return 0.5;
+  return vertical ? (ev.clientY - box.top) / total : (ev.clientX - box.left) / total;
+}
+
+function splitKeys(el, ev) {
+  const vertical = !!el._node.p.vertical;
+  const step = ev.shiftKey ? 0.1 : 0.02;
+  let next = null;
+  if (ev.key === (vertical ? "ArrowUp" : "ArrowLeft")) next = el._ratio - step;
+  else if (ev.key === (vertical ? "ArrowDown" : "ArrowRight")) next = el._ratio + step;
+  else if (ev.key === "Home") next = 0;
+  else if (ev.key === "End") next = 1;
+  if (next == null) return;
+  ev.preventDefault();
+  const r = paintSplit(el, el._node.p, next);
+  UI.emit(el._node.id, "change", Math.round(r * 1000) / 1000);
+}
+
+UI.kind("split", {
+  create(node) {
+    const el = UI.h("div", "ui-split");
+    const paneA = UI.h("div", "ui-split-pane");
+    const paneB = UI.h("div", "ui-split-pane");
+    const divider = UI.h("div", "ui-split-divider");
+    divider.setAttribute("role", "separator");
+    divider.setAttribute("tabindex", "0");
+    divider.setAttribute("aria-label", "Redimensionar painéis");
+    el.append(paneA, divider, paneB);
+    el._divider = divider;
+    // Os dois filhos vão para painéis diferentes, na ordem em que o núcleo os acrescenta.
+    el._slot = {
+      get children() {
+        return [...paneA.children, ...paneB.children];
+      },
+      append(child) {
+        (paneA.children.length === 0 ? paneA : paneB).append(child);
+      },
+      insertBefore(child, ref) {
+        if (ref && paneB.contains(ref)) paneB.insertBefore(child, ref);
+        else if (ref) paneA.insertBefore(child, ref);
+        else (paneA.children.length === 0 ? paneA : paneB).append(child);
+      },
+    };
+    paintSplit(el, node.p, node.p.ratio ?? 0.5);
+    let drag = null;
+    divider.addEventListener("pointerdown", (ev) => {
+      if (ev.button !== 0) return;
+      ev.preventDefault();
+      divider.setPointerCapture(ev.pointerId);
+      drag = ev.pointerId;
+      el.classList.add("dragging");
+    });
+    divider.addEventListener("pointermove", (ev) => {
+      if (drag !== ev.pointerId) return;
+      paintSplit(el, el._node.p, splitPointerRatio(el, ev));
+    });
+    divider.addEventListener("pointerup", (ev) => {
+      if (drag !== ev.pointerId) return;
+      drag = null;
+      el.classList.remove("dragging");
+      UI.emit(el._node.id, "change", Math.round(el._ratio * 1000) / 1000);
+    });
+    divider.addEventListener("pointercancel", () => {
+      drag = null;
+      el.classList.remove("dragging");
+      paintSplit(el, el._node.p, el._node.p.ratio ?? 0.5);
+    });
+    divider.addEventListener("keydown", (ev) => splitKeys(el, ev));
+    return el;
+  },
+  update(el, prop, _value, node) {
+    if (!["ratio", "vertical", "minimum", "maximum"].includes(prop)) return false;
+    paintSplit(el, node.p, node.p.ratio ?? 0.5);
+    return true;
+  },
+});
+
+// ---------------------------------------------------------------- Scroll
+
+UI.kind("scroll", {
+  create(node) {
+    const el = UI.h("div", "ui-scroll");
+    el.tabIndex = 0;
+    el._follow = !!node.p.follow;
+    el._followNow = () => {
+      if (el._follow) el.scrollTop = el.scrollHeight;
+    };
+    new MutationObserver(el._followNow).observe(el, { childList: true, subtree: true, characterData: true });
+    queueMicrotask(el._followNow);
+    return el;
+  },
+  update(el, prop, value) {
+    if (prop !== "follow") return false;
+    el._follow = !!value;
+    if (value) el._followNow();
+    return true;
+  },
+});
+
+// ---------------------------------------------------------------- Tabs
+
+function renderTabButtons(el, node) {
+  const p = node.p;
+  const tabs = p.tabs || [];
+  el._tablist.replaceChildren();
+  el._tablist.setAttribute("aria-label", p.label || "Abas");
+  tabs.forEach(([id, label], index) => {
+    const btn = UI.h("button", "ui-tab", label);
+    btn.type = "button";
+    btn.id = `ui-tab-${node.id}-${index}`;
+    btn.setAttribute("role", "tab");
+    btn.setAttribute("aria-controls", `ui-tabpanel-${node.id}`);
+    btn.addEventListener("click", () => {
+      if (btn.getAttribute("aria-selected") !== "true") UI.emit(el._node.id, "change", id);
+    });
+    el._tablist.append(btn);
+  });
+  el._tabIds = tabs.map(([id]) => id);
+  syncTabs(el, node);
+}
+
+function syncTabs(el, node) {
+  const value = String(node.p.value ?? "");
+  const buttons = [...el._tablist.querySelectorAll('[role="tab"]')];
+  let active = null;
+  buttons.forEach((btn, index) => {
+    const selected = String((el._tabIds || [])[index] ?? "") === value;
+    btn.setAttribute("aria-selected", String(selected));
+    btn.tabIndex = selected ? 0 : -1;
+    if (selected) active = btn;
+  });
+  if (!active && buttons[0]) {
+    buttons[0].tabIndex = 0;
+    active = buttons[0];
+  }
+  if (active) el._panel.setAttribute("aria-labelledby", active.id);
+  else el._panel.removeAttribute("aria-labelledby");
+}
+
+function tabsKeys(el, ev) {
+  if (!["ArrowRight", "ArrowLeft", "Home", "End"].includes(ev.key)) return;
+  const buttons = [...el._tablist.querySelectorAll('[role="tab"]')];
+  if (!buttons.length) return;
+  const current = Math.max(
+    buttons.indexOf(document.activeElement),
+    buttons.findIndex((b) => b.tabIndex === 0),
+  );
+  let next = current;
+  if (ev.key === "ArrowRight") next = (current + 1) % buttons.length;
+  else if (ev.key === "ArrowLeft") next = (current - 1 + buttons.length) % buttons.length;
+  else if (ev.key === "Home") next = 0;
+  else if (ev.key === "End") next = buttons.length - 1;
+  ev.preventDefault();
+  const btn = buttons[next];
+  btn.focus();
+  if (btn.getAttribute("aria-selected") !== "true") UI.emit(el._node.id, "change", el._tabIds[next]);
+}
+
+UI.kind("tabs", {
+  create(node) {
+    const el = UI.h("div", "ui-tabs");
+    const list = UI.h("div", "ui-tablist");
+    list.setAttribute("role", "tablist");
+    const panel = UI.h("div", "ui-tabpanel");
+    panel.id = `ui-tabpanel-${node.id}`;
+    panel.setAttribute("role", "tabpanel");
+    panel.tabIndex = 0;
+    el.append(list, panel);
+    el._tablist = list;
+    el._panel = panel;
+    el._slot = panel;
+    list.addEventListener("keydown", (ev) => tabsKeys(el, ev));
+    renderTabButtons(el, node);
+    return el;
+  },
+  update(el, prop, _value, node) {
+    if (prop === "value") {
+      syncTabs(el, node);
+      return true;
+    }
+    if (prop === "tabs" || prop === "label") {
+      const hadFocus = el._tablist.contains(document.activeElement);
+      renderTabButtons(el, node);
+      if (hadFocus) el._tablist.querySelector('[aria-selected="true"]')?.focus();
+      return true;
+    }
+    return false;
+  },
+});
+
+// ---------------------------------------------------------------- Collapsible / Accordion
+
+UI.kind("collapsible", {
+  create(node) {
+    const p = node.p;
+    const el = UI.h("details", "ui-collapsible");
+    const summary = UI.h("summary", "ui-collapsible-summary");
+    summary.append(UI.h("span", "ui-collapsible-chevron"), UI.h("span", "ui-collapsible-title", p.title || ""));
+    const body = UI.h("div", "ui-collapsible-body");
+    el.append(summary, body);
+    el._slot = body;
+    el.open = !!p.open;
+    el.addEventListener("toggle", () => {
+      if (el._syncing) {
+        el._syncing = false;
+        return;
+      }
+      UI.emit(el._node.id, "change", el.open);
+    });
+    return el;
+  },
+  update(el, prop, value) {
+    if (prop === "open") {
+      if (el.open !== !!value) {
+        el._syncing = true;
+        el.open = !!value;
+      }
+      return true;
+    }
+    if (prop === "title") {
+      el.querySelector(".ui-collapsible-title").textContent = value ?? "";
+      return true;
+    }
+    return false;
+  },
+});
+
+UI.kind("accordion", { create: () => UI.h("div", "ui-accordion") });
+
+// ---------------------------------------------------------------- Separator
+
+UI.kind("separator", {
+  leaf: true,
+  create(node) {
+    if (node.p.label) {
+      const el = UI.h("div", "ui-separator with-label");
+      el.setAttribute("role", "separator");
+      el.append(UI.h("span", "ui-separator-label", node.p.label));
+      return el;
+    }
+    return UI.h("hr", "ui-separator");
+  },
+  update(el, prop, value) {
+    if (prop !== "label") return false;
+    const labeled = el.classList.contains("with-label");
+    if (!!value !== labeled) return false; // troca <hr> por <div> (ou vice-versa)
+    const span = el.querySelector(".ui-separator-label");
+    if (span) span.textContent = value ?? "";
+    return true;
+  },
+});
+
+// ---------------------------------------------------------------- barras
+
+UI.kind("header", {
+  create(node) {
+    const el = UI.h("header", "ui-header");
+    const title = UI.h("h1", "ui-header-title", node.p.title || "");
+    title.hidden = !node.p.title;
+    const actions = UI.h("div", "ui-header-actions");
+    el.append(title, actions);
+    el._title = title;
+    el._slot = actions;
+    return el;
+  },
+  update(el, prop, value) {
+    if (prop !== "title") return false;
+    el._title.textContent = value ?? "";
+    el._title.hidden = !value;
+    return true;
+  },
+});
+
+UI.kind("statusbar", { create: () => UI.h("footer", "ui-statusbar") });
+
+UI.kind("toolbar", {
+  create(node) {
+    const el = UI.h("div", "ui-toolbar");
+    el.setAttribute("role", "toolbar");
+    if (node.p.label) el.setAttribute("aria-label", node.p.label);
+    return el;
+  },
+  update(el, prop, value) {
+    if (prop !== "label") return false;
+    if (value) el.setAttribute("aria-label", value);
+    else el.removeAttribute("aria-label");
+    return true;
+  },
+});
+
+// ---------------------------------------------------------------- Breadcrumb
+
+function renderBreadcrumb(el, p) {
+  const list = el._list;
+  const items = p.items || [];
+  list.replaceChildren();
+  items.forEach(([label, value], index) => {
+    const li = UI.h("li", "ui-breadcrumb-item");
+    if (index === items.length - 1) {
+      const span = UI.h("span", "ui-breadcrumb-current", label);
+      span.setAttribute("aria-current", "page");
+      li.append(span);
+    } else {
+      const btn = UI.h("button", "ui-breadcrumb-link", label);
+      btn.type = "button";
+      btn.addEventListener("click", () => UI.emit(el._node.id, "click", value));
+      li.append(btn);
+    }
+    list.append(li);
+  });
+}
+
+UI.kind("breadcrumb", {
+  leaf: true,
+  create(node) {
+    const el = UI.h("nav", "ui-breadcrumb");
+    el.setAttribute("aria-label", node.p.label || "Trilha");
+    const list = UI.h("ol", "ui-breadcrumb-list");
+    el.append(list);
+    el._list = list;
+    renderBreadcrumb(el, node.p);
+    return el;
+  },
+  update(el, prop, _value, node) {
+    if (prop === "label") el.setAttribute("aria-label", node.p.label || "Trilha");
+    if (prop === "items" || prop === "label") {
+      renderBreadcrumb(el, node.p);
+      return true;
+    }
+    return false;
+  },
+});
+
+// ---------------------------------------------------------------- AspectRatio
+
+UI.kind("aspect", {
+  create(node) {
+    const el = UI.h("div", "ui-aspect");
+    el.style.aspectRatio = String(node.p.ratio ?? 16 / 9);
+    return el;
+  },
+  update(el, prop, value) {
+    if (prop !== "ratio") return false;
+    el.style.aspectRatio = String(value);
+    return true;
+  },
+});
+
+// ---- src/kinds/overlay.js
+// Sobreposição: diálogos nativos, popovers, menus, dicas e paleta de comandos.
+
+// Posiciona um painel `popover` abaixo de um gatilho, ou no ponto do clique (menu de contexto).
+function positionPanel(panel, trigger, options = {}) {
+  const { point = null, gap = 4 } = options;
+  const rect = panel.getBoundingClientRect();
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  let left;
+  let top;
+  if (point) {
+    left = point.x;
+    top = point.y;
+  } else {
+    const r = trigger.getBoundingClientRect();
+    left = r.left;
+    top = r.bottom + gap;
+    if (top + rect.height > vh - 8 && r.top - gap - rect.height > 8) top = r.top - gap - rect.height;
+  }
+  left = Math.max(8, Math.min(left, vw - rect.width - 8));
+  top = Math.max(8, Math.min(top, vh - rect.height - 8));
+  panel.style.left = `${Math.max(0, left)}px`;
+  panel.style.top = `${Math.max(0, top)}px`;
+}
+
+// ---------------------------------------------------------------- modal nativo
+
+function applyModalText(el, p) {
+  el._title.textContent = p.title || "";
+  el._title.hidden = !p.title;
+  el._desc.textContent = p.description || "";
+  el._desc.hidden = !p.description;
+  if (p.title) {
+    el.setAttribute("aria-labelledby", el._title.id);
+    el.removeAttribute("aria-label");
+  } else {
+    el.removeAttribute("aria-labelledby");
+    el.setAttribute("aria-label", el.classList.contains("ui-sheet") ? "Painel" : "Diálogo");
+  }
+}
+
+function buildModalHeader(el, node) {
+  const p = node.p;
+  const head = UI.h("div", "ui-modal-header");
+  const titles = UI.h("div", "ui-modal-titles");
+  const title = UI.h("h2", "ui-modal-title");
+  title.id = `ui-modal-title-${node.id}`;
+  const desc = UI.h("p", "ui-modal-desc");
+  titles.append(title, desc);
+  const close = UI.h("button", "ui-modal-close", "×");
+  close.type = "button";
+  close.setAttribute("aria-label", "Fechar");
+  close.addEventListener("click", () => el.close("close"));
+  head.append(titles, close);
+  el._title = title;
+  el._desc = desc;
+  applyModalText(el, p);
+  return head;
+}
+
+function bindModal(el, onOpen) {
+  el.addEventListener("close", () => {
+    if (el._syncing) {
+      el._syncing = false;
+      return;
+    }
+    UI.emit(el._node.id, "change", false);
+  });
+  // Clique no fundo: o alvo do clique é o próprio <dialog>.
+  el.addEventListener("click", (ev) => {
+    if (ev.target === el) el.close("backdrop");
+  });
+  el._openModal = () => {
+    if (el.open) return;
+    el.showModal();
+    onOpen?.();
+  };
+  el._syncOpen = (value) => {
+    if (value) {
+      if (!el.open) el._openModal();
+    } else if (el.open) {
+      el._syncing = true;
+      el.close("prop");
+    }
+  };
+}
+
+function openOnMount(el) {
+  if (!el._node.p.open) return;
+  queueMicrotask(() => {
+    if (el.isConnected && el._node.p.open && !el.open) el._openModal();
+  });
+}
+
+function syncModalText(el, node) {
+  applyModalText(el, node.p);
+}
+
+UI.kind("dialog", {
+  create(node) {
+    const el = UI.h("dialog", "ui-modal");
+    el.append(buildModalHeader(el, node));
+    const body = UI.h("div", "ui-modal-body");
+    el.append(body);
+    el._slot = body;
+    bindModal(el);
+    return el;
+  },
+  update(el, prop, value, node) {
+    if (prop === "open") {
+      el._syncOpen(!!value);
+      return true;
+    }
+    if (prop === "title" || prop === "description") {
+      syncModalText(el, node);
+      return true;
+    }
+    return false;
+  },
+  mounted: openOnMount,
+});
+
+const SHEET_SIDES = ["right", "left", "top", "bottom"];
+
+UI.kind("sheet", {
+  create(node) {
+    const p = node.p;
+    const el = UI.h("dialog", `ui-modal ui-sheet side-${p.side || "right"}`);
+    el.append(buildModalHeader(el, node));
+    const body = UI.h("div", "ui-modal-body");
+    el.append(body);
+    el._slot = body;
+    bindModal(el);
+    return el;
+  },
+  update(el, prop, value, node) {
+    if (prop === "open") {
+      el._syncOpen(!!value);
+      return true;
+    }
+    if (prop === "title" || prop === "description") {
+      syncModalText(el, node);
+      return true;
+    }
+    if (prop === "side") {
+      for (const side of SHEET_SIDES) el.classList.remove(`side-${side}`);
+      el.classList.add(`side-${SHEET_SIDES.includes(value) ? value : "right"}`);
+      return true;
+    }
+    return false;
+  },
+  mounted: openOnMount,
+});
+
+// ---------------------------------------------------------------- Popover
+
+UI.kind("popover", {
+  create(node) {
+    const p = node.p;
+    const el = UI.h("div", "ui-popover-wrap");
+    const trigger = UI.h("button", `ui-button outline md ui-popover-trigger${p.trigger_text ? "" : " icon-only"}`);
+    trigger.type = "button";
+    if (p.trigger_icon) trigger.append(UI.icon(p.trigger_icon, 16));
+    if (p.trigger_text) trigger.append(UI.h("span", "", p.trigger_text));
+    else trigger.setAttribute("aria-label", p.tooltip || "Abrir");
+    trigger.setAttribute("aria-haspopup", "dialog");
+    trigger.setAttribute("aria-expanded", "false");
+    const panel = UI.h("div", "ui-popover-panel");
+    panel.id = `ui-popover-${node.id}`;
+    panel.setAttribute("popover", "auto");
+    panel.setAttribute("role", "dialog");
+    panel.setAttribute("aria-label", p.trigger_text || "Popover");
+    trigger.setAttribute("aria-controls", panel.id);
+    trigger.setAttribute("popovertarget", panel.id);
+    el.append(trigger, panel);
+    el._slot = panel;
+    panel.addEventListener("toggle", (ev) => {
+      const isOpen = ev.newState === "open";
+      trigger.setAttribute("aria-expanded", String(isOpen));
+      if (!isOpen) return;
+      positionPanel(panel, trigger);
+      const focusable = panel.querySelector("button, [href], input, select, textarea, [tabindex]:not([tabindex='-1'])");
+      focusable?.focus();
+    });
+    panel.addEventListener("keydown", (ev) => {
+      if (ev.key !== "Escape") return;
+      ev.preventDefault();
+      panel.hidePopover();
+      trigger.focus();
+    });
+    return el;
+  },
+});
+
+// ---------------------------------------------------------------- menus
+
+function renderMenu(panel, host, node) {
+  panel.replaceChildren();
+  const buttons = [];
+  for (const item of node.p.items || []) {
+    if (item.sep) {
+      const sep = UI.h("div", "ui-menu-sep");
+      sep.setAttribute("role", "separator");
+      panel.append(sep);
+      continue;
+    }
+    const btn = UI.h("button", `ui-menu-item${item.destructive ? " destructive" : ""}`);
+    btn.type = "button";
+    btn.setAttribute("role", "menuitem");
+    btn.tabIndex = -1;
+    btn.disabled = !!item.disabled;
+    if (item.icon) btn.append(UI.icon(item.icon, 14));
+    btn.append(UI.h("span", "ui-menu-text", item.text));
+    if (item.shortcut) btn.append(UI.h("span", "ui-menu-shortcut", item.shortcut));
+    btn.addEventListener("click", () => activateMenu(panel, host, item));
+    panel.append(btn);
+    buttons.push(btn);
+  }
+  panel._items = buttons;
+}
+
+function activateMenu(panel, host, item) {
+  const back = panel._returnFocus || panel._trigger;
+  panel.hidePopover();
+  back?.focus?.();
+  UI.emit(host._node.id, `item:${item.i}`);
+}
+
+function menuKeydown(panel, ev) {
+  const items = (panel._items || []).filter((b) => !b.disabled);
+  if (!items.length) return;
+  const index = items.indexOf(document.activeElement);
+  let next = null;
+  if (ev.key === "ArrowDown") next = index < 0 || index === items.length - 1 ? 0 : index + 1;
+  else if (ev.key === "ArrowUp") next = index <= 0 ? items.length - 1 : index - 1;
+  else if (ev.key === "Home") next = 0;
+  else if (ev.key === "End") next = items.length - 1;
+  else if (ev.key === "Escape") {
+    ev.preventDefault();
+    const back = panel._returnFocus || panel._trigger;
+    panel.hidePopover();
+    back?.focus?.();
+    return;
+  } else if (ev.key === "Tab") {
+    panel.hidePopover();
+    return;
+  } else {
+    return;
+  }
+  ev.preventDefault();
+  items[next]?.focus();
+}
+
+function focusFirstItem(panel) {
+  (panel._items || []).find((b) => !b.disabled)?.focus();
+}
+
+UI.kind("dropdown-menu", {
+  leaf: true,
+  create(node) {
+    const p = node.p;
+    const el = UI.h("div", "ui-menu-wrap");
+    const trigger = UI.h("button", `ui-button outline md${p.trigger ? "" : " icon-only"}`);
+    trigger.type = "button";
+    if (p.trigger_icon) trigger.append(UI.icon(p.trigger_icon, 16));
+    if (p.trigger) trigger.append(UI.h("span", "", p.trigger));
+    else trigger.setAttribute("aria-label", p.tooltip || "Menu");
+    trigger.setAttribute("aria-haspopup", "menu");
+    trigger.setAttribute("aria-expanded", "false");
+    const panel = UI.h("div", "ui-menu");
+    panel.id = `ui-menu-${node.id}`;
+    panel.setAttribute("popover", "auto");
+    panel.setAttribute("role", "menu");
+    trigger.setAttribute("aria-controls", panel.id);
+    trigger.setAttribute("popovertarget", panel.id);
+    el.append(trigger, panel);
+    el._trigger = trigger;
+    panel._trigger = trigger;
+    renderMenu(panel, el, node);
+    panel.addEventListener("toggle", (ev) => {
+      const isOpen = ev.newState === "open";
+      trigger.setAttribute("aria-expanded", String(isOpen));
+      if (!isOpen) return;
+      positionPanel(panel, trigger);
+      focusFirstItem(panel);
+    });
+    panel.addEventListener("keydown", (ev) => menuKeydown(panel, ev));
+    return el;
+  },
+});
+
+UI.kind("context-menu", {
+  create(node) {
+    const el = UI.h("div", "ui-context-wrap");
+    const area = UI.h("div", "ui-context-area");
+    const panel = UI.h("div", "ui-menu");
+    panel.id = `ui-menu-${node.id}`;
+    panel.setAttribute("popover", "auto");
+    panel.setAttribute("role", "menu");
+    panel._trigger = area;
+    el.append(area, panel);
+    el._slot = area;
+    renderMenu(panel, el, node);
+    area.addEventListener("contextmenu", (ev) => {
+      ev.preventDefault();
+      panel._returnFocus = document.activeElement;
+      const point = { x: ev.clientX, y: ev.clientY };
+      if (panel.matches(":popover-open")) {
+        positionPanel(panel, area, { point });
+        focusFirstItem(panel);
+      } else {
+        el._menuPoint = point;
+        panel.showPopover();
+      }
+    });
+    panel.addEventListener("toggle", (ev) => {
+      if (ev.newState !== "open") return;
+      const point = el._menuPoint;
+      el._menuPoint = null;
+      positionPanel(panel, area, point ? { point } : {});
+      focusFirstItem(panel);
+    });
+    panel.addEventListener("keydown", (ev) => menuKeydown(panel, ev));
+    return el;
+  },
+});
+
+// ---------------------------------------------------------------- CommandPalette
+
+function paletteText(value) {
+  return String(value).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+}
+
+function renderPalette(el) {
+  const p = el._node.p;
+  const query = paletteText(el._input.value.trim());
+  const items = (p.items || []).filter((item) => !item.sep);
+  const filtered = items.filter((item) => !query || paletteText(item.text).includes(query));
+  el._filtered = filtered;
+  el._active = Math.min(el._active, Math.max(0, filtered.length - 1));
+  el._list.replaceChildren();
+  filtered.forEach((item, index) => {
+    const btn = UI.h("button", `ui-palette-item${item.destructive ? " destructive" : ""}`);
+    btn.type = "button";
+    btn.id = `ui-palette-${el._node.id}-${item.i}`;
+    btn.setAttribute("role", "option");
+    btn.setAttribute("aria-selected", String(index === el._active));
+    btn.disabled = !!item.disabled;
+    if (item.icon) btn.append(UI.icon(item.icon, 16));
+    btn.append(UI.h("span", "ui-menu-text", item.text));
+    if (item.shortcut) btn.append(UI.h("span", "ui-menu-shortcut", item.shortcut));
+    btn.addEventListener("click", () => pickPalette(el, item));
+    el._list.append(btn);
+  });
+  el._empty.hidden = filtered.length > 0;
+  const activeItem = filtered[el._active];
+  if (activeItem) el._input.setAttribute("aria-activedescendant", `ui-palette-${el._node.id}-${activeItem.i}`);
+  else el._input.removeAttribute("aria-activedescendant");
+  el._list.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
+}
+
+function pickPalette(el, item) {
+  if (!item || item.disabled) return;
+  UI.emit(el._node.id, `item:${item.i}`);
+  el.close("pick");
+}
+
+function paletteKey(el, ev) {
+  const items = el._filtered || [];
+  if (ev.key === "ArrowDown" || ev.key === "ArrowUp") {
+    ev.preventDefault();
+    if (!items.length) return;
+    const delta = ev.key === "ArrowDown" ? 1 : -1;
+    el._active = (el._active + delta + items.length) % items.length;
+    renderPalette(el);
+  } else if (ev.key === "Enter") {
+    ev.preventDefault();
+    pickPalette(el, items[el._active]);
+  } else if (ev.key === "Escape") {
+    ev.preventDefault();
+    el.close("escape");
+  }
+}
+
+UI.kind("command-palette", {
+  create(node) {
+    const el = UI.h("dialog", "ui-modal ui-palette");
+    el.setAttribute("aria-label", node.p.placeholder || "Buscar comandos");
+    const search = UI.h("div", "ui-palette-search");
+    if (node.p.search_icon) search.append(UI.icon(node.p.search_icon, 16));
+    const input = UI.h("input", "ui-palette-input");
+    input.type = "text";
+    input.placeholder = node.p.placeholder || "Buscar...";
+    input.setAttribute("aria-label", node.p.placeholder || "Buscar");
+    input.setAttribute("role", "combobox");
+    input.setAttribute("aria-expanded", "true");
+    input.setAttribute("aria-controls", `ui-palette-list-${node.id}`);
+    input.setAttribute("aria-autocomplete", "list");
+    search.append(input);
+    const list = UI.h("div", "ui-palette-list");
+    list.id = `ui-palette-list-${node.id}`;
+    list.setAttribute("role", "listbox");
+    const empty = UI.h("div", "ui-palette-empty", "Nenhum resultado");
+    empty.hidden = true;
+    el.append(search, list, empty);
+    el._input = input;
+    el._list = list;
+    el._empty = empty;
+    el._active = 0;
+    el._filtered = [];
+    bindModal(el, () => {
+      input.value = "";
+      el._active = 0;
+      renderPalette(el);
+      input.focus();
+    });
+    input.addEventListener("input", () => {
+      el._active = 0;
+      renderPalette(el);
+    });
+    input.addEventListener("keydown", (ev) => paletteKey(el, ev));
+    return el;
+  },
+  update(el, prop, value) {
+    if (prop === "open") {
+      el._syncOpen(!!value);
+      return true;
+    }
+    if (prop === "items") {
+      renderPalette(el);
+      return true;
+    }
+    if (prop === "placeholder") {
+      el._input.placeholder = value || "";
+      return true;
+    }
+    return false;
+  },
+  mounted: openOnMount,
+});
+
+// ---------------------------------------------------------------- Tooltip
+
+UI.kind("tooltip", {
+  create(node) {
+    const el = UI.h("span", "ui-tooltip-wrap");
+    const bubble = UI.h("span", "ui-tooltip-bubble", node.p.text || "");
+    bubble.id = `ui-tooltip-${node.id}`;
+    bubble.setAttribute("role", "tooltip");
+    el.append(bubble);
+    return el;
+  },
+  update(el, prop, value) {
+    if (prop !== "text") return false;
+    el.querySelector(".ui-tooltip-bubble").textContent = value ?? "";
+    return true;
+  },
+  mounted(el) {
+    const bubble = el.querySelector(".ui-tooltip-bubble");
+    const target = [...el.children].find((child) => child !== bubble);
+    const focusable = target?.matches?.("button,a,input,select,textarea,[tabindex]")
+      ? target
+      : target?.querySelector?.("button,a,input,select,textarea,[tabindex]");
+    if (!focusable || !bubble) return;
+    const ids = new Set((focusable.getAttribute("aria-describedby") || "").split(/\s+/).filter(Boolean));
+    ids.add(bubble.id);
+    focusable.setAttribute("aria-describedby", [...ids].join(" "));
+  },
+});
+
+// ---- src/kinds/pickers.js
+// Tags, data, cor, código (OTP) e nota.
+
+// ---------------------------------------------------------------- tags, data, cor
+
+function formPaintTags(chips, values, disabled, onRemove) {
+  chips.replaceChildren();
+  values.forEach((tag, i) => {
+    const chip = UI.h("span", "ui-tag");
+    chip.append(UI.h("span", "ui-tag-text", tag));
+    const x = UI.h("button", "ui-tag-remove", "×");
+    x.type = "button";
+    x.tabIndex = -1;
+    x.disabled = disabled;
+    x.setAttribute("aria-label", `Remover ${tag}`);
+    x.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      onRemove(i);
+    });
+    chip.append(x);
+    chips.append(chip);
+  });
+}
+
+UI.kind("tags", {
+  leaf: true,
+  create(node) {
+    const p = node.p;
+    const id = `ui-control-${node.id}`;
+    const wrap = UI.h("div", "ui-field");
+    if (p.label) {
+      const label = UI.h("label", "ui-label", p.label);
+      label.htmlFor = id;
+      wrap.append(label);
+    }
+    const box = UI.h("div", "ui-input ui-tags-box");
+    const chips = UI.h("span", "ui-tags-chips");
+    const input = UI.h("input", "ui-input-control ui-tags-input");
+    input.id = id;
+    input.placeholder = p.placeholder || "";
+    input.disabled = !!p.disabled;
+    input.setAttribute("aria-label", p.label || p.placeholder || "Etiquetas");
+    box.append(chips, input);
+    wrap.append(box);
+    const help = UI.h("p", "ui-field-help");
+    help.hidden = true;
+    wrap.append(help);
+    wrap._control = input;
+    if (p.description || p.error) UI.fieldHelp(wrap, p);
+    const st = { values: Array.isArray(p.value) ? [...p.value] : [] };
+    const paint = () => formPaintTags(chips, st.values, !!p.disabled, remove);
+    const emit = () => UI.emit(wrap._node.id, "change", st.values.slice());
+    const remove = (i) => {
+      if (i < 0 || i >= st.values.length) return;
+      st.values.splice(i, 1);
+      paint();
+      emit();
+      input.focus();
+    };
+    const add = () => {
+      const tag = input.value.trim();
+      if (!tag || p.disabled) return;
+      input.value = "";
+      if (st.values.includes(tag)) return;
+      st.values.push(tag);
+      paint();
+      emit();
+    };
+    input.addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter") {
+        ev.preventDefault();
+        ev.stopPropagation();
+        add();
+      } else if (ev.key === "Backspace" && input.value === "" && st.values.length) {
+        st.values.pop();
+        paint();
+        emit();
+      }
+    });
+    box.addEventListener("click", (ev) => {
+      if (!ev.target.closest(".ui-tag-remove")) input.focus();
+    });
+    paint();
+    wrap._tags = { state: st, paint };
+    return wrap;
+  },
+  update(el, prop, value, node) {
+    const t = el._tags;
+    if (prop === "value") {
+      const next = Array.isArray(value) ? value.map(String) : [];
+      if (next.length !== t.state.values.length || next.some((v, i) => v !== t.state.values[i])) {
+        t.state.values = next;
+        t.paint();
+      }
+    } else if (prop === "disabled") {
+      el._control.disabled = !!value;
+      t.paint();
+    } else if (prop === "placeholder") el._control.placeholder = value || "";
+    else if (prop === "error" || prop === "description") UI.fieldHelp(el, node.p);
+    else return false;
+    return true;
+  },
+});
+
+UI.kind("datepicker", {
+  leaf: true,
+  create(node) {
+    const p = node.p;
+    const input = UI.h("input", "ui-input-control");
+    input.type = "date";
+    input.value = p.value || "";
+    if (p.min) input.min = p.min;
+    if (p.max) input.max = p.max;
+    input.disabled = !!p.disabled;
+    const wrap = formBox(node, input);
+    input.addEventListener("input", () => UI.emit(wrap._node.id, "change", input.value));
+    return wrap;
+  },
+  update(el, prop, value, node) {
+    const input = el._control;
+    if (prop === "value") {
+      if (input.value !== (value || "")) input.value = value || "";
+    } else if (prop === "min") {
+      if (value) input.min = value;
+      else input.removeAttribute("min");
+    } else if (prop === "max") {
+      if (value) input.max = value;
+      else input.removeAttribute("max");
+    } else if (prop === "disabled") input.disabled = !!value;
+    else if (prop === "error" || prop === "description") UI.fieldHelp(el, node.p);
+    else return false;
+    return true;
+  },
+});
+
+UI.kind("colorpicker", {
+  leaf: true,
+  create(node) {
+    const p = node.p;
+    const input = UI.h("input", "ui-color-input");
+    input.type = "color";
+    input.value = /^#[0-9a-fA-F]{6}$/.test(p.value || "") ? p.value : "#000000";
+    input.disabled = !!p.disabled;
+    const wrap = formBox(node, input, "ui-color-box");
+    input.addEventListener("input", () => UI.emit(wrap._node.id, "change", input.value));
+    return wrap;
+  },
+  update(el, prop, value, node) {
+    const input = el._control;
+    if (prop === "value") {
+      if (/^#[0-9a-fA-F]{6}$/.test(value || "") && input.value !== value.toLowerCase()) {
+        input.value = value.toLowerCase();
+      }
+    } else if (prop === "disabled") input.disabled = !!value;
+    else if (prop === "error" || prop === "description") UI.fieldHelp(el, node.p);
+    else return false;
+    return true;
+  },
+});
+
+// ---------------------------------------------------------------- OTP, rating e formulário
+
+function formOtpRender(inputs, code) {
+  const chars = String(code || "").split("");
+  inputs.forEach((input, i) => {
+    if (input.value !== (chars[i] || "")) input.value = chars[i] || "";
+  });
+}
+
+function formOtpController(wrap, inputs) {
+  const length = inputs.length;
+  const emit = () => {
+    const code = inputs.map((input) => input.value).join("");
+    UI.emit(wrap._node.id, "change", code);
+    if (inputs.every((input) => input.value !== "")) UI.emit(wrap._node.id, "complete", code);
+  };
+  const fillFrom = (start, text) => {
+    const digits = text.replace(/\D/g, "").split("");
+    let at = start;
+    for (const d of digits) {
+      if (at >= length) break;
+      inputs[at].value = d;
+      at++;
+    }
+    return Math.min(at, length - 1);
+  };
+  inputs.forEach((input, i) => {
+    input.addEventListener("input", () => {
+      const digits = input.value.replace(/\D/g, "");
+      if (!digits) {
+        input.value = "";
+        emit();
+        return;
+      }
+      if (digits.length > 1) fillFrom(i, digits);
+      else input.value = digits[0];
+      let next = i + 1;
+      while (next < length && inputs[next].value !== "") next++;
+      inputs[Math.min(next, length - 1)].focus();
+      emit();
+    });
+    input.addEventListener("keydown", (ev) => {
+      if (ev.key === "Backspace") {
+        ev.preventDefault();
+        if (input.value !== "") input.value = "";
+        else if (i > 0) {
+          inputs[i - 1].value = "";
+          inputs[i - 1].focus();
+        }
+        emit();
+      } else if (ev.key === "ArrowLeft" && i > 0) {
+        ev.preventDefault();
+        inputs[i - 1].focus();
+      } else if (ev.key === "ArrowRight" && i < length - 1) {
+        ev.preventDefault();
+        inputs[i + 1].focus();
+      }
+    });
+    input.addEventListener("paste", (ev) => {
+      ev.preventDefault();
+      const data = ev.clipboardData || window.clipboardData;
+      const text = data ? data.getData("text") : "";
+      fillFrom(i, text);
+      let last = i;
+      inputs.forEach((inp, idx) => {
+        if (inp.value !== "") last = idx;
+      });
+      inputs[Math.min(last + 1, length - 1)].focus();
+      emit();
+    });
+    input.addEventListener("focus", () => input.select());
+  });
+}
+
+UI.kind("otp", {
+  leaf: true,
+  create(node) {
+    const p = node.p;
+    const length = p.length || 6;
+    const wrap = UI.h("div", "ui-field");
+    if (p.label) {
+      const label = UI.h("label", "ui-label", p.label);
+      label.htmlFor = `ui-control-${node.id}`;
+      wrap.append(label);
+    }
+    const group = UI.h("div", "ui-otp");
+    group.setAttribute("role", "group");
+    if (p.label) group.setAttribute("aria-label", p.label);
+    const inputs = [];
+    for (let i = 0; i < length; i++) {
+      const input = UI.h("input", "ui-otp-input");
+      input.type = "text";
+      input.inputMode = "numeric";
+      input.autocomplete = i === 0 ? "one-time-code" : "off";
+      input.maxLength = 1;
+      input.disabled = !!p.disabled;
+      if (i === 0) input.id = `ui-control-${node.id}`;
+      input.setAttribute("aria-label", `Dígito ${i + 1} de ${length}`);
+      inputs.push(input);
+      group.append(input);
+    }
+    formOtpRender(inputs, p.value);
+    formOtpController(wrap, inputs);
+    wrap.append(group);
+    const help = UI.h("p", "ui-field-help");
+    help.hidden = true;
+    wrap.append(help);
+    wrap._control = inputs[0];
+    wrap._otp = { inputs };
+    if (p.description || p.error) UI.fieldHelp(wrap, p);
+    return wrap;
+  },
+  update(el, prop, value, node) {
+    const o = el._otp;
+    if (prop === "value") {
+      if (o.inputs.map((input) => input.value).join("") !== (value || "")) formOtpRender(o.inputs, value);
+    } else if (prop === "disabled") {
+      for (const input of o.inputs) input.disabled = !!value;
+    } else if (prop === "error" || prop === "description") UI.fieldHelp(el, node.p);
+    else return false;
+    return true;
+  },
+});
+
+UI.kind("rating", {
+  leaf: true,
+  create(node) {
+    const p = node.p;
+    const max = p.max || 5;
+    const wrap = UI.h("div", "ui-field");
+    if (p.label) wrap.append(UI.h("span", "ui-label", p.label));
+    const group = UI.h("div", "ui-rating");
+    group.setAttribute("role", "radiogroup");
+    group.setAttribute("aria-label", p.label || "Avaliação");
+    const st = { value: Number(p.value) || 0 };
+    const stars = [];
+    const sync = () => {
+      stars.forEach((star, i) => {
+        const n = i + 1;
+        star.setAttribute("aria-checked", String(n === st.value));
+        star.classList.toggle("filled", n <= st.value);
+        star.tabIndex = n === (st.value || 1) ? 0 : -1;
+      });
+    };
+    const pick = (n, emit) => {
+      st.value = n;
+      sync();
+      if (emit) UI.emit(wrap._node.id, "change", n);
+    };
+    for (let n = 1; n <= max; n++) {
+      const star = UI.h("button", "ui-rating-star", "★");
+      star.type = "button";
+      star.dataset.star = String(n);
+      star.setAttribute("role", "radio");
+      star.setAttribute("aria-label", `${n} de ${max}`);
+      star.disabled = !!p.disabled;
+      star.addEventListener("click", () => pick(n, true));
+      stars.push(star);
+      group.append(star);
+    }
+    group.addEventListener("keydown", (ev) => {
+      if (p.disabled) return;
+      const cur = st.value || 1;
+      const controls = {
+        ArrowRight: () => Math.min(max, cur + 1),
+        ArrowUp: () => Math.min(max, cur + 1),
+        ArrowLeft: () => Math.max(1, cur - 1),
+        ArrowDown: () => Math.max(1, cur - 1),
+        Home: () => 1,
+        End: () => max,
+        Delete: () => 0,
+        0: () => 0,
+      };
+      const next = controls[ev.key];
+      if (!next) return;
+      ev.preventDefault();
+      pick(next(), true);
+      const target = stars[Math.max(0, st.value || 1) - 1];
+      if (target) target.focus();
+    });
+    sync();
+    wrap.append(group);
+    const help = UI.h("p", "ui-field-help");
+    help.hidden = true;
+    wrap.append(help);
+    wrap._control = group;
+    wrap._rating = { state: st, sync, stars };
+    if (p.description || p.error) UI.fieldHelp(wrap, p);
+    return wrap;
+  },
+  update(el, prop, value, node) {
+    const r = el._rating;
+    if (prop === "value") {
+      r.state.value = Number(value) || 0;
+      r.sync();
+    } else if (prop === "disabled") {
+      for (const star of r.stars) star.disabled = !!value;
+    } else if (prop === "error" || prop === "description") UI.fieldHelp(el, node.p);
+    else return false;
+    return true;
+  },
+});
+
+// ---- src/kinds/select.js
+// Select e Combobox: listbox ARIA à mão (sem biblioteca).
+
+// ---------------------------------------------------------------- select (listbox à mão)
+
+function formFindOption(options, value) {
+  return options.findIndex((opt) => formSame(opt.value, value));
+}
+
+function formPaintList(popup, options, isSelected, active) {
+  popup.replaceChildren();
+  options.forEach((opt, i) => {
+    const cls = `ui-option${isSelected(opt) ? " selected" : ""}${i === active ? " active" : ""}`;
+    const item = UI.h("div", cls, opt.label);
+    item.id = `${popup.id}-opt-${i}`;
+    item.setAttribute("role", "option");
+    item.setAttribute("aria-selected", String(!!isSelected(opt)));
+    popup.append(item);
+  });
+}
+
+function formSetActive(popup, trigger, active) {
+  const items = popup.querySelectorAll(".ui-option");
+  items.forEach((item, i) => {
+    item.classList.toggle("active", i === active);
+  });
+  const cur = active >= 0 ? items[active] : null;
+  if (cur) {
+    trigger.setAttribute("aria-activedescendant", cur.id);
+    cur.scrollIntoView({ block: "nearest" });
+  } else trigger.removeAttribute("aria-activedescendant");
+}
+
+function formSelectController(wrap, trigger, popup, p, labelSpan) {
+  const st = { open: false, active: -1, value: p.value, options: p.options || [] };
+  let typed = "";
+  let typedTimer = null;
+  const syncLabel = () => {
+    const i = formFindOption(st.options, st.value);
+    labelSpan.textContent = i >= 0 ? st.options[i].label : p.placeholder || "";
+    labelSpan.classList.toggle("placeholder", i < 0);
+  };
+  const paint = () => {
+    formPaintList(popup, st.options, (opt) => formSame(opt.value, st.value), st.active);
+    formSetActive(popup, trigger, st.active);
+  };
+  const move = (delta) => {
+    const n = st.options.length;
+    if (!n) return;
+    st.active = st.active < 0 ? (delta > 0 ? 0 : n - 1) : (st.active + delta + n) % n;
+    paint();
+  };
+  const close = (refocus) => {
+    if (!st.open) return;
+    st.open = false;
+    popup.hidden = true;
+    trigger.setAttribute("aria-expanded", "false");
+    trigger.removeAttribute("aria-activedescendant");
+    st.active = -1;
+    if (refocus) trigger.focus();
+  };
+  const open = () => {
+    if (trigger.disabled || st.open) return;
+    st.open = true;
+    popup.hidden = false;
+    trigger.setAttribute("aria-expanded", "true");
+    st.active = Math.max(0, formFindOption(st.options, st.value));
+    paint();
+  };
+  const choose = (i) => {
+    const opt = st.options[i];
+    if (!opt) return;
+    st.value = opt.value;
+    syncLabel();
+    close(true);
+    UI.emit(wrap._node.id, "change", opt.value);
+  };
+  const typeahead = (char) => {
+    typed += char.toLowerCase();
+    clearTimeout(typedTimer);
+    typedTimer = setTimeout(() => {
+      typed = "";
+    }, 500);
+    const n = st.options.length;
+    for (let step = 1; step <= n; step++) {
+      const i = (Math.max(st.active, -1) + step + n) % n;
+      if (st.options[i].label.toLowerCase().startsWith(typed)) {
+        st.active = i;
+        paint();
+        break;
+      }
+    }
+  };
+  trigger.addEventListener("click", () => (st.open ? close(true) : open()));
+  trigger.addEventListener("keydown", (ev) => {
+    const key = ev.key;
+    if (!st.open) {
+      if (["ArrowDown", "ArrowUp", "Enter", " "].includes(key)) {
+        ev.preventDefault();
+        open();
+      }
+      return;
+    }
+    if (key === "ArrowDown" || key === "ArrowUp") {
+      ev.preventDefault();
+      move(key === "ArrowDown" ? 1 : -1);
+    } else if (key === "Enter" || key === " ") {
+      ev.preventDefault();
+      choose(st.active);
+    } else if (key === "Escape") {
+      ev.preventDefault();
+      ev.stopPropagation();
+      close(true);
+    } else if (key === "Tab") close(false);
+    else if (key === "Home" || key === "End") {
+      ev.preventDefault();
+      st.active = key === "Home" ? 0 : st.options.length - 1;
+      paint();
+    } else if (key.length === 1 && !ev.ctrlKey && !ev.metaKey && !ev.altKey) typeahead(key);
+  });
+  popup.addEventListener("mousedown", (ev) => ev.preventDefault());
+  popup.addEventListener("click", (ev) => {
+    const item = ev.target.closest(".ui-option");
+    if (!item || !popup.contains(item)) return;
+    choose([...popup.children].indexOf(item));
+  });
+  const outside = (ev) => {
+    if (!wrap.isConnected) {
+      document.removeEventListener("pointerdown", outside);
+      return;
+    }
+    if (!wrap.contains(ev.target)) close(false);
+  };
+  document.addEventListener("pointerdown", outside);
+  syncLabel();
+  return {
+    state: st,
+    sync() {
+      syncLabel();
+      if (st.open) paint();
+    },
+  };
+}
+
+UI.kind("select", {
+  leaf: true,
+  create(node) {
+    const p = node.p;
+    const id = `ui-control-${node.id}`;
+    const wrap = UI.h("div", "ui-field ui-select-field");
+    if (p.label) {
+      const label = UI.h("label", "ui-label", p.label);
+      label.htmlFor = id;
+      wrap.append(label);
+    }
+    const box = UI.h("div", "ui-select");
+    box.id = id;
+    const trigger = UI.h("button", "ui-select-trigger");
+    trigger.type = "button";
+    trigger.setAttribute("role", "combobox");
+    trigger.setAttribute("aria-haspopup", "listbox");
+    trigger.setAttribute("aria-expanded", "false");
+    trigger.setAttribute("aria-controls", `${id}-list`);
+    trigger.setAttribute("aria-label", p.label || p.placeholder || "Selecionar");
+    trigger.disabled = !!p.disabled;
+    const labelSpan = UI.h("span", "ui-select-label");
+    const caret = UI.h("span", "ui-select-caret", "▾");
+    caret.setAttribute("aria-hidden", "true");
+    trigger.append(labelSpan, caret);
+    const popup = UI.h("div", "ui-select-popup");
+    popup.id = `${id}-list`;
+    popup.setAttribute("role", "listbox");
+    if (p.label) popup.setAttribute("aria-label", p.label);
+    popup.hidden = true;
+    box.append(trigger, popup);
+    wrap.append(box);
+    const help = UI.h("p", "ui-field-help");
+    help.hidden = true;
+    wrap.append(help);
+    wrap._control = trigger;
+    if (p.description || p.error) UI.fieldHelp(wrap, p);
+    wrap._select = formSelectController(wrap, trigger, popup, p, labelSpan);
+    return wrap;
+  },
+  update(el, prop, value, node) {
+    const ctrl = el._select;
+    if (prop === "value") {
+      ctrl.state.value = value;
+      ctrl.sync();
+    } else if (prop === "disabled") el._control.disabled = !!value;
+    else if (prop === "placeholder") ctrl.sync();
+    else if (prop === "error" || prop === "description") UI.fieldHelp(el, node.p);
+    else return false;
+    return true;
+  },
+});
+
+// ---------------------------------------------------------------- combobox (select com busca)
+
+function formComboLabel(options, value) {
+  const i = formFindOption(options, value);
+  return i >= 0 ? options[i].label : "";
+}
+
+function formComboboxController(wrap, input, popup, chips, p) {
+  const options = p.options || [];
+  const multi = !!p.multi;
+  const st = {
+    open: false,
+    active: -1,
+    query: "",
+    visible: [],
+    value: multi ? null : p.value,
+    values: multi && Array.isArray(p.value) ? [...p.value] : [],
+  };
+  const selected = (opt) => (multi ? st.values.some((v) => formSame(v, opt.value)) : formSame(opt.value, st.value));
+  const emit = () => UI.emit(wrap._node.id, "change", multi ? st.values.slice() : st.value);
+  const paint = () => {
+    if (!st.visible.length) {
+      const empty = UI.h("div", "ui-option-empty", "Nenhuma opção");
+      empty.setAttribute("role", "presentation");
+      popup.replaceChildren(empty);
+    } else formPaintList(popup, st.visible, selected, st.active);
+    formSetActive(popup, input, st.open ? st.active : -1);
+  };
+  const refresh = () => {
+    const q = st.query.trim().toLowerCase();
+    st.visible = q ? options.filter((opt) => opt.label.toLowerCase().includes(q)) : options.slice();
+    if (!st.visible.length) st.active = -1;
+    else st.active = Math.max(0, Math.min(st.active, st.visible.length - 1));
+    paint();
+  };
+  const paintChips = () => {
+    chips.replaceChildren();
+    chips.hidden = st.values.length === 0;
+    if (!multi) return;
+    for (const v of st.values) {
+      const label = formComboLabel(options, v) || String(v);
+      const chip = UI.h("span", "ui-tag");
+      chip.append(UI.h("span", "ui-tag-text", label));
+      const x = UI.h("button", "ui-tag-remove", "×");
+      x.type = "button";
+      x.tabIndex = -1;
+      x.disabled = !!p.disabled;
+      x.setAttribute("aria-label", `Remover ${label}`);
+      x.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        st.values = st.values.filter((item) => !formSame(item, v));
+        paintChips();
+        refresh();
+        emit();
+        input.focus();
+      });
+      chip.append(x);
+      chips.append(chip);
+    }
+  };
+  const restoreInput = () => {
+    st.query = "";
+    input.value = multi ? "" : formComboLabel(options, st.value);
+  };
+  const close = (refocus) => {
+    if (!st.open) return;
+    st.open = false;
+    popup.hidden = true;
+    input.setAttribute("aria-expanded", "false");
+    input.removeAttribute("aria-activedescendant");
+    st.active = -1;
+    restoreInput();
+    if (refocus) input.focus();
+  };
+  const open = () => {
+    if (input.disabled || st.open) return;
+    st.open = true;
+    popup.hidden = false;
+    input.setAttribute("aria-expanded", "true");
+    if (!multi) st.query = "";
+    st.active = Math.max(0, formFindOption(options, st.value));
+    refresh();
+  };
+  const choose = (i) => {
+    const opt = st.visible[i];
+    if (!opt) return;
+    if (multi) {
+      const at = st.values.findIndex((v) => formSame(v, opt.value));
+      if (at >= 0) st.values.splice(at, 1);
+      else st.values.push(opt.value);
+      paintChips();
+      st.query = "";
+      input.value = "";
+      st.active = i;
+      refresh();
+      emit();
+      input.focus();
+    } else {
+      st.value = opt.value;
+      close(true);
+      emit();
+    }
+  };
+  const move = (delta) => {
+    const n = st.visible.length;
+    if (!n) return;
+    st.active = st.active < 0 ? (delta > 0 ? 0 : n - 1) : (st.active + delta + n) % n;
+    paint();
+  };
+  input.addEventListener("input", () => {
+    st.query = input.value;
+    if (!st.open) {
+      st.open = true;
+      popup.hidden = false;
+      input.setAttribute("aria-expanded", "true");
+    }
+    st.active = 0;
+    refresh();
+  });
+  input.addEventListener("click", () => {
+    if (!st.open) open();
+  });
+  input.addEventListener("keydown", (ev) => {
+    const key = ev.key;
+    if (key === "ArrowDown" || key === "ArrowUp") {
+      ev.preventDefault();
+      if (!st.open) open();
+      else move(key === "ArrowDown" ? 1 : -1);
+    } else if (key === "Enter") {
+      if (st.open) {
+        ev.preventDefault();
+        if (st.active >= 0) choose(st.active);
+      }
+    } else if (key === "Escape") {
+      if (st.open) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        close(true);
+      }
+    } else if (key === "Tab") close(false);
+    else if (key === "Backspace" && multi && input.value === "" && st.values.length) {
+      ev.preventDefault();
+      st.values.pop();
+      paintChips();
+      refresh();
+      emit();
+    } else if ((key === "Home" || key === "End") && st.open) {
+      ev.preventDefault();
+      st.active = key === "Home" ? 0 : st.visible.length - 1;
+      paint();
+    }
+  });
+  popup.addEventListener("mousedown", (ev) => ev.preventDefault());
+  popup.addEventListener("click", (ev) => {
+    const item = ev.target.closest(".ui-option");
+    if (!item || !popup.contains(item)) return;
+    choose([...popup.querySelectorAll(".ui-option")].indexOf(item));
+  });
+  const outside = (ev) => {
+    if (!wrap.isConnected) {
+      document.removeEventListener("pointerdown", outside);
+      return;
+    }
+    if (!wrap.contains(ev.target)) close(false);
+  };
+  document.addEventListener("pointerdown", outside);
+  paintChips();
+  restoreInput();
+  return {
+    state: st,
+    sync(value) {
+      if (multi) {
+        st.values = Array.isArray(value) ? [...value] : [];
+        paintChips();
+      } else {
+        st.value = value;
+        if (!st.open) input.value = formComboLabel(options, st.value);
+      }
+      if (st.open) refresh();
+    },
+    repaint() {
+      paintChips();
+    },
+  };
+}
+
+UI.kind("combobox", {
+  leaf: true,
+  create(node) {
+    const p = node.p;
+    const id = `ui-control-${node.id}`;
+    const wrap = UI.h("div", "ui-field");
+    if (p.label) {
+      const label = UI.h("label", "ui-label", p.label);
+      label.htmlFor = id;
+      wrap.append(label);
+    }
+    const combo = UI.h("div", "ui-combobox");
+    const box = UI.h("div", "ui-input ui-combobox-box");
+    const chips = UI.h("span", "ui-combobox-chips");
+    chips.hidden = true;
+    const input = UI.h("input", "ui-input-control ui-combobox-input");
+    input.id = id;
+    input.type = "text";
+    input.autocomplete = "off";
+    input.setAttribute("role", "combobox");
+    input.setAttribute("aria-haspopup", "listbox");
+    input.setAttribute("aria-expanded", "false");
+    input.setAttribute("aria-autocomplete", "list");
+    input.setAttribute("aria-controls", `${id}-list`);
+    input.setAttribute("aria-label", p.label || p.placeholder || "Buscar opção");
+    input.placeholder = p.placeholder || "";
+    input.disabled = !!p.disabled;
+    box.append(chips, input);
+    const popup = UI.h("div", "ui-select-popup");
+    popup.id = `${id}-list`;
+    popup.setAttribute("role", "listbox");
+    if (p.label) popup.setAttribute("aria-label", p.label);
+    popup.hidden = true;
+    combo.append(box, popup);
+    wrap.append(combo);
+    const help = UI.h("p", "ui-field-help");
+    help.hidden = true;
+    wrap.append(help);
+    wrap._control = input;
+    if (p.description || p.error) UI.fieldHelp(wrap, p);
+    box.addEventListener("click", (ev) => {
+      if (!ev.target.closest(".ui-tag-remove")) input.focus();
+    });
+    wrap._combobox = formComboboxController(wrap, input, popup, chips, p);
+    return wrap;
+  },
+  update(el, prop, value, node) {
+    const ctrl = el._combobox;
+    if (prop === "value") ctrl.sync(value);
+    else if (prop === "disabled") {
+      el._control.disabled = !!value;
+      ctrl.repaint();
+    } else if (prop === "placeholder") el._control.placeholder = value || "";
+    else if (prop === "error" || prop === "description") UI.fieldHelp(el, node.p);
+    else return false;
+    return true;
+  },
+});
+
+// ---- src/90-transport.js
+// Transportes: nativo (pywebview js_api, sem porta) ou navegador (SSE + POST em 127.0.0.1, com token).
+
+function nativeTransport() {
+  const api = () => window.pywebview.api;
+  return {
+    event: (id, name, data) => api().event(id, name, data ?? null),
+    rows: (id, start, end) => api().rows(id, start, end),
+    start: () => window.addEventListener("pywebviewready", () => api().ready()),
+  };
+}
+
+function webTransport() {
+  const token = new URLSearchParams(location.hash.slice(1)).get("token") || "";
+  const post = (path, body) =>
+    fetch(path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Leve-Token": token },
+      body: JSON.stringify(body),
+    }).then((r) => r.json());
+  return {
+    event: (id, name, data) => post("/api/event", { id, name, data: data ?? null }),
+    rows: (id, start, end) => post("/api/rows", { id, start, end }),
+    start() {
+      const stream = new EventSource(`/api/stream?token=${encodeURIComponent(token)}`);
+      stream.onmessage = (ev) => UI.receive(JSON.parse(ev.data));
+      stream.onopen = () => post("/api/ready", {});
+    },
+  };
+}
+
+UI.transport = location.protocol === "file:" ? nativeTransport() : webTransport();
+UI.transport.start();

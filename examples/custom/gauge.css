@@ -1,0 +1,26 @@
+.gauge {
+  display: grid;
+  justify-items: center;
+  gap: 0.25rem;
+  width: 160px;
+  cursor: pointer;
+}
+.gauge svg {
+  width: 100%;
+}
+.gauge path {
+  fill: none;
+  stroke-width: 10;
+  stroke-linecap: round;
+}
+.gauge-track {
+  stroke: var(--muted);
+}
+.gauge-value {
+  stroke: var(--chart-1);
+  transition: stroke-dasharray 0.3s ease;
+}
+.gauge-label {
+  font-size: 13px;
+  color: var(--muted-foreground);
+}

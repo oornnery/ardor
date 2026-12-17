@@ -1,0 +1,276 @@
+// Núcleo do renderizador: recebe a árvore e os patches do Python e aplica no DOM.
+// Não guarda estado de app: quem decide o que mudou é o Python. Os componentes se registram com UI.kind().
+
+const UI = {
+  kinds: Object.create(null),
+  els: new Map(), // id -> elemento: os patches chegam por id, sem procurar no DOM
+  transport: null,
+  keys: new Set(),
+  theme: "system",
+};
+window.UI = UI;
+
+const SPACING_REM = 0.25; // escala do Tailwind: gap=4 → 1rem
+
+/** Registra um tipo de componente: { create(node, ui) -> el, update?(el, prop, value, node) -> true, leaf? } */
+UI.kind = (name, spec) => {
+  UI.kinds[name] = spec;
+};
+
+/** Manda um evento ao Python, se o nó tiver handler para ele (o que ninguém escuta não atravessa a ponte). */
+UI.emit = (id, name, data = null) => {
+  const el = UI.els.get(id);
+  if (el && !(el._node.on || []).includes(name)) return;
+  UI.transport.event(id, name, data);
+};
+
+/** Converte um tamanho: número = escala do Tailwind, texto = CSS como veio. */
+UI.size = (v) => (typeof v === "number" ? `${v * SPACING_REM}rem` : v);
+
+UI.h = (tag, cls, text) => {
+  const el = document.createElement(tag);
+  if (cls) el.className = cls;
+  if (text != null) el.textContent = text;
+  return el;
+};
+
+/** Ícone Lucide: o Python manda o conteúdo interno do SVG (dado da própria lib, não do usuário). */
+UI.icon = (inner, size = 16) => {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  for (const [k, v] of Object.entries({
+    viewBox: "0 0 24 24",
+    width: size,
+    height: size,
+    fill: "none",
+    stroke: "currentColor",
+    "stroke-width": 2,
+    "stroke-linecap": "round",
+    "stroke-linejoin": "round",
+    "aria-hidden": "true",
+  }))
+    svg.setAttribute(k, v);
+  svg.classList.add("ui-icon");
+  svg.innerHTML = inner;
+  return svg;
+};
+
+// ---------------------------------------------------------------- props comuns a todo componente
+
+const ALIGN = { start: "flex-start", end: "flex-end", center: "center", stretch: "stretch", baseline: "baseline" };
+const JUSTIFY = { ...ALIGN, between: "space-between", around: "space-around", evenly: "space-evenly" };
+
+const common = {
+  gap: (el, v) => el.style.setProperty("--gap", v == null ? "" : UI.size(v)),
+  pad: (el, v) => {
+    el.style.padding = v == null ? "" : UI.size(v);
+  },
+  grow: (el, v) => el.classList.toggle("ui-grow", !!v),
+  width: (el, v) => {
+    el.style.width = v == null ? "" : UI.size(v);
+  },
+  height: (el, v) => {
+    el.style.height = v == null ? "" : UI.size(v);
+  },
+  align: (el, v) => {
+    el.style.alignItems = v == null ? "" : ALIGN[v] || v;
+  },
+  justify: (el, v) => {
+    el.style.justifyContent = v == null ? "" : JUSTIFY[v] || v;
+  },
+  hidden: (el, v) => {
+    el.hidden = !!v;
+  },
+  tooltip: (el, v) => {
+    if (v == null) el.removeAttribute("title");
+    else el.title = v;
+  },
+  cls: (el, v) => {
+    for (const c of el._extra || []) el.classList.remove(c);
+    el._extra = v ? String(v).split(/\s+/).filter(Boolean) : [];
+    for (const c of el._extra) el.classList.add(c);
+  },
+  css: (el, v) => {
+    for (const k of el._css || []) el.style.removeProperty(k);
+    el._css = [];
+    for (const [k, val] of Object.entries(v || {})) {
+      const name = k.replace(/_/g, "-");
+      el.style.setProperty(name, typeof val === "number" ? `${val}px` : val);
+      el._css.push(name);
+    }
+  },
+};
+
+function applyCommon(el, name, value, node) {
+  const fn = common[name];
+  if (!fn) return false;
+  fn(el, value, node);
+  return true;
+}
+
+// ---------------------------------------------------------------- montar
+
+UI.slot = (el) => el._slot || el;
+
+UI.build = (node) => {
+  const spec = UI.kinds[node.t] || UI.kinds.box;
+  const el = spec.create(node, UI);
+  el.dataset.id = node.id;
+  if (node.k != null) el.dataset.key = node.k;
+  el._node = node;
+  el._spec = spec;
+  UI.els.set(node.id, el);
+  for (const [name, value] of Object.entries(node.p || {})) applyCommon(el, name, value, node);
+  if (!spec.leaf) for (const child of node.c || []) UI.slot(el).append(UI.build(child));
+  spec.mounted?.(el, node);
+  return el;
+};
+
+function forget(el) {
+  UI.els.delete(Number(el.dataset.id));
+  for (const child of el.querySelectorAll("[data-id]")) UI.els.delete(Number(child.dataset.id));
+}
+
+/** Reconstrói um elemento com as props novas, levando junto os filhos que já existem. */
+function rebuild(el) {
+  const node = el._node;
+  const kids = [...UI.slot(el).children].filter((c) => c.dataset?.id);
+  const fresh = UI.build({ ...node, c: [] });
+  for (const kid of kids) UI.slot(fresh).append(kid);
+  el.replaceWith(fresh);
+  UI.els.set(node.id, fresh);
+}
+
+// ---------------------------------------------------------------- patches
+
+const ops = {
+  set(id, prop, value) {
+    const el = UI.els.get(id);
+    if (!el) return;
+    const node = el._node;
+    if (prop === "$on") {
+      node.on = value;
+      return;
+    }
+    if (value == null) delete node.p[prop];
+    else node.p[prop] = value;
+    if (el._spec.update?.(el, prop, value, node) === true) return;
+    if (applyCommon(el, prop, value, node)) return;
+    rebuild(el); // o componente não sabe atualizar essa prop: refaz o elemento, mantendo os filhos
+  },
+  insert(parentId, index, node) {
+    const parent = UI.els.get(parentId);
+    if (!parent) return;
+    const slot = UI.slot(parent);
+    const kids = [...slot.children].filter((c) => c.dataset?.id);
+    slot.insertBefore(UI.build(node), kids[index] || null);
+  },
+  remove(id) {
+    const el = UI.els.get(id);
+    if (!el) return;
+    forget(el);
+    el.remove();
+  },
+  replace(id, node) {
+    const el = UI.els.get(id);
+    if (!el) return;
+    forget(el);
+    el.replaceWith(UI.build(node));
+  },
+  order(parentId, ids) {
+    const parent = UI.els.get(parentId);
+    if (!parent) return;
+    const slot = UI.slot(parent);
+    for (const id of ids) {
+      const el = UI.els.get(id);
+      if (el) slot.append(el); // append move o elemento para o fim, na ordem nova
+    }
+  },
+  theme: (mode) => UI.setTheme(mode),
+  title: (text) => {
+    document.title = text;
+  },
+  toast: (props) => UI.toast(props),
+  dialog: (props) => UI.dialog(props),
+  copy: (text) => navigator.clipboard?.writeText(text),
+  focus(key) {
+    const el = byKey(key);
+    const target = el?.matches("input,textarea,select,button")
+      ? el
+      : el?.querySelector("input,textarea,select,button,[tabindex]");
+    (target || el)?.focus();
+  },
+  scroll: (key) => byKey(key)?.scrollIntoView({ behavior: "smooth", block: "nearest" }),
+};
+
+function byKey(key) {
+  return document.querySelector(`[data-key="${CSS.escape(String(key))}"]`);
+}
+
+// ---------------------------------------------------------------- mensagens do Python
+
+UI.receive = (msg) => {
+  if (msg.op === "mount") return mount(msg);
+  if (msg.op === "patch") {
+    for (const [op, ...args] of msg.patches) {
+      try {
+        ops[op]?.(...args);
+      } catch (err) {
+        console.error("leve: patch falhou", op, args, err);
+      }
+    }
+  }
+};
+
+function mount(msg) {
+  document.title = msg.title || document.title;
+  setStyle("leve-tokens", msg.tokens);
+  setStyle("leve-user", `@layer user{${(msg.css || []).join("\n")}}`);
+  UI.keys = new Set(msg.keys || []);
+  UI.dev = !!msg.dev;
+  UI.setTheme(msg.theme);
+  // o JS do usuário roda antes de montar: os tipos que ele registra (UI.kind) já valem na 1ª montagem
+  for (const code of msg.js || []) {
+    if (UI._loaded?.has(code)) continue;
+    const script = document.createElement("script");
+    script.textContent = code;
+    document.head.append(script);
+    UI._loaded = (UI._loaded || new Set()).add(code);
+  }
+  UI.els.clear();
+  document.getElementById("root").replaceChildren(UI.build(msg.tree));
+}
+
+function setStyle(id, css) {
+  let el = document.getElementById(id);
+  if (!el) {
+    el = document.createElement("style");
+    el.id = id;
+    document.head.append(el);
+  }
+  el.textContent = css || "";
+}
+
+// ---------------------------------------------------------------- tema
+
+const darkQuery = window.matchMedia("(prefers-color-scheme: dark)");
+UI.setTheme = (mode) => {
+  UI.theme = mode || "system";
+  const dark = UI.theme === "dark" || (UI.theme === "system" && darkQuery.matches);
+  document.documentElement.classList.toggle("dark", dark);
+  document.documentElement.style.colorScheme = dark ? "dark" : "light";
+};
+darkQuery.addEventListener("change", () => UI.theme === "system" && UI.setTheme("system"));
+
+// ---------------------------------------------------------------- atalhos da app
+
+const MODS = ["ctrl", "alt", "shift", "meta"];
+document.addEventListener("keydown", (ev) => {
+  if (!UI.keys.size || ev.repeat) return;
+  const key = ev.key.length === 1 ? ev.key.toLowerCase() : ev.key.toLowerCase();
+  if (MODS.includes(key)) return;
+  const combo = [...MODS.filter((m) => ev[`${m}Key`]), key].join("+");
+  if (UI.keys.has(combo)) {
+    ev.preventDefault();
+    UI.transport.event("app", "key", combo);
+  }
+});

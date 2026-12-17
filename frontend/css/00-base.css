@@ -1,0 +1,109 @@
+/* Ordem das camadas: o CSS do usuário (user) ganha sem !important. Os tokens vêm do Python (theme.py). */
+@layer tokens, base, components, user;
+
+@layer base {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+  html,
+  body {
+    margin: 0;
+    height: 100%;
+  }
+  body {
+    background: var(--background);
+    color: var(--foreground);
+    font:
+      14px / 1.5 ui-sans-serif,
+      system-ui,
+      -apple-system,
+      "Segoe UI",
+      Roboto,
+      sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  #root {
+    height: 100%;
+  }
+  button,
+  input,
+  textarea,
+  select {
+    font: inherit;
+    color: inherit;
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+  .ui-icon {
+    flex: none;
+  }
+  .ui-grow {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 0;
+  }
+  [hidden] {
+    display: none !important;
+  }
+}
+
+@layer components {
+  .ui-view {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+  }
+  .ui-fragment {
+    display: contents;
+  }
+  /* numa coluna, só quem tem grow encolhe: senão uma tabela com height fixa vira 2px */
+  .ui-view > :not(.ui-grow),
+  .ui-column > :not(.ui-grow) {
+    flex-shrink: 0;
+  }
+  .ui-text {
+    margin: 0;
+  }
+  .ui-text.muted {
+    color: var(--muted-foreground);
+  }
+  .ui-text.truncate {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .ui-text[data-size="xs"] {
+    font-size: 12px;
+  }
+  .ui-text[data-size="sm"] {
+    font-size: 13px;
+  }
+  .ui-text[data-size="lg"] {
+    font-size: 16px;
+  }
+  .ui-text[data-size="xl"] {
+    font-size: 20px;
+  }
+  .ui-text[data-weight="medium"] {
+    font-weight: 500;
+  }
+  .ui-text[data-weight="semibold"] {
+    font-weight: 600;
+  }
+  .ui-text[data-weight="bold"] {
+    font-weight: 700;
+  }
+}
