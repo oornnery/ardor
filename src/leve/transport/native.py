@@ -10,6 +10,8 @@ import json
 import os
 import sys
 import time
+from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -118,7 +120,10 @@ def _menu_handler(session: Session, item: MenuItem) -> Any:
     return run
 
 
-def run_native(app: App[Any], *, smoke: float | None = None) -> State:
+def run_native(
+    app: App[Any], *, smoke: float | None = None, driver: Callable[[NativeTransport], None] | None = None
+) -> State:
+    """Abre a janela e roda até ela fechar. `driver(transport)` roda numa thread com a janela aberta (testes)."""
     transport = NativeTransport()
     session = Session(app, transport)
     menus: tuple[Menu, ...] = app.menu
@@ -133,10 +138,12 @@ def run_native(app: App[Any], *, smoke: float | None = None) -> State:
         background_color="#0a0a0a" if app.theme == "dark" else "#ffffff",
     )
     gui = "qt" if sys.platform.startswith("linux") else None
-    if smoke is None:
+    if smoke is not None:
+        driver = partial(_smoke, seconds=smoke)
+    if driver is None:
         webview.start(gui=gui, debug=app.dev)
     else:
-        webview.start(_smoke, (transport, smoke), gui=gui)
+        webview.start(driver, (transport,), gui=gui)
     session.stop()
     return session.state
 

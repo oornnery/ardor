@@ -110,7 +110,21 @@ assert t.state.tasks[-1].title == "Pão"
 uv sync --extra qt && npm install
 uv run python tools/build.py      # junta frontend/ em src/leve/static/
 uv run ruff check && uv run ruff format --check && uv run ty check && uv run pytest -q && npm run lint
+uv run pytest -m native -s        # abre janelas de verdade: cenários clicados pelo JS e medição de latência
 ```
+
+## Desempenho
+
+Medido na janela nativa (pywebview 6.2 + Qt WebEngine, Linux), do clique até o DOM mudar, 150 cliques
+(`tests/native_driver.py`):
+
+| Cenário | p50 | p95 |
+|---|---|---|
+| contador (troca um texto) | 4–11 ms | 12 ms |
+| dashboard trocando de aba (remonta cartões ou tabela) | 9 ms | 17–18 ms |
+
+Renderizador com o catálogo inteiro: `renderer.js` 119 KB (26 KB gzip) e `leve.css` 46 KB (7 KB gzip).
+
 
 Como escrever um componente: `CONTRIBUTING.md`. O desenho completo, com as decisões e as medições:
 `docs/design.md`.

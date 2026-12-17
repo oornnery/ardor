@@ -20,6 +20,9 @@ build-backend = "uv_build"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# os testes "native" abrem janelas de verdade: rode com `uv run pytest -m native`
+addopts = "-m 'not native'"
+markers = ["native: abre a janela nativa (pywebview + Qt) e clica pelo JS"]
 
 [tool.ruff]
 line-length = 120
