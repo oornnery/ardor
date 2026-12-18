@@ -1,0 +1,114 @@
+@layer components {
+  /* Calendário: o visual do shadcn (react-day-picker) */
+  .ui-calendar {
+    display: inline-flex;
+    flex-direction: column;
+    gap: 1rem;
+    width: max-content;
+    padding: 0.75rem;
+    color: var(--foreground);
+  }
+  .ui-calendar-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 2rem;
+  }
+  .ui-calendar-caption {
+    font-size: 14px;
+    font-weight: 500;
+  }
+  .ui-calendar-nav {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2rem;
+    height: 2rem;
+    padding: 0;
+    border: 0;
+    border-radius: calc(var(--radius) - 2px);
+    background: transparent;
+    color: var(--foreground);
+    cursor: pointer;
+  }
+  .ui-calendar-nav:hover {
+    background: var(--accent);
+    color: var(--accent-foreground);
+  }
+  .ui-calendar-grid {
+    border-collapse: collapse;
+  }
+  .ui-calendar-weekday {
+    width: 2rem;
+    padding: 0 0 0.5rem;
+    color: var(--muted-foreground);
+    font-size: 0.8rem;
+    font-weight: 400;
+  }
+  .ui-calendar-grid td {
+    padding: 0;
+  }
+  .ui-calendar-day {
+    width: 2rem;
+    height: 2rem;
+    padding: 0;
+    border: 0;
+    border-radius: calc(var(--radius) - 2px);
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+  }
+  .ui-calendar-day:hover {
+    background: var(--accent);
+    color: var(--accent-foreground);
+  }
+  .ui-calendar-day.outside {
+    color: var(--muted-foreground);
+  }
+  .ui-calendar-day.today {
+    background: var(--accent);
+    color: var(--accent-foreground);
+  }
+  .ui-calendar-day.selected,
+  .ui-calendar-day.selected:hover {
+    background: var(--primary);
+    color: var(--primary-foreground);
+  }
+  .ui-calendar-day:disabled {
+    opacity: 0.5;
+    cursor: default;
+    pointer-events: none;
+  }
+  .ui-calendar-day:focus-visible,
+  .ui-calendar-nav:focus-visible {
+    outline: none;
+    box-shadow: var(--ring-shadow);
+  }
+
+  /* DatePicker: botão outline + popover com o calendário */
+  .ui-datepicker {
+    display: inline-flex;
+  }
+  .ui-datepicker-trigger {
+    justify-content: flex-start;
+    width: 15rem;
+    font-weight: 400;
+  }
+  .ui-datepicker-trigger.empty {
+    color: var(--muted-foreground);
+  }
+  .ui-datepicker-panel {
+    position: fixed;
+    inset: auto;
+    margin: 0;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: calc(var(--radius) - 2px);
+    background: var(--popover);
+    color: var(--popover-foreground);
+    box-shadow: var(--shadow-md);
+  }
+}

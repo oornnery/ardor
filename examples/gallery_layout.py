@@ -30,10 +30,14 @@ from leve.components.layout import (
     Accordion,
     AspectRatio,
     Breadcrumb,
+    Carousel,
     Center,
     Collapsible,
     Header,
+    NavGroup,
+    NavigationMenu,
     NavItem,
+    NavLink,
     Page,
     Scroll,
     Separator,
@@ -49,7 +53,11 @@ from leve.components.overlay import (
     CommandPalette,
     ContextMenu,
     Dialog,
+    Drawer,
     DropdownMenu,
+    HoverCard,
+    Menubar,
+    MenubarMenu,
     MenuItem,
     MenuSeparator,
     Popover,
@@ -78,6 +86,7 @@ class Gallery(State):
     tab: str = "overview"
     dialog_open: bool = False
     sheet_open: bool = False
+    drawer_open: bool = False
     palette_open: bool = False
     ratio: float = 0.5
     collapsed: bool = False
@@ -86,6 +95,7 @@ class Gallery(State):
     route: str = "home"
     action: str = "nenhuma"
     step: int = 1
+    slide: int = 0
 
     def toggle_sidebar(self) -> None:
         self.collapsed = not self.collapsed
@@ -112,6 +122,12 @@ class Gallery(State):
 
     def close_sheet(self) -> None:
         self.sheet_open = False
+
+    def open_drawer(self) -> None:
+        self.drawer_open = True
+
+    def close_drawer(self) -> None:
+        self.drawer_open = False
 
     def open_palette(self) -> None:
         self.palette_open = True
@@ -218,6 +234,12 @@ def layout_section(s: Gallery):
         Button("Editar", icon="edit", size="sm", variant="ghost"),
         label="Ferramentas",
     )
+    with Row(gap=4, align="center"):
+        with Carousel(index=Gallery.slide, width=80, key="carousel"):
+            for n in range(1, 6):
+                with Card(pad=6), Center(height=32):
+                    yield Text(str(n), size="4xl", weight="semibold")
+        yield Text(f"Slide {s.slide + 1} de 5", muted=True, size="sm")
     frame = {"border": "1px solid var(--border)", "border_radius": "var(--radius)"}
     yield Split(
         Column(Text("Painel esquerdo"), Text(f"ratio {s.ratio:.2f}", muted=True, size="sm"), pad=4),
@@ -265,13 +287,52 @@ def layout_section(s: Gallery):
 def overlay_section(s: Gallery):
     yield Heading("Sobreposição", level=2)
     yield Text("Botões e gatilhos abrem diálogo, painel, popover, menus e paleta.")
+    yield NavigationMenu(
+        [
+            NavGroup(
+                "Começar",
+                [
+                    NavLink("Instalação", Gallery.set_action, "instalação", "uv add leve e uma janela em 5 linhas."),
+                    NavLink("Estado", Gallery.set_action, "estado", "State congelado, um rascunho por evento."),
+                    NavLink("View", Gallery.set_action, "view", "Geradores com with: Row, Column, Card."),
+                    NavLink("Testes", Gallery.set_action, "testes", "Tester roda a app sem janela."),
+                ],
+            ),
+            NavGroup(
+                "Componentes",
+                [
+                    NavLink("Formulários", Gallery.set_action, "forms", "Input, Select, Slider...", icon="text-cursor"),
+                    NavLink("Dados", Gallery.set_action, "dados", "Table virtual, List, Tree, Log.", icon="table"),
+                ],
+            ),
+            NavLink("Docs", Gallery.set_action, "docs"),
+        ]
+    )
+    yield Menubar(
+        MenubarMenu("Arquivo", menu_items()),
+        MenubarMenu(
+            "Editar",
+            [
+                MenuItem("Desfazer", Gallery.set_action, value="desfez", shortcut="Ctrl+Z"),
+                MenuItem("Refazer", Gallery.set_action, value="refez", shortcut="Ctrl+Shift+Z"),
+            ],
+        ),
+        MenubarMenu("Ver", [MenuItem("Tela cheia", Gallery.set_action, value="tela cheia", icon="maximize")]),
+    )
     with Row(gap=2, wrap=True, align="center"):
         yield Button("Abrir diálogo", icon="maximize", on_click=Gallery.open_dialog)
         yield Button("Abrir painel", icon="panel-right", on_click=Gallery.open_sheet)
+        yield Button("Abrir gaveta", icon="panel-bottom", on_click=Gallery.open_drawer)
         yield Button("Abrir paleta", icon="search", on_click=Gallery.open_palette)
         yield Popover(Text("Conteúdo do popover."), trigger_text="Popover", trigger_icon="info")
         yield DropdownMenu("Ações", trigger_icon="settings", items=menu_items())
         yield Tooltip(Button("Passe o mouse", variant="outline"), "Esta é uma dica")
+        with HoverCard(Button("@leve", variant="link")), Row(gap=3, align="start"):
+            yield Avatar(src=AVATAR_SRC, name="leve")
+            with Column(gap=1):
+                yield Text("@leve", weight="semibold", size="sm")
+                yield Text("UI desktop em Python com o visual do shadcn.", size="sm")
+                yield Text("Desde dezembro de 2026", muted=True, size="xs")
     yield ContextMenu(
         Card(title="Botão direito", description="Abra o menu de contexto nesta área."),
         items=menu_items(),
@@ -305,6 +366,13 @@ def tab_body(s: Gallery):
 
 
 def modals(s: Gallery):
+    yield Drawer(
+        Text("Puxe para baixo, aperte Esc ou clique fora para fechar."),
+        Button("Fechar", variant="outline", on_click=Gallery.close_drawer),
+        open=Gallery.drawer_open,
+        title="Gaveta",
+        description="Sobe de baixo, como o Drawer do shadcn.",
+    )
     yield Dialog(
         Text("Conteúdo do diálogo. Feche por Esc, pelo fundo ou pelo botão."),
         Row(

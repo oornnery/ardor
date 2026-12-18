@@ -326,4 +326,92 @@
     opacity: 1;
     visibility: visible;
   }
+
+  /* Drawer: sobe de baixo, cantos de cima arredondados e a alça do vaul */
+  .ui-drawer {
+    inset: auto 0 0;
+    width: 100vw;
+    max-width: 100vw;
+    max-height: 80vh;
+    margin: 0;
+    border-width: 1px 0 0;
+    border-radius: calc(var(--radius) + 4px) calc(var(--radius) + 4px) 0 0;
+    --ui-sheet-from: 100%;
+    animation: ui-sheet-in-y 0.25s ease-out;
+  }
+  .ui-drawer-handle {
+    flex: none;
+    width: 100px;
+    height: 0.5rem;
+    margin: 1rem auto 0;
+    border-radius: 999px;
+    background: var(--muted);
+  }
+  .ui-drawer .ui-modal-header,
+  .ui-drawer .ui-modal-body {
+    width: min(100%, 32rem);
+    margin-inline: auto;
+  }
+  .ui-drawer .ui-modal-body {
+    padding-bottom: 1.5rem;
+  }
+  .ui-drawer-handle,
+  .ui-drawer .ui-modal-header {
+    cursor: grab;
+    touch-action: none;
+  }
+
+  /* HoverCard */
+  .ui-hovercard {
+    display: inline-flex;
+  }
+  .ui-hovercard-content {
+    position: fixed;
+    inset: auto;
+    width: 16rem;
+    margin: 0;
+    padding: 1rem;
+    border: 1px solid var(--border);
+    border-radius: calc(var(--radius) - 2px);
+    background: var(--popover);
+    color: var(--popover-foreground);
+    box-shadow: var(--shadow-md);
+  }
+  .ui-hovercard-content:popover-open {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  /* Menubar */
+  .ui-menubar {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    height: 2.25rem;
+    padding: 0.25rem;
+    border: 1px solid var(--border);
+    border-radius: calc(var(--radius) - 2px);
+    background: var(--background);
+    box-shadow: var(--shadow-xs);
+  }
+  .ui-menubar-trigger {
+    display: inline-flex;
+    align-items: center;
+    height: 1.75rem;
+    padding: 0 0.5rem;
+    border: 0;
+    border-radius: calc(var(--radius) - 4px);
+    background: transparent;
+    color: var(--foreground);
+    font: inherit;
+    font-size: 14px;
+    font-weight: 500;
+    cursor: default;
+  }
+  .ui-menubar-trigger:is(:hover, :focus-visible, .open) {
+    outline: none;
+    background: var(--accent);
+    color: var(--accent-foreground);
+  }
 }

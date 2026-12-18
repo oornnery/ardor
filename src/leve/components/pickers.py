@@ -1,10 +1,11 @@
-"""Escolha e valores especiais: Select, Combobox, Tags, data, cor, código (OTP) e nota."""
+"""Escolha e valores especiais: Select, Combobox, Tags, calendário e data, cor, código (OTP) e nota."""
 
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable
 from typing import Any
 
+from ..icons import icon_svg
 from ..tree import UNSET, Node, bind
 from ._validate import (
     _choice_cleaner,
@@ -129,8 +130,32 @@ class Tags(Node):
         self.on("change", on_change or _clean_handler(_clean_tags, setter), value)
 
 
+class Calendar(Node):
+    """Calendário do mês, como o do shadcn. Valor ISO (`AAAA-MM-DD`); a troca de mês fica no JS.
+
+    `Calendar(Agenda.day, min="2026-01-01")`. Setas andam pelos dias, PageUp/PageDown trocam o mês.
+    """
+
+    kind = "calendar"
+
+    def __init__(
+        self,
+        target: Any = "",
+        *,
+        min: str | None = None,
+        max: str | None = None,
+        on_change: Handler | None = None,
+        value: Any = UNSET,
+        disabled: bool | None = None,
+        **props: Any,
+    ) -> None:
+        current, setter = bind(target, kind="Calendar")
+        super().__init__(value=str(current or ""), min=min, max=max, disabled=disabled, **props)
+        self.on("change", on_change or _clean_handler(_clean_date, setter), value)
+
+
 class DatePicker(Node):
-    """Data ISO (`AAAA-MM-DD`), campo nativo `<input type=date>`."""
+    """Data ISO (`AAAA-MM-DD`): botão com a data que abre um `Calendar` num popover, como no shadcn."""
 
     kind = "datepicker"
 
@@ -143,6 +168,7 @@ class DatePicker(Node):
         label: str | None = None,
         description: str | None = None,
         error: str | None = None,
+        placeholder: str | None = None,
         on_change: Handler | None = None,
         value: Any = UNSET,
         disabled: bool | None = None,
@@ -156,6 +182,8 @@ class DatePicker(Node):
             label=label,
             description=description,
             error=error,
+            placeholder=placeholder,
+            calendar_icon=icon_svg("calendar"),
             disabled=disabled,
             **props,
         )

@@ -57,16 +57,16 @@ Precisa de Python 3.14+ (t-strings, PEP 750). No Linux a janela usa Qt:
 
 ## Componentes
 
-Todos saem de `from leve import ...` (106 nomes).
+Todos saem de `from leve import ...` (115 nomes).
 
 | Grupo | Componentes |
 |---|---|
-| Layout | `Row`, `Column`, `Grid`, `Span`, `Stack`, `Center`, `Spacer`, `Page`, `Sidebar`, `NavItem`, `Split`, `Scroll`, `Tabs`, `Accordion`, `Collapsible`, `Separator`, `Header`, `StatusBar`, `Toolbar`, `Breadcrumb`, `AspectRatio` |
+| Layout | `Row`, `Column`, `Grid`, `Span`, `Stack`, `Center`, `Spacer`, `Page`, `Sidebar`, `NavItem`, `Split`, `Scroll`, `Tabs`, `Accordion`, `Collapsible`, `Separator`, `Header`, `StatusBar`, `Toolbar`, `Breadcrumb`, `AspectRatio`, `Carousel`, `NavigationMenu` + `NavGroup`/`NavLink` |
 | Conteúdo | `Text`, `Heading`, `Card`, `CardFooter`, `Stat`, `Badge`, `Icon` (1951 ícones Lucide), `Avatar`, `Image`, `Link`, `Kbd`, `Code`, `Empty`, `Skeleton`, `Alert`, `Progress`, `Spinner`, `Timeline`, `Stepper` |
 | Entrada | `Button`, `Input`, `TextArea`, `Number`, `Switch`, `Checkbox`, `RadioGroup`, `Slider` (valor ou faixa), `Toggle`, `ToggleGroup`, `Form` |
-| Escolha | `Select`, `Combobox` (com busca, `multi=`), `Tags`, `DatePicker`, `ColorPicker`, `InputOTP`, `Rating` |
+| Escolha | `Select`, `Combobox` (com busca, `multi=`), `Tags`, `Calendar`, `DatePicker` (popover com o calendário), `ColorPicker`, `InputOTP`, `Rating` |
 | Dados | `Table` + `TableColumn` (virtual, ordenação, seleção), `List`, `Pagination`, `Log`, `Tree` + `TreeItem` |
-| Sobreposição | `Dialog`, `Sheet`, `Popover`, `Tooltip`, `DropdownMenu`, `ContextMenu`, `CommandPalette`, `MenuItem`, `MenuSeparator` |
+| Sobreposição | `Dialog`, `Sheet`, `Drawer` (arrastar fecha), `Popover`, `Tooltip`, `HoverCard`, `DropdownMenu`, `ContextMenu`, `Menubar` + `MenubarMenu`, `CommandPalette` (abre com Ctrl+K), `MenuItem`, `MenuSeparator` |
 | Gráficos | `Sparkline`, `LineChart`, `BarChart` (SVG gerado no Python) |
 | Próprios | `Html` (t-strings), `Element`, `JsComponent` |
 

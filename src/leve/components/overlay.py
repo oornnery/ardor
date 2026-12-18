@@ -1,4 +1,4 @@
-"""Sobreposição: Dialog, Sheet, Popover, menus, Tooltip e CommandPalette.
+"""Sobreposição: Dialog, Sheet, Drawer, Popover, menus, Tooltip, HoverCard e CommandPalette.
 
 Dialog, Sheet e CommandPalette usam `<dialog>` nativo (`showModal`) e emitem `"change"` False ao fechar, para
 que um campo ligado (`open=Dash.show`) volte a False sozinho. Menus usam o atributo `popover` nativo; o
@@ -9,10 +9,10 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
-from typing import Any, Literal
+from typing import Any, Literal, Self
 
 from ..icons import icon_svg
-from ..tree import UNSET, Node, bind
+from ..tree import UNSET, Node, bind, current_builder
 
 type Handler = Callable[..., Any]
 type Side = Literal["right", "left", "top", "bottom"]
@@ -57,11 +57,41 @@ def _menu_data(items: Iterable[MenuItem | MenuSeparator]) -> list[dict[str, Any]
     return data
 
 
-def _bind_items(node: Node, items: Iterable[MenuItem | MenuSeparator]) -> None:
+def _bind_items(node: Node, items: Iterable[MenuItem | MenuSeparator], prefix: str = "item") -> None:
     """Cada item com handler vira um evento `item:<índice>`, levando o `value=` do item."""
     for index, item in enumerate(items):
         if isinstance(item, MenuItem) and item.on_click is not None:
-            node.on(f"item:{index}", item.on_click, item.value)
+            node.on(f"{prefix}:{index}", item.on_click, item.value)
+
+
+@dataclass(frozen=True, slots=True)
+class MenubarMenu:
+    """Um menu da `Menubar`: o rótulo na barra e os itens (os mesmos do `DropdownMenu`)."""
+
+    label: str
+    items: tuple[MenuItem | MenuSeparator, ...] | list[MenuItem | MenuSeparator] = ()
+
+
+class Menubar(Node):
+    """Barra de menus dentro da janela, como a do shadcn: clique abre, passar o mouse troca de menu,
+    setas andam entre menus e itens, Esc fecha e devolve o foco.
+
+    `Menubar(MenubarMenu("Arquivo", [MenuItem("Abrir", App.open, shortcut="Ctrl+O")]), MenubarMenu("Editar", [...]))`
+    """
+
+    kind = "menubar"
+
+    def __init__(self, *menus: MenubarMenu, label: str = "Menu", **props: Any) -> None:
+        data = []
+        for m, menu in enumerate(menus):
+            if not isinstance(menu, MenubarMenu):
+                raise TypeError(f"Menubar aceita MenubarMenu, veio {type(menu).__name__}")
+            # o índice do item leva o do menu ("1:3"): o JS emite `item:1:3` sem saber de barras
+            items = [{**d, "i": f"{m}:{d['i']}"} for d in _menu_data(menu.items)]
+            data.append({"label": menu.label, "items": items})
+        super().__init__(menus=data, label=label, **props)
+        for m, menu in enumerate(menus):
+            _bind_items(self, menu.items, prefix=f"item:{m}")
 
 
 class _Modal(Node):
@@ -116,6 +146,15 @@ class Sheet(_Modal):
             side=side,
             **props,
         )
+
+
+class Drawer(_Modal):
+    """Gaveta que sobe da borda de baixo, com a alça do shadcn (vaul). Fecha como o Dialog.
+
+    `Drawer(Text("..."), open=Dash.drawer, title="Filtros")`
+    """
+
+    kind = "drawer"
 
 
 class Popover(Node):
@@ -216,3 +255,35 @@ class Tooltip(Node):
 
     def __init__(self, child: Any = None, text: str = "", **props: Any) -> None:
         super().__init__(child, text=text, **props)
+
+
+class _HoverCardContent(Node):
+    kind = "hovercard-content"
+
+
+class HoverCard(Node):
+    """Cartão que aparece ao passar o mouse (ou focar) o gatilho; some ao sair. Só no JS, sem ida ao Python.
+
+    `HoverCard(Button("@leve", variant="link"), Text("Lib de UI em Python"))`, ou o conteúdo pelo bloco:
+    `with HoverCard(Button("@leve")): yield Text(...)`. Atrasos em segundos.
+    """
+
+    kind = "hovercard"
+
+    def __init__(
+        self, trigger: Any, *content: Any, open_delay: float = 0.7, close_delay: float = 0.3, **props: Any
+    ) -> None:
+        if trigger is None:
+            raise ValueError("HoverCard precisa de um gatilho")
+        self._content = _HoverCardContent(*content)
+        super().__init__(trigger, self._content, open_delay=float(open_delay), close_delay=float(close_delay), **props)
+
+    def __enter__(self) -> Self:
+        # o bloco `with` enche o cartão, não o HoverCard (que já tem o gatilho)
+        if self._content.children:
+            raise TypeError("HoverCard: passe o conteúdo como argumentos ou pelo bloco `with`, não os dois")
+        builder = current_builder()
+        builder.add(self)
+        builder.stack.append(self._content)
+        self._entered = True
+        return self

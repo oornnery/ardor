@@ -129,7 +129,7 @@
   }
   /* numa coluna, controles de largura natural não esticam (como no shadcn com items-start); `width` muda isso */
   .ui-column:not([style*="align-items"])
-    > :is(.ui-button, .ui-toggle, .ui-togglegroup, .ui-badge, .ui-rating, .ui-otp) {
+    > :is(.ui-button, .ui-toggle, .ui-togglegroup, .ui-badge, .ui-rating, .ui-otp, .ui-menubar, .ui-navmenu) {
     align-self: flex-start;
   }
   /* numa coluna, só quem tem grow encolhe: senão uma tabela com height fixa vira 2px */
@@ -159,6 +159,15 @@
   }
   .ui-text[data-size="xl"] {
     font-size: 20px;
+  }
+  .ui-text[data-size="2xl"] {
+    font-size: 24px;
+  }
+  .ui-text[data-size="3xl"] {
+    font-size: 30px;
+  }
+  .ui-text[data-size="4xl"] {
+    font-size: 36px;
   }
   .ui-text[data-weight="medium"] {
     font-weight: 500;

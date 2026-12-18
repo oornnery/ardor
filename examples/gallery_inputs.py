@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from leve import App, Button, Column, Field, Grid, Heading, Row, State, Switch, Text, set_theme, toast
+from leve import App, Button, Card, Column, Field, Grid, Heading, Row, State, Switch, Text, set_theme, toast
 from leve.components.data import List, Log, Pagination, Table, TableColumn, Tree, TreeItem
 from leve.components.form import (
     Checkbox,
@@ -22,6 +22,7 @@ from leve.components.form import (
     ToggleGroup,
 )
 from leve.components.pickers import (
+    Calendar,
     ColorPicker,
     Combobox,
     DatePicker,
@@ -161,6 +162,8 @@ def view(s: Gallery):
                 if s.code_done:
                     yield Text(s.code_done, muted=True, size="sm", key="code")
                 yield Rating(Gallery.rating, label="Avaliação", key="rating")
+                with Card(pad=0, key="calendar-card"):
+                    yield Calendar(Gallery.when, key="calendar")
                 with Form(on_submit=Gallery.submit, key="form"):
                     yield Button("Enviar", submit=True, key="submit")
                 yield Switch(Gallery.theme_dark, "Tema escuro", on_change=Gallery.toggle_theme, key="dark")

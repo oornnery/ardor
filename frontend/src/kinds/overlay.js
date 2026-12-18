@@ -157,6 +157,54 @@ UI.kind("sheet", {
   mounted: openOnMount,
 });
 
+const DRAWER_CLOSE_PX = 100; // arrastou mais que isso para baixo: fecha (como o vaul)
+
+// Arrastar a gaveta para baixo pela alça ou pelo cabeçalho; soltar antes do limite volta ao lugar.
+function dragToClose(el) {
+  let startY = null;
+  const reset = () => {
+    startY = null;
+    el.style.transform = "";
+    el.style.transition = "";
+  };
+  el.addEventListener("pointerdown", (ev) => {
+    if (!ev.target.closest(".ui-drawer-handle, .ui-modal-header") || ev.target.closest("button")) return;
+    startY = ev.clientY;
+    el.setPointerCapture(ev.pointerId);
+    el.style.transition = "none";
+  });
+  el.addEventListener("pointermove", (ev) => {
+    if (startY !== null) el.style.transform = `translateY(${Math.max(0, ev.clientY - startY)}px)`;
+  });
+  el.addEventListener("pointerup", (ev) => {
+    if (startY === null) return;
+    const far = ev.clientY - startY > DRAWER_CLOSE_PX;
+    reset();
+    if (far) el.close("drag");
+  });
+  el.addEventListener("pointercancel", reset);
+}
+
+UI.kind("drawer", {
+  create(node) {
+    const el = UI.h("dialog", "ui-modal ui-drawer");
+    el.append(UI.h("div", "ui-drawer-handle"), buildModalHeader(el, node));
+    const body = UI.h("div", "ui-modal-body");
+    el.append(body);
+    el._slot = body;
+    bindModal(el);
+    dragToClose(el);
+    return el;
+  },
+  update(el, prop, value, node) {
+    if (prop === "open") el._syncOpen(!!value);
+    else if (prop === "title" || prop === "description") syncModalText(el, node);
+    else return false;
+    return true;
+  },
+  mounted: openOnMount,
+});
+
 // ---------------------------------------------------------------- Popover
 
 UI.kind("popover", {
@@ -482,3 +530,129 @@ UI.kind("tooltip", {
     focusable.setAttribute("aria-describedby", [...ids].join(" "));
   },
 });
+
+// ---------------------------------------------------------------- HoverCard
+
+UI.kind("hovercard-content", {
+  create(node) {
+    const el = UI.h("div", "ui-hovercard-content");
+    el.id = `ui-hovercard-${node.id}`;
+    el.setAttribute("popover", "manual");
+    el.setAttribute("role", "dialog");
+    return el;
+  },
+});
+
+// Abre e fecha com atraso, como o Radix: passar o mouse de leve não pisca o cartão.
+UI.kind("hovercard", {
+  create() {
+    const el = UI.h("span", "ui-hovercard");
+    let timer = null;
+    const panel = () => el.querySelector(":scope > .ui-hovercard-content");
+    const trigger = () => [...el.children].find((c) => !c.classList.contains("ui-hovercard-content"));
+    const later = (open) => {
+      clearTimeout(timer);
+      const p = el._node.p;
+      timer = setTimeout(() => toggleHoverCard(panel(), trigger(), open), (open ? p.open_delay : p.close_delay) * 1000);
+    };
+    el.addEventListener("mouseenter", () => later(true));
+    el.addEventListener("mouseleave", () => later(false));
+    el.addEventListener("focusin", () => later(true));
+    el.addEventListener("focusout", (ev) => !el.contains(ev.relatedTarget) && later(false));
+    el.addEventListener("keydown", (ev) => {
+      if (ev.key !== "Escape" || !panel()?.matches(":popover-open")) return;
+      clearTimeout(timer);
+      toggleHoverCard(panel(), trigger(), false);
+    });
+    return el;
+  },
+});
+
+function toggleHoverCard(panel, trigger, open) {
+  if (!panel || open === panel.matches(":popover-open")) return;
+  if (!open) {
+    panel.hidePopover();
+    return;
+  }
+  panel.showPopover();
+  positionPanel(panel, trigger);
+}
+
+// ---------------------------------------------------------------- Menubar
+
+// Um gatilho por menu (`role=menubar`, foco itinerante): só um fica no Tab, as setas andam entre eles.
+UI.kind("menubar", {
+  leaf: true,
+  create(node) {
+    const el = UI.h("div", "ui-menubar");
+    el.setAttribute("role", "menubar");
+    el.setAttribute("aria-label", node.p.label || "Menu");
+    el._menus = (node.p.menus || []).map((menu, m) => menubarMenu(el, node, menu, m));
+    return el;
+  },
+});
+
+function menubarMenu(el, node, menu, m) {
+  const trigger = UI.h("button", "ui-menubar-trigger", menu.label);
+  trigger.type = "button";
+  trigger.tabIndex = m === 0 ? 0 : -1;
+  trigger.setAttribute("role", "menuitem");
+  trigger.setAttribute("aria-haspopup", "menu");
+  trigger.setAttribute("aria-expanded", "false");
+  const panel = UI.h("div", "ui-menu");
+  panel.id = `ui-menubar-${node.id}-${m}`;
+  panel.setAttribute("popover", "auto");
+  panel.setAttribute("role", "menu");
+  panel.setAttribute("aria-label", menu.label);
+  panel._trigger = trigger;
+  trigger.setAttribute("aria-controls", panel.id);
+  trigger.setAttribute("popovertarget", panel.id);
+  renderMenu(panel, el, { p: { items: menu.items } });
+  el.append(trigger, panel);
+  panel.addEventListener("toggle", (ev) => {
+    const isOpen = ev.newState === "open";
+    trigger.setAttribute("aria-expanded", String(isOpen));
+    trigger.classList.toggle("open", isOpen);
+    if (!isOpen) return;
+    positionPanel(panel, trigger);
+    focusFirstItem(panel);
+  });
+  // com um menu aberto, passar o mouse noutro gatilho troca de menu (como numa barra de menus nativa)
+  trigger.addEventListener("pointerenter", () => {
+    if (el._menus.some((x) => x.panel !== panel && x.panel.matches(":popover-open"))) panel.showPopover();
+  });
+  trigger.addEventListener("keydown", (ev) => menubarTriggerKey(el, m, ev));
+  panel.addEventListener("keydown", (ev) => {
+    if (ev.key === "ArrowLeft" || ev.key === "ArrowRight") {
+      ev.preventDefault();
+      menubarOpen(el, m + (ev.key === "ArrowRight" ? 1 : -1));
+    } else menuKeydown(panel, ev);
+  });
+  return { trigger, panel };
+}
+
+function menubarIndex(el, m) {
+  return (m + el._menus.length) % el._menus.length;
+}
+
+function menubarFocus(el, m) {
+  const next = menubarIndex(el, m);
+  el._menus.forEach((x, i) => {
+    x.trigger.tabIndex = i === next ? 0 : -1;
+  });
+  el._menus[next].trigger.focus();
+  return next;
+}
+
+function menubarOpen(el, m) {
+  el._menus[menubarFocus(el, m)].panel.showPopover();
+}
+
+function menubarTriggerKey(el, m, ev) {
+  if (ev.key === "ArrowRight" || ev.key === "ArrowLeft") menubarFocus(el, m + (ev.key === "ArrowRight" ? 1 : -1));
+  else if (ev.key === "ArrowDown") menubarOpen(el, m);
+  else if (ev.key === "Home") menubarFocus(el, 0);
+  else if (ev.key === "End") menubarFocus(el, -1);
+  else return;
+  ev.preventDefault();
+}

@@ -443,6 +443,263 @@ UI.kind("element", {
   },
 });
 
+// ---- src/kinds/calendar.js
+// Calendário (o mês em grade, como o do shadcn) e o DatePicker que o abre num popover.
+
+const CAL_WEEKDAYS = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
+const CAL_MONTH = new Intl.DateTimeFormat("pt-BR", { month: "long", year: "numeric" });
+const CAL_LONG = new Intl.DateTimeFormat("pt-BR", { day: "numeric", month: "long", year: "numeric" });
+const CAL_SHORT = new Intl.DateTimeFormat("pt-BR", { day: "numeric", month: "short", year: "numeric" });
+
+function calIso(d) {
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+function calParse(iso) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || "");
+  return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : null;
+}
+
+function calAddDays(d, n) {
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+}
+
+function calAddMonths(d, n) {
+  // dia 31 + 1 mês cai no último dia do mês seguinte, não no dia 3 do outro
+  const last = new Date(d.getFullYear(), d.getMonth() + n + 1, 0).getDate();
+  return new Date(d.getFullYear(), d.getMonth() + n, Math.min(d.getDate(), last));
+}
+
+function calCapital(text) {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/** Monta o calendário. `onPick(iso)` recebe o dia escolhido; `el._cal` troca valor, limites e foco. */
+function buildCalendar({ value, min, max, disabled, onPick }) {
+  const st = { value: value || "", min: min || "", max: max || "", disabled: !!disabled };
+  st.focus = calParse(st.value) || new Date();
+  const el = UI.h("div", "ui-calendar");
+  const head = UI.h("div", "ui-calendar-head");
+  const prev = UI.glyph("button", "ui-calendar-nav", "left");
+  const next = UI.glyph("button", "ui-calendar-nav", "right");
+  const caption = UI.h("div", "ui-calendar-caption");
+  caption.setAttribute("aria-live", "polite");
+  prev.type = next.type = "button";
+  prev.setAttribute("aria-label", "Mês anterior");
+  next.setAttribute("aria-label", "Próximo mês");
+  head.append(prev, caption, next);
+  const grid = UI.h("table", "ui-calendar-grid");
+  grid.setAttribute("role", "grid");
+  el.append(head, grid);
+
+  const outOfRange = (iso) => st.disabled || (st.min && iso < st.min) || (st.max && iso > st.max);
+  const render = () => {
+    const first = new Date(st.focus.getFullYear(), st.focus.getMonth(), 1);
+    caption.textContent = calCapital(CAL_MONTH.format(first));
+    grid.setAttribute("aria-label", caption.textContent);
+    grid.replaceChildren(calHead(), calBody(first, st, outOfRange, onPick));
+  };
+  const move = (date) => {
+    st.focus = date;
+    render();
+    grid.querySelector("[tabindex='0']")?.focus();
+  };
+  prev.addEventListener("click", () => {
+    st.focus = calAddMonths(st.focus, -1);
+    render();
+  });
+  next.addEventListener("click", () => {
+    st.focus = calAddMonths(st.focus, 1);
+    render();
+  });
+  grid.addEventListener("keydown", (ev) => calKey(ev, st, move, outOfRange, onPick));
+  el._cal = {
+    set(v) {
+      st.value = v || "";
+      st.focus = calParse(st.value) || st.focus;
+      render();
+    },
+    setLimits(lo, hi, off) {
+      Object.assign(st, { min: lo || "", max: hi || "", disabled: !!off });
+      render();
+    },
+    focus: () => grid.querySelector("[tabindex='0']")?.focus(),
+  };
+  render();
+  return el;
+}
+
+function calHead() {
+  const thead = UI.h("thead");
+  const row = UI.h("tr");
+  for (const day of CAL_WEEKDAYS) {
+    const th = UI.h("th", "ui-calendar-weekday", day);
+    th.scope = "col";
+    row.append(th);
+  }
+  thead.append(row);
+  return thead;
+}
+
+function calBody(first, st, outOfRange, onPick) {
+  const tbody = UI.h("tbody");
+  const today = calIso(new Date());
+  const focus = calIso(st.focus);
+  const start = calAddDays(first, -first.getDay());
+  const weeks = Math.ceil((first.getDay() + new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate()) / 7);
+  for (let w = 0; w < weeks; w++) {
+    const row = UI.h("tr");
+    for (let d = 0; d < 7; d++) {
+      const date = calAddDays(start, w * 7 + d);
+      const iso = calIso(date);
+      const cell = UI.h("td");
+      cell.setAttribute("role", "gridcell");
+      const btn = UI.h("button", "ui-calendar-day", String(date.getDate()));
+      btn.type = "button";
+      btn.dataset.iso = iso;
+      btn.tabIndex = iso === focus ? 0 : -1;
+      btn.disabled = !!outOfRange(iso);
+      btn.setAttribute("aria-label", CAL_LONG.format(date));
+      btn.classList.toggle("outside", date.getMonth() !== first.getMonth());
+      btn.classList.toggle("today", iso === today);
+      btn.classList.toggle("selected", iso === st.value);
+      cell.setAttribute("aria-selected", String(iso === st.value));
+      if (iso === today) btn.setAttribute("aria-current", "date");
+      btn.addEventListener("click", () => {
+        st.value = iso;
+        st.focus = date;
+        onPick(iso);
+      });
+      cell.append(btn);
+      row.append(cell);
+    }
+    tbody.append(row);
+  }
+  return tbody;
+}
+
+const CAL_STEPS = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 };
+
+function calKey(ev, st, move, outOfRange, onPick) {
+  const f = st.focus;
+  let date = null;
+  if (ev.key in CAL_STEPS) date = calAddDays(f, CAL_STEPS[ev.key]);
+  else if (ev.key === "PageUp") date = calAddMonths(f, ev.shiftKey ? -12 : -1);
+  else if (ev.key === "PageDown") date = calAddMonths(f, ev.shiftKey ? 12 : 1);
+  else if (ev.key === "Home") date = calAddDays(f, -f.getDay());
+  else if (ev.key === "End") date = calAddDays(f, 6 - f.getDay());
+  else if (ev.key === "Enter" || ev.key === " ") {
+    ev.preventDefault();
+    const iso = calIso(f);
+    if (outOfRange(iso)) return;
+    st.value = iso;
+    onPick(iso);
+    return;
+  } else return;
+  ev.preventDefault();
+  move(date);
+}
+
+UI.kind("calendar", {
+  leaf: true,
+  create(node) {
+    const p = node.p;
+    const el = buildCalendar({
+      value: p.value,
+      min: p.min,
+      max: p.max,
+      disabled: p.disabled,
+      onPick: (iso) => {
+        el._cal.set(iso);
+        el._cal.focus();
+        UI.emit(el._node.id, "change", iso);
+      },
+    });
+    return el;
+  },
+  update(el, prop, _value, node) {
+    if (prop === "value") el._cal.set(node.p.value);
+    else if (["min", "max", "disabled"].includes(prop)) el._cal.setLimits(node.p.min, node.p.max, node.p.disabled);
+    else return false;
+    return true;
+  },
+});
+
+// ---------------------------------------------------------------- DatePicker
+
+function datepickerLabel(dp, p) {
+  const date = calParse(p.value);
+  const text = date ? CAL_SHORT.format(date) : p.placeholder || "Escolha uma data";
+  dp.text.textContent = text;
+  dp.trigger.classList.toggle("empty", !date);
+  dp.trigger.setAttribute("aria-label", p.label ? `${p.label}: ${text}` : text);
+}
+
+UI.kind("datepicker", {
+  leaf: true,
+  create(node) {
+    const p = node.p;
+    const trigger = UI.h("button", "ui-button outline md ui-datepicker-trigger");
+    trigger.type = "button";
+    trigger.disabled = !!p.disabled;
+    trigger.setAttribute("aria-haspopup", "dialog");
+    trigger.setAttribute("aria-expanded", "false");
+    const text = UI.h("span", "ui-datepicker-value");
+    if (p.calendar_icon) trigger.append(UI.icon(p.calendar_icon, 16));
+    trigger.append(text);
+    const panel = UI.h("div", "ui-datepicker-panel");
+    panel.id = `ui-datepicker-${node.id}`;
+    panel.setAttribute("popover", "auto");
+    panel.setAttribute("role", "dialog");
+    panel.setAttribute("aria-label", "Escolher data");
+    trigger.setAttribute("aria-controls", panel.id);
+    trigger.setAttribute("popovertarget", panel.id);
+    const box = UI.h("div", "ui-datepicker");
+    const wrap = UI.field(node, trigger);
+    wrap.replaceChild(box, trigger);
+    const cal = buildCalendar({
+      value: p.value,
+      min: p.min,
+      max: p.max,
+      onPick: (iso) => {
+        panel.hidePopover();
+        trigger.focus();
+        datepickerLabel(wrap._dp, { ...wrap._node.p, value: iso });
+        UI.emit(wrap._node.id, "change", iso);
+      },
+    });
+    panel.append(cal);
+    box.append(trigger, panel);
+    wrap._dp = { trigger, text, cal };
+    datepickerLabel(wrap._dp, p);
+    panel.addEventListener("toggle", (ev) => {
+      const isOpen = ev.newState === "open";
+      trigger.setAttribute("aria-expanded", String(isOpen));
+      if (!isOpen) return;
+      cal._cal.set(wrap._node.p.value);
+      positionPanel(panel, trigger);
+      cal._cal.focus();
+    });
+    panel.addEventListener("keydown", (ev) => {
+      if (ev.key !== "Escape") return;
+      ev.preventDefault();
+      panel.hidePopover();
+      trigger.focus();
+    });
+    return wrap;
+  },
+  update(el, prop, _value, node) {
+    const p = node.p;
+    if (prop === "value" || prop === "placeholder" || prop === "label") datepickerLabel(el._dp, p);
+    else if (prop === "min" || prop === "max") el._dp.cal._cal.setLimits(p.min, p.max, false);
+    else if (prop === "disabled") el._dp.trigger.disabled = !!p.disabled;
+    else if (prop === "error" || prop === "description") UI.fieldHelp(el, p);
+    else return false;
+    return true;
+  },
+});
+
 // ---- src/kinds/content.js
 // Conteúdo: títulos, cartões, etiquetas, ícones, avisos, progresso, listas e gráficos SVG.
 
@@ -2464,6 +2721,165 @@ UI.kind("aspect", {
   },
 });
 
+// ---------------------------------------------------------------- NavigationMenu
+
+const NAVMENU_OPEN_MS = 150; // passar o mouse de raspão não abre
+const NAVMENU_CLOSE_MS = 300;
+
+UI.kind("navigation-menu", {
+  leaf: true,
+  create(node) {
+    const el = UI.h("nav", "ui-navmenu");
+    el.setAttribute("aria-label", node.p.label || "Navegação");
+    const list = UI.h("ul", "ui-navmenu-list");
+    el._triggers = [];
+    list.append(...(node.p.items || []).map((item, g) => navmenuItem(el, node, item, g)));
+    el.append(list);
+    return el;
+  },
+});
+
+function navmenuItem(el, node, item, g) {
+  const li = UI.h("li", "ui-navmenu-item");
+  const trigger = UI.h("button", "ui-navmenu-trigger");
+  trigger.type = "button";
+  trigger.append(UI.h("span", "", item.title));
+  li.append(trigger);
+  el._triggers.push(trigger);
+  trigger.addEventListener("keydown", (ev) => navmenuTriggerKey(el, trigger, ev));
+  if (!item.links) {
+    trigger.addEventListener("click", () => UI.emit(el._node.id, `link:${g}`));
+    return li;
+  }
+  trigger.append(UI.icon(UI.ICONS.down, 12));
+  trigger.setAttribute("aria-expanded", "false");
+  const panel = UI.h("div", "ui-navmenu-content");
+  panel.id = `ui-navmenu-${node.id}-${g}`;
+  panel.setAttribute("popover", "auto");
+  trigger.setAttribute("aria-controls", panel.id);
+  trigger.setAttribute("popovertarget", panel.id);
+  panel.append(...item.links.map((link, i) => navmenuLink(el, panel, trigger, link, `link:${g}:${i}`)));
+  li.append(panel);
+  panel.addEventListener("toggle", (ev) => {
+    const isOpen = ev.newState === "open";
+    trigger.setAttribute("aria-expanded", String(isOpen));
+    if (isOpen) positionPanel(panel, trigger, { gap: 6 });
+  });
+  panel.addEventListener("keydown", (ev) => navmenuPanelKey(panel, trigger, ev));
+  let timer = null;
+  const later = (open) => {
+    clearTimeout(timer);
+    timer = setTimeout(
+      () => open !== panel.matches(":popover-open") && panel.togglePopover(open),
+      open ? NAVMENU_OPEN_MS : NAVMENU_CLOSE_MS,
+    );
+  };
+  li.addEventListener("pointerenter", () => later(true));
+  li.addEventListener("pointerleave", () => later(false));
+  return li;
+}
+
+function navmenuLink(el, panel, trigger, link, event) {
+  const btn = UI.h("button", "ui-navmenu-link");
+  btn.type = "button";
+  const title = UI.h("span", "ui-navmenu-link-title");
+  if (link.icon) title.append(UI.icon(link.icon, 16));
+  title.append(UI.h("span", "", link.title));
+  btn.append(title);
+  if (link.description) btn.append(UI.h("span", "ui-navmenu-link-desc", link.description));
+  btn.addEventListener("click", () => {
+    panel.hidePopover();
+    trigger.focus();
+    UI.emit(el._node.id, event);
+  });
+  return btn;
+}
+
+function navmenuTriggerKey(el, trigger, ev) {
+  const all = el._triggers;
+  const i = all.indexOf(trigger);
+  if (ev.key === "ArrowRight" || ev.key === "ArrowLeft") {
+    all[(i + (ev.key === "ArrowRight" ? 1 : -1) + all.length) % all.length].focus();
+  } else if (ev.key === "ArrowDown" && trigger.getAttribute("aria-controls")) {
+    const panel = document.getElementById(trigger.getAttribute("aria-controls"));
+    if (!panel.matches(":popover-open")) panel.showPopover();
+    panel.querySelector(".ui-navmenu-link")?.focus();
+  } else return;
+  ev.preventDefault();
+}
+
+function navmenuPanelKey(panel, trigger, ev) {
+  const links = [...panel.querySelectorAll(".ui-navmenu-link")];
+  const i = links.indexOf(document.activeElement);
+  if (ev.key === "ArrowDown" || ev.key === "ArrowUp") {
+    links[(i + (ev.key === "ArrowDown" ? 1 : -1) + links.length) % links.length]?.focus();
+  } else if (ev.key === "Escape") {
+    panel.hidePopover();
+    trigger.focus();
+  } else return;
+  ev.preventDefault();
+}
+
+// ---------------------------------------------------------------- Carousel
+
+// O slide muda na hora (sem esperar o Python); o `change` só avisa o estado.
+UI.kind("carousel", {
+  create(node) {
+    const el = UI.h("div", "ui-carousel");
+    el.tabIndex = 0;
+    el.setAttribute("role", "region");
+    el.setAttribute("aria-roledescription", "carrossel");
+    el.setAttribute("aria-label", node.p.label || "Carrossel");
+    const viewport = UI.h("div", "ui-carousel-viewport");
+    const track = UI.h("div", "ui-carousel-track");
+    track.setAttribute("aria-live", "polite");
+    viewport.append(track);
+    const prev = UI.glyph("button", "ui-carousel-nav prev", "left");
+    const next = UI.glyph("button", "ui-carousel-nav next", "right");
+    prev.type = next.type = "button";
+    prev.setAttribute("aria-label", "Slide anterior");
+    next.setAttribute("aria-label", "Próximo slide");
+    el.append(viewport, prev, next);
+    el._slot = track;
+    el._index = node.p.index || 0;
+    const go = (step) => carouselGo(el, el._index + step, true);
+    prev.addEventListener("click", () => go(-1));
+    next.addEventListener("click", () => go(1));
+    el.addEventListener("keydown", (ev) => {
+      if (ev.target !== el || (ev.key !== "ArrowLeft" && ev.key !== "ArrowRight")) return;
+      ev.preventDefault();
+      go(ev.key === "ArrowRight" ? 1 : -1);
+    });
+    return el;
+  },
+  update(el, prop, value) {
+    if (prop === "index") carouselGo(el, value || 0, false);
+    else if (prop === "loop") carouselGo(el, el._index, false);
+    else return false;
+    return true;
+  },
+  mounted: (el) => carouselGo(el, el._index, false),
+});
+
+function carouselGo(el, target, emit) {
+  const slides = [...el._slot.children];
+  const count = slides.length;
+  if (!count) return;
+  const loop = !!el._node?.p.loop;
+  const index = loop ? (target + count) % count : Math.max(0, Math.min(target, count - 1));
+  const changed = index !== el._index;
+  el._index = index;
+  el._slot.style.transform = `translateX(${-index * 100}%)`;
+  slides.forEach((slide, i) => {
+    slide.setAttribute("aria-roledescription", "slide");
+    slide.setAttribute("aria-label", `${i + 1} de ${count}`);
+    slide.inert = i !== index;
+  });
+  el.querySelector(".ui-carousel-nav.prev").disabled = !loop && index === 0;
+  el.querySelector(".ui-carousel-nav.next").disabled = !loop && index === count - 1;
+  if (emit && changed) UI.emit(el._node.id, "change", index);
+}
+
 // ---- src/kinds/overlay.js
 // Sobreposição: diálogos nativos, popovers, menus, dicas e paleta de comandos.
 
@@ -2620,6 +3036,54 @@ UI.kind("sheet", {
       return true;
     }
     return false;
+  },
+  mounted: openOnMount,
+});
+
+const DRAWER_CLOSE_PX = 100; // arrastou mais que isso para baixo: fecha (como o vaul)
+
+// Arrastar a gaveta para baixo pela alça ou pelo cabeçalho; soltar antes do limite volta ao lugar.
+function dragToClose(el) {
+  let startY = null;
+  const reset = () => {
+    startY = null;
+    el.style.transform = "";
+    el.style.transition = "";
+  };
+  el.addEventListener("pointerdown", (ev) => {
+    if (!ev.target.closest(".ui-drawer-handle, .ui-modal-header") || ev.target.closest("button")) return;
+    startY = ev.clientY;
+    el.setPointerCapture(ev.pointerId);
+    el.style.transition = "none";
+  });
+  el.addEventListener("pointermove", (ev) => {
+    if (startY !== null) el.style.transform = `translateY(${Math.max(0, ev.clientY - startY)}px)`;
+  });
+  el.addEventListener("pointerup", (ev) => {
+    if (startY === null) return;
+    const far = ev.clientY - startY > DRAWER_CLOSE_PX;
+    reset();
+    if (far) el.close("drag");
+  });
+  el.addEventListener("pointercancel", reset);
+}
+
+UI.kind("drawer", {
+  create(node) {
+    const el = UI.h("dialog", "ui-modal ui-drawer");
+    el.append(UI.h("div", "ui-drawer-handle"), buildModalHeader(el, node));
+    const body = UI.h("div", "ui-modal-body");
+    el.append(body);
+    el._slot = body;
+    bindModal(el);
+    dragToClose(el);
+    return el;
+  },
+  update(el, prop, value, node) {
+    if (prop === "open") el._syncOpen(!!value);
+    else if (prop === "title" || prop === "description") syncModalText(el, node);
+    else return false;
+    return true;
   },
   mounted: openOnMount,
 });
@@ -2950,6 +3414,132 @@ UI.kind("tooltip", {
   },
 });
 
+// ---------------------------------------------------------------- HoverCard
+
+UI.kind("hovercard-content", {
+  create(node) {
+    const el = UI.h("div", "ui-hovercard-content");
+    el.id = `ui-hovercard-${node.id}`;
+    el.setAttribute("popover", "manual");
+    el.setAttribute("role", "dialog");
+    return el;
+  },
+});
+
+// Abre e fecha com atraso, como o Radix: passar o mouse de leve não pisca o cartão.
+UI.kind("hovercard", {
+  create() {
+    const el = UI.h("span", "ui-hovercard");
+    let timer = null;
+    const panel = () => el.querySelector(":scope > .ui-hovercard-content");
+    const trigger = () => [...el.children].find((c) => !c.classList.contains("ui-hovercard-content"));
+    const later = (open) => {
+      clearTimeout(timer);
+      const p = el._node.p;
+      timer = setTimeout(() => toggleHoverCard(panel(), trigger(), open), (open ? p.open_delay : p.close_delay) * 1000);
+    };
+    el.addEventListener("mouseenter", () => later(true));
+    el.addEventListener("mouseleave", () => later(false));
+    el.addEventListener("focusin", () => later(true));
+    el.addEventListener("focusout", (ev) => !el.contains(ev.relatedTarget) && later(false));
+    el.addEventListener("keydown", (ev) => {
+      if (ev.key !== "Escape" || !panel()?.matches(":popover-open")) return;
+      clearTimeout(timer);
+      toggleHoverCard(panel(), trigger(), false);
+    });
+    return el;
+  },
+});
+
+function toggleHoverCard(panel, trigger, open) {
+  if (!panel || open === panel.matches(":popover-open")) return;
+  if (!open) {
+    panel.hidePopover();
+    return;
+  }
+  panel.showPopover();
+  positionPanel(panel, trigger);
+}
+
+// ---------------------------------------------------------------- Menubar
+
+// Um gatilho por menu (`role=menubar`, foco itinerante): só um fica no Tab, as setas andam entre eles.
+UI.kind("menubar", {
+  leaf: true,
+  create(node) {
+    const el = UI.h("div", "ui-menubar");
+    el.setAttribute("role", "menubar");
+    el.setAttribute("aria-label", node.p.label || "Menu");
+    el._menus = (node.p.menus || []).map((menu, m) => menubarMenu(el, node, menu, m));
+    return el;
+  },
+});
+
+function menubarMenu(el, node, menu, m) {
+  const trigger = UI.h("button", "ui-menubar-trigger", menu.label);
+  trigger.type = "button";
+  trigger.tabIndex = m === 0 ? 0 : -1;
+  trigger.setAttribute("role", "menuitem");
+  trigger.setAttribute("aria-haspopup", "menu");
+  trigger.setAttribute("aria-expanded", "false");
+  const panel = UI.h("div", "ui-menu");
+  panel.id = `ui-menubar-${node.id}-${m}`;
+  panel.setAttribute("popover", "auto");
+  panel.setAttribute("role", "menu");
+  panel.setAttribute("aria-label", menu.label);
+  panel._trigger = trigger;
+  trigger.setAttribute("aria-controls", panel.id);
+  trigger.setAttribute("popovertarget", panel.id);
+  renderMenu(panel, el, { p: { items: menu.items } });
+  el.append(trigger, panel);
+  panel.addEventListener("toggle", (ev) => {
+    const isOpen = ev.newState === "open";
+    trigger.setAttribute("aria-expanded", String(isOpen));
+    trigger.classList.toggle("open", isOpen);
+    if (!isOpen) return;
+    positionPanel(panel, trigger);
+    focusFirstItem(panel);
+  });
+  // com um menu aberto, passar o mouse noutro gatilho troca de menu (como numa barra de menus nativa)
+  trigger.addEventListener("pointerenter", () => {
+    if (el._menus.some((x) => x.panel !== panel && x.panel.matches(":popover-open"))) panel.showPopover();
+  });
+  trigger.addEventListener("keydown", (ev) => menubarTriggerKey(el, m, ev));
+  panel.addEventListener("keydown", (ev) => {
+    if (ev.key === "ArrowLeft" || ev.key === "ArrowRight") {
+      ev.preventDefault();
+      menubarOpen(el, m + (ev.key === "ArrowRight" ? 1 : -1));
+    } else menuKeydown(panel, ev);
+  });
+  return { trigger, panel };
+}
+
+function menubarIndex(el, m) {
+  return (m + el._menus.length) % el._menus.length;
+}
+
+function menubarFocus(el, m) {
+  const next = menubarIndex(el, m);
+  el._menus.forEach((x, i) => {
+    x.trigger.tabIndex = i === next ? 0 : -1;
+  });
+  el._menus[next].trigger.focus();
+  return next;
+}
+
+function menubarOpen(el, m) {
+  el._menus[menubarFocus(el, m)].panel.showPopover();
+}
+
+function menubarTriggerKey(el, m, ev) {
+  if (ev.key === "ArrowRight" || ev.key === "ArrowLeft") menubarFocus(el, m + (ev.key === "ArrowRight" ? 1 : -1));
+  else if (ev.key === "ArrowDown") menubarOpen(el, m);
+  else if (ev.key === "Home") menubarFocus(el, 0);
+  else if (ev.key === "End") menubarFocus(el, -1);
+  else return;
+  ev.preventDefault();
+}
+
 // ---- src/kinds/pickers.js
 // Tags, data, cor, código (OTP) e nota.
 
@@ -3048,37 +3638,6 @@ UI.kind("tags", {
       el._control.disabled = !!value;
       t.paint();
     } else if (prop === "placeholder") el._control.placeholder = value || "";
-    else if (prop === "error" || prop === "description") UI.fieldHelp(el, node.p);
-    else return false;
-    return true;
-  },
-});
-
-UI.kind("datepicker", {
-  leaf: true,
-  create(node) {
-    const p = node.p;
-    const input = UI.h("input", "ui-input-control");
-    input.type = "date";
-    input.value = p.value || "";
-    if (p.min) input.min = p.min;
-    if (p.max) input.max = p.max;
-    input.disabled = !!p.disabled;
-    const wrap = formBox(node, input);
-    input.addEventListener("input", () => UI.emit(wrap._node.id, "change", input.value));
-    return wrap;
-  },
-  update(el, prop, value, node) {
-    const input = el._control;
-    if (prop === "value") {
-      if (input.value !== (value || "")) input.value = value || "";
-    } else if (prop === "min") {
-      if (value) input.min = value;
-      else input.removeAttribute("min");
-    } else if (prop === "max") {
-      if (value) input.max = value;
-      else input.removeAttribute("max");
-    } else if (prop === "disabled") input.disabled = !!value;
     else if (prop === "error" || prop === "description") UI.fieldHelp(el, node.p);
     else return false;
     return true;

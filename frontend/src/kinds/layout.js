@@ -489,3 +489,162 @@ UI.kind("aspect", {
     return true;
   },
 });
+
+// ---------------------------------------------------------------- NavigationMenu
+
+const NAVMENU_OPEN_MS = 150; // passar o mouse de raspão não abre
+const NAVMENU_CLOSE_MS = 300;
+
+UI.kind("navigation-menu", {
+  leaf: true,
+  create(node) {
+    const el = UI.h("nav", "ui-navmenu");
+    el.setAttribute("aria-label", node.p.label || "Navegação");
+    const list = UI.h("ul", "ui-navmenu-list");
+    el._triggers = [];
+    list.append(...(node.p.items || []).map((item, g) => navmenuItem(el, node, item, g)));
+    el.append(list);
+    return el;
+  },
+});
+
+function navmenuItem(el, node, item, g) {
+  const li = UI.h("li", "ui-navmenu-item");
+  const trigger = UI.h("button", "ui-navmenu-trigger");
+  trigger.type = "button";
+  trigger.append(UI.h("span", "", item.title));
+  li.append(trigger);
+  el._triggers.push(trigger);
+  trigger.addEventListener("keydown", (ev) => navmenuTriggerKey(el, trigger, ev));
+  if (!item.links) {
+    trigger.addEventListener("click", () => UI.emit(el._node.id, `link:${g}`));
+    return li;
+  }
+  trigger.append(UI.icon(UI.ICONS.down, 12));
+  trigger.setAttribute("aria-expanded", "false");
+  const panel = UI.h("div", "ui-navmenu-content");
+  panel.id = `ui-navmenu-${node.id}-${g}`;
+  panel.setAttribute("popover", "auto");
+  trigger.setAttribute("aria-controls", panel.id);
+  trigger.setAttribute("popovertarget", panel.id);
+  panel.append(...item.links.map((link, i) => navmenuLink(el, panel, trigger, link, `link:${g}:${i}`)));
+  li.append(panel);
+  panel.addEventListener("toggle", (ev) => {
+    const isOpen = ev.newState === "open";
+    trigger.setAttribute("aria-expanded", String(isOpen));
+    if (isOpen) positionPanel(panel, trigger, { gap: 6 });
+  });
+  panel.addEventListener("keydown", (ev) => navmenuPanelKey(panel, trigger, ev));
+  let timer = null;
+  const later = (open) => {
+    clearTimeout(timer);
+    timer = setTimeout(
+      () => open !== panel.matches(":popover-open") && panel.togglePopover(open),
+      open ? NAVMENU_OPEN_MS : NAVMENU_CLOSE_MS,
+    );
+  };
+  li.addEventListener("pointerenter", () => later(true));
+  li.addEventListener("pointerleave", () => later(false));
+  return li;
+}
+
+function navmenuLink(el, panel, trigger, link, event) {
+  const btn = UI.h("button", "ui-navmenu-link");
+  btn.type = "button";
+  const title = UI.h("span", "ui-navmenu-link-title");
+  if (link.icon) title.append(UI.icon(link.icon, 16));
+  title.append(UI.h("span", "", link.title));
+  btn.append(title);
+  if (link.description) btn.append(UI.h("span", "ui-navmenu-link-desc", link.description));
+  btn.addEventListener("click", () => {
+    panel.hidePopover();
+    trigger.focus();
+    UI.emit(el._node.id, event);
+  });
+  return btn;
+}
+
+function navmenuTriggerKey(el, trigger, ev) {
+  const all = el._triggers;
+  const i = all.indexOf(trigger);
+  if (ev.key === "ArrowRight" || ev.key === "ArrowLeft") {
+    all[(i + (ev.key === "ArrowRight" ? 1 : -1) + all.length) % all.length].focus();
+  } else if (ev.key === "ArrowDown" && trigger.getAttribute("aria-controls")) {
+    const panel = document.getElementById(trigger.getAttribute("aria-controls"));
+    if (!panel.matches(":popover-open")) panel.showPopover();
+    panel.querySelector(".ui-navmenu-link")?.focus();
+  } else return;
+  ev.preventDefault();
+}
+
+function navmenuPanelKey(panel, trigger, ev) {
+  const links = [...panel.querySelectorAll(".ui-navmenu-link")];
+  const i = links.indexOf(document.activeElement);
+  if (ev.key === "ArrowDown" || ev.key === "ArrowUp") {
+    links[(i + (ev.key === "ArrowDown" ? 1 : -1) + links.length) % links.length]?.focus();
+  } else if (ev.key === "Escape") {
+    panel.hidePopover();
+    trigger.focus();
+  } else return;
+  ev.preventDefault();
+}
+
+// ---------------------------------------------------------------- Carousel
+
+// O slide muda na hora (sem esperar o Python); o `change` só avisa o estado.
+UI.kind("carousel", {
+  create(node) {
+    const el = UI.h("div", "ui-carousel");
+    el.tabIndex = 0;
+    el.setAttribute("role", "region");
+    el.setAttribute("aria-roledescription", "carrossel");
+    el.setAttribute("aria-label", node.p.label || "Carrossel");
+    const viewport = UI.h("div", "ui-carousel-viewport");
+    const track = UI.h("div", "ui-carousel-track");
+    track.setAttribute("aria-live", "polite");
+    viewport.append(track);
+    const prev = UI.glyph("button", "ui-carousel-nav prev", "left");
+    const next = UI.glyph("button", "ui-carousel-nav next", "right");
+    prev.type = next.type = "button";
+    prev.setAttribute("aria-label", "Slide anterior");
+    next.setAttribute("aria-label", "Próximo slide");
+    el.append(viewport, prev, next);
+    el._slot = track;
+    el._index = node.p.index || 0;
+    const go = (step) => carouselGo(el, el._index + step, true);
+    prev.addEventListener("click", () => go(-1));
+    next.addEventListener("click", () => go(1));
+    el.addEventListener("keydown", (ev) => {
+      if (ev.target !== el || (ev.key !== "ArrowLeft" && ev.key !== "ArrowRight")) return;
+      ev.preventDefault();
+      go(ev.key === "ArrowRight" ? 1 : -1);
+    });
+    return el;
+  },
+  update(el, prop, value) {
+    if (prop === "index") carouselGo(el, value || 0, false);
+    else if (prop === "loop") carouselGo(el, el._index, false);
+    else return false;
+    return true;
+  },
+  mounted: (el) => carouselGo(el, el._index, false),
+});
+
+function carouselGo(el, target, emit) {
+  const slides = [...el._slot.children];
+  const count = slides.length;
+  if (!count) return;
+  const loop = !!el._node?.p.loop;
+  const index = loop ? (target + count) % count : Math.max(0, Math.min(target, count - 1));
+  const changed = index !== el._index;
+  el._index = index;
+  el._slot.style.transform = `translateX(${-index * 100}%)`;
+  slides.forEach((slide, i) => {
+    slide.setAttribute("aria-roledescription", "slide");
+    slide.setAttribute("aria-label", `${i + 1} de ${count}`);
+    slide.inert = i !== index;
+  });
+  el.querySelector(".ui-carousel-nav.prev").disabled = !loop && index === 0;
+  el.querySelector(".ui-carousel-nav.next").disabled = !loop && index === count - 1;
+  if (emit && changed) UI.emit(el._node.id, "change", index);
+}

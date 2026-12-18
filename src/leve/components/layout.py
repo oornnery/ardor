@@ -10,6 +10,7 @@ Props comuns a todo componente (o renderizador aplica sozinho):
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable
+from dataclasses import dataclass
 from typing import Any
 
 from ..icons import icon_svg
@@ -217,6 +218,28 @@ class Tabs(Node):
         self.on("change", on_change or setter)
 
 
+class Carousel(Node):
+    """Um slide por vez, com os botões redondos do shadcn e as setas do teclado. `index=` é o slide atual.
+
+    `Carousel(Card(...), Card(...), Card(...), index=Dash.slide, loop=True)`
+    """
+
+    kind = "carousel"
+
+    def __init__(
+        self,
+        *slides: Any,
+        index: Any = 0,
+        loop: bool = False,
+        on_change: Handler | None = None,
+        label: str = "Carrossel",
+        **props: Any,
+    ) -> None:
+        current, setter = bind(index, kind="Carousel")
+        super().__init__(*slides, index=int(current), loop=bool(loop), label=label, **props)
+        self.on("change", on_change or setter)
+
+
 class Collapsible(Node):
     """Seção que abre e fecha com `<details>` nativo. `open` aceita campo ou bool + `on_change=`."""
 
@@ -298,6 +321,55 @@ class Breadcrumb(Node):
         entries = [[str(text), value] for text, value in items]
         super().__init__(items=entries, label=label, **props)
         self.on("click", on_click)
+
+
+@dataclass(frozen=True, slots=True)
+class NavLink:
+    """Link do `NavigationMenu`: `on_click` recebe `value=`; `description` aparece embaixo, no painel."""
+
+    title: str
+    on_click: Handler | None = None
+    value: Any = UNSET
+    description: str | None = None
+    icon: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class NavGroup:
+    """Gatilho do `NavigationMenu` que abre um painel com links."""
+
+    title: str
+    links: tuple[NavLink, ...] | list[NavLink] = ()
+
+
+def _nav_link(link: NavLink) -> dict[str, Any]:
+    return {"title": link.title, "description": link.description, "icon": icon_svg(link.icon) if link.icon else None}
+
+
+class NavigationMenu(Node):
+    """Menu de navegação do topo, como o do shadcn: grupos abrem um painel de links, links soltos navegam.
+
+    `NavigationMenu([NavGroup("Começar", [NavLink("Instalação", App.go, "install", "Como instalar")]),
+    NavLink("Docs", App.go, "docs")])`. Passar o mouse ou clicar abre; setas andam; Esc fecha.
+    """
+
+    kind = "navigation-menu"
+
+    def __init__(self, items: Iterable[NavGroup | NavLink] = (), *, label: str = "Navegação", **props: Any) -> None:
+        data: list[dict[str, Any]] = []
+        links: list[tuple[str, NavLink]] = []  # (evento, link): ligados depois do super().__init__
+        for g, item in enumerate(items):
+            if isinstance(item, NavGroup):
+                data.append({"title": item.title, "links": [_nav_link(link) for link in item.links]})
+                links += [(f"link:{g}:{i}", link) for i, link in enumerate(item.links)]
+            elif isinstance(item, NavLink):
+                data.append(_nav_link(item))
+                links.append((f"link:{g}", item))
+            else:
+                raise TypeError(f"NavigationMenu aceita NavGroup ou NavLink, veio {type(item).__name__}")
+        super().__init__(items=data, label=label, **props)
+        for event, link in links:
+            self.on(event, link.on_click, link.value)
 
 
 class AspectRatio(Node):

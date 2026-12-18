@@ -511,4 +511,155 @@
     width: 100%;
     height: 100%;
   }
+
+  /* NavigationMenu */
+  .ui-navmenu-list {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .ui-navmenu-trigger {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    height: 2.25rem;
+    padding: 0 1rem;
+    border: 0;
+    border-radius: calc(var(--radius) - 2px);
+    background: var(--background);
+    color: var(--foreground);
+    font: inherit;
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+  .ui-navmenu-trigger:hover,
+  .ui-navmenu-trigger[aria-expanded="true"] {
+    background: var(--accent);
+    color: var(--accent-foreground);
+  }
+  .ui-navmenu-trigger svg {
+    transition: transform 0.2s;
+  }
+  .ui-navmenu-trigger[aria-expanded="true"] svg {
+    transform: rotate(180deg);
+  }
+  .ui-navmenu-trigger:focus-visible {
+    outline: none;
+    box-shadow: var(--ring-shadow);
+  }
+  .ui-navmenu-content {
+    position: fixed;
+    inset: auto;
+    width: min(31rem, calc(100vw - 1rem));
+    margin: 0;
+    padding: 0.5rem;
+    border: 1px solid var(--border);
+    border-radius: calc(var(--radius) - 2px);
+    background: var(--popover);
+    color: var(--popover-foreground);
+    box-shadow: var(--shadow-md);
+  }
+  .ui-navmenu-content:popover-open {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.5rem;
+  }
+  .ui-navmenu-link {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    padding: 0.75rem;
+    border: 0;
+    border-radius: calc(var(--radius) - 2px);
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .ui-navmenu-link:is(:hover, :focus-visible) {
+    outline: none;
+    background: var(--accent);
+    color: var(--accent-foreground);
+  }
+  .ui-navmenu-link-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 1;
+  }
+  .ui-navmenu-link-desc {
+    display: -webkit-box;
+    overflow: hidden;
+    color: var(--muted-foreground);
+    font-size: 14px;
+    line-height: 1.375;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
+
+  /* Carousel: botões redondos fora das bordas, como no shadcn */
+  .ui-carousel {
+    position: relative;
+    margin-inline: 3rem;
+    min-width: 0;
+  }
+  .ui-carousel:focus-visible {
+    outline: none;
+    box-shadow: var(--ring-shadow);
+    border-radius: var(--radius);
+  }
+  .ui-carousel-viewport {
+    overflow: hidden;
+  }
+  .ui-carousel-track {
+    display: flex;
+    transition: transform 0.3s ease;
+  }
+  .ui-carousel-track > * {
+    flex: 0 0 100%;
+    min-width: 0;
+  }
+  .ui-carousel-nav {
+    position: absolute;
+    top: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2rem;
+    height: 2rem;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--background);
+    color: var(--foreground);
+    box-shadow: var(--shadow-xs);
+    cursor: pointer;
+    translate: 0 -50%;
+  }
+  .ui-carousel-nav.prev {
+    left: -3rem;
+  }
+  .ui-carousel-nav.next {
+    right: -3rem;
+  }
+  .ui-carousel-nav:hover {
+    background: var(--accent);
+    color: var(--accent-foreground);
+  }
+  .ui-carousel-nav:disabled {
+    opacity: 0.5;
+    cursor: default;
+    pointer-events: none;
+  }
+  .ui-carousel-nav:focus-visible {
+    outline: none;
+    box-shadow: var(--ring-shadow);
+  }
 }

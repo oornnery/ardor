@@ -101,37 +101,6 @@ UI.kind("tags", {
   },
 });
 
-UI.kind("datepicker", {
-  leaf: true,
-  create(node) {
-    const p = node.p;
-    const input = UI.h("input", "ui-input-control");
-    input.type = "date";
-    input.value = p.value || "";
-    if (p.min) input.min = p.min;
-    if (p.max) input.max = p.max;
-    input.disabled = !!p.disabled;
-    const wrap = formBox(node, input);
-    input.addEventListener("input", () => UI.emit(wrap._node.id, "change", input.value));
-    return wrap;
-  },
-  update(el, prop, value, node) {
-    const input = el._control;
-    if (prop === "value") {
-      if (input.value !== (value || "")) input.value = value || "";
-    } else if (prop === "min") {
-      if (value) input.min = value;
-      else input.removeAttribute("min");
-    } else if (prop === "max") {
-      if (value) input.max = value;
-      else input.removeAttribute("max");
-    } else if (prop === "disabled") input.disabled = !!value;
-    else if (prop === "error" || prop === "description") UI.fieldHelp(el, node.p);
-    else return false;
-    return true;
-  },
-});
-
 UI.kind("colorpicker", {
   leaf: true,
   create(node) {
