@@ -321,5 +321,5 @@ if __name__ == "__main__":
         title="Pinga",
         theme="light",
         menu=MENU,
-        keys={"ctrl+k": Pinga.open_palette, "ctrl+b": Pinga.toggle_sidebar, "ctrl+d": Pinga.toggle_dark},
+        keys={"ctrl+b": Pinga.toggle_sidebar, "ctrl+d": Pinga.toggle_dark},
     ).run()

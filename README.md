@@ -105,6 +105,24 @@ t.click("Adicionar")
 assert t.state.tasks[-1].title == "Pão"
 ```
 
+## Empacotar (Linux)
+
+Com PyInstaller, num venv com `leve[qt]` instalado. `--collect-data leve` leva o renderizador junto:
+
+```bash
+pyinstaller --onedir --name minha-app --collect-data leve minha_app.py
+```
+
+Testado com o `counter.py` (PyInstaller 6.22, PySide6 6.12): a pasta `dist/minha-app` roda sem Python
+nem venv e abre a janela. O peso vem do Qt WebEngine (o Chromium embutido): 639 MB na pasta, 249 MB
+em `tar.gz`. Windows e macOS não foram testados.
+
+## Fonte
+
+A pilha padrão começa por Geist, a fonte do shadcn, e cai na do sistema quando ela não está instalada.
+Para levar a fonte junto com a app, use `@font-face` em `css=` e, se quiser outra, troque o token:
+`App(..., tokens={"font_sans": "Inter, system-ui, sans-serif"})` (há também `font_mono`).
+
 ## Desenvolvimento
 
 ```bash
@@ -121,10 +139,23 @@ Medido na janela nativa (pywebview 6.2 + Qt WebEngine, Linux), do clique até o 
 
 | Cenário | p50 | p95 |
 |---|---|---|
-| contador (troca um texto) | 4–11 ms | 12 ms |
-| dashboard trocando de aba (remonta cartões ou tabela) | 9 ms | 17–18 ms |
+| contador (troca um texto) | 3 ms | 5 ms |
+| dashboard trocando de aba (remonta cartões ou tabela) | 11 ms | 12–15 ms |
 
-Renderizador com o catálogo inteiro: `renderer.js` 119 KB (26 KB gzip) e `leve.css` 46 KB (7 KB gzip).
+Memória (RSS do processo e dos filhos do Qt WebEngine) e abertura com 500 servidores, comparando com
+as variantes do Pinga medidas na mesma máquina (`pinga/tools/measure.py`, 2 rodadas cada):
+
+| App | RSS | abrir e fechar |
+|---|---|---|
+| leve, aba Tabela (32 nós; a tabela é virtual) | 571 MB | 0,5 s |
+| leve, aba Cartões (3.532 nós, 500 sparklines) | 616 MB | 0,6 s |
+| Pinga V1 (pywebview + HTML à mão) | 737–750 MB | 0,9–1,9 s |
+| Pinga V4 (FastAPI + navegador embutido) | 828–833 MB | 3,2 s |
+
+O Pinga lê os 500 servidores de um SQLite e a leve os gera na memória, então a diferença de abertura
+é em parte isso; a de memória não.
+
+Renderizador com o catálogo inteiro: `renderer.js` 120 KB (26 KB gzip) e `leve.css` 55 KB (9 KB gzip).
 
 
 Como escrever um componente: `CONTRIBUTING.md`. O desenho completo, com as decisões e as medições:

@@ -199,7 +199,7 @@
     border-radius: calc(var(--radius) - 2px);
     background: var(--muted);
     color: var(--foreground);
-    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-family: var(--font-mono);
     font-size: 12px;
     line-height: 1.6;
   }

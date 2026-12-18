@@ -292,6 +292,12 @@ document.addEventListener("keydown", (ev) => {
   const key = ev.key.length === 1 ? ev.key.toLowerCase() : ev.key.toLowerCase();
   if (MODS.includes(key)) return;
   const combo = [...MODS.filter((m) => ev[`${m}Key`]), key].join("+");
+  // tecla sem Ctrl/Alt/Meta é do campo, do diálogo ou do popup em foco (Esc fecha a paleta, não limpa a seleção da app)
+  const plain = !ev.ctrlKey && !ev.altKey && !ev.metaKey;
+  const local =
+    ev.target instanceof Element &&
+    ev.target.closest("input, textarea, select, [contenteditable], dialog[open], :popover-open");
+  if (ev.defaultPrevented || (plain && local)) return;
   if (UI.keys.has(combo)) {
     ev.preventDefault();
     UI.transport.event("app", "key", combo);
@@ -2534,6 +2540,11 @@ function bindModal(el, onOpen) {
   el._openModal = () => {
     if (el.open) return;
     el.showModal();
+    // como o Radix: foco no primeiro controle do conteúdo, não no X do cabeçalho (autofocus explícito ganha)
+    const first = el.querySelector(
+      "[autofocus], .ui-modal-body :is(input, textarea, select, button, [tabindex]):not([disabled], [tabindex='-1'])",
+    );
+    first?.focus();
     onOpen?.();
   };
   el._syncOpen = (value) => {
@@ -2842,6 +2853,16 @@ function paletteKey(el, ev) {
     el.close("escape");
   }
 }
+
+// Ctrl+K / ⌘K abre a paleta montada, sem a app registrar nada; um `keys={"ctrl+k": ...}` da app tem prioridade.
+document.addEventListener("keydown", (ev) => {
+  if (ev.key.toLowerCase() !== "k" || !(ev.ctrlKey || ev.metaKey) || ev.altKey || ev.shiftKey) return;
+  if (UI.keys.has("ctrl+k") || UI.keys.has("meta+k")) return;
+  const palette = document.querySelector("dialog.ui-palette");
+  if (!palette || palette.open) return;
+  ev.preventDefault();
+  UI.emit(palette._node.id, "change", true);
+});
 
 UI.kind("command-palette", {
   create(node) {

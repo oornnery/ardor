@@ -180,7 +180,7 @@ class ContextMenu(Node):
 
 
 class CommandPalette(Node):
-    """Busca global (`Ctrl+K`): o JS filtra os itens; setas escolhem, Enter dispara, Esc fecha.
+    """Busca global: abre sozinha com `Ctrl+K`/`⌘K`; o JS filtra os itens; setas escolhem, Enter dispara, Esc fecha.
 
     `CommandPalette(open=Dash.palette, items=[MenuItem("Abrir", Dash.open)])`
     """

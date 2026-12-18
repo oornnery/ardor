@@ -35,13 +35,7 @@
   body {
     background: var(--background);
     color: var(--foreground);
-    font:
-      14px / 1.5 ui-sans-serif,
-      system-ui,
-      -apple-system,
-      "Segoe UI",
-      Roboto,
-      sans-serif;
+    font: 14px / 1.5 var(--font-sans);
     -webkit-font-smoothing: antialiased;
   }
   #root {
@@ -478,7 +472,7 @@
     border-radius: calc(var(--radius) - 2px);
     background: var(--muted);
     color: var(--foreground);
-    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-family: var(--font-mono);
     font-size: 12px;
     line-height: 1.6;
   }
@@ -986,7 +980,7 @@
     border-radius: var(--radius);
     background: var(--card);
     color: var(--card-foreground);
-    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-family: var(--font-mono);
     font-size: 12px;
     line-height: 1.5;
   }

@@ -15,6 +15,9 @@ log = logging.getLogger("leve")
 
 LIGHT: dict[str, str] = {
     "radius": "0.625rem",
+    # Geist (fonte do shadcn) quando instalada no sistema; senão a do sistema. O escuro herda estas.
+    "font-sans": 'Geist, "Geist Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
+    "font-mono": '"Geist Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
     "background": "oklch(1 0 0)",
     "foreground": "oklch(0.145 0 0)",
     "card": "oklch(1 0 0)",

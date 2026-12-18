@@ -290,6 +290,12 @@ document.addEventListener("keydown", (ev) => {
   const key = ev.key.length === 1 ? ev.key.toLowerCase() : ev.key.toLowerCase();
   if (MODS.includes(key)) return;
   const combo = [...MODS.filter((m) => ev[`${m}Key`]), key].join("+");
+  // tecla sem Ctrl/Alt/Meta é do campo, do diálogo ou do popup em foco (Esc fecha a paleta, não limpa a seleção da app)
+  const plain = !ev.ctrlKey && !ev.altKey && !ev.metaKey;
+  const local =
+    ev.target instanceof Element &&
+    ev.target.closest("input, textarea, select, [contenteditable], dialog[open], :popover-open");
+  if (ev.defaultPrevented || (plain && local)) return;
   if (UI.keys.has(combo)) {
     ev.preventDefault();
     UI.transport.event("app", "key", combo);

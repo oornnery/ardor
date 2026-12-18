@@ -362,7 +362,6 @@ def main() -> None:
         theme="light",
         on_start=LogView.start,
         keys={
-            "ctrl+k": LogView.open_palette,
             "ctrl+o": LogView.ask_open,
             "ctrl+f": LogView.search,
             "ctrl+b": LogView.toggle_sidebar,
