@@ -15,7 +15,7 @@
     height: 2rem;
   }
   .ui-calendar-caption {
-    font-size: 14px;
+    font-size: var(--text-base);
     font-weight: 500;
   }
   .ui-calendar-nav {
@@ -57,7 +57,7 @@
     background: transparent;
     color: inherit;
     font: inherit;
-    font-size: 14px;
+    font-size: var(--text-base);
     font-variant-numeric: tabular-nums;
     cursor: pointer;
   }

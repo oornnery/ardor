@@ -4,7 +4,7 @@ UI.kind("view", { create: () => UI.h("div", "ui-view") });
 UI.kind("box", { create: () => UI.h("div", "ui-box") });
 UI.kind("fragment", { create: () => UI.h("div", "ui-fragment") });
 
-const TEXT_CLASSES = ["muted", "truncate"];
+const TEXT_CLASSES = ["muted", "truncate", "mono"];
 function textClasses(el, p) {
   for (const c of TEXT_CLASSES) el.classList.toggle(c, !!p[c]);
   el.dataset.size = p.size || "";
@@ -20,7 +20,7 @@ UI.kind("text", {
   },
   update(el, prop, value, node) {
     if (prop === "text") el.textContent = value ?? "";
-    else if (["muted", "truncate", "size", "weight"].includes(prop)) textClasses(el, node.p);
+    else if (["muted", "truncate", "size", "weight", "mono"].includes(prop)) textClasses(el, node.p);
     else return false;
     return true;
   },

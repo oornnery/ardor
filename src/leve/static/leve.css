@@ -16,7 +16,13 @@
     --shadow-sm: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
     --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
     --ring-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 50%, transparent);
+    --text-base: 14px;
     color-scheme: light;
+  }
+  /* App(density="compact"): o rem encolhe alturas e espaços; o texto base desce para 13px */
+  :root.compact {
+    font-size: 14px;
+    --text-base: 13px;
   }
   /* controles nativos (data, cor, barras de rolagem) acompanham o tema */
   :root.dark {
@@ -35,7 +41,7 @@
   body {
     background: var(--background);
     color: var(--foreground);
-    font: 14px / 1.5 var(--font-sans);
+    font: var(--text-base) / 1.5 var(--font-sans);
     -webkit-font-smoothing: antialiased;
   }
   #root {
@@ -144,6 +150,10 @@
   .ui-text.muted {
     color: var(--muted-foreground);
   }
+  .ui-text.mono {
+    font-family: var(--font-mono);
+    font-size: 0.95em;
+  }
   .ui-text.truncate {
     overflow: hidden;
     text-overflow: ellipsis;
@@ -199,7 +209,7 @@
     border-radius: var(--radius);
     background: var(--popover);
     color: var(--popover-foreground);
-    font-size: 14px;
+    font-size: var(--text-base);
     box-shadow: var(--ui-shadow);
     animation: ui-toast-in 0.18s ease-out;
   }
@@ -297,7 +307,7 @@
     height: 2rem;
   }
   .ui-calendar-caption {
-    font-size: 14px;
+    font-size: var(--text-base);
     font-weight: 500;
   }
   .ui-calendar-nav {
@@ -339,7 +349,7 @@
     background: transparent;
     color: inherit;
     font: inherit;
-    font-size: 14px;
+    font-size: var(--text-base);
     font-variant-numeric: tabular-nums;
     cursor: pointer;
   }
@@ -434,15 +444,51 @@
     flex-direction: column;
     gap: 0.375rem;
   }
+  .ui-card-title-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+  }
+  .ui-card-title-row > .ui-icon {
+    color: var(--muted-foreground);
+  }
   .ui-card-title {
     margin: 0;
     font-size: 16px;
     font-weight: 600;
     line-height: 1;
   }
+  .compact .ui-card-title {
+    font-size: var(--text-base);
+  }
+  .ui-card-meta {
+    font-size: 12px;
+    color: var(--muted-foreground);
+  }
+  /* CardAction é filho direto (o patcher conta os filhos): o grid o põe à direita do cabeçalho */
+  .ui-card:has(> .ui-card-action) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 1rem;
+  }
+  .ui-card:has(> .ui-card-action) > * {
+    grid-column: 1 / -1;
+  }
+  .ui-card:has(> .ui-card-action) > .ui-card-header {
+    grid-area: 1 / 1;
+  }
+  .ui-card > .ui-card-action {
+    grid-area: 1 / 2;
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    align-self: start;
+    margin-block: -0.375rem;
+  }
   .ui-card-desc {
     margin: 0;
-    font-size: 14px;
+    font-size: var(--text-base);
     color: var(--muted-foreground);
   }
   .ui-card-footer {
@@ -450,6 +496,33 @@
     align-items: center;
     justify-content: flex-end;
     gap: 0.5rem;
+  }
+
+  /* ponto de estado (Badge, Stat): sem tom usa a cor do texto */
+  .ui-dot {
+    display: inline-block;
+    flex: none;
+    width: 0.375rem;
+    height: 0.375rem;
+    border-radius: 999px;
+    background: currentColor;
+  }
+  .ui-dot.success {
+    background: var(--success);
+  }
+  .ui-dot.warning {
+    background: var(--warning);
+  }
+  .ui-dot.destructive {
+    background: var(--destructive);
+  }
+  .ui-dot.info {
+    background: var(--info);
+  }
+  .ui-dot.secondary,
+  .ui-dot.outline,
+  .ui-dot.default {
+    background: var(--muted-foreground);
   }
 
   /* Stat */
@@ -463,7 +536,7 @@
     gap: 0.375rem;
   }
   .ui-stat-label {
-    font-size: 14px;
+    font-size: var(--text-base);
     color: var(--muted-foreground);
   }
   .ui-stat-value {
@@ -471,6 +544,24 @@
     font-weight: 600;
     line-height: 1.2;
     font-variant-numeric: tabular-nums;
+  }
+  .ui-stat-value > .ui-dot {
+    margin-right: 0.375rem;
+    vertical-align: 0.2em;
+  }
+  /* size="sm": caixinha de painel, rótulo pequeno em cima */
+  .ui-stat.sm {
+    gap: 0.25rem;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: color-mix(in oklab, var(--muted) 40%, transparent);
+  }
+  .ui-stat.sm > .ui-stat-label {
+    font-size: 12px;
+  }
+  .ui-stat.sm > .ui-stat-value {
+    font-size: 18px;
   }
   .ui-stat-delta {
     font-size: 12px;
@@ -662,7 +753,7 @@
     border-radius: var(--radius);
     background: var(--card);
     color: var(--card-foreground);
-    font-size: 14px;
+    font-size: var(--text-base);
   }
   .ui-alert-icon {
     flex: none;
@@ -939,7 +1030,7 @@
     scrollbar-gutter: stable;
     border-bottom: 1px solid var(--border);
     color: var(--foreground);
-    font-size: 14px;
+    font-size: var(--text-base);
     font-weight: 500;
   }
   .ui-table-head-cell {
@@ -1004,7 +1095,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: 14px;
+    font-size: var(--text-base);
   }
   .align-left {
     justify-content: flex-start;
@@ -1049,7 +1140,7 @@
   .ui-list-item {
     padding: 0.375rem 0.5rem;
     border-radius: calc(var(--radius) - 4px);
-    font-size: 14px;
+    font-size: var(--text-base);
     cursor: pointer;
   }
   .ui-list-item:hover,
@@ -1075,7 +1166,7 @@
     border-radius: calc(var(--radius) - 2px);
     background: transparent;
     color: var(--foreground);
-    font-size: 14px;
+    font-size: var(--text-base);
     font-weight: 500;
     cursor: pointer;
   }
@@ -1132,7 +1223,7 @@
     padding: 0.25rem 0.5rem;
     padding-left: calc(0.5rem + var(--level, 0) * 1rem);
     border-radius: calc(var(--radius) - 4px);
-    font-size: 14px;
+    font-size: var(--text-base);
     cursor: pointer;
     user-select: none;
   }
@@ -1167,7 +1258,7 @@
     white-space: nowrap;
     border: 1px solid transparent;
     border-radius: calc(var(--radius) - 2px);
-    font-size: 14px;
+    font-size: var(--text-base);
     font-weight: 500;
     cursor: pointer;
     transition:
@@ -1269,9 +1360,31 @@
     min-width: 0;
   }
   .ui-label {
-    font-size: 14px;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    font-size: var(--text-base);
     font-weight: 500;
     line-height: 1;
+  }
+  .ui-label-info-btn {
+    display: inline-flex;
+    padding: 0;
+    border: 0;
+    border-radius: 999px;
+    background: none;
+    color: var(--muted-foreground);
+    cursor: help;
+  }
+  .ui-label-info-btn:hover {
+    color: var(--foreground);
+  }
+  .ui-label-info > .ui-tooltip-bubble {
+    width: max-content;
+    max-width: 18rem;
+    font-weight: 400;
+    line-height: 1.4;
+    white-space: normal;
   }
   .ui-field-help {
     margin: 0;
@@ -1332,6 +1445,26 @@
     align-items: center;
     gap: 0.5rem;
     cursor: pointer;
+  }
+  /* Switch(description=): linha de ajuste, texto à esquerda e o switch na ponta direita */
+  .ui-switch-row.setting {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    width: 100%;
+  }
+  .ui-switch-text {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    min-width: 0;
+  }
+  .ui-switch-row.setting .ui-switch-label {
+    font-weight: 500;
+  }
+  .ui-switch-desc {
+    font-size: 13px;
+    color: var(--muted-foreground);
   }
   .ui-switch {
     position: relative;
@@ -1544,7 +1677,7 @@
     border-radius: calc(var(--radius) - 2px);
     background: transparent;
     color: var(--foreground);
-    font-size: 14px;
+    font-size: var(--text-base);
     text-align: left;
     box-shadow: var(--shadow-xs);
     cursor: pointer;
@@ -1591,7 +1724,7 @@
     gap: 0.5rem;
     padding: 0.375rem 0.5rem;
     border-radius: calc(var(--radius) - 4px);
-    font-size: 14px;
+    font-size: var(--text-base);
     cursor: default;
     user-select: none;
   }
@@ -1619,7 +1752,7 @@
     border-radius: calc(var(--radius) - 2px);
     background: transparent;
     color: var(--foreground);
-    font-size: 14px;
+    font-size: var(--text-base);
     font-weight: 500;
     cursor: pointer;
     transition:
@@ -1751,7 +1884,7 @@
     border-radius: 0;
     background: transparent;
     color: var(--foreground);
-    font-size: 14px;
+    font-size: var(--text-base);
     text-align: center;
   }
   .ui-otp-input:not(:first-child) {
@@ -1885,7 +2018,7 @@
   }
   .ui-sidebar-title {
     overflow: hidden;
-    font-size: 14px;
+    font-size: var(--text-base);
     font-weight: 600;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -1929,7 +2062,7 @@
     border-radius: calc(var(--radius) - 2px);
     background: transparent;
     color: inherit;
-    font-size: 14px;
+    font-size: var(--text-base);
     text-align: left;
     white-space: nowrap;
     cursor: pointer;
@@ -2076,7 +2209,7 @@
     border-radius: calc(var(--radius) - 2px);
     background: transparent;
     color: inherit;
-    font-size: 14px;
+    font-size: var(--text-base);
     font-weight: 500;
     white-space: nowrap;
     cursor: pointer;
@@ -2121,7 +2254,7 @@
     align-items: center;
     gap: 0.5rem;
     padding: 0.75rem 1rem;
-    font-size: 14px;
+    font-size: var(--text-base);
     font-weight: 500;
     list-style: none;
     cursor: pointer;
@@ -2159,7 +2292,7 @@
     flex-direction: column;
     gap: var(--gap, 0.5rem);
     padding: 0 1rem 1rem;
-    font-size: 14px;
+    font-size: var(--text-base);
   }
   .ui-accordion {
     display: flex;
@@ -2217,6 +2350,54 @@
     border-bottom: 1px solid var(--border);
     background: var(--background);
   }
+  /* PageHeader: título grande, descrição apagada e ações à direita, alinhadas embaixo */
+  .ui-page-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 0.75rem 1rem;
+  }
+  .ui-page-header-text {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    min-width: 0;
+  }
+  .ui-page-header-back {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    width: fit-content;
+    margin-bottom: 0.25rem;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--muted-foreground);
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+  .ui-page-header-back:hover {
+    color: var(--foreground);
+  }
+  .ui-page-header-title {
+    margin: 0;
+    font-size: 20px;
+    font-weight: 600;
+    line-height: 1.2;
+    letter-spacing: -0.01em;
+  }
+  .ui-page-header-desc {
+    margin: 0;
+    font-size: var(--text-base);
+    color: var(--muted-foreground);
+  }
+  .ui-page-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
   .ui-header-title {
     margin: 0;
     font-size: 16px;
@@ -2268,7 +2449,7 @@
     gap: 0.375rem;
     margin: 0;
     padding: 0;
-    font-size: 14px;
+    font-size: var(--text-base);
     list-style: none;
     color: var(--muted-foreground);
   }
@@ -2335,7 +2516,7 @@
     background: var(--background);
     color: var(--foreground);
     font: inherit;
-    font-size: 14px;
+    font-size: var(--text-base);
     font-weight: 500;
     cursor: pointer;
   }
@@ -2393,7 +2574,7 @@
     display: inline-flex;
     align-items: center;
     gap: 0.5rem;
-    font-size: 14px;
+    font-size: var(--text-base);
     font-weight: 500;
     line-height: 1;
   }
@@ -2401,7 +2582,7 @@
     display: -webkit-box;
     overflow: hidden;
     color: var(--muted-foreground);
-    font-size: 14px;
+    font-size: var(--text-base);
     line-height: 1.375;
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
@@ -2533,7 +2714,7 @@
     border-radius: calc(var(--radius) - 4px);
     background: transparent;
     color: inherit;
-    font-size: 14px;
+    font-size: var(--text-base);
     text-align: left;
     white-space: nowrap;
     cursor: default;
@@ -2620,7 +2801,7 @@
   }
   .ui-modal-desc {
     margin: 0;
-    font-size: 14px;
+    font-size: var(--text-base);
     color: var(--muted-foreground);
   }
   .ui-modal-close {
@@ -2723,7 +2904,7 @@
     outline: 0;
     background: transparent;
     color: var(--foreground);
-    font-size: 14px;
+    font-size: var(--text-base);
   }
   .ui-palette-input::placeholder {
     color: var(--muted-foreground);
@@ -2746,7 +2927,7 @@
     border-radius: calc(var(--radius) - 4px);
     background: transparent;
     color: inherit;
-    font-size: 14px;
+    font-size: var(--text-base);
     text-align: left;
     cursor: pointer;
   }
@@ -2874,7 +3055,7 @@
     background: transparent;
     color: var(--foreground);
     font: inherit;
-    font-size: 14px;
+    font-size: var(--text-base);
     font-weight: 500;
     cursor: default;
   }

@@ -287,6 +287,29 @@ class Header(Node):
         super().__init__(*children, title=title, **props)
 
 
+class PageHeader(Node):
+    """Cabeçalho de página: título, descrição e ações (filhos) à direita.
+
+    `PageHeader("Contas", Button("Nova conta", Dash.new), description="Ramais e troncos SIP")`;
+    `back="Contas"` com `on_back=` põe o link "‹ Contas" acima do título.
+    """
+
+    kind = "page-header"
+
+    def __init__(
+        self,
+        title: str,
+        *children: Any,
+        description: str | None = None,
+        back: str | None = None,
+        on_back: Handler | None = None,
+        value: Any = UNSET,
+        **props: Any,
+    ) -> None:
+        super().__init__(*children, title=title, description=description, back=back, **props)
+        self.on("back", on_back, value)
+
+
 class StatusBar(Node):
     """Barra de status no rodapé da janela (contadores, conexão)."""
 

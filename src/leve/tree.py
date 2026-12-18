@@ -85,7 +85,7 @@ class Node:
 
 
 class Text(Node):
-    """Texto simples. Também é o que uma `str` produzida pela view vira."""
+    """Texto simples (`mono=True` para endereços e IDs). Também é o que uma `str` produzida pela view vira."""
 
     kind = "text"
 
@@ -97,10 +97,13 @@ class Text(Node):
         size: str | None = None,
         weight: str | None = None,
         truncate: bool | None = None,
+        mono: bool | None = None,
         key: str | int | None = None,
         **props: Any,
     ) -> None:
-        super().__init__(key=key, text=str(text), muted=muted, size=size, weight=weight, truncate=truncate, **props)
+        super().__init__(
+            key=key, text=str(text), muted=muted, size=size, weight=weight, truncate=truncate, mono=mono, **props
+        )
 
 
 class Fragment(Node):

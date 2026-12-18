@@ -148,7 +148,7 @@ UI.kind("select", {
     const id = `ui-control-${node.id}`;
     const wrap = UI.h("div", "ui-field ui-select-field");
     if (p.label) {
-      const label = UI.h("label", "ui-label", p.label);
+      const label = UI.label(p, "label");
       label.htmlFor = id;
       wrap.append(label);
     }
@@ -387,7 +387,7 @@ UI.kind("combobox", {
     const id = `ui-control-${node.id}`;
     const wrap = UI.h("div", "ui-field");
     if (p.label) {
-      const label = UI.h("label", "ui-label", p.label);
+      const label = UI.label(p, "label");
       label.htmlFor = id;
       wrap.append(label);
     }

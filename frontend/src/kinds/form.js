@@ -35,7 +35,7 @@ UI.field = (node, control) => {
   const id = `ui-control-${node.id}`;
   control.id = id;
   if (node.p.label) {
-    const label = UI.h("label", "ui-label", node.p.label);
+    const label = UI.label(node.p, "label");
     label.htmlFor = id;
     wrap.append(label);
   }
@@ -114,8 +114,17 @@ UI.kind("switch", {
       btn.setAttribute("aria-checked", String(next));
       UI.emit(wrap._node.id, "change", next);
     });
-    wrap.append(btn);
-    if (p.label) wrap.append(UI.h("span", "ui-switch-label", p.label));
+    if (p.description) {
+      // linha de ajuste: título e descrição à esquerda, o switch à direita
+      wrap.classList.add("setting");
+      const text = UI.h("span", "ui-switch-text");
+      if (p.label) text.append(UI.h("span", "ui-switch-label", p.label));
+      text.append(UI.h("span", "ui-switch-desc", p.description));
+      wrap.append(text, btn);
+    } else {
+      wrap.append(btn);
+      if (p.label) wrap.append(UI.h("span", "ui-switch-label", p.label));
+    }
     wrap._control = btn;
     return wrap;
   },
@@ -145,7 +154,7 @@ function formBox(node, control, extra = "") {
 function _formGroup(node, control) {
   const wrap = UI.h("div", "ui-field");
   if (node.p.label) {
-    wrap.append(UI.h("span", "ui-label", node.p.label));
+    wrap.append(UI.label(node.p));
     if (!control.getAttribute("aria-label") && !control.getAttribute("aria-labelledby")) {
       control.setAttribute("aria-label", node.p.label);
     }
@@ -320,7 +329,7 @@ UI.kind("radiogroup", {
   create(node) {
     const p = node.p;
     const wrap = UI.h("div", "ui-field");
-    if (p.label) wrap.append(UI.h("span", "ui-label", p.label));
+    if (p.label) wrap.append(UI.label(p));
     const group = UI.h("div", "ui-radiogroup");
     group.setAttribute("role", "radiogroup");
     if (p.label) group.setAttribute("aria-label", p.label);
@@ -393,7 +402,7 @@ UI.kind("slider", {
   create(node) {
     const p = node.p;
     const wrap = UI.h("div", "ui-field ui-slider-field");
-    if (p.label) wrap.append(UI.h("span", "ui-label", p.label));
+    if (p.label) wrap.append(UI.label(p));
     const box = UI.h("div", "ui-slider");
     const span = Array.isArray(p.value);
     if (span) box.classList.add("range");
@@ -509,7 +518,7 @@ UI.kind("togglegroup", {
   create(node) {
     const p = node.p;
     const wrap = UI.h("div", "ui-field");
-    if (p.label) wrap.append(UI.h("span", "ui-label", p.label));
+    if (p.label) wrap.append(UI.label(p));
     const group = UI.h("div", "ui-togglegroup");
     group.setAttribute("role", "group");
     if (p.label) group.setAttribute("aria-label", p.label);

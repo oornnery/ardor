@@ -65,6 +65,7 @@ UI.ICONS = {
   updown: '<path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/>',
   arrowUp: '<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>',
   arrowDown: '<path d="M12 5v14"/><path d="m19 12-7 7-7-7"/>',
+  info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',
   star: '<path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/>',
 };
 
@@ -73,6 +74,22 @@ UI.glyph = (tag, cls, name, size = 16) => {
   const el = UI.h(tag, cls);
   el.append(UI.icon(UI.ICONS[name], size));
   return el;
+};
+
+/** Rótulo de campo; `p.info` põe um ⓘ com a dica numa bolha (hover ou foco). */
+UI.label = (p, tag = "span") => {
+  const label = UI.h(tag, "ui-label", p.label);
+  if (!p.info) return label;
+  const tip = UI.h("span", "ui-tooltip-wrap ui-label-info");
+  const btn = UI.glyph("button", "ui-label-info-btn", "info", 13);
+  btn.type = "button";
+  btn.setAttribute("aria-label", p.info);
+  const bubble = UI.h("span", "ui-tooltip-bubble", p.info);
+  bubble.setAttribute("role", "tooltip");
+  bubble.setAttribute("aria-hidden", "true");
+  tip.append(btn, bubble);
+  label.append(tip);
+  return label;
 };
 
 // ---------------------------------------------------------------- props comuns a todo componente
@@ -249,6 +266,7 @@ function mount(msg) {
   UI.keys = new Set(msg.keys || []);
   UI.dev = !!msg.dev;
   UI.setTheme(msg.theme);
+  document.documentElement.classList.toggle("compact", msg.density === "compact");
   // o JS do usuário roda antes de montar: os tipos que ele registra (UI.kind) já valem na 1ª montagem
   for (const code of msg.js || []) {
     if (UI._loaded?.has(code)) continue;

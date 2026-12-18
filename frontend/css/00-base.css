@@ -15,7 +15,13 @@
     --shadow-sm: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
     --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
     --ring-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 50%, transparent);
+    --text-base: 14px;
     color-scheme: light;
+  }
+  /* App(density="compact"): o rem encolhe alturas e espaços; o texto base desce para 13px */
+  :root.compact {
+    font-size: 14px;
+    --text-base: 13px;
   }
   /* controles nativos (data, cor, barras de rolagem) acompanham o tema */
   :root.dark {
@@ -34,7 +40,7 @@
   body {
     background: var(--background);
     color: var(--foreground);
-    font: 14px / 1.5 var(--font-sans);
+    font: var(--text-base) / 1.5 var(--font-sans);
     -webkit-font-smoothing: antialiased;
   }
   #root {
@@ -142,6 +148,10 @@
   }
   .ui-text.muted {
     color: var(--muted-foreground);
+  }
+  .ui-text.mono {
+    font-family: var(--font-mono);
+    font-size: 0.95em;
   }
   .ui-text.truncate {
     overflow: hidden;

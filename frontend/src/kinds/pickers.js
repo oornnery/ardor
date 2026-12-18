@@ -28,7 +28,7 @@ UI.kind("tags", {
     const id = `ui-control-${node.id}`;
     const wrap = UI.h("div", "ui-field");
     if (p.label) {
-      const label = UI.h("label", "ui-label", p.label);
+      const label = UI.label(p, "label");
       label.htmlFor = id;
       wrap.append(label);
     }
@@ -207,7 +207,7 @@ UI.kind("otp", {
     const length = p.length || 6;
     const wrap = UI.h("div", "ui-field");
     if (p.label) {
-      const label = UI.h("label", "ui-label", p.label);
+      const label = UI.label(p, "label");
       label.htmlFor = `ui-control-${node.id}`;
       wrap.append(label);
     }
@@ -256,7 +256,7 @@ UI.kind("rating", {
     const p = node.p;
     const max = p.max || 5;
     const wrap = UI.h("div", "ui-field");
-    if (p.label) wrap.append(UI.h("span", "ui-label", p.label));
+    if (p.label) wrap.append(UI.label(p));
     const group = UI.h("div", "ui-rating");
     group.setAttribute("role", "radiogroup");
     group.setAttribute("aria-label", p.label || "Avaliação");

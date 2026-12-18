@@ -16,7 +16,7 @@
     border-radius: var(--radius);
     background: var(--popover);
     color: var(--popover-foreground);
-    font-size: 14px;
+    font-size: var(--text-base);
     box-shadow: var(--ui-shadow);
     animation: ui-toast-in 0.18s ease-out;
   }

@@ -415,6 +415,39 @@ UI.kind("header", {
   },
 });
 
+function pageHeaderText(el, p) {
+  el._back.hidden = !p.back;
+  el._backLabel.textContent = p.back || "";
+  el._title.textContent = p.title || "";
+  el._desc.textContent = p.description || "";
+  el._desc.hidden = !p.description;
+}
+
+UI.kind("page-header", {
+  create(node) {
+    const el = UI.h("div", "ui-page-header");
+    const text = UI.h("div", "ui-page-header-text");
+    const back = UI.glyph("button", "ui-page-header-back", "left", 14);
+    back.type = "button";
+    const backLabel = UI.h("span", "", "");
+    back.append(backLabel);
+    back.addEventListener("click", () => UI.emit(el._node.id, "back"));
+    const title = UI.h("h1", "ui-page-header-title");
+    const desc = UI.h("p", "ui-page-header-desc");
+    text.append(back, title, desc);
+    const actions = UI.h("div", "ui-page-header-actions");
+    el.append(text, actions);
+    Object.assign(el, { _back: back, _backLabel: backLabel, _title: title, _desc: desc, _slot: actions });
+    pageHeaderText(el, node.p);
+    return el;
+  },
+  update(el, prop, _value, node) {
+    if (!["title", "description", "back"].includes(prop)) return false;
+    pageHeaderText(el, node.p);
+    return true;
+  },
+});
+
 UI.kind("statusbar", { create: () => UI.h("footer", "ui-statusbar") });
 
 UI.kind("toolbar", {

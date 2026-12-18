@@ -67,6 +67,7 @@ UI.ICONS = {
   updown: '<path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/>',
   arrowUp: '<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>',
   arrowDown: '<path d="M12 5v14"/><path d="m19 12-7 7-7-7"/>',
+  info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',
   star: '<path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/>',
 };
 
@@ -75,6 +76,22 @@ UI.glyph = (tag, cls, name, size = 16) => {
   const el = UI.h(tag, cls);
   el.append(UI.icon(UI.ICONS[name], size));
   return el;
+};
+
+/** Rótulo de campo; `p.info` põe um ⓘ com a dica numa bolha (hover ou foco). */
+UI.label = (p, tag = "span") => {
+  const label = UI.h(tag, "ui-label", p.label);
+  if (!p.info) return label;
+  const tip = UI.h("span", "ui-tooltip-wrap ui-label-info");
+  const btn = UI.glyph("button", "ui-label-info-btn", "info", 13);
+  btn.type = "button";
+  btn.setAttribute("aria-label", p.info);
+  const bubble = UI.h("span", "ui-tooltip-bubble", p.info);
+  bubble.setAttribute("role", "tooltip");
+  bubble.setAttribute("aria-hidden", "true");
+  tip.append(btn, bubble);
+  label.append(tip);
+  return label;
 };
 
 // ---------------------------------------------------------------- props comuns a todo componente
@@ -251,6 +268,7 @@ function mount(msg) {
   UI.keys = new Set(msg.keys || []);
   UI.dev = !!msg.dev;
   UI.setTheme(msg.theme);
+  document.documentElement.classList.toggle("compact", msg.density === "compact");
   // o JS do usuário roda antes de montar: os tipos que ele registra (UI.kind) já valem na 1ª montagem
   for (const code of msg.js || []) {
     if (UI._loaded?.has(code)) continue;
@@ -385,7 +403,7 @@ UI.kind("view", { create: () => UI.h("div", "ui-view") });
 UI.kind("box", { create: () => UI.h("div", "ui-box") });
 UI.kind("fragment", { create: () => UI.h("div", "ui-fragment") });
 
-const TEXT_CLASSES = ["muted", "truncate"];
+const TEXT_CLASSES = ["muted", "truncate", "mono"];
 function textClasses(el, p) {
   for (const c of TEXT_CLASSES) el.classList.toggle(c, !!p[c]);
   el.dataset.size = p.size || "";
@@ -401,7 +419,7 @@ UI.kind("text", {
   },
   update(el, prop, value, node) {
     if (prop === "text") el.textContent = value ?? "";
-    else if (["muted", "truncate", "size", "weight"].includes(prop)) textClasses(el, node.p);
+    else if (["muted", "truncate", "size", "weight", "mono"].includes(prop)) textClasses(el, node.p);
     else return false;
     return true;
   },
@@ -716,40 +734,52 @@ UI.kind("heading", {
 });
 
 function cardHeader(el, p) {
-  el._title.textContent = p.title || "";
-  el._title.hidden = !p.title;
+  el._titleRow.replaceChildren();
+  if (p.icon) el._titleRow.append(UI.icon(p.icon, 16));
+  if (p.title) el._titleRow.append(UI.h("h3", "ui-card-title", p.title));
+  if (p.meta) el._titleRow.append(UI.h("span", "ui-card-meta", p.meta));
+  el._titleRow.hidden = !(p.icon || p.title || p.meta);
   el._desc.textContent = p.description || "";
   el._desc.hidden = !p.description;
-  el._header.hidden = !(p.title || p.description);
+  el._header.hidden = el._titleRow.hidden && !p.description;
 }
+
+const CARD_HEADER_PROPS = ["title", "description", "icon", "meta"];
 
 UI.kind("card", {
   create(node) {
     const el = UI.h("section", "ui-card");
     const header = UI.h("div", "ui-card-header");
-    const title = UI.h("h3", "ui-card-title");
+    const titleRow = UI.h("div", "ui-card-title-row");
     const desc = UI.h("p", "ui-card-desc");
-    header.append(title, desc);
+    header.append(titleRow, desc);
     el.append(header);
     el._header = header;
-    el._title = title;
+    el._titleRow = titleRow;
     el._desc = desc;
     cardHeader(el, node.p);
     return el;
   },
   update(el, prop, _value, node) {
-    if (prop !== "title" && prop !== "description") return false;
+    if (!CARD_HEADER_PROPS.includes(prop)) return false;
     cardHeader(el, node.p);
     return true;
   },
 });
 
+// filho direto do cartão (o patcher conta os filhos); o CSS o põe na linha do título
+UI.kind("card-action", { create: () => UI.h("div", "ui-card-action") });
+
 UI.kind("card-footer", { create: () => UI.h("div", "ui-card-footer") });
 
 function renderStat(el, p) {
+  el.className = `ui-stat${p.size === "sm" ? " sm" : ""}`;
   el.replaceChildren();
   el.append(UI.h("span", "ui-stat-label", p.label || ""));
-  el.append(UI.h("strong", "ui-stat-value", p.value ?? ""));
+  const value = UI.h("strong", "ui-stat-value");
+  if (p.dot) value.append(UI.h("span", `ui-dot ${p.dot}`));
+  value.append(p.value ?? "");
+  el.append(value);
   if (p.delta) el.append(UI.h("span", `ui-stat-delta ${p.tone || "default"}`, p.delta));
 }
 
@@ -761,27 +791,31 @@ UI.kind("stat", {
     return el;
   },
   update(el, prop, _value, node) {
-    if (!["label", "value", "delta", "tone"].includes(prop)) return false;
+    if (!["label", "value", "delta", "tone", "dot", "size"].includes(prop)) return false;
     renderStat(el, node.p);
     return true;
   },
 });
 
+function renderBadge(el, p) {
+  el.className = `ui-badge ${p.tone || "default"}`;
+  el.replaceChildren();
+  // dot=True usa a cor do texto; dot="success" usa a cor do tom
+  if (p.dot) el.append(UI.h("span", `ui-dot${p.dot === true ? "" : ` ${p.dot}`}`));
+  el.append(p.text ?? "");
+}
+
 UI.kind("badge", {
   leaf: true,
   create(node) {
-    return UI.h("span", `ui-badge ${node.p.tone || "default"}`, node.p.text);
+    const el = UI.h("span");
+    renderBadge(el, node.p);
+    return el;
   },
-  update(el, prop, value) {
-    if (prop === "text") {
-      el.textContent = value ?? "";
-      return true;
-    }
-    if (prop === "tone") {
-      el.className = `ui-badge ${value || "default"}`;
-      return true;
-    }
-    return false;
+  update(el, prop, _value, node) {
+    if (!["text", "tone", "dot"].includes(prop)) return false;
+    renderBadge(el, node.p);
+    return true;
   },
 });
 
@@ -1683,7 +1717,7 @@ UI.field = (node, control) => {
   const id = `ui-control-${node.id}`;
   control.id = id;
   if (node.p.label) {
-    const label = UI.h("label", "ui-label", node.p.label);
+    const label = UI.label(node.p, "label");
     label.htmlFor = id;
     wrap.append(label);
   }
@@ -1762,8 +1796,17 @@ UI.kind("switch", {
       btn.setAttribute("aria-checked", String(next));
       UI.emit(wrap._node.id, "change", next);
     });
-    wrap.append(btn);
-    if (p.label) wrap.append(UI.h("span", "ui-switch-label", p.label));
+    if (p.description) {
+      // linha de ajuste: título e descrição à esquerda, o switch à direita
+      wrap.classList.add("setting");
+      const text = UI.h("span", "ui-switch-text");
+      if (p.label) text.append(UI.h("span", "ui-switch-label", p.label));
+      text.append(UI.h("span", "ui-switch-desc", p.description));
+      wrap.append(text, btn);
+    } else {
+      wrap.append(btn);
+      if (p.label) wrap.append(UI.h("span", "ui-switch-label", p.label));
+    }
     wrap._control = btn;
     return wrap;
   },
@@ -1793,7 +1836,7 @@ function formBox(node, control, extra = "") {
 function _formGroup(node, control) {
   const wrap = UI.h("div", "ui-field");
   if (node.p.label) {
-    wrap.append(UI.h("span", "ui-label", node.p.label));
+    wrap.append(UI.label(node.p));
     if (!control.getAttribute("aria-label") && !control.getAttribute("aria-labelledby")) {
       control.setAttribute("aria-label", node.p.label);
     }
@@ -1968,7 +2011,7 @@ UI.kind("radiogroup", {
   create(node) {
     const p = node.p;
     const wrap = UI.h("div", "ui-field");
-    if (p.label) wrap.append(UI.h("span", "ui-label", p.label));
+    if (p.label) wrap.append(UI.label(p));
     const group = UI.h("div", "ui-radiogroup");
     group.setAttribute("role", "radiogroup");
     if (p.label) group.setAttribute("aria-label", p.label);
@@ -2041,7 +2084,7 @@ UI.kind("slider", {
   create(node) {
     const p = node.p;
     const wrap = UI.h("div", "ui-field ui-slider-field");
-    if (p.label) wrap.append(UI.h("span", "ui-label", p.label));
+    if (p.label) wrap.append(UI.label(p));
     const box = UI.h("div", "ui-slider");
     const span = Array.isArray(p.value);
     if (span) box.classList.add("range");
@@ -2157,7 +2200,7 @@ UI.kind("togglegroup", {
   create(node) {
     const p = node.p;
     const wrap = UI.h("div", "ui-field");
-    if (p.label) wrap.append(UI.h("span", "ui-label", p.label));
+    if (p.label) wrap.append(UI.label(p));
     const group = UI.h("div", "ui-togglegroup");
     group.setAttribute("role", "group");
     if (p.label) group.setAttribute("aria-label", p.label);
@@ -2642,6 +2685,39 @@ UI.kind("header", {
     if (prop !== "title") return false;
     el._title.textContent = value ?? "";
     el._title.hidden = !value;
+    return true;
+  },
+});
+
+function pageHeaderText(el, p) {
+  el._back.hidden = !p.back;
+  el._backLabel.textContent = p.back || "";
+  el._title.textContent = p.title || "";
+  el._desc.textContent = p.description || "";
+  el._desc.hidden = !p.description;
+}
+
+UI.kind("page-header", {
+  create(node) {
+    const el = UI.h("div", "ui-page-header");
+    const text = UI.h("div", "ui-page-header-text");
+    const back = UI.glyph("button", "ui-page-header-back", "left", 14);
+    back.type = "button";
+    const backLabel = UI.h("span", "", "");
+    back.append(backLabel);
+    back.addEventListener("click", () => UI.emit(el._node.id, "back"));
+    const title = UI.h("h1", "ui-page-header-title");
+    const desc = UI.h("p", "ui-page-header-desc");
+    text.append(back, title, desc);
+    const actions = UI.h("div", "ui-page-header-actions");
+    el.append(text, actions);
+    Object.assign(el, { _back: back, _backLabel: backLabel, _title: title, _desc: desc, _slot: actions });
+    pageHeaderText(el, node.p);
+    return el;
+  },
+  update(el, prop, _value, node) {
+    if (!["title", "description", "back"].includes(prop)) return false;
+    pageHeaderText(el, node.p);
     return true;
   },
 });
@@ -3571,7 +3647,7 @@ UI.kind("tags", {
     const id = `ui-control-${node.id}`;
     const wrap = UI.h("div", "ui-field");
     if (p.label) {
-      const label = UI.h("label", "ui-label", p.label);
+      const label = UI.label(p, "label");
       label.htmlFor = id;
       wrap.append(label);
     }
@@ -3750,7 +3826,7 @@ UI.kind("otp", {
     const length = p.length || 6;
     const wrap = UI.h("div", "ui-field");
     if (p.label) {
-      const label = UI.h("label", "ui-label", p.label);
+      const label = UI.label(p, "label");
       label.htmlFor = `ui-control-${node.id}`;
       wrap.append(label);
     }
@@ -3799,7 +3875,7 @@ UI.kind("rating", {
     const p = node.p;
     const max = p.max || 5;
     const wrap = UI.h("div", "ui-field");
-    if (p.label) wrap.append(UI.h("span", "ui-label", p.label));
+    if (p.label) wrap.append(UI.label(p));
     const group = UI.h("div", "ui-rating");
     group.setAttribute("role", "radiogroup");
     group.setAttribute("aria-label", p.label || "Avaliação");
@@ -4023,7 +4099,7 @@ UI.kind("select", {
     const id = `ui-control-${node.id}`;
     const wrap = UI.h("div", "ui-field ui-select-field");
     if (p.label) {
-      const label = UI.h("label", "ui-label", p.label);
+      const label = UI.label(p, "label");
       label.htmlFor = id;
       wrap.append(label);
     }
@@ -4262,7 +4338,7 @@ UI.kind("combobox", {
     const id = `ui-control-${node.id}`;
     const wrap = UI.h("div", "ui-field");
     if (p.label) {
-      const label = UI.h("label", "ui-label", p.label);
+      const label = UI.label(p, "label");
       label.htmlFor = id;
       wrap.append(label);
     }

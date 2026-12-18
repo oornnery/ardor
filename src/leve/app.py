@@ -25,6 +25,7 @@ from .tree import UNSET, Node
 log = logging.getLogger("leve")
 type Handler = Callable[..., Any]
 type ThemeMode = Literal["light", "dark", "system"]
+type Density = Literal["default", "compact"]
 
 
 @dataclass(frozen=True)
@@ -100,6 +101,7 @@ class App[S: State]:
         *,
         title: str = "leve",
         theme: ThemeMode = "system",
+        density: Density = "default",
         tokens: Mapping[str, str] | None = None,
         tokens_dark: Mapping[str, str] | None = None,
         css: Iterable[str] = (),
@@ -117,6 +119,7 @@ class App[S: State]:
         self.view = view
         self.title = title
         self.theme = theme
+        self.density = density
         self.tokens = dict(tokens or {})
         self.tokens_dark = dict(tokens_dark or {})
         self.base = Path(inspect.getfile(view)).resolve().parent if inspect.isfunction(view) else Path.cwd()
@@ -141,6 +144,7 @@ class App[S: State]:
             css_parts.insert(0, style)
         return {
             "theme": theme,
+            "density": self.density,
             "tokens": self._theme_css,
             "css": [c for c in css_parts if c],
             "js": [j for j in js_parts if j],

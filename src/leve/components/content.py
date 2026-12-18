@@ -34,7 +34,8 @@ class Heading(Node):
 
 
 class Card(Node):
-    """Cartão com `title`/`description` opcionais; filhos vão ao corpo e `CardFooter` ao rodapé."""
+    """Cartão com `title`/`description` opcionais; filhos vão ao corpo, `CardAction` ao lado do título e
+    `CardFooter` ao rodapé. `icon` (Lucide) vem antes do título e `meta` depois, apagado ("20 de 21 prontas")."""
 
     kind = "card"
 
@@ -43,9 +44,27 @@ class Card(Node):
         *children: Any,
         title: str | None = None,
         description: str | None = None,
+        icon: str | None = None,
+        meta: str | None = None,
         **props: Any,
     ) -> None:
-        super().__init__(*children, title=title, description=description, **props)
+        super().__init__(
+            *children,
+            title=title,
+            description=description,
+            icon=icon_svg(icon) if icon else None,
+            meta=meta,
+            **props,
+        )
+
+
+class CardAction(Node):
+    """Ações no canto do cabeçalho do `Card` (um link "Logs ›", um botão de ícone)."""
+
+    kind = "card-action"
+
+    def __init__(self, *children: Any, **props: Any) -> None:
+        super().__init__(*children, **props)
 
 
 class CardFooter(Node):
@@ -58,7 +77,10 @@ class CardFooter(Node):
 
 
 class Stat(Node):
-    """Número em destaque com rótulo e variação opcional (`delta="+4%"`, `tone="success"`)."""
+    """Número em destaque com rótulo e variação opcional (`delta="+4%"`, `tone="success"`).
+
+    `size="sm"` vira a caixinha compacta de painel; `dot="destructive"` põe um ponto de estado antes do valor.
+    """
 
     kind = "stat"
 
@@ -69,18 +91,21 @@ class Stat(Node):
         *,
         delta: str | None = None,
         tone: str | None = None,
+        dot: Tone | None = None,
+        size: Literal["default", "sm"] = "default",
         **props: Any,
     ) -> None:
-        super().__init__(label=label, value=str(value), delta=delta, tone=tone, **props)
+        super().__init__(label=label, value=str(value), delta=delta, tone=tone, dot=dot, size=size, **props)
 
 
 class Badge(Node):
-    """Etiqueta curta; `tone` muda a cor."""
+    """Etiqueta curta; `tone` muda a cor. `dot=True` põe um ponto da cor do texto; `dot="success"` escolhe a cor
+    (pílula neutra com ponto verde: `Badge("Gravando", tone="outline", dot="success")`)."""
 
     kind = "badge"
 
-    def __init__(self, text: str = "", *, tone: Tone = "default", **props: Any) -> None:
-        super().__init__(text=text, tone=tone, **props)
+    def __init__(self, text: str = "", *, tone: Tone = "default", dot: bool | Tone = False, **props: Any) -> None:
+        super().__init__(text=text, tone=tone, dot=dot or None, **props)
 
 
 class Icon(Node):

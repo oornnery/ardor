@@ -13,40 +13,52 @@ UI.kind("heading", {
 });
 
 function cardHeader(el, p) {
-  el._title.textContent = p.title || "";
-  el._title.hidden = !p.title;
+  el._titleRow.replaceChildren();
+  if (p.icon) el._titleRow.append(UI.icon(p.icon, 16));
+  if (p.title) el._titleRow.append(UI.h("h3", "ui-card-title", p.title));
+  if (p.meta) el._titleRow.append(UI.h("span", "ui-card-meta", p.meta));
+  el._titleRow.hidden = !(p.icon || p.title || p.meta);
   el._desc.textContent = p.description || "";
   el._desc.hidden = !p.description;
-  el._header.hidden = !(p.title || p.description);
+  el._header.hidden = el._titleRow.hidden && !p.description;
 }
+
+const CARD_HEADER_PROPS = ["title", "description", "icon", "meta"];
 
 UI.kind("card", {
   create(node) {
     const el = UI.h("section", "ui-card");
     const header = UI.h("div", "ui-card-header");
-    const title = UI.h("h3", "ui-card-title");
+    const titleRow = UI.h("div", "ui-card-title-row");
     const desc = UI.h("p", "ui-card-desc");
-    header.append(title, desc);
+    header.append(titleRow, desc);
     el.append(header);
     el._header = header;
-    el._title = title;
+    el._titleRow = titleRow;
     el._desc = desc;
     cardHeader(el, node.p);
     return el;
   },
   update(el, prop, _value, node) {
-    if (prop !== "title" && prop !== "description") return false;
+    if (!CARD_HEADER_PROPS.includes(prop)) return false;
     cardHeader(el, node.p);
     return true;
   },
 });
 
+// filho direto do cartão (o patcher conta os filhos); o CSS o põe na linha do título
+UI.kind("card-action", { create: () => UI.h("div", "ui-card-action") });
+
 UI.kind("card-footer", { create: () => UI.h("div", "ui-card-footer") });
 
 function renderStat(el, p) {
+  el.className = `ui-stat${p.size === "sm" ? " sm" : ""}`;
   el.replaceChildren();
   el.append(UI.h("span", "ui-stat-label", p.label || ""));
-  el.append(UI.h("strong", "ui-stat-value", p.value ?? ""));
+  const value = UI.h("strong", "ui-stat-value");
+  if (p.dot) value.append(UI.h("span", `ui-dot ${p.dot}`));
+  value.append(p.value ?? "");
+  el.append(value);
   if (p.delta) el.append(UI.h("span", `ui-stat-delta ${p.tone || "default"}`, p.delta));
 }
 
@@ -58,27 +70,31 @@ UI.kind("stat", {
     return el;
   },
   update(el, prop, _value, node) {
-    if (!["label", "value", "delta", "tone"].includes(prop)) return false;
+    if (!["label", "value", "delta", "tone", "dot", "size"].includes(prop)) return false;
     renderStat(el, node.p);
     return true;
   },
 });
 
+function renderBadge(el, p) {
+  el.className = `ui-badge ${p.tone || "default"}`;
+  el.replaceChildren();
+  // dot=True usa a cor do texto; dot="success" usa a cor do tom
+  if (p.dot) el.append(UI.h("span", `ui-dot${p.dot === true ? "" : ` ${p.dot}`}`));
+  el.append(p.text ?? "");
+}
+
 UI.kind("badge", {
   leaf: true,
   create(node) {
-    return UI.h("span", `ui-badge ${node.p.tone || "default"}`, node.p.text);
+    const el = UI.h("span");
+    renderBadge(el, node.p);
+    return el;
   },
-  update(el, prop, value) {
-    if (prop === "text") {
-      el.textContent = value ?? "";
-      return true;
-    }
-    if (prop === "tone") {
-      el.className = `ui-badge ${value || "default"}`;
-      return true;
-    }
-    return false;
+  update(el, prop, _value, node) {
+    if (!["text", "tone", "dot"].includes(prop)) return false;
+    renderBadge(el, node.p);
+    return true;
   },
 });
 

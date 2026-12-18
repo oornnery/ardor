@@ -57,18 +57,22 @@ Precisa de Python 3.14+ (t-strings, PEP 750). No Linux a janela usa Qt:
 
 ## Componentes
 
-Todos saem de `from leve import ...` (115 nomes).
+Todos saem de `from leve import ...` (117 nomes).
 
 | Grupo | Componentes |
 |---|---|
-| Layout | `Row`, `Column`, `Grid`, `Span`, `Stack`, `Center`, `Spacer`, `Page`, `Sidebar`, `NavItem`, `Split`, `Scroll`, `Tabs`, `Accordion`, `Collapsible`, `Separator`, `Header`, `StatusBar`, `Toolbar`, `Breadcrumb`, `AspectRatio`, `Carousel`, `NavigationMenu` + `NavGroup`/`NavLink` |
-| Conteúdo | `Text`, `Heading`, `Card`, `CardFooter`, `Stat`, `Badge`, `Icon` (1951 ícones Lucide), `Avatar`, `Image`, `Link`, `Kbd`, `Code`, `Empty`, `Skeleton`, `Alert`, `Progress`, `Spinner`, `Timeline`, `Stepper` |
+| Layout | `Row`, `Column`, `Grid`, `Span`, `Stack`, `Center`, `Spacer`, `Page`, `PageHeader` (título, descrição, ações e "‹ voltar"), `Sidebar`, `NavItem`, `Split`, `Scroll`, `Tabs`, `Accordion`, `Collapsible`, `Separator`, `Header`, `StatusBar`, `Toolbar`, `Breadcrumb`, `AspectRatio`, `Carousel`, `NavigationMenu` + `NavGroup`/`NavLink` |
+| Conteúdo | `Text` (`mono=`), `Heading`, `Card` (`icon=`, `meta=`) + `CardAction`/`CardFooter`, `Stat` (`size="sm"`, `dot=`), `Badge` (`dot=`), `Icon` (1951 ícones Lucide), `Avatar`, `Image`, `Link`, `Kbd`, `Code`, `Empty`, `Skeleton`, `Alert`, `Progress`, `Spinner`, `Timeline`, `Stepper` |
 | Entrada | `Button`, `Input`, `TextArea`, `Number`, `Switch`, `Checkbox`, `RadioGroup`, `Slider` (valor ou faixa), `Toggle`, `ToggleGroup`, `Form` |
 | Escolha | `Select`, `Combobox` (com busca, `multi=`), `Tags`, `Calendar`, `DatePicker` (popover com o calendário), `ColorPicker`, `InputOTP`, `Rating` |
 | Dados | `Table` + `TableColumn` (virtual, ordenação, seleção), `List`, `Pagination`, `Log`, `Tree` + `TreeItem` |
 | Sobreposição | `Dialog`, `Sheet`, `Drawer` (arrastar fecha), `Popover`, `Tooltip`, `HoverCard`, `DropdownMenu`, `ContextMenu`, `Menubar` + `MenubarMenu`, `CommandPalette` (abre com Ctrl+K), `MenuItem`, `MenuSeparator` |
 | Gráficos | `Sparkline`, `LineChart`, `BarChart` (SVG gerado no Python) |
 | Próprios | `Html` (t-strings), `Element`, `JsComponent` |
+
+Todo campo aceita `info="..."`, que põe um ⓘ com a dica ao lado do rótulo; `Switch(..., description=)` vira a
+linha de ajuste (texto à esquerda, switch à direita). `App(density="compact")` encolhe alturas, espaços e o
+texto base (14 → 13px) para telas densas.
 
 O menu nativo da janela usa os mesmos itens: `App(menu=[Menu("Arquivo", [MenuItem("Abrir", Dash.open,
 shortcut="ctrl+o"), MenuSeparator()])])`; o `shortcut` vira atalho da app.
@@ -90,6 +94,7 @@ uv run python examples/todo.py --web
 | `custom_html.py` | t-strings, `JsComponent`, CSS próprio |
 | `gallery_layout.py` | todos os componentes de layout, conteúdo, sobreposição e gráficos |
 | `gallery_inputs.py` | todos os de entrada e dados, com uma tabela de 50 mil linhas |
+| `painel.py` | painel denso no modo compacto: cartões com ação, mini estatísticas, pílulas de estado, formulário com dicas ⓘ |
 
 Flags de linha de comando em qualquer app: `--web`, `--port N`, `--dev` (erros completos na tela) e
 `--smoke SEGUNDOS` (abre, confere que montou e fecha).
