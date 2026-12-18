@@ -112,7 +112,7 @@
     justify-content: center;
     background: var(--card);
     color: var(--muted-foreground);
-    font-size: 13px;
+    font-size: var(--text-sm);
     pointer-events: none;
   }
   .ui-list {
@@ -191,7 +191,7 @@
     background: var(--card);
     color: var(--card-foreground);
     font-family: var(--font-mono);
-    font-size: 12px;
+    font-size: var(--text-xs);
     line-height: 1.5;
   }
   .ui-log-line {

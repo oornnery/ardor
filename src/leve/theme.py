@@ -10,6 +10,8 @@ import logging
 import math
 import re
 from collections.abc import Mapping
+from dataclasses import dataclass
+from typing import Literal
 
 log = logging.getLogger("leve")
 
@@ -131,6 +133,77 @@ def contrast_warnings(
             if ratio < AA_TEXT:
                 found.append(f"tema {mode}: --{text} sobre --{back} tem contraste {ratio:.1f}:1 (mínimo 4,5:1)")
     return found
+
+
+# ---------------------------------------------------------------- aparência escolhida em tempo de execução
+
+# cor base = o tema neutral com um matiz: (matiz, croma máximo), aproximando zinc/slate/stone/gray do shadcn
+BASES: dict[str, tuple[float, float]] = {
+    "neutral": (0, 0),
+    "zinc": (286, 0.016),
+    "slate": (257, 0.046),
+    "stone": (56, 0.016),
+    "gray": (264, 0.028),
+}
+ACCENTS: dict[str, float] = {
+    "blue": 262,
+    "violet": 293,
+    "pink": 354,
+    "red": 27,
+    "orange": 47,
+    "yellow": 85,
+    "green": 150,
+}
+RADII = (0.0, 0.3, 0.5, 0.625, 0.75, 1.0)
+SCALES = (90, 100, 110, 125)
+_GRAY = re.compile(r"oklch\(([\d.]+) 0 0(\s*/\s*[\d.]+%)?\)")
+
+
+@dataclass(frozen=True, slots=True)
+class Look:
+    """O que o painel `Appearance` escolhe: modo, cor base, destaque, raio (rem), escala (%) e animações."""
+
+    mode: Literal["light", "dark", "system"] = "system"
+    base: str = "neutral"
+    accent: str = "default"
+    radius: float = 0.625
+    scale: int = 100
+    motion: bool = True
+
+
+def _tint(value: str, hue: float, chroma: float) -> str:
+    """Cinza oklch(L 0 0) ganha o matiz; o croma é maior nos tons médios e some no branco e no preto."""
+
+    def tinted(m: re.Match[str]) -> str:
+        light = float(m[1])
+        c = chroma * max(0.0, 1 - abs(light - 0.55) / 0.45)
+        return f"oklch({m[1]} {c:.3f} {hue}{m[2] or ''})"
+
+    return _GRAY.sub(tinted, value)
+
+
+def _accent(hue: float) -> dict[str, str]:
+    if hue == ACCENTS["yellow"]:  # amarelo só fica legível claro, com texto escuro
+        primary, fg = f"oklch(0.8 0.16 {hue})", "oklch(0.21 0 0)"
+    else:
+        primary, fg = f"oklch(0.5 0.2 {hue})", "oklch(0.985 0 0)"  # L 0.5: o verde passa de 4,5:1
+    return {"primary": primary, "primary-foreground": fg, "ring": primary}
+
+
+def look_css(look: Look) -> str:
+    """CSS da aparência; vai depois dos tokens (mesma camada), então ganha deles."""
+    hue, chroma = BASES[look.base]
+    light = {k: _tint(v, hue, chroma) for k, v in LIGHT.items()} if chroma else {}
+    dark = {k: _tint(v, hue, chroma) for k, v in DARK.items()} if chroma else {}
+    if look.accent in ACCENTS:
+        light |= _accent(ACCENTS[look.accent])
+        dark |= _accent(ACCENTS[look.accent])
+    light |= {"radius": f"{look.radius}rem", "scale": str(look.scale / 100)}
+    body = lambda values: ";".join(f"--{k}:{v}" for k, v in values.items())  # noqa: E731
+    css = f":root{{{body(light)}}}:root.dark{{{body(dark)}}}"
+    if not look.motion:  # !important numa camada anterior ganha de todas as outras
+        css += "*,*::before,*::after{transition:none!important;animation:none!important}"
+    return f"@layer tokens{{{css}}}"
 
 
 # ---------------------------------------------------------------- cor → luminância (WCAG)

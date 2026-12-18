@@ -11,19 +11,33 @@ from dataclasses import dataclass
 
 from leve import (
     App,
+    Appearance,
     Badge,
     Button,
     Card,
     CardAction,
     Column,
+    CommandPalette,
+    Dialog,
+    Fab,
     Grid,
     Header,
     Input,
+    Look,
+    MenuItem,
+    MenuLabel,
     NavItem,
     Page,
     PageHeader,
+    Popover,
     Row,
+    SearchButton,
+    Select,
+    Shortcuts,
     Sidebar,
+    SidebarFooter,
+    SidebarGroup,
+    SortableList,
     Spacer,
     Stat,
     State,
@@ -31,7 +45,8 @@ from leve import (
     Switch,
     Text,
     ToggleGroup,
-    set_theme,
+    confirm,
+    quit_app,
     toast,
 )
 from leve.components.content import Tone
@@ -56,7 +71,6 @@ STATUS_TONE: dict[str, Tone] = {"online": "success", "lento": "warning", "fora":
 
 class Painel(State):
     page: str = "home"
-    dark: bool = True
     collapsed: bool = False
     name: str = "api-01"
     description: str = "Gateway público"
@@ -65,6 +79,11 @@ class Painel(State):
     kind: str = "http"
     enabled: bool = True
     alerts: bool = False
+    protocols: tuple[str, ...] = ("h2", "h1")
+    region: str = "sp"
+    look: Look = Look(mode="dark")
+    palette: bool = False
+    shortcuts: bool = False
 
     def go(self, page: str) -> None:
         self.page = page
@@ -72,9 +91,20 @@ class Painel(State):
     def toggle_sidebar(self) -> None:
         self.collapsed = not self.collapsed
 
-    def set_dark(self, dark: bool) -> None:
-        self.dark = dark
-        set_theme("dark" if dark else "light")
+    def show_shortcuts(self) -> None:
+        self.shortcuts = True
+
+    def ask_quit(self) -> None:
+        confirm(
+            "As verificações param até você abrir de novo.",
+            Painel.quit,
+            title="Sair do Painel?",
+            yes="Sair",
+            destructive=True,
+        )
+
+    def quit(self) -> None:
+        quit_app()
 
     def test(self) -> None:
         toast(f"{self.name} respondeu em 42 ms", tone="success")
@@ -130,27 +160,93 @@ def server(s: Painel):
             yield Input(Painel.host, label="Endereço", info="IP ou nome; o DNS é resolvido a cada verificação.")
             yield Input(Painel.port, label="Porta")
         yield Switch(Painel.alerts, "Avisar quando cair", description="Notificação do sistema e o webhook de falha.")
+    with Card(title="Protocolo", description="Como as verificações falam com o servidor."):
+        yield SortableList(
+            Painel.protocols,
+            [("h2", "HTTP/2"), ("h1", "HTTP/1.1"), ("h3", "HTTP/3"), ("ws", "WebSocket")],
+            label="Protocolos",
+            info="O primeiro que o servidor aceitar vale.",
+            description="Arraste para mudar a ordem.",
+        )
+        yield Select(
+            Painel.region,
+            [
+                ("sp", "São Paulo", "dot:success"),
+                ("rj", "Rio de Janeiro", "dot:success"),
+                ("poa", "Porto Alegre", "dot:warning"),
+            ],
+            label="Região",
+        )
 
 
 def view(s: Painel):
     with Column(gap=0, grow=True):
         with Row(gap=0, grow=True, align="stretch"):
-            with Sidebar(title="Painel", collapsed=s.collapsed, on_toggle=Painel.toggle_sidebar):
-                yield NavItem("Início", icon="house", active=s.page == "home", on_click=Painel.go, value="home")
-                yield NavItem("Servidor", icon="server", active=s.page == "server", on_click=Painel.go, value="server")
+            with Sidebar(
+                title="Painel",
+                subtitle="v0.1.0",
+                icon="activity",
+                collapsed=s.collapsed,
+                on_toggle=Painel.toggle_sidebar,
+            ):
+                with SidebarGroup("Plataforma"):
+                    yield NavItem("Início", icon="house", active=s.page == "home", on_click=Painel.go, value="home")
+                    yield NavItem(
+                        "Servidor", icon="server", active=s.page == "server", on_click=Painel.go, value="server"
+                    )
+                with SidebarFooter():
+                    yield NavItem("Atalhos", icon="keyboard", on_click=Painel.show_shortcuts)
+                    with Card(pad=3):
+                        yield Badge("5 de 6 online", tone="outline", dot="success")
+                        yield Text("checagem a cada 30 s", size="xs", muted=True)
             with Page(gap=4):
                 with Header("Início" if s.page == "home" else "Servidores"):
                     yield Badge("Manutenção em 2", tone="warning", dot=True)
                     yield Badge("Backup ativo", tone="outline", dot="success")
-                    yield Button(
-                        icon="sun" if s.dark else "moon", variant="ghost", on_click=Painel.set_dark, value=not s.dark
-                    )
+                    yield SearchButton("Buscar ou rodar...")
+                    yield Popover(Appearance(Painel.look), trigger_icon="moon")
                 yield home(s) if s.page == "home" else server(s)
         with StatusBar():
             yield Text(f"{len(SERVERS)} servidores", size="xs", muted=True)
             yield Spacer()
             yield Text("verificação a cada 30 s", size="xs", muted=True)
+    yield Fab("plus", "Novo servidor", on_click=Painel.test)
+    yield CommandPalette(
+        open=Painel.palette,
+        placeholder="Página ou comando...",
+        items=[
+            MenuLabel("Ir para"),
+            MenuItem("Início", Painel.go, value="home", icon="house"),
+            MenuItem("Servidor", Painel.go, value="server", icon="server"),
+            MenuLabel("Ações"),
+            MenuItem("Testar servidor", Painel.test, icon="zap"),
+            MenuItem("Atalhos", Painel.show_shortcuts, icon="keyboard", shortcut="Ctrl+/"),
+            MenuItem("Sair", Painel.ask_quit, icon="power", destructive=True),
+        ],
+    )
+    yield Dialog(
+        Shortcuts(
+            {
+                "Geral": [
+                    ("ctrl+k", "Buscar e rodar comandos"),
+                    ("ctrl+b", "Recolher a barra"),
+                    ("ctrl+/", "Esta lista"),
+                ],
+                "Servidor": [("ctrl+t", "Testar"), ("esc", "Fechar painel ou menu")],
+            }
+        ),
+        open=Painel.shortcuts,
+        title="Atalhos",
+        description="Valem em qualquer página.",
+    )
 
 
 if __name__ == "__main__":
-    App(Painel(), view, title="Painel", theme="dark", density="compact", keys={"ctrl+b": Painel.toggle_sidebar}).run()
+    App(
+        Painel(),
+        view,
+        title="Painel",
+        theme="dark",
+        density="compact",
+        keys={"ctrl+b": Painel.toggle_sidebar, "ctrl+/": Painel.show_shortcuts, "ctrl+t": Painel.test},
+    ).run()

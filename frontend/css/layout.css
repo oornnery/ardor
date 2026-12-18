@@ -80,6 +80,59 @@
     min-height: 3rem;
     padding: 0.5rem 0.5rem 0.5rem 1rem;
   }
+  .ui-sidebar-brand {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+  }
+  .ui-sidebar-logo {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 2rem;
+    height: 2rem;
+    border-radius: var(--radius);
+    background: var(--primary);
+    color: var(--primary-foreground);
+  }
+  .ui-sidebar-names {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    line-height: 1.25;
+  }
+  .ui-sidebar-subtitle {
+    overflow: hidden;
+    color: var(--muted-foreground);
+    font-size: var(--text-xs);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .ui-sidebar-group {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+  }
+  .ui-sidebar-group + .ui-sidebar-group {
+    margin-top: 0.75rem;
+  }
+  .ui-sidebar-group-label {
+    padding: 0 0.5rem;
+    color: var(--muted-foreground);
+    font-size: var(--text-xs);
+    font-weight: 500;
+    line-height: 1.5rem;
+  }
+  /* preso embaixo: a coluna da barra empurra o rodapé com margin-top: auto */
+  .ui-sidebar-footer {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    margin-top: auto;
+    padding-top: 0.5rem;
+  }
   .ui-sidebar-title {
     overflow: hidden;
     font-size: var(--text-base);
@@ -139,8 +192,12 @@
   .ui-nav-item.active {
     font-weight: 500;
   }
-  .ui-sidebar.collapsed .ui-sidebar-title,
-  .ui-sidebar.collapsed .ui-nav-label {
+  .ui-sidebar.collapsed :is(.ui-sidebar-names, .ui-nav-label, .ui-sidebar-group-label),
+  .ui-sidebar.collapsed .ui-sidebar-footer > :not(.ui-nav-item) {
+    display: none;
+  }
+  /* recolhida com logo: o logo some e fica só o botão de expandir, como no shadcn */
+  .ui-sidebar.collapsed .ui-sidebar-brand {
     display: none;
   }
   /* recolhida, como o modo "icon" do shadcn: quadrados de 32px centralizados, com o nome numa dica à direita */
@@ -169,7 +226,7 @@
     border-radius: calc(var(--radius) - 2px);
     background: var(--primary);
     color: var(--primary-foreground);
-    font-size: 12px;
+    font-size: var(--text-xs);
     font-weight: 400;
     white-space: nowrap;
     pointer-events: none;
@@ -391,7 +448,7 @@
     display: flex;
     align-items: center;
     gap: 0.75rem;
-    font-size: 12px;
+    font-size: var(--text-xs);
     color: var(--muted-foreground);
   }
   .ui-separator.with-label::before,
@@ -438,7 +495,7 @@
     border: 0;
     background: none;
     color: var(--muted-foreground);
-    font-size: 13px;
+    font-size: var(--text-sm);
     font-weight: 500;
     cursor: pointer;
   }
@@ -482,7 +539,7 @@
     border-top: 1px solid var(--border);
     background: var(--background);
     color: var(--muted-foreground);
-    font-size: 12px;
+    font-size: var(--text-xs);
   }
   .ui-toolbar {
     display: flex;

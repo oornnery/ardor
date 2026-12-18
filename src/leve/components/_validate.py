@@ -145,13 +145,18 @@ def _clean_handler(clean: Callable[[Any], Any], setter: Any) -> Handler | None:
 
 
 def _options(options: Iterable[Iterable[Any]]) -> list[dict[str, Any]]:
-    """Normaliza `(valor, rótulo[, ícone])` para o JS."""
+    """Normaliza `(valor, rótulo[, ícone ou "dot:<tom>"])` para o JS."""
     out: list[dict[str, Any]] = []
     for option in options:
         value, label, *rest = option
         item: dict[str, Any] = {"value": value, "label": str(label)}
         if rest and rest[0]:
-            item["icon"] = icon_svg(rest[0])
+            # "dot:success" põe um ponto de estado no lugar do ícone
+            kind, _, tone = str(rest[0]).partition("dot:")
+            if tone and not kind:
+                item["dot"] = tone
+            else:
+                item["icon"] = icon_svg(rest[0])
         out.append(item)
     return out
 

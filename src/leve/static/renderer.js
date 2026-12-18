@@ -718,6 +718,162 @@ UI.kind("datepicker", {
   },
 });
 
+// ---- src/kinds/chrome.js
+// Moldura do app: busca do cabeçalho, botão flutuante, lista de atalhos e painel de aparência.
+
+UI.kind("search-button", {
+  leaf: true,
+  create(node) {
+    const p = node.p;
+    const el = UI.h("button", "ui-search-button");
+    el.type = "button";
+    el.setAttribute("aria-label", `${p.text} (${p.shortcut})`);
+    if (p.search_icon) el.append(UI.icon(p.search_icon, 14));
+    el.append(UI.h("span", "ui-search-button-text", p.text), UI.kbd(p.shortcut));
+    el.addEventListener("click", () => {
+      if ((el._node.on || []).includes("click")) return UI.emit(el._node.id, "click");
+      // sem handler: abre a CommandPalette montada, como o Ctrl+K
+      const palette = document.querySelector("dialog.ui-palette");
+      if (palette && !palette.open) UI.emit(palette._node.id, "change", true);
+    });
+    return el;
+  },
+});
+
+UI.kind("fab", {
+  leaf: true,
+  create(node) {
+    const el = UI.h("button", "ui-fab");
+    el.type = "button";
+    el.setAttribute("aria-label", node.p.label);
+    el.title = node.p.label;
+    el.append(UI.icon(node.p.icon, 18));
+    el.addEventListener("click", () => UI.emit(el._node.id, "click"));
+    return el;
+  },
+});
+
+UI.kind("shortcuts", {
+  leaf: true,
+  create(node) {
+    const el = UI.h("div", "ui-shortcuts");
+    for (const group of node.p.groups || []) {
+      const box = UI.h("section", "ui-shortcuts-group");
+      box.append(UI.h("h3", "ui-shortcuts-title", group.title));
+      const list = UI.h("dl", "ui-shortcuts-list");
+      for (const [keys, text] of group.keys) {
+        const row = UI.h("div", "ui-shortcuts-row");
+        const term = UI.h("dt");
+        term.append(UI.kbd(keys));
+        row.append(term, UI.h("dd", "", text));
+        list.append(row);
+      }
+      box.append(list);
+      el.append(box);
+    }
+    return el;
+  },
+});
+
+// ---------------------------------------------------------------- Appearance
+
+const LOOK_FIELDS = ["mode", "base", "accent", "radius", "scale", "motion"];
+
+function lookSection(el, title, field, options) {
+  const box = UI.h("div", "ui-look-section");
+  const label = UI.h("div", "ui-look-label", title);
+  label.id = `ui-look-${el._id}-${field}`;
+  const grid = UI.h("div", `ui-look-grid ${field}`);
+  grid.setAttribute("role", "group");
+  grid.setAttribute("aria-labelledby", label.id);
+  for (const [value, text, extra] of options) {
+    const btn = UI.h("button", "ui-look-option");
+    btn.type = "button";
+    btn.dataset.field = field;
+    btn._value = value;
+    if (field === "mode") btn.append(UI.icon(extra, 14));
+    else if (extra) {
+      const dot = UI.h("span", "ui-look-swatch");
+      dot.style.background = extra;
+      btn.append(dot);
+    }
+    btn.append(String(text));
+    btn.addEventListener("click", () => lookPick(el, field, value));
+    grid.append(btn);
+  }
+  box.append(label, grid);
+  return box;
+}
+
+function lookPick(el, field, value) {
+  const p = el._node.p;
+  const next = Object.fromEntries(LOOK_FIELDS.map((name) => [name, p[name]]));
+  next[field] = value;
+  UI.emit(el._node.id, "change", next);
+}
+
+function lookPaint(el, p) {
+  for (const btn of el.querySelectorAll(".ui-look-option")) {
+    btn.setAttribute("aria-pressed", String(p[btn.dataset.field] === btn._value));
+  }
+  el._motion.setAttribute("aria-checked", String(!!p.motion));
+  setStyle("leve-look", p.css);
+  // escala e raio mudam o tamanho do painel aberto: reposiciona para não vazar da tela
+  const panel = el.closest(".ui-popover-panel:popover-open");
+  if (panel) positionPanel(panel, panel.previousElementSibling);
+  UI.setTheme(p.mode);
+}
+
+UI.kind("appearance", {
+  leaf: true,
+  create(node) {
+    const p = node.p;
+    const el = UI.h("div", "ui-appearance");
+    el._id = node.id; // el._node só existe depois do create
+    el.append(UI.h("div", "ui-look-title", "Aparência"), UI.h("p", "ui-look-desc", "Aplica na hora."));
+    el.append(lookSection(el, "Modo", "mode", p.modes));
+    el.append(lookSection(el, "Cor base", "base", p.bases));
+    el.append(lookSection(el, "Destaque", "accent", p.accents));
+    el.append(
+      lookSection(
+        el,
+        "Raio",
+        "radius",
+        p.radii.map((r) => [r, r]),
+      ),
+    );
+    el.append(
+      lookSection(
+        el,
+        "Escala",
+        "scale",
+        p.scales.map((s) => [s, `${s}%`]),
+      ),
+    );
+    const row = UI.h("label", "ui-switch-row setting");
+    const text = UI.h("span", "ui-switch-text");
+    text.append(
+      UI.h("span", "ui-switch-label", "Animações"),
+      UI.h("span", "ui-switch-desc", "Desligado, muda na hora."),
+    );
+    const motion = UI.h("button", "ui-switch");
+    motion.type = "button";
+    motion.setAttribute("role", "switch");
+    motion.append(UI.h("span", "ui-switch-thumb"));
+    motion.addEventListener("click", () => lookPick(el, "motion", !el._node.p.motion));
+    row.append(text, motion);
+    el.append(row);
+    el._motion = motion;
+    lookPaint(el, p);
+    return el;
+  },
+  update(el, prop, _value, node) {
+    if (![...LOOK_FIELDS, "css"].includes(prop)) return false;
+    lookPaint(el, node.p);
+    return true;
+  },
+});
+
 // ---- src/kinds/content.js
 // Conteúdo: títulos, cartões, etiquetas, ícones, avisos, progresso, listas e gráficos SVG.
 
@@ -2333,7 +2489,17 @@ UI.kind("sidebar", {
     el.setAttribute("aria-label", p.title || "Barra lateral");
     el.classList.toggle("collapsed", !!p.collapsed);
     const head = UI.h("div", "ui-sidebar-header");
-    head.append(UI.h("span", "ui-sidebar-title", p.title || ""));
+    const brand = UI.h("div", "ui-sidebar-brand");
+    if (p.icon) {
+      const logo = UI.h("span", "ui-sidebar-logo");
+      logo.append(UI.icon(p.icon, 16));
+      brand.append(logo);
+    }
+    const names = UI.h("div", "ui-sidebar-names");
+    names.append(UI.h("span", "ui-sidebar-title", p.title || ""));
+    if (p.subtitle) names.append(UI.h("span", "ui-sidebar-subtitle", p.subtitle));
+    brand.append(names);
+    head.append(brand);
     if ((node.on || []).includes("toggle")) {
       const btn = UI.h("button", "ui-sidebar-toggle");
       btn.type = "button";
@@ -2353,6 +2519,22 @@ UI.kind("sidebar", {
     return true;
   },
 });
+
+UI.kind("sidebar-group", {
+  create(node) {
+    const el = UI.h("div", "ui-sidebar-group");
+    el.setAttribute("role", "group");
+    if (node.p.label) {
+      const label = UI.h("div", "ui-sidebar-group-label", node.p.label);
+      label.id = `ui-sidebar-group-${node.id}`;
+      el.setAttribute("aria-labelledby", label.id);
+      el.append(label);
+    }
+    return el;
+  },
+});
+
+UI.kind("sidebar-footer", { create: () => UI.h("div", "ui-sidebar-footer") });
 
 function navContent(el, p) {
   el.replaceChildren();
@@ -3216,6 +3398,10 @@ function renderMenu(panel, host, node) {
       panel.append(sep);
       continue;
     }
+    if (item.label != null) {
+      panel.append(UI.h("div", "ui-menu-label", item.label));
+      continue;
+    }
     const btn = UI.h("button", `ui-menu-item${item.destructive ? " destructive" : ""}`);
     btn.type = "button";
     btn.setAttribute("role", "menuitem");
@@ -3343,32 +3529,85 @@ function paletteText(value) {
   return String(value).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 }
 
+// MenuLabel abre um grupo; o grupo (e o título) some quando a busca não deixa nenhum item dele
+function paletteGroups(items, query) {
+  const groups = [];
+  let group = { label: null, items: [] };
+  for (const item of items) {
+    if (item.label != null) {
+      groups.push(group);
+      group = { label: item.label, items: [] };
+    } else if (!item.sep && (!query || paletteText(item.text).includes(query))) group.items.push(item);
+  }
+  groups.push(group);
+  return groups.filter((g) => g.items.length);
+}
+
+function paletteButton(el, item, index) {
+  const btn = UI.h("button", `ui-palette-item${item.destructive ? " destructive" : ""}`);
+  btn.type = "button";
+  btn.id = `ui-palette-${el._node.id}-${item.i}`;
+  btn.setAttribute("role", "option");
+  btn.setAttribute("aria-selected", String(index === el._active));
+  btn.disabled = !!item.disabled;
+  if (item.icon) btn.append(UI.icon(item.icon, 16));
+  btn.append(UI.h("span", "ui-menu-text", item.text));
+  if (item.shortcut) btn.append(UI.h("span", "ui-menu-shortcut", item.shortcut));
+  btn.addEventListener("click", () => pickPalette(el, item));
+  return btn;
+}
+
 function renderPalette(el) {
-  const p = el._node.p;
   const query = paletteText(el._input.value.trim());
-  const items = (p.items || []).filter((item) => !item.sep);
-  const filtered = items.filter((item) => !query || paletteText(item.text).includes(query));
+  const groups = paletteGroups(el._node.p.items || [], query);
+  const filtered = groups.flatMap((g) => g.items);
   el._filtered = filtered;
   el._active = Math.min(el._active, Math.max(0, filtered.length - 1));
   el._list.replaceChildren();
-  filtered.forEach((item, index) => {
-    const btn = UI.h("button", `ui-palette-item${item.destructive ? " destructive" : ""}`);
-    btn.type = "button";
-    btn.id = `ui-palette-${el._node.id}-${item.i}`;
-    btn.setAttribute("role", "option");
-    btn.setAttribute("aria-selected", String(index === el._active));
-    btn.disabled = !!item.disabled;
-    if (item.icon) btn.append(UI.icon(item.icon, 16));
-    btn.append(UI.h("span", "ui-menu-text", item.text));
-    if (item.shortcut) btn.append(UI.h("span", "ui-menu-shortcut", item.shortcut));
-    btn.addEventListener("click", () => pickPalette(el, item));
-    el._list.append(btn);
-  });
+  let index = 0;
+  for (const group of groups) {
+    const box = UI.h("div", "ui-palette-group");
+    box.setAttribute("role", "group");
+    if (group.label) {
+      const title = UI.h("div", "ui-palette-label", group.label);
+      title.id = `ui-palette-${el._node.id}-g${index}`;
+      box.setAttribute("aria-labelledby", title.id);
+      box.append(title);
+    }
+    for (const item of group.items) box.append(paletteButton(el, item, index++));
+    el._list.append(box);
+  }
   el._empty.hidden = filtered.length > 0;
   const activeItem = filtered[el._active];
   if (activeItem) el._input.setAttribute("aria-activedescendant", `ui-palette-${el._node.id}-${activeItem.i}`);
   else el._input.removeAttribute("aria-activedescendant");
   el._list.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
+}
+
+/** Teclas como chips: "ctrl+shift+k" → Ctrl Shift K. */
+UI.kbd = (keys) => {
+  const NAMES = { ctrl: "Ctrl", alt: "Alt", shift: "Shift", meta: "⌘", up: "↑", down: "↓", left: "←", right: "→" };
+  const box = UI.h("span", "ui-kbd-group");
+  for (const key of String(keys).split("+")) {
+    const name = NAMES[key.toLowerCase()] || key.charAt(0).toUpperCase() + key.slice(1);
+    box.append(UI.h("kbd", "ui-kbd", name));
+  }
+  return box;
+};
+
+function paletteFooter() {
+  const foot = UI.h("div", "ui-palette-footer");
+  foot.setAttribute("aria-hidden", "true");
+  for (const [keys, text] of [
+    ["up+down", "mover"],
+    ["Enter", "abrir"],
+    ["Esc", "fechar"],
+  ]) {
+    const hint = UI.h("span", "ui-palette-hint");
+    hint.append(UI.kbd(keys), text);
+    foot.append(hint);
+  }
+  return foot;
 }
 
 function pickPalette(el, item) {
@@ -3424,7 +3663,7 @@ UI.kind("command-palette", {
     list.setAttribute("role", "listbox");
     const empty = UI.h("div", "ui-palette-empty", "Nenhum resultado");
     empty.hidden = true;
-    el.append(search, list, empty);
+    el.append(search, list, empty, paletteFooter());
     el._input = input;
     el._list = list;
     el._empty = empty;
@@ -3953,6 +4192,23 @@ UI.kind("rating", {
 
 // ---------------------------------------------------------------- select (listbox à mão)
 
+// ponto de estado ("dot:success") ou ícone antes do rótulo
+// Abre a lista para cima quando não cabe embaixo e cabe em cima.
+function formFlip(popup) {
+  popup.classList.remove("up");
+  const box = popup.getBoundingClientRect();
+  const anchor = popup.parentElement.getBoundingClientRect();
+  popup.classList.toggle("up", box.bottom > window.innerHeight - 8 && anchor.top - box.height > 8);
+}
+
+function optionContent(opt) {
+  const parts = [];
+  if (opt.dot) parts.push(UI.h("span", `ui-dot ${opt.dot}`));
+  else if (opt.icon) parts.push(UI.icon(opt.icon, 14));
+  parts.push(opt.label);
+  return parts;
+}
+
 function formFindOption(options, value) {
   return options.findIndex((opt) => formSame(opt.value, value));
 }
@@ -3961,7 +4217,8 @@ function formPaintList(popup, options, isSelected, active) {
   popup.replaceChildren();
   options.forEach((opt, i) => {
     const cls = `ui-option${isSelected(opt) ? " selected" : ""}${i === active ? " active" : ""}`;
-    const item = UI.h("div", cls, opt.label);
+    const item = UI.h("div", cls);
+    item.append(...optionContent(opt));
     item.id = `${popup.id}-opt-${i}`;
     item.setAttribute("role", "option");
     item.setAttribute("aria-selected", String(!!isSelected(opt)));
@@ -3987,7 +4244,7 @@ function formSelectController(wrap, trigger, popup, p, labelSpan) {
   let typedTimer = null;
   const syncLabel = () => {
     const i = formFindOption(st.options, st.value);
-    labelSpan.textContent = i >= 0 ? st.options[i].label : p.placeholder || "";
+    labelSpan.replaceChildren(...(i >= 0 ? optionContent(st.options[i]) : [p.placeholder || ""]));
     labelSpan.classList.toggle("placeholder", i < 0);
   };
   const paint = () => {
@@ -4016,6 +4273,7 @@ function formSelectController(wrap, trigger, popup, p, labelSpan) {
     trigger.setAttribute("aria-expanded", "true");
     st.active = Math.max(0, formFindOption(st.options, st.value));
     paint();
+    formFlip(popup);
   };
   const choose = (i) => {
     const opt = st.options[i];
@@ -4227,6 +4485,7 @@ function formComboboxController(wrap, input, popup, chips, p) {
     if (!multi) st.query = "";
     st.active = Math.max(0, formFindOption(options, st.value));
     refresh();
+    formFlip(popup);
   };
   const choose = (i) => {
     const opt = st.visible[i];
@@ -4263,6 +4522,7 @@ function formComboboxController(wrap, input, popup, chips, p) {
     }
     st.active = 0;
     refresh();
+    formFlip(popup);
   });
   input.addEventListener("click", () => {
     if (!st.open) open();
@@ -4386,6 +4646,118 @@ UI.kind("combobox", {
     } else if (prop === "placeholder") el._control.placeholder = value || "";
     else if (prop === "error" || prop === "description") UI.fieldHelp(el, node.p);
     else return false;
+    return true;
+  },
+});
+
+// ---- src/kinds/sortable.js
+// SortableList: arrastar reordena (HTML5 drag and drop); no teclado, ↑/↓ na alça movem o item.
+
+function sortableLabel(el, value) {
+  const opt = (el._props.options || []).find((o) => formSame(o.value, value));
+  return opt ? opt.label : String(value);
+}
+
+function sortableEmit(el, next) {
+  el._value = next;
+  sortableRender(el);
+  UI.emit(el._node.id, "change", next);
+}
+
+function sortableMove(el, from, to) {
+  if (to < 0 || to >= el._value.length || from === to) return;
+  const next = el._value.slice();
+  next.splice(to, 0, next.splice(from, 1)[0]);
+  sortableEmit(el, next);
+}
+
+function sortableRow(el, value, index) {
+  const p = el._props;
+  const label = sortableLabel(el, value);
+  const row = UI.h("li", "ui-sortable-item");
+  row.draggable = !p.disabled;
+  const grip = UI.h("button", "ui-sortable-grip");
+  grip.type = "button";
+  grip.disabled = !!p.disabled;
+  grip._value = value;
+  grip.setAttribute("aria-label", `Mover ${label} (${index + 1} de ${el._value.length}); use as setas`);
+  grip.append(UI.icon(p.grip_icon, 14));
+  grip.addEventListener("keydown", (ev) => {
+    if (ev.key !== "ArrowUp" && ev.key !== "ArrowDown") return;
+    ev.preventDefault();
+    sortableMove(el, index, index + (ev.key === "ArrowUp" ? -1 : 1));
+  });
+  const remove = UI.glyph("button", "ui-sortable-remove", "x", 14);
+  remove.type = "button";
+  remove.disabled = !!p.disabled;
+  remove.setAttribute("aria-label", `Tirar ${label}`);
+  remove.addEventListener("click", () =>
+    sortableEmit(
+      el,
+      el._value.filter((_, i) => i !== index),
+    ),
+  );
+  row.append(grip, UI.h("span", "ui-sortable-index", String(index + 1)), UI.h("span", "ui-sortable-text", label));
+  row.append(remove);
+  row.addEventListener("dragstart", (ev) => {
+    el._drag = index;
+    ev.dataTransfer.effectAllowed = "move";
+    row.classList.add("dragging");
+  });
+  row.addEventListener("dragend", () => row.classList.remove("dragging"));
+  row.addEventListener("dragover", (ev) => ev.preventDefault());
+  row.addEventListener("drop", (ev) => {
+    ev.preventDefault();
+    if (el._drag != null) sortableMove(el, el._drag, index);
+    el._drag = null;
+  });
+  return row;
+}
+
+function sortableRender(el) {
+  const p = el._props;
+  // redesenhar troca os botões: a alça focada volta a ter foco no mesmo item, onde quer que ele esteja agora
+  const grip = document.activeElement?.closest(".ui-sortable-grip");
+  const held = grip && el._list.contains(grip) ? grip._value : undefined;
+  el._list.replaceChildren(...el._value.map((value, i) => sortableRow(el, value, i)));
+  if (held !== undefined) {
+    const at = el._value.findIndex((v) => formSame(v, held));
+    el._list.children[at]?.querySelector(".ui-sortable-grip")?.focus();
+  }
+  const rest = (p.options || []).filter((o) => !el._value.some((v) => formSame(v, o.value)));
+  el._extra.replaceChildren();
+  el._extra.hidden = !rest.length;
+  if (rest.length) el._extra.append(UI.h("span", "ui-sortable-extra-label", "Fora:"));
+  for (const opt of rest) {
+    const add = UI.h("button", "ui-sortable-add");
+    add.type = "button";
+    add.disabled = !!p.disabled;
+    add.setAttribute("aria-label", `Pôr ${opt.label}`);
+    add.append(UI.icon(p.plus_icon, 12), opt.label);
+    add.addEventListener("click", () => sortableEmit(el, [...el._value, opt.value]));
+    el._extra.append(add);
+  }
+}
+
+UI.kind("sortable-list", {
+  leaf: true,
+  create(node) {
+    const p = node.p;
+    const box = UI.h("div", "ui-sortable");
+    const list = UI.h("ol", "ui-sortable-list");
+    if (p.label) list.setAttribute("aria-label", p.label);
+    const extra = UI.h("div", "ui-sortable-extra");
+    box.append(list, extra);
+    const wrap = UI.field(node, box);
+    Object.assign(wrap, { _list: list, _extra: extra, _props: p, _value: (p.value || []).slice() });
+    sortableRender(wrap);
+    return wrap;
+  },
+  update(el, prop, _value, node) {
+    if (prop !== "value" && prop !== "options") return false;
+    el._props = node.p;
+    el._value = (node.p.value || []).slice();
+    sortableRender(el);
     return true;
   },
 });

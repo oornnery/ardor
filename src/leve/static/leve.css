@@ -16,13 +16,17 @@
     --shadow-sm: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
     --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
     --ring-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 50%, transparent);
-    --text-base: 14px;
+    /* --scale vem do painel Appearance (90%–125%): o rem e os textos crescem juntos */
+    font-size: calc(16px * var(--scale, 1));
+    --text-xs: calc(12px * var(--scale, 1));
+    --text-sm: calc(13px * var(--scale, 1));
+    --text-base: calc(14px * var(--scale, 1));
     color-scheme: light;
   }
   /* App(density="compact"): o rem encolhe alturas e espaços; o texto base desce para 13px */
   :root.compact {
-    font-size: 14px;
-    --text-base: 13px;
+    font-size: calc(14px * var(--scale, 1));
+    --text-base: calc(13px * var(--scale, 1));
   }
   /* controles nativos (data, cor, barras de rolagem) acompanham o tema */
   :root.dark {
@@ -160,10 +164,10 @@
     white-space: nowrap;
   }
   .ui-text[data-size="xs"] {
-    font-size: 12px;
+    font-size: var(--text-xs);
   }
   .ui-text[data-size="sm"] {
-    font-size: 13px;
+    font-size: var(--text-sm);
   }
   .ui-text[data-size="lg"] {
     font-size: 16px;
@@ -405,6 +409,239 @@
   }
 }
 
+/* Moldura do app: busca do cabeçalho, botão flutuante, atalhos, aparência e lista ordenável. */
+@layer components {
+  /* SearchButton: parece um campo, abre a paleta */
+  .ui-search-button {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    width: 14rem;
+    height: 2rem;
+    padding: 0 0.375rem 0 0.625rem;
+    border: 1px solid var(--input);
+    border-radius: calc(var(--radius) - 2px);
+    background: color-mix(in oklab, var(--input) 30%, transparent);
+    color: var(--muted-foreground);
+    font-size: var(--text-sm);
+    cursor: pointer;
+  }
+  .ui-search-button:hover {
+    background: var(--accent);
+    color: var(--accent-foreground);
+  }
+  .ui-search-button-text {
+    flex: 1;
+    overflow: hidden;
+    text-align: left;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* Fab: redondo, no canto, acima do conteúdo */
+  .ui-fab {
+    position: fixed;
+    right: 1.5rem;
+    bottom: 2.5rem;
+    z-index: 30;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--primary);
+    color: var(--primary-foreground);
+    box-shadow: var(--shadow-md);
+    cursor: pointer;
+  }
+  .ui-fab:hover {
+    opacity: 0.9;
+  }
+
+  /* Shortcuts: grupos em duas colunas, tecla à esquerda e o que faz à direita */
+  .ui-shortcuts {
+    columns: 2 18rem;
+    column-gap: 2rem;
+  }
+  .ui-shortcuts-group {
+    break-inside: avoid;
+    margin-bottom: 1.25rem;
+  }
+  .ui-shortcuts-title {
+    margin: 0 0 0.5rem;
+    font-size: var(--text-base);
+    font-weight: 600;
+  }
+  .ui-shortcuts-list {
+    margin: 0;
+  }
+  .ui-shortcuts-row {
+    display: grid;
+    grid-template-columns: 5.5rem 1fr;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.375rem 0;
+    border-bottom: 1px solid var(--border);
+    font-size: var(--text-sm);
+  }
+  .ui-shortcuts-row dd {
+    margin: 0;
+  }
+
+  /* Appearance: seções de botões, o escolhido com borda forte */
+  .ui-appearance {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    width: 20rem;
+  }
+  .ui-look-title {
+    font-size: var(--text-base);
+    font-weight: 600;
+  }
+  .ui-look-desc {
+    margin: -0.625rem 0 0;
+    color: var(--muted-foreground);
+    font-size: var(--text-xs);
+  }
+  .ui-look-section {
+    display: flex;
+    flex-direction: column;
+    gap: 0.375rem;
+  }
+  .ui-look-label {
+    font-size: var(--text-sm);
+    font-weight: 500;
+  }
+  .ui-look-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0.375rem;
+  }
+  .ui-look-grid.scale {
+    grid-template-columns: repeat(4, 1fr);
+  }
+  .ui-look-option {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    height: 2rem;
+    padding: 0 0.5rem;
+    border: 1px solid var(--border);
+    border-radius: calc(var(--radius) - 2px);
+    background: transparent;
+    color: inherit;
+    font-size: var(--text-xs);
+    font-weight: 500;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .ui-look-option:hover {
+    background: var(--accent);
+  }
+  .ui-look-option[aria-pressed="true"] {
+    border-color: var(--foreground);
+    box-shadow: inset 0 0 0 1px var(--foreground);
+  }
+  .ui-look-swatch {
+    flex: none;
+    width: 0.75rem;
+    height: 0.75rem;
+    border-radius: 999px;
+  }
+
+  /* SortableList: linhas com alça, número e ×; chips "+" embaixo */
+  .ui-sortable {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+  .ui-sortable-list {
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    list-style: none;
+  }
+  .ui-sortable-list:empty {
+    display: none;
+  }
+  .ui-sortable-item {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    height: 2.25rem;
+    padding: 0 0.5rem;
+    background: var(--card);
+    font-size: var(--text-sm);
+  }
+  .ui-sortable-item + .ui-sortable-item {
+    border-top: 1px solid var(--border);
+  }
+  .ui-sortable-item.dragging {
+    opacity: 0.5;
+  }
+  .ui-sortable-grip,
+  .ui-sortable-remove {
+    display: inline-flex;
+    padding: 0.125rem;
+    border: 0;
+    border-radius: calc(var(--radius) - 4px);
+    background: none;
+    color: var(--muted-foreground);
+  }
+  .ui-sortable-grip {
+    cursor: grab;
+  }
+  .ui-sortable-remove {
+    margin-left: auto;
+    cursor: pointer;
+  }
+  .ui-sortable-remove:hover,
+  .ui-sortable-grip:hover {
+    color: var(--foreground);
+  }
+  .ui-sortable-index {
+    min-width: 1rem;
+    color: var(--muted-foreground);
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+  }
+  .ui-sortable-text {
+    font-weight: 500;
+  }
+  .ui-sortable-extra {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.375rem;
+  }
+  .ui-sortable-extra-label {
+    color: var(--muted-foreground);
+    font-size: var(--text-xs);
+  }
+  .ui-sortable-add {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    height: 1.75rem;
+    padding: 0 0.5rem;
+    border: 1px solid var(--border);
+    border-radius: calc(var(--radius) - 2px);
+    background: transparent;
+    color: inherit;
+    font-size: var(--text-xs);
+    font-weight: 500;
+    cursor: pointer;
+  }
+  .ui-sortable-add:hover {
+    background: var(--accent);
+  }
+}
+
 @layer components {
   .ui-heading {
     margin: 0;
@@ -463,7 +700,7 @@
     font-size: var(--text-base);
   }
   .ui-card-meta {
-    font-size: 12px;
+    font-size: var(--text-xs);
     color: var(--muted-foreground);
   }
   /* CardAction é filho direto (o patcher conta os filhos): o grid o põe à direita do cabeçalho */
@@ -558,13 +795,13 @@
     background: color-mix(in oklab, var(--muted) 40%, transparent);
   }
   .ui-stat.sm > .ui-stat-label {
-    font-size: 12px;
+    font-size: var(--text-xs);
   }
   .ui-stat.sm > .ui-stat-value {
     font-size: 18px;
   }
   .ui-stat-delta {
-    font-size: 12px;
+    font-size: var(--text-xs);
     font-weight: 500;
     color: var(--muted-foreground);
   }
@@ -590,7 +827,7 @@
     padding: 0.125rem 0.5rem;
     border: 1px solid transparent;
     border-radius: calc(var(--radius) - 2px);
-    font-size: 12px;
+    font-size: var(--text-xs);
     font-weight: 500;
     line-height: 1rem;
     white-space: nowrap;
@@ -643,7 +880,7 @@
     overflow: hidden;
     background: var(--muted);
     color: var(--muted-foreground);
-    font-size: 12px;
+    font-size: var(--text-xs);
     font-weight: 600;
   }
   .ui-image {
@@ -676,8 +913,12 @@
     background: var(--muted);
     color: var(--muted-foreground);
     font-family: inherit;
-    font-size: 12px;
+    font-size: var(--text-xs);
     font-weight: 500;
+  }
+  .ui-kbd-group {
+    display: inline-flex;
+    gap: 0.25rem;
   }
   .ui-code {
     margin: 0;
@@ -688,7 +929,7 @@
     background: var(--muted);
     color: var(--foreground);
     font-family: var(--font-mono);
-    font-size: 12px;
+    font-size: var(--text-xs);
     line-height: 1.6;
   }
   .ui-code code {
@@ -720,7 +961,7 @@
   }
   .ui-empty-desc {
     margin: 0;
-    font-size: 13px;
+    font-size: var(--text-sm);
   }
   .ui-empty-actions {
     display: flex;
@@ -906,7 +1147,7 @@
     gap: 0.5rem;
   }
   .ui-timeline-title {
-    font-size: 13px;
+    font-size: var(--text-sm);
     font-weight: 600;
   }
   .ui-timeline-time {
@@ -915,7 +1156,7 @@
   }
   .ui-timeline-text {
     margin: 0;
-    font-size: 13px;
+    font-size: var(--text-sm);
     color: var(--muted-foreground);
   }
 
@@ -962,12 +1203,12 @@
     min-width: 0;
   }
   .ui-step-title {
-    font-size: 13px;
+    font-size: var(--text-sm);
     font-weight: 500;
     color: var(--foreground);
   }
   .ui-step-desc {
-    font-size: 12px;
+    font-size: var(--text-xs);
   }
   .ui-step.done .ui-step-marker {
     border-color: var(--primary);
@@ -1117,7 +1358,7 @@
     justify-content: center;
     background: var(--card);
     color: var(--muted-foreground);
-    font-size: 13px;
+    font-size: var(--text-sm);
     pointer-events: none;
   }
   .ui-list {
@@ -1196,7 +1437,7 @@
     background: var(--card);
     color: var(--card-foreground);
     font-family: var(--font-mono);
-    font-size: 12px;
+    font-size: var(--text-xs);
     line-height: 1.5;
   }
   .ui-log-line {
@@ -1388,7 +1629,7 @@
   }
   .ui-field-help {
     margin: 0;
-    font-size: 13px;
+    font-size: var(--text-sm);
     color: var(--muted-foreground);
   }
   .ui-field-help.error {
@@ -1463,7 +1704,7 @@
     font-weight: 500;
   }
   .ui-switch-desc {
-    font-size: 13px;
+    font-size: var(--text-sm);
     color: var(--muted-foreground);
   }
   .ui-switch {
@@ -1655,7 +1896,7 @@
   }
   .ui-slider-value {
     min-width: 2.5rem;
-    font-size: 13px;
+    font-size: var(--text-sm);
     color: var(--muted-foreground);
     text-align: right;
     font-variant-numeric: tabular-nums;
@@ -1690,6 +1931,10 @@
     cursor: not-allowed;
   }
   .ui-select-label {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -1718,6 +1963,10 @@
     color: var(--popover-foreground);
     box-shadow: var(--shadow-md);
   }
+  .ui-select-popup.up {
+    top: auto;
+    bottom: calc(100% + 4px);
+  }
   .ui-option {
     display: flex;
     align-items: center;
@@ -1737,7 +1986,7 @@
   }
   .ui-option-empty {
     padding: 0.375rem 0.5rem;
-    font-size: 13px;
+    font-size: var(--text-sm);
     color: var(--muted-foreground);
   }
   .ui-toggle {
@@ -1820,7 +2069,7 @@
     border-radius: calc(var(--radius) - 4px);
     background: var(--secondary);
     color: var(--secondary-foreground);
-    font-size: 12px;
+    font-size: var(--text-xs);
     font-weight: 500;
   }
   .ui-tag-text {
@@ -2016,6 +2265,59 @@
     min-height: 3rem;
     padding: 0.5rem 0.5rem 0.5rem 1rem;
   }
+  .ui-sidebar-brand {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+  }
+  .ui-sidebar-logo {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 2rem;
+    height: 2rem;
+    border-radius: var(--radius);
+    background: var(--primary);
+    color: var(--primary-foreground);
+  }
+  .ui-sidebar-names {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    line-height: 1.25;
+  }
+  .ui-sidebar-subtitle {
+    overflow: hidden;
+    color: var(--muted-foreground);
+    font-size: var(--text-xs);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .ui-sidebar-group {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+  }
+  .ui-sidebar-group + .ui-sidebar-group {
+    margin-top: 0.75rem;
+  }
+  .ui-sidebar-group-label {
+    padding: 0 0.5rem;
+    color: var(--muted-foreground);
+    font-size: var(--text-xs);
+    font-weight: 500;
+    line-height: 1.5rem;
+  }
+  /* preso embaixo: a coluna da barra empurra o rodapé com margin-top: auto */
+  .ui-sidebar-footer {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    margin-top: auto;
+    padding-top: 0.5rem;
+  }
   .ui-sidebar-title {
     overflow: hidden;
     font-size: var(--text-base);
@@ -2075,8 +2377,12 @@
   .ui-nav-item.active {
     font-weight: 500;
   }
-  .ui-sidebar.collapsed .ui-sidebar-title,
-  .ui-sidebar.collapsed .ui-nav-label {
+  .ui-sidebar.collapsed :is(.ui-sidebar-names, .ui-nav-label, .ui-sidebar-group-label),
+  .ui-sidebar.collapsed .ui-sidebar-footer > :not(.ui-nav-item) {
+    display: none;
+  }
+  /* recolhida com logo: o logo some e fica só o botão de expandir, como no shadcn */
+  .ui-sidebar.collapsed .ui-sidebar-brand {
     display: none;
   }
   /* recolhida, como o modo "icon" do shadcn: quadrados de 32px centralizados, com o nome numa dica à direita */
@@ -2105,7 +2411,7 @@
     border-radius: calc(var(--radius) - 2px);
     background: var(--primary);
     color: var(--primary-foreground);
-    font-size: 12px;
+    font-size: var(--text-xs);
     font-weight: 400;
     white-space: nowrap;
     pointer-events: none;
@@ -2327,7 +2633,7 @@
     display: flex;
     align-items: center;
     gap: 0.75rem;
-    font-size: 12px;
+    font-size: var(--text-xs);
     color: var(--muted-foreground);
   }
   .ui-separator.with-label::before,
@@ -2374,7 +2680,7 @@
     border: 0;
     background: none;
     color: var(--muted-foreground);
-    font-size: 13px;
+    font-size: var(--text-sm);
     font-weight: 500;
     cursor: pointer;
   }
@@ -2418,7 +2724,7 @@
     border-top: 1px solid var(--border);
     background: var(--background);
     color: var(--muted-foreground);
-    font-size: 12px;
+    font-size: var(--text-xs);
   }
   .ui-toolbar {
     display: flex;
@@ -2739,7 +3045,7 @@
   .ui-menu-shortcut {
     margin-left: auto;
     padding-left: 1rem;
-    font-size: 12px;
+    font-size: var(--text-xs);
     letter-spacing: 0.1em;
     color: var(--muted-foreground);
   }
@@ -2748,6 +3054,12 @@
     height: 1px;
     margin: 0.25rem -0.25rem;
     background: var(--border);
+  }
+  .ui-menu-label {
+    padding: 0.375rem 0.5rem 0.25rem;
+    color: var(--muted-foreground);
+    font-size: var(--text-xs);
+    font-weight: 500;
   }
   .ui-context-wrap {
     display: contents;
@@ -2917,6 +3229,35 @@
     padding: 0.375rem;
     overflow: auto;
   }
+  .ui-palette-group {
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
+  }
+  .ui-palette-group + .ui-palette-group {
+    margin-top: 0.25rem;
+  }
+  .ui-palette-label {
+    padding: 0.375rem 0.5rem 0.25rem;
+    color: var(--muted-foreground);
+    font-size: var(--text-xs);
+    font-weight: 500;
+  }
+  /* rodapé com as teclas, como o cmdk: ↑↓ mover · Enter abrir · Esc fechar */
+  .ui-palette-footer {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    padding: 0.5rem 0.75rem;
+    border-top: 1px solid var(--border);
+    color: var(--muted-foreground);
+    font-size: var(--text-xs);
+  }
+  .ui-palette-hint {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+  }
   .ui-palette-item {
     display: flex;
     align-items: center;
@@ -2944,7 +3285,7 @@
   }
   .ui-palette-empty {
     padding: 1.5rem 1rem;
-    font-size: 13px;
+    font-size: var(--text-sm);
     color: var(--muted-foreground);
     text-align: center;
   }
@@ -2963,7 +3304,7 @@
     border-radius: calc(var(--radius) - 2px);
     background: var(--primary);
     color: var(--primary-foreground);
-    font-size: 12px;
+    font-size: var(--text-xs);
     white-space: nowrap;
     pointer-events: none;
     opacity: 0;

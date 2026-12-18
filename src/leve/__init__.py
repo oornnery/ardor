@@ -5,6 +5,7 @@
 
 from .app import App, JsComponent, Menu
 from .components.charts import BarChart, LineChart, Sparkline
+from .components.chrome import Appearance, Fab, SearchButton, Shortcuts
 from .components.content import (
     Alert,
     Avatar,
@@ -60,6 +61,8 @@ from .components.layout import (
     Scroll,
     Separator,
     Sidebar,
+    SidebarFooter,
+    SidebarGroup,
     Spacer,
     Span,
     Split,
@@ -78,12 +81,23 @@ from .components.overlay import (
     Menubar,
     MenubarMenu,
     MenuItem,
+    MenuLabel,
     MenuSeparator,
     Popover,
     Sheet,
     Tooltip,
 )
-from .components.pickers import Calendar, ColorPicker, Combobox, DatePicker, InputOTP, Rating, Select, Tags
+from .components.pickers import (
+    Calendar,
+    ColorPicker,
+    Combobox,
+    DatePicker,
+    InputOTP,
+    Rating,
+    Select,
+    SortableList,
+    Tags,
+)
 from .effects import (
     alert,
     background,
@@ -105,12 +119,14 @@ from .effects import (
 )
 from .html import Element, Html, raw
 from .state import Field, FieldRef, FrozenStateError, State
+from .theme import Look
 from .tree import Node, Text, lazy
 
 __all__ = [
     "Accordion",
     "Alert",
     "App",
+    "Appearance",
     "AspectRatio",
     "Avatar",
     "Badge",
@@ -137,6 +153,7 @@ __all__ = [
     "DropdownMenu",
     "Element",
     "Empty",
+    "Fab",
     "Field",
     "FieldRef",
     "Form",
@@ -156,8 +173,10 @@ __all__ = [
     "Link",
     "List",
     "Log",
+    "Look",
     "Menu",
     "MenuItem",
+    "MenuLabel",
     "MenuSeparator",
     "Menubar",
     "MenubarMenu",
@@ -176,12 +195,17 @@ __all__ = [
     "Rating",
     "Row",
     "Scroll",
+    "SearchButton",
     "Select",
     "Separator",
     "Sheet",
+    "Shortcuts",
     "Sidebar",
+    "SidebarFooter",
+    "SidebarGroup",
     "Skeleton",
     "Slider",
+    "SortableList",
     "Spacer",
     "Span",
     "Sparkline",

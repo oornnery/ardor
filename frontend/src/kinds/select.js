@@ -2,6 +2,23 @@
 
 // ---------------------------------------------------------------- select (listbox à mão)
 
+// ponto de estado ("dot:success") ou ícone antes do rótulo
+// Abre a lista para cima quando não cabe embaixo e cabe em cima.
+function formFlip(popup) {
+  popup.classList.remove("up");
+  const box = popup.getBoundingClientRect();
+  const anchor = popup.parentElement.getBoundingClientRect();
+  popup.classList.toggle("up", box.bottom > window.innerHeight - 8 && anchor.top - box.height > 8);
+}
+
+function optionContent(opt) {
+  const parts = [];
+  if (opt.dot) parts.push(UI.h("span", `ui-dot ${opt.dot}`));
+  else if (opt.icon) parts.push(UI.icon(opt.icon, 14));
+  parts.push(opt.label);
+  return parts;
+}
+
 function formFindOption(options, value) {
   return options.findIndex((opt) => formSame(opt.value, value));
 }
@@ -10,7 +27,8 @@ function formPaintList(popup, options, isSelected, active) {
   popup.replaceChildren();
   options.forEach((opt, i) => {
     const cls = `ui-option${isSelected(opt) ? " selected" : ""}${i === active ? " active" : ""}`;
-    const item = UI.h("div", cls, opt.label);
+    const item = UI.h("div", cls);
+    item.append(...optionContent(opt));
     item.id = `${popup.id}-opt-${i}`;
     item.setAttribute("role", "option");
     item.setAttribute("aria-selected", String(!!isSelected(opt)));
@@ -36,7 +54,7 @@ function formSelectController(wrap, trigger, popup, p, labelSpan) {
   let typedTimer = null;
   const syncLabel = () => {
     const i = formFindOption(st.options, st.value);
-    labelSpan.textContent = i >= 0 ? st.options[i].label : p.placeholder || "";
+    labelSpan.replaceChildren(...(i >= 0 ? optionContent(st.options[i]) : [p.placeholder || ""]));
     labelSpan.classList.toggle("placeholder", i < 0);
   };
   const paint = () => {
@@ -65,6 +83,7 @@ function formSelectController(wrap, trigger, popup, p, labelSpan) {
     trigger.setAttribute("aria-expanded", "true");
     st.active = Math.max(0, formFindOption(st.options, st.value));
     paint();
+    formFlip(popup);
   };
   const choose = (i) => {
     const opt = st.options[i];
@@ -276,6 +295,7 @@ function formComboboxController(wrap, input, popup, chips, p) {
     if (!multi) st.query = "";
     st.active = Math.max(0, formFindOption(options, st.value));
     refresh();
+    formFlip(popup);
   };
   const choose = (i) => {
     const opt = st.visible[i];
@@ -312,6 +332,7 @@ function formComboboxController(wrap, input, popup, chips, p) {
     }
     st.active = 0;
     refresh();
+    formFlip(popup);
   });
   input.addEventListener("click", () => {
     if (!st.open) open();

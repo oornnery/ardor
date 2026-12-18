@@ -15,13 +15,17 @@
     --shadow-sm: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
     --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
     --ring-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 50%, transparent);
-    --text-base: 14px;
+    /* --scale vem do painel Appearance (90%–125%): o rem e os textos crescem juntos */
+    font-size: calc(16px * var(--scale, 1));
+    --text-xs: calc(12px * var(--scale, 1));
+    --text-sm: calc(13px * var(--scale, 1));
+    --text-base: calc(14px * var(--scale, 1));
     color-scheme: light;
   }
   /* App(density="compact"): o rem encolhe alturas e espaços; o texto base desce para 13px */
   :root.compact {
-    font-size: 14px;
-    --text-base: 13px;
+    font-size: calc(14px * var(--scale, 1));
+    --text-base: calc(13px * var(--scale, 1));
   }
   /* controles nativos (data, cor, barras de rolagem) acompanham o tema */
   :root.dark {
@@ -159,10 +163,10 @@
     white-space: nowrap;
   }
   .ui-text[data-size="xs"] {
-    font-size: 12px;
+    font-size: var(--text-xs);
   }
   .ui-text[data-size="sm"] {
-    font-size: 13px;
+    font-size: var(--text-sm);
   }
   .ui-text[data-size="lg"] {
     font-size: 16px;

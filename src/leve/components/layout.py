@@ -99,7 +99,11 @@ class Page(Node):
 
 
 class Sidebar(Node):
-    """Barra lateral recolhível (`collapsed=`); `on_toggle=` mostra o botão de recolher."""
+    """Barra lateral recolhível (`collapsed=`); `on_toggle=` mostra o botão de recolher.
+
+    `icon=` põe o logo num quadrado da cor primária e `subtitle=` uma linha embaixo do título (a versão, o plano).
+    Agrupe os itens com `SidebarGroup("Plataforma", ...)` e prenda o rodapé com `SidebarFooter(...)`.
+    """
 
     kind = "sidebar"
 
@@ -107,6 +111,8 @@ class Sidebar(Node):
         self,
         *children: Any,
         title: str | None = None,
+        subtitle: str | None = None,
+        icon: str | None = None,
         collapsed: bool = False,
         on_toggle: Handler | None = None,
         **props: Any,
@@ -114,11 +120,31 @@ class Sidebar(Node):
         super().__init__(
             *children,
             title=title,
+            subtitle=subtitle,
+            icon=icon_svg(icon) if icon else None,
             collapsed=bool(collapsed),
             toggle_icon=icon_svg("panel-left"),
             **props,
         )
         self.on("toggle", on_toggle)
+
+
+class SidebarGroup(Node):
+    """Grupo de itens da barra lateral com um rótulo pequeno em cima; o rótulo some com a barra recolhida."""
+
+    kind = "sidebar-group"
+
+    def __init__(self, label: str | None = None, *children: Any, **props: Any) -> None:
+        super().__init__(*children, label=label, **props)
+
+
+class SidebarFooter(Node):
+    """Rodapé da barra lateral, preso embaixo (ajustes, atalhos, um cartão de status)."""
+
+    kind = "sidebar-footer"
+
+    def __init__(self, *children: Any, **props: Any) -> None:
+        super().__init__(*children, **props)
 
 
 class NavItem(Node):

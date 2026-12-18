@@ -257,6 +257,10 @@ function renderMenu(panel, host, node) {
       panel.append(sep);
       continue;
     }
+    if (item.label != null) {
+      panel.append(UI.h("div", "ui-menu-label", item.label));
+      continue;
+    }
     const btn = UI.h("button", `ui-menu-item${item.destructive ? " destructive" : ""}`);
     btn.type = "button";
     btn.setAttribute("role", "menuitem");
@@ -384,32 +388,85 @@ function paletteText(value) {
   return String(value).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 }
 
+// MenuLabel abre um grupo; o grupo (e o título) some quando a busca não deixa nenhum item dele
+function paletteGroups(items, query) {
+  const groups = [];
+  let group = { label: null, items: [] };
+  for (const item of items) {
+    if (item.label != null) {
+      groups.push(group);
+      group = { label: item.label, items: [] };
+    } else if (!item.sep && (!query || paletteText(item.text).includes(query))) group.items.push(item);
+  }
+  groups.push(group);
+  return groups.filter((g) => g.items.length);
+}
+
+function paletteButton(el, item, index) {
+  const btn = UI.h("button", `ui-palette-item${item.destructive ? " destructive" : ""}`);
+  btn.type = "button";
+  btn.id = `ui-palette-${el._node.id}-${item.i}`;
+  btn.setAttribute("role", "option");
+  btn.setAttribute("aria-selected", String(index === el._active));
+  btn.disabled = !!item.disabled;
+  if (item.icon) btn.append(UI.icon(item.icon, 16));
+  btn.append(UI.h("span", "ui-menu-text", item.text));
+  if (item.shortcut) btn.append(UI.h("span", "ui-menu-shortcut", item.shortcut));
+  btn.addEventListener("click", () => pickPalette(el, item));
+  return btn;
+}
+
 function renderPalette(el) {
-  const p = el._node.p;
   const query = paletteText(el._input.value.trim());
-  const items = (p.items || []).filter((item) => !item.sep);
-  const filtered = items.filter((item) => !query || paletteText(item.text).includes(query));
+  const groups = paletteGroups(el._node.p.items || [], query);
+  const filtered = groups.flatMap((g) => g.items);
   el._filtered = filtered;
   el._active = Math.min(el._active, Math.max(0, filtered.length - 1));
   el._list.replaceChildren();
-  filtered.forEach((item, index) => {
-    const btn = UI.h("button", `ui-palette-item${item.destructive ? " destructive" : ""}`);
-    btn.type = "button";
-    btn.id = `ui-palette-${el._node.id}-${item.i}`;
-    btn.setAttribute("role", "option");
-    btn.setAttribute("aria-selected", String(index === el._active));
-    btn.disabled = !!item.disabled;
-    if (item.icon) btn.append(UI.icon(item.icon, 16));
-    btn.append(UI.h("span", "ui-menu-text", item.text));
-    if (item.shortcut) btn.append(UI.h("span", "ui-menu-shortcut", item.shortcut));
-    btn.addEventListener("click", () => pickPalette(el, item));
-    el._list.append(btn);
-  });
+  let index = 0;
+  for (const group of groups) {
+    const box = UI.h("div", "ui-palette-group");
+    box.setAttribute("role", "group");
+    if (group.label) {
+      const title = UI.h("div", "ui-palette-label", group.label);
+      title.id = `ui-palette-${el._node.id}-g${index}`;
+      box.setAttribute("aria-labelledby", title.id);
+      box.append(title);
+    }
+    for (const item of group.items) box.append(paletteButton(el, item, index++));
+    el._list.append(box);
+  }
   el._empty.hidden = filtered.length > 0;
   const activeItem = filtered[el._active];
   if (activeItem) el._input.setAttribute("aria-activedescendant", `ui-palette-${el._node.id}-${activeItem.i}`);
   else el._input.removeAttribute("aria-activedescendant");
   el._list.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
+}
+
+/** Teclas como chips: "ctrl+shift+k" → Ctrl Shift K. */
+UI.kbd = (keys) => {
+  const NAMES = { ctrl: "Ctrl", alt: "Alt", shift: "Shift", meta: "⌘", up: "↑", down: "↓", left: "←", right: "→" };
+  const box = UI.h("span", "ui-kbd-group");
+  for (const key of String(keys).split("+")) {
+    const name = NAMES[key.toLowerCase()] || key.charAt(0).toUpperCase() + key.slice(1);
+    box.append(UI.h("kbd", "ui-kbd", name));
+  }
+  return box;
+};
+
+function paletteFooter() {
+  const foot = UI.h("div", "ui-palette-footer");
+  foot.setAttribute("aria-hidden", "true");
+  for (const [keys, text] of [
+    ["up+down", "mover"],
+    ["Enter", "abrir"],
+    ["Esc", "fechar"],
+  ]) {
+    const hint = UI.h("span", "ui-palette-hint");
+    hint.append(UI.kbd(keys), text);
+    foot.append(hint);
+  }
+  return foot;
 }
 
 function pickPalette(el, item) {
@@ -465,7 +522,7 @@ UI.kind("command-palette", {
     list.setAttribute("role", "listbox");
     const empty = UI.h("div", "ui-palette-empty", "Nenhum resultado");
     empty.hidden = true;
-    el.append(search, list, empty);
+    el.append(search, list, empty, paletteFooter());
     el._input = input;
     el._list = list;
     el._empty = empty;

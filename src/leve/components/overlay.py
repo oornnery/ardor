@@ -7,7 +7,7 @@ posicionamento e as setas ficam no JS.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal, Self
 
@@ -36,11 +36,23 @@ class MenuSeparator:
     """Linha entre itens de menu."""
 
 
-def _menu_data(items: Iterable[MenuItem | MenuSeparator]) -> list[dict[str, Any]]:
+@dataclass(frozen=True, slots=True)
+class MenuLabel:
+    """Título de um grupo de itens; na `CommandPalette` some quando a busca esconde o grupo todo."""
+
+    text: str
+
+
+type MenuEntry = MenuItem | MenuSeparator | MenuLabel
+
+
+def _menu_data(items: Iterable[MenuEntry]) -> list[dict[str, Any]]:
     data: list[dict[str, Any]] = []
     for index, item in enumerate(items):
         if isinstance(item, MenuSeparator):
             data.append({"i": index, "sep": True})
+        elif isinstance(item, MenuLabel):
+            data.append({"i": index, "label": item.text})
         elif isinstance(item, MenuItem):
             data.append(
                 {
@@ -57,7 +69,7 @@ def _menu_data(items: Iterable[MenuItem | MenuSeparator]) -> list[dict[str, Any]
     return data
 
 
-def _bind_items(node: Node, items: Iterable[MenuItem | MenuSeparator], prefix: str = "item") -> None:
+def _bind_items(node: Node, items: Iterable[MenuEntry], prefix: str = "item") -> None:
     """Cada item com handler vira um evento `item:<índice>`, levando o `value=` do item."""
     for index, item in enumerate(items):
         if isinstance(item, MenuItem) and item.on_click is not None:
@@ -69,7 +81,7 @@ class MenubarMenu:
     """Um menu da `Menubar`: o rótulo na barra e os itens (os mesmos do `DropdownMenu`)."""
 
     label: str
-    items: tuple[MenuItem | MenuSeparator, ...] | list[MenuItem | MenuSeparator] = ()
+    items: Sequence[MenuEntry] = ()
 
 
 class Menubar(Node):
@@ -188,7 +200,7 @@ class DropdownMenu(Node):
         self,
         trigger: str = "",
         *,
-        items: Iterable[MenuItem | MenuSeparator] = (),
+        items: Iterable[MenuEntry] = (),
         trigger_icon: str | None = None,
         **props: Any,
     ) -> None:
@@ -210,7 +222,7 @@ class ContextMenu(Node):
     def __init__(
         self,
         *children: Any,
-        items: Iterable[MenuItem | MenuSeparator] = (),
+        items: Iterable[MenuEntry] = (),
         **props: Any,
     ) -> None:
         entries = tuple(items)
@@ -230,7 +242,7 @@ class CommandPalette(Node):
         self,
         *,
         open: Any = False,
-        items: Iterable[MenuItem | MenuSeparator] = (),
+        items: Iterable[MenuEntry] = (),
         placeholder: str | None = None,
         on_change: Handler | None = None,
         **props: Any,

@@ -1,0 +1,110 @@
+// SortableList: arrastar reordena (HTML5 drag and drop); no teclado, ↑/↓ na alça movem o item.
+
+function sortableLabel(el, value) {
+  const opt = (el._props.options || []).find((o) => formSame(o.value, value));
+  return opt ? opt.label : String(value);
+}
+
+function sortableEmit(el, next) {
+  el._value = next;
+  sortableRender(el);
+  UI.emit(el._node.id, "change", next);
+}
+
+function sortableMove(el, from, to) {
+  if (to < 0 || to >= el._value.length || from === to) return;
+  const next = el._value.slice();
+  next.splice(to, 0, next.splice(from, 1)[0]);
+  sortableEmit(el, next);
+}
+
+function sortableRow(el, value, index) {
+  const p = el._props;
+  const label = sortableLabel(el, value);
+  const row = UI.h("li", "ui-sortable-item");
+  row.draggable = !p.disabled;
+  const grip = UI.h("button", "ui-sortable-grip");
+  grip.type = "button";
+  grip.disabled = !!p.disabled;
+  grip._value = value;
+  grip.setAttribute("aria-label", `Mover ${label} (${index + 1} de ${el._value.length}); use as setas`);
+  grip.append(UI.icon(p.grip_icon, 14));
+  grip.addEventListener("keydown", (ev) => {
+    if (ev.key !== "ArrowUp" && ev.key !== "ArrowDown") return;
+    ev.preventDefault();
+    sortableMove(el, index, index + (ev.key === "ArrowUp" ? -1 : 1));
+  });
+  const remove = UI.glyph("button", "ui-sortable-remove", "x", 14);
+  remove.type = "button";
+  remove.disabled = !!p.disabled;
+  remove.setAttribute("aria-label", `Tirar ${label}`);
+  remove.addEventListener("click", () =>
+    sortableEmit(
+      el,
+      el._value.filter((_, i) => i !== index),
+    ),
+  );
+  row.append(grip, UI.h("span", "ui-sortable-index", String(index + 1)), UI.h("span", "ui-sortable-text", label));
+  row.append(remove);
+  row.addEventListener("dragstart", (ev) => {
+    el._drag = index;
+    ev.dataTransfer.effectAllowed = "move";
+    row.classList.add("dragging");
+  });
+  row.addEventListener("dragend", () => row.classList.remove("dragging"));
+  row.addEventListener("dragover", (ev) => ev.preventDefault());
+  row.addEventListener("drop", (ev) => {
+    ev.preventDefault();
+    if (el._drag != null) sortableMove(el, el._drag, index);
+    el._drag = null;
+  });
+  return row;
+}
+
+function sortableRender(el) {
+  const p = el._props;
+  // redesenhar troca os botões: a alça focada volta a ter foco no mesmo item, onde quer que ele esteja agora
+  const grip = document.activeElement?.closest(".ui-sortable-grip");
+  const held = grip && el._list.contains(grip) ? grip._value : undefined;
+  el._list.replaceChildren(...el._value.map((value, i) => sortableRow(el, value, i)));
+  if (held !== undefined) {
+    const at = el._value.findIndex((v) => formSame(v, held));
+    el._list.children[at]?.querySelector(".ui-sortable-grip")?.focus();
+  }
+  const rest = (p.options || []).filter((o) => !el._value.some((v) => formSame(v, o.value)));
+  el._extra.replaceChildren();
+  el._extra.hidden = !rest.length;
+  if (rest.length) el._extra.append(UI.h("span", "ui-sortable-extra-label", "Fora:"));
+  for (const opt of rest) {
+    const add = UI.h("button", "ui-sortable-add");
+    add.type = "button";
+    add.disabled = !!p.disabled;
+    add.setAttribute("aria-label", `Pôr ${opt.label}`);
+    add.append(UI.icon(p.plus_icon, 12), opt.label);
+    add.addEventListener("click", () => sortableEmit(el, [...el._value, opt.value]));
+    el._extra.append(add);
+  }
+}
+
+UI.kind("sortable-list", {
+  leaf: true,
+  create(node) {
+    const p = node.p;
+    const box = UI.h("div", "ui-sortable");
+    const list = UI.h("ol", "ui-sortable-list");
+    if (p.label) list.setAttribute("aria-label", p.label);
+    const extra = UI.h("div", "ui-sortable-extra");
+    box.append(list, extra);
+    const wrap = UI.field(node, box);
+    Object.assign(wrap, { _list: list, _extra: extra, _props: p, _value: (p.value || []).slice() });
+    sortableRender(wrap);
+    return wrap;
+  },
+  update(el, prop, _value, node) {
+    if (prop !== "value" && prop !== "options") return false;
+    el._props = node.p;
+    el._value = (node.p.value || []).slice();
+    sortableRender(el);
+    return true;
+  },
+});

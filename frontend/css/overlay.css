@@ -89,7 +89,7 @@
   .ui-menu-shortcut {
     margin-left: auto;
     padding-left: 1rem;
-    font-size: 12px;
+    font-size: var(--text-xs);
     letter-spacing: 0.1em;
     color: var(--muted-foreground);
   }
@@ -98,6 +98,12 @@
     height: 1px;
     margin: 0.25rem -0.25rem;
     background: var(--border);
+  }
+  .ui-menu-label {
+    padding: 0.375rem 0.5rem 0.25rem;
+    color: var(--muted-foreground);
+    font-size: var(--text-xs);
+    font-weight: 500;
   }
   .ui-context-wrap {
     display: contents;
@@ -267,6 +273,35 @@
     padding: 0.375rem;
     overflow: auto;
   }
+  .ui-palette-group {
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
+  }
+  .ui-palette-group + .ui-palette-group {
+    margin-top: 0.25rem;
+  }
+  .ui-palette-label {
+    padding: 0.375rem 0.5rem 0.25rem;
+    color: var(--muted-foreground);
+    font-size: var(--text-xs);
+    font-weight: 500;
+  }
+  /* rodapé com as teclas, como o cmdk: ↑↓ mover · Enter abrir · Esc fechar */
+  .ui-palette-footer {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    padding: 0.5rem 0.75rem;
+    border-top: 1px solid var(--border);
+    color: var(--muted-foreground);
+    font-size: var(--text-xs);
+  }
+  .ui-palette-hint {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+  }
   .ui-palette-item {
     display: flex;
     align-items: center;
@@ -294,7 +329,7 @@
   }
   .ui-palette-empty {
     padding: 1.5rem 1rem;
-    font-size: 13px;
+    font-size: var(--text-sm);
     color: var(--muted-foreground);
     text-align: center;
   }
@@ -313,7 +348,7 @@
     border-radius: calc(var(--radius) - 2px);
     background: var(--primary);
     color: var(--primary-foreground);
-    font-size: 12px;
+    font-size: var(--text-xs);
     white-space: nowrap;
     pointer-events: none;
     opacity: 0;

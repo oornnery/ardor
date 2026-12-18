@@ -59,7 +59,17 @@ UI.kind("sidebar", {
     el.setAttribute("aria-label", p.title || "Barra lateral");
     el.classList.toggle("collapsed", !!p.collapsed);
     const head = UI.h("div", "ui-sidebar-header");
-    head.append(UI.h("span", "ui-sidebar-title", p.title || ""));
+    const brand = UI.h("div", "ui-sidebar-brand");
+    if (p.icon) {
+      const logo = UI.h("span", "ui-sidebar-logo");
+      logo.append(UI.icon(p.icon, 16));
+      brand.append(logo);
+    }
+    const names = UI.h("div", "ui-sidebar-names");
+    names.append(UI.h("span", "ui-sidebar-title", p.title || ""));
+    if (p.subtitle) names.append(UI.h("span", "ui-sidebar-subtitle", p.subtitle));
+    brand.append(names);
+    head.append(brand);
     if ((node.on || []).includes("toggle")) {
       const btn = UI.h("button", "ui-sidebar-toggle");
       btn.type = "button";
@@ -79,6 +89,22 @@ UI.kind("sidebar", {
     return true;
   },
 });
+
+UI.kind("sidebar-group", {
+  create(node) {
+    const el = UI.h("div", "ui-sidebar-group");
+    el.setAttribute("role", "group");
+    if (node.p.label) {
+      const label = UI.h("div", "ui-sidebar-group-label", node.p.label);
+      label.id = `ui-sidebar-group-${node.id}`;
+      el.setAttribute("aria-labelledby", label.id);
+      el.append(label);
+    }
+    return el;
+  },
+});
+
+UI.kind("sidebar-footer", { create: () => UI.h("div", "ui-sidebar-footer") });
 
 function navContent(el, p) {
   el.replaceChildren();

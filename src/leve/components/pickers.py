@@ -98,6 +98,43 @@ class Combobox(Node):
         self.on("change", on_change or _clean_handler(clean, setter), value)
 
 
+class SortableList(Node):
+    """Lista ordenada que se reordena arrastando (ou com ↑/↓ na alça); × tira e os chips "+" de baixo põem de volta.
+
+    `SortableList(S.codecs, [("pcma", "PCMA"), ("pcmu", "PCMU"), ("g722", "G722")], label="Codecs")`: o valor é a
+    tupla dos escolhidos, na ordem; as opções que ficam de fora viram os chips.
+    """
+
+    kind = "sortable-list"
+
+    def __init__(
+        self,
+        target: Any = (),
+        options: Iterable[Iterable[Any]] = (),
+        *,
+        label: str | None = None,
+        description: str | None = None,
+        on_change: Handler | None = None,
+        value: Any = UNSET,
+        disabled: bool | None = None,
+        **props: Any,
+    ) -> None:
+        opts = _options(options)
+        current, setter = bind(target, kind="SortableList")
+        chosen = list(current) if isinstance(current, (list, tuple)) else []
+        super().__init__(
+            value=chosen,
+            options=opts,
+            label=label,
+            description=description,
+            disabled=disabled,
+            grip_icon=icon_svg("grip-vertical"),
+            plus_icon=icon_svg("plus"),
+            **props,
+        )
+        self.on("change", on_change or _clean_handler(_choice_cleaner(_values(opts), multi=True), setter), value)
+
+
 class Tags(Node):
     """Etiquetas editáveis: Enter adiciona, Backspace vazio ou × remove. Valor é uma tupla de textos."""
 
