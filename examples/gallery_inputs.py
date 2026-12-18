@@ -8,7 +8,22 @@ from __future__ import annotations
 
 from typing import Any
 
-from leve import App, Button, Card, Column, Field, Grid, Heading, Row, State, Switch, Text, set_theme, toast
+from leve import (
+    App,
+    Button,
+    Card,
+    Column,
+    Field,
+    Grid,
+    Header,
+    Heading,
+    Row,
+    State,
+    Switch,
+    Text,
+    ThemeToggle,
+    toast,
+)
 from leve.components.data import List, Log, Pagination, Table, TableColumn, Tree, TreeItem
 from leve.components.form import (
     Checkbox,
@@ -86,7 +101,7 @@ class Gallery(State):
     expanded: tuple[str, ...] = ("db",)
     tree_sel: str | None = "users"
     log_lines: tuple[str, ...] = ("[ok] serviço iniciado", "[ok] 3 réplicas prontas")
-    theme_dark: bool = False
+    notify: bool = True
 
     def sort_rows(self, col: str, desc: bool) -> None:
         self.sort = (col, desc)
@@ -111,12 +126,10 @@ class Gallery(State):
     def otp_complete(self, code: str) -> None:
         self.code_done = code
 
-    def toggle_theme(self, dark: bool) -> None:
-        self.theme_dark = dark
-        set_theme("dark" if dark else "light")
-
 
 def view(s: Gallery):
+    with Header("Galeria de entrada"):
+        yield ThemeToggle()
     with Column(gap=6, pad=6, grow=True, css={"overflow_y": "auto"}):
         yield Heading("Entrada", level=2)
         with Grid(cols=3, gap=8):
@@ -166,7 +179,7 @@ def view(s: Gallery):
                     yield Calendar(Gallery.when, key="calendar")
                 with Form(on_submit=Gallery.submit, key="form"):
                     yield Button("Enviar", submit=True, key="submit")
-                yield Switch(Gallery.theme_dark, "Tema escuro", on_change=Gallery.toggle_theme, key="dark")
+                yield Switch(Gallery.notify, "Notificações", description="Avisa quando um servidor cai.", key="notify")
                 yield Pagination(Gallery.page, pages=12, key="pages")
         yield Heading("Dados", level=2)
         with Row(gap=2, wrap=True):

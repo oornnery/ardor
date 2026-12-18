@@ -4,7 +4,7 @@ uv run python examples/gallery_layout.py          # janela nativa
 uv run python examples/gallery_layout.py --web    # no navegador
 """
 
-from leve import App, Button, Column, Grid, Row, State, Text
+from leve import App, Button, Column, Grid, Row, SearchButton, State, Text, ThemeToggle
 from leve.components.charts import BarChart, LineChart, Sparkline
 from leve.components.content import (
     Alert,
@@ -153,9 +153,10 @@ def menu_items() -> list[MenuItem | MenuSeparator]:
 
 def header() -> Header:
     return Header(
-        Button("Diálogo", icon="maximize", on_click=Gallery.open_dialog, variant="outline", size="sm"),
-        Button("Painel", icon="panel-right", on_click=Gallery.open_sheet, variant="outline", size="sm"),
-        Button("Paleta", icon="search", on_click=Gallery.open_palette, variant="outline", size="sm"),
+        SearchButton("Buscar...", on_click=Gallery.open_palette),
+        Button(icon="maximize", on_click=Gallery.open_dialog, variant="ghost", tooltip="Diálogo"),
+        Button(icon="panel-right", on_click=Gallery.open_sheet, variant="ghost", tooltip="Painel"),
+        ThemeToggle(),
         title="Galeria",
     )
 

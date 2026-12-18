@@ -1,5 +1,27 @@
 // Moldura do app: busca do cabeçalho, botão flutuante, lista de atalhos e painel de aparência.
 
+UI.kind("theme-toggle", {
+  leaf: true,
+  create(node) {
+    const el = UI.h("button", "ui-button ghost md icon-only ui-theme-toggle");
+    el.type = "button";
+    el.setAttribute("aria-label", "Trocar tema claro e escuro");
+    el.title = "Trocar tema";
+    // os dois ícones ficam no botão; o CSS mostra o certo para o tema atual
+    const moon = UI.h("span", "ui-theme-moon");
+    moon.append(UI.icon(node.p.moon, 16));
+    const sun = UI.h("span", "ui-theme-sun");
+    sun.append(UI.icon(node.p.sun, 16));
+    el.append(moon, sun);
+    el.addEventListener("click", () => {
+      const mode = document.documentElement.classList.contains("dark") ? "light" : "dark";
+      UI.setTheme(mode);
+      UI.emit(el._node.id, "change", mode);
+    });
+    return el;
+  },
+});
+
 UI.kind("search-button", {
   leaf: true,
   create(node) {

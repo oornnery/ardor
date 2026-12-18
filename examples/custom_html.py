@@ -5,7 +5,7 @@ uv run python examples/custom_html.py [--web]
 
 from typing import Any
 
-from leve import App, Button, Column, Field, Html, Input, JsComponent, Row, State, Text, toast
+from leve import App, Button, Column, Field, Header, Html, Input, JsComponent, Row, State, ThemeToggle, toast
 
 
 class Gauge(JsComponent):
@@ -40,8 +40,9 @@ class Lab(State):
 
 def view(s: Lab):
     name = s.name.value
+    with Header("HTML, CSS e JS próprios"):
+        yield ThemeToggle()
     with Column(gap=5, pad=6):
-        yield Text("HTML, CSS e JS próprios", size="xl", weight="semibold")
         yield Input(s.name, label="Digite HTML: ele aparece como texto, nunca roda")
         # tudo que vem de {...} é escapado; onclick= só aceita uma função Python
         yield Html(t"""

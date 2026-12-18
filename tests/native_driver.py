@@ -110,15 +110,15 @@ def todo(page: Page) -> dict[str, Any]:
     page.until("document.querySelector('input')")
     page.type("input", "Pagar luz")
     page.key("input", "Enter")
-    page.until("[...document.querySelectorAll('.ui-text')].some(e => e.textContent === 'Pagar luz')")
+    page.until("[...document.querySelectorAll('.ui-checkbox-label')].some(e => e.textContent === 'Pagar luz')")
     assert page.js("document.querySelector('input').value") == "", "o campo deveria limpar"
-    page.click(".ui-switch")  # marca a 1ª tarefa como concluída
-    page.until("document.querySelector('.ui-switch').getAttribute('aria-checked') === 'true'")
+    page.click(".ui-checkbox")  # marca a 1ª tarefa como concluída
+    page.until("document.querySelector('.ui-checkbox').checked")
     page.click_text(".ui-button", "Limpar concluídas")
     page.until("document.querySelector('dialog[open]')")
     page.click_text("dialog[open] button", "Apagar")
     page.until("[...document.querySelectorAll('.ui-toast')].some(t => t.textContent.includes('apagadas'))")
-    return {"tasks": page.texts(".ui-row .ui-text.ui-grow")}
+    return {"tasks": page.texts(".ui-checkbox-label")}
 
 
 def dashboard(page: Page) -> dict[str, Any]:
@@ -153,7 +153,7 @@ def gallery_layout(page: Page) -> dict[str, Any]:
         f"document.querySelector('[role=separator][aria-valuenow]').getAttribute('aria-valuenow') !== '{before}'"
     )
     for _ in range(2):  # abrir, fechar com Esc e abrir de novo: o campo ligado voltou a False no Python
-        page.click_text(".ui-button", "Diálogo")
+        page.click('button[title="Diálogo"]')
         page.until("document.querySelector('dialog.ui-modal[open]')")
         page.js("document.querySelector('dialog.ui-modal[open]').close()")
         page.until("!document.querySelector('dialog.ui-modal[open]')")

@@ -39,6 +39,7 @@ from leve import (
     StatusBar,
     Switch,
     Text,
+    ThemeToggle,
     copy,
     every,
     focus,
@@ -286,7 +287,6 @@ def logs_page(s: LogView, rows: list[dict]):
 def settings_page(s: LogView):
     with Card(title="Preferências", description="Valem só enquanto o app está aberto."):
         yield Switch(s.follow, "Acompanhar o arquivo (lê o que entrou a cada segundo)", on_change=LogView.set_follow)
-        yield Switch(s.dark, "Tema escuro", on_change=LogView.set_dark)
     with Card(title="Arquivo"):
         yield Text(s.path or "nenhum", muted=True)
         with Row(justify="end"):
@@ -332,13 +332,7 @@ def view(s: LogView):
                     yield Button(
                         icon="search", on_click=LogView.open_palette, variant="ghost", tooltip="Comandos (Ctrl+K)"
                     )
-                    yield Button(
-                        icon="sun" if s.dark else "moon",
-                        variant="ghost",
-                        on_click=LogView.set_dark,
-                        value=not s.dark,
-                        tooltip="Tema claro" if s.dark else "Tema escuro",
-                    )
+                    yield ThemeToggle(LogView.dark)
                     yield Button("Abrir", icon="folder-open", variant="outline", on_click=LogView.ask_open)
                 if s.page == "logs":
                     yield logs_page(s, rows)

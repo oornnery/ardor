@@ -411,6 +411,15 @@
 
 /* Moldura do app: busca do cabeçalho, botão flutuante, atalhos, aparência e lista ordenável. */
 @layer components {
+  /* ThemeToggle: lua no claro, sol no escuro */
+  .ui-theme-toggle > span {
+    display: inline-flex;
+  }
+  :root.dark .ui-theme-moon,
+  :root:not(.dark) .ui-theme-sun {
+    display: none;
+  }
+
   /* SearchButton: parece um campo, abre a paleta */
   .ui-search-button {
     display: inline-flex;

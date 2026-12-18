@@ -57,7 +57,7 @@ Precisa de Python 3.14+ (t-strings, PEP 750). No Linux a janela usa Qt:
 
 ## Componentes
 
-Todos saem de `from leve import ...` (126 nomes).
+Todos saem de `from leve import ...` (127 nomes).
 
 | Grupo | Componentes |
 |---|---|
@@ -67,7 +67,7 @@ Todos saem de `from leve import ...` (126 nomes).
 | Escolha | `Select`, `Combobox` (com busca, `multi=`), `Tags`, `Calendar`, `DatePicker` (popover com o calendário), `ColorPicker`, `InputOTP`, `Rating`, `SortableList` (arrastar ou ↑/↓ ordena; "+" põe o que ficou de fora) |
 | Dados | `Table` + `TableColumn` (virtual, ordenação, seleção), `List`, `Pagination`, `Log`, `Tree` + `TreeItem` |
 | Sobreposição | `Dialog`, `Sheet`, `Drawer` (arrastar fecha), `Popover`, `Tooltip`, `HoverCard`, `DropdownMenu`, `ContextMenu`, `Menubar` + `MenubarMenu`, `CommandPalette` (abre com Ctrl+K, grupos e rodapé de teclas), `MenuItem`, `MenuSeparator`, `MenuLabel` (título de grupo) |
-| Moldura | `SearchButton` (campo do cabeçalho que abre a paleta), `Fab` (botão redondo no canto), `Shortcuts` (lista de atalhos por grupo), `Appearance` (modo, cor base, destaque, raio, escala e animações, ligado a um `Look`) |
+| Moldura | `ThemeToggle` (a lua/sol do canto; `ThemeToggle(S.dark)` também grava o campo), `SearchButton` (campo do cabeçalho que abre a paleta), `Fab` (botão redondo no canto), `Shortcuts` (lista de atalhos por grupo), `Appearance` (modo, cor base, destaque, raio, escala e animações, ligado a um `Look`) |
 | Gráficos | `Sparkline`, `LineChart`, `BarChart` (SVG gerado no Python) |
 | Próprios | `Html` (t-strings), `Element`, `JsComponent` |
 
@@ -94,8 +94,8 @@ uv run python examples/todo.py --web
 |---|---|
 | `dashboard.py` | o Pinga: barra lateral recolhível, cartões, gráficos, tabela, diálogo, menu nativo, Ctrl+K, checagem periódica |
 | `logs.py` | leitor de logs: abre arquivo, filtra por nível e texto, acompanha o arquivo crescendo, Ctrl+K (sem JS nem Html) |
-| `counter.py` | o mínimo: botões, texto, switch, tema |
-| `todo.py` | `Field`, handler do item, `confirm`, atalho de teclado |
+| `counter.py` | o mínimo: botões, texto, `ThemeToggle` |
+| `todo.py` | `Field`, `Checkbox` com o handler do item, filtro em `ToggleGroup`, `confirm`, atalho de teclado |
 | `background.py` | `background` com progresso, handler `async`, `every` |
 | `custom_html.py` | t-strings, `JsComponent`, CSS próprio |
 | `gallery_layout.py` | todos os componentes de layout, conteúdo, sobreposição e gráficos |

@@ -5,7 +5,7 @@
 
 from .app import App, JsComponent, Menu
 from .components.charts import BarChart, LineChart, Sparkline
-from .components.chrome import Appearance, Fab, SearchButton, Shortcuts
+from .components.chrome import Appearance, Fab, SearchButton, Shortcuts, ThemeToggle
 from .components.content import (
     Alert,
     Avatar,
@@ -223,6 +223,7 @@ __all__ = [
     "Tags",
     "Text",
     "TextArea",
+    "ThemeToggle",
     "Timeline",
     "Toggle",
     "ToggleGroup",

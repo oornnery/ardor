@@ -39,6 +39,7 @@ from leve import (
     TableColumn,
     Tabs,
     Text,
+    ThemeToggle,
     background,
     confirm,
     every,
@@ -234,7 +235,6 @@ def host_table(s: Pinga):
 def settings(s: Pinga):
     with Card(title="Preferências"):
         yield Switch(s.auto, "Checar a cada 3 segundos", on_change=Pinga.set_auto)
-        yield Switch(s.dark, "Tema escuro", on_change=Pinga.set_dark)
 
 
 def add_dialog(s: Pinga):
@@ -266,13 +266,7 @@ def view(s: Pinga):
                     yield Button(
                         icon="search", on_click=Pinga.open_palette, variant="ghost", tooltip="Comandos (Ctrl+K)"
                     )
-                    yield Button(
-                        icon="sun" if s.dark else "moon",
-                        on_click=Pinga.set_dark,
-                        value=not s.dark,
-                        variant="ghost",
-                        tooltip="Tema claro" if s.dark else "Tema escuro",
-                    )
+                    yield ThemeToggle(Pinga.dark)
                     yield Button(icon="refresh-cw", on_click=Pinga.check, variant="outline", tooltip="Checar agora")
                     yield Button(icon="plus", on_click=Pinga.open_add, variant="primary", tooltip="Novo servidor")
                 if s.page == "overview":

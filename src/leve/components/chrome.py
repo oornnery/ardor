@@ -1,4 +1,4 @@
-"""Peças da moldura de um app: busca do cabeçalho, botão flutuante, lista de atalhos e o painel de aparência."""
+"""Peças da moldura de um app: lua do tema, busca do cabeçalho, botão flutuante, atalhos e o painel de aparência."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import fields, replace
 from typing import Any
 
+from ..effects import set_theme
 from ..icons import icon_svg
 from ..theme import ACCENTS, BASES, RADII, SCALES, Look, look_css
 from ..tree import UNSET, Node, bind
@@ -23,6 +24,31 @@ ACCENT_LABELS = {
     "yellow": "Amarelo",
     "green": "Verde",
 }
+
+
+def _theme_handler(setter: Any) -> Handler:
+    def handler(state: Any, mode: Any) -> None:
+        if mode not in ("light", "dark"):
+            raise ValueError("tema esperado: light ou dark")
+        set_theme(mode)
+        if setter is not None:
+            setter(state, mode == "dark")
+
+    return handler
+
+
+class ThemeToggle(Node):
+    """A lua (ou sol) que troca claro/escuro, no canto do cabeçalho como nos templates shadcn.
+
+    `ThemeToggle()` não precisa de campo; `ThemeToggle(S.dark)` também grava o campo, para quem lê o tema no State.
+    """
+
+    kind = "theme-toggle"
+
+    def __init__(self, target: Any = None, **props: Any) -> None:
+        _current, setter = bind(target)
+        super().__init__(moon=icon_svg("moon"), sun=icon_svg("sun"), **props)
+        self.on("change", _theme_handler(setter))
 
 
 class SearchButton(Node):

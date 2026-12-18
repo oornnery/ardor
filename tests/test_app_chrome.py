@@ -21,6 +21,7 @@ from leve import (
     SidebarGroup,
     SortableList,
     State,
+    ThemeToggle,
 )
 from leve.components.chrome import _clean_look
 from leve.components.overlay import _menu_data
@@ -33,6 +34,7 @@ class S(State):
     order: tuple[str, ...] = ("h2", "h1")
     region: str = "sp"
     clicks: int = 0
+    dark: bool = False
 
     def hit(self) -> None:
         self.clicks += 1
@@ -54,6 +56,8 @@ def view(s: S):
     yield SearchButton("Abrir", on_click=S.hit, key="search-click")
     yield Fab("plus", "Novo", on_click=S.hit, key="fab")
     yield Shortcuts({"Geral": [("ctrl+k", "Buscar")]}, key="keys")
+    yield ThemeToggle(key="theme")
+    yield ThemeToggle(S.dark, key="theme-bound")
 
 
 def make() -> Tester:
@@ -153,3 +157,15 @@ def test_sidebar_brand_group_and_footer():
     assert t.find("group").kind == "sidebar-group"
     assert t.find("group").props["label"] == "Plataforma"
     assert t.find("foot").kind == "sidebar-footer"
+
+
+def test_theme_toggle_sets_the_theme_and_the_bound_field():
+    t = make()
+    t.change("theme", "dark")
+    assert t.session.theme == "dark"
+    assert t.state.dark is False  # sem campo, só o tema muda
+    t.change("theme-bound", "dark")
+    assert t.state.dark is True
+    t.change("theme-bound", "night")  # fora de light/dark: ignorado
+    assert t.session.theme == "dark"
+    assert t.state.dark is True

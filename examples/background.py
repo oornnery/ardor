@@ -7,7 +7,7 @@ import asyncio
 import time
 from datetime import datetime
 
-from leve import App, Button, Column, Row, State, Text, background, every, stop_every, toast
+from leve import App, Button, Column, Header, Row, State, Text, ThemeToggle, background, every, stop_every, toast
 
 
 def crunch(steps: int):
@@ -53,8 +53,9 @@ class Jobs(State):
 
 
 def view(s: Jobs):
+    with Header("Trabalho em segundo plano"):
+        yield ThemeToggle()
     with Column(gap=5, pad=6):
-        yield Text("Trabalho em segundo plano", size="xl", weight="semibold")
         with Row(gap=3):
             yield Button("Rodar tarefa", icon="play", on_click=Jobs.start, loading=s.running, variant="primary")
             yield Text(f"{s.progress}%", key="progress")

@@ -9,6 +9,7 @@ import pytest
 
 from leve import App, State
 from leve.testing import Tester
+from leve.tree import iter_nodes
 
 EXAMPLES = Path(__file__).resolve().parent.parent / "examples"
 
@@ -44,6 +45,10 @@ def test_todo_flow():
     t.type("entry", "Pão")
     t.click("Adicionar")
     assert t.state.tasks[-1].title == "Pão"
+    t.send(t.find("Pão"), "change", True)  # a checkbox do item usa o handler do próprio item
+    assert t.state.tasks[-1].done is True
+    t.change("filter", "todo")  # só pendentes: "Pão" e "Responder e-mails" (feitas) somem
+    assert [n.props["label"] for n in iter_nodes(t.tree) if n.kind == "checkbox"] == ["Comprar café"]
     t.close()
 
 
@@ -53,6 +58,9 @@ def test_counter_flow():
     t.session.submit(t.session.apply_handler, counter.Counter.inc)
     t.settle()
     assert t.find("value").props["text"] == "1"
+    t.change("theme", "dark")  # a lua manda o modo novo; o campo ligado acompanha
+    assert t.state.dark is True
+    assert t.session.theme == "dark"
     t.close()
 
 
