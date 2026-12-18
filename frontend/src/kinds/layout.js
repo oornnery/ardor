@@ -108,7 +108,7 @@ UI.kind("nav-item", {
 
 // ---------------------------------------------------------------- Split
 
-const SPLIT_HANDLE = "6px";
+const SPLIT_HANDLE = "1px";
 
 function splitBounds(p) {
   const min = Number(p.minimum ?? 0.1);

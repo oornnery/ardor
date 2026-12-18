@@ -56,6 +56,27 @@ UI.icon = (inner, size = 16) => {
   return svg;
 };
 
+/** Ícones Lucide que o próprio renderizador usa (setas, fechar, marcar). */
+UI.ICONS = {
+  check: '<path d="M20 6 9 17l-5-5"/>',
+  x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+  down: '<path d="m6 9 6 6 6-6"/>',
+  right: '<path d="m9 18 6-6-6-6"/>',
+  left: '<path d="m15 18-6-6 6-6"/>',
+  up: '<path d="m18 15-6-6-6 6"/>',
+  updown: '<path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/>',
+  arrowUp: '<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>',
+  arrowDown: '<path d="M12 5v14"/><path d="m19 12-7 7-7-7"/>',
+  star: '<path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/>',
+};
+
+/** Botão ou span com um ícone de UI.ICONS dentro. */
+UI.glyph = (tag, cls, name, size = 16) => {
+  const el = UI.h(tag, cls);
+  el.append(UI.icon(UI.ICONS[name], size));
+  return el;
+};
+
 // ---------------------------------------------------------------- props comuns a todo componente
 
 const ALIGN = { start: "flex-start", end: "flex-end", center: "center", stretch: "stretch", baseline: "baseline" };
@@ -295,7 +316,7 @@ UI.toast = ({ text, tone = "default", description, duration = 4 }) => {
   toast.setAttribute("role", tone === "destructive" ? "alert" : "status");
   toast.append(UI.h("div", "ui-toast-title", text));
   if (description) toast.append(UI.h("div", "ui-toast-description", description));
-  const close = UI.h("button", "ui-toast-close", "×");
+  const close = UI.glyph("button", "ui-toast-close", "x", 14);
   close.type = "button";
   close.setAttribute("aria-label", "Fechar aviso");
   close.addEventListener("click", () => toast.remove());
@@ -712,7 +733,10 @@ UI.kind("stepper", {
       const state = index < current ? "done" : index === current ? "current" : "upcoming";
       const item = UI.h("li", `ui-step ${state}`);
       if (state === "current") item.setAttribute("aria-current", "step");
-      const marker = UI.h("span", "ui-step-marker", state === "done" ? "✓" : String(index + 1));
+      const marker =
+        state === "done"
+          ? UI.glyph("span", "ui-step-marker", "check", 14)
+          : UI.h("span", "ui-step-marker", String(index + 1));
       marker.setAttribute("aria-hidden", "true");
       const text = UI.h("span", "ui-step-text");
       text.append(UI.h("span", "ui-step-title", title));
@@ -769,7 +793,12 @@ function dataTableHead(el) {
       const btn = UI.h("button", "ui-table-sort");
       btn.type = "button";
       btn.append(UI.h("span", "", col.label));
-      const arrow = UI.h("span", "ui-table-arrow", active === "ascending" ? "↑" : active === "descending" ? "↓" : "↕");
+      const arrow = UI.glyph(
+        "span",
+        "ui-table-arrow",
+        active === "ascending" ? "arrowUp" : active === "descending" ? "arrowDown" : "updown",
+        14,
+      );
       arrow.setAttribute("aria-hidden", "true");
       btn.append(arrow);
       btn.addEventListener("click", () => {
@@ -1110,7 +1139,8 @@ function dataPaginationRender(el) {
   const pages = Math.max(1, Number(p.pages) || 1);
   el.replaceChildren();
   const add = (text, target, aria, disabled, current) => {
-    const btn = UI.h("button", `ui-pagination-item${current ? " active" : ""}${aria ? " nav" : ""}`, text);
+    const cls = `ui-pagination-item${current ? " active" : ""}${aria ? " nav" : ""}`;
+    const btn = aria ? UI.glyph("button", cls, text) : UI.h("button", cls, text);
     btn.type = "button";
     if (aria) btn.setAttribute("aria-label", aria);
     if (current) btn.setAttribute("aria-current", "page");
@@ -1118,7 +1148,7 @@ function dataPaginationRender(el) {
     btn.dataset.page = String(target);
     el.append(btn);
   };
-  add("‹", page - 1, "Página anterior", page <= 1, false);
+  add("left", page - 1, "Página anterior", page <= 1, false);
   for (const item of dataPageList(page, pages)) {
     if (item === "…") {
       const dots = UI.h("span", "ui-page-dots", "…");
@@ -1126,7 +1156,7 @@ function dataPaginationRender(el) {
       el.append(dots);
     } else add(String(item), item, null, false, item === page);
   }
-  add("›", page + 1, "Próxima página", page >= pages, false);
+  add("right", page + 1, "Próxima página", page >= pages, false);
 }
 
 UI.kind("pagination", {
@@ -1227,7 +1257,9 @@ function dataTreeRow(_el, st, key, entry) {
   row.tabIndex = key === st.active ? 0 : -1;
   row.style.setProperty("--level", String(entry.level - 1));
   if (hasKids) row.setAttribute("aria-expanded", String(open));
-  const caret = UI.h("span", "ui-tree-caret", hasKids ? (open ? "▾" : "▸") : "");
+  const caret = hasKids
+    ? UI.glyph("span", "ui-tree-caret", open ? "down" : "right", 14)
+    : UI.h("span", "ui-tree-caret");
   caret.setAttribute("aria-hidden", "true");
   row.append(caret, UI.h("span", "ui-tree-label", item.label || ""));
   return row;
@@ -1755,10 +1787,17 @@ UI.kind("slider", {
     const step = p.step ?? 1;
     const cur = (span ? p.value : [p.value ?? min]).map(Number);
     const out = UI.h("span", "ui-slider-value");
+    const track = UI.h("div", "ui-slider-track");
+    const inputs = [];
+    // a faixa preenchida vai de --lo a --hi, em % do trilho
     const show = () => {
       out.textContent = span ? `${cur[0]} – ${cur[1]}` : String(cur[0]);
+      const lo = Number(inputs[0].min);
+      const range = Number(inputs[0].max) - lo || 1;
+      const pct = (v) => `${Math.min(100, Math.max(0, ((v - lo) / range) * 100))}%`;
+      track.style.setProperty("--lo", span ? pct(cur[0]) : "0%");
+      track.style.setProperty("--hi", pct(span ? cur[1] : cur[0]));
     };
-    const inputs = [];
     for (let i = 0; i < (span ? 2 : 1); i++) {
       const input = UI.h("input", "ui-slider-input");
       input.type = "range";
@@ -1781,10 +1820,11 @@ UI.kind("slider", {
         UI.emit(wrap._node.id, "input", span ? cur.slice() : cur[0]);
       });
       inputs.push(input);
-      box.append(input);
+      track.append(input);
     }
+    box.append(track, out);
     show();
-    wrap.append(box, out);
+    wrap.append(box);
     const help = UI.h("p", "ui-field-help");
     help.hidden = true;
     wrap.append(help);
@@ -1810,6 +1850,7 @@ UI.kind("slider", {
       for (const input of s.inputs) input.disabled = !!value;
     } else if (prop === "min" || prop === "max" || prop === "step") {
       for (const input of s.inputs) input.setAttribute(prop, String(value));
+      s.show();
     } else if (prop === "error" || prop === "description") UI.fieldHelp(el, node.p);
     else return false;
     return true;
@@ -2035,7 +2076,7 @@ UI.kind("nav-item", {
 
 // ---------------------------------------------------------------- Split
 
-const SPLIT_HANDLE = "6px";
+const SPLIT_HANDLE = "1px";
 
 function splitBounds(p) {
   const min = Number(p.minimum ?? 0.1);
@@ -2465,7 +2506,7 @@ function buildModalHeader(el, node) {
   title.id = `ui-modal-title-${node.id}`;
   const desc = UI.h("p", "ui-modal-desc");
   titles.append(title, desc);
-  const close = UI.h("button", "ui-modal-close", "×");
+  const close = UI.glyph("button", "ui-modal-close", "x");
   close.type = "button";
   close.setAttribute("aria-label", "Fechar");
   close.addEventListener("click", () => el.close("close"));
@@ -2896,7 +2937,7 @@ function formPaintTags(chips, values, disabled, onRemove) {
   values.forEach((tag, i) => {
     const chip = UI.h("span", "ui-tag");
     chip.append(UI.h("span", "ui-tag-text", tag));
-    const x = UI.h("button", "ui-tag-remove", "×");
+    const x = UI.glyph("button", "ui-tag-remove", "x", 12);
     x.type = "button";
     x.tabIndex = -1;
     x.disabled = disabled;
@@ -3196,7 +3237,7 @@ UI.kind("rating", {
       if (emit) UI.emit(wrap._node.id, "change", n);
     };
     for (let n = 1; n <= max; n++) {
-      const star = UI.h("button", "ui-rating-star", "★");
+      const star = UI.glyph("button", "ui-rating-star", "star", 20);
       star.type = "button";
       star.dataset.star = String(n);
       star.setAttribute("role", "radio");
@@ -3415,7 +3456,7 @@ UI.kind("select", {
     trigger.setAttribute("aria-label", p.label || p.placeholder || "Selecionar");
     trigger.disabled = !!p.disabled;
     const labelSpan = UI.h("span", "ui-select-label");
-    const caret = UI.h("span", "ui-select-caret", "▾");
+    const caret = UI.glyph("span", "ui-select-caret", "down");
     caret.setAttribute("aria-hidden", "true");
     trigger.append(labelSpan, caret);
     const popup = UI.h("div", "ui-select-popup");
@@ -3489,7 +3530,7 @@ function formComboboxController(wrap, input, popup, chips, p) {
       const label = formComboLabel(options, v) || String(v);
       const chip = UI.h("span", "ui-tag");
       chip.append(UI.h("span", "ui-tag-text", label));
-      const x = UI.h("button", "ui-tag-remove", "×");
+      const x = UI.glyph("button", "ui-tag-remove", "x", 12);
       x.type = "button";
       x.tabIndex = -1;
       x.disabled = !!p.disabled;

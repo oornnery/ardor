@@ -1,6 +1,6 @@
 [project]
 name = "leve"  # provisório: o nome final ainda não foi escolhido (`leve` já existe no PyPI)
-version = "0.0.1"
+version = "0.0.2"
 description = "UI desktop em Python com visual shadcn: estado no Python, WebView desenhando, sem servidor e sem porta."
 readme = "README.md"
 requires-python = ">=3.14"  # t-strings (PEP 750)

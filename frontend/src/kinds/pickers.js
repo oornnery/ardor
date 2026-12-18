@@ -7,7 +7,7 @@ function formPaintTags(chips, values, disabled, onRemove) {
   values.forEach((tag, i) => {
     const chip = UI.h("span", "ui-tag");
     chip.append(UI.h("span", "ui-tag-text", tag));
-    const x = UI.h("button", "ui-tag-remove", "×");
+    const x = UI.glyph("button", "ui-tag-remove", "x", 12);
     x.type = "button";
     x.tabIndex = -1;
     x.disabled = disabled;
@@ -307,7 +307,7 @@ UI.kind("rating", {
       if (emit) UI.emit(wrap._node.id, "change", n);
     };
     for (let n = 1; n <= max; n++) {
-      const star = UI.h("button", "ui-rating-star", "★");
+      const star = UI.glyph("button", "ui-rating-star", "star", 20);
       star.type = "button";
       star.dataset.star = String(n);
       star.setAttribute("role", "radio");

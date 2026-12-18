@@ -47,7 +47,7 @@ function buildModalHeader(el, node) {
   title.id = `ui-modal-title-${node.id}`;
   const desc = UI.h("p", "ui-modal-desc");
   titles.append(title, desc);
-  const close = UI.h("button", "ui-modal-close", "×");
+  const close = UI.glyph("button", "ui-modal-close", "x");
   close.type = "button";
   close.setAttribute("aria-label", "Fechar");
   close.addEventListener("click", () => el.close("close"));

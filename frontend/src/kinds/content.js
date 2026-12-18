@@ -293,7 +293,10 @@ UI.kind("stepper", {
       const state = index < current ? "done" : index === current ? "current" : "upcoming";
       const item = UI.h("li", `ui-step ${state}`);
       if (state === "current") item.setAttribute("aria-current", "step");
-      const marker = UI.h("span", "ui-step-marker", state === "done" ? "✓" : String(index + 1));
+      const marker =
+        state === "done"
+          ? UI.glyph("span", "ui-step-marker", "check", 14)
+          : UI.h("span", "ui-step-marker", String(index + 1));
       marker.setAttribute("aria-hidden", "true");
       const text = UI.h("span", "ui-step-text");
       text.append(UI.h("span", "ui-step-title", title));

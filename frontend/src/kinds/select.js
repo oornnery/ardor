@@ -163,7 +163,7 @@ UI.kind("select", {
     trigger.setAttribute("aria-label", p.label || p.placeholder || "Selecionar");
     trigger.disabled = !!p.disabled;
     const labelSpan = UI.h("span", "ui-select-label");
-    const caret = UI.h("span", "ui-select-caret", "▾");
+    const caret = UI.glyph("span", "ui-select-caret", "down");
     caret.setAttribute("aria-hidden", "true");
     trigger.append(labelSpan, caret);
     const popup = UI.h("div", "ui-select-popup");
@@ -237,7 +237,7 @@ function formComboboxController(wrap, input, popup, chips, p) {
       const label = formComboLabel(options, v) || String(v);
       const chip = UI.h("span", "ui-tag");
       chip.append(UI.h("span", "ui-tag-text", label));
-      const x = UI.h("button", "ui-tag-remove", "×");
+      const x = UI.glyph("button", "ui-tag-remove", "x", 12);
       x.type = "button";
       x.tabIndex = -1;
       x.disabled = !!p.disabled;

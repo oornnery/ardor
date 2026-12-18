@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from leve import App, Button, Column, Field, Row, State, Switch, Text, set_theme, toast
+from leve import App, Button, Column, Field, Grid, Heading, Row, State, Switch, Text, set_theme, toast
 from leve.components.data import List, Log, Pagination, Table, TableColumn, Tree, TreeItem
 from leve.components.form import (
     Checkbox,
@@ -116,9 +116,9 @@ class Gallery(State):
 
 
 def view(s: Gallery):
-    with Column(gap=4, pad=4, grow=True, css={"overflow_y": "auto"}):
-        yield Text("Entrada", size="xl", weight="bold")
-        with Row(gap=4, wrap=True):
+    with Column(gap=6, pad=6, grow=True, css={"overflow_y": "auto"}):
+        yield Heading("Entrada", level=2)
+        with Grid(cols=3, gap=8):
             with Column(gap=3):
                 yield Input(s.name, label="Nome", placeholder="servidor-01", key="name")
                 yield TextArea(s.notes, label="Notas", rows=3, auto_grow=True, key="notes")
@@ -158,13 +158,14 @@ def view(s: Gallery):
                 yield ColorPicker(Gallery.color, label="Cor", key="color")
             with Column(gap=3):
                 yield InputOTP(Gallery.otp, label="Código", on_complete=Gallery.otp_complete, key="otp")
-                yield Text(s.code_done or "—", muted=True, key="code")
+                if s.code_done:
+                    yield Text(s.code_done, muted=True, size="sm", key="code")
                 yield Rating(Gallery.rating, label="Avaliação", key="rating")
                 with Form(on_submit=Gallery.submit, key="form"):
                     yield Button("Enviar", submit=True, key="submit")
                 yield Switch(Gallery.theme_dark, "Tema escuro", on_change=Gallery.toggle_theme, key="dark")
                 yield Pagination(Gallery.page, pages=12, key="pages")
-        yield Text("Dados", size="xl", weight="bold")
+        yield Heading("Dados", level=2)
         with Row(gap=2, wrap=True):
             yield Button("Adicionar linha", on_click=Gallery.add_row, key="add")
             yield Text(f"{len(s.rows)} linhas — escolhida: {s.picked}", muted=True, key="status")
@@ -178,7 +179,7 @@ def view(s: Gallery):
             height="360px",
             key="table",
         )
-        with Row(gap=4, wrap=True):
+        with Grid(cols=4, gap=4):
             yield List(["um", "dois", "três"], on_pick=Gallery.pick_list, selected=s.list_sel, key="list")
             yield List(["alfa", "beta"], render=lambda item: Text(f"@ {item}"), key="list_render")
             yield Tree(TREE, expanded=Gallery.expanded, selected=Gallery.tree_sel, label="Explorador", key="tree")

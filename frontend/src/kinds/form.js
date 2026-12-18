@@ -402,10 +402,17 @@ UI.kind("slider", {
     const step = p.step ?? 1;
     const cur = (span ? p.value : [p.value ?? min]).map(Number);
     const out = UI.h("span", "ui-slider-value");
+    const track = UI.h("div", "ui-slider-track");
+    const inputs = [];
+    // a faixa preenchida vai de --lo a --hi, em % do trilho
     const show = () => {
       out.textContent = span ? `${cur[0]} – ${cur[1]}` : String(cur[0]);
+      const lo = Number(inputs[0].min);
+      const range = Number(inputs[0].max) - lo || 1;
+      const pct = (v) => `${Math.min(100, Math.max(0, ((v - lo) / range) * 100))}%`;
+      track.style.setProperty("--lo", span ? pct(cur[0]) : "0%");
+      track.style.setProperty("--hi", pct(span ? cur[1] : cur[0]));
     };
-    const inputs = [];
     for (let i = 0; i < (span ? 2 : 1); i++) {
       const input = UI.h("input", "ui-slider-input");
       input.type = "range";
@@ -428,10 +435,11 @@ UI.kind("slider", {
         UI.emit(wrap._node.id, "input", span ? cur.slice() : cur[0]);
       });
       inputs.push(input);
-      box.append(input);
+      track.append(input);
     }
+    box.append(track, out);
     show();
-    wrap.append(box, out);
+    wrap.append(box);
     const help = UI.h("p", "ui-field-help");
     help.hidden = true;
     wrap.append(help);
@@ -457,6 +465,7 @@ UI.kind("slider", {
       for (const input of s.inputs) input.disabled = !!value;
     } else if (prop === "min" || prop === "max" || prop === "step") {
       for (const input of s.inputs) input.setAttribute(prop, String(value));
+      s.show();
     } else if (prop === "error" || prop === "description") UI.fieldHelp(el, node.p);
     else return false;
     return true;

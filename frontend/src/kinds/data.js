@@ -27,7 +27,12 @@ function dataTableHead(el) {
       const btn = UI.h("button", "ui-table-sort");
       btn.type = "button";
       btn.append(UI.h("span", "", col.label));
-      const arrow = UI.h("span", "ui-table-arrow", active === "ascending" ? "↑" : active === "descending" ? "↓" : "↕");
+      const arrow = UI.glyph(
+        "span",
+        "ui-table-arrow",
+        active === "ascending" ? "arrowUp" : active === "descending" ? "arrowDown" : "updown",
+        14,
+      );
       arrow.setAttribute("aria-hidden", "true");
       btn.append(arrow);
       btn.addEventListener("click", () => {
@@ -368,7 +373,8 @@ function dataPaginationRender(el) {
   const pages = Math.max(1, Number(p.pages) || 1);
   el.replaceChildren();
   const add = (text, target, aria, disabled, current) => {
-    const btn = UI.h("button", `ui-pagination-item${current ? " active" : ""}${aria ? " nav" : ""}`, text);
+    const cls = `ui-pagination-item${current ? " active" : ""}${aria ? " nav" : ""}`;
+    const btn = aria ? UI.glyph("button", cls, text) : UI.h("button", cls, text);
     btn.type = "button";
     if (aria) btn.setAttribute("aria-label", aria);
     if (current) btn.setAttribute("aria-current", "page");
@@ -376,7 +382,7 @@ function dataPaginationRender(el) {
     btn.dataset.page = String(target);
     el.append(btn);
   };
-  add("‹", page - 1, "Página anterior", page <= 1, false);
+  add("left", page - 1, "Página anterior", page <= 1, false);
   for (const item of dataPageList(page, pages)) {
     if (item === "…") {
       const dots = UI.h("span", "ui-page-dots", "…");
@@ -384,7 +390,7 @@ function dataPaginationRender(el) {
       el.append(dots);
     } else add(String(item), item, null, false, item === page);
   }
-  add("›", page + 1, "Próxima página", page >= pages, false);
+  add("right", page + 1, "Próxima página", page >= pages, false);
 }
 
 UI.kind("pagination", {
@@ -485,7 +491,9 @@ function dataTreeRow(_el, st, key, entry) {
   row.tabIndex = key === st.active ? 0 : -1;
   row.style.setProperty("--level", String(entry.level - 1));
   if (hasKids) row.setAttribute("aria-expanded", String(open));
-  const caret = UI.h("span", "ui-tree-caret", hasKids ? (open ? "▾" : "▸") : "");
+  const caret = hasKids
+    ? UI.glyph("span", "ui-tree-caret", open ? "down" : "right", 14)
+    : UI.h("span", "ui-tree-caret");
   caret.setAttribute("aria-hidden", "true");
   row.append(caret, UI.h("span", "ui-tree-label", item.label || ""));
   return row;

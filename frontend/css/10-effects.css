@@ -11,12 +11,13 @@
   }
   .ui-toast {
     position: relative;
-    padding: 0.875rem 2.25rem 0.875rem 1rem;
+    padding: 1rem 2.25rem 1rem 1rem;
     border: 1px solid var(--border);
     border-radius: var(--radius);
     background: var(--popover);
     color: var(--popover-foreground);
-    box-shadow: 0 10px 30px -10px rgb(0 0 0 / 0.35);
+    font-size: 14px;
+    box-shadow: var(--ui-shadow);
     animation: ui-toast-in 0.18s ease-out;
   }
   .ui-toast-title {
@@ -24,7 +25,6 @@
   }
   .ui-toast-description {
     color: var(--muted-foreground);
-    font-size: 13px;
   }
   .ui-toast.success {
     border-left: 3px solid var(--success);
@@ -40,14 +40,18 @@
   }
   .ui-toast-close {
     position: absolute;
-    top: 0.5rem;
-    right: 0.5rem;
+    top: 0.625rem;
+    right: 0.625rem;
+    display: inline-flex;
+    padding: 0.125rem;
     border: 0;
+    border-radius: calc(var(--radius) - 4px);
     background: none;
     color: var(--muted-foreground);
     cursor: pointer;
-    font-size: 16px;
-    line-height: 1;
+  }
+  .ui-toast-close:hover {
+    color: var(--foreground);
   }
   @keyframes ui-toast-in {
     from {

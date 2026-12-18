@@ -36,9 +36,11 @@ def _escape(text: Any) -> str:
     return html.escape(str(text))
 
 
-def _svg(width: int, height: int, label: str, body: str) -> str:
+def _svg(width: int, height: int, label: str, body: str, *, stretch: bool = False) -> str:
+    """`stretch`: o SVG estica para a caixa (o traço não engrossa: vector-effect no próprio desenho)."""
+    fit = ' preserveAspectRatio="none"' if stretch else ""
     return (
-        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" role="img" '
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}"{fit} role="img" '
         f'aria-label="{_escape(label)}">{body}</svg>'
     )
 
@@ -46,7 +48,7 @@ def _svg(width: int, height: int, label: str, body: str) -> str:
 def _sparkline(values: Sequence[Any], *, label: str, width: int = 120, height: int = 32) -> str:
     nums = [_number(value, what="valor") for value in values]
     if not nums:
-        return _svg(width, height, label, "")
+        return _svg(width, height, label, "", stretch=True)
     pad = 3.0
     low, high = min(nums), max(nums)
     span = high - low or 1.0
@@ -65,9 +67,9 @@ def _sparkline(values: Sequence[Any], *, label: str, width: int = 120, height: i
         coords = " ".join(f"{_fmt(x)},{_fmt(y)}" for x, y in points)
         body = (
             f'<polyline points="{coords}" fill="none" stroke="var(--chart-1)" '
-            'stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>'
+            'stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>'
         )
-    return _svg(width, height, label, body)
+    return _svg(width, height, label, body, stretch=True)
 
 
 def _legend(series: list[tuple[str, list[float]]]) -> str:

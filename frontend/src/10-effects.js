@@ -15,7 +15,7 @@ UI.toast = ({ text, tone = "default", description, duration = 4 }) => {
   toast.setAttribute("role", tone === "destructive" ? "alert" : "status");
   toast.append(UI.h("div", "ui-toast-title", text));
   if (description) toast.append(UI.h("div", "ui-toast-description", description));
-  const close = UI.h("button", "ui-toast-close", "×");
+  const close = UI.glyph("button", "ui-toast-close", "x", 14);
   close.type = "button";
   close.setAttribute("aria-label", "Fechar aviso");
   close.addEventListener("click", () => toast.remove());

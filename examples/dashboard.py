@@ -213,7 +213,6 @@ def host_table(s: Pinga):
         ],
         sort=Pinga.sort,
         on_pick=Pinga.pick,
-        height=320,
     )
     if s.selected:
         yield Text(f"Selecionado: {s.selected}", muted=True, size="sm")
@@ -250,6 +249,13 @@ def view(s: Pinga):
                 )
             with Page():
                 with Header("Visão geral" if s.page == "overview" else "Ajustes"):
+                    yield Button(
+                        icon="sun" if s.dark else "moon",
+                        on_click=Pinga.set_dark,
+                        value=not s.dark,
+                        variant="ghost",
+                        tooltip="Tema claro" if s.dark else "Tema escuro",
+                    )
                     yield Button(icon="refresh-cw", on_click=Pinga.check, variant="outline", tooltip="Checar agora")
                     yield Button(icon="plus", on_click=Pinga.open_add, variant="primary", tooltip="Novo servidor")
                 if s.page == "overview":

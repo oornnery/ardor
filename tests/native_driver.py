@@ -84,7 +84,8 @@ class Page:
                 }});
                 const t0 = performance.now();
                 ({click_js})(i);
-                await changed;
+                // um clique que não muda nada não pode travar a medição: desiste em 2 s (e o p95 acusa)
+                await Promise.race([changed, new Promise(r => setTimeout(r, 2000))]);
                 window.__bench.times.push(performance.now() - t0);
                 await new Promise(r => setTimeout(r, 5));
               }}

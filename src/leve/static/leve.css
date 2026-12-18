@@ -2,7 +2,26 @@
 /* Ordem das camadas: o CSS do usuário (user) ganha sem !important. Os tokens vêm do Python (theme.py). */
 @layer tokens, base, components, user;
 
+/* o gap= de um container vira --gap; sem isto ele seria herdado e um Column(gap=0) lá fora zeraria o espaçamento
+   de toda Page, aba e grade dentro dele */
+@property --gap {
+  syntax: "*";
+  inherits: false;
+}
+
 @layer base {
+  /* sombras e anel de foco do shadcn (nomes fora do tema para não colidir com App(tokens=...)) */
+  :root {
+    --shadow-xs: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+    --shadow-sm: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
+    --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+    --ring-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 50%, transparent);
+    color-scheme: light;
+  }
+  /* controles nativos (data, cor, barras de rolagem) acompanham o tema */
+  :root.dark {
+    color-scheme: dark;
+  }
   *,
   *::before,
   *::after {
@@ -70,6 +89,56 @@
   .ui-fragment {
     display: contents;
   }
+  /* no escuro os campos ganham um fundo leve, como no shadcn (dark:bg-input/30); :where() deixa foco e
+     estado marcado (mais específicos) ganharem */
+  :where(:root.dark) :is(.ui-input, .ui-select-trigger, .ui-button.outline, .ui-checkbox, .ui-radio, .ui-otp-input) {
+    border-color: var(--input);
+    background-color: color-mix(in oklab, var(--input) 30%, transparent);
+  }
+  /* foco do shadcn: borda na cor do anel + halo de 3px, sem outline */
+  :is(
+    .ui-button,
+    .ui-toggle,
+    .ui-select-trigger,
+    .ui-switch,
+    .ui-checkbox,
+    .ui-radio,
+    .ui-tab,
+    .ui-otp-input,
+    .ui-nav-item,
+    .ui-slider-input
+  ):focus-visible,
+  .ui-input:focus-within {
+    outline: none;
+    border-color: var(--ring);
+    box-shadow: var(--ring-shadow);
+  }
+  /* Row centraliza itens curtos (botão, texto), mas blocos ocupam a altura toda: sem isso uma coluna menor flutua
+     no meio da linha. Vale só sem align explícito (que vira style inline). */
+  .ui-row:not([style*="align-items"])
+    > :is(
+      .ui-column,
+      .ui-card,
+      .ui-form,
+      .ui-grid,
+      .ui-tabs,
+      .ui-field,
+      .ui-list,
+      .ui-tree,
+      .ui-log,
+      .ui-table,
+      .ui-accordion,
+      .ui-collapsible,
+      .ui-alert,
+      .ui-empty
+    ) {
+    align-self: stretch;
+  }
+  /* numa coluna, controles de largura natural não esticam (como no shadcn com items-start); `width` muda isso */
+  .ui-column:not([style*="align-items"])
+    > :is(.ui-button, .ui-toggle, .ui-togglegroup, .ui-badge, .ui-rating, .ui-otp) {
+    align-self: flex-start;
+  }
   /* numa coluna, só quem tem grow encolhe: senão uma tabela com height fixa vira 2px */
   .ui-view > :not(.ui-grow),
   .ui-column > :not(.ui-grow) {
@@ -122,12 +191,13 @@
   }
   .ui-toast {
     position: relative;
-    padding: 0.875rem 2.25rem 0.875rem 1rem;
+    padding: 1rem 2.25rem 1rem 1rem;
     border: 1px solid var(--border);
     border-radius: var(--radius);
     background: var(--popover);
     color: var(--popover-foreground);
-    box-shadow: 0 10px 30px -10px rgb(0 0 0 / 0.35);
+    font-size: 14px;
+    box-shadow: var(--ui-shadow);
     animation: ui-toast-in 0.18s ease-out;
   }
   .ui-toast-title {
@@ -135,7 +205,6 @@
   }
   .ui-toast-description {
     color: var(--muted-foreground);
-    font-size: 13px;
   }
   .ui-toast.success {
     border-left: 3px solid var(--success);
@@ -151,14 +220,18 @@
   }
   .ui-toast-close {
     position: absolute;
-    top: 0.5rem;
-    right: 0.5rem;
+    top: 0.625rem;
+    right: 0.625rem;
+    display: inline-flex;
+    padding: 0.125rem;
     border: 0;
+    border-radius: calc(var(--radius) - 4px);
     background: none;
     color: var(--muted-foreground);
     cursor: pointer;
-    font-size: 16px;
-    line-height: 1;
+  }
+  .ui-toast-close:hover {
+    color: var(--foreground);
   }
   @keyframes ui-toast-in {
     from {
@@ -212,9 +285,11 @@
   }
   h1.ui-heading {
     font-size: 24px;
+    letter-spacing: -0.025em;
   }
   h2.ui-heading {
     font-size: 20px;
+    letter-spacing: -0.025em;
   }
   h3.ui-heading {
     font-size: 17px;
@@ -227,27 +302,29 @@
   .ui-card {
     display: flex;
     flex-direction: column;
-    gap: 1rem;
+    gap: 1.5rem;
     min-width: 0;
-    padding: 1.25rem;
+    padding: 1.5rem;
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: calc(var(--radius) + 4px);
     background: var(--card);
     color: var(--card-foreground);
+    box-shadow: var(--shadow-sm);
   }
   .ui-card-header {
     display: flex;
     flex-direction: column;
-    gap: 0.25rem;
+    gap: 0.375rem;
   }
   .ui-card-title {
     margin: 0;
-    font-size: 15px;
+    font-size: 16px;
     font-weight: 600;
+    line-height: 1;
   }
   .ui-card-desc {
     margin: 0;
-    font-size: 13px;
+    font-size: 14px;
     color: var(--muted-foreground);
   }
   .ui-card-footer {
@@ -255,8 +332,6 @@
     align-items: center;
     justify-content: flex-end;
     gap: 0.5rem;
-    padding-top: 0.75rem;
-    border-top: 1px solid var(--border);
   }
 
   /* Stat */
@@ -266,14 +341,18 @@
     gap: 0.125rem;
     min-width: 0;
   }
+  .ui-stat {
+    gap: 0.375rem;
+  }
   .ui-stat-label {
-    font-size: 12px;
+    font-size: 14px;
     color: var(--muted-foreground);
   }
   .ui-stat-value {
-    font-size: 22px;
+    font-size: 24px;
     font-weight: 600;
     line-height: 1.2;
+    font-variant-numeric: tabular-nums;
   }
   .ui-stat-delta {
     font-size: 12px;
@@ -298,13 +377,18 @@
     display: inline-flex;
     align-items: center;
     gap: 0.25rem;
-    height: 1.25rem;
-    padding: 0 0.5rem;
+    width: fit-content;
+    padding: 0.125rem 0.5rem;
     border: 1px solid transparent;
-    border-radius: 999px;
-    font-size: 11px;
-    font-weight: 600;
+    border-radius: calc(var(--radius) - 2px);
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1rem;
     white-space: nowrap;
+  }
+  .ui-badge > .ui-icon {
+    width: 0.75rem;
+    height: 0.75rem;
   }
   .ui-badge.default {
     background: var(--primary);
@@ -341,8 +425,8 @@
     align-items: center;
     justify-content: center;
     flex: none;
-    width: 2.5rem;
-    height: 2.5rem;
+    width: 2rem;
+    height: 2rem;
     border-radius: 50%;
     object-fit: cover;
   }
@@ -374,14 +458,16 @@
   .ui-kbd {
     display: inline-flex;
     align-items: center;
+    justify-content: center;
+    gap: 0.25rem;
+    min-width: 1.25rem;
     height: 1.25rem;
-    padding: 0 0.375rem;
-    border: 1px solid var(--border);
-    border-radius: calc(var(--radius) - 4px);
+    padding: 0 0.25rem;
+    border-radius: calc(var(--radius) - 6px);
     background: var(--muted);
     color: var(--muted-foreground);
     font-family: inherit;
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 500;
   }
   .ui-code {
@@ -453,16 +539,17 @@
     display: flex;
     align-items: flex-start;
     gap: 0.75rem;
-    padding: 0.875rem 1rem;
+    padding: 0.75rem 1rem;
     border: 1px solid var(--border);
     border-radius: var(--radius);
-    background: var(--background);
-    color: var(--foreground);
+    background: var(--card);
+    color: var(--card-foreground);
+    font-size: 14px;
   }
   .ui-alert-icon {
     flex: none;
-    margin-top: 1px;
-    color: var(--muted-foreground);
+    margin-top: 2px;
+    color: currentColor;
   }
   .ui-alert-content {
     display: flex;
@@ -471,12 +558,11 @@
     min-width: 0;
   }
   .ui-alert-title {
-    font-size: 13px;
-    font-weight: 600;
+    font-weight: 500;
+    line-height: 1.25rem;
   }
   .ui-alert-text {
     margin: 0;
-    font-size: 13px;
     color: var(--muted-foreground);
   }
   .ui-alert.info {
@@ -514,10 +600,10 @@
     overflow: hidden;
     border: 0;
     border-radius: 999px;
-    background: var(--muted);
+    background: color-mix(in oklab, var(--primary) 20%, transparent);
   }
   .ui-progress::-webkit-progress-bar {
-    background: var(--muted);
+    background: color-mix(in oklab, var(--primary) 20%, transparent);
     border-radius: 999px;
   }
   .ui-progress::-webkit-progress-value {
@@ -699,11 +785,12 @@
     height: auto;
     overflow: visible;
   }
+  /* sparkline ocupa a largura que tiver (o SVG estica sem distorcer o traço); width= fixa */
   .ui-chart.sparkline {
-    display: inline-block;
-    width: 120px;
-    max-width: 100%;
-    vertical-align: middle;
+    height: 2rem;
+  }
+  .ui-chart.sparkline svg {
+    height: 100%;
   }
 }
 
@@ -712,7 +799,7 @@
     position: relative;
     display: flex;
     flex-direction: column;
-    height: 24rem;
+    max-height: 24rem;
     min-height: 0;
     border: 1px solid var(--border);
     border-radius: var(--radius);
@@ -724,11 +811,13 @@
     display: grid;
     grid-template-columns: var(--tcols);
     flex: none;
-    height: 2.25rem;
+    height: 2.5rem;
+    overflow: hidden;
+    /* reserva o espaço da barra de rolagem do corpo: senão o cabeçalho desalinha das colunas */
+    scrollbar-gutter: stable;
     border-bottom: 1px solid var(--border);
-    background: var(--muted);
-    color: var(--muted-foreground);
-    font-size: 13px;
+    color: var(--foreground);
+    font-size: 14px;
     font-weight: 500;
   }
   .ui-table-head-cell {
@@ -753,13 +842,15 @@
     color: var(--foreground);
   }
   .ui-table-arrow {
-    font-size: 11px;
+    display: inline-flex;
+    color: var(--muted-foreground);
   }
   .ui-table-body {
     position: relative;
     flex: 1 1 auto;
-    min-height: 0;
+    min-height: var(--rowh, 40px);
     overflow: auto;
+    scrollbar-gutter: stable;
     outline: none;
   }
   .ui-table-body:focus-visible {
@@ -781,18 +872,17 @@
     cursor: pointer;
   }
   .ui-table-row:hover {
-    background: var(--muted);
+    background: color-mix(in oklab, var(--muted) 50%, var(--card));
   }
   .ui-table-row.selected {
-    background: var(--accent);
-    color: var(--accent-foreground);
+    background: var(--muted);
   }
   .ui-table-cell {
     padding: 0 0.75rem;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: 13px;
+    font-size: 14px;
   }
   .align-left {
     justify-content: flex-start;
@@ -808,7 +898,7 @@
   }
   .ui-table-empty {
     position: absolute;
-    inset: 2.25rem 0 0 0;
+    inset: 2.5rem 0 0 0;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -851,23 +941,24 @@
     flex-wrap: wrap;
     gap: 0.25rem;
   }
+  /* como no shadcn: itens "ghost", a página atual "outline" */
   .ui-pagination-item {
-    min-width: 2rem;
-    height: 2rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 2.25rem;
+    height: 2.25rem;
     padding: 0 0.5rem;
-    border: 1px solid var(--border);
+    border: 1px solid transparent;
     border-radius: calc(var(--radius) - 2px);
     background: transparent;
     color: var(--foreground);
-    font-size: 13px;
+    font-size: 14px;
+    font-weight: 500;
     cursor: pointer;
   }
-  .ui-pagination-item.nav {
-    padding: 0 0.375rem;
-    font-size: 16px;
-  }
   .ui-pagination-item:disabled {
-    opacity: 0.4;
+    opacity: 0.5;
     cursor: not-allowed;
   }
   .ui-pagination-item:hover:not(:disabled) {
@@ -875,9 +966,9 @@
     color: var(--accent-foreground);
   }
   .ui-pagination-item.active {
-    border-color: var(--primary);
-    background: var(--primary);
-    color: var(--primary-foreground);
+    border-color: var(--border);
+    background: var(--background);
+    box-shadow: var(--shadow-xs);
   }
   .ui-page-dots {
     padding: 0 0.25rem;
@@ -933,10 +1024,9 @@
     outline-offset: -2px;
   }
   .ui-tree-caret {
+    display: inline-flex;
     flex: none;
     width: 1rem;
-    font-size: 11px;
-    text-align: center;
     color: var(--muted-foreground);
   }
   .ui-tree-label {
@@ -955,19 +1045,21 @@
     white-space: nowrap;
     border: 1px solid transparent;
     border-radius: calc(var(--radius) - 2px);
+    font-size: 14px;
     font-weight: 500;
     cursor: pointer;
     transition:
       background-color 0.15s,
       color 0.15s,
-      opacity 0.15s;
+      box-shadow 0.15s;
     background: var(--primary);
     color: var(--primary-foreground);
+    box-shadow: var(--shadow-xs);
   }
   .ui-button.sm {
     height: 2rem;
+    gap: 0.375rem;
     padding: 0 0.75rem;
-    font-size: 13px;
   }
   .ui-button.md {
     height: 2.25rem;
@@ -990,7 +1082,7 @@
     padding: 0;
   }
   .ui-button:hover {
-    opacity: 0.9;
+    background: color-mix(in oklab, var(--primary) 90%, transparent);
   }
   .ui-button:disabled {
     opacity: 0.5;
@@ -1000,30 +1092,40 @@
     background: var(--secondary);
     color: var(--secondary-foreground);
   }
+  .ui-button.secondary:hover {
+    background: color-mix(in oklab, var(--secondary) 80%, transparent);
+  }
   .ui-button.outline {
-    background: transparent;
+    background: var(--background);
     color: var(--foreground);
     border-color: var(--border);
   }
   .ui-button.ghost {
     background: transparent;
     color: var(--foreground);
+    box-shadow: none;
   }
   .ui-button.outline:hover,
   .ui-button.ghost:hover {
     background: var(--accent);
     color: var(--accent-foreground);
-    opacity: 1;
   }
   .ui-button.destructive {
     background: var(--destructive);
     color: var(--destructive-foreground);
   }
+  .ui-button.destructive:hover {
+    background: color-mix(in oklab, var(--destructive) 90%, transparent);
+  }
   .ui-button.link {
     background: none;
     color: var(--primary);
-    text-decoration: underline;
+    box-shadow: none;
     text-underline-offset: 4px;
+  }
+  .ui-button.link:hover {
+    background: none;
+    text-decoration: underline;
   }
   .ui-spinner-inline {
     width: 1em;
@@ -1041,16 +1143,17 @@
   .ui-field {
     display: flex;
     flex-direction: column;
-    gap: 0.375rem;
+    gap: 0.5rem;
     min-width: 0;
   }
   .ui-label {
-    font-size: 13px;
+    font-size: 14px;
     font-weight: 500;
+    line-height: 1;
   }
   .ui-field-help {
     margin: 0;
-    font-size: 12px;
+    font-size: 13px;
     color: var(--muted-foreground);
   }
   .ui-field-help.error {
@@ -1066,10 +1169,10 @@
     border-radius: calc(var(--radius) - 2px);
     background: transparent;
     color: var(--muted-foreground);
-  }
-  .ui-input:focus-within {
-    outline: 2px solid var(--ring);
-    outline-offset: 2px;
+    box-shadow: var(--shadow-xs);
+    transition:
+      border-color 0.15s,
+      box-shadow 0.15s;
   }
   .ui-input-control {
     flex: 1;
@@ -1080,17 +1183,27 @@
     background: transparent;
     color: var(--foreground);
   }
+  /* o prompt() usa um <input> solto, sem a caixa .ui-input */
   .ui-dialog .ui-input-control {
     height: 2.25rem;
     padding: 0 0.75rem;
     border: 1px solid var(--input);
     border-radius: calc(var(--radius) - 2px);
+    box-shadow: var(--shadow-xs);
+  }
+  .ui-dialog .ui-input-control:focus-visible {
+    border-color: var(--ring);
+    box-shadow: var(--ring-shadow);
   }
   .ui-input-control::placeholder {
     color: var(--muted-foreground);
   }
-  [aria-invalid="true"] {
+  [aria-invalid="true"],
+  .ui-input:has([aria-invalid="true"]) {
     border-color: var(--destructive);
+  }
+  .ui-input:has([aria-invalid="true"]):focus-within {
+    box-shadow: 0 0 0 3px color-mix(in oklab, var(--destructive) 20%, transparent);
   }
   .ui-switch-row {
     display: inline-flex;
@@ -1100,10 +1213,10 @@
   }
   .ui-switch {
     position: relative;
-    width: 2.25rem;
-    height: 1.25rem;
+    width: 2rem;
+    height: 1.15rem;
     padding: 0;
-    border: 0;
+    border: 1px solid transparent;
     border-radius: 999px;
     background: var(--input);
     cursor: pointer;
@@ -1115,17 +1228,16 @@
   }
   .ui-switch-thumb {
     position: absolute;
-    top: 2px;
-    left: 2px;
+    top: 0;
+    left: 0;
     width: 1rem;
     height: 1rem;
     border-radius: 50%;
     background: var(--background);
-    box-shadow: 0 1px 2px rgb(0 0 0 / 0.3);
     transition: transform 0.15s;
   }
   .ui-switch[aria-checked="true"] .ui-switch-thumb {
-    transform: translateX(1rem);
+    transform: translateX(calc(2rem - 1rem - 2px));
   }
   .ui-switch:disabled {
     opacity: 0.5;
@@ -1156,21 +1268,61 @@
     gap: 0.5rem;
     cursor: pointer;
   }
+  /* checkbox e radio desenhados (o nativo muda por sistema); o ✓ é uma máscara pintada com primary-foreground */
   .ui-checkbox,
   .ui-radio {
+    appearance: none;
+    position: relative;
+    display: inline-grid;
+    place-content: center;
+    flex: none;
     width: 1rem;
     height: 1rem;
     margin: 0;
-    accent-color: var(--primary);
+    border: 1px solid var(--input);
+    border-radius: 4px;
+    background: transparent;
+    box-shadow: var(--shadow-xs);
+    cursor: pointer;
+    transition:
+      border-color 0.15s,
+      box-shadow 0.15s;
+  }
+  .ui-radio {
+    border-radius: 50%;
+  }
+  .ui-checkbox:is(:checked, :indeterminate) {
+    border-color: var(--primary);
+    background: var(--primary);
+  }
+  .ui-checkbox:is(:checked, :indeterminate)::before {
+    content: "";
+    width: 0.75rem;
+    height: 0.75rem;
+    background: var(--primary-foreground);
+    mask:
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E")
+      center / contain no-repeat;
+  }
+  .ui-checkbox:indeterminate::before {
+    mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round'%3E%3Cpath d='M5 12h14'/%3E%3C/svg%3E");
+  }
+  .ui-radio:checked::before {
+    content: "";
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 50%;
+    background: var(--primary);
   }
   .ui-checkbox:disabled,
   .ui-radio:disabled {
+    opacity: 0.5;
     cursor: not-allowed;
   }
   .ui-radiogroup {
     display: flex;
     flex-direction: column;
-    gap: 0.375rem;
+    gap: 0.75rem;
   }
   .ui-slider {
     display: flex;
@@ -1178,18 +1330,73 @@
     gap: 0.75rem;
     min-width: 0;
   }
-  .ui-slider.range {
-    gap: 1rem;
-  }
-  .ui-slider-input {
+  .ui-slider-track {
+    position: relative;
+    display: grid;
     flex: 1;
     min-width: 0;
-    accent-color: var(--primary);
+    height: 1rem;
+    --lo: 0%;
+    --hi: 50%;
+  }
+  .ui-slider-track::before {
+    content: "";
+    align-self: center;
+    grid-area: 1 / 1;
+    height: 0.375rem;
+    border-radius: 999px;
+    background: linear-gradient(
+      to right,
+      var(--muted) var(--lo),
+      var(--primary) var(--lo) var(--hi),
+      var(--muted) var(--hi)
+    );
+  }
+  .ui-slider-input {
+    appearance: none;
+    grid-area: 1 / 1;
+    width: 100%;
+    height: 1rem;
+    margin: 0;
+    border-radius: 999px;
+    background: transparent;
     cursor: pointer;
   }
   .ui-slider-input:disabled {
     cursor: not-allowed;
     opacity: 0.5;
+  }
+  /* o anel de foco vai no polegar, não na caixa do input */
+  .ui-slider-input:focus-visible {
+    outline: none;
+  }
+  /* no intervalo os dois inputs se sobrepõem: só os polegares recebem o ponteiro */
+  .ui-slider.range .ui-slider-input {
+    pointer-events: none;
+  }
+  .ui-slider-input::-webkit-slider-thumb {
+    appearance: none;
+    width: 1rem;
+    height: 1rem;
+    border: 1px solid var(--primary);
+    border-radius: 50%;
+    background: var(--background);
+    box-shadow: var(--shadow-sm);
+    pointer-events: auto;
+    transition: box-shadow 0.15s;
+  }
+  .ui-slider-input::-moz-range-thumb {
+    width: 1rem;
+    height: 1rem;
+    border: 1px solid var(--primary);
+    border-radius: 50%;
+    background: var(--background);
+    box-shadow: var(--shadow-sm);
+    pointer-events: auto;
+  }
+  .ui-slider-input:hover::-webkit-slider-thumb,
+  .ui-slider-input:focus-visible::-webkit-slider-thumb {
+    box-shadow: 0 0 0 4px color-mix(in oklab, var(--ring) 50%, transparent);
   }
   .ui-slider-value {
     min-width: 2.5rem;
@@ -1217,7 +1424,11 @@
     color: var(--foreground);
     font-size: 14px;
     text-align: left;
+    box-shadow: var(--shadow-xs);
     cursor: pointer;
+    transition:
+      border-color 0.15s,
+      box-shadow 0.15s;
   }
   .ui-select-trigger:disabled {
     opacity: 0.5;
@@ -1232,9 +1443,10 @@
     color: var(--muted-foreground);
   }
   .ui-select-caret {
+    display: inline-flex;
     flex: none;
-    font-size: 12px;
     color: var(--muted-foreground);
+    opacity: 0.6;
   }
   .ui-select-popup {
     position: absolute;
@@ -1249,7 +1461,7 @@
     border-radius: calc(var(--radius) - 2px);
     background: var(--popover);
     color: var(--popover-foreground);
-    box-shadow: 0 4px 16px -4px color-mix(in oklab, var(--foreground) 25%, transparent);
+    box-shadow: var(--shadow-md);
   }
   .ui-option {
     display: flex;
@@ -1258,7 +1470,7 @@
     padding: 0.375rem 0.5rem;
     border-radius: calc(var(--radius) - 4px);
     font-size: 14px;
-    cursor: pointer;
+    cursor: default;
     user-select: none;
   }
   .ui-option.active {
@@ -1278,21 +1490,24 @@
     align-items: center;
     justify-content: center;
     gap: 0.375rem;
+    min-width: 2.25rem;
     height: 2.25rem;
-    padding: 0 0.75rem;
-    border: 1px solid var(--border);
+    padding: 0 0.5rem;
+    border: 1px solid transparent;
     border-radius: calc(var(--radius) - 2px);
     background: transparent;
     color: var(--foreground);
     font-size: 14px;
+    font-weight: 500;
     cursor: pointer;
     transition:
       background-color 0.15s,
-      color 0.15s;
+      color 0.15s,
+      box-shadow 0.15s;
   }
   .ui-toggle:hover {
-    background: var(--accent);
-    color: var(--accent-foreground);
+    background: var(--muted);
+    color: var(--muted-foreground);
   }
   .ui-toggle[aria-pressed="true"] {
     background: var(--accent);
@@ -1304,8 +1519,27 @@
   }
   .ui-togglegroup {
     display: inline-flex;
-    flex-wrap: wrap;
-    gap: 0.25rem;
+    width: fit-content;
+    border-radius: calc(var(--radius) - 2px);
+    box-shadow: var(--shadow-xs);
+  }
+  .ui-togglegroup > .ui-toggle {
+    border-color: var(--input);
+    border-radius: 0;
+    padding: 0 0.75rem;
+  }
+  .ui-togglegroup > .ui-toggle:not(:first-child) {
+    margin-left: -1px;
+  }
+  .ui-togglegroup > .ui-toggle:first-child {
+    border-radius: calc(var(--radius) - 2px) 0 0 calc(var(--radius) - 2px);
+  }
+  .ui-togglegroup > .ui-toggle:last-child {
+    border-radius: 0 calc(var(--radius) - 2px) calc(var(--radius) - 2px) 0;
+  }
+  .ui-togglegroup > .ui-toggle:focus-visible {
+    position: relative;
+    z-index: 1;
   }
   .ui-tags-box,
   .ui-combobox-box {
@@ -1332,6 +1566,7 @@
     background: var(--secondary);
     color: var(--secondary-foreground);
     font-size: 12px;
+    font-weight: 500;
   }
   .ui-tag-text {
     max-width: 12rem;
@@ -1340,12 +1575,12 @@
     white-space: nowrap;
   }
   .ui-tag-remove {
-    padding: 0 0.125rem;
+    display: inline-flex;
+    padding: 0.125rem;
     border: 0;
+    border-radius: 2px;
     background: none;
     color: var(--muted-foreground);
-    font-size: 14px;
-    line-height: 1;
     cursor: pointer;
   }
   .ui-tag-remove:hover {
@@ -1366,27 +1601,49 @@
     padding: 0.25rem;
   }
   .ui-color-input {
-    width: 2rem;
-    height: 1.75rem;
+    width: 1.75rem;
+    height: 1.625rem;
     padding: 0;
     border: 0;
     background: none;
     cursor: pointer;
   }
+  .ui-color-input::-webkit-color-swatch-wrapper {
+    padding: 0;
+  }
+  .ui-color-input::-webkit-color-swatch {
+    border: 1px solid var(--border);
+    border-radius: calc(var(--radius) - 4px);
+  }
   .ui-otp {
     display: flex;
-    gap: 0.5rem;
+    width: fit-content;
+    border-radius: calc(var(--radius) - 2px);
+    box-shadow: var(--shadow-xs);
   }
   .ui-otp-input {
     width: 2.25rem;
-    height: 2.5rem;
+    height: 2.25rem;
     padding: 0;
     border: 1px solid var(--input);
-    border-radius: calc(var(--radius) - 2px);
+    border-radius: 0;
     background: transparent;
     color: var(--foreground);
-    font-size: 16px;
+    font-size: 14px;
     text-align: center;
+  }
+  .ui-otp-input:not(:first-child) {
+    margin-left: -1px;
+  }
+  .ui-otp-input:first-child {
+    border-radius: calc(var(--radius) - 2px) 0 0 calc(var(--radius) - 2px);
+  }
+  .ui-otp-input:last-child {
+    border-radius: 0 calc(var(--radius) - 2px) calc(var(--radius) - 2px) 0;
+  }
+  .ui-otp-input:focus-visible {
+    position: relative;
+    z-index: 1;
   }
   .ui-otp-input:disabled {
     opacity: 0.5;
@@ -1396,17 +1653,19 @@
     gap: 0.125rem;
   }
   .ui-rating-star {
-    padding: 0 0.125rem;
+    display: inline-flex;
+    padding: 0.125rem;
     border: 0;
     border-radius: calc(var(--radius) - 4px);
     background: none;
-    color: var(--border);
-    font-size: 1.375rem;
-    line-height: 1;
+    color: color-mix(in oklab, var(--muted-foreground) 50%, transparent);
     cursor: pointer;
   }
   .ui-rating-star.filled {
     color: var(--warning);
+  }
+  .ui-rating-star.filled > svg {
+    fill: currentColor;
   }
   .ui-rating-star:disabled {
     cursor: not-allowed;
@@ -1499,8 +1758,8 @@
     align-items: center;
     justify-content: space-between;
     gap: 0.5rem;
-    min-height: 2.75rem;
-    padding: 0.75rem 0.5rem 0.5rem 0.75rem;
+    min-height: 3rem;
+    padding: 0.5rem 0.5rem 0.5rem 1rem;
   }
   .ui-sidebar-title {
     overflow: hidden;
@@ -1529,25 +1788,26 @@
   .ui-sidebar-body {
     display: flex;
     flex-direction: column;
-    gap: 0.125rem;
+    gap: 0.25rem;
     flex: 1 1 auto;
     min-height: 0;
-    padding: 0.25rem;
+    padding: 0.5rem;
     overflow: auto;
   }
   .ui-nav-item {
     display: flex;
     align-items: center;
-    gap: 0.625rem;
+    flex: none;
+    gap: 0.5rem;
     width: 100%;
-    padding: 0.4375rem 0.625rem;
+    height: 2rem;
+    padding: 0 0.5rem;
     overflow: hidden;
     border: 0;
     border-radius: calc(var(--radius) - 2px);
     background: transparent;
     color: inherit;
-    font-size: 13px;
-    font-weight: 500;
+    font-size: 14px;
     text-align: left;
     white-space: nowrap;
     cursor: pointer;
@@ -1558,7 +1818,7 @@
     color: var(--sidebar-accent-foreground);
   }
   .ui-nav-item.active {
-    font-weight: 600;
+    font-weight: 500;
   }
   .ui-sidebar.collapsed .ui-sidebar-title,
   .ui-sidebar.collapsed .ui-nav-label {
@@ -1602,15 +1862,18 @@
   .ui-split-divider::after {
     content: "";
     position: absolute;
-    inset: -3px;
+    inset: 0 -4px;
   }
-  .ui-split-divider:hover,
-  .ui-split-divider:focus-visible {
+  .ui-split.vertical > .ui-split-divider::after {
+    inset: -4px 0;
+  }
+  .ui-split-divider:hover {
     background: var(--ring);
   }
   .ui-split-divider:focus-visible {
-    outline: 2px solid var(--ring);
-    outline-offset: 0;
+    outline: none;
+    background: var(--ring);
+    box-shadow: var(--ring-shadow);
   }
   .ui-split.vertical > .ui-split-divider {
     cursor: row-resize;
@@ -1640,31 +1903,41 @@
   .ui-tabs {
     display: flex;
     flex-direction: column;
-    gap: 0.75rem;
+    gap: 1rem;
     min-width: 0;
     min-height: 0;
   }
   .ui-tablist {
     display: flex;
     align-items: center;
-    gap: 0.25rem;
-    padding: 0.25rem;
+    flex: none;
+    height: 2.25rem;
+    padding: 3px;
     overflow-x: auto;
-    border-radius: calc(var(--radius) - 2px);
+    border-radius: var(--radius);
     background: var(--muted);
     color: var(--muted-foreground);
     align-self: flex-start;
   }
   .ui-tab {
-    padding: 0.375rem 0.75rem;
-    border: 0;
-    border-radius: calc(var(--radius) - 4px);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.375rem;
+    flex: 1;
+    height: 100%;
+    padding: 0 0.5rem;
+    border: 1px solid transparent;
+    border-radius: calc(var(--radius) - 2px);
     background: transparent;
     color: inherit;
-    font-size: 13px;
+    font-size: 14px;
     font-weight: 500;
     white-space: nowrap;
     cursor: pointer;
+    transition:
+      color 0.15s,
+      box-shadow 0.15s;
   }
   .ui-tab:hover {
     color: var(--foreground);
@@ -1672,11 +1945,11 @@
   .ui-tab[aria-selected="true"] {
     background: var(--background);
     color: var(--foreground);
-    box-shadow: 0 1px 2px color-mix(in oklab, var(--foreground) 15%, transparent);
+    box-shadow: var(--shadow-sm);
   }
-  .ui-tab:focus-visible {
-    outline: 2px solid var(--ring);
-    outline-offset: 2px;
+  :root.dark .ui-tab[aria-selected="true"] {
+    border-color: var(--input);
+    background: color-mix(in oklab, var(--input) 30%, transparent);
   }
   .ui-tabpanel {
     display: flex;
@@ -1702,8 +1975,8 @@
     display: flex;
     align-items: center;
     gap: 0.5rem;
-    padding: 0.625rem 0.75rem;
-    font-size: 13px;
+    padding: 0.75rem 1rem;
+    font-size: 14px;
     font-weight: 500;
     list-style: none;
     cursor: pointer;
@@ -1722,22 +1995,26 @@
     border-radius: calc(var(--radius) - 2px);
   }
   .ui-collapsible-chevron {
+    order: 1;
+    margin-left: auto;
     flex: none;
     width: 0.45rem;
     height: 0.45rem;
     border-right: 2px solid currentColor;
     border-bottom: 2px solid currentColor;
-    transform: rotate(-45deg);
+    transform: translateY(-2px) rotate(45deg);
     transition: transform 0.15s;
+    color: var(--muted-foreground);
   }
   .ui-collapsible[open] > .ui-collapsible-summary .ui-collapsible-chevron {
-    transform: rotate(45deg);
+    transform: translateY(2px) rotate(-135deg);
   }
   .ui-collapsible-body {
     display: flex;
     flex-direction: column;
     gap: var(--gap, 0.5rem);
-    padding: 0 0.75rem 0.75rem;
+    padding: 0 1rem 1rem;
+    font-size: 14px;
   }
   .ui-accordion {
     display: flex;
@@ -1846,8 +2123,9 @@
     gap: 0.375rem;
     margin: 0;
     padding: 0;
-    font-size: 13px;
+    font-size: 14px;
     list-style: none;
+    color: var(--muted-foreground);
   }
   .ui-breadcrumb-item {
     display: inline-flex;
@@ -1855,8 +2133,13 @@
     gap: 0.375rem;
   }
   .ui-breadcrumb-item + .ui-breadcrumb-item::before {
-    content: "/";
-    color: var(--muted-foreground);
+    content: "";
+    width: 0.875rem;
+    height: 0.875rem;
+    background: currentColor;
+    mask:
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 18 6-6-6-6'/%3E%3C/svg%3E")
+      center / contain no-repeat;
   }
   .ui-breadcrumb-link {
     padding: 0;
@@ -1868,12 +2151,9 @@
   }
   .ui-breadcrumb-link:hover {
     color: var(--foreground);
-    text-decoration: underline;
-    text-underline-offset: 3px;
   }
   .ui-breadcrumb-current {
     color: var(--foreground);
-    font-weight: 500;
   }
 
   /* AspectRatio */
@@ -1893,7 +2173,7 @@
 
 @layer components {
   :root {
-    --ui-shadow: 0 12px 32px -12px color-mix(in oklab, var(--foreground) 30%, transparent);
+    --ui-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
   }
   :root.dark {
     --ui-shadow: 0 12px 32px -12px color-mix(in oklab, var(--background) 90%, transparent);
@@ -1911,12 +2191,12 @@
     margin: 0;
     min-width: 12rem;
     max-width: min(360px, calc(100vw - 1rem));
-    padding: 0.75rem;
+    padding: 1rem;
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: calc(var(--radius) - 2px);
     background: var(--popover);
     color: var(--popover-foreground);
-    box-shadow: var(--ui-shadow);
+    box-shadow: var(--shadow-md);
   }
   .ui-popover-panel:popover-open {
     display: flex;
@@ -1940,7 +2220,7 @@
     border-radius: calc(var(--radius) - 2px);
     background: var(--popover);
     color: var(--popover-foreground);
-    box-shadow: var(--ui-shadow);
+    box-shadow: var(--shadow-md);
   }
   .ui-menu:popover-open {
     display: flex;
@@ -1957,10 +2237,10 @@
     border-radius: calc(var(--radius) - 4px);
     background: transparent;
     color: inherit;
-    font-size: 13px;
+    font-size: 14px;
     text-align: left;
     white-space: nowrap;
-    cursor: pointer;
+    cursor: default;
   }
   .ui-menu-item:hover,
   .ui-menu-item:focus {
@@ -1982,13 +2262,14 @@
   .ui-menu-shortcut {
     margin-left: auto;
     padding-left: 1rem;
-    font-size: 11px;
+    font-size: 12px;
+    letter-spacing: 0.1em;
     color: var(--muted-foreground);
   }
   .ui-menu-sep {
     flex: none;
     height: 1px;
-    margin: 0.25rem 0;
+    margin: 0.25rem -0.25rem;
     background: var(--border);
   }
   .ui-context-wrap {
@@ -2027,22 +2308,23 @@
     justify-content: space-between;
     gap: 1rem;
     flex: none;
-    padding: 1.25rem 1.25rem 0.75rem;
+    padding: 1.5rem 1.5rem 1rem;
   }
   .ui-modal-titles {
     display: flex;
     flex-direction: column;
-    gap: 0.25rem;
+    gap: 0.5rem;
     min-width: 0;
   }
   .ui-modal-title {
     margin: 0;
-    font-size: 16px;
+    font-size: 18px;
     font-weight: 600;
+    line-height: 1;
   }
   .ui-modal-desc {
     margin: 0;
-    font-size: 13px;
+    font-size: 14px;
     color: var(--muted-foreground);
   }
   .ui-modal-close {
@@ -2050,26 +2332,26 @@
     align-items: center;
     justify-content: center;
     flex: none;
-    width: 1.75rem;
-    height: 1.75rem;
+    width: 1.5rem;
+    height: 1.5rem;
+    margin: -0.5rem -0.5rem 0 0;
     border: 0;
-    border-radius: calc(var(--radius) - 2px);
+    border-radius: calc(var(--radius) - 4px);
     background: transparent;
-    color: var(--muted-foreground);
-    font-size: 18px;
-    line-height: 1;
+    color: var(--foreground);
+    opacity: 0.7;
     cursor: pointer;
+    transition: opacity 0.15s;
   }
   .ui-modal-close:hover {
-    background: var(--accent);
-    color: var(--accent-foreground);
+    opacity: 1;
   }
   .ui-modal-body {
     display: flex;
     flex-direction: column;
-    gap: 0.75rem;
+    gap: 1rem;
     min-height: 0;
-    padding: 0.5rem 1.25rem 1.25rem;
+    padding: 0.25rem 1.5rem 1.5rem;
     overflow: auto;
   }
 
@@ -2137,10 +2419,6 @@
     border-bottom: 1px solid var(--border);
     color: var(--muted-foreground);
   }
-  .ui-palette-search:focus-within {
-    outline: 2px solid var(--ring);
-    outline-offset: -2px;
-  }
   .ui-palette-input {
     flex: 1;
     min-width: 0;
@@ -2167,12 +2445,12 @@
     align-items: center;
     gap: 0.5rem;
     width: 100%;
-    padding: 0.5rem 0.625rem;
+    padding: 0.375rem 0.5rem;
     border: 0;
     border-radius: calc(var(--radius) - 4px);
     background: transparent;
     color: inherit;
-    font-size: 13px;
+    font-size: 14px;
     text-align: left;
     cursor: pointer;
   }
@@ -2204,12 +2482,11 @@
     left: 50%;
     bottom: calc(100% + 0.375rem);
     z-index: 40;
-    padding: 0.25rem 0.5rem;
-    border-radius: calc(var(--radius) - 4px);
+    padding: 0.375rem 0.75rem;
+    border-radius: calc(var(--radius) - 2px);
     background: var(--primary);
     color: var(--primary-foreground);
     font-size: 12px;
-    font-weight: 500;
     white-space: nowrap;
     pointer-events: none;
     opacity: 0;

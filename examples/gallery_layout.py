@@ -218,21 +218,26 @@ def layout_section(s: Gallery):
         Button("Editar", icon="edit", size="sm", variant="ghost"),
         label="Ferramentas",
     )
+    frame = {"border": "1px solid var(--border)", "border_radius": "var(--radius)"}
     yield Split(
-        Column(Text("Painel esquerdo"), Text(f"ratio {s.ratio:.2f}", muted=True, size="sm")),
-        Column(Text("Painel direito"), Text("Arraste o divisor ou use as setas.", muted=True, size="sm")),
+        Column(Text("Painel esquerdo"), Text(f"ratio {s.ratio:.2f}", muted=True, size="sm"), pad=4),
+        Column(Text("Painel direito"), Text("Arraste o divisor ou use as setas.", muted=True, size="sm"), pad=4),
         ratio=Gallery.ratio,
         minimum=0.2,
         maximum=0.8,
         height=40,
+        css=frame,
     )
-    with Scroll(height=24, follow=True):
+    with Scroll(height=24, follow=True, pad=3, css=frame):
         for index in range(1, 13):
             yield Text(f"Linha de log {index}", size="sm")
     with Row(gap=3, align="center", wrap=True):
         yield Center(Text("Centralizado"), height=12, width=24)
         yield AspectRatio(Center(Text("16:9")), ratio=16 / 9, width=40)
-        yield Stack(Avatar(name="Ana"), Badge("1", tone="destructive"))
+        yield Stack(
+            Avatar(name="Ana"),
+            Badge("1", tone="destructive", css={"place_self": "start end", "translate": "40% -40%"}),
+        )
         yield Row(Text("esq"), Spacer(), Text("dir"), width=40)
     with Accordion():
         yield Collapsible(Text("Conteúdo da primeira seção."), title="Primeira seção", open=Gallery.section_open)
