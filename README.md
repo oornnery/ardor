@@ -82,7 +82,8 @@ uv run python examples/todo.py --web
 
 | Exemplo | Mostra |
 |---|---|
-| `dashboard.py` | o Pinga: barra lateral, cartões, gráficos, tabela, diálogo, menu nativo, checagem periódica |
+| `dashboard.py` | o Pinga: barra lateral recolhível, cartões, gráficos, tabela, diálogo, menu nativo, Ctrl+K, checagem periódica |
+| `logs.py` | leitor de logs: abre arquivo, filtra por nível e texto, acompanha o arquivo crescendo, Ctrl+K (sem JS nem Html) |
 | `counter.py` | o mínimo: botões, texto, switch, tema |
 | `todo.py` | `Field`, handler do item, `confirm`, atalho de teclado |
 | `background.py` | `background` com progresso, handler `async`, `every` |

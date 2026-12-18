@@ -142,7 +142,8 @@ class NavItem(Node):
 class Split(Node):
     """Dois painéis com divisor arrastável (pointer e setas). `ratio` vai de 0 a 1.
 
-    Aceita campo (`Split(a, b, ratio=Dash.ratio)`), float + `on_change=`, ou só float.
+    Aceita campo (`Split(a, b, ratio=Dash.ratio)`), float + `on_change=`, ou só float. Os dois painéis vão como
+    argumentos ou pelo bloco (`with Split(): yield a; yield b`).
     `minimum`/`maximum` limitam o ratio; `vertical=True` empilha os painéis.
     """
 
@@ -158,7 +159,7 @@ class Split(Node):
         on_change: Handler | None = None,
         **props: Any,
     ) -> None:
-        if len(children) != 2:
+        if children and len(children) != 2:
             raise TypeError("Split exige exatamente dois filhos")
         low, high = float(minimum), float(maximum)
         if not 0 <= low <= high <= 1:
@@ -177,6 +178,11 @@ class Split(Node):
             **props,
         )
         self.on("change", on_change or setter)
+
+    def __exit__(self, *exc: object) -> None:
+        super().__exit__(*exc)
+        if not exc[0] and len(self.children) != 2:
+            raise TypeError(f"Split exige exatamente dois filhos; o bloco produziu {len(self.children)}")
 
 
 class Scroll(Node):

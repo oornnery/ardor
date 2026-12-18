@@ -82,12 +82,14 @@ UI.kind("sidebar", {
 
 function navContent(el, p) {
   el.replaceChildren();
-  if (p.icon) el.append(UI.icon(p.icon, 18));
+  if (p.icon) el.append(UI.icon(p.icon));
   el.append(UI.h("span", "ui-nav-label", p.text || ""));
   el.classList.toggle("active", !!p.active);
   if (p.active) el.setAttribute("aria-current", "page");
   else el.removeAttribute("aria-current");
-  if (!p.text) el.setAttribute("aria-label", p.tooltip || "item");
+  // a barra recolhida esconde o texto: o nome acessível e a dica (data-label) continuam
+  el.setAttribute("aria-label", p.text || p.tooltip || "item");
+  el.dataset.label = p.text || p.tooltip || "";
 }
 
 UI.kind("nav-item", {

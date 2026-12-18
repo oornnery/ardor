@@ -116,6 +116,27 @@ def test_split_on_change_receives_new_ratio():
     assert t.state.ratio == 0.7
 
 
+def test_split_takes_panes_from_with_block():
+    def view(s: Demo):
+        with Split(ratio=0.4, key="split"):
+            yield Text("a")
+            yield Text("b")
+
+    t = Tester(App(Demo(), view))
+    assert len(t.find("split").children) == 2
+
+
+def test_split_block_with_wrong_pane_count_fails_clearly():
+    from leve.tree import build
+
+    def view(s: Demo):
+        with Split():
+            yield Text("so um")
+
+    with pytest.raises(TypeError, match="exatamente dois"):
+        build(view, Demo())
+
+
 def test_tabs_binding_writes_state_and_swaps_body():
     def view(s: Demo):
         yield Tabs(

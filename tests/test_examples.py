@@ -54,3 +54,24 @@ def test_counter_flow():
     t.settle()
     assert t.find("value").props["text"] == "1"
     t.close()
+
+
+def test_logs_reads_only_new_lines_and_rereads_after_truncate(tmp_path):
+    logs = load("logs")
+    path = tmp_path / "app.log"
+    path.write_text("2026-01-01 10:00:00 INFO api: subiu\nstack trace solto\n", encoding="utf-8")
+    t = Tester(App(logs.LogView(path=str(path), follow=False), logs.view, on_start=logs.LogView.start))
+    assert [(e.level, e.message) for e in t.state.entries] == [("INFO", "subiu"), ("INFO", "stack trace solto")]
+
+    with path.open("a", encoding="utf-8") as fh:
+        fh.write("2026-01-01 10:00:01 ERROR db: caiu\n")
+    t.session.submit(t.session.apply_handler, logs.LogView.tail)
+    t.settle()
+    assert [e.n for e in t.state.entries] == [1, 2, 3]
+    assert t.state.counts == {"INFO": 2, "ERROR": 1}
+
+    path.write_text("2026-01-01 11:00:00 WARN api: rodou\n", encoding="utf-8")  # menor que o lido: relê
+    t.session.submit(t.session.apply_handler, logs.LogView.tail)
+    t.settle()
+    assert [(e.n, e.level) for e in t.state.entries] == [(1, "WARN")]
+    t.close()

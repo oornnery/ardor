@@ -61,7 +61,9 @@ class Node:
         return self
 
     def __exit__(self, *exc: object) -> None:
-        builder = _builder.get()
+        builder = _builder.get(None)
+        if builder is None:  # a view deu erro e o gerador está sendo fechado depois da montagem: nada a desfazer
+            return
         builder.stack.pop()
 
     def transform_event(self, name: str, data: Any) -> Any:
@@ -118,6 +120,10 @@ def coerce(value: Any) -> Node:
         return value
     if isinstance(value, (str, int, float)):
         return Text(value)
+    if inspect.isgenerator(value):
+        raise TypeError(
+            "uma sub-view (gerador) foi passada como argumento; use o bloco: `with Column(): yield sub_view(s)`"
+        )
     raise TypeError(f"a view produziu {type(value).__name__}; produza um componente ou um texto")
 
 

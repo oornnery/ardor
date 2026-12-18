@@ -11,6 +11,10 @@
     background: var(--card);
     color: var(--card-foreground);
   }
+  /* com grow=True a tabela ocupa o espaço que tiver (sem o teto de 24rem) */
+  .ui-table.ui-grow {
+    max-height: none;
+  }
   .ui-table-head {
     display: grid;
     grid-template-columns: var(--tcols);

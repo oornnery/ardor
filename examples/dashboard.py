@@ -14,6 +14,7 @@ from leve import (
     Button,
     Card,
     Column,
+    CommandPalette,
     Dialog,
     Empty,
     Field,
@@ -28,6 +29,7 @@ from leve import (
     Row,
     Select,
     Sidebar,
+    Spacer,
     Sparkline,
     Stat,
     State,
@@ -93,9 +95,20 @@ class Pinga(State):
     dark: bool = False
     sort: tuple[str, bool] | None = None
     selected: str = ""
+    collapsed: bool = False
+    palette: bool = False
 
     def go(self, page: str) -> None:
         self.page = page
+
+    def toggle_sidebar(self) -> None:
+        self.collapsed = not self.collapsed
+
+    def open_palette(self) -> None:
+        self.palette = True
+
+    def toggle_dark(self) -> None:
+        self.set_dark(not self.dark)
 
     def open_add(self) -> None:
         self.adding = True
@@ -236,7 +249,7 @@ def add_dialog(s: Pinga):
 def view(s: Pinga):
     with Column(gap=0, grow=True):
         with Row(gap=0, grow=True, align="stretch"):
-            with Sidebar(title="Pinga"):
+            with Sidebar(title="Pinga", collapsed=s.collapsed, on_toggle=Pinga.toggle_sidebar):
                 yield NavItem(
                     "Visão geral",
                     icon="layout-dashboard",
@@ -244,11 +257,15 @@ def view(s: Pinga):
                     on_click=Pinga.go,
                     value="overview",
                 )
+                yield Spacer()
                 yield NavItem(
                     "Ajustes", icon="settings", active=s.page == "settings", on_click=Pinga.go, value="settings"
                 )
             with Page():
                 with Header("Visão geral" if s.page == "overview" else "Ajustes"):
+                    yield Button(
+                        icon="search", on_click=Pinga.open_palette, variant="ghost", tooltip="Comandos (Ctrl+K)"
+                    )
                     yield Button(
                         icon="sun" if s.dark else "moon",
                         on_click=Pinga.set_dark,
@@ -266,6 +283,23 @@ def view(s: Pinga):
             yield Text(f"{len(s.hosts)} servidores", size="xs", muted=True)
             yield Text("checagem automática ligada" if s.auto else "checagem manual", size="xs", muted=True)
     yield add_dialog(s)
+    yield palette(s)
+
+
+def palette(s: Pinga):
+    yield CommandPalette(
+        open=Pinga.palette,
+        placeholder="Buscar comandos...",
+        items=[
+            MenuItem("Visão geral", Pinga.go, value="overview", icon="layout-dashboard"),
+            MenuItem("Ajustes", Pinga.go, value="settings", icon="settings"),
+            MenuSeparator(),
+            MenuItem("Novo servidor", Pinga.open_add, icon="plus", shortcut="Ctrl+N"),
+            MenuItem("Checar agora", Pinga.check, icon="refresh-cw", shortcut="Ctrl+R"),
+            MenuItem("Tema claro" if s.dark else "Tema escuro", Pinga.toggle_dark, icon="sun-moon", shortcut="Ctrl+D"),
+            MenuItem("Recolher barra lateral", Pinga.toggle_sidebar, icon="panel-left", shortcut="Ctrl+B"),
+        ],
+    )
 
 
 MENU = [
@@ -281,4 +315,11 @@ MENU = [
 ]
 
 if __name__ == "__main__":
-    App(Pinga(hosts=_seed()), view, title="Pinga", theme="light", menu=MENU).run()
+    App(
+        Pinga(hosts=_seed()),
+        view,
+        title="Pinga",
+        theme="light",
+        menu=MENU,
+        keys={"ctrl+k": Pinga.open_palette, "ctrl+b": Pinga.toggle_sidebar, "ctrl+d": Pinga.toggle_dark},
+    ).run()
