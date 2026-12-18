@@ -2,7 +2,7 @@
 
 import pytest
 
-from leve import (
+from ardor import (
     App,
     Button,
     Calendar,
@@ -20,8 +20,8 @@ from leve import (
     State,
     Text,
 )
-from leve.testing import Tester
-from leve.tree import build
+from ardor.testing import Tester
+from ardor.tree import build
 
 
 class S(State):
@@ -38,7 +38,7 @@ def view(s: S):
     yield Calendar(S.day, min="2026-12-01", key="calendar")
     yield DatePicker(S.day, label="Data", placeholder="Quando?", key="date")
     yield Drawer(Text("corpo"), open=S.drawer, title="Gaveta", key="drawer")
-    with HoverCard(Button("@leve"), key="card"):
+    with HoverCard(Button("@ardor"), key="card"):
         yield Text("Lib de UI", key="card-text")
     yield Menubar(
         MenubarMenu("Arquivo", [MenuItem("Abrir", S.did, value="abrir")]),
@@ -87,7 +87,7 @@ def test_hovercard_with_block_fills_the_card_not_the_trigger():
     t = Tester(App(S(), view))
     card = t.find("card")
     trigger, content = card.children
-    assert trigger.props["text"] == "@leve"
+    assert trigger.props["text"] == "@ardor"
     assert content.kind == "hovercard-content"
     assert [c.key for c in content.children] == ["card-text"]
     t.close()

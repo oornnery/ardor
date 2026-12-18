@@ -4,9 +4,9 @@ uv run python examples/gallery_layout.py          # janela nativa
 uv run python examples/gallery_layout.py --web    # no navegador
 """
 
-from leve import App, Button, Column, Grid, Row, SearchButton, State, Text, ThemeToggle
-from leve.components.charts import BarChart, LineChart, Sparkline
-from leve.components.content import (
+from ardor import App, Button, Column, Grid, Row, SearchButton, State, Text, ThemeToggle
+from ardor.components.charts import BarChart, LineChart, Sparkline
+from ardor.components.content import (
     Alert,
     Avatar,
     Badge,
@@ -26,7 +26,7 @@ from leve.components.content import (
     Stepper,
     Timeline,
 )
-from leve.components.layout import (
+from ardor.components.layout import (
     Accordion,
     AspectRatio,
     Breadcrumb,
@@ -49,7 +49,7 @@ from leve.components.layout import (
     Tabs,
     Toolbar,
 )
-from leve.components.overlay import (
+from ardor.components.overlay import (
     CommandPalette,
     ContextMenu,
     Dialog,
@@ -162,7 +162,7 @@ def header() -> Header:
 
 
 def sidebar(s: Gallery):
-    with Sidebar(title="leve", collapsed=s.collapsed, on_toggle=Gallery.toggle_sidebar):
+    with Sidebar(title="ardor", collapsed=s.collapsed, on_toggle=Gallery.toggle_sidebar):
         yield NavItem(
             "Visão geral",
             icon="layout-dashboard",
@@ -293,7 +293,7 @@ def overlay_section(s: Gallery):
             NavGroup(
                 "Começar",
                 [
-                    NavLink("Instalação", Gallery.set_action, "instalação", "uv add leve e uma janela em 5 linhas."),
+                    NavLink("Instalação", Gallery.set_action, "instalação", "uv add ardor e uma janela em 5 linhas."),
                     NavLink("Estado", Gallery.set_action, "estado", "State congelado, um rascunho por evento."),
                     NavLink("View", Gallery.set_action, "view", "Geradores com with: Row, Column, Card."),
                     NavLink("Testes", Gallery.set_action, "testes", "Tester roda a app sem janela."),
@@ -328,10 +328,10 @@ def overlay_section(s: Gallery):
         yield Popover(Text("Conteúdo do popover."), trigger_text="Popover", trigger_icon="info")
         yield DropdownMenu("Ações", trigger_icon="settings", items=menu_items())
         yield Tooltip(Button("Passe o mouse", variant="outline"), "Esta é uma dica")
-        with HoverCard(Button("@leve", variant="link")), Row(gap=3, align="start"):
-            yield Avatar(src=AVATAR_SRC, name="leve")
+        with HoverCard(Button("@ardor", variant="link")), Row(gap=3, align="start"):
+            yield Avatar(src=AVATAR_SRC, name="ardor")
             with Column(gap=1):
-                yield Text("@leve", weight="semibold", size="sm")
+                yield Text("@ardor", weight="semibold", size="sm")
                 yield Text("UI desktop em Python com o visual do shadcn.", size="sm")
                 yield Text("Desde dezembro de 2026", muted=True, size="xs")
     yield ContextMenu(

@@ -13,7 +13,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Literal
 
-log = logging.getLogger("leve")
+log = logging.getLogger("ardor")
 
 LIGHT: dict[str, str] = {
     "radius": "0.625rem",

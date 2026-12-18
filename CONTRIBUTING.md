@@ -5,7 +5,7 @@ O desenho completo está em `docs/design.md`. Este arquivo é o contrato curto p
 ## Mapa
 
 ```text
-src/leve/
+src/ardor/
   state.py        State congelado, rascunho por evento, FieldRef (Dash.campo), Field, caminhos no estado
   tree.py         Node, Text, montagem da view (with/yield), bind(), lazy(), diff → patches
   session.py      fila de eventos (1 por vez), handlers, async, background, timers, diálogos
@@ -28,7 +28,7 @@ frontend/
 
 ## Um componente = 3 partes
 
-### 1. Python (`src/leve/components/<grupo>.py`)
+### 1. Python (`src/ardor/components/<grupo>.py`)
 
 ```python
 class Badge(Node):
@@ -89,7 +89,7 @@ UI.kind("badge", {
 - Visual do shadcn/ui: bordas de 1px `var(--border)`, raio `var(--radius)`, alturas 2rem/2.25rem/2.5rem,
   fonte 14px, foco com `outline: 2px solid var(--ring)`.
 
-Depois de mexer em `frontend/`, rode `uv run python tools/build.py` (gera `src/leve/static/`).
+Depois de mexer em `frontend/`, rode `uv run python tools/build.py` (gera `src/ardor/static/`).
 
 ## Acessibilidade (obrigatório)
 
@@ -101,8 +101,8 @@ Depois de mexer em `frontend/`, rode `uv run python tools/build.py` (gera `src/l
 ## Testes
 
 ```python
-from leve import App, State
-from leve.testing import Tester
+from ardor import App, State
+from ardor.testing import Tester
 
 
 def test_badge_changes_tone():

@@ -14,7 +14,7 @@ function webTransport() {
   const post = (path, body) =>
     fetch(path, {
       method: "POST",
-      headers: { "Content-Type": "application/json", "X-Leve-Token": token },
+      headers: { "Content-Type": "application/json", "X-Ardor-Token": token },
       body: JSON.stringify(body),
     }).then((r) => r.json());
   return {

@@ -255,7 +255,7 @@ UI.receive = (msg) => {
       try {
         ops[op]?.(...args);
       } catch (err) {
-        console.error("leve: patch falhou", op, args, err);
+        console.error("ardor: patch falhou", op, args, err);
       }
     }
   }
@@ -263,8 +263,8 @@ UI.receive = (msg) => {
 
 function mount(msg) {
   document.title = msg.title || document.title;
-  setStyle("leve-tokens", msg.tokens);
-  setStyle("leve-user", `@layer user{${(msg.css || []).join("\n")}}`);
+  setStyle("ardor-tokens", msg.tokens);
+  setStyle("ardor-user", `@layer user{${(msg.css || []).join("\n")}}`);
   UI.keys = new Set(msg.keys || []);
   UI.dev = !!msg.dev;
   UI.setTheme(msg.theme);
@@ -839,7 +839,7 @@ function lookPaint(el, p) {
     btn.setAttribute("aria-pressed", String(p[btn.dataset.field] === btn._value));
   }
   el._motion.setAttribute("aria-checked", String(!!p.motion));
-  setStyle("leve-look", p.css);
+  setStyle("ardor-look", p.css);
   // escala e raio mudam o tamanho do painel aberto: reposiciona para não vazar da tela
   const panel = el.closest(".ui-popover-panel:popover-open");
   if (panel) positionPanel(panel, panel.previousElementSibling);
@@ -3763,7 +3763,7 @@ UI.kind("hovercard-content", {
   },
 });
 
-// Abre e fecha com atraso, como o Radix: passar o mouse de leve não pisca o cartão.
+// Abre e fecha com atraso, como o Radix: passar o mouse de ardor não pisca o cartão.
 UI.kind("hovercard", {
   create() {
     const el = UI.h("span", "ui-hovercard");
@@ -4801,7 +4801,7 @@ function webTransport() {
   const post = (path, body) =>
     fetch(path, {
       method: "POST",
-      headers: { "Content-Type": "application/json", "X-Leve-Token": token },
+      headers: { "Content-Type": "application/json", "X-Ardor-Token": token },
       body: JSON.stringify(body),
     }).then((r) => r.json());
   return {

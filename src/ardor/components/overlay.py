@@ -276,8 +276,8 @@ class _HoverCardContent(Node):
 class HoverCard(Node):
     """Cartão que aparece ao passar o mouse (ou focar) o gatilho; some ao sair. Só no JS, sem ida ao Python.
 
-    `HoverCard(Button("@leve", variant="link"), Text("Lib de UI em Python"))`, ou o conteúdo pelo bloco:
-    `with HoverCard(Button("@leve")): yield Text(...)`. Atrasos em segundos.
+    `HoverCard(Button("@ardor", variant="link"), Text("Lib de UI em Python"))`, ou o conteúdo pelo bloco:
+    `with HoverCard(Button("@ardor")): yield Text(...)`. Atrasos em segundos.
     """
 
     kind = "hovercard"

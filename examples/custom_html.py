@@ -5,7 +5,7 @@ uv run python examples/custom_html.py [--web]
 
 from typing import Any
 
-from leve import App, Button, Column, Field, Header, Html, Input, JsComponent, Row, State, ThemeToggle, toast
+from ardor import App, Button, Column, Field, Header, Html, Input, JsComponent, Row, State, ThemeToggle, toast
 
 
 class Gauge(JsComponent):

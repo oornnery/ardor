@@ -1,4 +1,4 @@
-"""Monta o renderizador em src/leve/static/ a partir de frontend/. Sem Node: só junta os arquivos.
+"""Monta o renderizador em src/ardor/static/ a partir de frontend/. Sem Node: só junta os arquivos.
 
     uv run python tools/build.py           # gera
     uv run python tools/build.py --check   # falha se static/ estiver desatualizado (para as checagens)
@@ -17,7 +17,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 FRONT = ROOT / "frontend"
-STATIC = ROOT / "src" / "leve" / "static"
+STATIC = ROOT / "src" / "ardor" / "static"
 LUCIDE = ROOT / "node_modules" / "lucide-static"
 _SVG_BODY = re.compile(r"<svg[^>]*>(.*)</svg>", re.DOTALL)
 
@@ -62,7 +62,7 @@ def _icons() -> str | None:
 def outputs() -> dict[str, str]:
     files = {
         "renderer.js": _js(),
-        "leve.css": _css(),
+        "ardor.css": _css(),
         "index.html": (FRONT / "index.html").read_text(encoding="utf-8"),
     }
     icons = _icons()
@@ -93,7 +93,7 @@ def main() -> int:
             target.write_text(content, encoding="utf-8")
             print(f"gerado: {target.relative_to(ROOT)} ({len(content.encode()) // 1024} KB)")
     if stale:
-        print(f"desatualizado em src/leve/static: {', '.join(stale)}. Rode: uv run python tools/build.py")
+        print(f"desatualizado em src/ardor/static: {', '.join(stale)}. Rode: uv run python tools/build.py")
         return 1
     return 0
 

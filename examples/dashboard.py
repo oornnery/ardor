@@ -1,4 +1,4 @@
-"""Pinga em leve: monitor de servidores com barra lateral, cartões, gráfico, tabela, diálogo e checagem periódica.
+"""Pinga em ardor: monitor de servidores com barra lateral, cartões, gráfico, tabela, diálogo e checagem periódica.
 
     uv run python examples/dashboard.py [--web]
 
@@ -8,7 +8,7 @@ As latências são simuladas (sem rede), para o exemplo rodar em qualquer lugar.
 import random
 from dataclasses import replace
 
-from leve import (
+from ardor import (
     App,
     Badge,
     Button,

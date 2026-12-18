@@ -29,7 +29,7 @@ class Effects:
     actions: list[Callable[[Session], None]] = field(default_factory=list)
 
 
-_current: ContextVar[Effects] = ContextVar("leve_effects")
+_current: ContextVar[Effects] = ContextVar("ardor_effects")
 
 
 def _sink(name: str) -> Effects:

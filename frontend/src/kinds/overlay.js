@@ -600,7 +600,7 @@ UI.kind("hovercard-content", {
   },
 });
 
-// Abre e fecha com atraso, como o Radix: passar o mouse de leve não pisca o cartão.
+// Abre e fecha com atraso, como o Radix: passar o mouse de ardor não pisca o cartão.
 UI.kind("hovercard", {
   create() {
     const el = UI.h("span", "ui-hovercard");

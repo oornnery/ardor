@@ -7,7 +7,7 @@ import asyncio
 import time
 from datetime import datetime
 
-from leve import App, Button, Column, Header, Row, State, Text, ThemeToggle, background, every, stop_every, toast
+from ardor import App, Button, Column, Header, Row, State, Text, ThemeToggle, background, every, stop_every, toast
 
 
 def crunch(steps: int):

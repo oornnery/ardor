@@ -1,7 +1,7 @@
 """Modo navegador: a mesma app num navegador, servida em 127.0.0.1. Só stdlib.
 
 Python → JS por SSE (`GET /api/stream`); JS → Python por POST (`/api/ready`, `/api/event`, `/api/rows`).
-Um token aleatório por execução vai no fragmento da URL (`#token=...`) e volta no cabeçalho `X-Leve-Token`;
+Um token aleatório por execução vai no fragmento da URL (`#token=...`) e volta no cabeçalho `X-Ardor-Token`;
 só o SSE leva o token na query, porque o EventSource não manda cabeçalhos. Uma aba por vez: abrir outra
 remonta a tela nela.
 
@@ -33,7 +33,7 @@ if TYPE_CHECKING:
     from ..state import State
 
 STATIC = Path(__file__).resolve().parent.parent / "static"
-TOKEN_HEADER = "X-Leve-Token"  # noqa: S105  nome do cabeçalho, não um segredo
+TOKEN_HEADER = "X-Ardor-Token"  # noqa: S105  nome do cabeçalho, não um segredo
 MAX_BODY = 1_000_000  # bytes num POST; um evento é pequeno
 MAX_ROWS = 500
 KEEPALIVE_S = 15
@@ -62,7 +62,7 @@ class WebTransport:
 
 def _handler(session: Session, transport: WebTransport, token: str) -> type[BaseHTTPRequestHandler]:
     class Handler(BaseHTTPRequestHandler):
-        server_version = "leve"
+        server_version = "ardor"
 
         def log_message(self, format: str, *args: Any) -> None:
             return  # sem log por pedido: o token apareceria nas URLs do SSE
@@ -158,7 +158,7 @@ def _handler(session: Session, transport: WebTransport, token: str) -> type[Base
 
 
 def run_web(app: App[Any], *, port: int = 0, smoke: float | None = None) -> State:
-    open_browser = not os.environ.get("LEVE_NO_BROWSER")  # testes e CI não abrem o navegador
+    open_browser = not os.environ.get("ARDOR_NO_BROWSER")  # testes e CI não abrem o navegador
     token = secrets.token_urlsafe(24)
     transport = WebTransport()
     session = Session(app, transport)
@@ -166,7 +166,7 @@ def run_web(app: App[Any], *, port: int = 0, smoke: float | None = None) -> Stat
     server.daemon_threads = True
     transport.server = server
     url = f"http://127.0.0.1:{server.server_address[1]}/#token={token}"
-    print(f"leve: {app.title} em {url}", flush=True)
+    print(f"ardor: {app.title} em {url}", flush=True)
     if smoke is not None:
         threading.Timer(smoke, transport.close).start()
     elif open_browser:

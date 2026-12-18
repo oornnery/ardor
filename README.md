@@ -1,11 +1,11 @@
-# leve (nome provisório)
+# ardor
 
 UI desktop em Python com o visual do shadcn/ui. A janela é do pywebview, sem servidor e sem porta, e a mesma
 app também abre no navegador com `--web`. Você escreve o estado e a view em Python, e a lib cuida do resto: os
 eventos chegam como handlers, a tela muda por diff.
 
 ```python
-from leve import App, Button, Column, Row, State, Switch, Text, toast
+from ardor import App, Button, Column, Row, State, Switch, Text, toast
 
 
 class Counter(State):
@@ -57,7 +57,7 @@ Precisa de Python 3.14+ (t-strings, PEP 750). No Linux a janela usa Qt:
 
 ## Componentes
 
-Todos saem de `from leve import ...` (127 nomes).
+Todos saem de `from ardor import ...` (127 nomes).
 
 | Grupo | Componentes |
 |---|---|
@@ -108,7 +108,7 @@ Flags de linha de comando em qualquer app: `--web`, `--port N`, `--dev` (erros c
 ## Testar uma app
 
 ```python
-from leve.testing import Tester
+from ardor.testing import Tester
 
 t = Tester(App(Todo(), view))
 t.type("entry", "Pão")  # pela key= ou pelo texto
@@ -118,10 +118,10 @@ assert t.state.tasks[-1].title == "Pão"
 
 ## Empacotar (Linux)
 
-Com PyInstaller, num venv com `leve[qt]` instalado. `--collect-data leve` leva o renderizador junto:
+Com PyInstaller, num venv com `ardor[qt]` instalado. `--collect-data ardor` leva o renderizador junto:
 
 ```bash
-pyinstaller --onedir --name minha-app --collect-data leve minha_app.py
+pyinstaller --onedir --name minha-app --collect-data ardor minha_app.py
 ```
 
 Testado com o `counter.py` (PyInstaller 6.22, PySide6 6.12): a pasta `dist/minha-app` roda sem Python
@@ -138,7 +138,7 @@ Para levar a fonte junto com a app, use `@font-face` em `css=` e, se quiser outr
 
 ```bash
 uv sync --extra qt && npm install
-uv run python tools/build.py      # junta frontend/ em src/leve/static/
+uv run python tools/build.py      # junta frontend/ em src/ardor/static/
 uv run ruff check && uv run ruff format --check && uv run ty check && uv run pytest -q && npm run lint
 uv run pytest -m native -s        # abre janelas de verdade: cenários clicados pelo JS e medição de latência
 ```
@@ -158,15 +158,15 @@ as variantes do Pinga medidas na mesma máquina (`pinga/tools/measure.py`, 2 rod
 
 | App | RSS | abrir e fechar |
 |---|---|---|
-| leve, aba Tabela (32 nós; a tabela é virtual) | 571 MB | 0,5 s |
-| leve, aba Cartões (3.532 nós, 500 sparklines) | 616 MB | 0,6 s |
+| ardor, aba Tabela (32 nós; a tabela é virtual) | 571 MB | 0,5 s |
+| ardor, aba Cartões (3.532 nós, 500 sparklines) | 616 MB | 0,6 s |
 | Pinga V1 (pywebview + HTML à mão) | 737–750 MB | 0,9–1,9 s |
 | Pinga V4 (FastAPI + navegador embutido) | 828–833 MB | 3,2 s |
 
-O Pinga lê os 500 servidores de um SQLite e a leve os gera na memória, então a diferença de abertura
+O Pinga lê os 500 servidores de um SQLite e o ardor os gera na memória, então a diferença de abertura
 é em parte isso; a de memória não.
 
-Renderizador com o catálogo inteiro: `renderer.js` 120 KB (26 KB gzip) e `leve.css` 55 KB (9 KB gzip).
+Renderizador com o catálogo inteiro: `renderer.js` 120 KB (26 KB gzip) e `ardor.css` 55 KB (9 KB gzip).
 
 
 Como escrever um componente: `CONTRIBUTING.md`. O desenho completo, com as decisões e as medições:

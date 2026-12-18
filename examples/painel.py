@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from leve import (
+from ardor import (
     App,
     Appearance,
     Badge,
@@ -49,7 +49,7 @@ from leve import (
     quit_app,
     toast,
 )
-from leve.components.content import Tone
+from ardor.components.content import Tone
 
 
 @dataclass(frozen=True)

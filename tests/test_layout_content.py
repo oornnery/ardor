@@ -2,9 +2,9 @@
 
 import pytest
 
-from leve import App, Button, Row, State, Text
-from leve.components.charts import BarChart, LineChart, Sparkline
-from leve.components.content import (
+from ardor import App, Button, Row, State, Text
+from ardor.components.charts import BarChart, LineChart, Sparkline
+from ardor.components.content import (
     Alert,
     Avatar,
     Badge,
@@ -24,7 +24,7 @@ from leve.components.content import (
     Stepper,
     Timeline,
 )
-from leve.components.layout import (
+from ardor.components.layout import (
     Accordion,
     AspectRatio,
     Breadcrumb,
@@ -42,7 +42,7 @@ from leve.components.layout import (
     Tabs,
     Toolbar,
 )
-from leve.components.overlay import (
+from ardor.components.overlay import (
     CommandPalette,
     ContextMenu,
     Dialog,
@@ -53,7 +53,7 @@ from leve.components.overlay import (
     Sheet,
     Tooltip,
 )
-from leve.testing import Tester
+from ardor.testing import Tester
 
 
 class Demo(State):
@@ -127,7 +127,7 @@ def test_split_takes_panes_from_with_block():
 
 
 def test_split_block_with_wrong_pane_count_fails_clearly():
-    from leve.tree import build
+    from ardor.tree import build
 
     def view(s: Demo):
         with Split():

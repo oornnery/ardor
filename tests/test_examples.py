@@ -7,9 +7,9 @@ from types import ModuleType
 
 import pytest
 
-from leve import App, State
-from leve.testing import Tester
-from leve.tree import iter_nodes
+from ardor import App, State
+from ardor.testing import Tester
+from ardor.tree import iter_nodes
 
 EXAMPLES = Path(__file__).resolve().parent.parent / "examples"
 

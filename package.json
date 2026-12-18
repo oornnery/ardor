@@ -1,5 +1,5 @@
 {
-  "name": "leve-frontend",
+  "name": "ardor-frontend",
   "private": true,
   "description": "Ferramentas do renderizador: lint/format (Biome) e os ícones Lucide. Quem usa a lib não precisa de Node.",
   "scripts": {

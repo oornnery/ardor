@@ -4,7 +4,7 @@ import re
 
 import pytest
 
-from leve import (
+from ardor import (
     App,
     Appearance,
     Fab,
@@ -23,10 +23,10 @@ from leve import (
     State,
     ThemeToggle,
 )
-from leve.components.chrome import _clean_look
-from leve.components.overlay import _menu_data
-from leve.testing import Tester
-from leve.theme import ACCENTS, look_css, luminance
+from ardor.components.chrome import _clean_look
+from ardor.components.overlay import _menu_data
+from ardor.testing import Tester
+from ardor.theme import ACCENTS, look_css, luminance
 
 
 class S(State):

@@ -4,8 +4,8 @@ Rascunho para discussão. Nada aqui foi implementado como biblioteca. O que foi 
 de [`prototypes/ui-lib/`](../prototypes/ui-lib/) e marcado como "medido". O que vem de documentação tem link.
 O que é palpite meu está marcado como **SUPOSIÇÃO**.
 
-Nome provisório: `leve`. **Não é o nome final**: `leve` já existe no PyPI (uma lib de busca de texto). Livres
-quando conferi: `brisa`, `brisa-ui`, `leve-ui`.
+Nome: `ardor` (livre no PyPI em 2026-12-18). O nome provisório era `leve`, que já existe no PyPI (uma lib de
+busca de texto).
 
 **Mapa:** 0 resumo · 1 o que já existe · 2 API · 3 t-strings · 4 HTML/CSS/JS do usuário · 5 protocolo ·
 6 estado, erros e async · 7 estrutura e MVP · 8 frontend e motores web · 9 modos (nativo, navegador, celular)
@@ -52,7 +52,7 @@ Fontes: [NiceGUI deploy/native](https://nicegui.io/documentation/section_configu
 [Flet declarativo](https://flet.dev/docs/cookbook/declarative-vs-imperative),
 [Flet DataTable](https://flet.dev/docs/controls/datatable), [Flet WebView](https://flet.dev/docs/controls/webview).
 
-**O espaço da `leve`:** visual shadcn, **nenhuma porta aberta**, Python puro na API e diff no Python.
+**O espaço da `ardor`:** visual shadcn, **nenhuma porta aberta**, Python puro na API e diff no Python.
 Nenhum dos três junta esses quatro pontos.
 
 O que pegar de cada um:
@@ -85,7 +85,7 @@ grandes não entram na árvore (seção 5), e `lazy(card, host)` reaproveita sub
 view lê os campos dele, e a lib descobre o que mudou depois de cada handler, sem nada marcado.
 
 ```python
-from leve import App, Button, Card, Field, IconButton, Input, State, Switch, Table, Text
+from ardor import App, Button, Card, Field, IconButton, Input, State, Switch, Table, Text
 
 
 class Dash(State):  # campos como num dataclass; o objeto é congelado
@@ -167,7 +167,7 @@ App(Dash(hosts=load_hosts()), view, theme="dark").run()
   É o `notify` do Textual, sem precisar do `self`.
 
 ```python
-from leve import background, confirm, toast
+from ardor import background, confirm, toast
 
 
 class Dash(State):
@@ -206,7 +206,7 @@ conforme o lugar onde cai.
 Protótipo: [`tstring_html.py`](../prototypes/ui-lib/tstring_html.py) (com autoverificação, passou).
 
 ```python
-from leve import Html
+from ardor import Html
 
 
 def host_card(h: Host, on_remove):
@@ -278,7 +278,7 @@ yield Chart(points=s.history, on_pick=Dash.select_point)  # emit("pick", i) cham
 - Proposta:
   - layout por props (`gap`, `pad`, `grow`, `cols`, `align`);
   - um conjunto pequeno de utilitários já incluído no pacote;
-  - um comando opcional `leve css` que roda o binário standalone do Tailwind sobre o código do usuário.
+  - um comando opcional `ardor css` que roda o binário standalone do Tailwind sobre o código do usuário.
 - **SUPOSIÇÃO**: o binário standalone do Tailwind v4 lê arquivos `.py` como fonte. Falta conferir.
 
 ## 5. Protocolo Python ↔ JS
@@ -378,9 +378,9 @@ class Dash(State):
 ## 7. Estrutura da lib e MVP
 
 ```text
-leve/
+ardor/
   pyproject.toml          dependências: pywebview; o motor web é o do sistema. Nada de Node para quem usa
-  src/leve/
+  src/ardor/
     __init__.py           só reexporta a API pública (curto)
     app.py                App, run(), fila de eventos, loop asyncio, flush em lote, páginas
     state.py              State congelado, rascunho por evento, descritores de campo, Field
@@ -393,7 +393,7 @@ leve/
     testing.py            Tester: roda o App sem janela, clica por id, confere estado e patches
     transport/
       native.py           pywebview: js_api + evaluate_js (padrão, sem porta)
-      web.py              WebSocket local (extra opcional leve[web])
+      web.py              WebSocket local (extra opcional ardor[web])
     components/
       layout.py           Row, Column, Grid, Center, Spacer, Page, Sidebar, Nav, Separator
       content.py          Text, Heading, Badge, Card, Stat, Icon
@@ -453,7 +453,7 @@ O ponto central: **quem decide o que mudou é o Python.** O JS recebe "mude a pr
 - **Tema do shadcn:** `:root` e `.dark` com cores em `oklch`; `--radius` padrão `0.625rem`.
   - Variáveis: `background`, `foreground`, `card`, `popover`, `primary`, `secondary`, `muted`, `accent` (cada
     uma com `-foreground`), `destructive`, `border`, `input`, `ring`, `chart-1..5` e `sidebar-*`.
-  - A `leve` usa exatamente esses nomes, então um tema feito no gerador do shadcn funciona colado.
+  - A `ardor` usa exatamente esses nomes, então um tema feito no gerador do shadcn funciona colado.
   - ([theming](https://ui.shadcn.com/docs/theming))
 - **Radix no Preact:**
   - O Radix pede `react` 16.8–19 e não menciona Preact.
@@ -527,7 +527,7 @@ Python) e `apply` (Python → JS). O `State`, a view e os componentes continuam 
 | **navegador** (`App(...).run(web=True)`) | WebSocket num servidor local | sim, 127.0.0.1 | também serve para desenvolver com recarga a quente; um `State` por aba |
 | **celular** | o mesmo modo navegador, dentro de um app Briefcase com `toga.WebView` apontando para 127.0.0.1 (o caminho da V7) | sim, só dentro do app | `toga.WebView` não tem `js_api`; a fila da V10 levou de 8 a 53 ms, então o WebSocket deve ganhar (**SUPOSIÇÃO**) |
 
-- O modo navegador precisa de uma dependência opcional (`leve[web]`), porque a stdlib não tem WebSocket.
+- O modo navegador precisa de uma dependência opcional (`ardor[web]`), porque a stdlib não tem WebSocket.
   **SUPOSIÇÃO**: Starlette + uvicorn, como na V3/V7.
 - Com o modo navegador acessível por outras pessoas, entram coisas que o nativo não tem: um estado por usuário,
   login, CSRF e limites. Fica fora do MVP, que só escuta em 127.0.0.1, com token como no Pinga.
@@ -658,7 +658,7 @@ escuro.
 ### A. `with` + valores reativos (estilo NiceGUI)
 
 ```python
-from leve import ui, reactive
+from ardor import ui, reactive
 
 hosts = reactive(load_hosts())
 query = reactive("")
@@ -696,7 +696,7 @@ ui.run(theme=lambda: "dark" if dark() else "light")
 ### B. Estado como classe mutável + função de view (Reflex, ou o modo declarativo do Flet)
 
 ```python
-from leve import ui
+from ardor import ui
 
 
 class Dash(ui.State):
@@ -739,7 +739,7 @@ def dashboard(s: Dash):
 ui.run(Dash, dashboard, theme=lambda s: "dark" if s.dark else "light")
 ```
 
-- Bom: o estado fica num lugar só; quem vem do Reflex se acha. Como a `leve` não compila a view para JS, aqui
+- Bom: o estado fica num lugar só; quem vem do Reflex se acha. Como a `ardor` não compila a view para JS, aqui
   `s.visible` é um valor de verdade e `if`/`for` funcionam (diferente do Reflex).
 - Ruim: com estado mutável, a lib precisa espiar cada atribuição para saber o que mudou (um proxy), e o
   `self.hosts.append(x)` sem reatribuir passa despercebido.
@@ -748,8 +748,8 @@ ui.run(Dash, dashboard, theme=lambda s: "dark" if s.dark else "light")
 ### C. Model imutável + funções + view que faz `yield` (estilo tuitela)
 
 ```python
-from leve import App, Badge, Button, Card, Field, Grid, Heading, Input, Model, Nav, Page, Row, Sidebar
-from leve import Stat, Switch, Table, Text
+from ardor import App, Badge, Button, Card, Field, Grid, Heading, Input, Model, Nav, Page, Row, Sidebar
+from ardor import Stat, Switch, Table, Text
 
 
 class Dash(Model):

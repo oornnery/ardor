@@ -3,7 +3,7 @@
 uv run python examples/todo.py [--web]
 """
 
-from leve import (
+from ardor import (
     App,
     Button,
     Checkbox,

@@ -18,8 +18,8 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from leve import App, State
-from leve.transport.native import NativeTransport, run_native
+from ardor import App, State
+from ardor.transport.native import NativeTransport, run_native
 
 EXAMPLES = Path(__file__).resolve().parent.parent / "examples"
 POLL_S = 0.02

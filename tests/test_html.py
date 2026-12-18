@@ -2,7 +2,7 @@
 
 import pytest
 
-from leve.html import Element, raw, render
+from ardor.html import Element, raw, render
 
 
 def test_text_and_attributes_are_escaped():

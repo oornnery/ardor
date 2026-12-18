@@ -8,8 +8,8 @@ import urllib.request
 
 import pytest
 
-from leve import App, Button, State, Text
-from leve.theme import DARK, LIGHT, contrast_warnings, theme_css
+from ardor import App, Button, State, Text
+from ardor.theme import DARK, LIGHT, contrast_warnings, theme_css
 
 
 def test_default_theme_passes_contrast():
@@ -38,9 +38,9 @@ def view(s: S):
 
 @pytest.fixture
 def web_app(monkeypatch):
-    from leve.transport import web
+    from ardor.transport import web
 
-    monkeypatch.setenv("LEVE_NO_BROWSER", "1")
+    monkeypatch.setenv("ARDOR_NO_BROWSER", "1")
     printed = []
     monkeypatch.setattr("builtins.print", lambda *a, **k: printed.append(" ".join(map(str, a))))
     app = App(S(), view)
@@ -56,7 +56,7 @@ def web_app(monkeypatch):
 
 
 def _post(url: str, body: dict, token: str | None) -> dict:
-    headers = {"Content-Type": "application/json"} | ({"X-Leve-Token": token} if token else {})
+    headers = {"Content-Type": "application/json"} | ({"X-Ardor-Token": token} if token else {})
     req = urllib.request.Request(url, json.dumps(body).encode(), headers)  # noqa: S310  127.0.0.1 do teste
     with urllib.request.urlopen(req, timeout=3) as r:  # noqa: S310
         return json.loads(r.read())

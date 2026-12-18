@@ -294,7 +294,7 @@ class Accordion(Node):
 
 
 class Separator(Node):
-    """Linha divisória, com rótulo opcional. (O `leve.Separator` do menu nativo é outro tipo.)"""
+    """Linha divisória, com rótulo opcional. (O `ardor.Separator` do menu nativo é outro tipo.)"""
 
     kind = "separator"
 

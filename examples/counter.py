@@ -4,7 +4,7 @@ uv run python examples/counter.py          # janela nativa
 uv run python examples/counter.py --web    # no navegador
 """
 
-from leve import App, Button, Column, Row, State, Text, ThemeToggle, toast
+from ardor import App, Button, Column, Row, State, Text, ThemeToggle, toast
 
 
 class Counter(State):

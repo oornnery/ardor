@@ -1,6 +1,6 @@
 """Peças do painel denso: densidade compacta, Card com ícone/meta/ação, pontos de estado, dica ⓘ e PageHeader."""
 
-from leve import (
+from ardor import (
     App,
     Badge,
     Button,
@@ -13,7 +13,7 @@ from leve import (
     Switch,
     Text,
 )
-from leve.testing import Tester
+from ardor.testing import Tester
 
 
 class S(State):

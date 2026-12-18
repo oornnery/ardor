@@ -1,6 +1,6 @@
 [project]
-name = "leve"  # provisório: o nome final ainda não foi escolhido (`leve` já existe no PyPI)
-version = "0.0.4"
+name = "ardor"
+version = "0.0.5"
 description = "UI desktop em Python com visual shadcn: estado no Python, WebView desenhando, sem servidor e sem porta."
 readme = "README.md"
 requires-python = ">=3.14"  # t-strings (PEP 750)
@@ -39,7 +39,7 @@ ignore = [
 "examples/**" = ["S311"]        # dados de exemplo com random
 
 [tool.ruff.lint.isort]
-known-first-party = ["leve"]
+known-first-party = ["ardor"]
 
 [tool.ty.src]
 include = ["src", "tests", "examples"]

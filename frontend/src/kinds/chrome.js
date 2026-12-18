@@ -118,7 +118,7 @@ function lookPaint(el, p) {
     btn.setAttribute("aria-pressed", String(p[btn.dataset.field] === btn._value));
   }
   el._motion.setAttribute("aria-checked", String(!!p.motion));
-  setStyle("leve-look", p.css);
+  setStyle("ardor-look", p.css);
   // escala e raio mudam o tamanho do painel aberto: reposiciona para não vazar da tela
   const panel = el.closest(".ui-popover-panel:popover-open");
   if (panel) positionPanel(panel, panel.previousElementSibling);

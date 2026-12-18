@@ -26,7 +26,7 @@ from .tree import UNSET, Callback, Node, build, diff, iter_nodes
 if TYPE_CHECKING:
     from .app import App
 
-log = logging.getLogger("leve")
+log = logging.getLogger("ardor")
 _STOP = object()
 WORKERS = 4  # threads para background() e diálogos de arquivo
 
@@ -90,12 +90,12 @@ class Session:
         self.timers: dict[Any, threading.Event] = {}
         self.lock = threading.RLock()
         self.jobs: queue.Queue[Any] = queue.Queue()
-        self.executor = ThreadPoolExecutor(WORKERS, thread_name_prefix="leve-bg")
+        self.executor = ThreadPoolExecutor(WORKERS, thread_name_prefix="ardor-bg")
         self.loop: asyncio.AbstractEventLoop | None = None
         self.started = False
         self.pending = 0  # tarefas fora da fila (background, async, diálogos); o Tester espera chegar a zero
         self._pending_lock = threading.Lock()
-        self.worker = threading.Thread(target=self._work, name="leve-worker", daemon=True)
+        self.worker = threading.Thread(target=self._work, name="ardor-worker", daemon=True)
         self.worker.start()
 
     # ------------------------------------------------------------ chamados pelos transportes (qualquer thread)
@@ -298,7 +298,7 @@ class Session:
     def _start_async(self, coro: Coroutine[Any, Any, Any], draft: State) -> None:
         if self.loop is None:
             self.loop = asyncio.new_event_loop()
-            threading.Thread(target=self.loop.run_forever, name="leve-async", daemon=True).start()
+            threading.Thread(target=self.loop.run_forever, name="ardor-async", daemon=True).start()
         self._track(1)
         future = asyncio.run_coroutine_threadsafe(self._drive(coro, draft), self.loop)
         future.add_done_callback(lambda _: self._track(-1))
@@ -380,7 +380,7 @@ class Session:
             while not stop.wait(seconds):
                 self.submit(self._apply, Callback(handler), UNSET)
 
-        threading.Thread(target=tick, name="leve-timer", daemon=True).start()
+        threading.Thread(target=tick, name="ardor-timer", daemon=True).start()
 
     def file_dialog(self, kind: str, on_pick: Callable[..., Any], options: dict[str, Any]) -> None:
         def ask() -> None:

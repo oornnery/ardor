@@ -2,9 +2,9 @@
 
 from dataclasses import dataclass
 
-from leve import App, Button, Column, Field, Input, State, Text
-from leve.components.data import List, Log, Pagination, Table, TableColumn, Tree, TreeItem
-from leve.components.form import (
+from ardor import App, Button, Column, Field, Input, State, Text
+from ardor.components.data import List, Log, Pagination, Table, TableColumn, Tree, TreeItem
+from ardor.components.form import (
     Checkbox,
     Form,
     Number,
@@ -14,7 +14,7 @@ from leve.components.form import (
     Toggle,
     ToggleGroup,
 )
-from leve.components.pickers import (
+from ardor.components.pickers import (
     ColorPicker,
     Combobox,
     DatePicker,
@@ -23,7 +23,7 @@ from leve.components.pickers import (
     Select,
     Tags,
 )
-from leve.testing import Tester
+from ardor.testing import Tester
 
 COLS = [
     TableColumn("name", "Nome", sortable=True),

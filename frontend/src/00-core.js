@@ -253,7 +253,7 @@ UI.receive = (msg) => {
       try {
         ops[op]?.(...args);
       } catch (err) {
-        console.error("leve: patch falhou", op, args, err);
+        console.error("ardor: patch falhou", op, args, err);
       }
     }
   }
@@ -261,8 +261,8 @@ UI.receive = (msg) => {
 
 function mount(msg) {
   document.title = msg.title || document.title;
-  setStyle("leve-tokens", msg.tokens);
-  setStyle("leve-user", `@layer user{${(msg.css || []).join("\n")}}`);
+  setStyle("ardor-tokens", msg.tokens);
+  setStyle("ardor-user", `@layer user{${(msg.css || []).join("\n")}}`);
   UI.keys = new Set(msg.keys || []);
   UI.dev = !!msg.dev;
   UI.setTheme(msg.theme);

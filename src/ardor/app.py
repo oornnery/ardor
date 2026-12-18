@@ -22,7 +22,7 @@ from .state import State
 from .theme import contrast_warnings, theme_css
 from .tree import UNSET, Node
 
-log = logging.getLogger("leve")
+log = logging.getLogger("ardor")
 type Handler = Callable[..., Any]
 type ThemeMode = Literal["light", "dark", "system"]
 type Density = Literal["default", "compact"]
@@ -99,7 +99,7 @@ class App[S: State]:
         state: S,
         view: Callable[[S], Any],
         *,
-        title: str = "leve",
+        title: str = "ardor",
         theme: ThemeMode = "system",
         density: Density = "default",
         tokens: Mapping[str, str] | None = None,

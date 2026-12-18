@@ -3,8 +3,8 @@
 import asyncio
 import time
 
-from leve import App, Button, Column, Field, Input, Row, State, Switch, Text, background, confirm, prompt, toast
-from leve.testing import Tester
+from ardor import App, Button, Column, Field, Input, Row, State, Switch, Text, background, confirm, prompt, toast
+from ardor.testing import Tester
 
 
 class Item(State):

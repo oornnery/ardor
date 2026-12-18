@@ -1,6 +1,6 @@
-"""leve (nome provisório): UI desktop em Python com visual shadcn, sem servidor e sem porta.
+"""ardor: UI desktop em Python com visual shadcn, sem servidor e sem porta.
 
-`from leve import App, State, Button, Column, toast`. Só reexporta; cada nome mora no seu módulo.
+`from ardor import App, State, Button, Column, toast`. Só reexporta; cada nome mora no seu módulo.
 """
 
 from .app import App, JsComponent, Menu

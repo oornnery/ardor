@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
-from leve import (
+from ardor import (
     App,
     Badge,
     Button,
@@ -48,9 +48,9 @@ from leve import (
     stop_every,
     toast,
 )
-from leve.components.content import Code, Tone
-from leve.components.data import Table, TableColumn
-from leve.components.form import ToggleGroup
+from ardor.components.content import Code, Tone
+from ardor.components.data import Table, TableColumn
+from ardor.components.form import ToggleGroup
 
 LEVELS = ("DEBUG", "INFO", "WARN", "ERROR")
 TONE: dict[str, Tone] = {"DEBUG": "secondary", "INFO": "info", "WARN": "warning", "ERROR": "destructive"}
@@ -234,7 +234,7 @@ def _append_demo_lines(path: str, count: int) -> None:
 
 
 def demo_file() -> str:
-    path = Path(tempfile.gettempdir()) / "leve-demo.log"
+    path = Path(tempfile.gettempdir()) / "ardor-demo.log"
     path.write_text("".join(_demo_line() for _ in range(400)), encoding="utf-8")
     return str(path)
 
