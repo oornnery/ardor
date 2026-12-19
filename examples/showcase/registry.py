@@ -128,6 +128,13 @@ GROUPS: dict[str, Group] = {
             ("DataTable", "Table", "List", "Pagination", "Log", "Tree"),
         ),
         Group(
+            "chat",
+            "Chat",
+            "message-square",
+            "Conversa, mensagens e o campo de envio.",
+            ("Chat", "ChatMessage", "ChatInput"),
+        ),
+        Group(
             "overlay",
             "Sobreposição",
             "layers",

@@ -169,6 +169,16 @@ def accordion_basic(s):
         )  # fmt: skip
 
 
+def accordion_single(s):
+    with Accordion(single=True, width="100%"):
+        with Collapsible(title="Passo 1: conta", open=True):
+            yield Text("Crie o usuário e confirme o e-mail.", muted=True, size="sm")
+        with Collapsible(title="Passo 2: equipe"):
+            yield Text("Convide quem vai trabalhar com você.", muted=True, size="sm")
+        with Collapsible(title="Passo 3: pronto"):
+            yield Text("Abra o painel e comece.", muted=True, size="sm")
+
+
 def accordion_rich(s):
     with Accordion(width="100%"):
         with Collapsible(title="Plano Free", open=True):
@@ -189,8 +199,12 @@ def accordion_page(s):
             "Cada `Collapsible` liga ao próprio campo; abrir um não fecha os outros.",
             width=34,
         ),
+        demo(accordion_single, "Só uma aberta", "`single=True` fecha as outras quando uma abre.", width=34),
         demo(accordion_rich, "Com conteúdo livre", "O corpo de cada seção aceita qualquer componente.", width=34),
-        props={"gap": "Espaço entre as seções (padrão: bordas unidas)."},
+        props={
+            "gap": "Espaço entre as seções (padrão: bordas unidas).",
+            "single": "`True`: abrir uma seção fecha as outras.",
+        },
         also=("Collapsible",),
     )
 

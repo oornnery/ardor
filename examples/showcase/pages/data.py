@@ -185,7 +185,8 @@ def data_table_page(s):
         demo(
             datatable_basic,
             "Completa",
-            "Filtre, ordene pelo cabeçalho, marque linhas e troque de página. O `TableState` guarda tudo.",
+            "Clique num cabeçalho para ordenar ou buscar só naquela coluna; segure e arraste para trocar a coluna "
+            "de lugar. O `TableState` guarda tudo.",
             width=44,
         ),
         demo(
@@ -203,7 +204,8 @@ def data_table_page(s):
         props={
             "rows": "As linhas: dataclasses, dicts ou tuplas.",
             "columns": "Lista de `TableColumn`.",
-            "state": "Campo `TableState` do estado, onde ficam filtro, ordem, colunas e página.",
+            "state": "Campo `TableState` do estado: filtro, ordem das linhas, colunas (visíveis, posição, filtro) "
+            "e página.",
             "page_size": "Linhas por página; sem valor a tabela rola.",
             "select": "Mostra as caixas de seleção.",
             "actions": "Itens do menu ⋯ de cada linha; o handler recebe a linha.",

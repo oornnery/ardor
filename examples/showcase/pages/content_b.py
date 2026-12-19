@@ -181,6 +181,16 @@ def alert_basic():
     yield Alert("Dica", "Aperte Ctrl+K para buscar em qualquer tela.", icon="lightbulb")
 
 
+def alert_closable(s):
+    if s.content.alert_open:
+        yield Alert(
+            "Convite enviado", "Ana vai receber o link por e-mail.", tone="info", icon="info",
+            on_close=ContentState.close_alert, key="alert-close",
+        )  # fmt: skip
+    else:
+        yield Button("Mostrar de novo", variant="outline", size="sm", on_click=ContentState.reopen_alert)
+
+
 def alert_markup():
     yield Alert(
         "Use `uv sync`", "Instala as dependências do **projeto**; veja a [documentação](https://docs.astral.sh/uv/)."
@@ -199,6 +209,7 @@ def alert_page(s):
         demo(alert_tones, "Tons", "`tone` escolhe a cor; `icon` o desenho.", width=34),
         demo(alert_basic, "Padrão", width=34),
         demo(alert_title_only, "Só texto", width=34),
+        demo(alert_closable, "Com botão de fechar", "`on_close=` mostra o ×; o handler decide o que some.", width=34),
         demo(
             alert_markup,
             "Marcação em linha",
@@ -210,6 +221,8 @@ def alert_page(s):
             "text": "A explicação.",
             "tone": "`default`, `info`, `success`, `warning` ou `destructive`.",
             "icon": "Ícone Lucide à esquerda.",
+            "on_close": "Handler do botão ×; sem ele o aviso não tem botão.",
+            "close_label": "Nome do botão para leitor de tela (padrão: Fechar aviso).",
         },
     )
 
@@ -269,6 +282,10 @@ def progress_upload(s):
         yield Button("Enviar arquivo", icon="upload", loading=s.content.running, on_click=ContentState.run_progress)
 
 
+def progress_labeled(s):
+    yield Progress(s.content.progress, label="Envio do arquivo", show_value=True)
+
+
 def progress_indeterminate():
     with Column(gap=2, width="100%"):
         yield Text("Preparando o ambiente...", size="sm", muted=True)
@@ -283,11 +300,16 @@ def progress_page(s):
         demo(progress_basic, "Padrão", "Os botões mudam o valor no estado.", width=26),
         demo(progress_upload, "Com tarefa", "Um handler `async` avança o valor a cada `await`.", width=26),
         demo(
+            progress_labeled, "Com porcentagem", "`show_value=True` escreve o valor; `label=` nomeia a barra.", width=26
+        ),
+        demo(
             progress_indeterminate, "Indeterminada", "`Progress()` sem valor, quando não dá para saber o fim.", width=26
         ),
         props={
             "value": "De 0 a `max`; `None` deixa a barra indeterminada.",
             "max": "O valor que significa 100%.",
+            "label": "Nome da barra para leitor de tela.",
+            "show_value": "Mostra a porcentagem ao lado da barra.",
         },
     )
 

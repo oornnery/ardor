@@ -11,6 +11,7 @@ from ardor import Look, State, copy, toast
 from .kit import DemoUi, reset_look, set_app_mode
 from .pages.actions import ActionsState
 from .pages.charts import ChartsState
+from .pages.chat import ChatState
 from .pages.choice import ChoiceState
 from .pages.chrome import ChromeState
 from .pages.content import ContentState
@@ -37,6 +38,7 @@ class Showcase(State):
     actions: ActionsState = ActionsState()
     inputs: InputsState = InputsState()
     choice: ChoiceState = ChoiceState()
+    chat: ChatState = ChatState()
     overlay: OverlayState = OverlayState()
     chrome: ChromeState = ChromeState()
     charts: ChartsState = ChartsState()

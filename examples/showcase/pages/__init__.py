@@ -7,6 +7,7 @@ Para adicionar um grupo: crie `pages/<grupo>.py`, importe-o aqui e ponha o sub-e
 from . import (
     actions,
     charts,
+    chat,
     choice,
     chrome,
     content,

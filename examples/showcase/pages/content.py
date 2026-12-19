@@ -50,6 +50,7 @@ class ContentState(State):
     running: bool = False
     step: int = 1
     banner_open: bool = True
+    alert_open: bool = True
     loaded: bool = False
     loading: bool = False
     md: Field = Field(SAMPLE_MARKDOWN)
@@ -110,6 +111,12 @@ class ContentState(State):
 
     def reopen_banner(self) -> None:
         self.banner_open = True
+
+    def close_alert(self) -> None:
+        self.alert_open = False
+
+    def reopen_alert(self) -> None:
+        self.alert_open = True
 
     async def load(self) -> None:
         self.loading, self.loaded = True, False
@@ -412,6 +419,11 @@ def avatar_group():
             yield Avatar(src=src, name="Equipe", css=ring)
 
 
+def avatar_broken():
+    with Row(gap=3):
+        yield Avatar(src="/nao-existe.png", name="Ana Souza")
+
+
 def avatar_sizes():
     with Row(gap=3, align="center"):
         yield Avatar(name="Ana Souza", size="sm")
@@ -429,6 +441,7 @@ def avatar_page(s):
         demo(avatar_basic, "Iniciais", "As iniciais saem do `name`: primeira e última palavra; sem nome, `?`."),
         demo(avatar_photo, "Com foto", "`src` aceita caminho, URL ou `data:`."),
         demo(avatar_group, "Em grupo", "Margem negativa e uma borda do fundo sobrepõem os avatares."),
+        demo(avatar_broken, "Foto que falha", "Se a imagem não carrega, aparecem as iniciais."),
         demo(
             avatar_sizes,
             "Tamanhos",
