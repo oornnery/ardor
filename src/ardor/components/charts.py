@@ -121,6 +121,11 @@ def _axis(values: Sequence[float]) -> _Axis:
     return _Axis(math.floor(round(low / step, 9)) * step, math.ceil(round(high / step, 9)) * step, step)
 
 
+def _plot(aspect: float) -> float:
+    """Altura da área de desenho para a proporção largura:altura pedida (2 dá os 200 de sempre)."""
+    return max(60.0, _WIDTH / aspect - 40)
+
+
 def _layout(*, plot: float, left: float = 12.0, bottom: float = 28.0, legend: float = 0.0) -> tuple[_Box, float]:
     height = 12 + plot + bottom + legend
     return _Box(left, 12.0, _WIDTH - 12.0, 12 + plot), height
@@ -340,11 +345,12 @@ def _line_area(
     area: bool,
     stacked: bool,
     smooth: bool,
+    aspect: float = 2.0,
 ) -> str:
     series = _clean(data)
     length = max((len(values) for _, values in series), default=0)
     names = _legend_names(series) if legend else []
-    box, height = _layout(plot=_PLOT, legend=_legend_h(names, _WIDTH))
+    box, height = _layout(plot=_plot(aspect), legend=_legend_h(names, _WIDTH))
     if length == 0:
         return _svg(_WIDTH, height, label, "")
     uppers, lowers = _stack(series, length, stacked)
@@ -416,6 +422,7 @@ def _bars(
     legend: bool,
     horizontal: bool,
     stacked: bool,
+    aspect: float = 2.0,
 ) -> str:
     series = _clean(data)
     count = max((len(values) for _, values in series), default=0)
@@ -425,7 +432,7 @@ def _bars(
     if horizontal:
         box, height = _layout(plot=max(120.0, count * 40.0), left=margin, bottom=12.0, legend=_legend_h(names, _WIDTH))
     else:
-        box, height = _layout(plot=_PLOT, legend=_legend_h(names, _WIDTH))
+        box, height = _layout(plot=_plot(aspect), legend=_legend_h(names, _WIDTH))
     if count == 0:
         return _svg(_WIDTH, height, label, "")
     uppers, _ = _stack(series, count, stacked)
@@ -580,7 +587,8 @@ class Sparkline(Node):
 class LineChart(Node):
     """Linhas, uma por série: `LineChart({"Receita": (10, 12, 9), "Custo": (5, 6, 7)}, labels=("Jan", "Fev", "Mar"))`.
 
-    `legend=True` mostra a legenda; `smooth=True` suaviza as curvas.
+    `legend=True` mostra a legenda; `smooth=True` suaviza as curvas; `aspect=4` deixa o gráfico mais baixo
+    (largura:altura, padrão 2), para cartões de largura total.
     """
 
     kind = "chart"
@@ -592,17 +600,21 @@ class LineChart(Node):
         *,
         legend: bool = False,
         smooth: bool = False,
+        aspect: float = 2.0,
         label: str = "Gráfico de linhas",
         **props: Any,
     ) -> None:
-        svg = _line_area(series, labels, label=label, legend=legend, area=False, stacked=False, smooth=smooth)
+        svg = _line_area(
+            series, labels, label=label, legend=legend, area=False, stacked=False, smooth=smooth, aspect=aspect
+        )
         super().__init__(svg=svg, chart="line", **props)
 
 
 class AreaChart(Node):
     """Áreas com gradiente, uma por série: `AreaChart({"Desktop": (186, 305)}, labels=("Jan", "Fev"))`.
 
-    `stacked=True` empilha as séries (valores não negativos); `smooth=False` usa segmentos retos.
+    `stacked=True` empilha as séries (valores não negativos); `smooth=False` usa segmentos retos; `aspect=`
+    como no `LineChart`.
     """
 
     kind = "chart"
@@ -615,16 +627,20 @@ class AreaChart(Node):
         stacked: bool = False,
         smooth: bool = True,
         legend: bool = False,
+        aspect: float = 2.0,
         label: str = "Gráfico de área",
         **props: Any,
     ) -> None:
-        svg = _line_area(series, labels, label=label, legend=legend, area=True, stacked=stacked, smooth=smooth)
+        svg = _line_area(
+            series, labels, label=label, legend=legend, area=True, stacked=stacked, smooth=smooth, aspect=aspect
+        )
         super().__init__(svg=svg, chart="area", **props)
 
 
 class BarChart(Node):
     """Barras. Uma série: `BarChart([("Jan", 4), ("Fev", 7)])`. Várias: `BarChart({"A": (1, 2), "B": (3, 4)},
-    labels=("Jan", "Fev"))`. `horizontal=True` deita as barras; `stacked=True` empilha as séries."""
+    labels=("Jan", "Fev"))`. `horizontal=True` deita as barras; `stacked=True` empilha as séries;
+    `aspect=` como no `LineChart` (barras em pé)."""
 
     kind = "chart"
 
@@ -636,12 +652,13 @@ class BarChart(Node):
         horizontal: bool = False,
         stacked: bool = False,
         legend: bool = False,
+        aspect: float = 2.0,
         label: str = "Gráfico de barras",
         **props: Any,
     ) -> None:
         if not isinstance(data, Mapping):
             labels, data = [name for name, _ in data], {"": [value for _, value in data]}
-        svg = _bars(data, labels, label=label, legend=legend, horizontal=horizontal, stacked=stacked)
+        svg = _bars(data, labels, label=label, legend=legend, horizontal=horizontal, stacked=stacked, aspect=aspect)
         super().__init__(svg=svg, chart="bar", **props)
 
 

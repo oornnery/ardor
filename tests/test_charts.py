@@ -144,3 +144,12 @@ def test_empty_and_single_point_do_not_crash():
 def test_aria_label_summarizes_series():
     svg = render(LineChart, {"Receita": (10, 12, 9)}, label="Vendas")
     assert 'aria-label="Vendas. Receita: de 9 a 12"' in svg
+
+
+def test_aspect_makes_the_chart_shorter() -> None:
+    def height(chart: AreaChart | BarChart) -> float:
+        return float(re.search(r'viewBox="0 0 \S+ (\S+)"', chart.props["svg"])[1])  # ty: ignore[not-subscriptable]
+
+    series = {"A": (1, 2, 3)}
+    assert height(AreaChart(series, aspect=4)) < height(AreaChart(series)) == 240
+    assert height(BarChart(series, ("x", "y", "z"), aspect=4)) < height(BarChart(series, ("x", "y", "z")))
