@@ -2,6 +2,12 @@
 
 Versões marcadas com tags no git. Até a 0.0.4 o pacote se chamava `leve` (nome provisório).
 
+## 0.0.10 (2026-12-19)
+
+- Exemplo `admin.py`: painel de loja completo (visão geral, pedidos, clientes, relatório, ajustes).
+- Exemplos polidos por print nos dois temas; galerias divididas em abas; `logs.py` ignora as opções da lib.
+- Prints novos em `docs/img` (`admin`, `datatable`, `charts`).
+
 ## 0.0.9 (2026-12-19)
 
 - `Mermaid` e `Map` (+ `Marker`), com as libs em pacotes extras: `ardor[mermaid]`, `ardor[map]`, `ardor[all]`.

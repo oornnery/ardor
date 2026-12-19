@@ -1,6 +1,6 @@
 [project]
 name = "ardor"
-version = "0.0.9"
+version = "0.0.10"
 description = "UI desktop em Python com visual shadcn: estado no Python, WebView desenhando, sem servidor e sem porta."
 readme = "README.md"
 requires-python = ">=3.14"  # t-strings (PEP 750)

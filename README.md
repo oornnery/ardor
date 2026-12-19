@@ -181,6 +181,7 @@ uv run python examples/todo.py --web
 
 | Exemplo | Mostra |
 |---|---|
+| `admin.py` | a Aurora, painel de loja completo para servir de ponto de partida: visão geral com métricas e gráficos, pedidos em `DataTable`, clientes com formulário validado, relatório em Markdown com diagrama, ajustes de aparência, Ctrl+K |
 | `dashboard.py` | o Pinga: barra lateral recolhível, cartões, gráficos, tabela, diálogo, menu nativo, Ctrl+K, checagem periódica |
 | `logs.py` | leitor de logs: abre arquivo, filtra por nível e texto, acompanha o arquivo crescendo, Ctrl+K (sem JS nem Html) |
 | `counter.py` | o mínimo: botões, texto, `ThemeToggle` |
@@ -198,7 +199,8 @@ uv run python examples/todo.py --web
 |---|---|
 | ![Painel denso no tema escuro e modo compacto, com estatísticas e lista de servidores](docs/img/painel.png) `painel.py` | ![Leitor de logs com busca, filtro por nível e tabela de linhas](docs/img/logs.png) `logs.py` |
 | ![Galeria de layout com abas, alerta, estatísticas, badges e cartões](docs/img/gallery_layout.png) `gallery_layout.py` | ![Galeria de entrada com campos, seleção, slider, calendário e paginação](docs/img/gallery_inputs.png) `gallery_inputs.py` |
-| ![Lista de tarefas com checkbox e filtro Todas, Pendentes e Feitas](docs/img/todo.png) `todo.py` | |
+| ![Lista de tarefas com checkbox e filtro Todas, Pendentes e Feitas](docs/img/todo.png) `todo.py` | ![Painel de loja com barra lateral, quatro cartões de métrica, gráfico de área e atividade recente](docs/img/admin.png) `admin.py` |
+| ![Tabela de pedidos com filtro, seleção, status em Badge e paginação](docs/img/datatable.png) `datatable.py` | ![Painel de gráficos: área, linha, barras, pizza, donut e radial](docs/img/charts.png) `charts.py` |
 
 Flags de linha de comando em qualquer app: `--web`, `--port N`, `--dev` (erros completos na tela),
 `--smoke SEGUNDOS` (abre, confere que montou e fecha), `--headless` (janela nativa sem aparecer na tela; com
@@ -292,7 +294,7 @@ O desenho completo, com as alternativas pesadas e as medições dos protótipos,
 
 ## Estado do projeto
 
-Versão 0.0.9, ainda não publicada no PyPI. Histórico por versão no [`CHANGELOG.md`](CHANGELOG.md).
+Versão 0.0.10, ainda não publicada no PyPI. Histórico por versão no [`CHANGELOG.md`](CHANGELOG.md).
 
 ### O que já tem
 
@@ -307,9 +309,9 @@ Versão 0.0.9, ainda não publicada no PyPI. Histórico por versão no [`CHANGEL
 - **Tema**: claro, escuro e sistema; tokens próprios; `Appearance` em tempo real; modo compacto; Geist.
 - **Saídas de emergência**: `Html`, `Element`, `JsComponent`, `css=`/`js=` com o CSS do usuário em
   `@layer user`.
-- **Testes**: `Tester` sem janela, 162 testes na rodada padrão e 7 na janela nativa (headless por padrão) e medem a
+- **Testes**: `Tester` sem janela, 168 testes na rodada padrão e 7 na janela nativa (headless por padrão) e medem a
   latência.
-- **Empacotamento** com PyInstaller testado no Linux, e 12 exemplos, dois deles apps reais (`dashboard.py` e
+- **Empacotamento** com PyInstaller testado no Linux, e 13 exemplos, três deles apps reais (`admin.py`, `dashboard.py` e
   `logs.py`).
 
 ### O que falta
