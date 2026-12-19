@@ -26,6 +26,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from urllib.parse import parse_qs, urlparse
 
+from .. import vendor
 from ..session import Session
 
 if TYPE_CHECKING:
@@ -45,6 +46,8 @@ class WebTransport:
         self.server: ThreadingHTTPServer | None = None
 
     def send(self, message: dict[str, Any]) -> None:
+        if message.get("op") == "mount":
+            message = {**message, "vendor": vendor.urls(lambda lib, _: f"vendor/{lib}")}
         self.outbox.put(message)
 
     def window(self, action: str, arg: Any) -> None:
@@ -141,9 +144,12 @@ def _handler(session: Session, transport: WebTransport, token: str) -> type[Base
                     return  # a aba fechou; a próxima monta do zero com /api/ready
 
         def _static(self, path: str) -> None:
-            name = "index.html" if path in {"", "/"} else path.lstrip("/")
-            file = (STATIC / name).resolve()
-            if not file.is_relative_to(STATIC) or not file.is_file():
+            root, name = STATIC, "index.html" if path in {"", "/"} else path.lstrip("/")
+            if name.startswith("vendor/"):  # /vendor/<lib>/...: só dentro da pasta do extra instalado
+                lib, _, name = name.removeprefix("vendor/").partition("/")
+                root = vendor.path(lib) if lib in vendor.LIBS else None
+            file = (root / name).resolve() if root else None
+            if root is None or file is None or not file.is_relative_to(root) or not file.is_file():
                 self._json(HTTPStatus.NOT_FOUND, {"error": "não encontrado"})
                 return
             data = file.read_bytes()

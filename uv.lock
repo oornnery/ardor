@@ -2,15 +2,32 @@ version = 1
 revision = 5
 requires-python = ">=3.14"
 
+[manifest]
+members = [
+    "ardor",
+    "ardor-leaflet",
+    "ardor-mermaid",
+]
+
 [[package]]
 name = "ardor"
-version = "0.0.8"
+version = "0.0.9"
 source = { editable = "." }
 dependencies = [
     { name = "pywebview" },
 ]
 
 [package.optional-dependencies]
+all = [
+    { name = "ardor-leaflet" },
+    { name = "ardor-mermaid" },
+]
+map = [
+    { name = "ardor-leaflet" },
+]
+mermaid = [
+    { name = "ardor-mermaid" },
+]
 qt = [
     { name = "pyside6" },
     { name = "qtpy" },
@@ -18,6 +35,8 @@ qt = [
 
 [package.dev-dependencies]
 dev = [
+    { name = "ardor-leaflet" },
+    { name = "ardor-mermaid" },
     { name = "pytest" },
     { name = "ruff" },
     { name = "ty" },
@@ -25,18 +44,34 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "ardor-leaflet", marker = "extra == 'all'", editable = "packages/ardor-leaflet" },
+    { name = "ardor-leaflet", marker = "extra == 'map'", editable = "packages/ardor-leaflet" },
+    { name = "ardor-mermaid", marker = "extra == 'all'", editable = "packages/ardor-mermaid" },
+    { name = "ardor-mermaid", marker = "extra == 'mermaid'", editable = "packages/ardor-mermaid" },
     { name = "pyside6", marker = "extra == 'qt'", specifier = "==6.12.0" },
     { name = "pywebview", specifier = ">=6.2" },
     { name = "qtpy", marker = "extra == 'qt'", specifier = ">=2.4" },
 ]
-provides-extras = ["qt"]
+provides-extras = ["qt", "mermaid", "map", "all"]
 
 [package.metadata.requires-dev]
 dev = [
+    { name = "ardor-leaflet", editable = "packages/ardor-leaflet" },
+    { name = "ardor-mermaid", editable = "packages/ardor-mermaid" },
     { name = "pytest", specifier = ">=8" },
     { name = "ruff", specifier = ">=0.17" },
     { name = "ty", specifier = ">=0.0.1a1" },
 ]
+
+[[package]]
+name = "ardor-leaflet"
+version = "0.0.9"
+source = { editable = "packages/ardor-leaflet" }
+
+[[package]]
+name = "ardor-mermaid"
+version = "0.0.9"
+source = { editable = "packages/ardor-mermaid" }
 
 [[package]]
 name = "bottle"

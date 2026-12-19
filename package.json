@@ -8,6 +8,8 @@
   },
   "devDependencies": {
     "@biomejs/biome": "^2",
-    "lucide-static": "^0"
+    "leaflet": "^1.9.4",
+    "lucide-static": "^0",
+    "mermaid": "^13.0.0"
   }
 }

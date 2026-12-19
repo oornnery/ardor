@@ -22,6 +22,7 @@ if sys.platform.startswith("linux"):
 import webview
 import webview.menu as wm
 
+from .. import vendor
 from ..components.overlay import MenuItem, MenuSeparator
 from ..session import Session
 from ..tree import UNSET
@@ -63,6 +64,8 @@ class NativeTransport:
         self.win: webview.Window | None = None
 
     def send(self, message: dict[str, Any]) -> None:
+        if message.get("op") == "mount":  # a página é file://: as libs dos extras vão por URL de arquivo
+            message = {**message, "vendor": vendor.urls(lambda _, folder: folder.as_uri())}
         if self.win is not None:
             self.win.evaluate_js(f"window.UI && window.UI.receive({json.dumps(message)})")
 

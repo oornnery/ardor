@@ -7,6 +7,7 @@ const UI = {
   transport: null,
   keys: new Set(),
   theme: "system",
+  vendor: {},
 };
 window.UI = UI;
 
@@ -32,6 +33,33 @@ UI.h = (tag, cls, text) => {
   if (cls) el.className = cls;
   if (text != null) el.textContent = text;
   return el;
+};
+
+// Libs de terceiros dos extras (ardor[mermaid], ardor[map]), carregadas só quando um componente pede.
+// `UI.vendor[nome]` é a URL da pasta da lib; quem sabe é o transporte (mensagem de montagem).
+const VENDOR = { mermaid: ["mermaid.min.js"], leaflet: ["leaflet.css", "leaflet.js"] };
+const vendorLoads = new Map();
+
+/** Injeta os arquivos de `vendor/` de uma lib uma vez só; devolve a Promise (a mesma nas próximas chamadas). */
+UI.load = (name) => {
+  if (!vendorLoads.has(name)) {
+    const load = (file) =>
+      new Promise((resolve, reject) => {
+        const css = file.endsWith(".css");
+        const el = document.createElement(css ? "link" : "script");
+        if (css) el.rel = "stylesheet";
+        el[css ? "href" : "src"] = `${UI.vendor[name]}/${file}`;
+        el.onload = resolve;
+        el.onerror = () => reject(new Error(`ardor: ${file} não carregou`));
+        document.head.append(el);
+      });
+    const all = UI.vendor[name]
+      ? Promise.all(VENDOR[name].map(load))
+      : Promise.reject(new Error(`ardor: ${name} não instalado`));
+    all.catch(() => vendorLoads.delete(name)); // tenta de novo na próxima vez
+    vendorLoads.set(name, all);
+  }
+  return vendorLoads.get(name);
 };
 
 /** Ícone Lucide: o Python manda o conteúdo interno do SVG (dado da própria lib, não do usuário). */
@@ -266,6 +294,7 @@ function mount(msg) {
   setStyle("ardor-user", `@layer user{${(msg.css || []).join("\n")}}`);
   UI.keys = new Set(msg.keys || []);
   UI.dev = !!msg.dev;
+  UI.vendor = msg.vendor || {};
   UI.setTheme(msg.theme);
   document.documentElement.classList.toggle("compact", msg.density === "compact");
   // o JS do usuário roda antes de montar: os tipos que ele registra (UI.kind) já valem na 1ª montagem

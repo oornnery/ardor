@@ -4,7 +4,8 @@
     uv run python tools/build.py --check   # falha se static/ estiver desatualizado (para as checagens)
 
 Ordem do JS: núcleo (00-*), efeitos (10-*), componentes (kinds/*, em ordem alfabética), transporte (90-*).
-Os ícones saem de node_modules/lucide-static (`npm install`); sem ele, o icons.json atual é mantido.
+Os ícones saem de node_modules/lucide-static (`npm install`); mermaid e leaflet saem de node_modules para
+packages/ardor-mermaid e packages/ardor-leaflet (extras opcionais). Sem node_modules, o que já existe é mantido.
 """
 
 from __future__ import annotations
@@ -19,6 +20,18 @@ ROOT = Path(__file__).resolve().parent.parent
 FRONT = ROOT / "frontend"
 STATIC = ROOT / "src" / "ardor" / "static"
 LUCIDE = ROOT / "node_modules" / "lucide-static"
+NODE = ROOT / "node_modules"
+PACKAGES = ROOT / "packages"
+_LEAFLET_IMAGES = ("layers.png", "layers-2x.png", "marker-icon.png", "marker-icon-2x.png", "marker-shadow.png")
+# arquivo em packages/ -> origem em node_modules (extras opcionais: ardor[mermaid] e ardor[map])
+_VENDOR = {
+    "ardor-mermaid/src/ardor_mermaid/mermaid.min.js": "mermaid/dist/mermaid.min.js",
+    "ardor-mermaid/LICENSE": "mermaid/LICENSE",
+    "ardor-leaflet/src/ardor_leaflet/leaflet.js": "leaflet/dist/leaflet.js",
+    "ardor-leaflet/src/ardor_leaflet/leaflet.css": "leaflet/dist/leaflet.css",
+    "ardor-leaflet/LICENSE": "leaflet/LICENSE",
+    **{f"ardor-leaflet/src/ardor_leaflet/images/{n}": f"leaflet/dist/images/{n}" for n in _LEAFLET_IMAGES},
+}
 _SVG_BODY = re.compile(r"<svg[^>]*>(.*)</svg>", re.DOTALL)
 
 
@@ -59,7 +72,18 @@ def _icons() -> str | None:
     return json.dumps(icons, separators=(",", ":"), sort_keys=True)
 
 
-def outputs() -> dict[str, str]:
+def _vendor() -> dict[Path, bytes]:
+    """Libs JS de terceiros, copiadas para os pacotes extras. O css do leaflet vai na camada `base`: o do tema ganha."""
+    files = {}
+    for target, origin in _VENDOR.items():
+        source = NODE / origin
+        if source.is_file():
+            data = source.read_bytes()
+            files[PACKAGES / target] = b"@layer base{" + data + b"}" if target.endswith("leaflet.css") else data
+    return files
+
+
+def outputs() -> dict[Path, bytes]:
     files = {
         "renderer.js": _js(),
         "ardor.css": _css(),
@@ -69,7 +93,7 @@ def outputs() -> dict[str, str]:
     if icons is not None:
         files["icons.json"] = icons
         files["LUCIDE-LICENSE.txt"] = (LUCIDE / "LICENSE").read_text(encoding="utf-8")
-    return files
+    return {STATIC / name: text.encode() for name, text in files.items()} | _vendor()
 
 
 def main() -> int:
@@ -81,19 +105,18 @@ def main() -> int:
         print("classe CSS definida em mais de um arquivo:", *collisions, sep="\n  ")
         return 1
     stale = []
-    for name, content in outputs().items():
-        target = STATIC / name
-        current = target.read_text(encoding="utf-8") if target.exists() else None
+    for target, content in outputs().items():
+        current = target.read_bytes() if target.exists() else None
         if current == content:
             continue
         if args.check:
-            stale.append(name)
+            stale.append(str(target.relative_to(ROOT)))
         else:
             target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text(content, encoding="utf-8")
-            print(f"gerado: {target.relative_to(ROOT)} ({len(content.encode()) // 1024} KB)")
+            target.write_bytes(content)
+            print(f"gerado: {target.relative_to(ROOT)} ({len(content) // 1024} KB)")
     if stale:
-        print(f"desatualizado em src/ardor/static: {', '.join(stale)}. Rode: uv run python tools/build.py")
+        print(f"desatualizado: {', '.join(stale)}. Rode: uv run python tools/build.py")
         return 1
     return 0
 
