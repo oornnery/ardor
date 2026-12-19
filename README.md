@@ -181,9 +181,10 @@ Uma app com várias telas declara as páginas e a moldura; a página atual fica 
 def shell(s):
     with Row():
         with Sidebar(title="Loja"):
-            yield NavItem("Início", to="home")      # ativo sozinho, sem handler
+            yield NavItem("Início", to="home")  # ativo sozinho, sem handler
             yield NavItem("Pedidos", to="orders")
-        yield Outlet()                              # o lugar da página
+        yield Outlet()  # o lugar da página
+
 
 App(Shop(), pages={"home": home, "orders": orders}, layout=shell).run()
 ```
