@@ -48,7 +48,7 @@ Precisa de Python 3.14+ (t-strings, PEP 750). No Linux a janela usa Qt:
   ou o método do próprio item, `on_change=item.toggle`. Handler `async def` grava o estado a cada `await`.
 - **Controles com valor**: `Switch(Dash.dark)` liga a um campo da classe, `Input(s.name)` a um `Field`, ou
   `Slider(50, on_change=Dash.set_volume)`.
-- **Efeitos** (dentro de handlers): `toast`, `confirm`, `prompt`, `alert`, `background`, `every`, `stop_every`,
+- **Efeitos** (dentro de handlers): `toast`, `confirm`, `prompt`, `choose`, `alert`, `background`, `cancel`, `every`, `stop_every`,
   `set_theme`, `copy`, `focus`, `scroll_to`, `open_file`, `save_file`, `pick_folder`, `set_title`, `window`,
   `quit_app`.
 - **Seu HTML/CSS/JS**: `Html(t"<p>{nome}</p>")` escapa tudo que vem de `{...}` e só aceita função Python em
@@ -133,7 +133,7 @@ pela mesma fila, então o estado nunca é gravado por duas threads ao mesmo temp
 
 ## Componentes
 
-Todos saem de `from ardor import ...` (128 nomes).
+Todos saem de `from ardor import ...` (144 nomes).
 
 | Grupo | Componentes |
 |---|---|
@@ -144,7 +144,8 @@ Todos saem de `from ardor import ...` (128 nomes).
 | Dados | `Table` + `TableColumn` (virtual, ordenação, seleção), `List`, `Pagination`, `Log`, `Tree` + `TreeItem` |
 | Sobreposição | `Dialog`, `Sheet`, `Drawer` (arrastar fecha), `Popover`, `Tooltip`, `HoverCard`, `DropdownMenu`, `ContextMenu`, `Menubar` + `MenubarMenu`, `CommandPalette` (abre com Ctrl+K, grupos e rodapé de teclas), `MenuItem`, `MenuSeparator`, `MenuLabel` (título de grupo) |
 | Moldura | `ThemeToggle` (a lua/sol do canto; `ThemeToggle(S.dark)` também grava o campo), `SearchButton` (campo do cabeçalho que abre a paleta), `Fab` (botão redondo no canto), `Shortcuts` (lista de atalhos por grupo), `Appearance` (modo, cor base, destaque, raio, escala e animações, ligado a um `Look`) |
-| Gráficos | `Sparkline`, `LineChart`, `BarChart` (SVG gerado no Python) |
+| Grupos | `ButtonGroup` (botões colados), `InputGroup` (campo com ícone, texto, botão ou `Kbd` na mesma borda), `Item` + `ItemGroup` (linha com mídia, título, descrição e ações), `Resizable` (N painéis com divisores arrastáveis) |
+| Gráficos | `Sparkline`, `LineChart`, `AreaChart`, `BarChart` (`horizontal=`, `stacked=`), `PieChart` (`donut=`), `RadialChart`: SVG gerado no Python, cores `--chart-1..5`, `legend=`, tooltip no mouse e no teclado |
 | Próprios | `Html` (t-strings), `Element`, `JsComponent` |
 
 Todo campo aceita `info="..."`, que põe um ⓘ com a dica ao lado do rótulo; `Switch(..., description=)` vira a
@@ -176,6 +177,7 @@ uv run python examples/todo.py --web
 | `custom_html.py` | t-strings, `JsComponent`, CSS próprio |
 | `gallery_layout.py` | todos os componentes de layout, conteúdo, sobreposição e gráficos |
 | `gallery_inputs.py` | todos os de entrada e dados, com uma tabela de 50 mil linhas |
+| `charts.py` | painel só de gráficos: área, linha, barras, pizza, donut e radial |
 | `painel.py` | painel denso no modo compacto: cartões com ação, mini estatísticas, pílulas de estado, formulário com dicas ⓘ, barra lateral com grupo e rodapé, busca, paleta agrupada, painel de aparência, atalhos (Ctrl+/), lista ordenável |
 
 | | |
@@ -225,7 +227,7 @@ Para levar a fonte junto com a app, use `@font-face` em `css=` e, se quiser outr
 uv sync --extra qt && npm install
 uv run python tools/build.py      # junta frontend/ em src/ardor/static/
 uv run ruff check && uv run ruff format --check && uv run ty check && uv run pytest -q && npm run lint
-uv run pytest -m native -s        # abre janelas de verdade: cenários clicados pelo JS e medição de latência
+uv run pytest -m native -s        # janela nativa sem aparecer na tela; ARDOR_SHOW=1 mostra as janelas
 ```
 
 ## Desempenho
@@ -276,24 +278,24 @@ O desenho completo, com as alternativas pesadas e as medições dos protótipos,
 
 ## Estado do projeto
 
-Versão 0.0.6, ainda não publicada no PyPI. Histórico por versão no [`CHANGELOG.md`](CHANGELOG.md).
+Versão 0.0.7, ainda não publicada no PyPI. Histórico por versão no [`CHANGELOG.md`](CHANGELOG.md).
 
 ### O que já tem
 
 - **Núcleo**: `State` com rascunho, view com `yield`/`with`, diff por key, `lazy()`, handlers síncronos e
   `async`, `background()`, `every()` e os efeitos listados em [Como funciona](#como-funciona).
-- **128 nomes públicos**: todos os componentes das fases MVP e v1 do desenho e boa parte da fase "depois"
+- **144 nomes públicos**: todos os componentes das fases MVP e v1 do desenho e boa parte da fase "depois"
   (Calendar, DatePicker, Drawer, HoverCard, Menubar, Carousel, Tree, Log, gráficos), além de peças que o
   desenho deixava para o futuro, como a `SortableList`.
 - **Dois modos**: janela nativa (pywebview, sem porta) e navegador (`--web`), com o mesmo código da app.
-- **Desktop**: menu nativo com atalhos, diálogos de arquivo, controle da janela (`window()`), atalhos de
+- **Desktop**: menu nativo com atalhos, diálogos de arquivo, controle da janela (`window()`), confirmar ao fechar, atalhos de
   teclado da app (`keys=`).
 - **Tema**: claro, escuro e sistema; tokens próprios; `Appearance` em tempo real; modo compacto; Geist.
 - **Saídas de emergência**: `Html`, `Element`, `JsComponent`, `css=`/`js=` com o CSS do usuário em
   `@layer user`.
-- **Testes**: `Tester` sem janela, 114 testes na rodada padrão e 7 que abrem a janela de verdade e medem a
+- **Testes**: `Tester` sem janela, 142 testes na rodada padrão e 7 na janela nativa (headless por padrão) e medem a
   latência.
-- **Empacotamento** com PyInstaller testado no Linux, e 9 exemplos, dois deles apps reais (`dashboard.py` e
+- **Empacotamento** com PyInstaller testado no Linux, e 10 exemplos, dois deles apps reais (`dashboard.py` e
   `logs.py`).
 
 ### O que falta
@@ -302,10 +304,10 @@ Versão 0.0.6, ainda não publicada no PyPI. Histórico por versão no [`CHANGEL
   O modo celular do desenho (WebView dentro de um app Briefcase) não começou.
 - **Publicação**: pacote no PyPI e CI.
 - **Desenvolvimento**: recarregar ao salvar. Hoje `--dev` só mostra os erros completos na tela.
-- **Desktop**: várias janelas, janela sem moldura com barra de título própria, confirmar ao fechar, arrastar
+- **Desktop**: várias janelas, janela sem moldura com barra de título própria, arrastar
   arquivos para a janela, bandeja e notificação do sistema (o pywebview não tem as duas últimas).
 - **Catálogo**: `Fit` (escolhe o layout pela largura),
-  `Resizable` (vários painéis), efeitos `choose` e `cancel`, páginas declaradas no `App` (`pages=`,
+  páginas declaradas no `App` (`pages=`,
   `navigate`). Hoje uma app troca de tela por um campo do `State`, como o `route` do `gallery_layout.py`.
 - **Limites conhecidos no código**: handler `async` só na classe raiz do `State` (não em sub-estados); o
   `Input` manda cada tecla ao Python, sem debounce; tabela virtual só com linhas de altura fixa; o modo web

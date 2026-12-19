@@ -4,7 +4,7 @@
 """
 
 from .app import App, JsComponent, Menu
-from .components.charts import BarChart, LineChart, Sparkline
+from .components.charts import AreaChart, BarChart, LineChart, PieChart, RadialChart, Sparkline
 from .components.chrome import Appearance, Fab, SearchButton, Shortcuts, ThemeToggle
 from .components.content import (
     Alert,
@@ -41,6 +41,19 @@ from .components.form import (
     TextArea,
     Toggle,
     ToggleGroup,
+)
+from .components.groups import (
+    ButtonGroup,
+    InputGroup,
+    InputGroupAddon,
+    Item,
+    ItemActions,
+    ItemContent,
+    ItemDescription,
+    ItemGroup,
+    ItemMedia,
+    ItemTitle,
+    Resizable,
 )
 from .components.layout import (
     Accordion,
@@ -102,6 +115,8 @@ from .components.pickers import (
 from .effects import (
     alert,
     background,
+    cancel,
+    choose,
     confirm,
     copy,
     every,
@@ -128,12 +143,14 @@ __all__ = [
     "Alert",
     "App",
     "Appearance",
+    "AreaChart",
     "AspectRatio",
     "Avatar",
     "Badge",
     "BarChart",
     "Breadcrumb",
     "Button",
+    "ButtonGroup",
     "Calendar",
     "Card",
     "CardAction",
@@ -167,7 +184,16 @@ __all__ = [
     "Icon",
     "Image",
     "Input",
+    "InputGroup",
+    "InputGroupAddon",
     "InputOTP",
+    "Item",
+    "ItemActions",
+    "ItemContent",
+    "ItemDescription",
+    "ItemGroup",
+    "ItemMedia",
+    "ItemTitle",
     "JsComponent",
     "Kbd",
     "LineChart",
@@ -191,10 +217,13 @@ __all__ = [
     "Page",
     "PageHeader",
     "Pagination",
+    "PieChart",
     "Popover",
     "Progress",
+    "RadialChart",
     "RadioGroup",
     "Rating",
+    "Resizable",
     "Row",
     "Scroll",
     "SearchButton",
@@ -235,6 +264,8 @@ __all__ = [
     "TreeItem",
     "alert",
     "background",
+    "cancel",
+    "choose",
     "confirm",
     "copy",
     "every",

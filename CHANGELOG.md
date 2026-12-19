@@ -2,6 +2,15 @@
 
 Versões marcadas com tags no git. Até a 0.0.4 o pacote se chamava `leve` (nome provisório).
 
+## 0.0.7 (2026-12-19)
+
+- Gráficos no padrão do shadcn: `AreaChart`, `PieChart` (com `donut=`) e `RadialChart` novos; `LineChart` e
+  `BarChart` com várias séries, `legend=`, tooltip, `horizontal=` e `stacked=`; cores `--chart-1..5`;
+  exemplo `charts.py`.
+- `ButtonGroup`, `InputGroup`, `Item` + `ItemGroup` e `Resizable`.
+- Efeitos `choose` e `cancel` (`background` devolve a chave da tarefa); `App(on_close=, confirm_close=)`.
+- Testes nativos rodam sem aparecer na tela (`ARDOR_SHOW=1` mostra as janelas).
+
 ## 0.0.6 (2026-12-19)
 
 - Modo headless: `--headless` roda a janela nativa sem aparecer e `--screenshot ARQUIVO.png` salva um print e
