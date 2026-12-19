@@ -133,7 +133,7 @@ pela mesma fila, então o estado nunca é gravado por duas threads ao mesmo temp
 
 ## Componentes
 
-Todos saem de `from ardor import ...` (144 nomes).
+Todos saem de `from ardor import ...` (146 nomes).
 
 | Grupo | Componentes |
 |---|---|
@@ -141,7 +141,7 @@ Todos saem de `from ardor import ...` (144 nomes).
 | Conteúdo | `Text` (`mono=`), `Heading`, `Card` (`icon=`, `meta=`) + `CardAction`/`CardFooter`, `Stat` (`size="sm"`, `dot=`), `Badge` (`dot=`), `Icon` (1951 ícones Lucide), `Avatar`, `Image`, `Link`, `Kbd`, `Code` (`lang=` destaca python, js, json e bash; botão de copiar), `Markdown` (subconjunto seguro, feito no Python), `Empty`, `Skeleton`, `Alert`, `Progress`, `Spinner`, `Timeline`, `Stepper` |
 | Entrada | `Button`, `Input`, `TextArea`, `Number`, `Switch`, `Checkbox`, `RadioGroup`, `Slider` (valor ou faixa), `Toggle`, `ToggleGroup`, `Form` |
 | Escolha | `Select`, `Combobox` (com busca, `multi=`), `Tags`, `Calendar`, `DatePicker` (popover com o calendário), `ColorPicker`, `InputOTP`, `Rating`, `SortableList` (arrastar ou ↑/↓ ordena; "+" põe o que ficou de fora) |
-| Dados | `Table` + `TableColumn` (virtual, ordenação, seleção), `List`, `Pagination`, `Log`, `Tree` + `TreeItem` |
+| Dados | `DataTable` + `TableState` (a tabela pronta do shadcn: filtro, menu de colunas, ordenação, seleção com checkbox, paginação e ações por linha, numa chamada), `Table` + `TableColumn` (virtual, ordenação, seleção; `format=`, `align=`, `badge=`, colunas redimensionáveis), `List`, `Pagination`, `Log`, `Tree` + `TreeItem` |
 | Sobreposição | `Dialog`, `Sheet`, `Drawer` (arrastar fecha), `Popover`, `Tooltip`, `HoverCard`, `DropdownMenu`, `ContextMenu`, `Menubar` + `MenubarMenu`, `CommandPalette` (abre com Ctrl+K, grupos e rodapé de teclas), `MenuItem`, `MenuSeparator`, `MenuLabel` (título de grupo) |
 | Moldura | `ThemeToggle` (a lua/sol do canto; `ThemeToggle(S.dark)` também grava o campo), `SearchButton` (campo do cabeçalho que abre a paleta), `Fab` (botão redondo no canto), `Shortcuts` (lista de atalhos por grupo), `Appearance` (modo, cor base, destaque, raio, escala e animações, ligado a um `Look`) |
 | Grupos | `ButtonGroup` (botões colados), `InputGroup` (campo com ícone, texto, botão ou `Kbd` na mesma borda), `Item` + `ItemGroup` (linha com mídia, título, descrição e ações), `Resizable` (N painéis com divisores arrastáveis) |
@@ -177,6 +177,7 @@ uv run python examples/todo.py --web
 | `custom_html.py` | t-strings, `JsComponent`, CSS próprio |
 | `gallery_layout.py` | todos os componentes de layout, conteúdo, sobreposição e gráficos |
 | `gallery_inputs.py` | todos os de entrada e dados, com uma tabela de 50 mil linhas |
+| `datatable.py` | `DataTable` com 5 mil pedidos: filtro, colunas, seleção, paginação, Badge por status e menu de ações |
 | `charts.py` | painel só de gráficos: área, linha, barras, pizza, donut e radial |
 | `painel.py` | painel denso no modo compacto: cartões com ação, mini estatísticas, pílulas de estado, formulário com dicas ⓘ, barra lateral com grupo e rodapé, busca, paleta agrupada, painel de aparência, atalhos (Ctrl+/), lista ordenável |
 
@@ -278,13 +279,13 @@ O desenho completo, com as alternativas pesadas e as medições dos protótipos,
 
 ## Estado do projeto
 
-Versão 0.0.7, ainda não publicada no PyPI. Histórico por versão no [`CHANGELOG.md`](CHANGELOG.md).
+Versão 0.0.8, ainda não publicada no PyPI. Histórico por versão no [`CHANGELOG.md`](CHANGELOG.md).
 
 ### O que já tem
 
 - **Núcleo**: `State` com rascunho, view com `yield`/`with`, diff por key, `lazy()`, handlers síncronos e
   `async`, `background()`, `every()` e os efeitos listados em [Como funciona](#como-funciona).
-- **144 nomes públicos**: todos os componentes das fases MVP e v1 do desenho e boa parte da fase "depois"
+- **146 nomes públicos**: todos os componentes das fases MVP e v1 do desenho e boa parte da fase "depois"
   (Calendar, DatePicker, Drawer, HoverCard, Menubar, Carousel, Tree, Log, gráficos), além de peças que o
   desenho deixava para o futuro, como a `SortableList`.
 - **Dois modos**: janela nativa (pywebview, sem porta) e navegador (`--web`), com o mesmo código da app.
@@ -293,9 +294,9 @@ Versão 0.0.7, ainda não publicada no PyPI. Histórico por versão no [`CHANGEL
 - **Tema**: claro, escuro e sistema; tokens próprios; `Appearance` em tempo real; modo compacto; Geist.
 - **Saídas de emergência**: `Html`, `Element`, `JsComponent`, `css=`/`js=` com o CSS do usuário em
   `@layer user`.
-- **Testes**: `Tester` sem janela, 142 testes na rodada padrão e 7 na janela nativa (headless por padrão) e medem a
+- **Testes**: `Tester` sem janela, 150 testes na rodada padrão e 7 na janela nativa (headless por padrão) e medem a
   latência.
-- **Empacotamento** com PyInstaller testado no Linux, e 10 exemplos, dois deles apps reais (`dashboard.py` e
+- **Empacotamento** com PyInstaller testado no Linux, e 11 exemplos, dois deles apps reais (`dashboard.py` e
   `logs.py`).
 
 ### O que falta

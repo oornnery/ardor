@@ -2,6 +2,13 @@
 
 Versões marcadas com tags no git. Até a 0.0.4 o pacote se chamava `leve` (nome provisório).
 
+## 0.0.8 (2026-12-19)
+
+- `DataTable` + `TableState`: a tabela pronta do shadcn (filtro, menu de colunas, ordenação, seleção com
+  checkbox, paginação, ações por linha); filtro e ordenação rodam no Python.
+- `TableColumn` com `format=` (number, money, percent, date, datetime ou função), `align=` e `badge=`;
+  colunas redimensionáveis; exemplo `datatable.py`.
+
 ## 0.0.7 (2026-12-19)
 
 - Gráficos no padrão do shadcn: `AreaChart`, `PieChart` (com `donut=`) e `RadialChart` novos; `LineChart` e
