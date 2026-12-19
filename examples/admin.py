@@ -3,9 +3,9 @@
     uv run python examples/admin.py [--web]
     ADMIN_PAGE=orders uv run python examples/admin.py --screenshot admin.png --size 1280x800
 
-Cinco telas trocadas por um campo do State: visão geral, pedidos, clientes, relatório e ajustes. Só componentes
-da lib, sem Html nem JS. Os dados são fixos (semente) e em reais, para rodar em qualquer lugar. O diagrama do
-relatório precisa do extra opcional: `pip install 'ardor[mermaid]'`.
+Cinco páginas em `App(pages=...)` com a moldura em `shell`: visão geral, pedidos, clientes, relatório e
+ajustes. Só componentes da lib, sem Html nem JS. Os dados são fixos (semente) e em reais, para rodar em
+qualquer lugar. O diagrama do relatório precisa do extra opcional: `pip install 'ardor[mermaid]'`.
 
 Variáveis de ambiente (para fotografar): ADMIN_PAGE (overview, orders, customers, report, settings),
 ADMIN_THEME (light, dark) e ADMIN_OPEN (order, customer) abre o painel lateral ou o diálogo.
@@ -56,6 +56,7 @@ from ardor import (
     MenuLabel,
     MenuSeparator,
     NavItem,
+    Outlet,
     Page,
     PageHeader,
     PieChart,
@@ -79,6 +80,8 @@ from ardor import (
     ToggleGroup,
     confirm,
     copy,
+    current_page,
+    navigate,
     quit_app,
     set_theme,
     toast,
@@ -254,7 +257,6 @@ def share(orders: tuple[Order, ...], attr: str, names: tuple[str, ...]) -> list[
 
 
 class Admin(State):
-    page: str = os.environ.get("ADMIN_PAGE", "overview")
     collapsed: bool = False
     palette: bool = False
     dark: bool = os.environ.get("ADMIN_THEME") == "dark"
@@ -278,9 +280,6 @@ class Admin(State):
     weekly_report: bool = True
     language: str = "pt-BR"
     timezone: str = "America/Sao_Paulo"
-
-    def go(self, page: str) -> None:
-        self.page = page
 
     def toggle_sidebar(self) -> None:
         self.collapsed = not self.collapsed
@@ -333,7 +332,8 @@ class Admin(State):
     # clientes
 
     def open_new(self) -> None:
-        self.page, self.adding = "customers", True
+        self.adding = True
+        navigate("customers")
 
     def set_adding(self, opened: bool) -> None:
         self.adding = opened
@@ -342,7 +342,7 @@ class Admin(State):
 
     def customer_orders(self, name: str) -> None:
         self.table = replace(self.table, query=name, page=1)
-        self.page = "orders"
+        navigate("orders")
 
     def save_customer(self) -> None:
         name, email = self.new_name.value.strip(), self.new_email.value.strip().lower()
@@ -646,13 +646,7 @@ def sidebar(s: Admin):
         for group, pages in NAV:
             with SidebarGroup(group, key=group):
                 for page in pages:
-                    yield NavItem(
-                        SCREENS[page].title,
-                        icon=SCREENS[page].icon,
-                        active=s.page == page,
-                        on_click=Admin.go,
-                        value=page,
-                    )
+                    yield NavItem(SCREENS[page].title, icon=SCREENS[page].icon, to=page)
         with SidebarFooter():
             yield Item(
                 title=USER[0],
@@ -669,7 +663,7 @@ def palette(s: Admin):
         placeholder="Buscar páginas e ações...",
         items=[
             MenuLabel("Ir para"),
-            *(MenuItem(v.title, Admin.go, value=k, icon=v.icon) for k, v in SCREENS.items()),
+            *(MenuItem(v.title, to=k, icon=v.icon) for k, v in SCREENS.items()),
             MenuLabel("Ações"),
             MenuItem("Novo cliente", Admin.open_new, icon="user-plus", shortcut="Ctrl+N"),
             MenuItem("Tema claro" if s.dark else "Tema escuro", Admin.toggle_dark, icon="sun-moon", shortcut="Ctrl+D"),
@@ -679,30 +673,22 @@ def palette(s: Admin):
     )
 
 
-BODIES = {
-    "overview": overview,
-    "orders": orders_page,
-    "customers": customers_page,
-    "report": report_page,
-    "settings": settings_page,
-}
-
-
-def view(s: Admin):
-    screen = SCREENS[s.page]
+def shell(s: Admin):
+    page = current_page()
+    screen = SCREENS[page]
     with Column(gap=0, grow=True):
         with Row(gap=0, grow=True, align="stretch"):
             yield sidebar(s)
             with Page(gap=5):
                 with Header():
-                    yield Breadcrumb([("Aurora", "overview"), (screen.title, s.page)], on_click=Admin.go)
+                    yield Breadcrumb([("Aurora", "overview"), (screen.title, page)], to=True)
                     yield Spacer()
                     yield SearchButton("Buscar...")
                     yield ThemeToggle(Admin.dark)
-                with PageHeader(screen.title, description=screen.description, key=f"head-{s.page}"):
-                    if s.page == "customers":
+                with PageHeader(screen.title, description=screen.description, key=f"head-{page}"):
+                    if page == "customers":
                         yield Button("Novo cliente", icon="user-plus", variant="primary", on_click=Admin.open_new)
-                yield BODIES[s.page](s)
+                yield Outlet()
         with StatusBar():
             yield Text(f"{len(s.orders):,} pedidos".replace(",", "."), size="xs", muted=True)
             yield Spacer()
@@ -712,10 +698,21 @@ def view(s: Admin):
     yield palette(s)
 
 
+PAGES = {
+    "overview": overview,
+    "orders": orders_page,
+    "customers": customers_page,
+    "report": report_page,
+    "settings": settings_page,
+}
+
+
 if __name__ == "__main__":
     App(
         Admin(),
-        view,
+        pages=PAGES,
+        layout=shell,
+        start=os.environ.get("ADMIN_PAGE"),
         title="Aurora",
         theme="dark" if os.environ.get("ADMIN_THEME") == "dark" else "light",
         keys={"ctrl+b": Admin.toggle_sidebar, "ctrl+n": Admin.open_new, "ctrl+d": Admin.toggle_dark},

@@ -24,7 +24,7 @@ admin = load()
 
 
 def open_app() -> Tester:
-    return Tester(App(admin.Admin(), admin.view))
+    return Tester(App(admin.Admin(), pages=admin.PAGES, layout=admin.shell))
 
 
 def test_switch_screens_from_sidebar_and_palette():
@@ -36,7 +36,7 @@ def test_switch_screens_from_sidebar_and_palette():
         ("Ajustes", "settings"),
     ):
         t.click(title)
-        assert t.state.page == page
+        assert t.page == page
     t.close()
 
 

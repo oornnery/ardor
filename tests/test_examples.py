@@ -33,7 +33,10 @@ def state_class(module: ModuleType) -> type[State]:
 @pytest.mark.parametrize("name", sorted(p.stem for p in EXAMPLES.glob("*.py")))
 def test_example_mounts(name):
     module = load(name)
-    t = Tester(App(state_class(module)(), module.view))
+    state = state_class(module)()
+    t = Tester(
+        App(state, module.view) if hasattr(module, "view") else App(state, pages=module.PAGES, layout=module.shell)
+    )
     assert t.texts()
     assert not t.toasts, t.toasts  # nenhum erro na montagem
     t.close()

@@ -60,6 +60,11 @@ class Tester[S: State]:
         return cast("S", self.session.state)
 
     @property
+    def page(self) -> str | None:
+        """A página atual (`App(pages=...)`); `None` numa app com `view=`."""
+        return self.session.page
+
+    @property
     def tree(self) -> Node:
         if self.session.tree is None:
             raise RuntimeError("a view não montou; veja o erro no log")
@@ -109,6 +114,11 @@ class Tester[S: State]:
 
     def change(self, target: str | int, value: Any) -> None:
         self.send(target, "change", value)
+
+    def navigate(self, page: str | int) -> None:
+        """Vai para uma página (`-1` volta); página desconhecida dá erro, como no `navigate` do handler."""
+        self.session.submit(self.session.go, page).result()
+        self.settle()
 
     def answer(self, reply: str = "yes", data: Any = None) -> None:
         """Responde o último diálogo (`confirm`, `prompt`, `choose`): "yes" ou "no"; `data` é o texto ou a opção."""

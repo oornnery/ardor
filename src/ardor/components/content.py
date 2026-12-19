@@ -10,6 +10,7 @@ import re
 from collections.abc import Callable, Iterable, Sequence
 from typing import Any, Literal
 
+from ..effects import go
 from ..icons import icon_svg
 from ..tree import UNSET, Node
 from .markdown import code_block, render_markdown
@@ -146,7 +147,7 @@ class Image(Node):
 
 
 class Link(Node):
-    """Link externo (`href`, abre em nova aba) ou interno (`on_click` + `value=`)."""
+    """Link externo (`href`, abre em nova aba) ou interno (`on_click` + `value=`, ou `to="orders"` para uma página)."""
 
     kind = "link"
 
@@ -157,8 +158,11 @@ class Link(Node):
         href: str | None = None,
         on_click: Handler | None = None,
         value: Any = UNSET,
+        to: str | None = None,
         **props: Any,
     ) -> None:
+        if to is not None:
+            on_click, value = go, to
         if href is not None and not _SAFE_HREF.match(href.strip()):
             raise ValueError(f"Link: href inseguro: {href!r}")
         super().__init__(text=text, href=href, **props)

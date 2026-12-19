@@ -19,7 +19,7 @@ from functools import cache
 from itertools import count
 from typing import TYPE_CHECKING, Any, Protocol
 
-from .effects import Effects, _current
+from .effects import BACK, Effects, _current, _route
 from .state import State, field_names, find_path, read_path, write_path
 from .tree import UNSET, Callback, Node, build, diff, iter_nodes
 
@@ -73,11 +73,24 @@ def _rebase_into(draft: State, current: State) -> None:
             draft.__dict__[name] = value
 
 
+def _attach(draft: State, path: tuple[str | int, ...], target: State) -> None:
+    """Põe o sub-rascunho do handler async dentro do rascunho raiz (que o `_Steps` grava a cada `await`)."""
+    names = [step for step in path if isinstance(step, str)]
+    if len(names) != len(path):
+        raise TypeError("handler async de um item de lista (tupla) não é suportado; use um método da classe pai")
+    node = draft
+    for name in names[:-1]:
+        node = getattr(node, name)  # ler um sub-estado congelado num rascunho já o torna rascunho
+    node.__dict__[names[-1]] = target
+
+
 class Session:
     def __init__(self, app: App[Any], transport: Transport) -> None:
         self.app = app
         self.transport = transport
         self.state: State = app.state
+        self.page = app.start  # página atual (App(pages=...)); None numa app com `view=`
+        self.history: list[str] = []
         self.theme = app.theme
         self.tree: Node | None = None
         self.ids = count(1)
@@ -224,14 +237,17 @@ class Session:
         if not path:
             return result
         if inspect.iscoroutine(result):
-            result.close()
-            # shortcut: async só na classe raiz; para sub-estados, o rascunho separado não acompanha os awaits
-            raise TypeError(f"{getattr(fn, '__qualname__', fn)}: handlers async precisam ser da classe do estado raiz")
+            try:
+                _attach(draft, path, target)  # o sub-estado fica no rascunho raiz: cada await grava ali
+            except TypeError:
+                result.close()
+                raise
+            return result
         write_path(draft, path, (result if isinstance(result, State) else target).freeze())
         return None
 
     def _apply(self, callback: Callback, data: Any) -> None:
-        effects = Effects()
+        effects = self._effects()
         draft = self.state.draft()
         token = _current.set(effects)
         try:
@@ -259,9 +275,38 @@ class Session:
 
     # ------------------------------------------------------------ montar e comparar
 
+    def _effects(self) -> Effects:
+        return Effects(pages=tuple(self.app.pages))
+
+    def _build(self) -> tuple[Node, Any]:
+        token = _route.set((self.page, self.app.pages[self.page]) if self.page is not None else None)
+        try:
+            return build(self.app.view, self.state, self.lazy_cache, self.tables)
+        finally:
+            _route.reset(token)
+
+    def go(self, page: str | int) -> None:
+        """Troca de página (`navigate`): lembra a anterior para o `-1` e manda só o que mudou na tela."""
+        if page == BACK:
+            if not self.history:
+                return
+            target = self.history.pop()
+        elif page == self.page:
+            return
+        else:
+            target = str(page)
+            if target not in self.app.pages:
+                raise ValueError(f"navigate({page!r}): página desconhecida ({', '.join(self.app.pages)})")
+            if self.page is not None:
+                self.history.append(self.page)
+        self.page = target
+        patches = self._rerender()
+        if patches:
+            self.transport.send({"op": "patch", "patches": patches})
+
     def _render_tree(self) -> Node | None:
         try:
-            tree, builder = build(self.app.view, self.state, self.lazy_cache, self.tables)
+            tree, builder = self._build()
         except Exception as exc:
             self._report(exc)  # a tela anterior continua
             return None
@@ -279,7 +324,7 @@ class Session:
         old = self.tree
         tree, builder = None, None
         try:
-            tree, builder = build(self.app.view, self.state, self.lazy_cache, self.tables)
+            tree, builder = self._build()
         except Exception as exc:
             self._report(exc)
             return []
@@ -446,7 +491,7 @@ class _Steps:
         value: Any = None
         error: BaseException | None = None
         while True:
-            effects = Effects()
+            effects = session._effects()
             token = _current.set(effects)
             try:
                 yielded = self.coro.throw(error) if error is not None else self.coro.send(value)

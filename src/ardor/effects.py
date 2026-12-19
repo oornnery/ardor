@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from itertools import count
 from typing import TYPE_CHECKING, Any, Literal
 
-from .tree import UNSET
+from .tree import UNSET, current_builder
 
 if TYPE_CHECKING:
     from .session import Session
@@ -28,9 +28,12 @@ class Effects:
 
     patches: list[list[Any]] = field(default_factory=list)
     actions: list[Callable[[Session], None]] = field(default_factory=list)
+    pages: tuple[str, ...] = ()  # as páginas da app, para `navigate` recusar um nome desconhecido na hora
 
 
 _current: ContextVar[Effects] = ContextVar("ardor_effects")
+_route: ContextVar[tuple[str, Handler] | None] = ContextVar("ardor_route", default=None)  # (nome, view) da página atual
+BACK = -1
 _task_ids = count(1)
 
 
@@ -69,6 +72,44 @@ def focus(key: str | int) -> None:
 def scroll_to(key: str | int) -> None:
     """Rola até o componente com essa `key=`."""
     _sink("scroll_to").patches.append(["scroll", key])
+
+
+# ---------------------------------------------------------------- páginas
+
+
+def navigate(page: str | int) -> None:
+    """Troca de página (`App(pages=...)`): `navigate("orders")`, ou `navigate(-1)` para voltar à anterior."""
+    sink = _sink("navigate")
+    if page != BACK and page not in sink.pages:
+        known = ", ".join(sink.pages) or "a app não tem pages="
+        raise ValueError(f"navigate({page!r}): página desconhecida ({known})")
+    sink.actions.append(lambda session: session.go(page))
+
+
+def go(state: Any, page: str | int) -> None:
+    """Handler interno do `to=` dos componentes de navegação (`NavItem(to="orders")`)."""
+    navigate(page)
+
+
+def current_page() -> str:
+    """Nome da página atual, para marcar o item ativo da `Sidebar`. Só dentro da view de uma app com `pages=`."""
+    route = _route.get()
+    if route is None:
+        raise RuntimeError("current_page() só funciona na view de uma App com pages=")
+    return route[0]
+
+
+def is_current(to: str | None) -> bool:
+    """`to` é a página atual? (o `active` automático dos itens com `to=`)."""
+    return to is not None and current_page() == to
+
+
+def Outlet() -> Any:  # noqa: N802 - é usado como um componente
+    """O lugar da página atual dentro do `layout` de `App(pages=..., layout=...)`: `yield Outlet()`."""
+    route = _route.get()
+    if route is None:
+        raise RuntimeError("Outlet() só funciona no layout de uma App com pages=")
+    return route[1](current_builder().state)
 
 
 # ---------------------------------------------------------------- perguntas prontas

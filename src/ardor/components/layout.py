@@ -13,6 +13,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from typing import Any
 
+from ..effects import go, is_current
 from ..icons import icon_svg
 from ..tree import UNSET, Node, bind
 
@@ -148,7 +149,10 @@ class SidebarFooter(Node):
 
 
 class NavItem(Node):
-    """Item da barra lateral. `active` marca a página atual; `value=` vai para `on_click`."""
+    """Item da barra lateral. `active` marca a página atual; `value=` vai para `on_click`.
+
+    `to="orders"` leva à página de `App(pages=...)` e marca o item ativo sozinho.
+    """
 
     kind = "nav-item"
 
@@ -157,11 +161,15 @@ class NavItem(Node):
         text: str = "",
         *,
         icon: str | None = None,
-        active: bool = False,
+        active: bool | None = None,
         on_click: Handler | None = None,
         value: Any = UNSET,
+        to: str | None = None,
         **props: Any,
     ) -> None:
+        if to is not None:
+            on_click, value = go, to
+        active = is_current(to) if active is None else active
         super().__init__(text=text, icon=icon_svg(icon) if icon else None, active=bool(active), **props)
         self.on("click", on_click, value)
 
@@ -355,7 +363,10 @@ class Toolbar(Node):
 
 
 class Breadcrumb(Node):
-    """Caminho da página: `items=[(rótulo, valor)]`. O clique manda o valor para `on_click`."""
+    """Caminho da página: `items=[(rótulo, valor)]`. O clique manda o valor para `on_click`.
+
+    Com `to=True`, os valores são páginas de `App(pages=...)` e o clique navega sozinho.
+    """
 
     kind = "breadcrumb"
 
@@ -364,12 +375,13 @@ class Breadcrumb(Node):
         items: Iterable[tuple[str, Any]] = (),
         *,
         on_click: Handler | None = None,
+        to: bool = False,
         label: str = "Trilha",
         **props: Any,
     ) -> None:
         entries = [[str(text), value] for text, value in items]
         super().__init__(items=entries, label=label, **props)
-        self.on("click", on_click)
+        self.on("click", go if to else on_click)
 
 
 @dataclass(frozen=True, slots=True)
@@ -381,6 +393,7 @@ class NavLink:
     value: Any = UNSET
     description: str | None = None
     icon: str | None = None
+    to: str | None = None  # página de App(pages=...); no lugar de on_click/value
 
 
 @dataclass(frozen=True, slots=True)
@@ -418,7 +431,7 @@ class NavigationMenu(Node):
                 raise TypeError(f"NavigationMenu aceita NavGroup ou NavLink, veio {type(item).__name__}")
         super().__init__(items=data, label=label, **props)
         for event, link in links:
-            self.on(event, link.on_click, link.value)
+            self.on(event, *((go, link.to) if link.to is not None else (link.on_click, link.value)))
 
 
 class AspectRatio(Node):

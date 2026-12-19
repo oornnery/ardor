@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any, ClassVar, Literal, cast
 
 from .components.overlay import MenuItem, MenuSeparator
+from .effects import Outlet
 from .state import State
 from .theme import contrast_warnings, theme_css
 from .tree import UNSET, Node
@@ -97,8 +98,11 @@ class App[S: State]:
     def __init__(
         self,
         state: S,
-        view: Callable[[S], Any],
+        view: Callable[[S], Any] | None = None,
         *,
+        pages: Mapping[str, Callable[[S], Any]] | None = None,
+        layout: Callable[[S], Any] | None = None,
+        start: str | None = None,
         title: str = "ardor",
         theme: ThemeMode = "system",
         density: Density = "default",
@@ -117,14 +121,27 @@ class App[S: State]:
     ) -> None:
         if not isinstance(state, State):
             raise TypeError("App recebe uma instância de State: App(Dash(), view)")
+        if (view is None) == (pages is None):
+            raise TypeError(
+                "App recebe uma view (App(Dash(), view)) ou páginas (App(Dash(), pages={...})), não os dois"
+            )
+        if pages is not None:
+            view = _paged(layout)
+        elif layout is not None or start is not None:
+            raise TypeError("layout= e start= só valem com pages=")
+        self.pages = dict(pages or {})
+        if start is not None and start not in self.pages:
+            raise ValueError(f"start={start!r}: não é uma página ({', '.join(self.pages)})")
+        self.start = start or next(iter(self.pages), None)
         self.state = state
-        self.view = view
+        self.view = cast("Callable[[S], Any]", view)
         self.title = title
         self.theme = theme
         self.density = density
         self.tokens = dict(tokens or {})
         self.tokens_dark = dict(tokens_dark or {})
-        self.base = Path(inspect.getfile(view)).resolve().parent if inspect.isfunction(view) else Path.cwd()
+        home = layout or next(iter(self.pages.values()), view)
+        self.base = Path(inspect.getfile(home)).resolve().parent if inspect.isfunction(home) else Path.cwd()
         self.css = [_load(c, self.base) for c in css]
         self.js = [_load(j, self.base) for j in js]
         self.menu = tuple(menu)
@@ -189,6 +206,15 @@ class App[S: State]:
         from .transport.native import run_native
 
         return cast("S", run_native(self, smoke=smoke, headless=headless, screenshot=screenshot))
+
+
+def _paged[S: State](layout: Callable[[S], Any] | None) -> Callable[[S], Any]:
+    """A view de uma app com `pages=`: o `layout` (que põe a página com `Outlet()`), ou só a página."""
+
+    def view(state: S) -> Any:
+        return Outlet() if layout is None else layout(state)
+
+    return view
 
 
 def _size(text: str) -> tuple[int, int]:

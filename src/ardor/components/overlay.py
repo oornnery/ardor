@@ -11,6 +11,7 @@ from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal, Self
 
+from ..effects import go
 from ..icons import icon_svg
 from ..tree import UNSET, Node, bind, current_builder
 
@@ -20,7 +21,10 @@ type Side = Literal["right", "left", "top", "bottom"]
 
 @dataclass(frozen=True, slots=True)
 class MenuItem:
-    """Item de menu. `on_click` recebe `value=`; `icon` é nome Lucide; `shortcut` só aparece à direita."""
+    """Item de menu. `on_click` recebe `value=`; `icon` é nome Lucide; `shortcut` só aparece à direita.
+
+    `to="orders"` leva à página de `App(pages=...)`, no lugar de `on_click`.
+    """
 
     text: str
     on_click: Handler | None = None
@@ -29,6 +33,7 @@ class MenuItem:
     shortcut: str | None = None
     destructive: bool = False
     disabled: bool = False
+    to: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -72,7 +77,9 @@ def _menu_data(items: Iterable[MenuEntry]) -> list[dict[str, Any]]:
 def _bind_items(node: Node, items: Iterable[MenuEntry], prefix: str = "item") -> None:
     """Cada item com handler vira um evento `item:<índice>`, levando o `value=` do item."""
     for index, item in enumerate(items):
-        if isinstance(item, MenuItem) and item.on_click is not None:
+        if isinstance(item, MenuItem) and item.to is not None:
+            node.on(f"{prefix}:{index}", go, item.to)
+        elif isinstance(item, MenuItem) and item.on_click is not None:
             node.on(f"{prefix}:{index}", item.on_click, item.value)
 
 
