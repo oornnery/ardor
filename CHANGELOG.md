@@ -2,6 +2,15 @@
 
 Versões marcadas com tags no git. Até a 0.0.4 o pacote se chamava `leve` (nome provisório).
 
+## 0.0.6 (2026-12-19)
+
+- Modo headless: `--headless` roda a janela nativa sem aparecer e `--screenshot ARQUIVO.png` salva um print e
+  fecha (Linux com Qt); `--size LxA`; `tools/screenshots.py` refaz os prints do README.
+- `Markdown`: subconjunto seguro, convertido no Python (títulos, listas, citação, links http/https/mailto,
+  blocos de código).
+- `Code(lang=)` com destaque de sintaxe para python, js, json e bash, e botão de copiar.
+- README com arquitetura (mermaid), decisões, estado do projeto e planos para o futuro; prints dos exemplos.
+
 ## 0.0.5 (2026-12-18)
 
 - Nome definitivo: a lib passa de `leve` para `ardor` (pacote, imports, `ARDOR_NO_BROWSER`, cabeçalho

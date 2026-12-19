@@ -114,7 +114,7 @@ sequenceDiagram
 | Árvore | `tree.py` | `Node`, montagem com `yield`/`with`, `lazy()`, diff por key que gera os patches |
 | Sessão | `session.py` | fila de eventos, handlers (síncronos e `async`), timers, `background()` |
 | Efeitos | `effects.py` | `toast`, `confirm`, `open_file`... achados pelo evento atual num `ContextVar` |
-| App | `app.py` | `App`, `Menu`, `JsComponent`, `run()` e as flags `--web`, `--dev`, `--smoke` |
+| App | `app.py` | `App`, `Menu`, `JsComponent`, `run()` e as flags `--web`, `--dev`, `--smoke`, `--headless`, `--screenshot` |
 | Transportes | `transport/` | `native.py` (pywebview, sem porta) e `web.py` (stdlib, SSE + POST) |
 | Componentes | `components/` | um arquivo Python por grupo; cada componente tem par em `frontend/src/kinds/` e `frontend/css/` |
 | Renderizador | `frontend/` → `static/` | JS e CSS sem framework; `tools/build.py` junta os arquivos, sem Node |
@@ -133,12 +133,12 @@ pela mesma fila, então o estado nunca é gravado por duas threads ao mesmo temp
 
 ## Componentes
 
-Todos saem de `from ardor import ...` (127 nomes).
+Todos saem de `from ardor import ...` (128 nomes).
 
 | Grupo | Componentes |
 |---|---|
 | Layout | `Row`, `Column`, `Grid`, `Span`, `Stack`, `Center`, `Spacer`, `Page`, `PageHeader` (título, descrição, ações e "‹ voltar"), `Sidebar` (`icon=`, `subtitle=`) + `SidebarGroup`/`SidebarFooter`, `NavItem`, `Split`, `Scroll`, `Tabs`, `Accordion`, `Collapsible`, `Separator`, `Header`, `StatusBar`, `Toolbar`, `Breadcrumb`, `AspectRatio`, `Carousel`, `NavigationMenu` + `NavGroup`/`NavLink` |
-| Conteúdo | `Text` (`mono=`), `Heading`, `Card` (`icon=`, `meta=`) + `CardAction`/`CardFooter`, `Stat` (`size="sm"`, `dot=`), `Badge` (`dot=`), `Icon` (1951 ícones Lucide), `Avatar`, `Image`, `Link`, `Kbd`, `Code`, `Empty`, `Skeleton`, `Alert`, `Progress`, `Spinner`, `Timeline`, `Stepper` |
+| Conteúdo | `Text` (`mono=`), `Heading`, `Card` (`icon=`, `meta=`) + `CardAction`/`CardFooter`, `Stat` (`size="sm"`, `dot=`), `Badge` (`dot=`), `Icon` (1951 ícones Lucide), `Avatar`, `Image`, `Link`, `Kbd`, `Code` (`lang=` destaca python, js, json e bash; botão de copiar), `Markdown` (subconjunto seguro, feito no Python), `Empty`, `Skeleton`, `Alert`, `Progress`, `Spinner`, `Timeline`, `Stepper` |
 | Entrada | `Button`, `Input`, `TextArea`, `Number`, `Switch`, `Checkbox`, `RadioGroup`, `Slider` (valor ou faixa), `Toggle`, `ToggleGroup`, `Form` |
 | Escolha | `Select`, `Combobox` (com busca, `multi=`), `Tags`, `Calendar`, `DatePicker` (popover com o calendário), `ColorPicker`, `InputOTP`, `Rating`, `SortableList` (arrastar ou ↑/↓ ordena; "+" põe o que ficou de fora) |
 | Dados | `Table` + `TableColumn` (virtual, ordenação, seleção), `List`, `Pagination`, `Log`, `Tree` + `TreeItem` |
@@ -184,8 +184,11 @@ uv run python examples/todo.py --web
 | ![Galeria de layout com abas, alerta, estatísticas, badges e cartões](docs/img/gallery_layout.png) `gallery_layout.py` | ![Galeria de entrada com campos, seleção, slider, calendário e paginação](docs/img/gallery_inputs.png) `gallery_inputs.py` |
 | ![Lista de tarefas com checkbox e filtro Todas, Pendentes e Feitas](docs/img/todo.png) `todo.py` | |
 
-Flags de linha de comando em qualquer app: `--web`, `--port N`, `--dev` (erros completos na tela) e
-`--smoke SEGUNDOS` (abre, confere que montou e fecha).
+Flags de linha de comando em qualquer app: `--web`, `--port N`, `--dev` (erros completos na tela),
+`--smoke SEGUNDOS` (abre, confere que montou e fecha), `--headless` (janela nativa sem aparecer na tela; com
+`--web`, não abre o navegador), `--screenshot ARQUIVO.png` (abre sem aparecer, salva um print e fecha) e
+`--size LxA`. Headless e print só no Linux com Qt. Os prints deste README saem de
+`uv run python tools/screenshots.py`.
 
 ## Testar uma app
 
@@ -273,13 +276,13 @@ O desenho completo, com as alternativas pesadas e as medições dos protótipos,
 
 ## Estado do projeto
 
-Versão 0.0.5, ainda não publicada no PyPI. Histórico por versão no [`CHANGELOG.md`](CHANGELOG.md).
+Versão 0.0.6, ainda não publicada no PyPI. Histórico por versão no [`CHANGELOG.md`](CHANGELOG.md).
 
 ### O que já tem
 
 - **Núcleo**: `State` com rascunho, view com `yield`/`with`, diff por key, `lazy()`, handlers síncronos e
   `async`, `background()`, `every()` e os efeitos listados em [Como funciona](#como-funciona).
-- **127 nomes públicos**: todos os componentes das fases MVP e v1 do desenho e boa parte da fase "depois"
+- **128 nomes públicos**: todos os componentes das fases MVP e v1 do desenho e boa parte da fase "depois"
   (Calendar, DatePicker, Drawer, HoverCard, Menubar, Carousel, Tree, Log, gráficos), além de peças que o
   desenho deixava para o futuro, como a `SortableList`.
 - **Dois modos**: janela nativa (pywebview, sem porta) e navegador (`--web`), com o mesmo código da app.
@@ -288,7 +291,7 @@ Versão 0.0.5, ainda não publicada no PyPI. Histórico por versão no [`CHANGEL
 - **Tema**: claro, escuro e sistema; tokens próprios; `Appearance` em tempo real; modo compacto; Geist.
 - **Saídas de emergência**: `Html`, `Element`, `JsComponent`, `css=`/`js=` com o CSS do usuário em
   `@layer user`.
-- **Testes**: `Tester` sem janela, 103 testes na rodada padrão e 6 que abrem a janela de verdade e medem a
+- **Testes**: `Tester` sem janela, 114 testes na rodada padrão e 7 que abrem a janela de verdade e medem a
   latência.
 - **Empacotamento** com PyInstaller testado no Linux, e 9 exemplos, dois deles apps reais (`dashboard.py` e
   `logs.py`).
@@ -301,7 +304,7 @@ Versão 0.0.5, ainda não publicada no PyPI. Histórico por versão no [`CHANGEL
 - **Desenvolvimento**: recarregar ao salvar. Hoje `--dev` só mostra os erros completos na tela.
 - **Desktop**: várias janelas, janela sem moldura com barra de título própria, confirmar ao fechar, arrastar
   arquivos para a janela, bandeja e notificação do sistema (o pywebview não tem as duas últimas).
-- **Catálogo**: `Markdown`, destaque de sintaxe no `Code`, `Fit` (escolhe o layout pela largura),
+- **Catálogo**: `Fit` (escolhe o layout pela largura),
   `Resizable` (vários painéis), efeitos `choose` e `cancel`, páginas declaradas no `App` (`pages=`,
   `navigate`). Hoje uma app troca de tela por um campo do `State`, como o `route` do `gallery_layout.py`.
 - **Limites conhecidos no código**: handler `async` só na classe raiz do `State` (não em sub-estados); o
