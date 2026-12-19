@@ -12,6 +12,7 @@ from typing import Any, Literal
 
 from ..icons import icon_svg
 from ..tree import UNSET, Node
+from .markdown import code_block, render_markdown
 
 type Handler = Callable[..., Any]
 type Tone = Literal["default", "secondary", "outline", "success", "warning", "destructive", "info"]
@@ -174,12 +175,25 @@ class Kbd(Node):
 
 
 class Code(Node):
-    """Bloco de código simples (`<pre><code>`), sem destaque de sintaxe."""
+    """Bloco de código com botão de copiar. `lang` (python, js, json, bash) liga o destaque de sintaxe.
+
+    `Code("print('oi')", lang="python")`
+    """
 
     kind = "code"
 
+    def __init__(self, text: str = "", *, lang: str = "", **props: Any) -> None:
+        super().__init__(text=text, lang=lang or None, html=code_block(text, lang), **props)
+
+
+class Markdown(Node):
+    """Texto em Markdown: títulos `#`–`####`, parágrafos, **negrito**, *itálico*, `código`, blocos ```lang,
+    listas `-` e `1.`, links (http, https, mailto), citação `>` e `---`. Todo o resto é texto escapado."""
+
+    kind = "markdown"
+
     def __init__(self, text: str = "", **props: Any) -> None:
-        super().__init__(text=text, **props)
+        super().__init__(text=text, html=render_markdown(text), **props)
 
 
 class Empty(Node):

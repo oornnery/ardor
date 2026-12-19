@@ -186,21 +186,39 @@ UI.kind("kbd", {
   },
 });
 
-UI.kind("code", {
-  leaf: true,
-  create(node) {
-    const pre = UI.h("pre", "ui-code");
-    const code = UI.h("code", "", node.p.text);
-    pre.append(code);
-    pre._code = code;
-    return pre;
-  },
-  update(el, prop, value) {
-    if (prop !== "text") return false;
-    el._code.textContent = value ?? "";
-    return true;
-  },
-});
+/** Liga o botão de copiar dos blocos de código dentro de `el` (o HTML vem escapado do Python). */
+function enableCopy(el) {
+  for (const btn of el.querySelectorAll(".ui-code-copy")) {
+    btn.append(UI.icon(UI.ICONS.copy, 14));
+    btn.addEventListener("click", () => {
+      navigator.clipboard?.writeText(btn.parentElement.querySelector("code").textContent);
+      btn.replaceChildren(UI.icon(UI.ICONS.check, 14));
+      setTimeout(() => btn.replaceChildren(UI.icon(UI.ICONS.copy, 14)), 1500);
+    });
+  }
+}
+
+for (const [kind, cls] of [
+  ["code", "ui-code-wrap"],
+  ["markdown", "ui-markdown"],
+]) {
+  UI.kind(kind, {
+    leaf: true,
+    create(node) {
+      const el = UI.h("div", cls);
+      el.innerHTML = node.p.html;
+      enableCopy(el);
+      return el;
+    },
+    update(el, prop, value) {
+      if (prop === "html") {
+        el.innerHTML = value;
+        enableCopy(el);
+      }
+      return prop === "html" || prop === "text" || prop === "lang";
+    },
+  });
+}
 
 UI.kind("empty", {
   create(node) {

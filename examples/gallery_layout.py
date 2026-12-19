@@ -19,6 +19,7 @@ from ardor.components.content import (
     Image,
     Kbd,
     Link,
+    Markdown,
     Progress,
     Skeleton,
     Spinner,
@@ -80,6 +81,21 @@ TABS = [
     ("overlay", "Sobreposição"),
     ("charts", "Gráficos"),
 ]
+
+
+MARKDOWN_DEMO = """## Notas da versão
+
+Texto com **negrito**, *itálico*, `código` e um [link](https://example.com).
+
+- Primeiro item
+- Segundo item
+
+> Citação curta.
+
+```json
+{"nome": "ardor", "ok": true, "versao": 1}
+```
+"""
 
 
 class Gallery(State):
@@ -282,7 +298,8 @@ def layout_section(s: Gallery):
     with Row(gap=2):
         yield Button("Anterior", on_click=Gallery.prev_step, variant="outline")
         yield Button("Próximo", on_click=Gallery.next_step)
-    yield Code("def ola():\n    return 'mundo'")
+    yield Code("def ola():\n    # diz oi\n    return 'mundo', 42", lang="python")
+    yield Markdown(MARKDOWN_DEMO)
 
 
 def overlay_section(s: Gallery):
