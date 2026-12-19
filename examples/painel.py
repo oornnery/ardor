@@ -180,6 +180,7 @@ def server(s: Painel):
 
 
 def view(s: Painel):
+    online = sum(srv.status == "online" for srv in SERVERS)
     with Column(gap=0, grow=True):
         with Row(gap=0, grow=True, align="stretch"):
             with Sidebar(
@@ -197,8 +198,8 @@ def view(s: Painel):
                 with SidebarFooter():
                     yield NavItem("Atalhos", icon="keyboard", on_click=Painel.show_shortcuts)
                     with Card(pad=3):
-                        yield Badge("5 de 6 online", tone="outline", dot="success")
-                        yield Text("checagem a cada 30 s", size="xs", muted=True)
+                        yield Badge(f"{online} de {len(SERVERS)} online", tone="outline", dot="success")
+                        yield Text("última checagem agora", size="xs", muted=True)
             with Page(gap=4):
                 with Header("Início" if s.page == "home" else "Servidores"):
                     yield Badge("Manutenção em 2", tone="warning", dot=True)

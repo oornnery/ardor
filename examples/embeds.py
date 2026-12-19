@@ -23,7 +23,7 @@ from ardor import (
     ThemeToggle,
 )
 
-FLOW = """graph LR
+FLOW = """graph TD
   A[Evento] --> B{Handler}
   B -->|muda estado| C[Diff]
   B -->|nada mudou| D[Fim]

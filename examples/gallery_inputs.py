@@ -16,10 +16,10 @@ from ardor import (
     Field,
     Grid,
     Header,
-    Heading,
     Row,
     State,
     Switch,
+    Tabs,
     Text,
     ThemeToggle,
     toast,
@@ -102,6 +102,7 @@ class Gallery(State):
     tree_sel: str | None = "users"
     log_lines: tuple[str, ...] = ("[ok] serviço iniciado", "[ok] 3 réplicas prontas")
     notify: bool = True
+    tab: str = "form"
 
     def sort_rows(self, col: str, desc: bool) -> None:
         self.sort = (col, desc)
@@ -127,80 +128,88 @@ class Gallery(State):
         self.code_done = code
 
 
+def form_tab(s: Gallery):
+    with Grid(cols=3, gap=8):
+        with Column(gap=3):
+            yield Input(s.name, label="Nome", placeholder="servidor-01", key="name")
+            yield TextArea(s.notes, label="Notas", rows=3, auto_grow=True, key="notes")
+            yield Number(Gallery.servers, label="Servidores", min=1, max=20, key="servers")
+            yield Number(Gallery.ratio, label="Proporção", min=0, max=1, step=0.05, key="ratio")
+            yield Checkbox(Gallery.enabled, "Ativo", key="enabled")
+            yield Checkbox(Gallery.mixed, "Parcial", indeterminate=True, key="mixed")
+            yield RadioGroup(Gallery.env, [("dev", "Dev"), ("prod", "Prod")], label="Ambiente", key="env")
+            yield Slider(Gallery.volume, label="Volume", key="volume")
+            yield Slider(Gallery.price, label="Faixa", min=0, max=100, key="price")
+        with Column(gap=3):
+            yield Select(
+                Gallery.region,
+                [("norte", "Norte"), ("sul", "Sul"), ("leste", "Leste")],
+                placeholder="Região",
+                label="Região",
+                key="region",
+            )
+            yield Combobox(Gallery.one, FRUITS, label="Buscar", placeholder="Digite...", key="combo")
+            yield Combobox(Gallery.many, FRUITS, multi=True, label="Múltiplo", key="combo_multi")
+            yield Toggle(Gallery.bold, "Negrito", icon="bold", key="bold")
+            yield ToggleGroup(
+                Gallery.align,
+                [("left", "Esq."), ("center", "Centro"), ("right", "Dir.")],
+                label="Alinhamento",
+                key="tgroup",
+            )
+            yield ToggleGroup(
+                Gallery.formats,
+                [("negrito", "Negrito", "bold"), ("italico", "Itálico", "italic")],
+                multi=True,
+                label="Formato",
+                key="tgroup_multi",
+            )
+            yield Tags(Gallery.tags, label="Etiquetas", placeholder="Enter adiciona", key="tags")
+            yield DatePicker(Gallery.when, label="Data", key="date")
+            yield ColorPicker(Gallery.color, label="Cor", key="color")
+        with Column(gap=3):
+            yield InputOTP(Gallery.otp, label="Código", on_complete=Gallery.otp_complete, key="otp")
+            if s.code_done:
+                yield Text(s.code_done, muted=True, size="sm", key="code")
+            yield Rating(Gallery.rating, label="Avaliação", key="rating")
+            with Card(pad=0, key="calendar-card"):
+                yield Calendar(Gallery.when, key="calendar")
+            with Form(on_submit=Gallery.submit, key="form"):
+                yield Button("Enviar", submit=True, key="submit")
+            yield Switch(Gallery.notify, "Notificações", description="Avisa quando um servidor cai.", key="notify")
+            yield Pagination(Gallery.page, pages=12, key="pages")
+
+
+def data_tab(s: Gallery):
+    with Row(gap=2, wrap=True):
+        yield Button("Adicionar linha", on_click=Gallery.add_row, key="add")
+        yield Text(f"{len(s.rows)} linhas — escolhida: {s.picked}", muted=True, key="status")
+    yield Table(
+        s.rows,
+        COLUMNS,
+        sort=Gallery.sort,
+        on_sort=Gallery.sort_rows,
+        on_pick=Gallery.pick_row,
+        selected=0,
+        height="360px",
+        key="table",
+    )
+    with Grid(cols=4, gap=4):
+        yield List(["um", "dois", "três"], on_pick=Gallery.pick_list, selected=s.list_sel, key="list")
+        yield List(["alfa", "beta"], render=lambda item: Text(f"@ {item}"), key="list_render")
+        yield Tree(TREE, expanded=Gallery.expanded, selected=Gallery.tree_sel, label="Explorador", key="tree")
+        yield Log(s.log_lines, height="10rem", key="log")
+    yield Text(f"Lista: {s.list_pick}", muted=True, key="list_pick")
+
+
 def view(s: Gallery):
     with Header("Galeria de entrada"):
         yield ThemeToggle()
-    with Column(gap=6, pad=6, grow=True, css={"overflow_y": "auto"}):
-        yield Heading("Entrada", level=2)
-        with Grid(cols=3, gap=8):
-            with Column(gap=3):
-                yield Input(s.name, label="Nome", placeholder="servidor-01", key="name")
-                yield TextArea(s.notes, label="Notas", rows=3, auto_grow=True, key="notes")
-                yield Number(Gallery.servers, label="Servidores", min=1, max=20, key="servers")
-                yield Number(Gallery.ratio, label="Proporção", min=0, max=1, step=0.05, key="ratio")
-                yield Checkbox(Gallery.enabled, "Ativo", key="enabled")
-                yield Checkbox(Gallery.mixed, "Parcial", indeterminate=True, key="mixed")
-                yield RadioGroup(Gallery.env, [("dev", "Dev"), ("prod", "Prod")], label="Ambiente", key="env")
-                yield Slider(Gallery.volume, label="Volume", key="volume")
-                yield Slider(Gallery.price, label="Faixa", min=0, max=100, key="price")
-            with Column(gap=3):
-                yield Select(
-                    Gallery.region,
-                    [("norte", "Norte"), ("sul", "Sul"), ("leste", "Leste")],
-                    placeholder="Região",
-                    label="Região",
-                    key="region",
-                )
-                yield Combobox(Gallery.one, FRUITS, label="Buscar", placeholder="Digite...", key="combo")
-                yield Combobox(Gallery.many, FRUITS, multi=True, label="Múltiplo", key="combo_multi")
-                yield Toggle(Gallery.bold, "Negrito", icon="bold", key="bold")
-                yield ToggleGroup(
-                    Gallery.align,
-                    [("left", "Esq."), ("center", "Centro"), ("right", "Dir.")],
-                    label="Alinhamento",
-                    key="tgroup",
-                )
-                yield ToggleGroup(
-                    Gallery.formats,
-                    [("negrito", "Negrito", "bold"), ("italico", "Itálico", "italic")],
-                    multi=True,
-                    label="Formato",
-                    key="tgroup_multi",
-                )
-                yield Tags(Gallery.tags, label="Etiquetas", placeholder="Enter adiciona", key="tags")
-                yield DatePicker(Gallery.when, label="Data", key="date")
-                yield ColorPicker(Gallery.color, label="Cor", key="color")
-            with Column(gap=3):
-                yield InputOTP(Gallery.otp, label="Código", on_complete=Gallery.otp_complete, key="otp")
-                if s.code_done:
-                    yield Text(s.code_done, muted=True, size="sm", key="code")
-                yield Rating(Gallery.rating, label="Avaliação", key="rating")
-                with Card(pad=0, key="calendar-card"):
-                    yield Calendar(Gallery.when, key="calendar")
-                with Form(on_submit=Gallery.submit, key="form"):
-                    yield Button("Enviar", submit=True, key="submit")
-                yield Switch(Gallery.notify, "Notificações", description="Avisa quando um servidor cai.", key="notify")
-                yield Pagination(Gallery.page, pages=12, key="pages")
-        yield Heading("Dados", level=2)
-        with Row(gap=2, wrap=True):
-            yield Button("Adicionar linha", on_click=Gallery.add_row, key="add")
-            yield Text(f"{len(s.rows)} linhas — escolhida: {s.picked}", muted=True, key="status")
-        yield Table(
-            s.rows,
-            COLUMNS,
-            sort=Gallery.sort,
-            on_sort=Gallery.sort_rows,
-            on_pick=Gallery.pick_row,
-            selected=0,
-            height="360px",
-            key="table",
-        )
-        with Grid(cols=4, gap=4):
-            yield List(["um", "dois", "três"], on_pick=Gallery.pick_list, selected=s.list_sel, key="list")
-            yield List(["alfa", "beta"], render=lambda item: Text(f"@ {item}"), key="list_render")
-            yield Tree(TREE, expanded=Gallery.expanded, selected=Gallery.tree_sel, label="Explorador", key="tree")
-            yield Log(s.log_lines, height="10rem", key="log")
-        yield Text(f"Lista: {s.list_pick}", muted=True, key="list_pick")
+    with (
+        Column(gap=6, pad=6, grow=True, css={"overflow_y": "auto"}),
+        Tabs(value=Gallery.tab, tabs=[("form", "Formulário"), ("data", "Dados")]),
+    ):
+        yield from (form_tab(s) if s.tab == "form" else data_tab(s))
 
 
 if __name__ == "__main__":

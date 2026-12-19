@@ -8,9 +8,9 @@ Segundo app real da lib (o primeiro é o dashboard): feito só com componentes p
 
 from __future__ import annotations
 
+import argparse
 import random
 import re
-import sys
 import tempfile
 from collections import Counter
 from dataclasses import dataclass, field
@@ -59,10 +59,10 @@ TAIL_SECONDS = 1.0
 MAX_LINES = 50_000  # shortcut: guarda só as últimas 50 mil linhas na memória; para logs maiores, ler sob demanda
 
 COLUMNS = [
-    TableColumn("n", "#", width="64px", align="right"),
-    TableColumn("time", "Hora", width="170px"),
-    TableColumn("level", "Nível", width="80px"),
-    TableColumn("source", "Origem", width="110px"),
+    TableColumn("n", "#", width="48px", align="right"),
+    TableColumn("time", "Hora", width="150px"),
+    TableColumn("level", "Nível", width="70px"),
+    TableColumn("source", "Origem", width="80px"),
     TableColumn("message", "Mensagem"),
 ]
 
@@ -347,8 +347,13 @@ def view(s: LogView):
 
 
 def main() -> None:
-    args = [a for a in sys.argv[1:] if not a.startswith("-") and not a.isdigit()]
-    path, demo = (args[0], False) if args else (demo_file(), True)
+    # só o argumento solto é o arquivo; as opções com valor da lib (--screenshot X) não contam
+    parser = argparse.ArgumentParser(add_help=False)
+    parser.add_argument("path", nargs="?")
+    for option in ("--screenshot", "--size", "--port", "--smoke"):
+        parser.add_argument(option)
+    args, _ = parser.parse_known_args()
+    path, demo = (args.path, False) if args.path else (demo_file(), True)
     App(
         LogView(path=path, demo=demo),
         view,

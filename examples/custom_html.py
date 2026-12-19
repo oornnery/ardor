@@ -48,7 +48,7 @@ def view(s: Lab):
         yield Html(t"""
             <div class="hello">
               <p>Olá, <strong>{name}</strong>!</p>
-              <button class="like" onclick={Lab.like}>♥ curtir ({s.likes})</button>
+              <button class="like" onclick={Lab.like}>Curtir ({s.likes})</button>
             </div>
         """)
         with Row(gap=4, align="center"):
@@ -58,7 +58,9 @@ def view(s: Lab):
 
 
 CSS = """
-.hello { border: 1px dashed var(--border); border-radius: var(--radius); padding: 1rem; }
+.hello { display: flex; flex-direction: column; align-items: flex-start; gap: .75rem;
+  border: 1px dashed var(--border); border-radius: var(--radius); padding: 1rem; }
+.hello p { margin: 0; }
 .hello .like { border: 0; background: var(--accent); color: var(--accent-foreground);
   border-radius: 999px; padding: .25rem .75rem; cursor: pointer; }
 """

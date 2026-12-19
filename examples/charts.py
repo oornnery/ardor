@@ -46,13 +46,17 @@ def view(s: Panel):
                 yield PieChart(TEAMS, donut=True, center=(str(sum(TEAMS.values())), "pessoas"), legend=True)
             with Card(title="Meta do trimestre", description="72% concluído", key="radial"):
                 yield RadialChart(72, label="Meta do trimestre")
-        with Grid(cols=2, gap=6):
+        with Grid(cols=2, gap=6, css={"align_items": "start"}):
             with Card(title="Metas por área", description="Percentual de cada meta", key="rings"):
                 yield RadialChart({"Vendas": 82, "Suporte": 64, "Produto": 45}, legend=True)
             with Card(title="Resumo", key="summary"):
-                with Row(gap=3, align="center", justify="between"):
-                    yield Text("Latência (24h)", muted=True)
-                    yield Badge("estável", tone="success")
+                for name, tone, status in (
+                    ("Latência (24h)", "success", "estável"),
+                    ("Erros (24h)", "warning", "atenção"),
+                ):
+                    with Row(gap=3, align="center", justify="between"):
+                        yield Text(name, muted=True)
+                        yield Badge(status, tone=tone)
                 yield Sparkline([42, 40, 44, 41, 39, 45, 43, 40], label="Latência nas últimas 24 horas")
 
 

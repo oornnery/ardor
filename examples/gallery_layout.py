@@ -94,10 +94,13 @@ IMAGE_SRC = (
 TABS = [
     ("overview", "Visão geral"),
     ("layout", "Layout"),
+    ("groups", "Grupos"),
+    ("content", "Conteúdo"),
     ("overlay", "Sobreposição"),
     ("charts", "Gráficos"),
 ]
 
+NAV_TAB = {"content": "content", "overlay": "overlay"}
 
 MARKDOWN_DEMO = """## Notas da versão
 
@@ -141,7 +144,7 @@ class Gallery(State):
     def pick_nav(self, value: str) -> None:
         self.nav = value
         self.route = value
-        self.tab = "overview"
+        self.tab = NAV_TAB.get(value, "overview")
 
     def set_action(self, value: str) -> None:
         self.action = str(value)
@@ -237,7 +240,7 @@ def overview(s: Gallery):
         [("Início", "home"), ("Galeria", "gallery"), ("Visão geral", "overview")],
         on_click=Gallery.go,
     )
-    yield Heading(f"Bem-vindo à rota {s.route}", level=2)
+    yield Heading("Visão geral", level=2)
     yield Alert("Tudo certo", "Layout, conteúdo e sobreposição no mesmo lugar.", tone="success", icon="circle-check")
     with Row(gap=4, wrap=True):
         yield Stat("Usuários", 128, delta="+4%", tone="success")
@@ -254,6 +257,7 @@ def overview(s: Gallery):
         yield Spinner()
         yield Link("Documentação", href="https://example.com")
         yield Link("Trocar rota", on_click=Gallery.go, value="conteudo")
+        yield Text(f"rota: {s.route}", muted=True, size="sm")
     with Grid(cols=2, gap=4):
         with Card(title="Cartão", description="Título, descrição e rodapé com ações."):
             yield Text("Corpo do cartão.")
@@ -289,7 +293,6 @@ def layout_section(s: Gallery):
         height=40,
         css=frame,
     )
-    yield from groups_section(s)
     with Scroll(height=24, follow=True, pad=3, css=frame):
         for index in range(1, 13):
             yield Text(f"Linha de log {index}", size="sm")
@@ -304,7 +307,10 @@ def layout_section(s: Gallery):
     with Accordion():
         yield Collapsible(Text("Conteúdo da primeira seção."), title="Primeira seção", open=Gallery.section_open)
         yield Collapsible(Text("Conteúdo da segunda seção."), title="Segunda seção")
-    yield Separator("ou")
+
+
+def content_section(s: Gallery):
+    yield Heading("Conteúdo e feedback", level=2)
     with Grid(cols=2, gap=4):
         yield Empty(
             Button("Criar item", on_click=Gallery.set_action, value="criou"),
@@ -444,6 +450,10 @@ def charts_section(s: Gallery):
 def tab_body(s: Gallery):
     if s.tab == "layout":
         yield from layout_section(s)
+    elif s.tab == "groups":
+        yield from groups_section(s)
+    elif s.tab == "content":
+        yield from content_section(s)
     elif s.tab == "overlay":
         yield from overlay_section(s)
     elif s.tab == "charts":
