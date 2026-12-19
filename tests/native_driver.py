@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import statistics
 import sys
 import time
@@ -238,7 +239,8 @@ def main() -> None:
         finally:
             transport.close()
 
-    run_native(_load_app(example), driver=drive)
+    # headless por padrão, para não abrir janela em cima de quem está usando o PC; ARDOR_SHOW=1 mostra
+    run_native(_load_app(example), driver=drive, headless=not os.environ.get("ARDOR_SHOW"))
     print(json.dumps(result, ensure_ascii=False))
 
 

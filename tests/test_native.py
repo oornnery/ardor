@@ -1,6 +1,7 @@
 """Ponta a ponta na janela nativa: o JS do renderizador, a ponte e o Python juntos.
 
-uv run pytest -m native
+uv run pytest -m native               # sem aparecer na tela (headless)
+ARDOR_SHOW=1 uv run pytest -m native  # com as janelas visíveis
 """
 
 import json
