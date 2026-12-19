@@ -26,17 +26,27 @@
   .ui-toast-description {
     color: var(--muted-foreground);
   }
-  .ui-toast.success {
-    border-left: 3px solid var(--success);
+  /* o tom vai no ícone, como no sonner do shadcn: sem faixa colorida na borda */
+  .ui-toast:has(.ui-toast-icon) {
+    padding-left: 2.75rem;
   }
-  .ui-toast.warning {
-    border-left: 3px solid var(--warning);
+  .ui-toast-icon {
+    position: absolute;
+    top: 1.125rem;
+    left: 1rem;
+    display: inline-flex;
   }
-  .ui-toast.info {
-    border-left: 3px solid var(--info);
+  .ui-toast.success .ui-toast-icon {
+    color: var(--success);
   }
-  .ui-toast.destructive {
-    border-left: 3px solid var(--destructive);
+  .ui-toast.warning .ui-toast-icon {
+    color: var(--warning);
+  }
+  .ui-toast.info .ui-toast-icon {
+    color: var(--info);
+  }
+  .ui-toast.destructive .ui-toast-icon {
+    color: var(--destructive);
   }
   .ui-toast-close {
     position: absolute;

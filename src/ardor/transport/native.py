@@ -124,6 +124,7 @@ class NativeTransport:
             options["title"],
             STATIC.joinpath("index.html").as_uri(),
             js_api=Bridge(session, name),
+            text_select=True,
             width=width,
             height=height,
             frameless=options["frameless"],
@@ -134,6 +135,7 @@ class NativeTransport:
             raise RuntimeError(f"open_window({name!r}): o pywebview não criou a janela")
         transport.attach(win)
         _listen_drops(win, session, name)
+        _allow_remote(win)
         win.events.closed += lambda: session.window_closed(name)
         return transport
 
@@ -196,6 +198,40 @@ def _listen_drops(win: webview.Window, session: Session, window: str = MAIN) -> 
     win.events.loaded += attach
 
 
+def _allow_remote(win: webview.Window) -> None:
+    """Deixa a página (um arquivo local) carregar da rede (tiles do `Map`, imagem por URL) e copiar para a área
+    de transferência. O Qt bloqueia os dois por padrão."""
+
+    def allow() -> None:  # roda na thread da GUI: o Qt não deixa tocar widgets de outra
+        from qtpy.QtWebEngineCore import QWebEnginePage, QWebEngineSettings
+
+        native: Any = win.native
+        page = native.webview.page()
+        attribute = QWebEngineSettings.WebAttribute
+        page.settings().setAttribute(attribute.LocalContentCanAccessRemoteUrls, True)
+        # ligar a rede na página zera o acesso a arquivo herdado do perfil: sem isto o vendor/ (leaflet.css) não carrega
+        page.settings().setAttribute(attribute.LocalContentCanAccessFileUrls, True)
+
+        def permit(url: Any, feature: Any) -> None:  # só copiar e colar passa; câmera, microfone e o resto, não
+            wanted = feature == QWebEnginePage.Feature.ClipboardReadWrite
+            policy = QWebEnginePage.PermissionPolicy
+            page.setFeaturePermission(
+                url, feature, policy.PermissionGrantedByUser if wanted else policy.PermissionDeniedByUser
+            )
+
+        # o tratador do pywebview quebra com o PySide6 (passa int no lugar da política) e o pedido fica sem resposta
+        page.featurePermissionRequested.disconnect()
+        page.featurePermissionRequested.connect(permit)
+
+    def schedule() -> None:
+        from qtpy.QtCore import QTimer
+
+        native: Any = win.native  # shortcut: só Qt (Linux); em outras GUIs falta o equivalente, quando precisar
+        QTimer.singleShot(0, native, allow)
+
+    win.events.loaded += schedule
+
+
 QT_QUIET_RULE = "qt.qpa.wayland.textinput=false"  # avisa a cada foco no Wayland e não diz nada de útil
 
 
@@ -241,6 +277,7 @@ def run_native(
         app.title,
         STATIC.joinpath("index.html").as_uri(),
         js_api=Bridge(session),
+        text_select=True,
         width=app.size[0],
         height=app.size[1],
         min_size=app.size if screenshot else app.min_size,  # a foto tem de sair do tamanho pedido
@@ -253,6 +290,7 @@ def run_native(
     if win is not None:
         transport.attach(win)
         _listen_drops(win, session)
+        _allow_remote(win)
         win.events.closing += session.close  # on_close roda com a janela ainda aberta
         win.events.closed += session.close_windows  # fechar a principal fecha as outras
     gui = "qt" if sys.platform.startswith("linux") else None

@@ -18,6 +18,7 @@ UI.toast = ({ text, tone = "default", description, duration = 4 }) => {
   }
   const toast = UI.h("div", `ui-toast ${tone}`);
   toast.setAttribute("role", tone === "destructive" ? "alert" : "status");
+  if (UI.ICONS[tone]) toast.append(UI.glyph("span", "ui-toast-icon", tone));
   toast.append(UI.h("div", "ui-toast-title", text));
   if (description) toast.append(UI.h("div", "ui-toast-description", description));
   const close = UI.glyph("button", "ui-toast-close", "x", 14);
@@ -54,7 +55,9 @@ UI.dialog = ({
     input.value = initial;
     input.placeholder = placeholder;
     input.setAttribute("aria-label", title || message);
-    form.append(input);
+    const box = UI.h("div", "ui-input");
+    box.append(input);
+    form.append(box);
   }
   let picked = null;
   for (const option of options) {
