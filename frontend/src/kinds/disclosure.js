@@ -130,7 +130,22 @@ UI.kind("collapsible", {
   },
 });
 
-UI.kind("accordion", { create: () => UI.h("div", "ui-accordion") });
+UI.kind("accordion", {
+  create() {
+    const el = UI.h("div", "ui-accordion");
+    // `single`: ao abrir uma seção, fecha as outras (toggle não borbulha: captura)
+    el.addEventListener(
+      "toggle",
+      (ev) => {
+        if (!el._node?.p.single || !ev.target.open || ev.target.parentElement !== el) return;
+        for (const d of el.querySelectorAll(":scope > details[open]")) if (d !== ev.target) d.open = false;
+      },
+      true,
+    );
+    return el;
+  },
+  update: (_el, prop) => prop === "single",
+});
 
 // ---------------------------------------------------------------- Separator
 

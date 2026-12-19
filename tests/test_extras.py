@@ -4,7 +4,19 @@ from datetime import datetime, timedelta
 
 import pytest
 
-from ardor import App, Banner, DescriptionList, Fieldset, FileDrop, Input, RelativeTime, State
+from ardor import (
+    Accordion,
+    Alert,
+    App,
+    Banner,
+    DescriptionList,
+    Fieldset,
+    FileDrop,
+    Input,
+    Progress,
+    RelativeTime,
+    State,
+)
 from ardor.testing import Tester
 
 NOW = datetime(2026, 1, 10, 12, 0)
@@ -85,3 +97,20 @@ def test_file_drop_click_opens_dialog_and_delivers_paths():
     t.click("drop")
     t.settle()
     assert t.state.picked == ("a.png", "b.png")
+
+
+def test_alert_close_event_only_with_on_close():
+    assert "close" in Alert("Oi", on_close=S.dismiss).events
+    assert "close" not in Alert("Oi").events
+
+
+def test_accordion_single_is_a_prop_only_when_set():
+    assert Accordion(single=True).props["single"] is True
+    assert "single" not in Accordion().props
+
+
+def test_progress_label_and_show_value_props():
+    p = Progress(40, label="Envio", show_value=True)
+    assert p.props["label"] == "Envio"
+    assert p.props["show_value"] is True
+    assert "show_value" not in Progress(40).props

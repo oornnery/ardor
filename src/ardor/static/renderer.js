@@ -932,6 +932,186 @@ UI.chartTips = (el) => {
   });
 };
 
+// ---- src/kinds/chat.js
+// Chat: a conversa (rola e gruda no fim), as mensagens e o campo de envio.
+// `enableCopy` (content.js) e `typing` (form.js) são funções de topo do mesmo bundle.
+
+const CHAT_STICK_PX = 48; // a que distância do fim ainda conta como "no fim"
+const CHAT_INPUT_MAX_PX = 192; // limite de altura do campo antes de rolar por dentro
+
+UI.kind("chat", {
+  create(node) {
+    const el = UI.h("div", "ui-chat");
+    el.setAttribute("role", "log");
+    el.setAttribute("aria-live", "polite");
+    el.tabIndex = 0;
+    const list = UI.h("div", "ui-chat-list");
+    el.append(list);
+    el._slot = list;
+    el._empty = UI.h("p", "ui-chat-empty", node.p.empty || "");
+    el._empty.hidden = !node.p.empty;
+    el.append(el._empty);
+    // só segue se o usuário estava no fim: rolar para cima solta; voltar ao fim gruda de novo
+    let stuck = true;
+    el.addEventListener("scroll", () => {
+      stuck = el.scrollHeight - el.scrollTop - el.clientHeight <= CHAT_STICK_PX;
+    });
+    const follow = () => {
+      if (stuck) el.scrollTop = el.scrollHeight;
+    };
+    new MutationObserver(follow).observe(list, { childList: true, subtree: true, characterData: true });
+    queueMicrotask(follow);
+    return el;
+  },
+  update(el, prop, value) {
+    if (prop !== "empty") return false;
+    el._empty.textContent = value || "";
+    el._empty.hidden = !value;
+    return true;
+  },
+});
+
+function chatAvatar(p) {
+  if (p.avatar) {
+    const img = UI.h("img", "ui-avatar ui-chat-avatar");
+    img.src = p.avatar;
+    img.alt = p.name || "";
+    return img;
+  }
+  if (!p.initials) return null;
+  const el = UI.h("span", "ui-avatar ui-avatar-fallback ui-chat-avatar", p.initials);
+  el.setAttribute("role", "img");
+  el.setAttribute("aria-label", p.name || p.initials);
+  return el;
+}
+
+function chatPaint(el, p) {
+  const text = el._text;
+  text.innerHTML = p.html || "";
+  text.hidden = !p.text;
+  enableCopy(text);
+  el._dots.hidden = !p.pending;
+  el.setAttribute("aria-busy", String(!!p.pending));
+  el._bubble.hidden = !p.text && !p.pending;
+  el._meta.replaceChildren();
+  if (p.name) el._meta.append(UI.h("span", "ui-chat-name", p.name));
+  if (p.time) el._meta.append(UI.h("span", "ui-chat-time", p.time));
+  el._meta.hidden = !el._meta.firstChild;
+}
+
+UI.kind("chat-message", {
+  create(node) {
+    const p = node.p;
+    const el = UI.h("div", `ui-chat-message ${p.role}`);
+    const avatar = chatAvatar(p);
+    if (avatar) el.append(avatar);
+    const body = UI.h("div", "ui-chat-body");
+    el._meta = UI.h("div", "ui-chat-meta");
+    el._bubble = UI.h("div", "ui-chat-bubble");
+    el._text = UI.h("div", "ui-markdown ui-chat-text");
+    el._dots = UI.h("span", "ui-chat-dots");
+    el._dots.setAttribute("role", "status");
+    el._dots.setAttribute("aria-label", "Respondendo");
+    el._dots.append(UI.h("i"), UI.h("i"), UI.h("i"));
+    el._bubble.append(el._text, el._dots);
+    const actions = UI.h("div", "ui-chat-actions");
+    body.append(el._meta, el._bubble, actions);
+    el.append(body);
+    el._slot = actions;
+    chatPaint(el, p);
+    return el;
+  },
+  update(el, prop, _value, node) {
+    if (["text", "html", "pending", "name", "time"].includes(prop)) {
+      chatPaint(el, node.p);
+      return true;
+    }
+    return false; // role, avatar: o núcleo refaz o elemento
+  },
+});
+
+UI.kind("chat-input", {
+  leaf: true,
+  create(node) {
+    const p = node.p;
+    const el = UI.h("div", "ui-chat-input");
+    const ta = UI.h("textarea", "ui-input-control ui-chat-textarea");
+    ta.rows = 1;
+    ta.value = p.value ?? "";
+    ta.placeholder = p.placeholder || "";
+    ta.disabled = !!p.disabled;
+    ta.setAttribute("aria-label", p.placeholder || "Mensagem");
+    const send = UI.h("button", "ui-button default icon-only md ui-chat-send");
+    send.type = "button";
+    send.append(UI.icon(UI.ICONS.arrowUp, 16));
+    send.setAttribute("aria-label", "Enviar");
+    const stop = UI.h("button", "ui-button default icon-only md ui-chat-send");
+    stop.type = "button";
+    stop.append(UI.icon('<rect width="14" height="14" x="5" y="5" rx="2"/>', 16));
+    stop.setAttribute("aria-label", "Parar");
+    el.append(ta, send, stop);
+    Object.assign(el, { _ta: ta, _send: send, _stop: stop });
+    const out = typing(ta, node, (v) => UI.emit(el._node.id, "change", v));
+    ta._typing = out;
+    const sync = () => {
+      const loading = !!el._node.p.loading;
+      send.hidden = loading;
+      stop.hidden = !loading;
+      send.disabled = !ta.value.trim() || !!el._node.p.disabled;
+    };
+    el._sync = sync;
+    const grow = () => {
+      ta.style.height = "auto";
+      ta.style.height = `${Math.min(ta.scrollHeight, CHAT_INPUT_MAX_PX)}px`;
+      ta.style.overflowY = ta.scrollHeight > CHAT_INPUT_MAX_PX ? "auto" : "hidden";
+    };
+    el._grow = grow;
+    const submit = () => {
+      const text = ta.value;
+      if (!text.trim() || el._node.p.loading || el._node.p.disabled) return;
+      out.flush();
+      UI.emit(el._node.id, "submit", text);
+      ta.value = "";
+      out.schedule(); // o estado também esvazia (e o eco "" não reescreve o campo)
+      grow();
+      sync();
+    };
+    ta.addEventListener("input", () => {
+      grow();
+      sync();
+      out.schedule();
+    });
+    ta.addEventListener("keydown", (ev) => {
+      if (ev.key !== "Enter" || ev.shiftKey || ev.isComposing) return;
+      ev.preventDefault();
+      submit();
+    });
+    send.addEventListener("click", () => {
+      submit();
+      ta.focus();
+    });
+    stop.addEventListener("click", () => UI.emit(el._node.id, "stop"));
+    queueMicrotask(() => {
+      grow();
+      sync();
+    });
+    return el;
+  },
+  update(el, prop, value) {
+    const ta = el._ta;
+    if (prop === "value") {
+      if (ta._typing.pending() || ta._typing.isEcho(value ?? "")) return true;
+      if (ta.value !== (value ?? "") && value !== ta._sent) ta.value = value ?? "";
+      ta._sent = undefined;
+      el._grow();
+    } else if (prop === "placeholder") ta.placeholder = value || "";
+    else if (prop === "disabled") ta.disabled = !!value;
+    else if (prop !== "loading") return false;
+    el._sync();
+    return true;
+  },
+});
+
 // ---- src/kinds/chrome.js
 // Moldura do app: busca do cabeçalho, botão flutuante, lista de atalhos e painel de aparência.
 
@@ -1240,6 +1420,15 @@ UI.kind("avatar", {
       el = UI.h("img", "ui-avatar");
       el.src = p.src;
       el.alt = p.name || p.initials || "";
+      // imagem quebrada: troca pelas iniciais
+      el.addEventListener("error", () => {
+        const fb = UI.h("span", "ui-avatar ui-avatar-fallback", p.initials || "?");
+        fb.setAttribute("role", "img");
+        fb.setAttribute("aria-label", p.name || p.initials || "avatar");
+        fb.className = `${el.className} ui-avatar-fallback`;
+        fb.style.cssText = el.style.cssText;
+        el.replaceWith(fb);
+      });
     } else {
       el = UI.h("span", "ui-avatar ui-avatar-fallback", p.initials || "?");
       el.setAttribute("role", "img");
@@ -1390,11 +1579,31 @@ UI.kind("alert", {
       content.append(line);
     }
     el.append(content);
+    if ((node.on || []).includes("close")) {
+      const close = UI.h("button", "ui-alert-close");
+      close.type = "button";
+      close.setAttribute("aria-label", p.close_label || "Fechar aviso");
+      close.append(UI.icon('<path d="M18 6 6 18"/><path d="m6 6 12 12"/>', 16));
+      close.addEventListener("click", () => UI.emit(el._node.id, "close"));
+      el.append(close);
+    }
     return el;
   },
 });
 
-function syncProgress(el, p) {
+function progressLabel(el, p) {
+  const bar = el._bar || el;
+  if (p.label) bar.setAttribute("aria-label", p.label);
+  else bar.removeAttribute("aria-label");
+}
+
+function syncProgress(box, p) {
+  const el = box._bar || box;
+  progressLabel(box, p);
+  if (box._value) {
+    box._value.textContent =
+      p.value == null || p.indeterminate ? "" : `${Math.round((p.value / (Number(p.max) || 100)) * 100)}%`;
+  }
   el.max = Number(p.max ?? 100) || 100;
   const indeterminate = !!p.indeterminate || p.value == null;
   el.classList.toggle("indeterminate", indeterminate);
@@ -1407,9 +1616,20 @@ UI.kind("progress", {
   create(node) {
     const el = UI.h("progress", "ui-progress");
     syncProgress(el, node.p);
-    return el;
+    if (!node.p.show_value) return el;
+    const wrap = UI.h("div", "ui-progress-wrap");
+    const value = UI.h("span", "ui-progress-value");
+    wrap.append(el, value);
+    wrap._bar = el;
+    wrap._value = value;
+    syncProgress(wrap, node.p);
+    return wrap;
   },
   update(el, prop, _value, node) {
+    if (prop === "label") {
+      progressLabel(el, node.p);
+      return true;
+    }
     if (!["value", "indeterminate", "max"].includes(prop)) return false;
     syncProgress(el, node.p);
     return true;
@@ -1517,6 +1737,135 @@ function dataSortHead(el, cell, col) {
   cell.append(btn);
 }
 
+// Cabeçalho com menu (a tabela tem `filters`): o botão abre ordem, busca na coluna, mover e ocultar.
+function dataMenuHead(el, cell, col) {
+  const st = el._table.st;
+  const sorted = st.sort && st.sort[0] === col.name;
+  if (col.sortable) cell.setAttribute("aria-sort", sorted ? (st.sort[1] ? "descending" : "ascending") : "none");
+  const btn = UI.h("button", "ui-table-sort");
+  btn.type = "button";
+  btn.dataset.menuCol = col.name;
+  btn.setAttribute("aria-haspopup", "menu");
+  btn.setAttribute("aria-expanded", "false");
+  btn.append(UI.h("span", "", col.label));
+  const marks = [];
+  if (col.sortable) marks.push(UI.ICONS[sorted ? (st.sort[1] ? "arrowDown" : "arrowUp") : "updown"]);
+  if (st.filters[col.name]) marks.push(el._node.p.menu_icons.filter);
+  for (const inner of marks) {
+    const mark = UI.h("span", `ui-table-arrow${inner === marks[0] && col.sortable && !sorted ? "" : " active"}`);
+    mark.setAttribute("aria-hidden", "true");
+    mark.append(UI.icon(inner, 14));
+    btn.append(mark);
+  }
+  if (st.filters[col.name]) btn.setAttribute("aria-description", `Filtrada por ${st.filters[col.name]}`);
+  btn.addEventListener("click", () => dataColMenuOpen(el, col, btn));
+  cell.append(btn);
+}
+
+function dataColMenu() {
+  const panel = UI.h("div", "ui-menu ui-table-colmenu");
+  panel.setAttribute("popover", "auto");
+  panel.setAttribute("role", "menu");
+  panel.addEventListener("keydown", (ev) => {
+    if (ev.target === panel._input && (ev.key === "Home" || ev.key === "End")) return; // são do campo
+    if (ev.target === panel._input && ev.key === "Enter") panel.hidePopover();
+    else menuKeydown(panel, ev);
+  });
+  panel.addEventListener("toggle", (ev) => {
+    const open = ev.newState === "open";
+    panel._trigger?.setAttribute("aria-expanded", String(open));
+    if (!open) return;
+    positionPanel(panel, panel._trigger);
+    (panel._input || panel._items[0])?.focus();
+  });
+  return panel;
+}
+
+const DATA_FILTER_DELAY = 200; // ms sem digitar antes de mandar o filtro da coluna
+
+function dataColMenuOpen(el, col, trigger) {
+  const p = el._node.p;
+  const st = el._table.st;
+  const panel = el._table.colmenu;
+  const names = (p.columns || []).map((c) => c.name);
+  const at = names.indexOf(col.name);
+  Object.assign(panel, { _trigger: trigger, _col: col.name, _items: [], _input: null });
+  panel.replaceChildren();
+  const item = (text, inner, event, data, { active = false, disabled = false } = {}) => {
+    const btn = UI.h("button", "ui-menu-item");
+    btn.type = "button";
+    btn.setAttribute("role", "menuitem");
+    btn.tabIndex = -1;
+    btn.disabled = disabled;
+    btn.append(UI.icon(inner, 14), UI.h("span", "ui-menu-text", text));
+    if (active) btn.append(UI.glyph("span", "ui-menu-shortcut", "check", 14));
+    btn.addEventListener("click", () => {
+      panel.hidePopover();
+      UI.emit(el._node.id, event, data);
+    });
+    panel.append(btn);
+    panel._items.push(btn);
+  };
+  if (col.sortable) {
+    const now = st.sort && st.sort[0] === col.name ? st.sort[1] : null;
+    item("Crescente", UI.ICONS.arrowUp, "sort", [col.name, false], { active: now === false });
+    item("Decrescente", UI.ICONS.arrowDown, "sort", [col.name, true], { active: now === true });
+    panel.append(UI.h("div", "ui-menu-sep"));
+  }
+  const box = UI.h("label", "ui-table-colsearch");
+  const input = UI.h("input", "ui-input-control");
+  input.placeholder = `Filtrar ${col.label}...`;
+  input.setAttribute("aria-label", `Filtrar ${col.label}`);
+  input.value = st.filters[col.name] || "";
+  let timer = null;
+  input.addEventListener("input", () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => UI.emit(el._node.id, "filter", [col.name, input.value]), DATA_FILTER_DELAY);
+  });
+  box.append(UI.icon(p.menu_icons.search, 14), input);
+  panel.append(box);
+  panel._items.push(input);
+  panel._input = input;
+  if (st.filters[col.name]) item("Limpar filtro", UI.ICONS.x, "filter", [col.name, ""]);
+  if (p.reorder || p.hide) panel.append(UI.h("div", "ui-menu-sep"));
+  if (p.reorder) {
+    item("Mover para a esquerda", UI.ICONS.left, "reorder", [col.name, names[at - 1]], { disabled: at <= 0 });
+    item("Mover para a direita", UI.ICONS.right, "reorder", [col.name, names[at + 1]], {
+      disabled: at >= names.length - 1,
+    });
+  }
+  if (p.hide) item("Ocultar coluna", p.menu_icons.hide, "hide", col.name, { disabled: names.length < 2 });
+  panel.showPopover();
+}
+
+// Segurar e arrastar o cabeçalho troca a coluna de lugar: solta em cima de outra e toma a posição dela.
+function dataHeadDrag(el, cell, col) {
+  const t = el._table;
+  cell.draggable = true;
+  cell.classList.add("draggable");
+  cell.addEventListener("dragstart", (ev) => {
+    t.dragCol = col.name;
+    ev.dataTransfer.effectAllowed = "move";
+    ev.dataTransfer.setData("text/plain", col.label);
+    cell.classList.add("dragging");
+  });
+  cell.addEventListener("dragend", () => {
+    t.dragCol = null;
+    for (const other of t.head.children) other.classList.remove("dragging", "drop");
+  });
+  cell.addEventListener("dragover", (ev) => {
+    if (t.dragCol == null || t.dragCol === col.name) return;
+    ev.preventDefault();
+    cell.classList.add("drop");
+  });
+  cell.addEventListener("dragleave", () => cell.classList.remove("drop"));
+  cell.addEventListener("drop", (ev) => {
+    ev.preventDefault();
+    cell.classList.remove("drop");
+    if (t.dragCol != null && t.dragCol !== col.name) UI.emit(el._node.id, "reorder", [t.dragCol, col.name]);
+  });
+}
+
 function dataResizeStart(el, index, ev) {
   const st = el._table.st;
   const cells = el._table.head.querySelectorAll("[data-col]");
@@ -1543,11 +1892,14 @@ function dataHeadCell(el, col, index, last) {
   const cell = UI.h("div", `ui-table-head-cell align-${col.align || "left"}`);
   cell.setAttribute("role", "columnheader");
   cell.dataset.col = String(index);
-  if (col.sortable) dataSortHead(el, cell, col);
+  if (el._node.p.filters != null) dataMenuHead(el, cell, col);
+  else if (col.sortable) dataSortHead(el, cell, col);
   else cell.append(UI.h("span", "", col.label));
+  if (el._node.p.reorder) dataHeadDrag(el, cell, col);
   if (!last) {
     const grip = UI.h("span", "ui-table-resize");
     grip.setAttribute("aria-hidden", "true");
+    grip.addEventListener("mousedown", (ev) => ev.preventDefault()); // a alça muda a largura, não arrasta a coluna
     grip.addEventListener("pointerdown", (ev) => dataResizeStart(el, index, ev));
     cell.append(grip);
   }
@@ -1576,6 +1928,12 @@ function dataTableHead(el) {
     cell.setAttribute("role", "columnheader");
     cell.setAttribute("aria-label", "Ações");
     t.head.append(cell);
+  }
+  // o menu de coluna aberto continua preso ao botão novo do mesmo nome
+  if (t.colmenu?._col != null) {
+    t.colmenu._trigger = [...t.head.querySelectorAll("[data-menu-col]")].find(
+      (btn) => btn.dataset.menuCol === t.colmenu._col,
+    );
   }
   dataTableSyncAll(el);
 }
@@ -1873,6 +2231,8 @@ UI.kind("table", {
       empty,
       all: null,
       menu: p.actions ? dataActionsMenu(el, p.actions) : null,
+      colmenu: p.filters != null ? dataColMenu() : null,
+      dragCol: null,
       st: {
         rows: new Map(),
         version: p.version,
@@ -1881,11 +2241,13 @@ UI.kind("table", {
         count: p.count ?? 0,
         selected: p.selected ?? null,
         sort: p.sort || null,
+        filters: p.filters || {},
         checked: new Set(p.checked || []),
         widths: null,
       },
     };
     if (el._table.menu) el.append(el._table.menu);
+    if (el._table.colmenu) el.append(el._table.colmenu);
     dataTableListen(el);
     el._fill = () => dataTableFill(el);
     return el;
@@ -1919,6 +2281,9 @@ UI.kind("table", {
       dataTableSyncAll(el);
     } else if (prop === "sort") {
       t.st.sort = value || null;
+      dataTableHead(el);
+    } else if (prop === "filters" && value != null && t.colmenu) {
+      t.st.filters = value;
       dataTableHead(el);
     } else if (prop === "empty") {
       t.empty.textContent = value || "";
@@ -2074,6 +2439,8 @@ UI.kind("pagination", {
   },
 });
 
+const LOG_END_SLACK_PX = 24;
+
 UI.kind("log", {
   leaf: true,
   create(node) {
@@ -2082,9 +2449,12 @@ UI.kind("log", {
     el.setAttribute("aria-live", "polite");
     el.tabIndex = 0;
     el._paint = (lines) => {
+      // só segue se já estava no fim (ou é a primeira pintura); quem subiu para ler não é puxado
+      const atEnd = el._painted !== true || el.scrollHeight - el.scrollTop - el.clientHeight < LOG_END_SLACK_PX;
+      el._painted = true;
       el.replaceChildren();
       for (const line of lines || []) el.append(UI.h("div", "ui-log-line", line));
-      if (node.p.follow !== false) {
+      if (node.p.follow !== false && atEnd) {
         queueMicrotask(() => {
           el.scrollTop = el.scrollHeight;
         });
@@ -2406,7 +2776,22 @@ UI.kind("collapsible", {
   },
 });
 
-UI.kind("accordion", { create: () => UI.h("div", "ui-accordion") });
+UI.kind("accordion", {
+  create() {
+    const el = UI.h("div", "ui-accordion");
+    // `single`: ao abrir uma seção, fecha as outras (toggle não borbulha: captura)
+    el.addEventListener(
+      "toggle",
+      (ev) => {
+        if (!el._node?.p.single || !ev.target.open || ev.target.parentElement !== el) return;
+        for (const d of el.querySelectorAll(":scope > details[open]")) if (d !== ev.target) d.open = false;
+      },
+      true,
+    );
+    return el;
+  },
+  update: (_el, prop) => prop === "single",
+});
 
 // ---------------------------------------------------------------- Separator
 
@@ -2804,11 +3189,14 @@ UI.field = (node, control) => {
   }
   wrap.append(control);
   const help = UI.h("p", "ui-field-help");
+  help.id = `ui-help-${++helpSeq}`;
   wrap.append(help);
   UI.fieldHelp(wrap, node.p);
   wrap._control = control;
   return wrap;
 };
+
+let helpSeq = 0;
 
 UI.fieldHelp = (wrap, p) => {
   const help = wrap.querySelector(":scope > .ui-field-help");
@@ -2817,7 +3205,12 @@ UI.fieldHelp = (wrap, p) => {
   help.classList.toggle("error", !!p.error);
   help.hidden = !(p.error || p.description);
   const control = wrap._control || wrap.querySelector("input,textarea,select,button");
-  if (control) control.setAttribute("aria-invalid", p.error ? "true" : "false");
+  if (control) {
+    control.setAttribute("aria-invalid", p.error ? "true" : "false");
+    if (!help.id) help.id = `ui-help-${++helpSeq}`;
+    if (help.hidden) control.removeAttribute("aria-describedby");
+    else control.setAttribute("aria-describedby", help.id);
+  }
 };
 
 const INPUT_DEBOUNCE_MS = 0; // Number manda a cada tecla
@@ -4639,16 +5032,20 @@ UI.kind("tags", {
       input.focus();
     };
     const add = () => {
-      const tag = input.value.trim();
-      if (!tag || p.disabled) return;
+      const parts = input.value
+        .split(",")
+        .map((t) => t.trim())
+        .filter(Boolean);
+      if (!parts.length || p.disabled) return;
       input.value = "";
-      if (st.values.includes(tag)) return;
-      st.values.push(tag);
+      const fresh = [...new Set(parts)].filter((t) => !st.values.includes(t));
+      if (!fresh.length) return;
+      st.values.push(...fresh);
       paint();
       emit();
     };
     input.addEventListener("keydown", (ev) => {
-      if (ev.key === "Enter") {
+      if (ev.key === "Enter" || ev.key === ",") {
         ev.preventDefault();
         ev.stopPropagation();
         add();
@@ -4658,6 +5055,14 @@ UI.kind("tags", {
         emit();
       }
     });
+    input.addEventListener("paste", (ev) => {
+      const text = ev.clipboardData?.getData("text") || "";
+      if (!text.includes(",")) return;
+      ev.preventDefault();
+      input.value += text;
+      add();
+    });
+    input.addEventListener("blur", add);
     box.addEventListener("click", (ev) => {
       if (!ev.target.closest(".ui-tag-remove")) input.focus();
     });
@@ -4870,12 +5275,12 @@ UI.kind("rating", {
     }
     group.addEventListener("keydown", (ev) => {
       if (p.disabled) return;
-      const cur = st.value || 1;
+      const cur = st.value || 0;
       const controls = {
         ArrowRight: () => Math.min(max, cur + 1),
         ArrowUp: () => Math.min(max, cur + 1),
-        ArrowLeft: () => Math.max(1, cur - 1),
-        ArrowDown: () => Math.max(1, cur - 1),
+        ArrowLeft: () => Math.max(0, cur - 1),
+        ArrowDown: () => Math.max(0, cur - 1),
         Home: () => 1,
         End: () => max,
         Delete: () => 0,
@@ -4921,9 +5326,10 @@ function menuShortcut(keys) {
   return box;
 }
 
-// Posiciona um painel `popover` abaixo de um gatilho, ou no ponto do clique (menu de contexto).
+// Posiciona um painel `popover` junto ao gatilho (`side`: lado; `align`: start, center ou end ao longo dele),
+// ou no ponto do clique (menu de contexto). Sem espaço no lado pedido, vira para o oposto.
 function positionPanel(panel, trigger, options = {}) {
-  const { point = null, gap = 4 } = options;
+  const { point = null, gap = 4, side = "bottom", align = "start" } = options;
   const rect = { width: panel.offsetWidth, height: panel.offsetHeight }; // sem o zoom de entrada
   const vw = window.innerWidth;
   const vh = window.innerHeight;
@@ -4934,9 +5340,22 @@ function positionPanel(panel, trigger, options = {}) {
     top = point.y;
   } else {
     const r = trigger.getBoundingClientRect();
-    left = r.left;
-    top = r.bottom + gap;
-    if (top + rect.height > vh - 8 && r.top - gap - rect.height > 8) top = r.top - gap - rect.height;
+    const along = (start, size, own) =>
+      start + (align === "center" ? (size - own) / 2 : align === "end" ? size - own : 0);
+    // [posição no lado pedido, posição no lado oposto, limite da janela nesse eixo]
+    const across = (before, after, own, limit) => {
+      const [want, other] =
+        side === "top" || side === "left" ? [before - gap - own, after + gap] : [after + gap, before - gap - own];
+      const fits = (at) => at >= 8 && at + own <= limit - 8;
+      return fits(want) || !fits(other) ? want : other;
+    };
+    if (side === "left" || side === "right") {
+      left = across(r.left, r.right, rect.width, vw);
+      top = along(r.top, r.height, rect.height);
+    } else {
+      left = along(r.left, r.width, rect.width);
+      top = across(r.top, r.bottom, rect.height, vh);
+    }
   }
   left = Math.max(8, Math.min(left, vw - rect.width - 8));
   top = Math.max(8, Math.min(top, vh - rect.height - 8));
@@ -4975,7 +5394,7 @@ UI.kind("popover", {
       if (el._node && el._node.p.open !== undefined && el._node.p.open !== isOpen)
         UI.emit(el._node.id, "change", isOpen);
       if (!isOpen) return;
-      positionPanel(panel, trigger);
+      positionPanel(panel, trigger, { side: el._node?.p.side, align: el._node?.p.align });
       const focusable = panel.querySelector("button, [href], input, select, textarea, [tabindex]:not([tabindex='-1'])");
       focusable?.focus();
     });
@@ -5090,7 +5509,7 @@ UI.kind("dropdown-menu", {
       const isOpen = ev.newState === "open";
       trigger.setAttribute("aria-expanded", String(isOpen));
       if (!isOpen) return;
-      positionPanel(panel, trigger);
+      positionPanel(panel, trigger, { side: el._node?.p.side, align: el._node?.p.align });
       focusFirstItem(panel);
     });
     panel.addEventListener("keydown", (ev) => menuKeydown(panel, ev));

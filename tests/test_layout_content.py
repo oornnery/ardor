@@ -426,3 +426,12 @@ def test_tooltip_side_is_validated():
     assert Tooltip(Button("x"), "dica", side="left").props["side"] == "left"
     with pytest.raises(ValueError, match="side"):
         Tooltip(Button("x"), "dica", side="middle")
+
+
+def test_popover_and_dropdown_placement_is_validated():
+    assert Popover(trigger_text="x", side="right", align="end").props["side"] == "right"
+    assert DropdownMenu("x", align="end").props["align"] == "end"
+    with pytest.raises(ValueError, match="align"):
+        Popover(trigger_text="x", align="middle")
+    with pytest.raises(ValueError, match="side"):
+        DropdownMenu("x", side="up")

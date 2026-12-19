@@ -57,16 +57,20 @@ UI.kind("tags", {
       input.focus();
     };
     const add = () => {
-      const tag = input.value.trim();
-      if (!tag || p.disabled) return;
+      const parts = input.value
+        .split(",")
+        .map((t) => t.trim())
+        .filter(Boolean);
+      if (!parts.length || p.disabled) return;
       input.value = "";
-      if (st.values.includes(tag)) return;
-      st.values.push(tag);
+      const fresh = [...new Set(parts)].filter((t) => !st.values.includes(t));
+      if (!fresh.length) return;
+      st.values.push(...fresh);
       paint();
       emit();
     };
     input.addEventListener("keydown", (ev) => {
-      if (ev.key === "Enter") {
+      if (ev.key === "Enter" || ev.key === ",") {
         ev.preventDefault();
         ev.stopPropagation();
         add();
@@ -76,6 +80,14 @@ UI.kind("tags", {
         emit();
       }
     });
+    input.addEventListener("paste", (ev) => {
+      const text = ev.clipboardData?.getData("text") || "";
+      if (!text.includes(",")) return;
+      ev.preventDefault();
+      input.value += text;
+      add();
+    });
+    input.addEventListener("blur", add);
     box.addEventListener("click", (ev) => {
       if (!ev.target.closest(".ui-tag-remove")) input.focus();
     });
@@ -288,12 +300,12 @@ UI.kind("rating", {
     }
     group.addEventListener("keydown", (ev) => {
       if (p.disabled) return;
-      const cur = st.value || 1;
+      const cur = st.value || 0;
       const controls = {
         ArrowRight: () => Math.min(max, cur + 1),
         ArrowUp: () => Math.min(max, cur + 1),
-        ArrowLeft: () => Math.max(1, cur - 1),
-        ArrowDown: () => Math.max(1, cur - 1),
+        ArrowLeft: () => Math.max(0, cur - 1),
+        ArrowDown: () => Math.max(0, cur - 1),
         Home: () => 1,
         End: () => max,
         Delete: () => 0,

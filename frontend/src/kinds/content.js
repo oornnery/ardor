@@ -126,6 +126,15 @@ UI.kind("avatar", {
       el = UI.h("img", "ui-avatar");
       el.src = p.src;
       el.alt = p.name || p.initials || "";
+      // imagem quebrada: troca pelas iniciais
+      el.addEventListener("error", () => {
+        const fb = UI.h("span", "ui-avatar ui-avatar-fallback", p.initials || "?");
+        fb.setAttribute("role", "img");
+        fb.setAttribute("aria-label", p.name || p.initials || "avatar");
+        fb.className = `${el.className} ui-avatar-fallback`;
+        fb.style.cssText = el.style.cssText;
+        el.replaceWith(fb);
+      });
     } else {
       el = UI.h("span", "ui-avatar ui-avatar-fallback", p.initials || "?");
       el.setAttribute("role", "img");
@@ -276,11 +285,31 @@ UI.kind("alert", {
       content.append(line);
     }
     el.append(content);
+    if ((node.on || []).includes("close")) {
+      const close = UI.h("button", "ui-alert-close");
+      close.type = "button";
+      close.setAttribute("aria-label", p.close_label || "Fechar aviso");
+      close.append(UI.icon('<path d="M18 6 6 18"/><path d="m6 6 12 12"/>', 16));
+      close.addEventListener("click", () => UI.emit(el._node.id, "close"));
+      el.append(close);
+    }
     return el;
   },
 });
 
-function syncProgress(el, p) {
+function progressLabel(el, p) {
+  const bar = el._bar || el;
+  if (p.label) bar.setAttribute("aria-label", p.label);
+  else bar.removeAttribute("aria-label");
+}
+
+function syncProgress(box, p) {
+  const el = box._bar || box;
+  progressLabel(box, p);
+  if (box._value) {
+    box._value.textContent =
+      p.value == null || p.indeterminate ? "" : `${Math.round((p.value / (Number(p.max) || 100)) * 100)}%`;
+  }
   el.max = Number(p.max ?? 100) || 100;
   const indeterminate = !!p.indeterminate || p.value == null;
   el.classList.toggle("indeterminate", indeterminate);
@@ -293,9 +322,20 @@ UI.kind("progress", {
   create(node) {
     const el = UI.h("progress", "ui-progress");
     syncProgress(el, node.p);
-    return el;
+    if (!node.p.show_value) return el;
+    const wrap = UI.h("div", "ui-progress-wrap");
+    const value = UI.h("span", "ui-progress-value");
+    wrap.append(el, value);
+    wrap._bar = el;
+    wrap._value = value;
+    syncProgress(wrap, node.p);
+    return wrap;
   },
   update(el, prop, _value, node) {
+    if (prop === "label") {
+      progressLabel(el, node.p);
+      return true;
+    }
     if (!["value", "indeterminate", "max"].includes(prop)) return false;
     syncProgress(el, node.p);
     return true;

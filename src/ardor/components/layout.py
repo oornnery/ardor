@@ -296,12 +296,12 @@ class Collapsible(Node):
 
 
 class Accordion(Node):
-    """Agrupa vários `Collapsible` numa lista com bordas juntas."""
+    """Agrupa vários `Collapsible` numa lista com bordas juntas. `single=True`: só uma seção aberta por vez."""
 
     kind = "accordion"
 
-    def __init__(self, *children: Any, **props: Any) -> None:
-        super().__init__(*children, **props)
+    def __init__(self, *children: Any, single: bool = False, **props: Any) -> None:
+        super().__init__(*children, single=single or None, **props)
 
 
 class Separator(Node):

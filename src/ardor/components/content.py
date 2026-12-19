@@ -241,7 +241,7 @@ class Skeleton(Node):
 
 
 class Alert(Node):
-    """Aviso fixo na página, com tom e ícone Lucide opcional."""
+    """Aviso fixo na página, com tom e ícone Lucide opcional. `on_close` mostra o botão de fechar."""
 
     kind = "alert"
 
@@ -252,9 +252,12 @@ class Alert(Node):
         *,
         tone: AlertTone = "default",
         icon: str | None = None,
+        on_close: Handler | None = None,
+        close_label: str = "Fechar aviso",
         **props: Any,
     ) -> None:
         super().__init__(
+            close_label=close_label,
             title=title,
             text=text,
             title_html=inline_html(title),
@@ -263,19 +266,38 @@ class Alert(Node):
             icon=icon_svg(icon) if icon else None,
             **props,
         )
+        self.on("close", on_close)
 
 
 class Progress(Node):
-    """Barra de progresso (`<progress>`). `value` de 0 a 100; `None` = indeterminada."""
+    """Barra de progresso (`<progress>`). `value` de 0 a `max`; `None` = indeterminada.
+
+    `label` é o nome para leitor de tela; `show_value=True` mostra a porcentagem ao lado.
+    """
 
     kind = "progress"
 
-    def __init__(self, value: float | None = None, *, max: float = 100, **props: Any) -> None:
+    def __init__(
+        self,
+        value: float | None = None,
+        *,
+        max: float = 100,
+        label: str | None = None,
+        show_value: bool = False,
+        **props: Any,
+    ) -> None:
         if max <= 0:
             raise ValueError("Progress: max precisa ser positivo")
         if value is not None and not 0 <= value <= max:
             raise ValueError(f"Progress: value precisa estar entre 0 e {max}")
-        super().__init__(value=value, indeterminate=value is None, max=float(max), **props)
+        super().__init__(
+            value=value,
+            indeterminate=value is None,
+            max=float(max),
+            label=label,
+            show_value=show_value or None,
+            **props,
+        )
 
 
 class Spinner(Node):

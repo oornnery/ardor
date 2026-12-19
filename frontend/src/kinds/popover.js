@@ -7,9 +7,10 @@ function menuShortcut(keys) {
   return box;
 }
 
-// Posiciona um painel `popover` abaixo de um gatilho, ou no ponto do clique (menu de contexto).
+// Posiciona um painel `popover` junto ao gatilho (`side`: lado; `align`: start, center ou end ao longo dele),
+// ou no ponto do clique (menu de contexto). Sem espaço no lado pedido, vira para o oposto.
 function positionPanel(panel, trigger, options = {}) {
-  const { point = null, gap = 4 } = options;
+  const { point = null, gap = 4, side = "bottom", align = "start" } = options;
   const rect = { width: panel.offsetWidth, height: panel.offsetHeight }; // sem o zoom de entrada
   const vw = window.innerWidth;
   const vh = window.innerHeight;
@@ -20,9 +21,22 @@ function positionPanel(panel, trigger, options = {}) {
     top = point.y;
   } else {
     const r = trigger.getBoundingClientRect();
-    left = r.left;
-    top = r.bottom + gap;
-    if (top + rect.height > vh - 8 && r.top - gap - rect.height > 8) top = r.top - gap - rect.height;
+    const along = (start, size, own) =>
+      start + (align === "center" ? (size - own) / 2 : align === "end" ? size - own : 0);
+    // [posição no lado pedido, posição no lado oposto, limite da janela nesse eixo]
+    const across = (before, after, own, limit) => {
+      const [want, other] =
+        side === "top" || side === "left" ? [before - gap - own, after + gap] : [after + gap, before - gap - own];
+      const fits = (at) => at >= 8 && at + own <= limit - 8;
+      return fits(want) || !fits(other) ? want : other;
+    };
+    if (side === "left" || side === "right") {
+      left = across(r.left, r.right, rect.width, vw);
+      top = along(r.top, r.height, rect.height);
+    } else {
+      left = along(r.left, r.width, rect.width);
+      top = across(r.top, r.bottom, rect.height, vh);
+    }
   }
   left = Math.max(8, Math.min(left, vw - rect.width - 8));
   top = Math.max(8, Math.min(top, vh - rect.height - 8));
@@ -61,7 +75,7 @@ UI.kind("popover", {
       if (el._node && el._node.p.open !== undefined && el._node.p.open !== isOpen)
         UI.emit(el._node.id, "change", isOpen);
       if (!isOpen) return;
-      positionPanel(panel, trigger);
+      positionPanel(panel, trigger, { side: el._node?.p.side, align: el._node?.p.align });
       const focusable = panel.querySelector("button, [href], input, select, textarea, [tabindex]:not([tabindex='-1'])");
       focusable?.focus();
     });
@@ -176,7 +190,7 @@ UI.kind("dropdown-menu", {
       const isOpen = ev.newState === "open";
       trigger.setAttribute("aria-expanded", String(isOpen));
       if (!isOpen) return;
-      positionPanel(panel, trigger);
+      positionPanel(panel, trigger, { side: el._node?.p.side, align: el._node?.p.align });
       focusFirstItem(panel);
     });
     panel.addEventListener("keydown", (ev) => menuKeydown(panel, ev));

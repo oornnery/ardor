@@ -144,6 +144,8 @@ UI.kind("pagination", {
   },
 });
 
+const LOG_END_SLACK_PX = 24;
+
 UI.kind("log", {
   leaf: true,
   create(node) {
@@ -152,9 +154,12 @@ UI.kind("log", {
     el.setAttribute("aria-live", "polite");
     el.tabIndex = 0;
     el._paint = (lines) => {
+      // só segue se já estava no fim (ou é a primeira pintura); quem subiu para ler não é puxado
+      const atEnd = el._painted !== true || el.scrollHeight - el.scrollTop - el.clientHeight < LOG_END_SLACK_PX;
+      el._painted = true;
       el.replaceChildren();
       for (const line of lines || []) el.append(UI.h("div", "ui-log-line", line));
-      if (node.p.follow !== false) {
+      if (node.p.follow !== false && atEnd) {
         queueMicrotask(() => {
           el.scrollTop = el.scrollHeight;
         });

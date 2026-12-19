@@ -185,11 +185,24 @@ class Drawer(_Modal):
     kind = "drawer"
 
 
+_SIDES = ("top", "bottom", "left", "right")
+_ALIGNS = ("start", "center", "end")
+
+
+def _placement(side: str, align: str) -> None:
+    if side not in _SIDES:
+        raise ValueError(f"side deve ser um de {_SIDES}, veio {side!r}")
+    if align not in _ALIGNS:
+        raise ValueError(f"align deve ser um de {_ALIGNS}, veio {align!r}")
+
+
 class Popover(Node):
     """Caixa presa ao gatilho (`trigger_text` e/ou `trigger_icon`); os filhos são o conteúdo.
 
     `variant`/`size` são os do `Button` do gatilho (`variant="ghost", size="sm"` para o cabeçalho). Com `open=`
     (campo ou bool + `on_change=`) a app abre e fecha o painel: `Popover(..., open=Dash.temas)`.
+    `side` (`bottom`, `top`, `left`, `right`) e `align` (`start`, `center`, `end`) dizem onde o painel aparece;
+    sem espaço no lado pedido, ele vira para o oposto.
     """
 
     kind = "popover"
@@ -203,10 +216,13 @@ class Popover(Node):
         size: str = "md",
         open: Any = None,
         on_change: Handler | None = None,
+        side: str = "bottom",
+        align: str = "start",
         **props: Any,
     ) -> None:
         if not trigger_text and not trigger_icon:
             raise ValueError("Popover precisa de trigger_text ou trigger_icon")
+        _placement(side, align)
         current, setter = bind(open, kind="Popover")
         super().__init__(
             *children,
@@ -215,6 +231,8 @@ class Popover(Node):
             variant=variant,
             size=size,
             open=None if current is None else bool(current),
+            side=side,
+            align=align,
             **props,
         )
         if current is not None:
@@ -222,7 +240,10 @@ class Popover(Node):
 
 
 class DropdownMenu(Node):
-    """Botão gatilho que abre um menu (`role=menu`): itens, atalhos, setas e Esc devolve o foco."""
+    """Botão gatilho que abre um menu (`role=menu`): itens, atalhos, setas e Esc devolve o foco.
+
+    `side` e `align` posicionam o menu como no `Popover` (`align="end"` para um menu no canto direito).
+    """
 
     kind = "dropdown-menu"
 
@@ -232,10 +253,15 @@ class DropdownMenu(Node):
         *,
         items: Iterable[MenuEntry] = (),
         trigger_icon: str | None = None,
+        side: str = "bottom",
+        align: str = "start",
         **props: Any,
     ) -> None:
+        _placement(side, align)
         entries = tuple(items)
         super().__init__(
+            side=side,
+            align=align,
             trigger=trigger,
             items=_menu_data(entries),
             trigger_icon=icon_svg(trigger_icon) if trigger_icon else None,
@@ -288,9 +314,6 @@ class CommandPalette(Node):
         )
         self.on("change", on_change or setter)
         _bind_items(self, entries)
-
-
-_SIDES = ("top", "bottom", "left", "right")
 
 
 class Tooltip(Node):

@@ -41,11 +41,14 @@ UI.field = (node, control) => {
   }
   wrap.append(control);
   const help = UI.h("p", "ui-field-help");
+  help.id = `ui-help-${++helpSeq}`;
   wrap.append(help);
   UI.fieldHelp(wrap, node.p);
   wrap._control = control;
   return wrap;
 };
+
+let helpSeq = 0;
 
 UI.fieldHelp = (wrap, p) => {
   const help = wrap.querySelector(":scope > .ui-field-help");
@@ -54,7 +57,12 @@ UI.fieldHelp = (wrap, p) => {
   help.classList.toggle("error", !!p.error);
   help.hidden = !(p.error || p.description);
   const control = wrap._control || wrap.querySelector("input,textarea,select,button");
-  if (control) control.setAttribute("aria-invalid", p.error ? "true" : "false");
+  if (control) {
+    control.setAttribute("aria-invalid", p.error ? "true" : "false");
+    if (!help.id) help.id = `ui-help-${++helpSeq}`;
+    if (help.hidden) control.removeAttribute("aria-describedby");
+    else control.setAttribute("aria-describedby", help.id);
+  }
 };
 
 const INPUT_DEBOUNCE_MS = 0; // Number manda a cada tecla
