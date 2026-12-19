@@ -60,13 +60,25 @@ UI.fieldHelp = (wrap, p) => {
 const INPUT_DEBOUNCE_MS = 0; // Number manda a cada tecla
 
 /** Envio do texto digitado: atrasa `p.debounce` ms; `flush()` manda o pendente na hora. Pendente nunca é sobrescrito. */
+const ECHO_MAX = 64; // valores enviados à espera do eco
+
 function typing(control, node, send) {
   let timer = null;
+  const echoes = [];
   const flush = () => {
     if (timer === null) return;
     clearTimeout(timer);
     timer = null;
+    echoes.push(control.value);
+    if (echoes.length > ECHO_MAX) echoes.shift();
     send(control.value);
+  };
+  // o Python devolve cada valor enviado; um eco que chega depois de o usuário digitar mais não pode voltar o campo
+  const isEcho = (value) => {
+    const at = echoes.indexOf(value);
+    if (at < 0) return false;
+    echoes.splice(0, at + 1);
+    return true;
   };
   const schedule = () => {
     clearTimeout(timer);
@@ -74,7 +86,7 @@ function typing(control, node, send) {
     timer = setTimeout(flush, node.p.debounce || 0);
   };
   control.addEventListener("blur", flush);
-  return { schedule, flush, pending: () => timer !== null };
+  return { schedule, flush, isEcho, pending: () => timer !== null };
 }
 
 UI.kind("input", {
@@ -106,6 +118,7 @@ UI.kind("input", {
     const input = el._control;
     if (prop === "value") {
       if (input._typing.pending()) return true; // digitando: o patch é de um valor antigo
+      if (input._typing.isEcho(value ?? "")) return true;
       if (input.value !== (value ?? "") && value !== input._sent) input.value = value ?? "";
       input._sent = undefined;
     } else if (prop === "placeholder") input.placeholder = value || "";
@@ -224,6 +237,7 @@ UI.kind("textarea", {
     if (prop === "value") {
       if (ta._typing.pending()) return true; // digitando: o patch é de um valor antigo
       const text = value ?? "";
+      if (ta._typing.isEcho(text)) return true;
       if (ta.value !== text && text !== ta._sent) ta.value = text;
       ta._sent = undefined;
     } else if (prop === "placeholder") ta.placeholder = value || "";

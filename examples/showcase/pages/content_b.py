@@ -16,12 +16,7 @@ from ardor import (
     Empty,
     Grid,
     Item,
-    ItemActions,
-    ItemContent,
-    ItemDescription,
     ItemGroup,
-    ItemMedia,
-    ItemTitle,
     Markdown,
     Progress,
     RelativeTime,
@@ -423,19 +418,6 @@ def item_list(s):
     yield Text(f"Escolhido: {s.content.item_pick or 'ninguém'}", muted=True, size="sm")
 
 
-def item_compose(s):
-    with Item(variant="outline", width="100%"):
-        yield ItemMedia(Avatar(src=AVATAR, name="Ana Souza"))
-        with ItemContent():
-            yield ItemTitle("Ana Souza")
-            yield ItemDescription("Pediu acesso ao projeto Ardor.")
-        with ItemActions():
-            if s.content.notified:
-                yield Button("Desfazer", size="sm", variant="ghost", on_click=ContentState.undo_notify)
-            else:
-                yield Button("Aprovar", size="sm", on_click=ContentState.notify)
-
-
 @docs("content", "Item")
 def item_doc(s):
     yield page(
@@ -449,7 +431,6 @@ def item_doc(s):
             "`ItemGroup` junta os itens; um `Separator()` entre eles vira o divisor.",
             width=30,
         ),
-        demo(item_compose, "Montado à mão", "`ItemMedia`, `ItemContent` e `ItemActions` dão controle total.", width=34),
         props={
             "title": "A primeira linha, em destaque.",
             "description": "A linha de apoio.",
@@ -461,7 +442,7 @@ def item_doc(s):
             "on_click": "Torna o item clicável (Enter e Espaço também).",
             "value": "O que o handler recebe.",
         },
-        also=("ItemGroup", "ItemMedia", "ItemContent", "ItemTitle", "ItemDescription", "ItemActions"),
+        also=("ItemGroup",),
     )
 
 

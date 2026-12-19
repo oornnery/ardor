@@ -233,8 +233,15 @@ UI.kind("empty", {
       icon.append(UI.icon(p.icon, 40));
       el.append(icon);
     }
-    if (p.title) el.append(UI.h("h3", "ui-empty-title", p.title));
-    if (p.description) el.append(UI.h("p", "ui-empty-desc", p.description));
+    for (const [key, tag, cls] of [
+      ["title", "h3", "ui-empty-title"],
+      ["description", "p", "ui-empty-desc"],
+    ]) {
+      if (!p[key]) continue;
+      const line = UI.h(tag, cls);
+      UI.rich(line, p[key], p[`${key}_html`]);
+      el.append(line);
+    }
     const actions = UI.h("div", "ui-empty-actions");
     el.append(actions);
     el._slot = actions;

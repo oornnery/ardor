@@ -129,14 +129,14 @@ class ItemTitle(Node):
     kind = "item-title"
 
     def __init__(self, text: str = "", **props: Any) -> None:
-        super().__init__(text=text, **props)
+        super().__init__(text=text, text_html=inline_html(text), **props)
 
 
 class ItemDescription(Node):
     kind = "item-description"
 
     def __init__(self, text: str = "", **props: Any) -> None:
-        super().__init__(text=text, **props)
+        super().__init__(text=text, text_html=inline_html(text), **props)
 
 
 class ItemActions(Node):
@@ -149,7 +149,6 @@ class Item(Node):
     """Linha de lista com mídia, título, descrição e ações. `on_click` a torna clicável (Enter/Espaço também).
 
     `Item("Ana", description="ana@x.com", icon="user", actions=[Button("Abrir", size="sm")])`
-    Para compor à mão: `with Item(variant="outline"): yield ItemMedia(...); yield ItemContent(...)`.
     """
 
     kind = "item"

@@ -9,13 +9,14 @@ Props comuns a todo componente (o renderizador aplica sozinho):
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any, Literal
 
 from ..effects import go, is_current
 from ..icons import icon_svg
 from ..tree import UNSET, Node, bind
+from .markdown import inline_html
 
 type Handler = Callable[..., Any]
 
@@ -174,52 +175,6 @@ class NavItem(Node):
         self.on("click", on_click, value)
 
 
-class Split(Node):
-    """Dois painéis com divisor arrastável (pointer e setas). `ratio` vai de 0 a 1.
-
-    Aceita campo (`Split(a, b, ratio=Dash.ratio)`), float + `on_change=`, ou só float. Os dois painéis vão como
-    argumentos ou pelo bloco (`with Split(): yield a; yield b`).
-    `minimum`/`maximum` limitam o ratio; `vertical=True` empilha os painéis.
-    """
-
-    kind = "split"
-
-    def __init__(
-        self,
-        *children: Any,
-        ratio: Any = 0.5,
-        vertical: bool = False,
-        minimum: float = 0.1,
-        maximum: float = 0.9,
-        on_change: Handler | None = None,
-        **props: Any,
-    ) -> None:
-        if children and len(children) != 2:
-            raise TypeError("Split exige exatamente dois filhos")
-        low, high = float(minimum), float(maximum)
-        if not 0 <= low <= high <= 1:
-            raise ValueError("Split: minimum e maximum precisam estar entre 0 e 1, com minimum <= maximum")
-        current, setter = bind(ratio, kind="Split")
-        try:
-            value = float(current)
-        except TypeError, ValueError:
-            raise TypeError(f"Split: ratio precisa ser número, veio {current!r}") from None
-        super().__init__(
-            *children,
-            ratio=value,
-            vertical=bool(vertical),
-            minimum=low,
-            maximum=high,
-            **props,
-        )
-        self.on("change", on_change or setter)
-
-    def __exit__(self, *exc: object) -> None:
-        super().__exit__(*exc)
-        if not exc[0] and len(self.children) != 2:
-            raise TypeError(f"Split exige exatamente dois filhos; o bloco produziu {len(self.children)}")
-
-
 class Scroll(Node):
     """Área com rolagem própria. `follow=True` mantém rolado no fim (logs)."""
 
@@ -227,6 +182,24 @@ class Scroll(Node):
 
     def __init__(self, *children: Any, follow: bool = False, **props: Any) -> None:
         super().__init__(*children, follow=bool(follow), **props)
+
+
+class Fit(Node):
+    """Mostra um filho conforme a largura do próprio contêiner (não a da janela).
+
+    `Fit({0: Column(...), 720: Row(...)})`: a chave é a largura mínima em px; vale o maior limite que cabe.
+    Todos os filhos ficam montados (o estado deles se mantém); só o escolhido aparece.
+    """
+
+    kind = "fit"
+
+    def __init__(self, options: Mapping[int | float, Any], **props: Any) -> None:
+        if not options:
+            raise ValueError("Fit exige ao menos uma opção")
+        if any(width < 0 for width in options):
+            raise ValueError("Fit: a largura mínima não pode ser negativa")
+        ordered = sorted(options.items())
+        super().__init__(*(child for _, child in ordered), at=[float(width) for width, _ in ordered], **props)
 
 
 class Tabs(Node):
@@ -347,7 +320,15 @@ class PageHeader(Node):
         value: Any = UNSET,
         **props: Any,
     ) -> None:
-        super().__init__(*children, title=title, description=description, back=back, **props)
+        super().__init__(
+            *children,
+            title=title,
+            description=description,
+            title_html=inline_html(title),
+            description_html=inline_html(description),
+            back=back,
+            **props,
+        )
         self.on("back", on_back, value)
 
 

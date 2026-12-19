@@ -1,4 +1,4 @@
-"""Layout, parte 1: Row, Column, Grid, Stack, Center, Spacer, Page, PageHeader, Sidebar, NavItem, Split e Resizable."""
+"""Layout, parte 1: Row, Column, Grid, Stack, Center, Spacer, Page, PageHeader, Sidebar, NavItem e Resizable."""
 
 from __future__ import annotations
 
@@ -24,7 +24,6 @@ from ardor import (
     SidebarGroup,
     Spacer,
     Span,
-    Split,
     Stack,
     Stat,
     State,
@@ -38,7 +37,6 @@ from ._media import PHOTO
 
 
 class LayoutState(State):
-    ratio: float = 0.35
     sizes: tuple[float, ...] = (22.0, 56.0, 22.0)
     vsizes: tuple[float, ...] = (65.0, 35.0)
     collapsed: bool = False
@@ -545,45 +543,6 @@ def nav_item_page(s):
     )
 
 
-# ---------------------------------------------------------------- Split
-
-
-def split_basic(s):
-    with Split(ratio=LayoutState.ratio, minimum=0.2, maximum=0.8, height=40, width="100%", css=FRAME):
-        with Page():
-            yield Text("Pastas", weight="medium")
-            yield Text("Entrada · Enviados · Spam", muted=True, size="sm")
-        with Page():
-            yield Text("Mensagem", weight="medium")
-            yield Text("Arraste o divisor, ou use as setas com ele em foco.", muted=True, size="sm")
-    yield Text(f"Divisor em {s.layout.ratio:.0%}", muted=True, size="sm")
-
-
-def split_vertical():
-    with Split(ratio=0.6, vertical=True, height=40, width="100%", css=FRAME):
-        with Page():
-            yield Text("Editor", weight="medium")
-        with Page():
-            yield Text("Terminal", weight="medium")
-
-
-@docs("layout", "Split")
-def split_doc(s):
-    yield page(
-        "Split",
-        "Dois painéis com um divisor que se arrasta, com o mouse ou pelas setas do teclado.",
-        demo(split_basic, "Padrão", "`ratio` liga a um campo `float` do estado, de 0 a 1.", width=44),
-        demo(split_vertical, "Vertical", "`vertical=True` empilha os painéis.", width=44),
-        props={
-            "ratio": "Fração do primeiro painel, de 0 a 1. Aceita campo do estado.",
-            "vertical": "Empilha os painéis, um sobre o outro.",
-            "minimum": "Menor fração que o primeiro painel pode ter.",
-            "maximum": "Maior fração que o primeiro painel pode ter.",
-            "on_change": "Handler que recebe a nova fração; no lugar da gravação automática.",
-        },
-    )
-
-
 # ---------------------------------------------------------------- Resizable
 
 
@@ -620,7 +579,7 @@ def resizable_plain():
 def resizable_doc(s):
     yield page(
         "Resizable",
-        "Três ou mais painéis com divisores arrastáveis. As setas movem o divisor em foco; Shift anda mais.",
+        "Dois ou mais painéis com divisores arrastáveis. As setas movem o divisor em foco; Shift anda mais.",
         demo(resizable_basic, "Três painéis", "`sizes` são porcentagens que somam 100 e ligam ao estado.", width=44),
         demo(resizable_vertical, "Vertical", '`orientation="vertical"` empilha os painéis.', width=44),
         demo(resizable_plain, "Sem alça", "Sem `with_handle` o divisor é só uma linha fina.", width=44),

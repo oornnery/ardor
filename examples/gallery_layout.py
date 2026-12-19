@@ -68,7 +68,6 @@ from ardor.components.layout import (
     Separator,
     Sidebar,
     Spacer,
-    Split,
     Stack,
     StatusBar,
     Tabs,
@@ -132,7 +131,7 @@ class Gallery(State):
     sheet_open: bool = False
     drawer_open: bool = False
     palette_open: bool = False
-    ratio: float = 0.5
+    split: tuple[float, ...] = (50.0, 50.0)
     collapsed: bool = False
     section_open: bool = True
     nav: str = "overview"
@@ -296,12 +295,11 @@ def layout_section(s: Gallery):
                     yield Text(str(n), size="4xl", weight="semibold")
         yield Text(f"Slide {s.slide + 1} de 5", muted=True, size="sm")
     frame = {"border": "1px solid var(--border)", "border_radius": "var(--radius)"}
-    yield Split(
-        Column(Text("Painel esquerdo"), Text(f"ratio {s.ratio:.2f}", muted=True, size="sm"), pad=4),
+    yield Resizable(
+        Column(Text("Painel esquerdo"), Text(f"{s.split[0]:.0f}%", muted=True, size="sm"), pad=4),
         Column(Text("Painel direito"), Text("Arraste o divisor ou use as setas.", muted=True, size="sm"), pad=4),
-        ratio=Gallery.ratio,
-        minimum=0.2,
-        maximum=0.8,
+        sizes=Gallery.split,
+        minimum=20,
         height=40,
         css=frame,
     )

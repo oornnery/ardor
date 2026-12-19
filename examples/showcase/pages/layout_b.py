@@ -1,4 +1,4 @@
-"""Layout, parte 2: Scroll, Tabs, Accordion, Collapsible, Separator, Header, StatusBar, Toolbar, Breadcrumb,
+"""Layout, parte 2: Scroll, Fit, Tabs, Accordion, Collapsible, Separator, Header, StatusBar, Toolbar, Breadcrumb,
 AspectRatio, Carousel e NavigationMenu."""
 
 from __future__ import annotations
@@ -14,6 +14,7 @@ from ardor import (
     Center,
     Collapsible,
     Column,
+    Fit,
     Header,
     Icon,
     Image,
@@ -40,6 +41,34 @@ from ._media import PHOTO, PHOTO_GREEN, PHOTO_WARM
 from .layout import LayoutState
 
 FRAME = {"border": "1px solid var(--border)", "border-radius": "0.5rem"}
+
+# ---------------------------------------------------------------- Fit
+
+
+def fit_basic():
+    def card(title: str, **props):
+        return Card(Text("Cabe em qualquer largura.", muted=True, size="sm"), title=title, **props)
+
+    def layouts():
+        return {
+            0: Column(card("Um"), card("Dois"), gap=2),
+            400: Row(card("Um", grow=True), card("Dois", grow=True), gap=2, align="stretch"),
+        }
+
+    with Row(gap=4, align="start", wrap=True):
+        yield Column(Text("15rem: empilha", muted=True, size="xs"), Fit(layouts()), width=60, gap=1)
+        yield Column(Text("30rem: lado a lado", muted=True, size="xs"), Fit(layouts()), width=120, gap=1)
+
+
+@docs("layout", "Fit")
+def fit_doc(s):
+    yield page(
+        "Fit",
+        "Troca de arranjo conforme a largura do próprio contêiner, e não a da janela.",
+        demo(fit_basic, "Duas larguras", "A chave é a largura mínima em px; vale a maior que cabe.", width=60),
+        props={"options": "`{largura_mínima_px: componente}`. Todos ficam montados; só o escolhido aparece."},
+    )
+
 
 # ---------------------------------------------------------------- Scroll
 

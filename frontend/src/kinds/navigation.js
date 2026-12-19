@@ -24,8 +24,8 @@ UI.kind("header", {
 function pageHeaderText(el, p) {
   el._back.hidden = !p.back;
   el._backLabel.textContent = p.back || "";
-  el._title.textContent = p.title || "";
-  el._desc.textContent = p.description || "";
+  UI.rich(el._title, p.title, p.title_html);
+  UI.rich(el._desc, p.description, p.description_html);
   el._desc.hidden = !p.description;
 }
 
@@ -48,7 +48,7 @@ UI.kind("page-header", {
     return el;
   },
   update(el, prop, _value, node) {
-    if (!["title", "description", "back"].includes(prop)) return false;
+    if (!["title", "description", "title_html", "description_html", "back"].includes(prop)) return false;
     pageHeaderText(el, node.p);
     return true;
   },

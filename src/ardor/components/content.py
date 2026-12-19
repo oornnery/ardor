@@ -225,6 +225,8 @@ class Empty(Node):
             icon=icon_svg(icon) if icon else None,
             title=title,
             description=description,
+            title_html=inline_html(title),
+            description_html=inline_html(description),
             **props,
         )
 

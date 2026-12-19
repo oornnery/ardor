@@ -146,10 +146,14 @@ for (const [kind, cls] of [
 ]) {
   UI.kind(kind, {
     leaf: true,
-    create: (node) => UI.h("div", cls, node.p.text),
-    update(el, prop, value) {
-      if (prop !== "text") return false;
-      el.textContent = value ?? "";
+    create(node) {
+      const el = UI.h("div", cls);
+      UI.rich(el, node.p.text, node.p.text_html);
+      return el;
+    },
+    update(el, prop, _value, node) {
+      if (prop !== "text" && prop !== "text_html") return false;
+      UI.rich(el, node.p.text, node.p.text_html);
       return true;
     },
   });

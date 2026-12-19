@@ -31,10 +31,10 @@ from ardor import (
     MenuSeparator,
     NavItem,
     Page,
+    Resizable,
     Row,
     Sidebar,
     Spacer,
-    Split,
     State,
     StatusBar,
     Switch,
@@ -270,7 +270,7 @@ def detail(s: LogView):
 
 def logs_page(s: LogView, rows: list[dict]):
     yield filters(s)
-    with Split(ratio=0.68, minimum=0.4, maximum=0.85, grow=True):
+    with Resizable(sizes=(68, 32), minimum=(40, 15), grow=True):
         yield Table(
             tuple(rows),
             COLUMNS,

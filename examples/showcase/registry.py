@@ -73,8 +73,8 @@ GROUPS: dict[str, Group] = {
                 "PageHeader",
                 "Sidebar",
                 "NavItem",
-                "Split",
                 "Resizable",
+                "Fit",
                 "Scroll",
                 "Tabs",
                 "Accordion",
@@ -203,8 +203,7 @@ GROUPS: dict[str, Group] = {
 # Peças que moram na página de outro componente (a página do pai mostra todas).
 COVERED: dict[str, str] = {
     "Span": "Grid", "CardAction": "Card", "CardFooter": "Card", "SidebarGroup": "Sidebar",
-    "SidebarFooter": "Sidebar", "InputGroupAddon": "InputGroup", "ItemActions": "Item", "ItemContent": "Item",
-    "ItemDescription": "Item", "ItemGroup": "Item", "ItemMedia": "Item", "ItemTitle": "Item",
+    "SidebarFooter": "Sidebar", "InputGroupAddon": "InputGroup", "ItemGroup": "Item",
     "MenuItem": "DropdownMenu", "MenuLabel": "DropdownMenu", "MenuSeparator": "DropdownMenu",
     "MenubarMenu": "Menubar", "NavGroup": "NavigationMenu", "NavLink": "NavigationMenu", "TableColumn": "Table",
     "TableState": "DataTable", "TreeItem": "Tree", "Marker": "Map", "Look": "Appearance",

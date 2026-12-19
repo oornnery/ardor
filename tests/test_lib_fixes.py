@@ -15,11 +15,17 @@ from ardor import (
     Avatar,
     Card,
     Checkbox,
+    Dialog,
+    Drawer,
+    Empty,
     Fieldset,
     Input,
+    Item,
+    PageHeader,
     Row,
     SearchButton,
     Separator,
+    Sheet,
     State,
     Switch,
     Text,
@@ -139,6 +145,29 @@ def test_alert_title_and_text_markup_is_escaped():
     assert "title_html" not in t.find("plain").props
     assert "text_html" not in t.find("plain").props
     assert "<a " not in str(t.find("bad").props.get("text_html", ""))
+
+
+def test_item_empty_pageheader_and_modals_mark_up_title_and_description():
+    t = mount(
+        lambda: [
+            Item(title="Use `uv`", description="<b>x</b> e **y**", key="item"),
+            Item(title="Simples", description="sem marcação", key="plain"),
+            Empty(title="Nada *aqui*", description="Rode `uv sync`", key="empty"),
+            PageHeader("Contas `SIP`", description="**Ramais**", key="ph"),
+            Dialog(title="Apagar `x`", description="*certo?*", key="dlg"),
+            Sheet(title="Painel `a`", description="**b**", key="sheet"),
+            Drawer(title="Filtro `c`", description="*d*", key="drawer"),
+        ]
+    )
+    title, desc = t.find("item").children[0].children
+    assert title.props["text_html"] == "Use <code>uv</code>"
+    assert desc.props["text_html"] == "&lt;b&gt;x&lt;/b&gt; e <strong>y</strong>"
+    assert all("text_html" not in n.props for n in t.find("plain").children[0].children)
+    assert t.find("dlg").props["title_html"] == "Apagar <code>x</code>"
+    assert t.find("sheet").props["description_html"] == "<strong>b</strong>"
+    assert t.find("drawer").props["description_html"] == "<em>d</em>"
+    assert t.find("empty").props["title_html"] == "Nada <em>aqui</em>"
+    assert t.find("ph").props["description_html"] == "<strong>Ramais</strong>"
 
 
 # ---------------------------------------------------------------- JS na janela nativa

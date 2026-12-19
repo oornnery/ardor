@@ -30,6 +30,7 @@ from ardor.components.layout import (
     Breadcrumb,
     Center,
     Collapsible,
+    Fit,
     Header,
     NavItem,
     Page,
@@ -37,7 +38,6 @@ from ardor.components.layout import (
     Separator,
     Sidebar,
     Spacer,
-    Split,
     Stack,
     Tabs,
     Toolbar,
@@ -57,7 +57,6 @@ from ardor.testing import Tester
 
 
 class Demo(State):
-    ratio: float = 0.5
     tab: str = "overview"
     open_dialog: bool = False
     panel_open: bool = False
@@ -90,51 +89,17 @@ class Demo(State):
         self.sidebar_collapsed = not self.sidebar_collapsed
 
 
-def test_split_ratio_binding_writes_state_and_props():
+def test_fit_orders_children_by_width_and_validates():
     def view(s: Demo):
-        yield Split(Text("a"), Text("b"), ratio=Demo.ratio, key="split")
+        yield Fit({600: Text("largo"), 0: Text("estreito")}, key="fit")
 
     t = Tester(App(Demo(), view))
-    assert t.find("split").props["ratio"] == 0.5
-    t.change("split", 0.3)
-    assert t.state.ratio == 0.3
-    assert t.find("split").props["ratio"] == 0.3
-
-
-def test_split_on_change_receives_new_ratio():
-    class S(State):
-        ratio: float = 0.5
-
-        def set_ratio(self, ratio: float) -> None:
-            self.ratio = ratio
-
-    def view(s: S):
-        yield Split(Text("a"), Text("b"), ratio=s.ratio, on_change=S.set_ratio, key="split")
-
-    t = Tester(App(S(), view))
-    t.change("split", 0.7)
-    assert t.state.ratio == 0.7
-
-
-def test_split_takes_panes_from_with_block():
-    def view(s: Demo):
-        with Split(ratio=0.4, key="split"):
-            yield Text("a")
-            yield Text("b")
-
-    t = Tester(App(Demo(), view))
-    assert len(t.find("split").children) == 2
-
-
-def test_split_block_with_wrong_pane_count_fails_clearly():
-    from ardor.tree import build
-
-    def view(s: Demo):
-        with Split():
-            yield Text("so um")
-
-    with pytest.raises(TypeError, match="exatamente dois"):
-        build(view, Demo())
+    assert t.find("fit").props["at"] == [0.0, 600.0]
+    assert [c.props["text"] for c in t.find("fit").children] == ["estreito", "largo"]
+    with pytest.raises(ValueError, match="ao menos uma"):
+        Fit({})
+    with pytest.raises(ValueError, match="negativa"):
+        Fit({-1: Text("a")})
 
 
 def test_tabs_binding_writes_state_and_swaps_body():
@@ -380,7 +345,6 @@ def test_layout_components_render_and_sidebar_toggle():
             yield Breadcrumb([("Início", "home"), ("Atual", "now")], on_click=Demo.go, key="crumb")
             with Sidebar(title="Menu", collapsed=True, on_toggle=Demo.toggle_side, key="side"):
                 yield NavItem("Item", icon="settings", key="nav")
-            yield Split(Text("a"), Text("b"), ratio=0.4, vertical=True, key="split")
             yield Scroll(Text("linha"), follow=True, key="scroll")
             yield Collapsible(Text("corpo"), title="Seção", open=True, key="sec")
             with Accordion(key="acc"):
@@ -396,8 +360,6 @@ def test_layout_components_render_and_sidebar_toggle():
     assert t.find("header").props["title"] == "Título"
     assert t.find("toolbar").props["label"] == "Ferramentas"
     assert t.find("side").props["collapsed"] is True
-    assert t.find("split").props["vertical"] is True
-    assert t.find("split").props["ratio"] == 0.4
     assert t.find("scroll").props["follow"] is True
     assert t.find("sep").props["label"] == "ou"
     assert t.find("aspect").props["ratio"] == 16 / 9

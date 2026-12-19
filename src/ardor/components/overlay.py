@@ -14,6 +14,7 @@ from typing import Any, Literal, Self
 from ..effects import go
 from ..icons import icon_svg
 from ..tree import UNSET, Node, bind, current_builder
+from .markdown import inline_html
 
 type Handler = Callable[..., Any]
 type Side = Literal["right", "left", "top", "bottom"]
@@ -126,7 +127,15 @@ class _Modal(Node):
         **props: Any,
     ) -> None:
         current, setter = bind(open, kind=type(self).__name__)
-        super().__init__(*children, open=bool(current), title=title, description=description, **props)
+        super().__init__(
+            *children,
+            open=bool(current),
+            title=title,
+            description=description,
+            title_html=inline_html(title),
+            description_html=inline_html(description),
+            **props,
+        )
         self.on("change", on_change or setter)
 
 

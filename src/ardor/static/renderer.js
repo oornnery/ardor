@@ -1252,8 +1252,15 @@ UI.kind("empty", {
       icon.append(UI.icon(p.icon, 40));
       el.append(icon);
     }
-    if (p.title) el.append(UI.h("h3", "ui-empty-title", p.title));
-    if (p.description) el.append(UI.h("p", "ui-empty-desc", p.description));
+    for (const [key, tag, cls] of [
+      ["title", "h3", "ui-empty-title"],
+      ["description", "p", "ui-empty-desc"],
+    ]) {
+      if (!p[key]) continue;
+      const line = UI.h(tag, cls);
+      UI.rich(line, p[key], p[`${key}_html`]);
+      el.append(line);
+    }
     const actions = UI.h("div", "ui-empty-actions");
     el.append(actions);
     el._slot = actions;
@@ -2585,11 +2592,45 @@ UI.kind("relative-time", {
 
 // ---------------------------------------------------------------- FileDrop
 
+const DROP_NATIVE = location.protocol === "file:"; // só o nativo recebe o caminho real do arquivo solto
+
 function paintFileDrop(el, p) {
-  el._title.textContent = p.title ?? "";
+  const over = el.hasAttribute("data-over");
+  el._title.textContent = over ? "Solte para enviar" : (p.title ?? "");
   el._desc.textContent = p.description ?? "";
-  el._desc.hidden = !p.description;
+  el._desc.hidden = over || !p.description;
   el.disabled = !!p.disabled;
+}
+
+// Arquivo solto fora de uma área FileDrop não pode virar navegação para o arquivo (o padrão do navegador).
+window.addEventListener("dragover", (ev) => {
+  if (ev.defaultPrevented || !ev.dataTransfer?.types.includes("Files")) return;
+  ev.preventDefault();
+  ev.dataTransfer.dropEffect = "none";
+});
+window.addEventListener("drop", (ev) => ev.preventDefault());
+
+/** Realça a área enquanto arrastam arquivos por cima. O Python recebe o caminho pelo transporte nativo (não por aqui). */
+function wireFileDrop(el) {
+  const carriesFiles = (ev) => [...(ev.dataTransfer?.types || [])].includes("Files");
+  const setOver = (on) => {
+    el.toggleAttribute("data-over", on);
+    paintFileDrop(el, el._node.p);
+  };
+  el.addEventListener("dragover", (ev) => {
+    if (!carriesFiles(ev) || el.disabled) return;
+    ev.preventDefault(); // sem isso o navegador não dispara o `drop`
+    ev.dataTransfer.dropEffect = DROP_NATIVE ? "copy" : "none";
+    if (!el.hasAttribute("data-over")) setOver(true);
+  });
+  el.addEventListener("dragleave", () => setOver(false));
+  el.addEventListener("drop", (ev) => {
+    if (!carriesFiles(ev)) return;
+    ev.preventDefault();
+    setOver(false);
+    if (!DROP_NATIVE)
+      UI.toast({ text: "Soltar arquivo só funciona no app nativo", description: "Clique para escolher." });
+  });
 }
 
 UI.kind("file-drop", {
@@ -2604,6 +2645,7 @@ UI.kind("file-drop", {
     el.append(icon, el._title, el._desc);
     paintFileDrop(el, node.p);
     el.addEventListener("click", () => UI.emit(el._node.id, "click"));
+    wireFileDrop(el);
     return el;
   },
   update(el, prop, _value, node) {
@@ -2676,13 +2718,25 @@ UI.fieldHelp = (wrap, p) => {
 const INPUT_DEBOUNCE_MS = 0; // Number manda a cada tecla
 
 /** Envio do texto digitado: atrasa `p.debounce` ms; `flush()` manda o pendente na hora. Pendente nunca é sobrescrito. */
+const ECHO_MAX = 64; // valores enviados à espera do eco
+
 function typing(control, node, send) {
   let timer = null;
+  const echoes = [];
   const flush = () => {
     if (timer === null) return;
     clearTimeout(timer);
     timer = null;
+    echoes.push(control.value);
+    if (echoes.length > ECHO_MAX) echoes.shift();
     send(control.value);
+  };
+  // o Python devolve cada valor enviado; um eco que chega depois de o usuário digitar mais não pode voltar o campo
+  const isEcho = (value) => {
+    const at = echoes.indexOf(value);
+    if (at < 0) return false;
+    echoes.splice(0, at + 1);
+    return true;
   };
   const schedule = () => {
     clearTimeout(timer);
@@ -2690,7 +2744,7 @@ function typing(control, node, send) {
     timer = setTimeout(flush, node.p.debounce || 0);
   };
   control.addEventListener("blur", flush);
-  return { schedule, flush, pending: () => timer !== null };
+  return { schedule, flush, isEcho, pending: () => timer !== null };
 }
 
 UI.kind("input", {
@@ -2722,6 +2776,7 @@ UI.kind("input", {
     const input = el._control;
     if (prop === "value") {
       if (input._typing.pending()) return true; // digitando: o patch é de um valor antigo
+      if (input._typing.isEcho(value ?? "")) return true;
       if (input.value !== (value ?? "") && value !== input._sent) input.value = value ?? "";
       input._sent = undefined;
     } else if (prop === "placeholder") input.placeholder = value || "";
@@ -2840,6 +2895,7 @@ UI.kind("textarea", {
     if (prop === "value") {
       if (ta._typing.pending()) return true; // digitando: o patch é de um valor antigo
       const text = value ?? "";
+      if (ta._typing.isEcho(text)) return true;
       if (ta.value !== text && text !== ta._sent) ta.value = text;
       ta._sent = undefined;
     } else if (prop === "placeholder") ta.placeholder = value || "";
@@ -3379,10 +3435,14 @@ for (const [kind, cls] of [
 ]) {
   UI.kind(kind, {
     leaf: true,
-    create: (node) => UI.h("div", cls, node.p.text),
-    update(el, prop, value) {
-      if (prop !== "text") return false;
-      el.textContent = value ?? "";
+    create(node) {
+      const el = UI.h("div", cls);
+      UI.rich(el, node.p.text, node.p.text_html);
+      return el;
+    },
+    update(el, prop, _value, node) {
+      if (prop !== "text" && prop !== "text_html") return false;
+      UI.rich(el, node.p.text, node.p.text_html);
       return true;
     },
   });
@@ -3534,7 +3594,7 @@ UI.kind("resizable", {
 });
 
 // ---- src/kinds/layout.js
-// Layout: linha, coluna, grade, estrutura, sidebar, split e scroll.
+// Layout: linha, coluna, grade, estrutura, sidebar, scroll e fit.
 
 UI.kind("row", {
   create(node) {
@@ -3684,117 +3744,6 @@ UI.kind("nav-item", {
   },
 });
 
-// ---------------------------------------------------------------- Split
-
-const SPLIT_HANDLE = "1px";
-
-function splitBounds(p) {
-  const min = Number(p.minimum ?? 0.1);
-  const max = Number(p.maximum ?? 0.9);
-  return [Math.min(min, max), Math.max(min, max)];
-}
-
-function paintSplit(el, p, ratio) {
-  const [min, max] = splitBounds(p);
-  const r = Math.min(max, Math.max(min, Number(ratio) || 0));
-  el.classList.toggle("vertical", !!p.vertical);
-  if (p.vertical) {
-    el.style.gridTemplateColumns = "minmax(0, 1fr)";
-    el.style.gridTemplateRows = `${r}fr ${SPLIT_HANDLE} ${1 - r}fr`;
-  } else {
-    el.style.gridTemplateRows = "minmax(0, 1fr)";
-    el.style.gridTemplateColumns = `${r}fr ${SPLIT_HANDLE} ${1 - r}fr`;
-  }
-  el._ratio = r;
-  const div = el._divider;
-  div.setAttribute("aria-orientation", p.vertical ? "horizontal" : "vertical");
-  div.setAttribute("aria-valuenow", String(Math.round(r * 100)));
-  div.setAttribute("aria-valuemin", String(Math.round(min * 100)));
-  div.setAttribute("aria-valuemax", String(Math.round(max * 100)));
-  return r;
-}
-
-function splitPointerRatio(el, ev) {
-  const box = el.getBoundingClientRect();
-  const vertical = !!el._node.p.vertical;
-  const total = vertical ? box.height : box.width;
-  if (!total) return 0.5;
-  return vertical ? (ev.clientY - box.top) / total : (ev.clientX - box.left) / total;
-}
-
-function splitKeys(el, ev) {
-  const vertical = !!el._node.p.vertical;
-  const step = ev.shiftKey ? 0.1 : 0.02;
-  let next = null;
-  if (ev.key === (vertical ? "ArrowUp" : "ArrowLeft")) next = el._ratio - step;
-  else if (ev.key === (vertical ? "ArrowDown" : "ArrowRight")) next = el._ratio + step;
-  else if (ev.key === "Home") next = 0;
-  else if (ev.key === "End") next = 1;
-  if (next == null) return;
-  ev.preventDefault();
-  const r = paintSplit(el, el._node.p, next);
-  UI.emit(el._node.id, "change", Math.round(r * 1000) / 1000);
-}
-
-UI.kind("split", {
-  create(node) {
-    const el = UI.h("div", "ui-split");
-    const paneA = UI.h("div", "ui-split-pane");
-    const paneB = UI.h("div", "ui-split-pane");
-    const divider = UI.h("div", "ui-split-divider");
-    divider.setAttribute("role", "separator");
-    divider.setAttribute("tabindex", "0");
-    divider.setAttribute("aria-label", "Redimensionar painéis");
-    el.append(paneA, divider, paneB);
-    el._divider = divider;
-    // Os dois filhos vão para painéis diferentes, na ordem em que o núcleo os acrescenta.
-    el._slot = {
-      get children() {
-        return [...paneA.children, ...paneB.children];
-      },
-      append(child) {
-        (paneA.children.length === 0 ? paneA : paneB).append(child);
-      },
-      insertBefore(child, ref) {
-        if (ref && paneB.contains(ref)) paneB.insertBefore(child, ref);
-        else if (ref) paneA.insertBefore(child, ref);
-        else (paneA.children.length === 0 ? paneA : paneB).append(child);
-      },
-    };
-    paintSplit(el, node.p, node.p.ratio ?? 0.5);
-    let drag = null;
-    divider.addEventListener("pointerdown", (ev) => {
-      if (ev.button !== 0) return;
-      ev.preventDefault();
-      divider.setPointerCapture(ev.pointerId);
-      drag = ev.pointerId;
-      el.classList.add("dragging");
-    });
-    divider.addEventListener("pointermove", (ev) => {
-      if (drag !== ev.pointerId) return;
-      paintSplit(el, el._node.p, splitPointerRatio(el, ev));
-    });
-    divider.addEventListener("pointerup", (ev) => {
-      if (drag !== ev.pointerId) return;
-      drag = null;
-      el.classList.remove("dragging");
-      UI.emit(el._node.id, "change", Math.round(el._ratio * 1000) / 1000);
-    });
-    divider.addEventListener("pointercancel", () => {
-      drag = null;
-      el.classList.remove("dragging");
-      paintSplit(el, el._node.p, el._node.p.ratio ?? 0.5);
-    });
-    divider.addEventListener("keydown", (ev) => splitKeys(el, ev));
-    return el;
-  },
-  update(el, prop, _value, node) {
-    if (!["ratio", "vertical", "minimum", "maximum"].includes(prop)) return false;
-    paintSplit(el, node.p, node.p.ratio ?? 0.5);
-    return true;
-  },
-});
-
 // ---------------------------------------------------------------- Scroll
 
 UI.kind("scroll", {
@@ -3813,6 +3762,35 @@ UI.kind("scroll", {
     if (prop !== "follow") return false;
     el._follow = !!value;
     if (value) el._followNow();
+    return true;
+  },
+});
+
+// ---------------------------------------------------------------- Fit
+
+// Mostra só o filho cujo limite (`at`, em px) é o maior que cabe na largura do próprio contêiner.
+function paintFit(el) {
+  const at = el._node?.p.at || [];
+  const width = el.clientWidth;
+  let pick = 0;
+  at.forEach((min, i) => {
+    if (width >= min) pick = i;
+  });
+  [...el.children].forEach((child, i) => {
+    child.classList.toggle("fit-off", i !== pick);
+  });
+}
+
+UI.kind("fit", {
+  create() {
+    const el = UI.h("div", "ui-fit");
+    new ResizeObserver(() => paintFit(el)).observe(el);
+    new MutationObserver(() => paintFit(el)).observe(el, { childList: true });
+    return el;
+  },
+  update(el, prop) {
+    if (prop !== "at") return false;
+    paintFit(el);
     return true;
   },
 });
@@ -3844,8 +3822,8 @@ UI.kind("header", {
 function pageHeaderText(el, p) {
   el._back.hidden = !p.back;
   el._backLabel.textContent = p.back || "";
-  el._title.textContent = p.title || "";
-  el._desc.textContent = p.description || "";
+  UI.rich(el._title, p.title, p.title_html);
+  UI.rich(el._desc, p.description, p.description_html);
   el._desc.hidden = !p.description;
 }
 
@@ -3868,7 +3846,7 @@ UI.kind("page-header", {
     return el;
   },
   update(el, prop, _value, node) {
-    if (!["title", "description", "back"].includes(prop)) return false;
+    if (!["title", "description", "title_html", "description_html", "back"].includes(prop)) return false;
     pageHeaderText(el, node.p);
     return true;
   },
@@ -4114,9 +4092,9 @@ function carouselGo(el, target, emit) {
 // ---------------------------------------------------------------- modal nativo
 
 function applyModalText(el, p) {
-  el._title.textContent = p.title || "";
+  UI.rich(el._title, p.title, p.title_html);
   el._title.hidden = !p.title;
-  el._desc.textContent = p.description || "";
+  UI.rich(el._desc, p.description, p.description_html);
   el._desc.hidden = !p.description;
   if (p.title) {
     el.setAttribute("aria-labelledby", el._title.id);
@@ -4185,6 +4163,8 @@ function openOnMount(el) {
   });
 }
 
+const MODAL_TEXT = ["title", "description", "title_html", "description_html"];
+
 function syncModalText(el, node) {
   applyModalText(el, node.p);
 }
@@ -4204,7 +4184,7 @@ UI.kind("dialog", {
       el._syncOpen(!!value);
       return true;
     }
-    if (prop === "title" || prop === "description") {
+    if (MODAL_TEXT.includes(prop)) {
       syncModalText(el, node);
       return true;
     }
@@ -4231,7 +4211,7 @@ UI.kind("sheet", {
       el._syncOpen(!!value);
       return true;
     }
-    if (prop === "title" || prop === "description") {
+    if (MODAL_TEXT.includes(prop)) {
       syncModalText(el, node);
       return true;
     }
@@ -4286,7 +4266,7 @@ UI.kind("drawer", {
   },
   update(el, prop, value, node) {
     if (prop === "open") el._syncOpen(!!value);
-    else if (prop === "title" || prop === "description") syncModalText(el, node);
+    else if (MODAL_TEXT.includes(prop)) syncModalText(el, node);
     else return false;
     return true;
   },

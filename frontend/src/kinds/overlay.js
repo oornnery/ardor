@@ -3,9 +3,9 @@
 // ---------------------------------------------------------------- modal nativo
 
 function applyModalText(el, p) {
-  el._title.textContent = p.title || "";
+  UI.rich(el._title, p.title, p.title_html);
   el._title.hidden = !p.title;
-  el._desc.textContent = p.description || "";
+  UI.rich(el._desc, p.description, p.description_html);
   el._desc.hidden = !p.description;
   if (p.title) {
     el.setAttribute("aria-labelledby", el._title.id);
@@ -74,6 +74,8 @@ function openOnMount(el) {
   });
 }
 
+const MODAL_TEXT = ["title", "description", "title_html", "description_html"];
+
 function syncModalText(el, node) {
   applyModalText(el, node.p);
 }
@@ -93,7 +95,7 @@ UI.kind("dialog", {
       el._syncOpen(!!value);
       return true;
     }
-    if (prop === "title" || prop === "description") {
+    if (MODAL_TEXT.includes(prop)) {
       syncModalText(el, node);
       return true;
     }
@@ -120,7 +122,7 @@ UI.kind("sheet", {
       el._syncOpen(!!value);
       return true;
     }
-    if (prop === "title" || prop === "description") {
+    if (MODAL_TEXT.includes(prop)) {
       syncModalText(el, node);
       return true;
     }
@@ -175,7 +177,7 @@ UI.kind("drawer", {
   },
   update(el, prop, value, node) {
     if (prop === "open") el._syncOpen(!!value);
-    else if (prop === "title" || prop === "description") syncModalText(el, node);
+    else if (MODAL_TEXT.includes(prop)) syncModalText(el, node);
     else return false;
     return true;
   },

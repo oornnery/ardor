@@ -10,7 +10,7 @@
     flex-wrap: wrap;
   }
   /* painéis ocupam a altura da linha mesmo com o align="center" padrão do Row */
-  .ui-row > :is(.ui-page, .ui-sidebar, .ui-split, .ui-scroll) {
+  .ui-row > :is(.ui-page, .ui-sidebar, .ui-scroll) {
     align-self: stretch;
   }
   .ui-column {
@@ -232,53 +232,12 @@
     pointer-events: none;
   }
 
-  /* Split */
-  .ui-split {
-    display: grid;
+  /* Fit */
+  .ui-fit {
     min-width: 0;
-    min-height: 0;
-    overflow: hidden;
   }
-  .ui-split-pane {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-    min-height: 0;
-    overflow: auto;
-  }
-  .ui-split-pane > * {
-    min-width: 0;
-    min-height: 0;
-  }
-  .ui-split-divider {
-    position: relative;
-    flex: none;
-    background: var(--border);
-    cursor: col-resize;
-    touch-action: none;
-  }
-  /* Área de pegada maior que os 6px visíveis. */
-  .ui-split-divider::after {
-    content: "";
-    position: absolute;
-    inset: 0 -4px;
-  }
-  .ui-split.vertical > .ui-split-divider::after {
-    inset: -4px 0;
-  }
-  .ui-split-divider:hover {
-    background: var(--ring);
-  }
-  .ui-split-divider:focus-visible {
-    outline: none;
-    background: var(--ring);
-    box-shadow: var(--ring-shadow);
-  }
-  .ui-split.vertical > .ui-split-divider {
-    cursor: row-resize;
-  }
-  .ui-split.dragging > .ui-split-divider {
-    background: var(--ring);
+  .ui-fit > .fit-off {
+    display: none !important;
   }
 
   /* Scroll */

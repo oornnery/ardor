@@ -1,4 +1,4 @@
-// Layout: linha, coluna, grade, estrutura, sidebar, split e scroll.
+// Layout: linha, coluna, grade, estrutura, sidebar, scroll e fit.
 
 UI.kind("row", {
   create(node) {
@@ -148,117 +148,6 @@ UI.kind("nav-item", {
   },
 });
 
-// ---------------------------------------------------------------- Split
-
-const SPLIT_HANDLE = "1px";
-
-function splitBounds(p) {
-  const min = Number(p.minimum ?? 0.1);
-  const max = Number(p.maximum ?? 0.9);
-  return [Math.min(min, max), Math.max(min, max)];
-}
-
-function paintSplit(el, p, ratio) {
-  const [min, max] = splitBounds(p);
-  const r = Math.min(max, Math.max(min, Number(ratio) || 0));
-  el.classList.toggle("vertical", !!p.vertical);
-  if (p.vertical) {
-    el.style.gridTemplateColumns = "minmax(0, 1fr)";
-    el.style.gridTemplateRows = `${r}fr ${SPLIT_HANDLE} ${1 - r}fr`;
-  } else {
-    el.style.gridTemplateRows = "minmax(0, 1fr)";
-    el.style.gridTemplateColumns = `${r}fr ${SPLIT_HANDLE} ${1 - r}fr`;
-  }
-  el._ratio = r;
-  const div = el._divider;
-  div.setAttribute("aria-orientation", p.vertical ? "horizontal" : "vertical");
-  div.setAttribute("aria-valuenow", String(Math.round(r * 100)));
-  div.setAttribute("aria-valuemin", String(Math.round(min * 100)));
-  div.setAttribute("aria-valuemax", String(Math.round(max * 100)));
-  return r;
-}
-
-function splitPointerRatio(el, ev) {
-  const box = el.getBoundingClientRect();
-  const vertical = !!el._node.p.vertical;
-  const total = vertical ? box.height : box.width;
-  if (!total) return 0.5;
-  return vertical ? (ev.clientY - box.top) / total : (ev.clientX - box.left) / total;
-}
-
-function splitKeys(el, ev) {
-  const vertical = !!el._node.p.vertical;
-  const step = ev.shiftKey ? 0.1 : 0.02;
-  let next = null;
-  if (ev.key === (vertical ? "ArrowUp" : "ArrowLeft")) next = el._ratio - step;
-  else if (ev.key === (vertical ? "ArrowDown" : "ArrowRight")) next = el._ratio + step;
-  else if (ev.key === "Home") next = 0;
-  else if (ev.key === "End") next = 1;
-  if (next == null) return;
-  ev.preventDefault();
-  const r = paintSplit(el, el._node.p, next);
-  UI.emit(el._node.id, "change", Math.round(r * 1000) / 1000);
-}
-
-UI.kind("split", {
-  create(node) {
-    const el = UI.h("div", "ui-split");
-    const paneA = UI.h("div", "ui-split-pane");
-    const paneB = UI.h("div", "ui-split-pane");
-    const divider = UI.h("div", "ui-split-divider");
-    divider.setAttribute("role", "separator");
-    divider.setAttribute("tabindex", "0");
-    divider.setAttribute("aria-label", "Redimensionar painéis");
-    el.append(paneA, divider, paneB);
-    el._divider = divider;
-    // Os dois filhos vão para painéis diferentes, na ordem em que o núcleo os acrescenta.
-    el._slot = {
-      get children() {
-        return [...paneA.children, ...paneB.children];
-      },
-      append(child) {
-        (paneA.children.length === 0 ? paneA : paneB).append(child);
-      },
-      insertBefore(child, ref) {
-        if (ref && paneB.contains(ref)) paneB.insertBefore(child, ref);
-        else if (ref) paneA.insertBefore(child, ref);
-        else (paneA.children.length === 0 ? paneA : paneB).append(child);
-      },
-    };
-    paintSplit(el, node.p, node.p.ratio ?? 0.5);
-    let drag = null;
-    divider.addEventListener("pointerdown", (ev) => {
-      if (ev.button !== 0) return;
-      ev.preventDefault();
-      divider.setPointerCapture(ev.pointerId);
-      drag = ev.pointerId;
-      el.classList.add("dragging");
-    });
-    divider.addEventListener("pointermove", (ev) => {
-      if (drag !== ev.pointerId) return;
-      paintSplit(el, el._node.p, splitPointerRatio(el, ev));
-    });
-    divider.addEventListener("pointerup", (ev) => {
-      if (drag !== ev.pointerId) return;
-      drag = null;
-      el.classList.remove("dragging");
-      UI.emit(el._node.id, "change", Math.round(el._ratio * 1000) / 1000);
-    });
-    divider.addEventListener("pointercancel", () => {
-      drag = null;
-      el.classList.remove("dragging");
-      paintSplit(el, el._node.p, el._node.p.ratio ?? 0.5);
-    });
-    divider.addEventListener("keydown", (ev) => splitKeys(el, ev));
-    return el;
-  },
-  update(el, prop, _value, node) {
-    if (!["ratio", "vertical", "minimum", "maximum"].includes(prop)) return false;
-    paintSplit(el, node.p, node.p.ratio ?? 0.5);
-    return true;
-  },
-});
-
 // ---------------------------------------------------------------- Scroll
 
 UI.kind("scroll", {
@@ -277,6 +166,35 @@ UI.kind("scroll", {
     if (prop !== "follow") return false;
     el._follow = !!value;
     if (value) el._followNow();
+    return true;
+  },
+});
+
+// ---------------------------------------------------------------- Fit
+
+// Mostra só o filho cujo limite (`at`, em px) é o maior que cabe na largura do próprio contêiner.
+function paintFit(el) {
+  const at = el._node?.p.at || [];
+  const width = el.clientWidth;
+  let pick = 0;
+  at.forEach((min, i) => {
+    if (width >= min) pick = i;
+  });
+  [...el.children].forEach((child, i) => {
+    child.classList.toggle("fit-off", i !== pick);
+  });
+}
+
+UI.kind("fit", {
+  create() {
+    const el = UI.h("div", "ui-fit");
+    new ResizeObserver(() => paintFit(el)).observe(el);
+    new MutationObserver(() => paintFit(el)).observe(el, { childList: true });
+    return el;
+  },
+  update(el, prop) {
+    if (prop !== "at") return false;
+    paintFit(el);
     return true;
   },
 });
