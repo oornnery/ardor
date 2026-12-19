@@ -1,0 +1,189 @@
+/* Chat: bolhas discretas no estilo dos chats do shadcn (ai-elements). */
+@layer components {
+  .ui-chat {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    overflow: auto;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--background);
+  }
+  .ui-chat:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  .ui-chat-list {
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+    padding: 1rem;
+  }
+  .ui-chat-list > * {
+    flex-shrink: 0;
+  }
+  .ui-chat-empty {
+    position: absolute;
+    inset: 0;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    margin: 0;
+    color: var(--muted-foreground);
+    font-size: var(--text-sm);
+    pointer-events: none;
+  }
+  .ui-chat:not(:has(.ui-chat-message)) > .ui-chat-empty:not([hidden]) {
+    display: flex;
+  }
+
+  .ui-chat-message {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.625rem;
+    max-width: 100%;
+  }
+  .ui-chat-message.user {
+    flex-direction: row-reverse;
+    margin-left: auto;
+  }
+  .ui-chat-message.system {
+    justify-content: center;
+    color: var(--muted-foreground);
+    font-size: var(--text-xs);
+    text-align: center;
+  }
+  .ui-chat-avatar {
+    --avatar-size: 1.75rem;
+  }
+  .ui-chat-body {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    min-width: 0;
+    max-width: min(100%, 42rem);
+  }
+  .ui-chat-message.user .ui-chat-body {
+    align-items: flex-end;
+  }
+  .ui-chat-meta {
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem;
+    color: var(--muted-foreground);
+    font-size: var(--text-xs);
+  }
+  .ui-chat-name {
+    color: var(--foreground);
+    font-weight: 500;
+  }
+  .ui-chat-bubble {
+    min-width: 0;
+    color: var(--foreground);
+    font-size: var(--text-base);
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+  }
+  .ui-chat-message.user .ui-chat-bubble {
+    padding: 0.5rem 0.875rem;
+    border-radius: calc(var(--radius) + 4px);
+    background: var(--secondary);
+    color: var(--secondary-foreground);
+  }
+  .ui-chat-message.system .ui-chat-bubble {
+    padding: 0.125rem 0.625rem;
+    border-radius: 999px;
+    background: var(--muted);
+    font-size: var(--text-xs);
+  }
+  .ui-chat-text > :not(:first-child) {
+    margin-top: 0.75rem;
+  }
+  .ui-chat-text pre {
+    text-align: left;
+  }
+  .ui-chat-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.125rem;
+  }
+  .ui-chat-actions:empty {
+    display: none;
+  }
+
+  /* Três pontos: o interruptor Animações (animation: none) e prefers-reduced-motion os deixam parados */
+  .ui-chat-dots {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    height: 1.6em;
+  }
+  .ui-chat-dots[hidden] {
+    display: none;
+  }
+  .ui-chat-text:not([hidden]) + .ui-chat-dots {
+    margin-top: 0.25rem;
+  }
+  .ui-chat-dots > i {
+    width: 0.375rem;
+    height: 0.375rem;
+    border-radius: 50%;
+    background: var(--muted-foreground);
+    animation: ui-chat-dot 1.2s ease-in-out infinite;
+  }
+  .ui-chat-dots > i:nth-child(2) {
+    animation-delay: 0.15s;
+  }
+  .ui-chat-dots > i:nth-child(3) {
+    animation-delay: 0.3s;
+  }
+  @keyframes ui-chat-dot {
+    0%,
+    60%,
+    100% {
+      opacity: 0.3;
+      transform: translateY(0);
+    }
+    30% {
+      opacity: 1;
+      transform: translateY(-0.25rem);
+    }
+  }
+
+  /* Campo de envio */
+  .ui-chat-input {
+    display: flex;
+    align-items: flex-end;
+    gap: 0.5rem;
+    padding: 0.5rem 0.5rem 0.5rem 0.875rem;
+    border: 1px solid var(--input);
+    border-radius: calc(var(--radius) + 4px);
+    background: transparent;
+    box-shadow: var(--shadow-xs);
+    transition:
+      border-color var(--duration-fast),
+      box-shadow var(--duration-fast);
+  }
+  .ui-chat-input:focus-within {
+    border-color: var(--ring);
+    box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 50%, transparent);
+  }
+  .ui-chat-textarea {
+    align-self: center;
+    resize: none;
+    height: auto;
+    max-height: 12rem;
+    padding: 0.25rem 0;
+    font: inherit;
+    line-height: 1.5;
+  }
+  .ui-chat-send {
+    flex: none;
+    border-radius: 50%;
+  }
+  .ui-chat-send[hidden] {
+    display: none;
+  }
+}
