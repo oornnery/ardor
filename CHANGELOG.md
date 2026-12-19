@@ -2,6 +2,33 @@
 
 Versões marcadas com tags no git. Até a 0.0.4 o pacote se chamava `leve` (nome provisório).
 
+## 0.0.20 (2026-12-19)
+
+Novo:
+
+- `Tooltip(side=)`: `top` (padrão), `bottom`, `left` ou `right`.
+- `navigate(1)` refaz o que o `navigate(-1)` voltou; os botões laterais do mouse (voltar e avançar) andam
+  no histórico de páginas.
+- Realce de sintaxe: bash marca o comando e as opções; python e js marcam chamadas e argumentos nomeados;
+  palavra-chave ganha cor própria.
+- Tudo o que se clica mostra o cursor de mão; barra de rolagem fina, na cor do tema.
+
+Corrigido:
+
+- Texto da janela nativa não dava para selecionar nem copiar (o pywebview desliga a seleção por padrão).
+- O botão de copiar não copiava na janela nativa e soltava um erro do pywebview com o PySide6: o pedido de
+  permissão da área de transferência agora é respondido pela lib.
+- `Map` sem tiles e imagem por URL em branco na janela nativa: o Qt bloqueava a rede para página local.
+- Toast: o tom vai num ícone colorido, sem a faixa na borda esquerda.
+- `Tooltip` usa as cores de `--popover`, com borda, no claro e no escuro.
+- `prompt()`: o campo usa a caixa padrão do `Input`; um `Input` dentro de `Dialog` não ganha borda dupla.
+- `CommandPalette` com altura máxima de 26rem e campo de busca mais baixo.
+- Desabilitado visível em `Input`, `Number`, `TextArea`, `DatePicker`, `Slider` (trilho) e `SortableList`;
+  `Checkbox` e `Radio` desmarcados têm fundo no escuro.
+- Código em linha no título de `Alert`, `Banner` e outras descrições ganha o fundo de código.
+- Rótulo da linguagem alinhado com o botão de copiar no bloco de código.
+- Vitrine: demos do `Popover` (o controle muda uma camada visível) e do `JsComponent` (centralizada).
+
 ## 0.0.19 (2026-12-19)
 
 Novo:

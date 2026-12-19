@@ -189,7 +189,8 @@ def shell(s):
 App(Shop(), pages={"home": home, "orders": orders}, layout=shell).run()
 ```
 
-Num handler, `navigate("orders")` troca de página e `navigate(-1)` volta. Na view, `current_page()` diz
+Num handler, `navigate("orders")` troca de página, `navigate(-1)` volta e `navigate(1)` refaz (os botões
+laterais do mouse fazem o mesmo). Na view, `current_page()` diz
 onde está. `to=` vale em `NavItem`, `Button`, `Link`, `MenuItem` e `NavLink`; no `Breadcrumb`, `to=True`.
 `App(state, view)` continua igual.
 
@@ -334,7 +335,7 @@ O desenho completo, com as alternativas pesadas e as medições dos protótipos,
 
 ## Estado do projeto
 
-Versão 0.0.19, ainda não publicada no PyPI. Histórico por versão no [`CHANGELOG.md`](CHANGELOG.md).
+Versão 0.0.20, ainda não publicada no PyPI. Histórico por versão no [`CHANGELOG.md`](CHANGELOG.md).
 
 ### O que já tem
 
@@ -353,7 +354,7 @@ Versão 0.0.19, ainda não publicada no PyPI. Histórico por versão no [`CHANGE
 - **Tema**: claro, escuro e sistema; tokens próprios; `Appearance` em tempo real; modo compacto; Geist.
 - **Saídas de emergência**: `Html`, `Element`, `JsComponent`, `css=`/`js=` com o CSS do usuário em
   `@layer user`.
-- **Testes**: `Tester` sem janela, 268 testes na rodada padrão e 16 na janela nativa (headless por padrão), que também medem digitação rápida
+- **Testes**: `Tester` sem janela, 270 testes na rodada padrão e 16 na janela nativa (headless por padrão), que também medem digitação rápida
   (30 teclas seguidas, texto e cursor certos, nenhum eco atrasado), memória (2000 cliques: +94 KB no Python,
   DOM estável) e a
   latência.
@@ -394,6 +395,11 @@ Nada disto está implementado. Fica registrado com o que cada item precisa.
   Mermaid e Leaflet já funcionam assim, como pacotes extras (`ardor[mermaid]`, `ardor[map]`). Falta o
   mesmo caminho para uma lib qualquer escolhida por quem usa (módulos ES com import map, ou o bundle do
   pacote).
+
+- **Criador de interfaces com agente**, dentro da vitrine. Um projeto é uma pasta de verdade, com
+  `pyproject.toml` e `uv`. Três partes: um gerenciador de arquivos do projeto, um construtor que monta e
+  edita telas e componentes com a lib e roda a app, e um chat com um agente de LLM que usa o mesmo
+  construtor (criar, editar, rodar). Tudo o que o agente faz a pessoa também faz à mão, sem ele.
 
 A lista longa de ideias para depois (DataGrid, Kanban, Chat, editor de código, geradores de formulário...)
 está no apêndice B do [desenho](docs/design.md#apêndice-b-catálogo-completo-mapa).
