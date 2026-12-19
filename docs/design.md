@@ -1,8 +1,10 @@
 # Lib de UI desktop leve com visual shadcn: desenho
 
-Rascunho para discussão. Nada aqui foi implementado como biblioteca. O que foi **medido** está nos protótipos
-de [`prototypes/ui-lib/`](../prototypes/ui-lib/) e marcado como "medido". O que vem de documentação tem link.
-O que é palpite meu está marcado como **SUPOSIÇÃO**.
+Desenho original, de antes do código. A biblioteca já existe: o estado atual, o que falta e as decisões que
+mudaram estão no [README](../README.md#estado-do-projeto). Este texto fica como registro do porquê.
+
+O que foi **medido** veio de protótipos (`prototypes/ui-lib/`) que não entraram neste repositório; os links
+para eles foram tirados. O que vem de documentação tem link. O que é palpite está marcado como **SUPOSIÇÃO**.
 
 Nome: `ardor` (livre no PyPI em 2026-12-18). O nome provisório era `leve`, que já existe no PyPI (uma lib de
 busca de texto).
@@ -76,7 +78,7 @@ Comparamos três estilos com o mesmo dashboard; o código completo de cada um es
 | C. `Model` imutável + funções | tuitela | um valor só, `.set()` | sim | é a base |
 
 A base é o C porque a estrutura da tela também é reativa sem mecanismo extra. O custo foi medido em
-[`diff_bench.py`](../prototypes/ui-lib/diff_bench.py): refazer a view inteira e comparar leva 0,04 ms (13 nós),
+`diff_bench.py`: refazer a view inteira e comparar leva 0,04 ms (13 nós),
 **0,60 ms (313 nós)** e 7,2 ms (3013 nós). Cabe num quadro (16 ms) com folga até uns mil nós; tabelas e listas
 grandes não entram na árvore (seção 5), e `lazy(card, host)` reaproveita subárvores.
 
@@ -203,7 +205,7 @@ valores (`.interpolations`). Conferido no 3.14.10. Cada `Interpolation` tem `val
 e `format_spec`. A parte fixa foi escrita no código e é confiável; o que vem de `{...}` é dado e é escapado
 conforme o lugar onde cai.
 
-Protótipo: [`tstring_html.py`](../prototypes/ui-lib/tstring_html.py) (com autoverificação, passou).
+Protótipo: `tstring_html.py` (com autoverificação, passou).
 
 ```python
 from ardor import Html
@@ -810,7 +812,7 @@ App(Dash(hosts=load_hosts()), view, theme="dark").run()
   - É o modelo que você já mantém no tuitela, e partes como `Model`, `Field` e o `Tester` podem ser
     reaproveitadas ou copiadas.
 - Ruim:
-  - A view roda inteira a cada evento. Medido em [`diff_bench.py`](../prototypes/ui-lib/diff_bench.py):
+  - A view roda inteira a cada evento. Medido em `diff_bench.py`:
     0,04 ms (13 nós), **0,60 ms (313 nós)**, 7,2 ms (3013 nós). Tabelas e listas grandes não entram na árvore
     (seção 5), e `lazy(card, host)` reaproveita uma subárvore quando os argumentos não mudaram.
   - Exige disciplina de imutabilidade (tuplas, `.set()`).
