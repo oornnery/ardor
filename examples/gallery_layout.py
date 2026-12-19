@@ -4,7 +4,23 @@ uv run python examples/gallery_layout.py          # janela nativa
 uv run python examples/gallery_layout.py --web    # no navegador
 """
 
-from ardor import App, Button, Column, Grid, Row, SearchButton, State, Text, ThemeToggle
+from ardor import (
+    App,
+    Button,
+    ButtonGroup,
+    Column,
+    Field,
+    Grid,
+    InputGroup,
+    Item,
+    ItemGroup,
+    Resizable,
+    Row,
+    SearchButton,
+    State,
+    Text,
+    ThemeToggle,
+)
 from ardor.components.charts import BarChart, LineChart, Sparkline
 from ardor.components.content import (
     Alert,
@@ -112,6 +128,12 @@ class Gallery(State):
     action: str = "nenhuma"
     step: int = 1
     slide: int = 0
+    url: Field = Field("")
+    sizes: tuple[float, ...] = (25.0, 50.0, 25.0)
+    view_mode: str = "lista"
+
+    def set_view(self, value: str) -> None:
+        self.view_mode = value
 
     def toggle_sidebar(self) -> None:
         self.collapsed = not self.collapsed
@@ -267,6 +289,7 @@ def layout_section(s: Gallery):
         height=40,
         css=frame,
     )
+    yield from groups_section(s)
     with Scroll(height=24, follow=True, pad=3, css=frame):
         for index in range(1, 13):
             yield Text(f"Linha de log {index}", size="sm")
@@ -300,6 +323,52 @@ def layout_section(s: Gallery):
         yield Button("Próximo", on_click=Gallery.next_step)
     yield Code("def ola():\n    # diz oi\n    return 'mundo', 42", lang="python")
     yield Markdown(MARKDOWN_DEMO)
+
+
+def groups_section(s: Gallery):
+    frame = {"border": "1px solid var(--border)", "border_radius": "var(--radius)"}
+    yield Heading("Grupos", level=2)
+    with Row(gap=4, wrap=True, align="center"):
+        with ButtonGroup(label="Visualização"):
+            for mode in ("lista", "grade", "tabela"):
+                yield Button(
+                    mode.capitalize(),
+                    variant="default" if s.view_mode == mode else "outline",
+                    size="sm",
+                    on_click=Gallery.set_view,
+                    value=mode,
+                )
+        with ButtonGroup(orientation="vertical"):
+            yield Button("Acima", variant="outline", size="sm")
+            yield Button("Abaixo", variant="outline", size="sm")
+    yield InputGroup(s.url, start="https://", end=Button("Copiar", variant="ghost"), placeholder="ardor.dev", width=80)
+    yield InputGroup(Field(""), icon="search", end=Kbd("/"), placeholder="Buscar", label="Busca", width=80)
+    with ItemGroup(width=96):
+        yield Item(
+            title="Ana Souza",
+            description="Administradora",
+            icon="user",
+            variant="outline",
+            actions=Button("Abrir", variant="outline", size="sm"),
+        )
+        yield Item(
+            title="Bia Lima",
+            description="Clique na linha.",
+            media=Avatar(name="Bia Lima"),
+            variant="muted",
+            on_click=Gallery.set_action,
+            value="Bia",
+        )
+        yield Item(title="Item compacto", size="sm", variant="outline")
+    yield Resizable(
+        Column(Text("Navegação"), pad=4),
+        Column(Text("Conteúdo"), Text(f"tamanhos {[round(n) for n in s.sizes]}", muted=True, size="sm"), pad=4),
+        Column(Text("Detalhes"), pad=4),
+        sizes=Gallery.sizes,
+        with_handle=True,
+        height=32,
+        css=frame,
+    )
 
 
 def overlay_section(s: Gallery):

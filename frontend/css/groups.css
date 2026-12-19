@@ -1,0 +1,332 @@
+@layer components {
+  .ui-item-group {
+    display: flex;
+    flex-direction: column;
+  }
+  .ui-item-group > .ui-separator {
+    margin: 0;
+  }
+  /* ButtonGroup: bordas e raios unidos, como o ButtonGroup do shadcn */
+  .ui-button-group {
+    display: flex;
+    align-items: stretch;
+    width: fit-content;
+    max-width: 100%;
+  }
+  .ui-button-group.vertical {
+    flex-direction: column;
+  }
+  .ui-button-group > .ui-field,
+  .ui-button-group > .ui-select {
+    flex: 1;
+    min-width: 0;
+  }
+  .ui-button-group > :focus-within {
+    position: relative;
+    z-index: 1;
+  }
+  .ui-button-group > .ui-separator {
+    flex: none;
+    align-self: stretch;
+    width: 1px;
+    height: auto;
+    background: var(--input);
+  }
+  .ui-button-group.vertical > .ui-separator {
+    width: auto;
+    height: 1px;
+  }
+  :is(.ui-button-group:not(.vertical) > :not(:first-child), .ui-button-group:not(.vertical) > :not(:first-child) *):is(
+    .ui-button,
+    .ui-input,
+    .ui-select-trigger
+  ) {
+    border-left-width: 0;
+    border-top-left-radius: 0;
+    border-bottom-left-radius: 0;
+  }
+  :is(.ui-button-group:not(.vertical) > :not(:last-child), .ui-button-group:not(.vertical) > :not(:last-child) *):is(
+    .ui-button,
+    .ui-input,
+    .ui-select-trigger
+  ) {
+    border-top-right-radius: 0;
+    border-bottom-right-radius: 0;
+  }
+  :is(.ui-button-group.vertical > :not(:first-child), .ui-button-group.vertical > :not(:first-child) *):is(
+    .ui-button,
+    .ui-input,
+    .ui-select-trigger
+  ) {
+    border-top-width: 0;
+    border-top-left-radius: 0;
+    border-top-right-radius: 0;
+  }
+  :is(.ui-button-group.vertical > :not(:last-child), .ui-button-group.vertical > :not(:last-child) *):is(
+    .ui-button,
+    .ui-input,
+    .ui-select-trigger
+  ) {
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+  }
+
+  /* InputGroup: o foco e o erro valem para o grupo inteiro */
+  .ui-input-group {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    min-width: 0;
+    min-height: 2.25rem;
+    border: 1px solid var(--input);
+    border-radius: calc(var(--radius) - 2px);
+    background: transparent;
+    box-shadow: var(--shadow-xs);
+    transition:
+      border-color 0.15s,
+      box-shadow 0.15s;
+  }
+  :where(:root.dark) .ui-input-group {
+    background-color: color-mix(in oklab, var(--input) 30%, transparent);
+  }
+  .ui-input-group:has(.ui-input-group-control:focus-visible) {
+    border-color: var(--ring);
+    box-shadow: var(--ring-shadow);
+  }
+  .ui-input-group:has(.ui-input-group-control[aria-invalid="true"]) {
+    border-color: var(--destructive);
+  }
+  .ui-input-group:has(.ui-input-group-control:disabled) {
+    opacity: 0.5;
+  }
+  .ui-input-group:has(.ui-input-group-control[aria-invalid="true"]:focus-visible) {
+    box-shadow: 0 0 0 3px color-mix(in oklab, var(--destructive) 20%, transparent);
+  }
+  .ui-input-group-control {
+    flex: 1;
+    min-width: 0;
+    height: 2.25rem;
+    padding: 0 0.75rem;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    color: var(--foreground);
+    font-size: var(--text-base);
+  }
+  .ui-input-group-control::placeholder {
+    color: var(--muted-foreground);
+  }
+  .ui-input-group-control:disabled {
+    cursor: not-allowed;
+  }
+  .ui-input-group-addon {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    color: var(--muted-foreground);
+    font-size: var(--text-sm);
+    font-weight: 500;
+    cursor: text;
+    user-select: none;
+  }
+  .ui-input-group-addon[data-align="start"] {
+    padding-left: 0.75rem;
+  }
+  .ui-input-group-addon[data-align="end"] {
+    padding-right: 0.75rem;
+  }
+  .ui-input-group-addon[data-align="start"] + .ui-input-group-control {
+    padding-left: 0.5rem;
+  }
+  .ui-input-group-control:has(+ .ui-input-group-addon[data-align="end"]) {
+    padding-right: 0.5rem;
+  }
+  .ui-input-group-addon .ui-text {
+    font-size: var(--text-sm);
+    font-weight: 500;
+    color: inherit;
+  }
+  .ui-input-group-addon .ui-button {
+    height: 1.5rem;
+    padding: 0 0.5rem;
+    gap: 0.25rem;
+    border-radius: calc(var(--radius) - 5px);
+    font-size: var(--text-xs);
+    box-shadow: none;
+  }
+  .ui-input-group-addon .ui-button.icon-only {
+    width: 1.5rem;
+    padding: 0;
+  }
+  .ui-input-group-addon[data-align="start"]:has(> .ui-button) {
+    padding-left: 0.25rem;
+  }
+  .ui-input-group-addon[data-align="end"]:has(> .ui-button) {
+    padding-right: 0.25rem;
+  }
+
+  /* Item */
+  .ui-item {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    border: 1px solid transparent;
+    border-radius: calc(var(--radius) - 2px);
+    font-size: var(--text-sm);
+    outline: none;
+    transition:
+      background-color 0.1s,
+      border-color 0.15s,
+      box-shadow 0.15s;
+  }
+  .ui-item.default {
+    gap: 1rem;
+    padding: 1rem;
+  }
+  .ui-item.sm {
+    gap: 0.625rem;
+    padding: 0.75rem 1rem;
+  }
+  .ui-item.outline {
+    border-color: var(--border);
+  }
+  .ui-item.muted {
+    background: color-mix(in oklab, var(--muted) 50%, transparent);
+  }
+  .ui-item.clickable {
+    cursor: pointer;
+  }
+  .ui-item.clickable:hover {
+    background: color-mix(in oklab, var(--accent) 50%, transparent);
+  }
+  .ui-item.clickable:focus-visible {
+    border-color: var(--ring);
+    box-shadow: var(--ring-shadow);
+  }
+  .ui-item-media {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    pointer-events: none;
+  }
+  .ui-item-media.icon {
+    width: 2rem;
+    height: 2rem;
+    border: 1px solid var(--border);
+    border-radius: calc(var(--radius) - 4px);
+    background: var(--muted);
+  }
+  .ui-item-media.image {
+    width: 2.5rem;
+    height: 2.5rem;
+    overflow: hidden;
+    border-radius: calc(var(--radius) - 4px);
+  }
+  .ui-item-media.image img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .ui-item-content {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    gap: 0.25rem;
+    min-width: 0;
+  }
+  .ui-item-title {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    width: fit-content;
+    font-weight: 500;
+    line-height: 1.375;
+  }
+  .ui-item-description {
+    display: -webkit-box;
+    overflow: hidden;
+    color: var(--muted-foreground);
+    line-height: 1.5;
+    text-wrap: balance;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+  .ui-item-actions {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  /* Resizable */
+  .ui-resizable {
+    display: flex;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .ui-resizable.vertical {
+    flex-direction: column;
+  }
+  .ui-resizable > :not(.ui-resizable-handle) {
+    min-width: 0;
+    min-height: 0;
+    overflow: auto;
+  }
+  .ui-resizable-handle {
+    position: relative;
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 1px;
+    background: var(--border);
+    cursor: col-resize;
+    touch-action: none;
+  }
+  .ui-resizable-handle:hover,
+  .ui-resizable-handle:active {
+    background: var(--ring);
+  }
+  .ui-resizable-handle:focus-visible {
+    outline: none;
+    background: var(--ring);
+    box-shadow: 0 0 0 1px var(--ring);
+  }
+  .ui-resizable.vertical > .ui-resizable-handle {
+    width: auto;
+    height: 1px;
+    cursor: row-resize;
+  }
+  /* área de pegada maior que a linha de 1px */
+  .ui-resizable-handle::after {
+    content: "";
+    position: absolute;
+    inset: 0 -4px;
+  }
+  .ui-resizable.vertical > .ui-resizable-handle::after {
+    inset: -4px 0;
+  }
+  .ui-resizable.dragging {
+    user-select: none;
+  }
+  .ui-resizable-grip {
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 0.75rem;
+    height: 1rem;
+    border: 1px solid var(--border);
+    border-radius: calc(var(--radius) - 6px);
+    background: var(--border);
+    color: var(--foreground);
+  }
+  .ui-resizable.vertical > .ui-resizable-handle > .ui-resizable-grip {
+    transform: rotate(90deg);
+  }
+}
