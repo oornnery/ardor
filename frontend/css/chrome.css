@@ -156,6 +156,9 @@
     flex-direction: column;
     gap: 0.5rem;
   }
+  .ui-sortable:has(.ui-sortable-grip:disabled) {
+    opacity: 0.5;
+  }
   .ui-sortable-list {
     margin: 0;
     padding: 0;

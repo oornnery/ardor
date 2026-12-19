@@ -176,18 +176,6 @@
     background: transparent;
     color: var(--foreground);
   }
-  /* o prompt() usa um <input> solto, sem a caixa .ui-input */
-  .ui-dialog .ui-input-control {
-    height: 2.25rem;
-    padding: 0 0.75rem;
-    border: 1px solid var(--input);
-    border-radius: calc(var(--radius) - 2px);
-    box-shadow: var(--shadow-xs);
-  }
-  .ui-dialog .ui-input-control:focus-visible {
-    border-color: var(--ring);
-    box-shadow: var(--ring-shadow);
-  }
   .ui-input-control::placeholder {
     color: var(--muted-foreground);
   }
@@ -332,6 +320,9 @@
     opacity: 0.5;
     cursor: not-allowed;
   }
+  :where(:root.dark) :is(.ui-checkbox, .ui-radio):not(:checked, :indeterminate) {
+    background: color-mix(in oklab, var(--input) 30%, transparent);
+  }
   .ui-radiogroup {
     display: flex;
     flex-direction: column;
@@ -377,6 +368,9 @@
   }
   .ui-slider-input:disabled {
     cursor: not-allowed;
+  }
+  /* o trilho é outro elemento: esmaece o conjunto, não só o input */
+  .ui-slider:has(.ui-slider-input:disabled) {
     opacity: 0.5;
   }
   /* o anel de foco vai no polegar, não na caixa do input */
@@ -611,7 +605,7 @@
   .ui-tag-remove:disabled {
     display: none;
   }
-  .ui-input:has(> :is(.ui-tags-input, .ui-combobox-input):disabled) {
+  .ui-input:has(:is(input, textarea):disabled) {
     opacity: 0.5;
     cursor: not-allowed;
   }

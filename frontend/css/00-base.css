@@ -42,6 +42,11 @@
   *::after {
     box-sizing: border-box;
   }
+  /* barra de rolagem fina e na cor do tema, sem as setas do sistema */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in oklab, var(--foreground) 25%, transparent) transparent;
+  }
   html,
   body {
     margin: 0;
@@ -62,6 +67,24 @@
   select {
     font: inherit;
     color: inherit;
+  }
+  /* tudo o que se clica ganha a mãozinha; o desligado, não */
+  :where(
+    button,
+    a[href],
+    summary,
+    select,
+    label[for],
+    [role="button"],
+    [role="tab"],
+    [role="menuitem"],
+    [role="option"]
+  ),
+  :where(input:is([type="checkbox"], [type="radio"], [type="range"])) {
+    cursor: pointer;
+  }
+  :where(button, select, input):disabled {
+    cursor: not-allowed;
   }
   :focus-visible {
     outline: 2px solid var(--ring);

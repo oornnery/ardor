@@ -227,14 +227,14 @@
   .ui-palette {
     margin: 12vh auto auto;
     width: min(560px, calc(100vw - 2rem));
-    max-height: calc(88vh - 1rem);
+    max-height: min(26rem, calc(88vh - 1rem)); /* o do cmdk: a lista rola, a caixa não ocupa a tela */
   }
   .ui-palette-search {
     display: flex;
     align-items: center;
     gap: 0.5rem;
     flex: none;
-    padding: 0.75rem 1rem;
+    padding: 0.375rem 0.75rem;
     border-bottom: 1px solid var(--border);
     color: var(--muted-foreground);
   }
@@ -332,14 +332,17 @@
     z-index: 40;
     padding: 0.375rem 0.75rem;
     border-radius: calc(var(--radius) - 2px);
-    background: var(--primary);
-    color: var(--primary-foreground);
+    border: 1px solid var(--border);
+    background: var(--popover);
+    color: var(--popover-foreground);
+    box-shadow: var(--shadow-md);
     font-size: var(--text-xs);
     white-space: nowrap;
     pointer-events: none;
     opacity: 0;
     visibility: hidden;
-    transform: translateX(-50%) scale(0.95);
+    translate: -50% 0;
+    transform: scale(0.95);
     transition:
       opacity var(--duration-fast) var(--ease-out),
       transform var(--duration-fast) var(--ease-out),
@@ -349,7 +352,23 @@
   .ui-tooltip-wrap:focus-within > .ui-tooltip-bubble {
     opacity: 1;
     visibility: visible;
-    transform: translateX(-50%);
+    transform: none;
+  }
+  .ui-tooltip-wrap.bottom > .ui-tooltip-bubble {
+    top: calc(100% + 0.375rem);
+    bottom: auto;
+  }
+  .ui-tooltip-wrap:is(.left, .right) > .ui-tooltip-bubble {
+    top: 50%;
+    bottom: auto;
+    translate: 0 -50%;
+  }
+  .ui-tooltip-wrap.left > .ui-tooltip-bubble {
+    right: calc(100% + 0.375rem);
+    left: auto;
+  }
+  .ui-tooltip-wrap.right > .ui-tooltip-bubble {
+    left: calc(100% + 0.375rem);
   }
 
   /* Drawer: sobe de baixo, cantos de cima arredondados e a alça do vaul */
