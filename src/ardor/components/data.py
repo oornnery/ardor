@@ -135,6 +135,29 @@ def _sort_handler(on_sort: Handler | None, setter: Any, sortable: set[str]) -> H
     return handler
 
 
+MAX_FILTER = 200  # caracteres de um filtro de coluna
+
+
+def _column_handler(fn: Handler, names: set[str], shape: str) -> Handler:
+    """Valida o que o cabeçalho manda: `pair` = duas colunas, `text` = coluna e texto, `name` = só a coluna."""
+
+    def handler(state: Any, data: Any) -> None:
+        if shape == "name":
+            if data not in names:
+                raise ValueError("coluna inválida")
+            fn(state, data)
+            return
+        if not isinstance(data, (list, tuple)) or len(data) != 2 or data[0] not in names:
+            raise ValueError("coluna inválida")
+        if shape == "pair" and data[1] not in names:
+            raise ValueError("coluna inválida")
+        if shape == "text" and not isinstance(data[1], str):
+            raise ValueError("filtro inválido")
+        fn(state, data[0], data[1][:MAX_FILTER] if shape == "text" else data[1])
+
+    return handler
+
+
 def _check_handler(valid: Callable[[Any], bool], on_check: Handler) -> Handler:
     def handler(state: Any, data: Any) -> None:
         if not isinstance(data, (list, tuple)) or len(data) != 2 or not isinstance(data[1], bool) or not valid(data[0]):
@@ -153,6 +176,9 @@ def _bool_handler(fn: Handler) -> Handler:
     return handler
 
 
+_MENU_ICONS = {"search": "search", "filter": "list-filter", "hide": "eye-off"}
+
+
 class Table(Node):
     """Tabela virtual: 50 mil linhas sem pôr nenhuma delas na árvore.
 
@@ -164,7 +190,12 @@ class Table(Node):
     - `checked=[ids]` liga a coluna de caixas de marcar (`ids` dá o id de cada linha; sem ele, o índice);
       `on_check(state, id, marcada)` e `on_check_all(state, marcada)` tratam os cliques.
     - `actions=[MenuItem("Editar", Dash.edit)]` põe um menu ⋯ em cada linha; o handler recebe a linha.
-    - `hidden` esconde colunas pelo nome; `fit=True` tira o teto de altura (tabelas paginadas).
+    - `hidden` esconde colunas pelo nome; `order` diz a ordem delas (as não citadas vêm depois);
+      `fit=True` tira o teto de altura (tabelas paginadas).
+    - `on_reorder(state, coluna, alvo)`: segurar e arrastar um cabeçalho para cima de outro.
+    - `filters={coluna: texto}` troca o clique de ordenar por um menu no cabeçalho, com ordem crescente e
+      decrescente, busca na coluna (`on_filter(state, coluna, texto)`), mover e ocultar (`on_hide(state, coluna)`).
+      Filtrar e ordenar as linhas é do estado, como no `sort`.
     """
 
     kind = "table"
@@ -186,6 +217,11 @@ class Table(Node):
         on_check_all: Handler | None = None,
         actions: Iterable[MenuEntry] = (),
         hidden: Iterable[str] = (),
+        order: Iterable[str] = (),
+        on_reorder: Handler | None = None,
+        filters: Mapping[str, str] | None = None,
+        on_filter: Handler | None = None,
+        on_hide: Handler | None = None,
         fit: bool = False,
         **props: Any,
     ) -> None:
@@ -199,7 +235,13 @@ class Table(Node):
         sort_prop = _sort_prop(current_sort, sortable)
         hide = set(hidden)
         menu = tuple(actions)
-        self.shown = [(index, col) for index, col in enumerate(cols) if col.name not in hide]
+        rank = {name: position for position, name in enumerate(order)}
+        self.shown = sorted(  # sorted é estável: as colunas fora de `order` ficam na ordem em que vieram
+            ((index, col) for index, col in enumerate(cols) if col.name not in hide),
+            key=lambda pair: rank.get(pair[1].name, len(rank)),
+        )
+        names = {col.name for _, col in self.shown}
+        menu_mode = filters is not None
         super().__init__(
             count=len(data),
             columns=[col.to_json() for _, col in self.shown],
@@ -212,8 +254,18 @@ class Table(Node):
             actions=_menu_data(menu) if menu else None,
             actions_icon=icon_svg("ellipsis") if menu else None,
             fit=fit or None,
+            reorder=on_reorder is not None or None,
+            filters={k: v for k, v in filters.items() if k in names and v} if filters is not None else None,
+            hide=(menu_mode and on_hide is not None) or None,
+            menu_icons={name: icon_svg(icon) for name, icon in _MENU_ICONS.items()} if menu_mode else None,
             **props,
         )
+        if on_reorder is not None:
+            self.on("reorder", _column_handler(on_reorder, names, "pair"))
+        if on_filter is not None:
+            self.on("filter", _column_handler(on_filter, names, "text"))
+        if on_hide is not None:
+            self.on("hide", _column_handler(on_hide, names, "name"))
         self.data = data
         self.ids = ids
         self.columns = cols

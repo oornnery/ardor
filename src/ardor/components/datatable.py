@@ -25,12 +25,15 @@ CACHE_SIZE = 8
 class TableState:
     """Estado de um `DataTable`: `Orders.table = TableState()` e `DataTable(rows, cols, state=Orders.table)`.
 
-    `selected` guarda a posição (em `rows`) de cada linha marcada; `sort` é `(coluna, decrescente)`.
+    `selected` guarda a posição (em `rows`) de cada linha marcada; `sort` é `(coluna, decrescente)`;
+    `order` é a ordem das colunas depois de arrastadas; `filters` tem um `(coluna, texto)` por coluna filtrada.
     """
 
     query: str = ""
     sort: tuple[str, bool] | None = None
     hidden: tuple[str, ...] = ()
+    order: tuple[str, ...] = ()
+    filters: tuple[tuple[str, str], ...] = ()
     selected: tuple[int, ...] = ()
     page: int = 1
 
@@ -64,6 +67,11 @@ def _order(rows: tuple[Any, ...], cols: tuple[TableColumn, ...], state: TableSta
         fields = [(i, c) for i, c in enumerate(cols) if c.searchable] or list(enumerate(cols))
         order = [n for n in order if any(needle in c.text(c.raw(rows[n], i)).casefold() for i, c in fields)]
     by_name = {col.name: (i, col) for i, col in enumerate(cols)}
+    for name, text in state.filters:
+        if name in by_name and text:
+            i, col = by_name[name]
+            needle = text.casefold()
+            order = [n for n in order if needle in col.text(col.raw(rows[n], i)).casefold()]
     if state.sort is not None and state.sort[0] in by_name:
         i, col = by_name[state.sort[0]]
         order.sort(key=lambda n: _order_key(col.raw(rows[n], i)), reverse=state.sort[1])
@@ -72,7 +80,7 @@ def _order(rows: tuple[Any, ...], cols: tuple[TableColumn, ...], state: TableSta
 
 def _view(rows: tuple[Any, ...], cols: tuple[TableColumn, ...], state: TableState, page_size: int | None) -> _View:
     """Calcula (e guarda) a página atual; o mesmo objeto de linhas mantém a `version` da tabela estável."""
-    key = (id(rows), state.query, state.sort, state.page, page_size, tuple(c.name for c in cols))
+    key = (id(rows), state.query, state.sort, state.filters, state.page, page_size, tuple(c.name for c in cols))
     hit = _cache.get(key)
     if hit is not None:
         return hit[1]
@@ -93,6 +101,9 @@ def _count_text(picked: int, total: int, select: bool) -> str:
 
 class DataTable(Column):
     """Tabela de dados completa: filtro, menu de colunas, ordenação, seleção, rodapé e paginação.
+
+    O cabeçalho de cada coluna abre um menu (crescente, decrescente, busca só naquela coluna, mover, ocultar);
+    segurar e arrastar um cabeçalho troca a coluna de lugar.
 
     `DataTable(Dash.orders, [TableColumn("name", "Cliente", sortable=True)], state=Dash.table, page_size=10)`
 
@@ -143,6 +154,11 @@ class DataTable(Column):
             on_check_all=toggle_all if select else None,
             actions=actions,
             hidden=current.hidden,
+            order=current.order,
+            on_reorder=lambda state, name, target: update(state, lambda ts: _moved(cols, ts, name, target)),
+            filters=dict(current.filters),
+            on_filter=lambda state, name, text: update(state, lambda ts: _filtered(ts, name, text)),
+            on_hide=lambda state, name: update(state, lambda ts: _toggled(cols, ts, name)),
             row_height=row_height,
             fit=bool(page_size),
             label=label,
@@ -159,7 +175,7 @@ class DataTable(Column):
                     on_change=lambda state, text: update(state, lambda ts: {"query": str(text), "page": 1}),
                 ),
                 Spacer(),
-                _columns_menu(cols, current.hidden, update),
+                _columns_menu(_arranged(cols, current.order), current.hidden, update),
                 align="center",
             ),
             table,
@@ -185,16 +201,39 @@ def _updater(setter: Setter) -> Callable[[Any, Callable[[TableState], dict[str, 
     return update
 
 
+def _arranged(cols: tuple[TableColumn, ...], order: tuple[str, ...]) -> tuple[TableColumn, ...]:
+    rank = {name: position for position, name in enumerate(order)}
+    return tuple(sorted(cols, key=lambda col: rank.get(col.name, len(rank))))
+
+
+def _moved(cols: tuple[TableColumn, ...], ts: TableState, name: str, target: str) -> dict[str, Any]:
+    """A coluna `name` toma o lugar de `target`; as outras escorregam."""
+    names = [col.name for col in _arranged(cols, ts.order)]
+    if name == target or name not in names or target not in names:
+        return {}
+    at = names.index(target)
+    names.remove(name)
+    names.insert(at, name)
+    return {"order": tuple(names)}
+
+
+def _filtered(ts: TableState, name: str, text: str) -> dict[str, Any]:
+    others = tuple(pair for pair in ts.filters if pair[0] != name)
+    return {"filters": (*others, (name, text)) if text else others, "page": 1}
+
+
+def _toggled(cols: tuple[TableColumn, ...], ts: TableState, name: str) -> dict[str, Any]:
+    """Mostra ou esconde uma coluna; a última visível não some."""
+    if name in ts.hidden:
+        return {"hidden": tuple(h for h in ts.hidden if h != name)}
+    visible = [c.name for c in cols if c.name not in ts.hidden]
+    return {} if visible == [name] else {"hidden": (*ts.hidden, name)}
+
+
 def _columns_menu(cols: tuple[TableColumn, ...], hidden: tuple[str, ...], update: Any) -> DropdownMenu:
     def toggle(state: Any, name: str) -> None:
-        def changes(ts: TableState) -> dict[str, Any]:
-            if name in ts.hidden:
-                return {"hidden": tuple(h for h in ts.hidden if h != name)}
-            visible = [c.name for c in cols if c.name not in ts.hidden]
-            return {} if visible == [name] else {"hidden": (*ts.hidden, name)}
-
         if name in {c.name for c in cols}:
-            update(state, changes)
+            update(state, lambda ts: _toggled(cols, ts, name))
 
     items = [MenuItem(c.label, toggle, value=c.name, icon="check" if c.name not in hidden else None) for c in cols]
     return DropdownMenu("Colunas", items=items, trigger_icon="columns-3")

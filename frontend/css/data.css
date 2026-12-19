@@ -81,6 +81,39 @@
     display: inline-flex;
     color: var(--muted-foreground);
   }
+  .ui-table-arrow.active {
+    color: var(--foreground);
+  }
+  /* coluna que se arrasta: mão aberta no cabeçalho, marca de onde vai cair */
+  .ui-table-head-cell.draggable {
+    cursor: grab;
+  }
+  .ui-table-head-cell.dragging {
+    opacity: 0.5;
+  }
+  .ui-table-head-cell.drop {
+    background: var(--accent);
+    box-shadow: inset 2px 0 0 var(--ring);
+  }
+  .ui-table-colmenu {
+    min-width: 13rem;
+  }
+  .ui-table-colsearch {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    height: 2rem;
+    margin: 0.125rem 0;
+    padding: 0 0.5rem;
+    border: 1px solid var(--input);
+    border-radius: calc(var(--radius) - 4px);
+    color: var(--muted-foreground);
+    cursor: text;
+  }
+  .ui-table-colsearch:focus-within {
+    border-color: var(--ring);
+    box-shadow: var(--ring-shadow);
+  }
   .ui-table-body {
     position: relative;
     flex: 1 1 auto;

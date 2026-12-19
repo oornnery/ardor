@@ -85,3 +85,37 @@ def test_requires_table_state():
 def test_bad_format_name():
     with pytest.raises(ValueError, match="desconhecido"):
         TableColumn("x", "X", format="nope")
+
+
+def test_dragging_a_header_reorders_columns_and_rows_keep_their_values():
+    t = Tester(App(Dash(), view))
+    t.send("dt-table", "reorder", ["status", "name"])
+    assert t.state.table.order == ("status", "name", "total")
+    assert [c["name"] for c in table_of(t, "dt").props["columns"]] == ["status", "name", "total"]
+    assert table_of(t, "dt").slice_rows(0, 1)["rows"][0]["total"] == "R$ 10,50"
+    t.send("dt-table", "reorder", ["status", "nope"])  # coluna que não existe: recusada, nada muda
+    assert t.state.table.order == ("status", "name", "total")
+
+
+def test_column_filter_narrows_rows_and_combines_with_the_search():
+    t = Tester(App(Dash(), view))
+    t.send("dt-table", "filter", ["name", "A"])
+    assert names(t, "dt") == ["Bia", "ana", "Caio", "Dani"]
+    t.send("dt-table", "filter", ["name", "an"])
+    assert names(t, "dt") == ["ana", "Dani"]
+    assert table_of(t, "dt").props["filters"] == {"name": "an"}
+    t.change("dt-filter", "dani")
+    assert names(t, "dt") == ["Dani"]
+    t.send("dt-table", "filter", ["name", ""])
+    assert t.state.table.filters == ()
+    t.send("dt-table", "filter", ["name", 3])  # filtro que não é texto: recusado
+    assert t.state.table.filters == ()
+
+
+def test_column_menu_hides_a_column_but_never_the_last_one():
+    t = Tester(App(Dash(), view))
+    t.send("dt-table", "hide", "total")
+    t.send("dt-table", "hide", "status")
+    assert t.state.table.hidden == ("total", "status")
+    t.send("dt-table", "hide", "name")
+    assert [c["name"] for c in table_of(t, "dt").props["columns"]] == ["name"]
