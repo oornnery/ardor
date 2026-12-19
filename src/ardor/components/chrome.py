@@ -120,6 +120,7 @@ class Appearance(Node):
 
     Liga a um campo `Look`: `Popover(Button(icon="moon"), Appearance(S.look))`. Aplica na hora; para guardar
     entre aberturas, salve `state.look` onde preferir. Fica valendo enquanto o painel estiver na árvore.
+    `heading=False` tira o título, para pôr o painel num `Card` que já tem o seu.
     """
 
     kind = "appearance"

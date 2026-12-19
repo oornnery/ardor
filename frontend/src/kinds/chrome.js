@@ -131,7 +131,8 @@ UI.kind("appearance", {
     const p = node.p;
     const el = UI.h("div", "ui-appearance");
     el._id = node.id; // el._node só existe depois do create
-    el.append(UI.h("div", "ui-look-title", "Aparência"), UI.h("p", "ui-look-desc", "Aplica na hora."));
+    if (p.heading !== false)
+      el.append(UI.h("div", "ui-look-title", "Aparência"), UI.h("p", "ui-look-desc", "Aplica na hora."));
     el.append(lookSection(el, "Modo", "mode", p.modes));
     el.append(lookSection(el, "Cor base", "base", p.bases));
     el.append(lookSection(el, "Destaque", "accent", p.accents));

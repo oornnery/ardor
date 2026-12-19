@@ -8,6 +8,31 @@ let mermaidQueue = Promise.resolve(); // o mermaid.render não é reentrante: um
 let mermaidSeq = 0;
 
 /** Desenha `code` dentro de `el`; erro de sintaxe vira uma linha discreta no lugar do diagrama. */
+// O mermaid não entende oklch: pinta 1 pixel com a variável do tema e lê a cor de volta em hex.
+const pixel = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+function themeHex(name) {
+  pixel.clearRect(0, 0, 1, 1);
+  pixel.fillStyle = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  pixel.fillRect(0, 0, 1, 1);
+  const [r, g, b] = pixel.getImageData(0, 0, 1, 1).data;
+  return `#${[r, g, b].map((c) => c.toString(16).padStart(2, "0")).join("")}`;
+}
+function mermaidTheme(dark) {
+  return {
+    darkMode: dark,
+    background: themeHex("--background"),
+    primaryColor: themeHex("--muted"),
+    primaryTextColor: themeHex("--foreground"),
+    primaryBorderColor: themeHex("--border"),
+    nodeBorder: themeHex("--border"),
+    secondaryColor: themeHex("--accent"),
+    tertiaryColor: themeHex("--card"),
+    lineColor: themeHex("--muted-foreground"),
+    textColor: themeHex("--foreground"),
+    fontFamily: getComputedStyle(document.body).fontFamily,
+  };
+}
+
 UI.mermaid = (el, code) => {
   const run = (el._run = (el._run || 0) + 1); // um código novo invalida o desenho que ainda está na fila
   el._code = code;
@@ -20,7 +45,8 @@ UI.mermaid = (el, code) => {
       mermaid.initialize({
         startOnLoad: false,
         securityLevel: "strict",
-        theme: dark ? "dark" : "default",
+        theme: "base",
+        themeVariables: mermaidTheme(dark),
         suppressErrorRendering: true,
       });
       const { svg } = await mermaid.render(id, code);

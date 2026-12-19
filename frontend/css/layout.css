@@ -529,6 +529,11 @@
     align-items: center;
     gap: 0.5rem;
   }
+  /* sem título, as ações ocupam a linha: Spacer() empurra o resto para a direita */
+  .ui-header-title[hidden] + .ui-header-actions {
+    flex: 1;
+    min-width: 0;
+  }
   .ui-statusbar {
     display: flex;
     align-items: center;
