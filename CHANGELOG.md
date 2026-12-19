@@ -2,6 +2,29 @@
 
 Versões marcadas com tags no git. Até a 0.0.4 o pacote se chamava `leve` (nome provisório).
 
+## 0.0.18 (2026-12-19)
+
+Quebra de API:
+
+- `Sidebar(on_toggle=)` e o botão interno saem: ponha `SidebarTrigger(S.collapsed)` no cabeçalho.
+
+Novo:
+
+- Várias janelas no mesmo estado: `App(windows={...})`, `open_window`, `close_window`, `window_open`.
+- Janela sem moldura: `App(frameless=True)` e `TitleBar`; `window("toggle_maximize")`.
+- `SidebarTrigger`; a barra recolhida mostra o logo; `SidebarFooter` fica preso no fim.
+- `Kbd("Ctrl+K")` desenha uma tecla por chip com "+", também em menus, paleta e `SearchButton`.
+- `Popover(open=, variant=, size=)`.
+- Vitrine: temas e atalhos viram flutuantes; Atalhos e Ajustes no fim da barra.
+
+Corrigido:
+
+- Depois de abrir uma `DataTable`, toda página seguinte ficava vazia: as linhas usavam o atributo `data-id`
+  dos nós e a limpeza apagava nós vivos.
+- `Page` volta ao topo ao trocar de página.
+- Os patches saem antes das ações (`navigate`, `open_window`), na ordem certa.
+- A página `raw` da vitrine abre.
+
 ## 0.0.17 (2026-12-19)
 
 Quebra de API:

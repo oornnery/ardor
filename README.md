@@ -49,7 +49,7 @@ Precisa de Python 3.14+ (t-strings, PEP 750). No Linux a janela usa Qt:
 - **Controles com valor**: `Switch(Dash.dark)` liga a um campo da classe, `Input(s.name)` a um `Field`, ou
   `Slider(50, on_change=Dash.set_volume)`.
 - **Efeitos** (dentro de handlers): `toast`, `confirm`, `prompt`, `choose`, `alert`, `background`, `cancel`, `every`, `stop_every`,
-  `set_theme`, `copy`, `focus`, `scroll_to`, `open_file`, `save_file`, `pick_folder`, `set_title`, `window`,
+  `set_theme`, `copy`, `focus`, `scroll_to`, `open_file`, `save_file`, `pick_folder`, `set_title`, `window`, `open_window`, `close_window`, `window_open`,
   `quit_app`.
 - **Seu HTML/CSS/JS**: `Html(t"<p>{nome}</p>")` escapa tudo que vem de `{...}` e só aceita função Python em
   `onclick=`; `App(css=[...], js=[...])`; `JsComponent` registra um tipo novo no renderizador
@@ -133,17 +133,17 @@ pela mesma fila, então o estado nunca é gravado por duas threads ao mesmo temp
 
 ## Componentes
 
-Todos saem de `from ardor import ...` (152 nomes).
+Todos saem de `from ardor import ...` (157 nomes).
 
 | Grupo | Componentes |
 |---|---|
-| Layout | `Row`, `Column`, `Grid`, `Span`, `Stack`, `Center`, `Spacer`, `Page`, `PageHeader` (título, descrição, ações e "‹ voltar"), `Sidebar` (`icon=`, `subtitle=`) + `SidebarGroup`/`SidebarFooter`, `NavItem`, `Fit` (`Fit({0: estreito, 720: largo})` troca o arranjo pela largura do contêiner), `Scroll`, `Tabs`, `Accordion`, `Collapsible`, `Separator`, `Header`, `StatusBar`, `Toolbar`, `Breadcrumb`, `AspectRatio`, `Carousel`, `NavigationMenu` + `NavGroup`/`NavLink` |
+| Layout | `Row`, `Column`, `Grid`, `Span`, `Stack`, `Center`, `Spacer`, `Page`, `PageHeader` (título, descrição, ações e "‹ voltar"), `Sidebar` (`icon=`, `subtitle=`; recolhida mostra só o logo) + `SidebarGroup`/`SidebarFooter` (preso no fim), `SidebarTrigger` (o botão de recolher, no cabeçalho), `NavItem`, `Fit` (`Fit({0: estreito, 720: largo})` troca o arranjo pela largura do contêiner), `Scroll`, `Tabs`, `Accordion`, `Collapsible`, `Separator`, `Header`, `StatusBar`, `Toolbar`, `Breadcrumb`, `AspectRatio`, `Carousel`, `NavigationMenu` + `NavGroup`/`NavLink` |
 | Conteúdo | `Text` (`mono=`), `Heading`, `Card` (`icon=`, `meta=`) + `CardAction`/`CardFooter`, `Stat` (`size="sm"`, `dot=`), `Badge` (`dot=`), `Icon` (1951 ícones Lucide), `Avatar`, `Image`, `Link`, `Kbd`, `Code` (`lang=` destaca python, js, json e bash; botão de copiar), `Markdown` (subconjunto seguro, feito no Python), `Empty`, `Skeleton`, `Alert`, `Progress`, `Spinner`, `Timeline`, `Stepper` |
 | Entrada | `Button`, `Input`, `TextArea`, `Number`, `Switch`, `Checkbox`, `RadioGroup`, `Slider` (valor ou faixa), `Toggle`, `ToggleGroup`, `Form` |
 | Escolha | `Select`, `Combobox` (com busca, `multi=`), `Tags`, `Calendar`, `DatePicker` (popover com o calendário), `ColorPicker`, `InputOTP`, `Rating`, `SortableList` (arrastar ou ↑/↓ ordena; "+" põe o que ficou de fora) |
 | Dados | `DataTable` + `TableState` (a tabela pronta do shadcn: filtro, menu de colunas, ordenação, seleção com checkbox, paginação e ações por linha, numa chamada), `Table` + `TableColumn` (virtual, ordenação, seleção; `format=`, `align=`, `badge=`, colunas redimensionáveis), `List`, `Pagination`, `Log`, `Tree` + `TreeItem` |
 | Sobreposição | `Dialog`, `Sheet`, `Drawer` (arrastar fecha), `Popover`, `Tooltip`, `HoverCard`, `DropdownMenu`, `ContextMenu`, `Menubar` + `MenubarMenu`, `CommandPalette` (abre com Ctrl+K, grupos e rodapé de teclas), `MenuItem`, `MenuSeparator`, `MenuLabel` (título de grupo) |
-| Moldura | `ThemeToggle` (a lua/sol do canto; `ThemeToggle(S.dark)` também grava o campo), `SearchButton` (campo do cabeçalho que abre a paleta), `Fab` (botão redondo no canto), `Shortcuts` (lista de atalhos por grupo), `Appearance` (modo, cor base, destaque, raio, escala e animações, ligado a um `Look`) |
+| Moldura | `TitleBar` (barra de título de janela sem moldura: arrasta pelo título, minimizar, maximizar e fechar), `ThemeToggle` (a lua/sol do canto; `ThemeToggle(S.dark)` também grava o campo), `SearchButton` (campo do cabeçalho que abre a paleta), `Fab` (botão redondo no canto), `Shortcuts` (lista de atalhos por grupo), `Appearance` (modo, cor base, destaque, raio, escala e animações, ligado a um `Look`) |
 | Extras | `Banner` (faixa de aviso com fechar), `Fieldset` (grupo de campos com legenda; `disabled=` desliga os filhos), `DescriptionList` (pares rótulo e valor), `RelativeTime` ("há 3 min", calculado no Python), `FileDrop` (área que abre o diálogo de arquivo no clique e aceita arquivo solto; só no nativo) |
 | Grupos | `ButtonGroup` (botões colados), `InputGroup` (campo com ícone, texto, botão ou `Kbd` na mesma borda), `Item` + `ItemGroup` (linha com mídia, título, descrição e ações), `Resizable` (N painéis com divisores arrastáveis) |
 | Gráficos | `Sparkline`, `LineChart`, `AreaChart`, `BarChart` (`horizontal=`, `stacked=`), `PieChart` (`donut=`), `RadialChart`: SVG gerado no Python, cores `--chart-1..5`, `legend=`, tooltip no mouse e no teclado |
@@ -193,6 +193,21 @@ Num handler, `navigate("orders")` troca de página e `navigate(-1)` volta. Na vi
 onde está. `to=` vale em `NavItem`, `Button`, `Link`, `MenuItem` e `NavLink`; no `Breadcrumb`, `to=True`.
 `App(state, view)` continua igual.
 
+## Várias janelas
+
+```python
+App(Notes(), view, windows={"inspector": inspector_view}, frameless=True).run()
+
+
+def toggle(self):  # num handler
+    close_window("inspector") if window_open("inspector") else open_window("inspector", title="Inspetor")
+```
+
+As janelas mostram o mesmo `State`: uma mudança atualiza todas. Toast, diálogo, foco e cópia vão para a janela
+de onde veio o evento; o tema vai para todas; timer, `background` e menu falam com a principal. Fechar a
+principal fecha todas. Com `frameless=True`, ponha uma `TitleBar` no topo. No `--web` há uma janela só e a
+`TitleBar` vira uma barra com o título. Arrastar a janela de verdade ainda não tem teste automático.
+
 ## Exemplos
 
 ```bash
@@ -205,6 +220,7 @@ uv run python examples/todo.py --web
 | `showcase/` | a vitrine da lib, no estilo do site do shadcn: uma página por componente (127), demos com abas Preview e Código, tabela de propriedades, busca com Ctrl+K, personalização do tema ao vivo, páginas de Temas, Atalhos e Ajustes. `uv run python examples/showcase` |
 | `admin.py` | a Aurora, painel de loja completo para servir de ponto de partida: visão geral com métricas e gráficos, pedidos em `DataTable`, clientes com formulário validado, relatório em Markdown com diagrama, ajustes de aparência, Ctrl+K |
 | `dashboard.py` | o Pinga: barra lateral recolhível, cartões, gráficos, tabela, diálogo, menu nativo, Ctrl+K, checagem periódica |
+| `windows.py` | janela sem moldura com `TitleBar` e uma segunda janela (inspetor) no mesmo estado |
 | `logs.py` | leitor de logs: abre arquivo, filtra por nível e texto, acompanha o arquivo crescendo, Ctrl+K (sem JS nem Html) |
 | `counter.py` | o mínimo: botões, texto, `ThemeToggle` |
 | `todo.py` | `Field`, `Checkbox` com o handler do item, filtro em `ToggleGroup`, `confirm`, atalho de teclado |
@@ -318,22 +334,23 @@ O desenho completo, com as alternativas pesadas e as medições dos protótipos,
 
 ## Estado do projeto
 
-Versão 0.0.17, ainda não publicada no PyPI. Histórico por versão no [`CHANGELOG.md`](CHANGELOG.md).
+Versão 0.0.18, ainda não publicada no PyPI. Histórico por versão no [`CHANGELOG.md`](CHANGELOG.md).
 
 ### O que já tem
 
 - **Núcleo**: `State` com rascunho, view com `yield`/`with`, diff por key, `lazy()`, handlers síncronos e
   `async`, `background()`, `every()` e os efeitos listados em [Como funciona](#como-funciona).
-- **152 nomes públicos**: todos os componentes das fases MVP e v1 do desenho e boa parte da fase "depois"
+- **157 nomes públicos**: todos os componentes das fases MVP e v1 do desenho e boa parte da fase "depois"
   (Calendar, DatePicker, Drawer, HoverCard, Menubar, Carousel, Tree, Log, gráficos), além de peças que o
   desenho deixava para o futuro, como a `SortableList`.
 - **Dois modos**: janela nativa (pywebview, sem porta) e navegador (`--web`), com o mesmo código da app.
-- **Desktop**: menu nativo com atalhos, diálogos de arquivo, controle da janela (`window()`), confirmar ao fechar, atalhos de
+- **Desktop**: várias janelas no mesmo estado (`App(windows=...)`, `open_window`), janela sem moldura
+  (`App(frameless=True)` + `TitleBar`), menu nativo com atalhos, diálogos de arquivo, controle da janela (`window()`), confirmar ao fechar, atalhos de
   teclado da app (`keys=`).
 - **Tema**: claro, escuro e sistema; tokens próprios; `Appearance` em tempo real; modo compacto; Geist.
 - **Saídas de emergência**: `Html`, `Element`, `JsComponent`, `css=`/`js=` com o CSS do usuário em
   `@layer user`.
-- **Testes**: `Tester` sem janela, 239 testes na rodada padrão e 13 na janela nativa (headless por padrão), que também medem digitação rápida
+- **Testes**: `Tester` sem janela, 258 testes na rodada padrão e 15 na janela nativa (headless por padrão), que também medem digitação rápida
   (30 teclas seguidas, texto e cursor certos, nenhum eco atrasado), memória (2000 cliques: +94 KB no Python,
   DOM estável) e a
   latência.
@@ -345,7 +362,7 @@ Versão 0.0.17, ainda não publicada no PyPI. Histórico por versão no [`CHANGE
 - **Plataformas**: Windows e macOS não foram testados; no Linux só o Qt WebEngine foi usado (WebKitGTK não).
   O modo celular do desenho (WebView dentro de um app Briefcase) não começou.
 - **Publicação**: pacote no PyPI e CI.
-- **Desktop**: várias janelas, janela sem moldura com barra de título própria, bandeja e notificação do
+- **Desktop**: bandeja e notificação do
   sistema (o pywebview não tem as duas últimas). Soltar arquivo na `FileDrop` está pronto e testado com eventos
   sintéticos, mas falta um teste com arrasto real do gerenciador de arquivos.
 - **Limites conhecidos no código**: handler `async` não funciona em item de lista (tupla); o
