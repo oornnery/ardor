@@ -2,6 +2,14 @@
 
 Versões marcadas com tags no git. Até a 0.0.4 o pacote se chamava `leve` (nome provisório).
 
+## 0.0.12 (2026-12-19)
+
+- `LineChart`, `AreaChart` e `BarChart` com `aspect=` (largura:altura): gráfico mais baixo em cartão largo.
+- `Header` sem título: as ações ocupam a linha e `Spacer()` empurra o resto para a direita.
+- `Appearance(heading=False)` tira o título do painel.
+- `Skeleton` visível no tema claro.
+- Diagramas `Mermaid` com as cores e a fonte do tema, no claro e no escuro.
+
 ## 0.0.11 (2026-12-19)
 
 - `Banner`, `Fieldset`, `DescriptionList`, `RelativeTime` e `FileDrop` (clique abre o diálogo de arquivo).
