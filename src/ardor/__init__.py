@@ -5,7 +5,7 @@
 
 from .app import App, JsComponent, Menu
 from .components.charts import AreaChart, BarChart, LineChart, PieChart, RadialChart, Sparkline
-from .components.chat import Chat, ChatInput, ChatMessage
+from .components.chat import Chat, ChatInput, ChatMessage, ChatSuggestions, ChatThinking, ChatTool
 from .components.chrome import Appearance, Fab, SearchButton, Shortcuts, ThemeToggle
 from .components.content import (
     Alert,
@@ -171,6 +171,9 @@ __all__ = [
     "Chat",
     "ChatInput",
     "ChatMessage",
+    "ChatSuggestions",
+    "ChatThinking",
+    "ChatTool",
     "Checkbox",
     "Code",
     "Collapsible",

@@ -2,7 +2,7 @@
 
 import pytest
 
-from ardor import App, Chat, ChatInput, ChatMessage, Field, State
+from ardor import App, Chat, ChatInput, ChatMessage, ChatSuggestions, ChatThinking, ChatTool, Field, State
 from ardor.testing import Tester
 
 
@@ -64,3 +64,172 @@ def test_loading_swaps_to_stop():
     t.send("in", "stop")
     assert t.state.stops == 1
     assert "loading" not in Tester(App(Talk(), view)).find("in").props
+
+
+# ---------------------------------------------------------------- anexos, ações e blocos de agente
+
+
+class Rich(State):
+    files: tuple[tuple[str, int | None], ...] = (("a.txt", 2048),)
+    got: tuple[dict, ...] = ()
+    removed: int = -1
+    sent: tuple[str, ...] = ()
+    retries: int = 0
+    edited: str = ""
+    way: str = ""
+    picked: str = ""
+
+    def attach(self, files: tuple[dict, ...]) -> None:
+        self.got = files
+
+    def remove(self, index: int) -> None:
+        self.removed = index
+
+    def send(self, text: str) -> None:
+        self.sent = (*self.sent, text)
+
+    def retry(self) -> None:
+        self.retries += 1
+
+    def edit(self, text: str) -> None:
+        self.edited = text
+
+    def rate(self, way: str) -> None:
+        self.way = way
+
+    def pick(self, text: str) -> None:
+        self.picked = text
+
+
+def rich_view(s: Rich):
+    with ChatMessage("oi", role="user", on_edit=Rich.edit, key="u"):
+        pass
+    with ChatMessage("ok", on_copy=True, on_retry=Rich.retry, on_feedback=Rich.rate, feedback="up", key="a"):
+        yield ChatThinking("pensei", duration=1.5, key="think")
+        yield ChatTool("busca", status="done", input={"q": "x"}, output="ok", key="tool")
+    yield ChatSuggestions("Um", "Dois", on_pick=Rich.pick, key="sug")
+    yield ChatInput(
+        "", on_submit=Rich.send, attachments=s.files, on_attach=Rich.attach, on_remove=Rich.remove, key="in"
+    )
+
+
+def rich() -> Tester:
+    return Tester(App(Rich(), rich_view))
+
+
+def test_attachments_become_chips_with_sizes():
+    chips = rich().find("in").props["attachments"]
+    assert chips == [{"name": "a.txt", "size": "2 KB"}]
+    assert ChatInput(attachments=["x"]).props["attachments"] == [{"name": "x", "size": None}]
+
+
+def test_attachment_list_is_validated():
+    with pytest.raises(ValueError, match="no máximo"):
+        ChatInput(attachments=["x"] * 11)
+    with pytest.raises(ValueError, match="nome"):
+        ChatInput(attachments=["x" * 256])
+
+
+def test_submit_with_attachment_allows_empty_text():
+    t = rich()
+    t.send("in", "submit", "")
+    assert t.state.sent == ("",)
+    plain = Tester(App(Talk(), view))
+    plain.send("in", "submit", "")
+    assert plain.state.sent == ()
+
+
+def test_remove_delivers_a_valid_index_only():
+    t = rich()
+    t.send("in", "remove", 0)
+    assert t.state.removed == 0
+    for bad in (1, -1, True, "0", None):
+        t.send("in", "remove", bad)
+    assert t.state.removed == 0
+
+
+def test_pasted_files_arrive_as_name_size_and_type():
+    t = rich()
+    t.send("in", "attach", [{"name": "image.png", "size": 10, "type": "image/png", "path": "/etc/passwd"}])
+    assert t.state.got == ({"name": "image.png", "size": 10, "type": "image/png"},)
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        "x",
+        [],
+        [{"name": "a", "size": 1}] * 11,
+        [{"name": "", "size": 1}],
+        [{"name": "a" * 256, "size": 1}],
+        [{"name": "a", "size": -1}],
+        [{"name": "a", "size": True}],
+        [{"name": "a", "size": 1, "type": 5}],
+        ["a.png"],
+    ],
+)
+def test_bad_attach_data_is_refused(bad):
+    t = rich()
+    t.send("in", "attach", bad)
+    assert t.state.got == ()
+
+
+def test_picked_and_dropped_paths_carry_real_path(tmp_path):
+    (tmp_path / "a.png").write_bytes(b"12345")
+    t = rich()
+    t.drop("in", [str(tmp_path / "a.png"), "relativo.png", str(tmp_path)])
+    (file,) = t.state.got
+    assert (file["name"], file["size"], file["type"], file["path"]) == (
+        "a.png",
+        5,
+        "image/png",
+        str(tmp_path / "a.png"),
+    )
+
+
+def test_attach_button_only_with_on_attach():
+    assert rich().find("in").props["attachable"] is True
+    assert "attachable" not in Tester(App(Talk(), view)).find("in").props
+
+
+def test_message_actions_flags_and_events():
+    t = rich()
+    props = t.find("a").props
+    assert (props["copy"], props["retry"], props["rate"], props["feedback"]) == (True, True, True, "up")
+    assert "copy" not in t.find("u").props
+    t.send("a", "retry")
+    t.send("a", "feedback", "down")
+    t.send("a", "feedback", "meh")
+    t.send("u", "edit", "novo texto")
+    t.send("u", "edit", "   ")
+    assert (t.state.retries, t.state.way, t.state.edited) == (1, "down", "novo texto")
+
+
+def test_edit_only_for_user_and_feedback_value_is_checked():
+    with pytest.raises(ValueError, match="on_edit"):
+        ChatMessage("x", on_edit=lambda s, t: None)
+    with pytest.raises(ValueError, match="feedback"):
+        ChatMessage("x", feedback="meh")  # ty: ignore[invalid-argument-type]
+
+
+def test_thinking_and_tool_props():
+    t = rich()
+    think, tool = t.find("think").props, t.find("tool").props
+    assert think["duration"] == 1.5
+    assert (tool["status"], tool["input"], tool["output"]) == ("done", '{\n  "q": "x"\n}', "ok")
+    assert [c.key for c in t.find("a").children] == ["think", "tool"]
+    with pytest.raises(ValueError, match="status"):
+        ChatTool("x", status="oi")  # ty: ignore[invalid-argument-type]
+    with pytest.raises(ValueError, match="duration"):
+        ChatThinking("x", duration=-1)
+    assert ChatThinking("x", pending=True).props["pending"] is True
+
+
+def test_suggestion_must_be_one_offered():
+    t = rich()
+    t.send("sug", "pick", "Dois")
+    t.send("sug", "pick", "Outro")
+    t.send("sug", "pick", 1)
+    assert t.state.picked == "Dois"
+    with pytest.raises(ValueError, match="sugestão"):
+        ChatSuggestions("")

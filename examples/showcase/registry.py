@@ -216,7 +216,8 @@ COVERED: dict[str, str] = {
     "MenuItem": "DropdownMenu", "MenuLabel": "DropdownMenu", "MenuSeparator": "DropdownMenu",
     "MenuSub": "DropdownMenu", "MenuCheck": "DropdownMenu", "MenuRadio": "DropdownMenu",
     "MenubarMenu": "Menubar", "NavGroup": "NavigationMenu", "NavLink": "NavigationMenu", "TableColumn": "Table",
-    "TableState": "DataTable", "TreeItem": "Tree", "Marker": "Map", "Look": "Appearance",
+    "TableState": "DataTable", "ChatThinking": "ChatMessage", "ChatTool": "ChatMessage",
+    "ChatSuggestions": "Chat", "TreeItem": "Tree", "Marker": "Map", "Look": "Appearance",
     "close_window": "open_window", "window_open": "open_window",
 }  # fmt: skip
 # Nomes públicos que não são componentes (a base da lib).
