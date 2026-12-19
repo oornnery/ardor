@@ -124,3 +124,20 @@ def test_app_needs_exactly_one_of_view_or_pages_and_a_known_start():
         App(Shop(), home, pages={"home": home})
     with pytest.raises(ValueError, match="start"):
         App(Shop(), pages={"home": home}, start="x")
+
+
+def test_current_page_works_inside_a_handler():
+    class Where(State):
+        seen: str = ""
+
+        def look(self) -> None:
+            self.seen = current_page()
+
+    def blank(s: Where):
+        yield Text(s.seen)
+
+    t = Tester(App(Where(), pages={"home": blank, "orders": blank}))
+    t.navigate("orders")
+    t.session.submit(t.session.apply_handler, Where.look).result()
+    t.settle()
+    assert t.state.seen == "orders"

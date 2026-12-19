@@ -29,6 +29,7 @@ class Effects:
     patches: list[list[Any]] = field(default_factory=list)
     actions: list[Callable[[Session], None]] = field(default_factory=list)
     pages: tuple[str, ...] = ()  # as páginas da app, para `navigate` recusar um nome desconhecido na hora
+    page: str | None = None  # a página no começo do handler, para `current_page()`
 
 
 _current: ContextVar[Effects] = ContextVar("ardor_effects")
@@ -92,11 +93,15 @@ def go(state: Any, page: str | int) -> None:
 
 
 def current_page() -> str:
-    """Nome da página atual, para marcar o item ativo da `Sidebar`. Só dentro da view de uma app com `pages=`."""
+    """Nome da página atual, na view ou num handler de uma app com `pages=`. Num handler, é a página de antes
+    de um `navigate` feito nele."""
     route = _route.get()
-    if route is None:
-        raise RuntimeError("current_page() só funciona na view de uma App com pages=")
-    return route[0]
+    if route is not None:
+        return route[0]
+    sink = _current.get(None)
+    if sink is None or sink.page is None:
+        raise RuntimeError("current_page() só funciona numa App com pages=")
+    return sink.page
 
 
 def is_current(to: str | None) -> bool:

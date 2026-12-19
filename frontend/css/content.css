@@ -348,6 +348,13 @@
   .ui-markdown > :not(:first-child) {
     margin-top: 1rem;
   }
+  /* sem a margem do navegador nas pontas: o Markdown ocupa só o texto */
+  .ui-markdown > :first-child {
+    margin-top: 0;
+  }
+  .ui-markdown > :last-child {
+    margin-bottom: 0;
+  }
   .ui-markdown h1 {
     font-size: 2.25rem;
     font-weight: 800;

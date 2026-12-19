@@ -95,9 +95,7 @@ def mode_of(ui: DemoUi, demo_id: str) -> str:
 def prose(text: str, *, muted: bool = True, size: str = "sm", **props: Any) -> Markdown:
     """Texto corrido com `código` em linha (Markdown), na cor e no tamanho de um parágrafo de documentação."""
     color = "var(--muted-foreground)" if muted else "var(--foreground)"
-    # margin-block: o <p> de dentro traz 1em de margem em cima e embaixo; o -1em a anula
-    css = {"color": color, "font-size": f"var(--text-{size})", "margin-block": "-1em"}
-    return Markdown(text, css=css, **props)
+    return Markdown(text, css={"color": color, "font-size": f"var(--text-{size})"}, **props)
 
 
 # ---------------------------------------------------------------- demo

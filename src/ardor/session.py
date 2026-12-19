@@ -276,7 +276,7 @@ class Session:
     # ------------------------------------------------------------ montar e comparar
 
     def _effects(self) -> Effects:
-        return Effects(pages=tuple(self.app.pages))
+        return Effects(pages=tuple(self.app.pages), page=self.page)
 
     def _build(self) -> tuple[Node, Any]:
         token = _route.set((self.page, self.app.pages[self.page]) if self.page is not None else None)
