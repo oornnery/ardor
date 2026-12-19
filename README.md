@@ -4,6 +4,8 @@ UI desktop em Python com o visual do shadcn/ui. A janela é do pywebview, sem se
 app também abre no navegador com `--web`. Você escreve o estado e a view em Python, e a lib cuida do resto: os
 eventos chegam como handlers, a tela muda por diff.
 
+![Dashboard de servidores feito com ardor: barra lateral, cartões de estatística e cartões com gráfico de latência](docs/img/dashboard.png)
+
 ```python
 from ardor import App, Button, Column, Row, State, Switch, Text, toast
 
@@ -101,6 +103,12 @@ uv run python examples/todo.py --web
 | `gallery_layout.py` | todos os componentes de layout, conteúdo, sobreposição e gráficos |
 | `gallery_inputs.py` | todos os de entrada e dados, com uma tabela de 50 mil linhas |
 | `painel.py` | painel denso no modo compacto: cartões com ação, mini estatísticas, pílulas de estado, formulário com dicas ⓘ, barra lateral com grupo e rodapé, busca, paleta agrupada, painel de aparência, atalhos (Ctrl+/), lista ordenável |
+
+| | |
+|---|---|
+| ![Painel denso no tema escuro e modo compacto, com estatísticas e lista de servidores](docs/img/painel.png) `painel.py` | ![Leitor de logs com busca, filtro por nível e tabela de linhas](docs/img/logs.png) `logs.py` |
+| ![Galeria de layout com abas, alerta, estatísticas, badges e cartões](docs/img/gallery_layout.png) `gallery_layout.py` | ![Galeria de entrada com campos, seleção, slider, calendário e paginação](docs/img/gallery_inputs.png) `gallery_inputs.py` |
+| ![Lista de tarefas com checkbox e filtro Todas, Pendentes e Feitas](docs/img/todo.png) `todo.py` | |
 
 Flags de linha de comando em qualquer app: `--web`, `--port N`, `--dev` (erros completos na tela) e
 `--smoke SEGUNDOS` (abre, confere que montou e fecha).
