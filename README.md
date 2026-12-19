@@ -1,5 +1,7 @@
 # ardor
 
+[![CI](https://github.com/oornnery/ardor/actions/workflows/ci.yml/badge.svg)](https://github.com/oornnery/ardor/actions/workflows/ci.yml)
+
 UI desktop em Python com o visual do shadcn/ui. A janela é do pywebview, sem servidor e sem porta, e a mesma
 app também abre no navegador com `--web`. Você escreve o estado e a view em Python, e a lib cuida do resto: os
 eventos chegam como handlers, a tela muda por diff.
@@ -271,7 +273,7 @@ pyinstaller --onedir --name minha-app --collect-data ardor minha_app.py
 
 Testado com o `counter.py` (PyInstaller 6.22, PySide6 6.12): a pasta `dist/minha-app` roda sem Python
 nem venv e abre a janela. O peso vem do Qt WebEngine (o Chromium embutido): 639 MB na pasta, 249 MB
-em `tar.gz`. Windows e macOS não foram testados.
+em `tar.gz`. Empacotar no Windows e no macOS não foi testado.
 
 ## Fonte
 
@@ -364,7 +366,9 @@ Versão 0.0.24, ainda não publicada no PyPI. Histórico por versão no [`CHANGE
 
 ### O que falta
 
-- **Plataformas**: Windows e macOS não foram testados; no Linux só o Qt WebEngine foi usado (WebKitGTK não).
+- **Plataformas**: no CI a janela abre e os testes de clique passam no Linux (Qt WebEngine), no Windows (WebView2)
+  e no macOS (WKWebView). Fora do Linux ficam sem teste: soltar arquivo, janela escondida e print (`--headless`,
+  `--screenshot`), empacotar. No Linux só o Qt WebEngine foi usado (WebKitGTK não).
   O modo celular do desenho (WebView dentro de um app Briefcase) não começou.
 - **Publicação**: pacote no PyPI e CI.
 - **Desktop**: bandeja e notificação do
