@@ -10,7 +10,17 @@ from ardor import Look, State, copy, set_theme, toast
 
 from .kit import DemoUi
 from .pages.actions import ActionsState
+from .pages.charts import ChartsState
+from .pages.choice import ChoiceState
+from .pages.chrome import ChromeState
+from .pages.content import ContentState
+from .pages.custom import CustomState
+from .pages.data import DataState
+from .pages.effects import EffectsState
+from .pages.external import EmbedsState
 from .pages.inputs import InputsState
+from .pages.layout import LayoutState
+from .pages.overlay import OverlayState
 
 type Handler = Callable[..., Any]
 
@@ -24,6 +34,16 @@ class Showcase(State):
     # um sub-estado por grupo de demos: ao escrever um grupo novo, acrescente a linha dele aqui
     actions: ActionsState = ActionsState()
     inputs: InputsState = InputsState()
+    choice: ChoiceState = ChoiceState()
+    overlay: OverlayState = OverlayState()
+    chrome: ChromeState = ChromeState()
+    charts: ChartsState = ChartsState()
+    embeds: EmbedsState = EmbedsState()
+    effects: EffectsState = EffectsState()
+    custom: CustomState = CustomState()
+    layout: LayoutState = LayoutState()
+    content: ContentState = ContentState()
+    data: DataState = DataState()
 
     def toggle_sidebar(self) -> None:
         self.collapsed = not self.collapsed

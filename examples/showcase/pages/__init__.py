@@ -3,6 +3,23 @@
 Para adicionar um grupo: crie `pages/<grupo>.py`, importe-o aqui e ponha o sub-estado dele em `state.py`.
 """
 
-from . import actions, inputs
+# ruff: noqa: F401 - importar já registra as páginas; os módulos não precisam estar em __all__
+from . import (
+    actions,
+    charts,
+    choice,
+    chrome,
+    content,
+    content_b,
+    custom,
+    data,
+    effects,
+    effects_sys,
+    external,
+    inputs,
+    layout,
+    layout_b,
+    overlay,
+)
 
 __all__ = ["actions", "inputs"]
