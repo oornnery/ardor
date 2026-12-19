@@ -1,0 +1,86 @@
+@layer components {
+  /* Mermaid */
+  .ui-mermaid {
+    display: flex;
+    justify-content: center;
+    overflow: auto;
+    max-width: 100%;
+  }
+  .ui-mermaid svg {
+    max-width: 100%;
+    height: auto;
+  }
+  .ui-markdown .ui-mermaid {
+    margin: 1rem 0;
+  }
+  .ui-mermaid-error,
+  .ui-map-error {
+    margin: 0;
+    padding: 0.5rem 0.75rem;
+    font-size: 0.875rem;
+    color: var(--muted-foreground);
+  }
+
+  /* Mapa (Leaflet): o css da lib vai na camada base e aqui vem o visual do tema */
+  .ui-map {
+    position: relative;
+    isolation: isolate; /* os z-index internos do leaflet não passam por cima de diálogos e menus */
+    min-height: 8rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--muted);
+    color: var(--foreground);
+    font: inherit;
+    overflow: hidden;
+  }
+  .ui-map .leaflet-control-attribution {
+    background: var(--background);
+    color: var(--muted-foreground);
+    font-size: 0.6875rem;
+    border-top-left-radius: var(--radius);
+  }
+  .ui-map .leaflet-control-attribution a {
+    color: var(--foreground);
+  }
+  .ui-map .leaflet-bar {
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: none;
+    overflow: hidden;
+  }
+  .ui-map .leaflet-bar a {
+    background: var(--background);
+    color: var(--foreground);
+    border-bottom: 1px solid var(--border);
+  }
+  .ui-map .leaflet-bar a:hover {
+    background: var(--accent);
+    color: var(--accent-foreground);
+  }
+  .ui-map .leaflet-bar a:focus-visible,
+  .ui-map .leaflet-marker-icon:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 1px;
+  }
+  .ui-map .leaflet-bar a:last-child {
+    border-bottom: 0;
+  }
+  .ui-map .leaflet-popup-content-wrapper {
+    background: var(--popover);
+    color: var(--popover-foreground);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: none;
+    font-size: 0.875rem;
+  }
+  .ui-map .leaflet-popup-tip {
+    background: var(--popover);
+    box-shadow: none;
+  }
+  .ui-map .leaflet-popup-content {
+    margin: 0.5rem 0.75rem;
+  }
+  .ui-map a.leaflet-popup-close-button {
+    color: var(--muted-foreground);
+  }
+}

@@ -136,7 +136,10 @@ def _fence(lines: list[str], i: int) -> tuple[str, int]:
     while i < len(lines) and not lines[i].startswith("```"):
         body.append(lines[i])
         i += 1
-    return code_block("\n".join(body), lang), i + 1
+    code = "\n".join(body)
+    if lang == "mermaid":  # o JS do Markdown desenha o diagrama (components/embeds.py)
+        return f'<div class="ui-mermaid" data-mermaid="{html.escape(code, quote=True)}"></div>', i + 1
+    return code_block(code, lang), i + 1
 
 
 def _block(lines: list[str], i: int) -> tuple[str, int]:

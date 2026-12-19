@@ -30,6 +30,7 @@ from .components.content import (
 )
 from .components.data import List, Log, Pagination, Table, TableColumn, Tree, TreeItem
 from .components.datatable import DataTable, TableState
+from .components.embeds import Map, Marker, Mermaid
 from .components.form import (
     Button,
     Checkbox,
@@ -203,13 +204,16 @@ __all__ = [
     "List",
     "Log",
     "Look",
+    "Map",
     "Markdown",
+    "Marker",
     "Menu",
     "MenuItem",
     "MenuLabel",
     "MenuSeparator",
     "Menubar",
     "MenubarMenu",
+    "Mermaid",
     "NavGroup",
     "NavItem",
     "NavLink",
