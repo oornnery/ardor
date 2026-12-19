@@ -139,6 +139,7 @@ class NativeTransport:
         win.expose(*bridge(session, name))
         transport.attach(win)
         _listen_drops(win, session, name)
+        _ghost(win, transport.headless)
         _allow_remote(win)
         win.events.closed += lambda: session.window_closed(name)
         return transport
@@ -275,11 +276,34 @@ OFF_SCREEN = -32000  # px; canto que nenhum monitor alcança
 
 def _out_of_sight(headless: bool) -> dict[str, Any]:
     """Argumentos de `create_window` para a janela não aparecer. No Linux quem esconde é o Qt (`headless_env`).
-    Fora dele a janela vai para fora da tela em vez de nascer escondida: escondido, o WebView2 para de desenhar
-    (a foto sai em branco) e o WKWebView segura animações e `requestAnimationFrame`."""
+    No Windows ela vai para fora da tela: escondido, o WebView2 para de desenhar e a foto sai em branco.
+    No macOS nasce escondida e `_ghost` a põe na tela transparente."""
     if not headless or sys.platform.startswith("linux"):
         return {}
-    return {"x": OFF_SCREEN, "y": OFF_SCREEN}
+    if sys.platform == "win32":
+        return {"x": OFF_SCREEN, "y": OFF_SCREEN}
+    return {"hidden": True}
+
+
+def _ghost(win: webview.Window, headless: bool) -> None:
+    """macOS: a janela headless entra na tela com opacidade zero e sem receber o mouse. Só escondida, o WKWebView
+    segura animações e `requestAnimationFrame`; posta fora da tela pelo pywebview, a janela nem abre."""
+    if not headless or sys.platform != "darwin":
+        return
+
+    def show() -> None:
+        from PyObjCTools import AppHelper  # ty: ignore[import-not-found]
+
+        native: Any = win.native
+
+        def appear() -> None:
+            native.setAlphaValue_(0.0)
+            native.setIgnoresMouseEvents_(True)
+            native.orderFrontRegardless()
+
+        AppHelper.callAfter(appear)
+
+    win.events.before_load += show
 
 
 def run_native(
@@ -321,6 +345,7 @@ def run_native(
         win.expose(*bridge(session))
         transport.attach(win)
         _listen_drops(win, session)
+        _ghost(win, transport.headless)
         _allow_remote(win)
         win.events.closing += session.close  # on_close roda com a janela ainda aberta
         win.events.closed += session.close_windows  # fechar a principal fecha as outras
