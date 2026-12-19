@@ -202,6 +202,9 @@ def _allow_remote(win: webview.Window) -> None:
     """Deixa a página (um arquivo local) carregar da rede (tiles do `Map`, imagem por URL) e copiar para a área
     de transferência. O Qt bloqueia os dois por padrão."""
 
+    if not sys.platform.startswith("linux"):
+        return  # WebView2 (Windows) e WKWebView (macOS) não são Qt e já deixam a página local carregar da rede
+
     def allow() -> None:  # roda na thread da GUI: o Qt não deixa tocar widgets de outra
         from qtpy.QtWebEngineCore import QWebEnginePage, QWebEngineSettings
 
