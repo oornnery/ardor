@@ -334,7 +334,7 @@ O desenho completo, com as alternativas pesadas e as medições dos protótipos,
 
 ## Estado do projeto
 
-Versão 0.0.18, ainda não publicada no PyPI. Histórico por versão no [`CHANGELOG.md`](CHANGELOG.md).
+Versão 0.0.19, ainda não publicada no PyPI. Histórico por versão no [`CHANGELOG.md`](CHANGELOG.md).
 
 ### O que já tem
 
@@ -347,10 +347,13 @@ Versão 0.0.18, ainda não publicada no PyPI. Histórico por versão no [`CHANGE
 - **Desktop**: várias janelas no mesmo estado (`App(windows=...)`, `open_window`), janela sem moldura
   (`App(frameless=True)` + `TitleBar`), menu nativo com atalhos, diálogos de arquivo, controle da janela (`window()`), confirmar ao fechar, atalhos de
   teclado da app (`keys=`).
+- **Animações**: entrada e saída no estilo do shadcn em diálogos, painéis, menus, dicas, listas e avisos;
+  altura animada em `Accordion` e `Collapsible`; desligam no `Appearance` e com `prefers-reduced-motion`.
+- **Realce de sintaxe** em `Code` e `Markdown`: python, js, json, bash, html, css, toml, yaml e sql.
 - **Tema**: claro, escuro e sistema; tokens próprios; `Appearance` em tempo real; modo compacto; Geist.
 - **Saídas de emergência**: `Html`, `Element`, `JsComponent`, `css=`/`js=` com o CSS do usuário em
   `@layer user`.
-- **Testes**: `Tester` sem janela, 258 testes na rodada padrão e 15 na janela nativa (headless por padrão), que também medem digitação rápida
+- **Testes**: `Tester` sem janela, 268 testes na rodada padrão e 16 na janela nativa (headless por padrão), que também medem digitação rápida
   (30 teclas seguidas, texto e cursor certos, nenhum eco atrasado), memória (2000 cliques: +94 KB no Python,
   DOM estável) e a
   latência.

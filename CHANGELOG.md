@@ -2,6 +2,30 @@
 
 Versões marcadas com tags no git. Até a 0.0.4 o pacote se chamava `leve` (nome provisório).
 
+## 0.0.19 (2026-12-19)
+
+Novo:
+
+- Transições de entrada e saída (fade, zoom, deslizar) em `Dialog`, `Sheet`, `Drawer`, `Popover`, menus,
+  `HoverCard`, `Tooltip`, `Select`, `Combobox`, `CommandPalette`, toast, `Alert` e `Banner`; altura animada em
+  `Accordion` e `Collapsible`; fade na troca de aba e de página; `Sidebar` com largura animada. Variáveis
+  `--duration-fast`, `--duration-base`, `--duration-slow` e `--ease-out`. Um tipo JS próprio sai animado com
+  `leave: true`.
+- Realce de sintaxe: python mais rico (decorador, nome de função, constantes, f-string) e html, css, toml,
+  yaml e sql. `true`, `false` e `None` passam da classe `tk-k` para `tk-b`.
+- Vitrine: 35 demos passam a funcionar de verdade (estado muda, resultado aparece).
+- No modo dev, patch para um nó que não existe avisa no console.
+
+Corrigido:
+
+- `Table` e `DataTable`: as linhas vão até a borda; sem divisórias soltas no cabeçalho.
+- Links em `Alert`, `Banner` e outras descrições usam a cor primária.
+- `Page(height=)` vale dentro de uma `Column`; gatilho do `DatePicker` alinhado à esquerda; reticências do
+  `Pagination` centralizadas; `Combobox` com a seta do `Select`; `Tags` desabilitado esmaece; `Toolbar` segue o
+  alinhamento do pai; `InputGroup` na altura do `Input`; espaço do `Fieldset`; botão contorno no escuro.
+- O item ativo da barra lateral não fica mais atrás do rodapé preso.
+- O aviso `qt.qpa.wayland.textinput` do Qt fica calado.
+
 ## 0.0.18 (2026-12-19)
 
 Quebra de API:
