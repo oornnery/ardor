@@ -151,10 +151,22 @@ def dropzone_view(s: Dropzone):
     yield Text(", ".join(s.got), key="echo")
 
 
+def windows_app() -> App[Any]:
+    module = _import_example("windows")
+    return App(module.Board(), module.view, windows=module.WINDOWS, title="Janelas", frameless=True)
+
+
+def showcase_app() -> App[Any]:
+    sys.path.insert(0, str(EXAMPLES))
+    return importlib.import_module("showcase.app").build_app()  # pelo nome: o ty não enxerga examples/
+
+
 LOCAL_APPS: dict[str, Callable[[], App[Any]]] = {
+    "showcase": showcase_app,
     "typing": lambda: App(Typing(), typing_view),
     "rotor": lambda: App(Rotor(), rotor_view),
     "dropzone": lambda: App(Dropzone(), dropzone_view),
+    "windows": windows_app,
 }
 
 
@@ -418,6 +430,75 @@ def mem_list(page: Page) -> dict[str, Any]:
     return _memory(page, "() => document.querySelector('[data-key=rotate]').click()", 3000)
 
 
+def _other_window(page: Page) -> Page:
+    """A janela que não é a do `page` (o inspetor), já montada."""
+    import webview
+
+    page.until("document.querySelectorAll('.ui-titlebar').length")
+    deadline = time.monotonic() + 5
+    while len(webview.windows) < 2 and time.monotonic() < deadline:
+        time.sleep(POLL_S)
+    other = Page.__new__(Page)
+    other.win = next(w for w in webview.windows if w is not page.win)
+    other.until("document.querySelectorAll('[data-id]').length > 1", timeout=15)
+    return other
+
+
+ERROR_HOOK = """(() => { window.__errs = []; const log = console.error;
+  console.error = (...a) => { window.__errs.push(a.map(String).join(' ').slice(0, 300)); log(...a); };
+  addEventListener('error', (e) => window.__errs.push('onerror: ' + e.message)); return 1; })()"""
+PAGE_PROBE = """(() => { const main = document.querySelector('.ui-page');
+  document.querySelector('dialog[open]')?.close();
+  const out = {head: main.innerText.slice(0, 60), len: main.innerText.length, top: main.scrollTop,
+    errs: window.__errs.splice(0)};
+  main.scrollTop = main.scrollHeight; return out; })()"""
+MIN_PAGE_TEXT = 80  # caracteres: uma página de verdade tem título, descrição e demo
+
+
+def showcase_pages(page: Page) -> dict[str, Any]:
+    """Clica em cada item da barra lateral, na ordem: toda página desenha, sem erro de JS, e começa no topo
+    (cada passo deixa a anterior rolada até o fim)."""
+    page.js(ERROR_HOOK)
+    count = page.js("document.querySelectorAll('.ui-nav-item').length")
+    bad = []
+    head = ""
+    for index in range(count):
+        label = page.js(
+            f"(() => {{ const el = document.querySelectorAll('.ui-nav-item')[{index}]; el.click();"
+            " return el.textContent.trim(); })()"
+        )
+        time.sleep(0.15)
+        seen = page.js(PAGE_PROBE)
+        moved = seen["head"] != head  # um item que abre um diálogo não troca a página
+        head = seen["head"]
+        if seen["errs"] or seen["len"] < MIN_PAGE_TEXT or (moved and seen["top"] != 0):
+            bad.append({"page": label, **seen})
+    assert not bad, f"{len(bad)} de {count} páginas com problema: {bad[:3]}"
+    return {"pages": count}
+
+
+def windows(page: Page) -> dict[str, Any]:
+    """Abre o inspetor: nasce sem aparecer (headless vale para todas as janelas), segue o estado da principal,
+    manda eventos de volta e fecha pelo X da TitleBar, o que a principal fica sabendo."""
+    from qtpy.QtGui import QGuiApplication
+
+    labels = page.js("[...document.querySelectorAll('.ui-titlebar-button')].map(b => b.getAttribute('aria-label'))")
+    assert labels == ["Minimizar", "Maximizar", "Fechar"], labels
+    assert page.js("!!document.querySelector('.ui-titlebar-drag.pywebview-drag-region')")
+    page.click_text("button", "Abrir inspetor")
+    inspector = _other_window(page)
+    platform = QGuiApplication.platformName()
+    assert os.environ.get("ARDOR_SHOW") or platform == "offscreen", f"a 2ª janela apareceu na tela ({platform})"
+    assert inspector.js("document.querySelector('.ui-titlebar-title').textContent") == "Inspetor"
+    page.click("button[aria-label=Aumentar]")
+    inspector.until("document.querySelector('.ui-code').textContent.includes('\"count\": 1')")
+    inspector.click_text("button", "Zerar daqui")
+    page.until("document.querySelector('[data-key=value]').textContent === '0'")
+    inspector.click(".ui-titlebar-button.close")
+    page.until("[...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'Abrir inspetor')")
+    return {"platform": platform}
+
+
 SCENARIOS: dict[str, tuple[str, Callable[[Page], dict[str, Any]]]] = {
     "todo": ("todo", todo),
     "debounce": ("todo", debounce),
@@ -428,23 +509,29 @@ SCENARIOS: dict[str, tuple[str, Callable[[Page], dict[str, Any]]]] = {
     "bench-dashboard": ("dashboard", bench_dashboard),
     "typing": ("typing", typing),
     "filedrop": ("dropzone", filedrop),
+    "showcase-pages": ("showcase", showcase_pages),
     "mem-counter": ("counter", mem_counter),
     "mem-list": ("rotor", mem_list),
+    "windows": ("windows", windows),
 }
 
 
-def _load_app(example: str) -> App[Any]:
-    if example in LOCAL_APPS:
-        return LOCAL_APPS[example]()
+def _import_example(example: str) -> Any:
     spec = importlib.util.spec_from_file_location(f"example_{example}", EXAMPLES / f"{example}.py")
     assert spec
     assert spec.loader
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
-    states = [
-        v for v in vars(module).values() if isinstance(v, type) and issubclass(v, State) and v.__module__ == spec.name
-    ]
+    return module
+
+
+def _load_app(example: str) -> App[Any]:
+    if example in LOCAL_APPS:
+        return LOCAL_APPS[example]()
+    module = _import_example(example)
+    name = module.__name__
+    states = [v for v in vars(module).values() if isinstance(v, type) and issubclass(v, State) and v.__module__ == name]
     state = states[-1](hosts=module._seed()) if example == "dashboard" else states[-1]()
     return App(state, module.view, menu=getattr(module, "MENU", ()))
 

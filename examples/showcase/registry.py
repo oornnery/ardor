@@ -72,6 +72,7 @@ GROUPS: dict[str, Group] = {
                 "Page",
                 "PageHeader",
                 "Sidebar",
+                "SidebarTrigger",
                 "NavItem",
                 "Resizable",
                 "Fit",
@@ -149,7 +150,7 @@ GROUPS: dict[str, Group] = {
             "Moldura",
             "app-window",
             "Peças da moldura de uma app: tema, busca, atalhos e aparência.",
-            ("ThemeToggle", "SearchButton", "Shortcuts", "Appearance", "FileDrop"),
+            ("ThemeToggle", "SearchButton", "Shortcuts", "Appearance", "FileDrop", "TitleBar"),
         ),
         Group(
             "charts",
@@ -180,6 +181,7 @@ GROUPS: dict[str, Group] = {
                 "set_theme",
                 "set_title",
                 "window",
+                "open_window",
                 "copy",
                 "focus",
                 "scroll_to",
@@ -207,6 +209,7 @@ COVERED: dict[str, str] = {
     "MenuItem": "DropdownMenu", "MenuLabel": "DropdownMenu", "MenuSeparator": "DropdownMenu",
     "MenubarMenu": "Menubar", "NavGroup": "NavigationMenu", "NavLink": "NavigationMenu", "TableColumn": "Table",
     "TableState": "DataTable", "TreeItem": "Tree", "Marker": "Map", "Look": "Appearance",
+    "close_window": "open_window", "window_open": "open_window",
 }  # fmt: skip
 # Nomes públicos que não são componentes (a base da lib).
 INFRA = frozenset({"App", "Menu", "State", "Field", "FieldRef", "FrozenStateError", "Node"})
@@ -215,8 +218,6 @@ INFRA = frozenset({"App", "Menu", "State", "Field", "FieldRef", "FrozenStateErro
 # As páginas que não são de um componente: (título, ícone).
 FIXED: dict[str, tuple[str, str]] = {
     "inicio": ("Início", "house"),
-    "temas": ("Temas", "palette"),
-    "atalhos": ("Atalhos", "keyboard"),
     "ajustes": ("Ajustes", "settings"),
 }
 
@@ -277,5 +278,6 @@ def neighbours(slug: str) -> tuple[Doc | None, Doc | None]:
 
 
 def all_slugs() -> list[str]:
-    """Todas as páginas na ordem de andar com Alt+←/→: as fixas, depois os componentes."""
-    return [*FIXED, *(d.slug for d in ordered())]
+    """Todas as páginas na ordem de andar com Alt+←/→: o início, os componentes e, por último, os ajustes."""
+    first, *rest = FIXED
+    return [first, *(d.slug for d in ordered()), *rest]

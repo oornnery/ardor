@@ -67,6 +67,7 @@ from ardor.components.layout import (
     Scroll,
     Separator,
     Sidebar,
+    SidebarTrigger,
     Spacer,
     Stack,
     StatusBar,
@@ -205,16 +206,19 @@ def menu_items() -> list[MenuItem | MenuSeparator]:
 
 def header() -> Header:
     return Header(
+        SidebarTrigger(Gallery.collapsed),
+        Separator(orientation="vertical", height=4),
+        Text("Galeria", weight="semibold"),
+        Spacer(),
         SearchButton("Buscar...", on_click=Gallery.open_palette),
         Button(icon="maximize", on_click=Gallery.open_dialog, variant="ghost", tooltip="Diálogo"),
         Button(icon="panel-right", on_click=Gallery.open_sheet, variant="ghost", tooltip="Painel"),
         ThemeToggle(),
-        title="Galeria",
     )
 
 
 def sidebar(s: Gallery):
-    with Sidebar(title="ardor", collapsed=s.collapsed, on_toggle=Gallery.toggle_sidebar):
+    with Sidebar(title="ardor", collapsed=s.collapsed):
         yield NavItem(
             "Visão geral",
             icon="layout-dashboard",

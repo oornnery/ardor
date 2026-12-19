@@ -68,6 +68,7 @@ from ardor import (
     Sidebar,
     SidebarFooter,
     SidebarGroup,
+    SidebarTrigger,
     Spacer,
     Stat,
     State,
@@ -257,7 +258,7 @@ def share(orders: tuple[Order, ...], attr: str, names: tuple[str, ...]) -> list[
 
 
 class Admin(State):
-    collapsed: bool = False
+    collapsed: bool = os.environ.get("ADMIN_COLLAPSED") == "1"
     palette: bool = False
     dark: bool = os.environ.get("ADMIN_THEME") == "dark"
     orders: tuple[Order, ...] = field(default_factory=make_orders)
@@ -641,7 +642,6 @@ def sidebar(s: Admin):
         subtitle="Painel da loja",
         icon="store",
         collapsed=s.collapsed,
-        on_toggle=Admin.toggle_sidebar,
     ):
         for group, pages in NAV:
             with SidebarGroup(group, key=group):
@@ -681,6 +681,8 @@ def shell(s: Admin):
             yield sidebar(s)
             with Page(gap=5):
                 with Header():
+                    yield SidebarTrigger(Admin.collapsed)
+                    yield Separator(orientation="vertical", height=4)
                     yield Breadcrumb([("Aurora", "overview"), (screen.title, page)], to=True)
                     yield Spacer()
                     yield SearchButton("Buscar...")

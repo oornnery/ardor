@@ -58,9 +58,30 @@ def test_typing_in_an_input_demo_updates_state():
 def test_prev_next_keys_walk_the_pages():
     t = Tester(build_app())
     t.press("alt+arrowright")
-    assert t.page == "temas"
+    assert t.page == "button"
     t.press("alt+arrowleft")
     assert t.page == "inicio"
+    t.close()
+
+
+def test_themes_and_shortcuts_are_floating_not_pages():
+    assert "temas" not in FIXED
+    assert "atalhos" not in FIXED
+    t = Tester(build_app())
+    t.press("ctrl+,")
+    assert t.state.themes_open is True
+    t.press("ctrl+/")
+    assert t.state.shortcuts_open is True
+    t.close()
+
+
+def test_sidebar_trigger_collapses_the_sidebar():
+    t = Tester(build_app())
+    trigger = next(n for n in _walk(t.tree) if n.kind == "sidebar-trigger")
+    t.send(trigger, "change", True)
+    assert t.state.collapsed is True
+    t.press("ctrl+b")
+    assert t.state.collapsed is False
     t.close()
 
 
@@ -112,3 +133,21 @@ def _walk(node):
     yield node
     for child in node.children:
         yield from _walk(child)
+
+
+def test_every_page_renders_and_every_demo_opens_its_code_tab(caplog):
+    t = Tester(build_app())
+    seen: dict[str, str] = {}
+    for slug in registry.all_slugs():
+        t.navigate(slug)
+        assert t.page == slug
+        for node in _walk(t.tree):
+            if node.kind != "tabs" or not str(node.key).startswith("tabs-"):
+                continue
+            demo_id = str(node.key).removeprefix("tabs-")
+            assert seen.setdefault(demo_id, slug) == slug, f"demo {demo_id} em {seen[demo_id]} e {slug}"
+            t.change(node.key, f"{demo_id}:code")
+            assert t.find(f"code-{demo_id}").props["text"].strip()
+    assert len(seen) > 250
+    assert "erro na app" not in caplog.text
+    t.close()

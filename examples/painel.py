@@ -33,10 +33,12 @@ from ardor import (
     Row,
     SearchButton,
     Select,
+    Separator,
     Shortcuts,
     Sidebar,
     SidebarFooter,
     SidebarGroup,
+    SidebarTrigger,
     SortableList,
     Spacer,
     Stat,
@@ -188,7 +190,6 @@ def view(s: Painel):
                 subtitle="v0.1.0",
                 icon="activity",
                 collapsed=s.collapsed,
-                on_toggle=Painel.toggle_sidebar,
             ):
                 with SidebarGroup("Plataforma"):
                     yield NavItem("Início", icon="house", active=s.page == "home", on_click=Painel.go, value="home")
@@ -201,7 +202,11 @@ def view(s: Painel):
                         yield Badge(f"{online} de {len(SERVERS)} online", tone="outline", dot="success")
                         yield Text("última checagem agora", size="xs", muted=True)
             with Page(gap=4):
-                with Header("Início" if s.page == "home" else "Servidores"):
+                with Header():
+                    yield SidebarTrigger(Painel.collapsed)
+                    yield Separator(orientation="vertical", height=4)
+                    yield Text("Início" if s.page == "home" else "Servidores", weight="semibold")
+                    yield Spacer()
                     yield Badge("Manutenção em 2", tone="warning", dot=True)
                     yield Badge("Backup ativo", tone="outline", dot="success")
                     yield SearchButton("Buscar ou rodar...")

@@ -211,7 +211,10 @@ def fmt_default(p: inspect.Parameter) -> str:
 
 def props_rows(name: str, props: Mapping[str, str]) -> list[tuple[str, str, str, str]]:
     """(nome, tipo, padrão, descrição) de cada parâmetro de `props`, lidos da assinatura do componente."""
-    params = inspect.signature(getattr(ardor, name), eval_str=True).parameters
+    try:
+        params = inspect.signature(getattr(ardor, name), eval_str=True).parameters
+    except ValueError, TypeError:  # sem assinatura legível (`raw` é um tipo embutido): tipo e padrão vêm vazios
+        params = {}
     rows = []
     for pname, text in props.items():
         p = params.get(pname)

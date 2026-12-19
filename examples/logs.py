@@ -33,7 +33,9 @@ from ardor import (
     Page,
     Resizable,
     Row,
+    Separator,
     Sidebar,
+    SidebarTrigger,
     Spacer,
     State,
     StatusBar,
@@ -320,7 +322,7 @@ def view(s: LogView):
     rows = [vars(e) for e in s.visible()]
     with Column(gap=0, grow=True):
         with Row(gap=0, grow=True, align="stretch"):
-            with Sidebar(title="Leitor de logs", collapsed=s.collapsed, on_toggle=LogView.toggle_sidebar):
+            with Sidebar(title="Leitor de logs", collapsed=s.collapsed):
                 yield NavItem("Logs", icon="scroll-text", active=s.page == "logs", on_click=LogView.go, value="logs")
                 yield Spacer()
                 yield NavItem(
@@ -328,7 +330,11 @@ def view(s: LogView):
                 )
             with Page(gap=4):
                 title = (Path(s.path).name if s.path else "Logs") if s.page == "logs" else "Ajustes"
-                with Header(title):
+                with Header():
+                    yield SidebarTrigger(LogView.collapsed)
+                    yield Separator(orientation="vertical", height=4)
+                    yield Text(title, weight="semibold")
+                    yield Spacer()
                     yield Button(
                         icon="search", on_click=LogView.open_palette, variant="ghost", tooltip="Comandos (Ctrl+K)"
                     )

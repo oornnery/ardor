@@ -54,5 +54,13 @@ def test_memory_and_dom_stay_flat_over_thousands_of_events(scenario):
     print(f"\n{scenario}: {result['events']} eventos, crescimento {result['growth']}")
 
 
+def test_every_showcase_page_renders_without_js_errors_and_starts_at_the_top():
+    assert run("showcase-pages")["pages"] > 100
+
+
 def test_file_drop_delivers_real_paths_through_the_native_bridge():
     run("filedrop")
+
+
+def test_second_window_is_headless_shares_state_and_closes_by_its_titlebar():
+    run("windows")

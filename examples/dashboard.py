@@ -28,7 +28,9 @@ from ardor import (
     Page,
     Row,
     Select,
+    Separator,
     Sidebar,
+    SidebarTrigger,
     Spacer,
     Sparkline,
     Stat,
@@ -249,7 +251,7 @@ def add_dialog(s: Pinga):
 def view(s: Pinga):
     with Column(gap=0, grow=True):
         with Row(gap=0, grow=True, align="stretch"):
-            with Sidebar(title="Pinga", collapsed=s.collapsed, on_toggle=Pinga.toggle_sidebar):
+            with Sidebar(title="Pinga", collapsed=s.collapsed):
                 yield NavItem(
                     "Visão geral",
                     icon="layout-dashboard",
@@ -262,7 +264,11 @@ def view(s: Pinga):
                     "Ajustes", icon="settings", active=s.page == "settings", on_click=Pinga.go, value="settings"
                 )
             with Page():
-                with Header("Visão geral" if s.page == "overview" else "Ajustes"):
+                with Header():
+                    yield SidebarTrigger(Pinga.collapsed)
+                    yield Separator(orientation="vertical", height=4)
+                    yield Text("Visão geral" if s.page == "overview" else "Ajustes", weight="semibold")
+                    yield Spacer()
                     yield Button(
                         icon="search", on_click=Pinga.open_palette, variant="ghost", tooltip="Comandos (Ctrl+K)"
                     )

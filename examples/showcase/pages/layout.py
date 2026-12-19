@@ -10,6 +10,7 @@ from ardor import (
     Center,
     Column,
     Grid,
+    Header,
     Heading,
     Icon,
     Image,
@@ -19,9 +20,11 @@ from ardor import (
     PageHeader,
     Resizable,
     Row,
+    Separator,
     Sidebar,
     SidebarFooter,
     SidebarGroup,
+    SidebarTrigger,
     Spacer,
     Span,
     Stack,
@@ -57,9 +60,6 @@ class LayoutState(State):
     lines: tuple[str, ...] = ("Servidor iniciado na porta 8000", "Conectado ao banco")
     status_clicks: int = 0
     menu_pick: str = ""
-
-    def toggle_sidebar(self) -> None:
-        self.collapsed = not self.collapsed
 
     def pick_nav(self, value: str) -> None:
         self.nav = value
@@ -438,7 +438,7 @@ def sidebar_basic(s):
     with Row(height=72, width="100%", css=FRAME):
         with Sidebar(
             title="Ardor", subtitle="Plano Pro", icon="layers",
-            collapsed=s.layout.collapsed, on_toggle=LayoutState.toggle_sidebar,
+            collapsed=s.layout.collapsed,
         ):  # fmt: skip
             with SidebarGroup("Plataforma"):
                 yield NavItem(
@@ -466,9 +466,27 @@ def sidebar_basic(s):
                     on_click=LayoutState.pick_nav,
                     value="settings",
                 )
-        with Page():
-            yield Heading(s.layout.nav.capitalize(), level=3)
-            yield Text("O conteúdo da página ao lado da barra.", muted=True)
+        with Column(gap=0, grow=True):
+            with Header():
+                yield SidebarTrigger(LayoutState.collapsed)
+                yield Separator(orientation="vertical", height=4)
+                yield Text(s.layout.nav.capitalize(), weight="medium")
+            with Page():
+                yield Text("O conteúdo da página ao lado da barra.", muted=True)
+
+
+def sidebar_trigger_demo(s):
+    with Row(height=60, width="100%", css=FRAME):
+        with Sidebar(title="Ardor", icon="layers", collapsed=s.layout.collapsed):
+            yield NavItem("Entrada", icon="inbox", active=True)
+            yield NavItem("Enviados", icon="send")
+        with Column(gap=0, grow=True):
+            with Header():
+                yield SidebarTrigger(LayoutState.collapsed)
+                yield Separator(orientation="vertical", height=4)
+                yield Text("Entrada", weight="medium")
+            with Page():
+                yield Text("Clique no botão do cabeçalho.", muted=True)
 
 
 def sidebar_plain():
@@ -489,7 +507,8 @@ def sidebar_doc(s):
         demo(
             sidebar_basic,
             "Completa",
-            "`on_toggle` mostra o botão de recolher; recolhida, a barra vira só ícones.",
+            "O `SidebarTrigger` fica no cabeçalho da página; recolhida, a barra mostra o logo e só ícones. "
+            "O `SidebarFooter` prende Ajustes no fim.",
             width=44,
         ),
         demo(sidebar_plain, "Simples", "Só `title` e os itens.", width=44),
@@ -498,9 +517,27 @@ def sidebar_doc(s):
             "subtitle": "Uma linha pequena embaixo do título (versão, plano).",
             "icon": "Ícone Lucide do logo, num quadrado da cor primária.",
             "collapsed": "Mostra só os ícones.",
-            "on_toggle": "Handler do botão de recolher; sem ele o botão não aparece.",
         },
-        also=("SidebarGroup", "SidebarFooter"),
+        also=("SidebarGroup", "SidebarFooter", "SidebarTrigger"),
+    )
+
+
+@docs("layout", "SidebarTrigger")
+def sidebar_trigger_doc(s):
+    yield page(
+        "SidebarTrigger",
+        "Botão do cabeçalho que recolhe e expande a `Sidebar`, como o do shadcn.",
+        demo(
+            sidebar_trigger_demo,
+            "No cabeçalho",
+            "`SidebarTrigger(S.collapsed)` liga ao mesmo campo de `Sidebar(collapsed=...)`.",
+            width=44,
+        ),
+        props={
+            "collapsed": "O campo (ou valor) que diz se a barra está recolhida.",
+            "on_change": "Handler que recebe o valor novo; no lugar da gravação no campo.",
+            "label": "Nome acessível e dica do botão.",
+        },
     )
 
 

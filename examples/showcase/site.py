@@ -1,22 +1,16 @@
-"""As páginas fixas: Início, Temas, Atalhos e Ajustes."""
+"""As páginas fixas: Início e Ajustes (Temas e Atalhos são flutuantes, em shell.py)."""
 
 from __future__ import annotations
 
 from ardor import (
-    Alert,
-    Appearance,
-    Badge,
     Button,
     Card,
     Code,
     Column,
     Grid,
     Heading,
-    Input,
     Link,
-    Progress,
     Row,
-    Shortcuts,
     Switch,
     Text,
     ToggleGroup,
@@ -24,7 +18,7 @@ from ardor import (
 
 from .kit import READING, DemoUi, prose
 from .registry import DOCS, GROUPS, ordered
-from .state import BINDINGS, Showcase
+from .state import Showcase
 
 INSTALL = """uv sync --extra qt
 uv run python examples/showcase"""
@@ -45,24 +39,6 @@ def view(s: Counter):
 
 
 App(Counter(), view, title="Contador").run()"""
-
-# Os tokens do tema: (nome, nome do texto que vai em cima, quando houver).
-TOKEN_GROUPS = (
-    ("Superfícies", (("background", "foreground"), ("card", "card-foreground"), ("popover", "popover-foreground"))),
-    (
-        "Marca",
-        (
-            ("primary", "primary-foreground"),
-            ("secondary", "secondary-foreground"),
-            ("accent", "accent-foreground"),
-            ("muted", "muted-foreground"),
-        ),
-    ),
-    ("Estados", (("destructive", "destructive-foreground"), ("success", None), ("warning", None), ("info", None))),
-    ("Linhas", (("border", None), ("input", None), ("ring", None))),
-    ("Gráficos", tuple((f"chart-{n}", None) for n in range(1, 6))),
-    ("Barra lateral", (("sidebar", "sidebar-foreground"), ("sidebar-accent", "sidebar-accent-foreground"))),
-)
 
 
 def intro(title: str, description: str):
@@ -91,7 +67,7 @@ def group_card(key: str):
 
 
 def home(s):
-    first = ordered()[0].slug if DOCS else "temas"
+    first = ordered()[0].slug if DOCS else "ajustes"
     with Column(gap=8, css=READING, key="home"):
         yield from intro(
             "ardor",
@@ -99,7 +75,7 @@ def home(s):
         )
         with Row(gap=2):
             yield Button("Ver os componentes", icon_right="arrow-right", to=first)
-            yield Button("Personalizar o tema", variant="outline", icon="palette", to="temas")
+            yield Button("Personalizar o tema", variant="outline", icon="palette", on_click=Showcase.open_themes)
         with Column(gap=3):
             yield Heading("Instalação", level=2)
             yield Text("Precisa de Python 3.14 ou mais novo. No Linux a janela usa o Qt.", muted=True, size="sm")
@@ -115,78 +91,6 @@ def home(s):
             with Grid(min_cell=64, gap=4):
                 for key in GROUPS:
                     yield group_card(key)
-
-
-# ---------------------------------------------------------------- Temas
-
-
-def swatch(token: str, fg: str | None):
-    box = {
-        "background": f"var(--{token})",
-        "border": "1px solid var(--border)",
-        "border-radius": "calc(var(--radius) - 2px)",
-    }
-    with Column(gap=1, key=token):
-        with Row(height=14, align="center", justify="center", css=box):
-            if fg:
-                yield Text("Aa", weight="medium", css={"color": f"var(--{fg})"})
-        yield Text(token, size="sm", weight="medium")
-        yield Text(f"--{token}", mono=True, size="xs", muted=True)
-
-
-def token_group(title: str, tokens: tuple[tuple[str, str | None], ...]):
-    with Column(gap=3, key=title):
-        yield Heading(title, level=3)
-        with Grid(min_cell=36, gap=4):
-            for token, fg in tokens:
-                yield swatch(token, fg)
-
-
-def theme_preview(s):
-    with Card(title="Prévia", description="Os componentes lendo as mesmas variáveis.", key="preview"):
-        with Row(wrap=True, gap=2):
-            yield Button("Primário", variant="primary")
-            yield Button("Contorno", variant="outline")
-            yield Button("Destrutivo", variant="destructive")
-            yield Badge("Sucesso", tone="success")
-            yield Badge("Aviso", tone="warning")
-        yield Progress(64)
-        yield Input("", placeholder="Um campo")
-        yield Switch(True, "Ligado")
-
-
-def themes(s):
-    with Column(gap=8, css=READING, key="themes"):
-        yield from intro(
-            "Temas",
-            "Cada cor é uma variável CSS com o nome do shadcn. Mude a aparência e veja o app inteiro acompanhar.",
-        )
-        with Grid(cols="1fr 1fr", gap=4):
-            with Card(
-                title="Personalização", description="Modo, cor base, destaque, raio, escala e animações.", key="look"
-            ):
-                yield Appearance(Showcase.look, heading=False)
-            yield theme_preview(s)
-        for title, tokens in TOKEN_GROUPS:
-            yield token_group(title, tokens)
-
-
-# ---------------------------------------------------------------- Atalhos
-
-
-def shortcuts(s):
-    groups: dict[str, list[tuple[str, str]]] = {}
-    for b in BINDINGS:
-        groups.setdefault(b.group, []).append((b.keys, b.label))
-    with Column(gap=8, css=READING, key="shortcuts"):
-        yield from intro("Atalhos", "Os atalhos da vitrine. Os de Ctrl e Alt funcionam mesmo com um campo em foco.")
-        yield Shortcuts(groups)
-        yield Alert(
-            "Seus próprios atalhos",
-            'App(keys={"ctrl+b": Estado.metodo}) liga uma tecla a um handler; MenuItem(shortcut=...) também.',
-            tone="info",
-            icon="info",
-        )
 
 
 # ---------------------------------------------------------------- Ajustes

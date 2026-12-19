@@ -21,6 +21,7 @@ from .pages.external import EmbedsState
 from .pages.inputs import InputsState
 from .pages.layout import LayoutState
 from .pages.overlay import OverlayState
+from .pages.windows import WindowsState
 
 type Handler = Callable[..., Any]
 
@@ -28,7 +29,8 @@ type Handler = Callable[..., Any]
 class Showcase(State):
     collapsed: bool = False
     palette: bool = False
-    look_open: bool = False
+    themes_open: bool = False
+    shortcuts_open: bool = False
     look: Look = Look(mode="light")
     ui: DemoUi = DemoUi()
     # um sub-estado por grupo de demos: ao escrever um grupo novo, acrescente a linha dele aqui
@@ -40,6 +42,7 @@ class Showcase(State):
     charts: ChartsState = ChartsState()
     embeds: EmbedsState = EmbedsState()
     effects: EffectsState = EffectsState()
+    windows: WindowsState = WindowsState()
     custom: CustomState = CustomState()
     layout: LayoutState = LayoutState()
     content: ContentState = ContentState()
@@ -51,8 +54,11 @@ class Showcase(State):
     def toggle_theme(self) -> None:
         set_app_mode(self, "light" if self.look.mode == "dark" else "dark")
 
-    def open_look(self) -> None:
-        self.look_open = True
+    def open_themes(self) -> None:
+        self.themes_open = True
+
+    def open_shortcuts(self) -> None:
+        self.shortcuts_open = True
 
     def open_palette(self) -> None:
         self.palette = True
@@ -80,13 +86,14 @@ BINDINGS = (
     Binding("Ctrl+K", "Buscar páginas e ações", "Geral"),  # a CommandPalette abre sozinha
     Binding("Ctrl+B", "Recolher ou abrir a barra lateral", "Geral", Showcase.toggle_sidebar),
     Binding("Ctrl+D", "Trocar o tema claro e escuro", "Geral", Showcase.toggle_theme),
-    Binding("Ctrl+,", "Abrir a personalização", "Geral", Showcase.open_look),
+    Binding("Ctrl+,", "Abrir os temas", "Geral", Showcase.open_themes),
+    Binding("Ctrl+/", "Ver os atalhos", "Geral", Showcase.open_shortcuts),
     Binding("Alt+←", "Página anterior", "Navegação", DemoUi.previous_page),
     Binding("Alt+→", "Próxima página", "Navegação", DemoUi.next_page),
-    Binding("↑ ↓", "Mover na lista da busca", "Busca"),
-    Binding("Enter", "Abrir o item escolhido", "Busca"),
-    Binding("Esc", "Fechar a busca, o painel ou o diálogo", "Busca"),
-    Binding("Tab", "Ir para o próximo controle de uma demo", "Demos"),
+    Binding("↑ ↓", "Mover na lista", "Paleta de comandos"),
+    Binding("Enter", "Abrir o item escolhido", "Paleta de comandos"),
+    Binding("Esc", "Fechar a paleta, o painel ou o diálogo", "Paleta de comandos"),
+    Binding("Tab", "Ir para o próximo controle", "Demos"),
     Binding("← →", "Trocar de aba (Preview e Código)", "Demos"),
 )
 
