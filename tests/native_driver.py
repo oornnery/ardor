@@ -170,6 +170,8 @@ def gallery_inputs(page: Page) -> dict[str, Any]:
     page.key("[aria-haspopup=listbox]", "ArrowDown")
     page.key("[aria-haspopup=listbox]", "Enter")
     page.until(f"document.querySelector('[aria-haspopup=listbox]').textContent !== {json.dumps(first)}")
+    page.click_text("[role=tab]", "Dados")  # a tabela vive na segunda aba
+    page.until("document.querySelector('.ui-table')")
     page.js(
         "document.querySelector('.ui-table').scrollIntoView();"
         " document.querySelector('.ui-table-body').scrollTop = 40 * 30000"
