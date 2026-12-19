@@ -119,3 +119,18 @@ def test_column_menu_hides_a_column_but_never_the_last_one():
     assert t.state.table.hidden == ("total", "status")
     t.send("dt-table", "hide", "name")
     assert [c["name"] for c in table_of(t, "dt").props["columns"]] == ["name"]
+
+
+def test_column_menu_lists_values_and_picking_some_keeps_only_those_rows():
+    t = Tester(App(Dash(), view))
+    facets = table_of(t, "dt").props["facets"]
+    assert facets["status"] == [["ok", 4]]
+    assert [text for text, _ in facets["name"]] == ["ana", "Bia", "Caio", "Dani"]
+    t.send("dt-table", "picks", ["name", ["ana", "Dani"]])
+    assert names(t, "dt") == ["ana", "Dani"]
+    assert table_of(t, "dt").props["picks"] == {"name": ["ana", "Dani"]}
+    t.send("dt-table", "picks", ["name", ["Zé"]])  # valor que a coluna não tem: recusado
+    assert t.state.table.picks == (("name", ("ana", "Dani")),)
+    t.send("dt-table", "picks", ["name", []])
+    assert t.state.table.picks == ()
+    assert len(names(t, "dt")) == 4

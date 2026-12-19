@@ -7,6 +7,7 @@ as linhas filtradas e ordenadas são calculadas aqui, em Python. O JS só desenh
 from __future__ import annotations
 
 import dataclasses
+from collections import Counter
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from typing import Any
@@ -26,7 +27,8 @@ class TableState:
     """Estado de um `DataTable`: `Orders.table = TableState()` e `DataTable(rows, cols, state=Orders.table)`.
 
     `selected` guarda a posição (em `rows`) de cada linha marcada; `sort` é `(coluna, decrescente)`;
-    `order` é a ordem das colunas depois de arrastadas; `filters` tem um `(coluna, texto)` por coluna filtrada.
+    `order` é a ordem das colunas depois de arrastadas; `filters` tem um `(coluna, texto)` por coluna filtrada
+    e `picks`, um `(coluna, valores marcados)`.
     """
 
     query: str = ""
@@ -34,6 +36,7 @@ class TableState:
     hidden: tuple[str, ...] = ()
     order: tuple[str, ...] = ()
     filters: tuple[tuple[str, str], ...] = ()
+    picks: tuple[tuple[str, tuple[str, ...]], ...] = ()
     selected: tuple[int, ...] = ()
     page: int = 1
 
@@ -72,6 +75,11 @@ def _order(rows: tuple[Any, ...], cols: tuple[TableColumn, ...], state: TableSta
             i, col = by_name[name]
             needle = text.casefold()
             order = [n for n in order if needle in col.text(col.raw(rows[n], i)).casefold()]
+    for name, values in state.picks:
+        if name in by_name and values:
+            i, col = by_name[name]
+            wanted = set(values)
+            order = [n for n in order if col.text(col.raw(rows[n], i)) in wanted]
     if state.sort is not None and state.sort[0] in by_name:
         i, col = by_name[state.sort[0]]
         order.sort(key=lambda n: _order_key(col.raw(rows[n], i)), reverse=state.sort[1])
@@ -80,7 +88,8 @@ def _order(rows: tuple[Any, ...], cols: tuple[TableColumn, ...], state: TableSta
 
 def _view(rows: tuple[Any, ...], cols: tuple[TableColumn, ...], state: TableState, page_size: int | None) -> _View:
     """Calcula (e guarda) a página atual; o mesmo objeto de linhas mantém a `version` da tabela estável."""
-    key = (id(rows), state.query, state.sort, state.filters, state.page, page_size, tuple(c.name for c in cols))
+    names = tuple(c.name for c in cols)
+    key = (id(rows), state.query, state.sort, state.filters, state.picks, state.page, page_size, names)
     hit = _cache.get(key)
     if hit is not None:
         return hit[1]
@@ -93,6 +102,27 @@ def _view(rows: tuple[Any, ...], cols: tuple[TableColumn, ...], state: TableStat
         _cache.pop(next(iter(_cache)))
     _cache[key] = (rows, view)  # guarda `rows` para o id() não ser reaproveitado por outro objeto
     return view
+
+
+_facet_cache: dict[tuple[Any, ...], tuple[Any, dict[str, list[tuple[str, int]]]]] = {}
+MAX_FACETS = 50  # coluna com mais valores distintos que isto não lista opções no menu (só a busca)
+
+
+def _facets(rows: tuple[Any, ...], cols: tuple[TableColumn, ...]) -> dict[str, list[tuple[str, int]]]:
+    """Os valores de cada coluna e em quantas linhas aparecem, do mais comum ao mais raro. Guardado por `rows`."""
+    key = (id(rows), tuple(c.name for c in cols))
+    hit = _facet_cache.get(key)
+    if hit is not None:
+        return hit[1]
+    found: dict[str, list[tuple[str, int]]] = {}
+    for i, col in enumerate(cols):
+        counts = Counter(col.text(col.raw(row, i)) for row in rows)
+        if len(counts) <= MAX_FACETS:
+            found[col.name] = sorted(counts.items(), key=lambda pair: (-pair[1], pair[0].casefold()))
+    if len(_facet_cache) >= CACHE_SIZE:
+        _facet_cache.pop(next(iter(_facet_cache)))
+    _facet_cache[key] = (rows, found)  # guarda `rows` para o id() não ser reaproveitado por outro objeto
+    return found
 
 
 def _count_text(picked: int, total: int, select: bool) -> str:
@@ -159,6 +189,9 @@ class DataTable(Column):
             filters=dict(current.filters),
             on_filter=lambda state, name, text: update(state, lambda ts: _filtered(ts, name, text)),
             on_hide=lambda state, name: update(state, lambda ts: _toggled(cols, ts, name)),
+            facets=_facets(data, cols),
+            picks=dict(current.picks),
+            on_picks=lambda state, name, values: update(state, lambda ts: _picked(ts, name, values)),
             row_height=row_height,
             fit=bool(page_size),
             label=label,
@@ -220,6 +253,11 @@ def _moved(cols: tuple[TableColumn, ...], ts: TableState, name: str, target: str
 def _filtered(ts: TableState, name: str, text: str) -> dict[str, Any]:
     others = tuple(pair for pair in ts.filters if pair[0] != name)
     return {"filters": (*others, (name, text)) if text else others, "page": 1}
+
+
+def _picked(ts: TableState, name: str, values: tuple[str, ...]) -> dict[str, Any]:
+    others = tuple(pair for pair in ts.picks if pair[0] != name)
+    return {"picks": (*others, (name, values)) if values else others, "page": 1}
 
 
 def _toggled(cols: tuple[TableColumn, ...], ts: TableState, name: str) -> dict[str, Any]:

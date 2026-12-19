@@ -57,14 +57,15 @@ function dataMenuHead(el, cell, col) {
   btn.append(UI.h("span", "", col.label));
   const marks = [];
   if (col.sortable) marks.push(UI.ICONS[sorted ? (st.sort[1] ? "arrowDown" : "arrowUp") : "updown"]);
-  if (st.filters[col.name]) marks.push(el._node.p.menu_icons.filter);
+  const filtered = !!st.filters[col.name] || !!st.picks[col.name]?.length;
+  if (filtered) marks.push(el._node.p.menu_icons.filter);
   for (const inner of marks) {
     const mark = UI.h("span", `ui-table-arrow${inner === marks[0] && col.sortable && !sorted ? "" : " active"}`);
     mark.setAttribute("aria-hidden", "true");
     mark.append(UI.icon(inner, 14));
     btn.append(mark);
   }
-  if (st.filters[col.name]) btn.setAttribute("aria-description", `Filtrada por ${st.filters[col.name]}`);
+  if (filtered) btn.setAttribute("aria-description", "Coluna filtrada");
   btn.addEventListener("click", () => dataColMenuOpen(el, col, btn));
   cell.append(btn);
 }
@@ -88,6 +89,45 @@ function dataColMenu() {
   return panel;
 }
 
+// Os valores da coluna, com caixa de marcar e a contagem de linhas; a busca do menu também estreita esta lista.
+function dataColOptions(el, col, options, input) {
+  const st = el._table.st;
+  const panel = el._table.colmenu;
+  const list = UI.h("div", "ui-table-colopts");
+  list.setAttribute("role", "group");
+  list.setAttribute("aria-label", `Valores de ${col.label}`);
+  const picked = new Set(st.picks[col.name] || []);
+  const rows = options.map(([text, count]) => {
+    const btn = UI.h("button", "ui-menu-item");
+    btn.type = "button";
+    btn.setAttribute("role", "menuitemcheckbox");
+    btn.setAttribute("aria-checked", String(picked.has(text)));
+    btn.tabIndex = -1;
+    const box = UI.glyph("span", "ui-table-colbox", "check", 12);
+    box.setAttribute("aria-hidden", "true");
+    btn.append(box, UI.h("span", "ui-menu-text", text || "(vazio)"), UI.h("span", "ui-menu-shortcut", String(count)));
+    btn.addEventListener("click", () => {
+      if (picked.has(text)) picked.delete(text);
+      else picked.add(text);
+      btn.setAttribute("aria-checked", String(picked.has(text)));
+      UI.emit(el._node.id, "picks", [col.name, [...picked]]); // o menu fica aberto: dá para marcar várias
+    });
+    list.append(btn);
+    panel._items.push(btn);
+    return [btn, text.toLowerCase()];
+  });
+  const narrow = () => {
+    const needle = input.value.trim().toLowerCase();
+    for (const [btn, text] of rows) {
+      btn.hidden = !!needle && !text.includes(needle);
+      btn.disabled = btn.hidden; // fora da navegação por setas
+    }
+  };
+  input.addEventListener("input", narrow);
+  narrow();
+  return list;
+}
+
 const DATA_FILTER_DELAY = 200; // ms sem digitar antes de mandar o filtro da coluna
 
 function dataColMenuOpen(el, col, trigger) {
@@ -95,7 +135,6 @@ function dataColMenuOpen(el, col, trigger) {
   const st = el._table.st;
   const panel = el._table.colmenu;
   const names = (p.columns || []).map((c) => c.name);
-  const at = names.indexOf(col.name);
   Object.assign(panel, { _trigger: trigger, _col: col.name, _items: [], _input: null });
   panel.replaceChildren();
   const item = (text, inner, event, data, { active = false, disabled = false } = {}) => {
@@ -112,13 +151,10 @@ function dataColMenuOpen(el, col, trigger) {
     });
     panel.append(btn);
     panel._items.push(btn);
+    return btn;
   };
-  if (col.sortable) {
-    const now = st.sort && st.sort[0] === col.name ? st.sort[1] : null;
-    item("Crescente", UI.ICONS.arrowUp, "sort", [col.name, false], { active: now === false });
-    item("Decrescente", UI.ICONS.arrowDown, "sort", [col.name, true], { active: now === true });
-    panel.append(UI.h("div", "ui-menu-sep"));
-  }
+  // uma linha só: a busca da coluna e, ao lado, os dois botões de ordem (só o ícone)
+  const bar = UI.h("div", "ui-table-colbar");
   const box = UI.h("label", "ui-table-colsearch");
   const input = UI.h("input", "ui-input-control");
   input.placeholder = `Filtrar ${col.label}...`;
@@ -130,47 +166,101 @@ function dataColMenuOpen(el, col, trigger) {
     timer = setTimeout(() => UI.emit(el._node.id, "filter", [col.name, input.value]), DATA_FILTER_DELAY);
   });
   box.append(UI.icon(p.menu_icons.search, 14), input);
-  panel.append(box);
+  bar.append(box);
+  panel.append(bar);
   panel._items.push(input);
   panel._input = input;
-  if (st.filters[col.name]) item("Limpar filtro", UI.ICONS.x, "filter", [col.name, ""]);
-  if (p.reorder || p.hide) panel.append(UI.h("div", "ui-menu-sep"));
-  if (p.reorder) {
-    item("Mover para a esquerda", UI.ICONS.left, "reorder", [col.name, names[at - 1]], { disabled: at <= 0 });
-    item("Mover para a direita", UI.ICONS.right, "reorder", [col.name, names[at + 1]], {
-      disabled: at >= names.length - 1,
-    });
+  if (col.sortable) {
+    const now = st.sort && st.sort[0] === col.name ? st.sort[1] : null;
+    for (const [label, icon, desc] of [
+      ["Ordem crescente", "arrowUp", false],
+      ["Ordem decrescente", "arrowDown", true],
+    ]) {
+      const btn = UI.glyph("button", `ui-table-colsort${now === desc ? " active" : ""}`, icon, 14);
+      btn.type = "button";
+      btn.title = label;
+      btn.setAttribute("aria-label", label);
+      btn.setAttribute("aria-pressed", String(now === desc));
+      btn.addEventListener("click", () => {
+        panel.hidePopover();
+        UI.emit(el._node.id, "sort", [col.name, desc]);
+      });
+      bar.append(btn);
+      panel._items.push(btn);
+    }
   }
-  if (p.hide) item("Ocultar coluna", p.menu_icons.hide, "hide", col.name, { disabled: names.length < 2 });
+  const options = p.facets?.[col.name] || [];
+  if (options.length) panel.append(dataColOptions(el, col, options, input));
+  if (st.filters[col.name] || st.picks[col.name]?.length) {
+    const clear = item("Limpar filtro", UI.ICONS.x, "filter", [col.name, ""]);
+    clear.addEventListener("click", () => UI.emit(el._node.id, "picks", [col.name, []]));
+  }
+  if (p.hide) {
+    panel.append(UI.h("div", "ui-menu-sep"));
+    item("Ocultar coluna", p.menu_icons.hide, "hide", col.name, { disabled: names.length < 2 });
+  }
   panel.showPopover();
 }
 
-// Segurar e arrastar o cabeçalho troca a coluna de lugar: solta em cima de outra e toma a posição dela.
+const DATA_DRAG_START = 5; // px que o ponteiro anda antes de o clique virar arrasto
+
+// Segurar e arrastar o cabeçalho troca a coluna de lugar. A coluna acompanha o ponteiro e as vizinhas abrem
+// espaço deslizando. Com eventos de ponteiro, não o arrastar-e-soltar nativo, que trava a janela do Qt no Wayland.
 function dataHeadDrag(el, cell, col) {
   const t = el._table;
-  cell.draggable = true;
   cell.classList.add("draggable");
-  cell.addEventListener("dragstart", (ev) => {
-    t.dragCol = col.name;
-    ev.dataTransfer.effectAllowed = "move";
-    ev.dataTransfer.setData("text/plain", col.label);
-    cell.classList.add("dragging");
+  const grip = UI.h("span", "ui-table-grip");
+  grip.setAttribute("aria-hidden", "true");
+  grip.append(UI.icon(el._node.p.menu_icons.grip, 14));
+  cell.prepend(grip);
+  cell.addEventListener("pointerdown", (ev) => {
+    if (ev.button !== 0 || ev.target.closest(".ui-table-resize")) return;
+    const cells = [...t.head.querySelectorAll("[data-col]")];
+    const boxes = cells.map((c) => c.getBoundingClientRect());
+    const from = cells.indexOf(cell);
+    const x0 = ev.clientX;
+    let to = from;
+    let moving = false;
+    const move = (e) => {
+      const dx = e.clientX - x0;
+      if (!moving && Math.abs(dx) < DATA_DRAG_START) return;
+      moving = true;
+      cell.classList.add("dragging");
+      t.head.classList.add("reordering");
+      cell.style.transform = `translateX(${dx}px)`;
+      const center = boxes[from].left + boxes[from].width / 2 + dx;
+      const over = boxes.findIndex((r) => center >= r.left && center < r.right);
+      to = over < 0 ? (center < boxes[0].left ? 0 : cells.length - 1) : over;
+      cells.forEach((other, i) => {
+        if (other === cell) return;
+        const shift = from < to && i > from && i <= to ? -1 : to < from && i >= to && i < from ? 1 : 0;
+        other.style.transform = shift ? `translateX(${shift * boxes[from].width}px)` : "";
+      });
+    };
+    const stop = (e) => {
+      document.removeEventListener("pointermove", move);
+      document.removeEventListener("pointerup", stop);
+      document.removeEventListener("pointercancel", stop);
+      if (!moving) return;
+      t.dragged = true; // o clique que vem depois de soltar não abre o menu nem ordena
+      setTimeout(() => (t.dragged = false));
+      const name = e.type === "pointerup" && to !== from ? el._node.p.columns[to]?.name : null;
+      if (name != null) {
+        // encaixa no lugar novo e espera o Python mandar as colunas na ordem nova (o cabeçalho é refeito)
+        cell.style.transform = `translateX(${boxes[to].left - boxes[from].left + (to > from ? boxes[to].width - boxes[from].width : 0)}px)`;
+        UI.emit(el._node.id, "reorder", [col.name, name]);
+        return;
+      }
+      for (const other of cells) other.style.transform = "";
+      cell.addEventListener("transitionend", () => t.head.classList.remove("reordering"), { once: true });
+      cell.classList.remove("dragging");
+    };
+    document.addEventListener("pointermove", move);
+    document.addEventListener("pointerup", stop);
+    document.addEventListener("pointercancel", stop);
   });
-  cell.addEventListener("dragend", () => {
-    t.dragCol = null;
-    for (const other of t.head.children) other.classList.remove("dragging", "drop");
-  });
-  cell.addEventListener("dragover", (ev) => {
-    if (t.dragCol == null || t.dragCol === col.name) return;
-    ev.preventDefault();
-    cell.classList.add("drop");
-  });
-  cell.addEventListener("dragleave", () => cell.classList.remove("drop"));
-  cell.addEventListener("drop", (ev) => {
-    ev.preventDefault();
-    cell.classList.remove("drop");
-    if (t.dragCol != null && t.dragCol !== col.name) UI.emit(el._node.id, "reorder", [t.dragCol, col.name]);
-  });
+  // capture: chega antes do botão do cabeçalho
+  cell.addEventListener("click", (ev) => t.dragged && ev.stopPropagation(), true);
 }
 
 function dataResizeStart(el, index, ev) {
@@ -206,7 +296,6 @@ function dataHeadCell(el, col, index, last) {
   if (!last) {
     const grip = UI.h("span", "ui-table-resize");
     grip.setAttribute("aria-hidden", "true");
-    grip.addEventListener("mousedown", (ev) => ev.preventDefault()); // a alça muda a largura, não arrasta a coluna
     grip.addEventListener("pointerdown", (ev) => dataResizeStart(el, index, ev));
     cell.append(grip);
   }
@@ -368,6 +457,7 @@ function dataTableReset(el) {
   for (const row of t.st.rows.values()) row.remove();
   t.st.rows.clear();
   t.layer.replaceChildren();
+  UI.replay(t.layer);
 }
 
 // O cabeçalho só reserva o espaço da barra de rolagem quando o corpo tem uma.
@@ -539,7 +629,7 @@ UI.kind("table", {
       all: null,
       menu: p.actions ? dataActionsMenu(el, p.actions) : null,
       colmenu: p.filters != null ? dataColMenu() : null,
-      dragCol: null,
+      dragged: false,
       st: {
         rows: new Map(),
         version: p.version,
@@ -549,6 +639,7 @@ UI.kind("table", {
         selected: p.selected ?? null,
         sort: p.sort || null,
         filters: p.filters || {},
+        picks: p.picks || {},
         checked: new Set(p.checked || []),
         widths: null,
       },
@@ -589,8 +680,8 @@ UI.kind("table", {
     } else if (prop === "sort") {
       t.st.sort = value || null;
       dataTableHead(el);
-    } else if (prop === "filters" && value != null && t.colmenu) {
-      t.st.filters = value;
+    } else if ((prop === "filters" || prop === "picks") && t.colmenu) {
+      t.st[prop] = value || {};
       dataTableHead(el);
     } else if (prop === "empty") {
       t.empty.textContent = value || "";

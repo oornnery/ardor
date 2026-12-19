@@ -158,6 +158,20 @@ def _column_handler(fn: Handler, names: set[str], shape: str) -> Handler:
     return handler
 
 
+def _picks_handler(fn: Handler, facets: Mapping[str, Sequence[tuple[str, int]]]) -> Handler:
+    """Valores marcados no menu de uma coluna: só passam os que a coluna oferece."""
+
+    def handler(state: Any, data: Any) -> None:
+        if not isinstance(data, (list, tuple)) or len(data) != 2 or data[0] not in facets:
+            raise ValueError("coluna inválida")
+        known = {text for text, _ in facets[data[0]]}
+        if not isinstance(data[1], (list, tuple)) or not all(value in known for value in data[1]):
+            raise ValueError("opção de filtro inválida")
+        fn(state, data[0], tuple(dict.fromkeys(data[1])))
+
+    return handler
+
+
 def _check_handler(valid: Callable[[Any], bool], on_check: Handler) -> Handler:
     def handler(state: Any, data: Any) -> None:
         if not isinstance(data, (list, tuple)) or len(data) != 2 or not isinstance(data[1], bool) or not valid(data[0]):
@@ -176,7 +190,7 @@ def _bool_handler(fn: Handler) -> Handler:
     return handler
 
 
-_MENU_ICONS = {"search": "search", "filter": "list-filter", "hide": "eye-off"}
+_MENU_ICONS = {"search": "search", "filter": "list-filter", "hide": "eye-off", "grip": "grip-vertical"}
 
 
 class Table(Node):
@@ -194,8 +208,10 @@ class Table(Node):
       `fit=True` tira o teto de altura (tabelas paginadas).
     - `on_reorder(state, coluna, alvo)`: segurar e arrastar um cabeçalho para cima de outro.
     - `filters={coluna: texto}` troca o clique de ordenar por um menu no cabeçalho, com ordem crescente e
-      decrescente, busca na coluna (`on_filter(state, coluna, texto)`), mover e ocultar (`on_hide(state, coluna)`).
-      Filtrar e ordenar as linhas é do estado, como no `sort`.
+      decrescente, busca na coluna (`on_filter(state, coluna, texto)`) e ocultar (`on_hide(state, coluna)`).
+      `facets={coluna: [(valor, quantas linhas), ...]}` lista no menu os valores da coluna, com caixas de marcar;
+      `picks={coluna: [valores marcados]}` e `on_picks(state, coluna, valores)`. Filtrar e ordenar as linhas é do
+      estado, como no `sort`.
     """
 
     kind = "table"
@@ -222,6 +238,9 @@ class Table(Node):
         filters: Mapping[str, str] | None = None,
         on_filter: Handler | None = None,
         on_hide: Handler | None = None,
+        facets: Mapping[str, Sequence[tuple[str, int]]] | None = None,
+        picks: Mapping[str, Sequence[str]] | None = None,
+        on_picks: Handler | None = None,
         fit: bool = False,
         **props: Any,
     ) -> None:
@@ -242,6 +261,7 @@ class Table(Node):
         )
         names = {col.name for _, col in self.shown}
         menu_mode = filters is not None
+        shown_facets = {k: v for k, v in (facets or {}).items() if k in names}
         super().__init__(
             count=len(data),
             columns=[col.to_json() for _, col in self.shown],
@@ -257,9 +277,15 @@ class Table(Node):
             reorder=on_reorder is not None or None,
             filters={k: v for k, v in filters.items() if k in names and v} if filters is not None else None,
             hide=(menu_mode and on_hide is not None) or None,
-            menu_icons={name: icon_svg(icon) for name, icon in _MENU_ICONS.items()} if menu_mode else None,
+            menu_icons={name: icon_svg(icon) for name, icon in _MENU_ICONS.items()}
+            if menu_mode or on_reorder is not None
+            else None,
+            facets={k: [list(pair) for pair in v] for k, v in shown_facets.items()} if menu_mode else None,
+            picks={k: list(v) for k, v in (picks or {}).items() if k in shown_facets and v} if menu_mode else None,
             **props,
         )
+        if on_picks is not None:
+            self.on("picks", _picks_handler(on_picks, shown_facets))
         if on_reorder is not None:
             self.on("reorder", _column_handler(on_reorder, names, "pair"))
         if on_filter is not None:
@@ -324,15 +350,16 @@ class Table(Node):
 class _ListItem(Node):
     kind = "listitem"
 
-    def __init__(self, content: Node, index: int) -> None:
-        super().__init__(content, index=index, key=index)
+    def __init__(self, content: Node, index: int, disabled: bool = False) -> None:
+        super().__init__(content, index=index, key=index, disabled=disabled or None)
 
 
 class List(Node):
     """Lista simples (não virtual) com escolha: `List(s.items, on_pick=..., selected=0)`.
 
     `render(item)` pode devolver um componente ou texto; sem ele, o item vira texto. Clique ou Enter emite
-    `pick` com o índice, trocado pelo item antes do handler.
+    `pick` com o índice, trocado pelo item antes do handler. `disabled(item)` devolve True para o item que não
+    pode ser escolhido (as setas pulam). Setas, Home/End, PageUp/PageDown e a primeira letra navegam.
     """
 
     kind = "list"
@@ -344,18 +371,21 @@ class List(Node):
         *,
         on_pick: Handler | None = None,
         selected: int | None = None,
+        disabled: Callable[[Any], bool] | None = None,
         empty: str = "Nenhum item",
         **props: Any,
     ) -> None:
         data = tuple(items)
+        off = frozenset(i for i, item in enumerate(data) if disabled is not None and disabled(item))
         children: list[Node] = []
         for index, item in enumerate(data):
             content = render(item) if render is not None else item
-            children.append(_ListItem(coerce("" if content is None else content), index=index))
+            children.append(_ListItem(coerce("" if content is None else content), index, index in off))
         if not children and empty:
             children.append(Text(empty, muted=True, key="empty"))
         super().__init__(*children, selected=selected, **props)
         self.data = data
+        self.off = off
         self.on("pick", on_pick)
 
     def transform_event(self, name: str, data: Any) -> Any:
@@ -363,6 +393,8 @@ class List(Node):
             return data
         if isinstance(data, bool) or not isinstance(data, int) or not 0 <= data < len(self.data):
             return None
+        if data in self.off:
+            raise ValueError("item desabilitado")
         return self.data[data]
 
 

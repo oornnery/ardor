@@ -605,8 +605,8 @@ UI.kind("element", {
 
 const CAL_WEEKDAYS = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
 const CAL_MONTH = new Intl.DateTimeFormat("pt-BR", { month: "long", year: "numeric" });
+const CAL_MONTH_NAME = new Intl.DateTimeFormat("pt-BR", { month: "long" });
 const CAL_LONG = new Intl.DateTimeFormat("pt-BR", { day: "numeric", month: "long", year: "numeric" });
-const CAL_SHORT = new Intl.DateTimeFormat("pt-BR", { day: "numeric", month: "short", year: "numeric" });
 
 function calIso(d) {
   const pad = (n) => String(n).padStart(2, "0");
@@ -632,66 +632,139 @@ function calCapital(text) {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-/** Monta o calendário. `onPick(iso)` recebe o dia escolhido; `el._cal` troca valor, limites e foco. */
-function buildCalendar({ value, min, max, disabled, onPick }) {
-  const st = { value: value || "", min: min || "", max: max || "", disabled: !!disabled };
-  st.focus = calParse(st.value) || new Date();
+// O valor do calendário: texto ISO ("" sem data) ou, no intervalo, `[início, fim]`.
+function calValue(v, range) {
+  if (!range) return typeof v === "string" ? v : "";
+  return Array.isArray(v) && v.length === 2 ? [v[0] || "", v[1] || ""] : ["", ""];
+}
+
+function calSelect(label, options) {
+  const sel = UI.h("select", "ui-calendar-select");
+  sel.setAttribute("aria-label", label);
+  for (const [value, text] of options) sel.append(new Option(text, value));
+  return sel;
+}
+
+// Põe nos seletores o mês e o ano do foco; o ano vai de `min` a `max`, ou de 100 atrás a 20 adiante.
+function calSyncCaption(st, month, year) {
+  const y = st.focus.getFullYear();
+  const lo = Math.min(y, st.min ? Number(st.min.slice(0, 4)) : y - 100);
+  const hi = Math.max(y, st.max ? Number(st.max.slice(0, 4)) : y + 20);
+  if (year.dataset.span !== `${lo}-${hi}`) {
+    year.dataset.span = `${lo}-${hi}`;
+    year.replaceChildren(...Array.from({ length: hi - lo + 1 }, (_, k) => new Option(String(lo + k), String(lo + k))));
+  }
+  month.value = String(st.focus.getMonth());
+  year.value = String(y);
+  month.disabled = year.disabled = st.disabled;
+}
+
+/** Monta o calendário. `onPick(valor)` recebe o dia (ou `[início, fim]`); `el._cal` troca valor, opções e foco. */
+function buildCalendar({ value, min, max, disabled, mode, first_day: first, onPick }) {
+  const st = {
+    min: min || "",
+    max: max || "",
+    disabled: !!disabled,
+    range: mode === "range",
+    first: first || 0,
+    pending: "",
+  };
+  st.value = calValue(value, st.range);
+  st.focus = calParse(st.range ? st.value[0] : st.value) || new Date();
   const el = UI.h("div", "ui-calendar");
   const head = UI.h("div", "ui-calendar-head");
   const prev = UI.glyph("button", "ui-calendar-nav", "left");
   const next = UI.glyph("button", "ui-calendar-nav", "right");
   const caption = UI.h("div", "ui-calendar-caption");
-  caption.setAttribute("aria-live", "polite");
+  const months = Array.from({ length: 12 }, (_, m) => [
+    String(m),
+    calCapital(CAL_MONTH_NAME.format(new Date(2000, m, 1))),
+  ]);
+  const month = calSelect("Mês", months);
+  const year = calSelect("Ano", []);
+  caption.append(month, year);
   prev.type = next.type = "button";
   prev.setAttribute("aria-label", "Mês anterior");
   next.setAttribute("aria-label", "Próximo mês");
   head.append(prev, caption, next);
   const grid = UI.h("table", "ui-calendar-grid");
   grid.setAttribute("role", "grid");
-  el.append(head, grid);
+  const today = UI.h("button", "ui-button ghost sm ui-calendar-today", "Hoje");
+  today.type = "button";
+  el.append(head, grid, today);
 
   const outOfRange = (iso) => st.disabled || (st.min && iso < st.min) || (st.max && iso > st.max);
+  const focusDay = () => grid.querySelector("[tabindex='0']")?.focus();
   const render = () => {
     const first = new Date(st.focus.getFullYear(), st.focus.getMonth(), 1);
-    caption.textContent = calCapital(CAL_MONTH.format(first));
-    grid.setAttribute("aria-label", caption.textContent);
-    grid.replaceChildren(calHead(), calBody(first, st, outOfRange, onPick));
+    calSyncCaption(st, month, year);
+    grid.setAttribute("aria-label", calCapital(CAL_MONTH.format(first)));
+    grid.replaceChildren(calHead(st.first), calBody(first, st, outOfRange, pick));
+    today.disabled = st.disabled;
   };
+  // vai para outro mês mantendo o dia do foco (no último dia, se o mês for menor)
+  const jump = () => {
+    const [y, m] = [Number(year.value), Number(month.value)];
+    st.focus = new Date(y, m, Math.min(st.focus.getDate(), new Date(y, m + 1, 0).getDate()));
+    render();
+  };
+  month.addEventListener("change", jump);
+  year.addEventListener("change", jump);
   const move = (date) => {
     st.focus = date;
     render();
-    grid.querySelector("[tabindex='0']")?.focus();
+    focusDay();
   };
-  prev.addEventListener("click", () => {
-    st.focus = calAddMonths(st.focus, -1);
-    render();
+  function pick(date) {
+    const iso = calIso(date);
+    st.focus = date;
+    if (!st.range) {
+      st.value = iso;
+      onPick(iso);
+    } else if (!st.pending) {
+      st.pending = iso;
+      st.value = [iso, ""];
+      render();
+      focusDay();
+    } else {
+      const done = iso < st.pending ? [iso, st.pending] : [st.pending, iso];
+      st.pending = "";
+      st.value = done;
+      onPick(done);
+    }
+  }
+  prev.addEventListener("click", () => move(calAddMonths(st.focus, -1)));
+  next.addEventListener("click", () => move(calAddMonths(st.focus, 1)));
+  today.addEventListener("click", () => {
+    const now = new Date();
+    if (outOfRange(calIso(now))) move(now);
+    else pick(now);
   });
-  next.addEventListener("click", () => {
-    st.focus = calAddMonths(st.focus, 1);
-    render();
-  });
-  grid.addEventListener("keydown", (ev) => calKey(ev, st, move, outOfRange, onPick));
+  grid.addEventListener("keydown", (ev) => calKey(ev, st, move, outOfRange, pick));
   el._cal = {
     set(v) {
-      st.value = v || "";
-      st.focus = calParse(st.value) || st.focus;
+      st.value = calValue(v, st.range);
+      st.pending = "";
+      st.focus = calParse(st.range ? st.value[0] : st.value) || st.focus;
       render();
     },
-    setLimits(lo, hi, off) {
-      Object.assign(st, { min: lo || "", max: hi || "", disabled: !!off });
+    setOptions(p) {
+      const range = p.mode === "range";
+      if (range !== st.range) st.value = calValue(st.value, range);
+      Object.assign(st, { min: p.min || "", max: p.max || "", disabled: !!p.disabled, range, first: p.first_day || 0 });
       render();
     },
-    focus: () => grid.querySelector("[tabindex='0']")?.focus(),
+    focus: focusDay,
   };
   render();
   return el;
 }
 
-function calHead() {
+function calHead(first) {
   const thead = UI.h("thead");
   const row = UI.h("tr");
-  for (const day of CAL_WEEKDAYS) {
-    const th = UI.h("th", "ui-calendar-weekday", day);
+  for (let i = 0; i < 7; i++) {
+    const th = UI.h("th", "ui-calendar-weekday", CAL_WEEKDAYS[(i + first) % 7]);
     th.scope = "col";
     row.append(th);
   }
@@ -699,17 +772,28 @@ function calHead() {
   return thead;
 }
 
-function calBody(first, st, outOfRange, onPick) {
+// Quantos dias o dia da semana de `date` está depois do primeiro dia da semana.
+const calOffset = (date, first) => (date.getDay() - first + 7) % 7;
+
+function calMarks(iso, st) {
+  if (!st.range) return { on: iso === st.value, start: false, end: false, between: false };
+  const [a, b] = st.value;
+  return { on: iso === a || iso === b, start: iso === a, end: iso === b, between: !!(a && b && iso > a && iso < b) };
+}
+
+function calBody(first, st, outOfRange, pick) {
   const tbody = UI.h("tbody");
   const today = calIso(new Date());
   const focus = calIso(st.focus);
-  const start = calAddDays(first, -first.getDay());
-  const weeks = Math.ceil((first.getDay() + new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate()) / 7);
+  const lead = calOffset(first, st.first);
+  const start = calAddDays(first, -lead);
+  const weeks = Math.ceil((lead + new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate()) / 7);
   for (let w = 0; w < weeks; w++) {
     const row = UI.h("tr");
     for (let d = 0; d < 7; d++) {
       const date = calAddDays(start, w * 7 + d);
       const iso = calIso(date);
+      const mark = calMarks(iso, st);
       const cell = UI.h("td");
       cell.setAttribute("role", "gridcell");
       const btn = UI.h("button", "ui-calendar-day", String(date.getDate()));
@@ -720,14 +804,13 @@ function calBody(first, st, outOfRange, onPick) {
       btn.setAttribute("aria-label", CAL_LONG.format(date));
       btn.classList.toggle("outside", date.getMonth() !== first.getMonth());
       btn.classList.toggle("today", iso === today);
-      btn.classList.toggle("selected", iso === st.value);
-      cell.setAttribute("aria-selected", String(iso === st.value));
+      btn.classList.toggle("selected", mark.on);
+      cell.classList.toggle("range-start", mark.start);
+      cell.classList.toggle("range-end", mark.end);
+      cell.classList.toggle("in-range", mark.between);
+      cell.setAttribute("aria-selected", String(mark.on || mark.between));
       if (iso === today) btn.setAttribute("aria-current", "date");
-      btn.addEventListener("click", () => {
-        st.value = iso;
-        st.focus = date;
-        onPick(iso);
-      });
+      btn.addEventListener("click", () => pick(date));
       cell.append(btn);
       row.append(cell);
     }
@@ -738,20 +821,17 @@ function calBody(first, st, outOfRange, onPick) {
 
 const CAL_STEPS = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 };
 
-function calKey(ev, st, move, outOfRange, onPick) {
+function calKey(ev, st, move, outOfRange, pick) {
   const f = st.focus;
   let date = null;
   if (ev.key in CAL_STEPS) date = calAddDays(f, CAL_STEPS[ev.key]);
   else if (ev.key === "PageUp") date = calAddMonths(f, ev.shiftKey ? -12 : -1);
   else if (ev.key === "PageDown") date = calAddMonths(f, ev.shiftKey ? 12 : 1);
-  else if (ev.key === "Home") date = calAddDays(f, -f.getDay());
-  else if (ev.key === "End") date = calAddDays(f, 6 - f.getDay());
+  else if (ev.key === "Home") date = calAddDays(f, -calOffset(f, st.first));
+  else if (ev.key === "End") date = calAddDays(f, 6 - calOffset(f, st.first));
   else if (ev.key === "Enter" || ev.key === " ") {
     ev.preventDefault();
-    const iso = calIso(f);
-    if (outOfRange(iso)) return;
-    st.value = iso;
-    onPick(iso);
+    if (!outOfRange(calIso(f))) pick(f);
     return;
   } else return;
   ev.preventDefault();
@@ -761,23 +841,19 @@ function calKey(ev, st, move, outOfRange, onPick) {
 UI.kind("calendar", {
   leaf: true,
   create(node) {
-    const p = node.p;
     const el = buildCalendar({
-      value: p.value,
-      min: p.min,
-      max: p.max,
-      disabled: p.disabled,
-      onPick: (iso) => {
-        el._cal.set(iso);
+      ...node.p,
+      onPick: (picked) => {
+        el._cal.set(picked);
         el._cal.focus();
-        UI.emit(el._node.id, "change", iso);
+        UI.emit(el._node.id, "change", picked);
       },
     });
     return el;
   },
   update(el, prop, _value, node) {
     if (prop === "value") el._cal.set(node.p.value);
-    else if (["min", "max", "disabled"].includes(prop)) el._cal.setLimits(node.p.min, node.p.max, node.p.disabled);
+    else if (["min", "max", "disabled", "mode", "first_day"].includes(prop)) el._cal.setOptions(node.p);
     else return false;
     return true;
   },
@@ -785,26 +861,90 @@ UI.kind("calendar", {
 
 // ---------------------------------------------------------------- DatePicker
 
-function datepickerLabel(dp, p) {
-  const date = calParse(p.value);
-  const text = date ? CAL_SHORT.format(date) : p.placeholder || "Escolha uma data";
-  dp.text.textContent = text;
-  dp.trigger.classList.toggle("empty", !date);
-  dp.trigger.setAttribute("aria-label", p.label ? `${p.label}: ${text}` : text);
+const CAL_BR = /^(\d{2})\/(\d{2})\/(\d{4})$/;
+
+function calBr(iso) {
+  const d = calParse(iso);
+  return d ? `${iso.slice(8)}/${iso.slice(5, 7)}/${d.getFullYear()}` : "";
+}
+
+// "dd/mm/aaaa" → ISO, ou "" se não for uma data de verdade
+function calFromBr(text) {
+  const m = CAL_BR.exec(text.trim());
+  if (!m) return "";
+  const iso = `${m[3]}-${m[2]}-${m[1]}`;
+  const d = calParse(iso);
+  return d && calIso(d) === iso ? iso : "";
+}
+
+// Digitar só números: as barras e o " - " do intervalo entram sozinhos.
+function calMask(text, range) {
+  const digits = text.replace(/\D/g, "").slice(0, range ? 16 : 8);
+  const one = (d) => [d.slice(0, 2), d.slice(2, 4), d.slice(4)].filter(Boolean).join("/");
+  return range && digits.length > 8 ? `${one(digits.slice(0, 8))} - ${one(digits.slice(8))}` : one(digits);
+}
+
+function datepickerText(p) {
+  const range = p.mode === "range";
+  const v = calValue(p.value, range);
+  return range ? (v[0] && v[1] ? `${calBr(v[0])} - ${calBr(v[1])}` : "") : calBr(v);
+}
+
+// O que a pessoa digitou → valor novo (ISO ou `[início, fim]`), ou null se for inválido ou fora de min/max.
+function datepickerParse(text, p) {
+  const range = p.mode === "range";
+  const parts = text.split("-").map((t) => t.trim());
+  const isos = parts.map(calFromBr);
+  if (isos.length !== (range ? 2 : 1) || isos.some((iso) => !iso)) return null;
+  isos.sort();
+  if (isos.some((iso) => (p.min && iso < p.min) || (p.max && iso > p.max))) return null;
+  return range ? isos : isos[0];
+}
+
+function datepickerSync(dp, p) {
+  const text = datepickerText(p);
+  dp.input.value = text;
+  dp.input.removeAttribute("aria-invalid");
+  dp.input.placeholder = p.placeholder || (p.mode === "range" ? "dd/mm/aaaa - dd/mm/aaaa" : "dd/mm/aaaa");
+}
+
+function datepickerCommit(wrap) {
+  const dp = wrap._dp;
+  const p = wrap._node.p;
+  const text = dp.input.value.trim();
+  const empty = p.mode === "range" ? ["", ""] : "";
+  const next = text ? datepickerParse(text, p) : empty;
+  if (next === null) {
+    dp.input.setAttribute("aria-invalid", "true");
+    return;
+  }
+  dp.input.removeAttribute("aria-invalid");
+  if (JSON.stringify(next) === JSON.stringify(calValue(p.value, p.mode === "range"))) {
+    datepickerSync(dp, p);
+    return;
+  }
+  dp.cal._cal.set(next);
+  datepickerSync(dp, { ...p, value: next });
+  UI.emit(wrap._node.id, "change", next);
 }
 
 UI.kind("datepicker", {
   leaf: true,
   create(node) {
     const p = node.p;
-    const trigger = UI.h("button", "ui-button outline md ui-datepicker-trigger");
+    const input = UI.h("input", "ui-input-control ui-datepicker-input");
+    input.type = "text";
+    input.autocomplete = "off";
+    input.disabled = !!p.disabled;
+    const wrap = formBox(node, input, `ui-datepicker${p.mode === "range" ? " range" : ""}`);
+    const box = input.parentElement;
+    const trigger = UI.h("button", "ui-input-action ui-datepicker-trigger");
     trigger.type = "button";
     trigger.disabled = !!p.disabled;
+    trigger.setAttribute("aria-label", "Abrir calendário");
     trigger.setAttribute("aria-haspopup", "dialog");
     trigger.setAttribute("aria-expanded", "false");
-    const text = UI.h("span", "ui-datepicker-value");
     if (p.calendar_icon) trigger.append(UI.icon(p.calendar_icon, 16));
-    trigger.append(text);
     const panel = UI.h("div", "ui-datepicker-panel");
     panel.id = `ui-datepicker-${node.id}`;
     panel.setAttribute("popover", "auto");
@@ -812,30 +952,38 @@ UI.kind("datepicker", {
     panel.setAttribute("aria-label", "Escolher data");
     trigger.setAttribute("aria-controls", panel.id);
     trigger.setAttribute("popovertarget", panel.id);
-    const box = UI.h("div", "ui-datepicker");
-    const wrap = UI.field(node, trigger);
-    wrap.replaceChild(box, trigger);
     const cal = buildCalendar({
-      value: p.value,
-      min: p.min,
-      max: p.max,
-      onPick: (iso) => {
+      ...p,
+      disabled: false,
+      onPick: (picked) => {
         panel.hidePopover();
         trigger.focus();
-        datepickerLabel(wrap._dp, { ...wrap._node.p, value: iso });
-        UI.emit(wrap._node.id, "change", iso);
+        datepickerSync(wrap._dp, { ...wrap._node.p, value: picked });
+        UI.emit(wrap._node.id, "change", picked);
       },
     });
     panel.append(cal);
     box.append(trigger, panel);
-    wrap._dp = { trigger, text, cal };
-    datepickerLabel(wrap._dp, p);
+    wrap._dp = { input, trigger, cal, box };
+    datepickerSync(wrap._dp, p);
+    input.addEventListener("input", () => {
+      input.value = calMask(input.value, wrap._node.p.mode === "range");
+      input.removeAttribute("aria-invalid");
+    });
+    input.addEventListener("change", () => datepickerCommit(wrap));
+    input.addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter") datepickerCommit(wrap);
+      else if (ev.key === "ArrowDown" && !panel.matches(":popover-open")) {
+        ev.preventDefault();
+        panel.showPopover();
+      }
+    });
     panel.addEventListener("toggle", (ev) => {
       const isOpen = ev.newState === "open";
       trigger.setAttribute("aria-expanded", String(isOpen));
       if (!isOpen) return;
       cal._cal.set(wrap._node.p.value);
-      positionPanel(panel, trigger);
+      positionPanel(panel, box);
       cal._cal.focus();
     });
     panel.addEventListener("keydown", (ev) => {
@@ -848,11 +996,13 @@ UI.kind("datepicker", {
   },
   update(el, prop, _value, node) {
     const p = node.p;
-    if (prop === "value" || prop === "placeholder" || prop === "label") datepickerLabel(el._dp, p);
-    else if (prop === "min" || prop === "max") el._dp.cal._cal.setLimits(p.min, p.max, false);
-    else if (prop === "disabled") el._dp.trigger.disabled = !!p.disabled;
+    const dp = el._dp;
+    if (["value", "placeholder", "mode"].includes(prop)) datepickerSync(dp, p);
+    if (prop === "mode") dp.box.classList.toggle("range", p.mode === "range");
+    if (["min", "max", "mode", "first_day"].includes(prop)) dp.cal._cal.setOptions({ ...p, disabled: false });
+    else if (prop === "disabled") dp.input.disabled = dp.trigger.disabled = !!p.disabled;
     else if (prop === "error" || prop === "description" || prop === "description_html") UI.fieldHelp(el, p);
-    else return false;
+    else if (!["value", "placeholder", "label"].includes(prop)) return false;
     return true;
   },
 });
@@ -1650,9 +1800,14 @@ UI.kind("timeline", {
   leaf: true,
   create(node) {
     const el = UI.h("ol", "ui-timeline");
-    for (const [title, text, time] of node.p.items || []) {
-      const item = UI.h("li", "ui-timeline-item");
-      item.append(UI.h("span", "ui-timeline-dot"));
+    for (const [title, text, time, opts] of node.p.items || []) {
+      const item = UI.h("li", `ui-timeline-item${opts?.tone ? ` ${opts.tone}` : ""}${opts?.icon ? " has-icon" : ""}`);
+      const dot = UI.h("span", "ui-timeline-dot");
+      if (opts?.icon) {
+        dot.append(UI.icon(opts.icon, 12));
+        dot.setAttribute("aria-hidden", "true");
+      }
+      item.append(dot);
       const content = UI.h("div", "ui-timeline-content");
       const head = UI.h("div", "ui-timeline-head");
       if (title) head.append(UI.h("span", "ui-timeline-title", title));
@@ -1666,27 +1821,50 @@ UI.kind("timeline", {
   },
 });
 
+// Estado de cada passo (feito, atual, a fazer, erro) sem refazer a lista.
+function syncStepper(el, p) {
+  const current = Number(p.current) || 0;
+  const error = p.error ?? -1;
+  el.querySelectorAll(":scope > .ui-step").forEach((item, index) => {
+    const state = index < current ? "done" : index === current ? "current" : "upcoming";
+    item.className = `ui-step ${state}${index === error ? " error" : ""}`;
+    if (state === "current") item.setAttribute("aria-current", "step");
+    else item.removeAttribute("aria-current");
+    const marker = item.querySelector(".ui-step-marker");
+    const icon = index === error ? "x" : state === "done" ? "check" : null;
+    if (icon) marker.replaceChildren(UI.icon(UI.ICONS[icon], 14));
+    else marker.textContent = String(index + 1);
+  });
+}
+
 UI.kind("stepper", {
   leaf: true,
   create(node) {
     const el = UI.h("ol", "ui-stepper");
-    const current = Number(node.p.current) || 0;
+    el.classList.toggle("vertical", node.p.orientation === "vertical");
     (node.p.steps || []).forEach(([title, desc], index) => {
-      const state = index < current ? "done" : index === current ? "current" : "upcoming";
-      const item = UI.h("li", `ui-step ${state}`);
-      if (state === "current") item.setAttribute("aria-current", "step");
-      const marker =
-        state === "done"
-          ? UI.glyph("span", "ui-step-marker", "check", 14)
-          : UI.h("span", "ui-step-marker", String(index + 1));
+      const item = UI.h("li", "ui-step");
+      const marker = UI.h("span", "ui-step-marker");
       marker.setAttribute("aria-hidden", "true");
       const text = UI.h("span", "ui-step-text");
       text.append(UI.h("span", "ui-step-title", title));
       if (desc) text.append(UI.h("span", "ui-step-desc", desc));
-      item.append(marker, text);
+      if (node.p.clickable) {
+        const btn = UI.h("button", "ui-step-btn");
+        btn.type = "button";
+        btn.addEventListener("click", () => UI.emit(el._node.id, "change", index));
+        btn.append(marker, text);
+        item.append(btn);
+      } else item.append(marker, text);
       el.append(item);
     });
+    syncStepper(el, node.p);
     return el;
+  },
+  update(el, prop, _value, node) {
+    if (prop === "current" || prop === "error") syncStepper(el, node.p);
+    else return false;
+    return true;
   },
 });
 
@@ -1750,14 +1928,15 @@ function dataMenuHead(el, cell, col) {
   btn.append(UI.h("span", "", col.label));
   const marks = [];
   if (col.sortable) marks.push(UI.ICONS[sorted ? (st.sort[1] ? "arrowDown" : "arrowUp") : "updown"]);
-  if (st.filters[col.name]) marks.push(el._node.p.menu_icons.filter);
+  const filtered = !!st.filters[col.name] || !!st.picks[col.name]?.length;
+  if (filtered) marks.push(el._node.p.menu_icons.filter);
   for (const inner of marks) {
     const mark = UI.h("span", `ui-table-arrow${inner === marks[0] && col.sortable && !sorted ? "" : " active"}`);
     mark.setAttribute("aria-hidden", "true");
     mark.append(UI.icon(inner, 14));
     btn.append(mark);
   }
-  if (st.filters[col.name]) btn.setAttribute("aria-description", `Filtrada por ${st.filters[col.name]}`);
+  if (filtered) btn.setAttribute("aria-description", "Coluna filtrada");
   btn.addEventListener("click", () => dataColMenuOpen(el, col, btn));
   cell.append(btn);
 }
@@ -1781,6 +1960,45 @@ function dataColMenu() {
   return panel;
 }
 
+// Os valores da coluna, com caixa de marcar e a contagem de linhas; a busca do menu também estreita esta lista.
+function dataColOptions(el, col, options, input) {
+  const st = el._table.st;
+  const panel = el._table.colmenu;
+  const list = UI.h("div", "ui-table-colopts");
+  list.setAttribute("role", "group");
+  list.setAttribute("aria-label", `Valores de ${col.label}`);
+  const picked = new Set(st.picks[col.name] || []);
+  const rows = options.map(([text, count]) => {
+    const btn = UI.h("button", "ui-menu-item");
+    btn.type = "button";
+    btn.setAttribute("role", "menuitemcheckbox");
+    btn.setAttribute("aria-checked", String(picked.has(text)));
+    btn.tabIndex = -1;
+    const box = UI.glyph("span", "ui-table-colbox", "check", 12);
+    box.setAttribute("aria-hidden", "true");
+    btn.append(box, UI.h("span", "ui-menu-text", text || "(vazio)"), UI.h("span", "ui-menu-shortcut", String(count)));
+    btn.addEventListener("click", () => {
+      if (picked.has(text)) picked.delete(text);
+      else picked.add(text);
+      btn.setAttribute("aria-checked", String(picked.has(text)));
+      UI.emit(el._node.id, "picks", [col.name, [...picked]]); // o menu fica aberto: dá para marcar várias
+    });
+    list.append(btn);
+    panel._items.push(btn);
+    return [btn, text.toLowerCase()];
+  });
+  const narrow = () => {
+    const needle = input.value.trim().toLowerCase();
+    for (const [btn, text] of rows) {
+      btn.hidden = !!needle && !text.includes(needle);
+      btn.disabled = btn.hidden; // fora da navegação por setas
+    }
+  };
+  input.addEventListener("input", narrow);
+  narrow();
+  return list;
+}
+
 const DATA_FILTER_DELAY = 200; // ms sem digitar antes de mandar o filtro da coluna
 
 function dataColMenuOpen(el, col, trigger) {
@@ -1788,7 +2006,6 @@ function dataColMenuOpen(el, col, trigger) {
   const st = el._table.st;
   const panel = el._table.colmenu;
   const names = (p.columns || []).map((c) => c.name);
-  const at = names.indexOf(col.name);
   Object.assign(panel, { _trigger: trigger, _col: col.name, _items: [], _input: null });
   panel.replaceChildren();
   const item = (text, inner, event, data, { active = false, disabled = false } = {}) => {
@@ -1805,13 +2022,10 @@ function dataColMenuOpen(el, col, trigger) {
     });
     panel.append(btn);
     panel._items.push(btn);
+    return btn;
   };
-  if (col.sortable) {
-    const now = st.sort && st.sort[0] === col.name ? st.sort[1] : null;
-    item("Crescente", UI.ICONS.arrowUp, "sort", [col.name, false], { active: now === false });
-    item("Decrescente", UI.ICONS.arrowDown, "sort", [col.name, true], { active: now === true });
-    panel.append(UI.h("div", "ui-menu-sep"));
-  }
+  // uma linha só: a busca da coluna e, ao lado, os dois botões de ordem (só o ícone)
+  const bar = UI.h("div", "ui-table-colbar");
   const box = UI.h("label", "ui-table-colsearch");
   const input = UI.h("input", "ui-input-control");
   input.placeholder = `Filtrar ${col.label}...`;
@@ -1823,47 +2037,101 @@ function dataColMenuOpen(el, col, trigger) {
     timer = setTimeout(() => UI.emit(el._node.id, "filter", [col.name, input.value]), DATA_FILTER_DELAY);
   });
   box.append(UI.icon(p.menu_icons.search, 14), input);
-  panel.append(box);
+  bar.append(box);
+  panel.append(bar);
   panel._items.push(input);
   panel._input = input;
-  if (st.filters[col.name]) item("Limpar filtro", UI.ICONS.x, "filter", [col.name, ""]);
-  if (p.reorder || p.hide) panel.append(UI.h("div", "ui-menu-sep"));
-  if (p.reorder) {
-    item("Mover para a esquerda", UI.ICONS.left, "reorder", [col.name, names[at - 1]], { disabled: at <= 0 });
-    item("Mover para a direita", UI.ICONS.right, "reorder", [col.name, names[at + 1]], {
-      disabled: at >= names.length - 1,
-    });
+  if (col.sortable) {
+    const now = st.sort && st.sort[0] === col.name ? st.sort[1] : null;
+    for (const [label, icon, desc] of [
+      ["Ordem crescente", "arrowUp", false],
+      ["Ordem decrescente", "arrowDown", true],
+    ]) {
+      const btn = UI.glyph("button", `ui-table-colsort${now === desc ? " active" : ""}`, icon, 14);
+      btn.type = "button";
+      btn.title = label;
+      btn.setAttribute("aria-label", label);
+      btn.setAttribute("aria-pressed", String(now === desc));
+      btn.addEventListener("click", () => {
+        panel.hidePopover();
+        UI.emit(el._node.id, "sort", [col.name, desc]);
+      });
+      bar.append(btn);
+      panel._items.push(btn);
+    }
   }
-  if (p.hide) item("Ocultar coluna", p.menu_icons.hide, "hide", col.name, { disabled: names.length < 2 });
+  const options = p.facets?.[col.name] || [];
+  if (options.length) panel.append(dataColOptions(el, col, options, input));
+  if (st.filters[col.name] || st.picks[col.name]?.length) {
+    const clear = item("Limpar filtro", UI.ICONS.x, "filter", [col.name, ""]);
+    clear.addEventListener("click", () => UI.emit(el._node.id, "picks", [col.name, []]));
+  }
+  if (p.hide) {
+    panel.append(UI.h("div", "ui-menu-sep"));
+    item("Ocultar coluna", p.menu_icons.hide, "hide", col.name, { disabled: names.length < 2 });
+  }
   panel.showPopover();
 }
 
-// Segurar e arrastar o cabeçalho troca a coluna de lugar: solta em cima de outra e toma a posição dela.
+const DATA_DRAG_START = 5; // px que o ponteiro anda antes de o clique virar arrasto
+
+// Segurar e arrastar o cabeçalho troca a coluna de lugar. A coluna acompanha o ponteiro e as vizinhas abrem
+// espaço deslizando. Com eventos de ponteiro, não o arrastar-e-soltar nativo, que trava a janela do Qt no Wayland.
 function dataHeadDrag(el, cell, col) {
   const t = el._table;
-  cell.draggable = true;
   cell.classList.add("draggable");
-  cell.addEventListener("dragstart", (ev) => {
-    t.dragCol = col.name;
-    ev.dataTransfer.effectAllowed = "move";
-    ev.dataTransfer.setData("text/plain", col.label);
-    cell.classList.add("dragging");
+  const grip = UI.h("span", "ui-table-grip");
+  grip.setAttribute("aria-hidden", "true");
+  grip.append(UI.icon(el._node.p.menu_icons.grip, 14));
+  cell.prepend(grip);
+  cell.addEventListener("pointerdown", (ev) => {
+    if (ev.button !== 0 || ev.target.closest(".ui-table-resize")) return;
+    const cells = [...t.head.querySelectorAll("[data-col]")];
+    const boxes = cells.map((c) => c.getBoundingClientRect());
+    const from = cells.indexOf(cell);
+    const x0 = ev.clientX;
+    let to = from;
+    let moving = false;
+    const move = (e) => {
+      const dx = e.clientX - x0;
+      if (!moving && Math.abs(dx) < DATA_DRAG_START) return;
+      moving = true;
+      cell.classList.add("dragging");
+      t.head.classList.add("reordering");
+      cell.style.transform = `translateX(${dx}px)`;
+      const center = boxes[from].left + boxes[from].width / 2 + dx;
+      const over = boxes.findIndex((r) => center >= r.left && center < r.right);
+      to = over < 0 ? (center < boxes[0].left ? 0 : cells.length - 1) : over;
+      cells.forEach((other, i) => {
+        if (other === cell) return;
+        const shift = from < to && i > from && i <= to ? -1 : to < from && i >= to && i < from ? 1 : 0;
+        other.style.transform = shift ? `translateX(${shift * boxes[from].width}px)` : "";
+      });
+    };
+    const stop = (e) => {
+      document.removeEventListener("pointermove", move);
+      document.removeEventListener("pointerup", stop);
+      document.removeEventListener("pointercancel", stop);
+      if (!moving) return;
+      t.dragged = true; // o clique que vem depois de soltar não abre o menu nem ordena
+      setTimeout(() => (t.dragged = false));
+      const name = e.type === "pointerup" && to !== from ? el._node.p.columns[to]?.name : null;
+      if (name != null) {
+        // encaixa no lugar novo e espera o Python mandar as colunas na ordem nova (o cabeçalho é refeito)
+        cell.style.transform = `translateX(${boxes[to].left - boxes[from].left + (to > from ? boxes[to].width - boxes[from].width : 0)}px)`;
+        UI.emit(el._node.id, "reorder", [col.name, name]);
+        return;
+      }
+      for (const other of cells) other.style.transform = "";
+      cell.addEventListener("transitionend", () => t.head.classList.remove("reordering"), { once: true });
+      cell.classList.remove("dragging");
+    };
+    document.addEventListener("pointermove", move);
+    document.addEventListener("pointerup", stop);
+    document.addEventListener("pointercancel", stop);
   });
-  cell.addEventListener("dragend", () => {
-    t.dragCol = null;
-    for (const other of t.head.children) other.classList.remove("dragging", "drop");
-  });
-  cell.addEventListener("dragover", (ev) => {
-    if (t.dragCol == null || t.dragCol === col.name) return;
-    ev.preventDefault();
-    cell.classList.add("drop");
-  });
-  cell.addEventListener("dragleave", () => cell.classList.remove("drop"));
-  cell.addEventListener("drop", (ev) => {
-    ev.preventDefault();
-    cell.classList.remove("drop");
-    if (t.dragCol != null && t.dragCol !== col.name) UI.emit(el._node.id, "reorder", [t.dragCol, col.name]);
-  });
+  // capture: chega antes do botão do cabeçalho
+  cell.addEventListener("click", (ev) => t.dragged && ev.stopPropagation(), true);
 }
 
 function dataResizeStart(el, index, ev) {
@@ -1899,7 +2167,6 @@ function dataHeadCell(el, col, index, last) {
   if (!last) {
     const grip = UI.h("span", "ui-table-resize");
     grip.setAttribute("aria-hidden", "true");
-    grip.addEventListener("mousedown", (ev) => ev.preventDefault()); // a alça muda a largura, não arrasta a coluna
     grip.addEventListener("pointerdown", (ev) => dataResizeStart(el, index, ev));
     cell.append(grip);
   }
@@ -2061,6 +2328,7 @@ function dataTableReset(el) {
   for (const row of t.st.rows.values()) row.remove();
   t.st.rows.clear();
   t.layer.replaceChildren();
+  UI.replay(t.layer);
 }
 
 // O cabeçalho só reserva o espaço da barra de rolagem quando o corpo tem uma.
@@ -2232,7 +2500,7 @@ UI.kind("table", {
       all: null,
       menu: p.actions ? dataActionsMenu(el, p.actions) : null,
       colmenu: p.filters != null ? dataColMenu() : null,
-      dragCol: null,
+      dragged: false,
       st: {
         rows: new Map(),
         version: p.version,
@@ -2242,6 +2510,7 @@ UI.kind("table", {
         selected: p.selected ?? null,
         sort: p.sort || null,
         filters: p.filters || {},
+        picks: p.picks || {},
         checked: new Set(p.checked || []),
         widths: null,
       },
@@ -2282,8 +2551,8 @@ UI.kind("table", {
     } else if (prop === "sort") {
       t.st.sort = value || null;
       dataTableHead(el);
-    } else if (prop === "filters" && value != null && t.colmenu) {
-      t.st.filters = value;
+    } else if ((prop === "filters" || prop === "picks") && t.colmenu) {
+      t.st[prop] = value || {};
       dataTableHead(el);
     } else if (prop === "empty") {
       t.empty.textContent = value || "";
@@ -2296,6 +2565,25 @@ UI.kind("table", {
 // Dados: lista, paginação, log e árvore.
 
 // ---------------------------------------------------------------- lista, paginação e log
+
+const TYPEAHEAD_MS = 700; // pausa que zera o que foi digitado
+
+// Procura o item habilitado que começa com o que foi digitado; a mesma letra repetida anda de item em item.
+function listTypeahead(el, all, key, at) {
+  const st = el._list;
+  clearTimeout(st.typedTimer);
+  st.typed = (st.typed || "") + key.toLowerCase();
+  st.typedTimer = setTimeout(() => {
+    st.typed = "";
+  }, TYPEAHEAD_MS);
+  const word = [...st.typed].every((c) => c === st.typed[0]) ? st.typed[0] : st.typed;
+  const from = word.length === 1 ? at + 1 : Math.max(at, 0);
+  for (let i = 0; i < all.length; i++) {
+    const pos = (from + i) % all.length;
+    if (all[pos].textContent.trim().toLowerCase().startsWith(word)) return pos;
+  }
+  return -1;
+}
 
 UI.kind("list", {
   create(node) {
@@ -2327,26 +2615,35 @@ UI.kind("list", {
     el._list.sync = sync;
     el.addEventListener("click", (ev) => {
       const item = ev.target.closest(".ui-list-item");
-      if (!item || item.parentElement !== el) return;
+      if (!item || item.parentElement !== el || item.classList.contains("disabled")) return;
       pick(Number(item.dataset.index), true);
     });
     el.addEventListener("keydown", (ev) => {
-      const all = items();
+      const all = items().filter((item) => !item.classList.contains("disabled"));
       if (!all.length) return;
       const indices = all.map((item) => Number(item.dataset.index));
       const at = indices.indexOf(el._list.selected);
+      const last = indices.length - 1;
+      const page = Math.max(1, Math.floor(el.clientHeight / (all[0].offsetHeight || 1)) - 1);
+      const move = (from, delta) => pick(indices[Math.max(0, Math.min(last, from + delta))], false);
       if (ev.key === "ArrowDown" || ev.key === "ArrowUp") {
         ev.preventDefault();
         const delta = ev.key === "ArrowDown" ? 1 : -1;
-        const next =
-          at < 0 ? (delta > 0 ? 0 : indices.length - 1) : Math.max(0, Math.min(indices.length - 1, at + delta));
-        pick(indices[next], false);
+        move(at < 0 ? (delta > 0 ? -1 : last + 1) : at, delta);
+      } else if (ev.key === "PageDown" || ev.key === "PageUp") {
+        ev.preventDefault();
+        const delta = ev.key === "PageDown" ? page : -page;
+        move(at < 0 ? (delta > 0 ? -1 : last + 1) : at, delta);
       } else if (ev.key === "Home" || ev.key === "End") {
         ev.preventDefault();
-        pick(indices[ev.key === "Home" ? 0 : indices.length - 1], false);
-      } else if ((ev.key === "Enter" || ev.key === " ") && el._list.selected != null) {
+        pick(indices[ev.key === "Home" ? 0 : last], false);
+      } else if ((ev.key === "Enter" || ev.key === " ") && !el._list.typed && at >= 0) {
         ev.preventDefault();
         UI.emit(el._node.id, "pick", el._list.selected);
+      } else if (ev.key.length === 1 && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
+        ev.preventDefault();
+        const found = listTypeahead(el, all, ev.key, at);
+        if (found >= 0) pick(indices[found], false);
       }
     });
     return el;
@@ -2369,6 +2666,10 @@ UI.kind("listitem", {
     el.dataset.index = String(node.p.index ?? 0);
     el.setAttribute("role", "option");
     el.setAttribute("aria-selected", "false");
+    if (node.p.disabled) {
+      el.classList.add("disabled");
+      el.setAttribute("aria-disabled", "true");
+    }
     return el;
   },
 });
@@ -2653,8 +2954,11 @@ function renderTabButtons(el, node) {
   const tabs = p.tabs || [];
   el._tablist.replaceChildren();
   el._tablist.setAttribute("aria-label", p.label || "Abas");
-  tabs.forEach(([id, label], index) => {
-    const btn = UI.h("button", "ui-tab", label);
+  tabs.forEach(([id, label, opts], index) => {
+    const btn = UI.h("button", "ui-tab");
+    if (opts?.icon) btn.append(UI.icon(opts.icon, 16));
+    btn.append(label);
+    btn.disabled = !!opts?.disabled;
     btn.type = "button";
     btn.id = `ui-tab-${node.id}-${index}`;
     btn.setAttribute("role", "tab");
@@ -2680,16 +2984,28 @@ function syncTabs(el, node) {
     btn.tabIndex = selected ? 0 : -1;
     if (selected) active = btn;
   });
-  if (!active && buttons[0]) {
-    buttons[0].tabIndex = 0;
-    active = buttons[0];
+  const first = buttons.find((b) => !b.disabled);
+  if (!active && first) {
+    first.tabIndex = 0;
+    active = first;
   }
   if (active) el._panel.setAttribute("aria-labelledby", active.id);
   else el._panel.removeAttribute("aria-labelledby");
 }
 
+// A aba habilitada mais próxima de `from` na direção `step` (dá a volta); -1 se não houver.
+function nextEnabledTab(buttons, from, step) {
+  for (let i = 1; i <= buttons.length; i++) {
+    const at = (from + step * i + buttons.length * i) % buttons.length;
+    if (!buttons[at].disabled) return at;
+  }
+  return -1;
+}
+
 function tabsKeys(el, ev) {
-  if (!["ArrowRight", "ArrowLeft", "Home", "End"].includes(ev.key)) return;
+  const vertical = el._node.p.orientation === "vertical";
+  const [back, forward] = vertical ? ["ArrowUp", "ArrowDown"] : ["ArrowLeft", "ArrowRight"];
+  if (![back, forward, "Home", "End"].includes(ev.key)) return;
   const buttons = [...el._tablist.querySelectorAll('[role="tab"]')];
   if (!buttons.length) return;
   const current = Math.max(
@@ -2697,14 +3013,20 @@ function tabsKeys(el, ev) {
     buttons.findIndex((b) => b.tabIndex === 0),
   );
   let next = current;
-  if (ev.key === "ArrowRight") next = (current + 1) % buttons.length;
-  else if (ev.key === "ArrowLeft") next = (current - 1 + buttons.length) % buttons.length;
-  else if (ev.key === "Home") next = 0;
-  else if (ev.key === "End") next = buttons.length - 1;
+  if (ev.key === forward) next = nextEnabledTab(buttons, current, 1);
+  else if (ev.key === back) next = nextEnabledTab(buttons, current, -1);
+  else if (ev.key === "Home") next = nextEnabledTab(buttons, -1, 1);
+  else if (ev.key === "End") next = nextEnabledTab(buttons, buttons.length, -1);
   ev.preventDefault();
-  const btn = buttons[next];
-  btn.focus();
-  if (btn.getAttribute("aria-selected") !== "true") UI.emit(el._node.id, "change", el._tabIds[next]);
+  if (next < 0) return;
+  buttons[next].focus();
+  if (buttons[next].getAttribute("aria-selected") !== "true") UI.emit(el._node.id, "change", el._tabIds[next]);
+}
+
+function tabsLook(el, p) {
+  el.classList.toggle("vertical", p.orientation === "vertical");
+  el.classList.toggle("line", p.variant === "line");
+  el._tablist.setAttribute("aria-orientation", p.orientation === "vertical" ? "vertical" : "horizontal");
 }
 
 UI.kind("tabs", {
@@ -2721,12 +3043,17 @@ UI.kind("tabs", {
     el._panel = panel;
     el._slot = panel;
     list.addEventListener("keydown", (ev) => tabsKeys(el, ev));
+    tabsLook(el, node.p);
     renderTabButtons(el, node);
     return el;
   },
   update(el, prop, _value, node) {
     if (prop === "value") {
       syncTabs(el, node);
+      return true;
+    }
+    if (prop === "orientation" || prop === "variant") {
+      tabsLook(el, node.p);
       return true;
     }
     if (prop === "tabs" || prop === "label") {
@@ -3245,6 +3572,53 @@ function typing(control, node, send) {
   return { schedule, flush, isEcho, pending: () => timer !== null };
 }
 
+const EYE = {
+  on: '<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/>',
+  off: '<path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/>',
+};
+
+/** Botão pequeno dentro da caixa do campo (olho, ×). */
+function inputAction(label, glyph, onClick) {
+  const btn = UI.h("button", "ui-input-action");
+  btn.type = "button";
+  btn.setAttribute("aria-label", label);
+  btn.append(UI.icon(glyph, 14));
+  btn.addEventListener("click", onClick);
+  return btn;
+}
+
+/** Olho (senha), × (clearable) e ícone à direita; devolve o `sync` que mostra/esconde o ×. */
+function inputExtras(box, input, p, out) {
+  const clear = p.clearable
+    ? inputAction("Limpar", UI.ICONS.x, () => {
+        input.value = "";
+        out.schedule();
+        out.flush();
+        input.focus();
+        sync();
+      })
+    : null;
+  const sync = () => {
+    if (clear) clear.hidden = !input.value || input.disabled || input.readOnly;
+  };
+  if (clear) box.append(clear);
+  if (p.type === "password") {
+    const eye = inputAction("Mostrar senha", EYE.on, () => {
+      const show = input.type === "password";
+      input.type = show ? "text" : "password";
+      eye.setAttribute("aria-label", show ? "Ocultar senha" : "Mostrar senha");
+      eye.setAttribute("aria-pressed", String(show));
+      eye.replaceChildren(UI.icon(show ? EYE.off : EYE.on, 14));
+    });
+    eye.setAttribute("aria-pressed", "false");
+    box.append(eye);
+  }
+  if (p.icon_right) box.append(UI.icon(p.icon_right));
+  input.addEventListener("input", sync);
+  sync();
+  return sync;
+}
+
 UI.kind("input", {
   leaf: true,
   create(node) {
@@ -3255,6 +3629,9 @@ UI.kind("input", {
     input.value = p.value ?? "";
     input.placeholder = p.placeholder || "";
     input.disabled = !!p.disabled;
+    input.readOnly = !!p.readonly;
+    if (p.max_length) input.maxLength = p.max_length;
+    if (p.autocomplete) input.autocomplete = p.autocomplete;
     if (p.icon) box.append(UI.icon(p.icon));
     box.append(input);
     const wrap = UI.field(node, input);
@@ -3262,6 +3639,7 @@ UI.kind("input", {
     box.append(input);
     const out = typing(input, node, (v) => UI.emit(wrap._node.id, "change", v));
     input._typing = out;
+    input._sync = inputExtras(box, input, p, out);
     input.addEventListener("input", out.schedule);
     input.addEventListener("keydown", (ev) => {
       if (ev.key !== "Enter" || ev.isComposing) return;
@@ -3273,12 +3651,23 @@ UI.kind("input", {
   update(el, prop, value, node) {
     const input = el._control;
     if (prop === "value") {
-      if (input._typing.pending()) return true; // digitando: o patch é de um valor antigo
-      if (input._typing.isEcho(value ?? "")) return true;
-      if (input.value !== (value ?? "") && value !== input._sent) input.value = value ?? "";
-      input._sent = undefined;
+      const pending = input._typing.pending(); // digitando: o patch é de um valor antigo
+      if (!pending && !input._typing.isEcho(value ?? "")) {
+        if (input.value !== (value ?? "") && value !== input._sent) input.value = value ?? "";
+        input._sent = undefined;
+      }
+      input._sync();
     } else if (prop === "placeholder") input.placeholder = value || "";
-    else if (prop === "disabled") input.disabled = !!value;
+    else if (prop === "disabled") {
+      input.disabled = !!value;
+      input._sync();
+    } else if (prop === "readonly") {
+      input.readOnly = !!value;
+      input._sync();
+    } else if (prop === "max_length") {
+      if (value) input.maxLength = value;
+      else input.removeAttribute("maxlength");
+    } else if (prop === "autocomplete") input.autocomplete = value || "";
     else if (prop === "debounce") return true;
     else if (prop === "error" || prop === "description" || prop === "description_html") UI.fieldHelp(el, node.p);
     else return false;
@@ -3525,6 +3914,8 @@ UI.kind("radiogroup", {
     if (p.label) wrap.append(UI.label(p));
     const group = UI.h("div", "ui-radiogroup");
     group.setAttribute("role", "radiogroup");
+    group.classList.toggle("horizontal", p.orientation === "horizontal");
+    if (p.orientation === "horizontal") group.setAttribute("aria-orientation", "horizontal");
     if (p.label) group.setAttribute("aria-label", p.label);
     if (p.disabled) group.setAttribute("aria-disabled", "true");
     const name = `ui-radio-${node.id}`;
@@ -3551,7 +3942,13 @@ UI.kind("radiogroup", {
         UI.emit(wrap._node.id, "change", st.value);
       });
       inputs.push(input);
-      row.append(input, UI.h("span", "ui-radio-label", opt.label));
+      if (!opt.description) row.append(input, UI.h("span", "ui-radio-label", opt.label));
+      else {
+        row.classList.add("with-desc");
+        const text = UI.h("span", "ui-radio-text");
+        text.append(UI.h("span", "ui-radio-label", opt.label), UI.h("span", "ui-radio-desc", opt.description));
+        row.append(input, text);
+      }
       group.append(row);
     });
     sync();
@@ -3599,6 +3996,8 @@ UI.kind("slider", {
     const box = UI.h("div", "ui-slider");
     const span = Array.isArray(p.value);
     if (span) box.classList.add("range");
+    if (p.orientation === "vertical") box.classList.add("vertical");
+    const bubbles = []; // show_value: um balão por cursor, visível enquanto arrasta ou foca
     const min = p.min ?? 0;
     const max = p.max ?? 100;
     const step = p.step ?? 1;
@@ -3611,9 +4010,14 @@ UI.kind("slider", {
       out.textContent = span ? `${cur[0]} – ${cur[1]}` : String(cur[0]);
       const lo = Number(inputs[0].min);
       const range = Number(inputs[0].max) - lo || 1;
-      const pct = (v) => `${Math.min(100, Math.max(0, ((v - lo) / range) * 100))}%`;
+      const frac = (v) => Math.min(1, Math.max(0, (v - lo) / range));
+      const pct = (v) => `${frac(v) * 100}%`;
       track.style.setProperty("--lo", span ? pct(cur[0]) : "0%");
       track.style.setProperty("--hi", pct(span ? cur[1] : cur[0]));
+      bubbles.forEach((bubble, i) => {
+        bubble.textContent = String(cur[i]);
+        bubble.style.setProperty("--at", String(frac(cur[i])));
+      });
     };
     for (let i = 0; i < (span ? 2 : 1); i++) {
       const input = UI.h("input", "ui-slider-input");
@@ -3638,7 +4042,14 @@ UI.kind("slider", {
       });
       inputs.push(input);
       track.append(input);
+      if (p.show_value) {
+        const bubble = UI.h("span", "ui-slider-bubble");
+        bubble.setAttribute("aria-hidden", "true");
+        bubbles.push(bubble);
+        track.append(bubble);
+      }
     }
+    box.classList.toggle("bubbles", !!p.show_value);
     box.append(track, out);
     show();
     wrap.append(box);
@@ -3706,6 +4117,34 @@ UI.kind("toggle", {
   },
 });
 
+/** Foco com setas, como o shadcn: Tab entra no grupo numa parada só; ←/→ andam, Home/End vão às pontas. */
+function rovingFocus(group, buttons) {
+  const live = () => buttons.filter((b) => !b.disabled);
+  const stop = (btn) => {
+    for (const b of buttons) b.tabIndex = b === btn ? 0 : -1;
+  };
+  const home = () => buttons.find((b) => b.getAttribute("aria-pressed") === "true" && !b.disabled) || live()[0];
+  stop(home());
+  group.addEventListener("focusin", (ev) => {
+    if (buttons.includes(ev.target)) stop(ev.target);
+  });
+  group.addEventListener("keydown", (ev) => {
+    const items = live();
+    const at = items.indexOf(document.activeElement);
+    const next = {
+      ArrowRight: at + 1,
+      ArrowDown: at + 1,
+      ArrowLeft: at - 1,
+      ArrowUp: at - 1,
+      Home: 0,
+      End: items.length - 1,
+    }[ev.key];
+    if (at < 0 || next === undefined || !items.length) return;
+    ev.preventDefault();
+    items[(next + items.length) % items.length].focus();
+  });
+}
+
 UI.kind("togglegroup", {
   leaf: true,
   create(node) {
@@ -3755,6 +4194,7 @@ UI.kind("togglegroup", {
       group.append(btn);
     });
     sync();
+    rovingFocus(group, buttons);
     wrap.append(group);
     wrap._control = group;
     wrap._group = { state: st, sync, buttons };
@@ -3845,22 +4285,25 @@ UI.kind("input-group", {
     box.addEventListener("click", (ev) => {
       if (!ev.target.closest("button, a, input")) input.focus();
     });
-    input.addEventListener("input", () => {
-      input._sent = input.value;
-      UI.emit(wrap._node.id, "change", input.value);
-    });
+    const out = typing(input, node, (v) => UI.emit(wrap._node.id, "change", v));
+    input._typing = out;
+    input.addEventListener("input", out.schedule);
     input.addEventListener("keydown", (ev) => {
-      if (ev.key === "Enter" && !ev.isComposing) UI.emit(wrap._node.id, "submit", input.value);
+      if (ev.key !== "Enter" || ev.isComposing) return;
+      out.flush();
+      UI.emit(wrap._node.id, "submit", input.value);
     });
     return wrap;
   },
   update(el, prop, value, node) {
     const input = el._control;
     if (prop === "value") {
+      if (input._typing.pending() || input._typing.isEcho(value ?? "")) return true;
       if (input.value !== (value ?? "") && value !== input._sent) input.value = value ?? "";
       input._sent = undefined;
     } else if (prop === "placeholder") input.placeholder = value || "";
     else if (prop === "disabled") input.disabled = !!value;
+    else if (prop === "debounce") return true;
     else if (prop === "error" || prop === "description" || prop === "description_html") UI.fieldHelp(el, node.p);
     else return false;
     return true;
@@ -4555,6 +4998,77 @@ function navmenuPanelKey(panel, trigger, ev) {
 // ---------------------------------------------------------------- Carousel
 
 // O slide muda na hora (sem esperar o Python); o `change` só avisa o estado.
+const DRAG_START = 6; // px até o gesto virar arrasto
+const DRAG_SWIPE = 0.2; // fração da largura que confirma a troca
+
+function carouselDrag(el, viewport) {
+  let drag = null;
+  viewport.addEventListener("pointerdown", (ev) => {
+    if (ev.button !== 0) return;
+    drag = { x: ev.clientX, id: ev.pointerId, dx: 0, on: false };
+  });
+  viewport.addEventListener("pointermove", (ev) => {
+    if (!drag || ev.pointerId !== drag.id) return;
+    drag.dx = ev.clientX - drag.x;
+    if (!drag.on && Math.abs(drag.dx) > DRAG_START) {
+      drag.on = true;
+      viewport.setPointerCapture(ev.pointerId);
+      el.classList.add("dragging");
+    }
+    if (drag.on) el._slot.style.transform = `translateX(calc(${-el._index * 100}% + ${drag.dx}px))`;
+  });
+  const end = () => {
+    if (!drag) return;
+    const { dx, on } = drag;
+    drag = null;
+    if (!on) return;
+    el.classList.remove("dragging");
+    const swallow = (ev) => ev.stopPropagation(); // arrasto não é clique
+    viewport.addEventListener("click", swallow, true);
+    setTimeout(() => viewport.removeEventListener("click", swallow, true));
+    const step = Math.abs(dx) > viewport.clientWidth * DRAG_SWIPE ? (dx < 0 ? 1 : -1) : 0;
+    carouselGo(el, el._index + step, true);
+  };
+  viewport.addEventListener("pointerup", end);
+  viewport.addEventListener("pointercancel", end);
+}
+
+// Troca sozinho a cada `autoplay` segundos; para no hover, no foco e com movimento reduzido.
+function carouselAutoplay(el) {
+  clearTimeout(el._timer);
+  const seconds = Number(el._node.p.autoplay) || 0;
+  el._track.setAttribute("aria-live", seconds ? "off" : "polite");
+  if (!seconds || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  el._timer = setTimeout(() => {
+    if (!el.isConnected) return;
+    const count = el._slot.children.length;
+    const last = !el._node.p.loop && el._index >= count - 1;
+    if (!el._paused && !last) carouselGo(el, el._index + 1, true);
+    if (!last) carouselAutoplay(el);
+  }, seconds * 1000);
+}
+
+function carouselDots(el) {
+  const count = el._slot.children.length;
+  const on = el._node.p.indicators !== false && count > 1;
+  if (!on) return el._dots.replaceChildren();
+  if (el._dots.children.length !== count) {
+    el._dots.replaceChildren(
+      ...Array.from({ length: count }, (_, i) => {
+        const dot = UI.h("button", "ui-carousel-dot");
+        dot.type = "button";
+        dot.setAttribute("aria-label", `Ir para o slide ${i + 1}`);
+        dot.addEventListener("click", () => carouselGo(el, i, true));
+        return dot;
+      }),
+    );
+  }
+  [...el._dots.children].forEach((dot, i) => {
+    if (i === el._index) dot.setAttribute("aria-current", "true");
+    else dot.removeAttribute("aria-current");
+  });
+}
+
 UI.kind("carousel", {
   create(node) {
     const el = UI.h("div", "ui-carousel");
@@ -4562,18 +5076,19 @@ UI.kind("carousel", {
     el.setAttribute("role", "region");
     el.setAttribute("aria-roledescription", "carrossel");
     el.setAttribute("aria-label", node.p.label || "Carrossel");
+    const stage = UI.h("div", "ui-carousel-stage");
     const viewport = UI.h("div", "ui-carousel-viewport");
     const track = UI.h("div", "ui-carousel-track");
-    track.setAttribute("aria-live", "polite");
     viewport.append(track);
     const prev = UI.glyph("button", "ui-carousel-nav prev", "left");
     const next = UI.glyph("button", "ui-carousel-nav next", "right");
     prev.type = next.type = "button";
     prev.setAttribute("aria-label", "Slide anterior");
     next.setAttribute("aria-label", "Próximo slide");
-    el.append(viewport, prev, next);
-    el._slot = track;
-    el._index = node.p.index || 0;
+    stage.append(viewport, prev, next);
+    const dots = UI.h("div", "ui-carousel-dots");
+    el.append(stage, dots);
+    Object.assign(el, { _slot: track, _track: track, _dots: dots, _index: node.p.index || 0, _paused: false });
     const go = (step) => carouselGo(el, el._index + step, true);
     prev.addEventListener("click", () => go(-1));
     next.addEventListener("click", () => go(1));
@@ -4582,15 +5097,28 @@ UI.kind("carousel", {
       ev.preventDefault();
       go(ev.key === "ArrowRight" ? 1 : -1);
     });
+    for (const [on, paused] of [
+      ["pointerenter", true],
+      ["pointerleave", false],
+      ["focusin", true],
+    ]) {
+      el.addEventListener(on, () => (el._paused = paused));
+    }
+    el.addEventListener("focusout", () => (el._paused = el.matches(":hover")));
+    carouselDrag(el, viewport);
     return el;
   },
   update(el, prop, value) {
     if (prop === "index") carouselGo(el, value || 0, false);
-    else if (prop === "loop") carouselGo(el, el._index, false);
+    else if (prop === "loop" || prop === "indicators") carouselGo(el, el._index, false);
+    else if (prop === "autoplay") carouselAutoplay(el);
     else return false;
     return true;
   },
-  mounted: (el) => carouselGo(el, el._index, false),
+  mounted(el) {
+    carouselGo(el, el._index, false);
+    carouselAutoplay(el);
+  },
 });
 
 function carouselGo(el, target, emit) {
@@ -4604,11 +5132,16 @@ function carouselGo(el, target, emit) {
   el._slot.style.transform = `translateX(${-index * 100}%)`;
   slides.forEach((slide, i) => {
     slide.setAttribute("aria-roledescription", "slide");
-    slide.setAttribute("aria-label", `${i + 1} de ${count}`);
+    // o rótulo próprio do slide fica; só o "N de M" automático é refeito
+    if (!slide.hasAttribute("aria-label") || slide.dataset.autolabel) {
+      slide.setAttribute("aria-label", `${i + 1} de ${count}`);
+      slide.dataset.autolabel = "1";
+    }
     slide.inert = i !== index;
   });
   el.querySelector(".ui-carousel-nav.prev").disabled = !loop && index === 0;
   el.querySelector(".ui-carousel-nav.next").disabled = !loop && index === count - 1;
+  carouselDots(el);
   if (emit && changed) UI.emit(el._node.id, "change", index);
 }
 
@@ -4650,6 +5183,8 @@ function buildModalHeader(el, node) {
   return head;
 }
 
+const dismissable = (el) => el._node.p.dismissable !== false;
+
 function bindModal(el, onOpen) {
   el.addEventListener("close", () => {
     if (el._syncing) {
@@ -4660,7 +5195,14 @@ function bindModal(el, onOpen) {
   });
   // Clique no fundo: o alvo do clique é o próprio <dialog>.
   el.addEventListener("click", (ev) => {
-    if (ev.target === el) el.close("backdrop");
+    if (ev.target === el && dismissable(el)) el.close("backdrop");
+  });
+  // Esc: o keydown barra o fechar do navegador e o `cancel` cobre o resto (o Chrome fecha no segundo Esc)
+  el.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape" && !dismissable(el)) ev.preventDefault();
+  });
+  el.addEventListener("cancel", (ev) => {
+    if (!dismissable(el)) ev.preventDefault();
   });
   el._openModal = () => {
     if (el.open) return;
@@ -4690,15 +5232,25 @@ function openOnMount(el) {
 }
 
 const MODAL_TEXT = ["title", "description", "title_html", "description_html"];
+const MODAL_SIZES = ["sm", "md", "lg", "xl", "full"];
 
-function syncModalText(el, node) {
-  applyModalText(el, node.p);
+// open, textos, tamanho e dismissable (lido na hora do clique ou do Esc) são iguais em todo modal
+function modalUpdate(el, prop, value, node) {
+  if (prop === "open") el._syncOpen(!!value);
+  else if (MODAL_TEXT.includes(prop)) applyModalText(el, node.p);
+  else if (prop === "size") {
+    for (const size of MODAL_SIZES) el.classList.remove(`size-${size}`);
+    el.classList.add(`size-${MODAL_SIZES.includes(value) ? value : "md"}`);
+  } else return prop === "dismissable";
+  return true;
 }
+
+const sizeClass = (p) => (p.size ? ` size-${p.size}` : "");
 
 UI.kind("dialog", {
   leave: true,
   create(node) {
-    const el = UI.h("dialog", "ui-modal");
+    const el = UI.h("dialog", `ui-modal${sizeClass(node.p)}`);
     el.append(buildModalHeader(el, node));
     const body = UI.h("div", "ui-modal-body");
     el.append(body);
@@ -4706,17 +5258,7 @@ UI.kind("dialog", {
     bindModal(el);
     return el;
   },
-  update(el, prop, value, node) {
-    if (prop === "open") {
-      el._syncOpen(!!value);
-      return true;
-    }
-    if (MODAL_TEXT.includes(prop)) {
-      syncModalText(el, node);
-      return true;
-    }
-    return false;
-  },
+  update: modalUpdate,
   mounted: openOnMount,
 });
 
@@ -4726,7 +5268,7 @@ UI.kind("sheet", {
   leave: true,
   create(node) {
     const p = node.p;
-    const el = UI.h("dialog", `ui-modal ui-sheet side-${p.side || "right"}`);
+    const el = UI.h("dialog", `ui-modal ui-sheet side-${p.side || "right"}${sizeClass(p)}`);
     el.append(buildModalHeader(el, node));
     const body = UI.h("div", "ui-modal-body");
     el.append(body);
@@ -4735,20 +5277,10 @@ UI.kind("sheet", {
     return el;
   },
   update(el, prop, value, node) {
-    if (prop === "open") {
-      el._syncOpen(!!value);
-      return true;
-    }
-    if (MODAL_TEXT.includes(prop)) {
-      syncModalText(el, node);
-      return true;
-    }
-    if (prop === "side") {
-      for (const side of SHEET_SIDES) el.classList.remove(`side-${side}`);
-      el.classList.add(`side-${SHEET_SIDES.includes(value) ? value : "right"}`);
-      return true;
-    }
-    return false;
+    if (prop !== "side") return modalUpdate(el, prop, value, node);
+    for (const side of SHEET_SIDES) el.classList.remove(`side-${side}`);
+    el.classList.add(`side-${SHEET_SIDES.includes(value) ? value : "right"}`);
+    return true;
   },
   mounted: openOnMount,
 });
@@ -4793,12 +5325,7 @@ UI.kind("drawer", {
     dragToClose(el);
     return el;
   },
-  update(el, prop, value, node) {
-    if (prop === "open") el._syncOpen(!!value);
-    else if (MODAL_TEXT.includes(prop)) syncModalText(el, node);
-    else return false;
-    return true;
-  },
+  update: modalUpdate,
   mounted: openOnMount,
 });
 
@@ -5088,25 +5615,59 @@ UI.kind("tags", {
   },
 });
 
+// "#abc" e "#aabbcc" (com ou sem "#") viram "#rrggbb"; qualquer outra coisa, "".
+function colorHex(text) {
+  const m = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec((text || "").trim());
+  if (!m) return "";
+  const hex = m[1].length === 3 ? [...m[1]].map((c) => c + c).join("") : m[1];
+  return `#${hex.toLowerCase()}`;
+}
+
 UI.kind("colorpicker", {
   leaf: true,
   create(node) {
     const p = node.p;
     const input = UI.h("input", "ui-color-input");
     input.type = "color";
-    input.value = /^#[0-9a-fA-F]{6}$/.test(p.value || "") ? p.value : "#000000";
+    input.value = colorHex(p.value) || "#000000";
     input.disabled = !!p.disabled;
+    input.setAttribute("aria-label", p.label ? `${p.label} (seletor)` : "Seletor de cor");
+    const hex = UI.h("input", "ui-input-control ui-color-hex");
+    hex.type = "text";
+    hex.value = input.value;
+    hex.maxLength = 7;
+    hex.spellcheck = false;
+    hex.autocomplete = "off";
+    hex.disabled = !!p.disabled;
+    hex.setAttribute("aria-label", p.label ? `${p.label} (hex)` : "Cor em hex");
     const wrap = formBox(node, input, "ui-color-box");
-    input.addEventListener("input", () => UI.emit(wrap._node.id, "change", input.value));
+    input.parentElement.append(hex);
+    wrap._hex = hex;
+    input.addEventListener("input", () => {
+      hex.value = input.value;
+      hex.removeAttribute("aria-invalid");
+      UI.emit(wrap._node.id, "change", input.value);
+    });
+    const commit = () => {
+      const color = colorHex(hex.value);
+      if (!color) return hex.setAttribute("aria-invalid", "true");
+      hex.removeAttribute("aria-invalid");
+      hex.value = input.value = color;
+      UI.emit(wrap._node.id, "change", color);
+    };
+    hex.addEventListener("change", commit);
+    hex.addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter") commit();
+    });
+    hex.addEventListener("input", () => hex.removeAttribute("aria-invalid"));
     return wrap;
   },
   update(el, prop, value, node) {
     const input = el._control;
     if (prop === "value") {
-      if (/^#[0-9a-fA-F]{6}$/.test(value || "") && input.value !== value.toLowerCase()) {
-        input.value = value.toLowerCase();
-      }
-    } else if (prop === "disabled") input.disabled = !!value;
+      const color = colorHex(value);
+      if (color && input.value !== color) input.value = el._hex.value = color;
+    } else if (prop === "disabled") input.disabled = el._hex.disabled = !!value;
     else if (prop === "error" || prop === "description" || prop === "description_html") UI.fieldHelp(el, node.p);
     else return false;
     return true;
@@ -5329,7 +5890,7 @@ function menuShortcut(keys) {
 // Posiciona um painel `popover` junto ao gatilho (`side`: lado; `align`: start, center ou end ao longo dele),
 // ou no ponto do clique (menu de contexto). Sem espaço no lado pedido, vira para o oposto.
 function positionPanel(panel, trigger, options = {}) {
-  const { point = null, gap = 4, side = "bottom", align = "start" } = options;
+  const { point = null, gap = 4, side = "bottom", align = "start", shift = 0 } = options;
   const rect = { width: panel.offsetWidth, height: panel.offsetHeight }; // sem o zoom de entrada
   const vw = window.innerWidth;
   const vh = window.innerHeight;
@@ -5351,9 +5912,9 @@ function positionPanel(panel, trigger, options = {}) {
     };
     if (side === "left" || side === "right") {
       left = across(r.left, r.right, rect.width, vw);
-      top = along(r.top, r.height, rect.height);
+      top = along(r.top, r.height, rect.height) + shift;
     } else {
-      left = along(r.left, r.width, rect.width);
+      left = along(r.left, r.width, rect.width) + shift;
       top = across(r.top, r.bottom, rect.height, vh);
     }
   }
@@ -5418,7 +5979,34 @@ UI.kind("popover", {
 
 // ---------------------------------------------------------------- menus
 
-function renderMenu(panel, host, node) {
+const RADIO_DOT = '<circle cx="12" cy="12" r="5" fill="currentColor"/>';
+const SUB_OPEN_DELAY = 100; // ms com o mouse no item antes de abrir o submenu
+const SUB_CLOSE_DELAY = 150; // ms antes de fechar o submenu ao passar para outro item (dá tempo de ir até ele)
+const MENU_ROLES = { check: "menuitemcheckbox", radio: "menuitemradio" };
+
+function menuButton(panel, host, item, root) {
+  const btn = UI.h("button", `ui-menu-item${item.destructive ? " destructive" : ""}`);
+  btn.type = "button";
+  btn.setAttribute("role", MENU_ROLES[item.mode] || "menuitem");
+  btn.tabIndex = -1;
+  btn.disabled = !!item.disabled;
+  btn.dataset.item = item.i;
+  if (item.mode) {
+    const mark = UI.h("span", "ui-menu-mark");
+    mark.append(UI.icon(item.mode === "radio" ? RADIO_DOT : UI.ICONS.check, 14));
+    btn.append(mark);
+    btn.setAttribute("aria-checked", String(!!item.checked));
+  }
+  if (item.icon) btn.append(UI.icon(item.icon, 14));
+  btn.append(UI.h("span", "ui-menu-text", item.text));
+  if (item.shortcut) btn.append(menuShortcut(item.shortcut));
+  btn.addEventListener("pointerenter", () => menuHover(panel, btn, item));
+  if (item.sub) menuSub(panel, host, btn, item, root);
+  else btn.addEventListener("click", () => menuClick(panel, host, btn, item));
+  return btn;
+}
+
+function renderMenu(panel, host, node, root = null) {
   panel.replaceChildren();
   const buttons = [];
   for (const item of node.p.items || []) {
@@ -5426,32 +6014,118 @@ function renderMenu(panel, host, node) {
       const sep = UI.h("div", "ui-menu-sep");
       sep.setAttribute("role", "separator");
       panel.append(sep);
-      continue;
+    } else if (item.label != null) panel.append(UI.h("div", "ui-menu-label", item.label));
+    else {
+      const btn = menuButton(panel, host, item, root || panel);
+      panel.append(btn);
+      buttons.push(btn);
+      if (btn._sub) panel.append(btn._sub);
     }
-    if (item.label != null) {
-      panel.append(UI.h("div", "ui-menu-label", item.label));
-      continue;
-    }
-    const btn = UI.h("button", `ui-menu-item${item.destructive ? " destructive" : ""}`);
-    btn.type = "button";
-    btn.setAttribute("role", "menuitem");
-    btn.tabIndex = -1;
-    btn.disabled = !!item.disabled;
-    if (item.icon) btn.append(UI.icon(item.icon, 14));
-    btn.append(UI.h("span", "ui-menu-text", item.text));
-    if (item.shortcut) btn.append(menuShortcut(item.shortcut));
-    btn.addEventListener("click", () => activateMenu(panel, host, item));
-    panel.append(btn);
-    buttons.push(btn);
   }
   panel._items = buttons;
+  panel._shape = menuShape(node.p.items);
+}
+
+// o formato dos itens sem o estado de marcação: se só ele mudou, basta atualizar os ✓ no lugar
+const menuShape = (items) => JSON.stringify(items, (key, value) => (key === "checked" ? undefined : value));
+
+function syncMenu(panel, host, items) {
+  if (panel._shape !== menuShape(items)) {
+    renderMenu(panel, host, { p: { items } });
+    return;
+  }
+  const walk = (list) => {
+    for (const item of list || []) {
+      if (item.mode)
+        panel.querySelector(`[data-item="${item.i}"]`)?.setAttribute("aria-checked", String(!!item.checked));
+      if (item.sub) walk(item.sub);
+    }
+  };
+  walk(items);
+}
+
+function menuClick(panel, host, btn, item) {
+  if (!item.mode) return activateMenu(panel, host, item);
+  // marcar e escolher não fecham o menu; o novo estado volta do Python
+  const data = item.mode === "check" ? btn.getAttribute("aria-checked") !== "true" : undefined;
+  UI.emit(host._node.id, `item:${item.i}`, data);
 }
 
 function activateMenu(panel, host, item) {
-  const back = panel._returnFocus || panel._trigger;
-  panel.hidePopover();
+  const root = panel._root || panel;
+  const back = root._returnFocus || root._trigger;
+  root.hidePopover();
   back?.focus?.();
   UI.emit(host._node.id, `item:${item.i}`);
+}
+
+// shortcut: o mouse indo na diagonal até o submenu cruza outros itens; o atraso de fechar cobre, sem a "zona de graça" do Radix
+function menuHover(panel, btn, item) {
+  clearTimeout(panel._subTimer);
+  const open = item.sub && !item.disabled;
+  if (!open && !panel._openSub) return;
+  if (!open || btn._sub !== panel._openSub)
+    panel._subTimer = setTimeout(
+      () => (open ? menuSubOpen(panel, btn, false) : panel._openSub?.hidePopover()),
+      open ? SUB_OPEN_DELAY : SUB_CLOSE_DELAY,
+    );
+}
+
+function menuSubOpen(panel, btn, focus) {
+  const sub = btn._sub;
+  if (panel._openSub && panel._openSub !== sub) panel._openSub.hidePopover();
+  sub._focus = focus;
+  if (sub.matches(":popover-open")) focus && focusFirstItem(sub);
+  else sub.showPopover();
+  panel._openSub = sub;
+}
+
+function menuSub(panel, host, btn, item, root) {
+  const sub = UI.h("div", "ui-menu");
+  sub.setAttribute("popover", "auto"); // dentro do painel pai: abrir o submenu não fecha o pai
+  sub.setAttribute("role", "menu");
+  sub._trigger = btn;
+  sub._root = root;
+  btn._sub = sub;
+  btn.setAttribute("aria-haspopup", "menu");
+  btn.setAttribute("aria-expanded", "false");
+  btn.append(UI.glyph("span", "ui-menu-chevron", "right", 14));
+  renderMenu(sub, host, { p: { items: item.sub } }, root);
+  btn.addEventListener("click", () => menuSubOpen(panel, btn, true));
+  btn.addEventListener("keydown", (ev) => {
+    if (ev.key !== "ArrowRight") return;
+    ev.preventDefault();
+    ev.stopPropagation(); // a barra de menus usaria a seta para trocar de menu
+    menuSubOpen(panel, btn, true);
+  });
+  sub.addEventListener("pointerenter", () => clearTimeout(panel._subTimer));
+  sub.addEventListener("keydown", (ev) => {
+    ev.stopPropagation(); // o painel pai não pode tratar as teclas do submenu
+    if (ev.key !== "ArrowLeft") return menuKeydown(sub, ev);
+    ev.preventDefault();
+    sub.hidePopover();
+    btn.focus();
+  });
+  sub.addEventListener("toggle", (ev) => {
+    const open = ev.newState === "open";
+    btn.setAttribute("aria-expanded", String(open));
+    if (!open) {
+      if (panel._openSub === sub) panel._openSub = null;
+      return;
+    }
+    positionPanel(sub, btn, { side: "right", gap: 2, shift: -5 }); // -5: a borda e o respiro do painel
+    if (sub._focus) focusFirstItem(sub);
+  });
+}
+
+// Digitar uma letra foca o próximo item que começa com ela (volta ao primeiro depois do último).
+function menuTypeahead(items, index, key) {
+  const label = (btn) => btn.querySelector(".ui-menu-text")?.textContent.trim().toLowerCase() ?? "";
+  for (let step = 1; step <= items.length; step++) {
+    const at = (index + step) % items.length;
+    if (label(items[at]).startsWith(key.toLowerCase())) return at;
+  }
+  return -1;
 }
 
 function menuKeydown(panel, ev) {
@@ -5470,8 +6144,12 @@ function menuKeydown(panel, ev) {
     back?.focus?.();
     return;
   } else if (ev.key === "Tab") {
-    panel.hidePopover();
+    (panel._root || panel).hidePopover();
     return;
+  } else if (ev.key.length === 1 && ev.key !== " " && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
+    if (ev.target.matches?.("input, textarea")) return; // a letra é do campo dentro do painel
+    next = menuTypeahead(items, index, ev.key);
+    if (next < 0) return;
   } else {
     return;
   }
@@ -5481,6 +6159,13 @@ function menuKeydown(panel, ev) {
 
 function focusFirstItem(panel) {
   (panel._items || []).find((b) => !b.disabled)?.focus();
+}
+
+// Itens novos (✓ que muda): atualiza no lugar, sem fechar o menu aberto.
+function menuUpdate(el, prop, value) {
+  if (prop !== "items") return false;
+  syncMenu(el._panel, el, value);
+  return true;
 }
 
 UI.kind("dropdown-menu", {
@@ -5504,6 +6189,7 @@ UI.kind("dropdown-menu", {
     el.append(trigger, panel);
     el._trigger = trigger;
     panel._trigger = trigger;
+    el._panel = panel;
     renderMenu(panel, el, node);
     panel.addEventListener("toggle", (ev) => {
       const isOpen = ev.newState === "open";
@@ -5515,6 +6201,7 @@ UI.kind("dropdown-menu", {
     panel.addEventListener("keydown", (ev) => menuKeydown(panel, ev));
     return el;
   },
+  update: menuUpdate,
 });
 
 UI.kind("context-menu", {
@@ -5528,6 +6215,7 @@ UI.kind("context-menu", {
     panel._trigger = area;
     el.append(area, panel);
     el._slot = area;
+    el._panel = panel;
     renderMenu(panel, el, node);
     area.addEventListener("contextmenu", (ev) => {
       ev.preventDefault();
@@ -5551,27 +6239,62 @@ UI.kind("context-menu", {
     panel.addEventListener("keydown", (ev) => menuKeydown(panel, ev));
     return el;
   },
+  update: menuUpdate,
 });
 
 // ---------------------------------------------------------------- Tooltip
 
+const TIP_GAP = 6;
+
+// Abre depois de `delay` ao passar o mouse, na hora ao focar pelo teclado; fecha ao sair, clicar, rolar ou com Esc.
+function tooltipEvents(el, bubble) {
+  let timer = null;
+  const isOpen = () => bubble.matches(":popover-open");
+  const hide = () => {
+    clearTimeout(timer);
+    if (isOpen()) bubble.hidePopover();
+  };
+  const show = () => {
+    clearTimeout(timer);
+    if (isOpen()) return;
+    const p = el._node.p;
+    bubble.showPopover();
+    positionPanel(bubble, el, { side: p.side, align: p.align, gap: TIP_GAP });
+  };
+  const onKey = (ev) => ev.key === "Escape" && hide();
+  bubble.addEventListener("toggle", (ev) => {
+    const method = ev.newState === "open" ? "addEventListener" : "removeEventListener";
+    document[method]("keydown", onKey);
+    window[method]("scroll", hide, true);
+  });
+  el.addEventListener("pointerenter", () => {
+    clearTimeout(timer);
+    timer = setTimeout(show, (el._node.p.delay ?? 0.3) * 1000);
+  });
+  el.addEventListener("pointerleave", hide);
+  el.addEventListener("pointerdown", hide);
+  el.addEventListener("focusin", (ev) => ev.target.matches(":focus-visible") && show());
+  el.addEventListener("focusout", hide);
+}
+
 UI.kind("tooltip", {
   create(node) {
-    const el = UI.h("span", `ui-tooltip-wrap ${node.p.side || "top"}`);
-    const bubble = UI.h("span", "ui-tooltip-bubble", node.p.text || "");
+    const el = UI.h("span", "ui-tip");
+    const bubble = UI.h("span", "ui-tip-bubble", node.p.text || "");
     bubble.id = `ui-tooltip-${node.id}`;
     bubble.setAttribute("role", "tooltip");
+    bubble.setAttribute("popover", "manual");
     el.append(bubble);
+    tooltipEvents(el, bubble);
     return el;
   },
   update(el, prop, value) {
-    if (prop === "side") el.className = `ui-tooltip-wrap ${value || "top"}`;
-    else if (prop === "text") el.querySelector(".ui-tooltip-bubble").textContent = value ?? "";
-    else return false;
+    if (prop === "text") el.querySelector(".ui-tip-bubble").textContent = value ?? "";
+    else if (!["side", "align", "delay"].includes(prop)) return false; // lidos na hora de abrir
     return true;
   },
   mounted(el) {
-    const bubble = el.querySelector(".ui-tooltip-bubble");
+    const bubble = el.querySelector(".ui-tip-bubble");
     const target = [...el.children].find((child) => child !== bubble);
     const focusable = target?.matches?.("button,a,input,select,textarea,[tabindex]")
       ? target
@@ -5641,6 +6364,13 @@ UI.kind("menubar", {
     el.setAttribute("aria-label", node.p.label || "Menu");
     el._menus = (node.p.menus || []).map((menu, m) => menubarMenu(el, node, menu, m));
     return el;
+  },
+  update(el, prop, value) {
+    const same =
+      value.length === el._menus.length && value.every((menu, m) => menu.label === el._menus[m].trigger.textContent);
+    if (prop !== "menus" || !same) return false;
+    for (const [m, menu] of value.entries()) syncMenu(el._menus[m].panel, el, menu.items);
+    return true;
   },
 });
 
@@ -5735,15 +6465,34 @@ function formFindOption(options, value) {
   return options.findIndex((opt) => formSame(opt.value, value));
 }
 
+// Próximo índice habilitado andando `delta` (com volta); sem nenhum habilitado, devolve `from`.
+function formStep(options, from, delta) {
+  const n = options.length;
+  let i = from;
+  for (let k = 0; k < n; k++) {
+    i = i < 0 ? (delta > 0 ? 0 : n - 1) : (i + delta + n) % n;
+    if (!options[i].disabled) return i;
+  }
+  return from;
+}
+
 function formPaintList(popup, options, isSelected, active) {
   popup.replaceChildren();
+  let group = null;
   options.forEach((opt, i) => {
-    const cls = `ui-option${isSelected(opt) ? " selected" : ""}${i === active ? " active" : ""}`;
+    if (opt.group && opt.group !== group) {
+      const head = UI.h("div", "ui-option-group", opt.group);
+      head.setAttribute("role", "presentation");
+      popup.append(head);
+    }
+    group = opt.group || null;
+    const cls = `ui-option${isSelected(opt) ? " selected" : ""}${i === active ? " active" : ""}${opt.disabled ? " disabled" : ""}`;
     const item = UI.h("div", cls);
     item.append(...optionContent(opt));
     item.id = `${popup.id}-opt-${i}`;
     item.setAttribute("role", "option");
     item.setAttribute("aria-selected", String(!!isSelected(opt)));
+    if (opt.disabled) item.setAttribute("aria-disabled", "true");
     popup.append(item);
   });
 }
@@ -5762,6 +6511,7 @@ function formSetActive(popup, trigger, active) {
 
 function formSelectController(wrap, trigger, popup, p, labelSpan) {
   const st = { open: false, active: -1, value: p.value, options: p.options || [] };
+  if (p.max_height) popup.style.maxHeight = p.max_height;
   let typed = "";
   let typedTimer = null;
   const syncLabel = () => {
@@ -5774,9 +6524,8 @@ function formSelectController(wrap, trigger, popup, p, labelSpan) {
     formSetActive(popup, trigger, st.active);
   };
   const move = (delta) => {
-    const n = st.options.length;
-    if (!n) return;
-    st.active = st.active < 0 ? (delta > 0 ? 0 : n - 1) : (st.active + delta + n) % n;
+    if (!st.options.length) return;
+    st.active = formStep(st.options, st.active, delta);
     paint();
   };
   const close = (refocus) => {
@@ -5793,13 +6542,14 @@ function formSelectController(wrap, trigger, popup, p, labelSpan) {
     st.open = true;
     UI.setOpen(popup, true);
     trigger.setAttribute("aria-expanded", "true");
-    st.active = Math.max(0, formFindOption(st.options, st.value));
+    const at = formFindOption(st.options, st.value);
+    st.active = at >= 0 ? at : formStep(st.options, -1, 1);
     paint();
     formFlip(popup);
   };
   const choose = (i) => {
     const opt = st.options[i];
-    if (!opt) return;
+    if (!opt || opt.disabled) return;
     st.value = opt.value;
     syncLabel();
     close(true);
@@ -5814,7 +6564,7 @@ function formSelectController(wrap, trigger, popup, p, labelSpan) {
     const n = st.options.length;
     for (let step = 1; step <= n; step++) {
       const i = (Math.max(st.active, -1) + step + n) % n;
-      if (st.options[i].label.toLowerCase().startsWith(typed)) {
+      if (!st.options[i].disabled && st.options[i].label.toLowerCase().startsWith(typed)) {
         st.active = i;
         paint();
         break;
@@ -5844,7 +6594,7 @@ function formSelectController(wrap, trigger, popup, p, labelSpan) {
     } else if (key === "Tab") close(false);
     else if (key === "Home" || key === "End") {
       ev.preventDefault();
-      st.active = key === "Home" ? 0 : st.options.length - 1;
+      st.active = formStep(st.options, -1, key === "Home" ? 1 : -1);
       paint();
     } else if (key.length === 1 && !ev.ctrlKey && !ev.metaKey && !ev.altKey) typeahead(key);
   });
@@ -5852,7 +6602,7 @@ function formSelectController(wrap, trigger, popup, p, labelSpan) {
   popup.addEventListener("click", (ev) => {
     const item = ev.target.closest(".ui-option");
     if (!item || !popup.contains(item)) return;
-    choose([...popup.children].indexOf(item));
+    choose([...popup.querySelectorAll(".ui-option")].indexOf(item));
   });
   const outside = (ev) => {
     if (!wrap.isConnected) {
@@ -5869,6 +6619,7 @@ function formSelectController(wrap, trigger, popup, p, labelSpan) {
       syncLabel();
       if (st.open) paint();
     },
+    popup,
   };
 }
 
@@ -5885,7 +6636,7 @@ UI.kind("select", {
     }
     const box = UI.h("div", "ui-select");
     box.id = id;
-    const trigger = UI.h("button", "ui-select-trigger");
+    const trigger = UI.h("button", `ui-select-trigger${p.size === "sm" ? " sm" : ""}`);
     trigger.type = "button";
     trigger.setAttribute("role", "combobox");
     trigger.setAttribute("aria-haspopup", "listbox");
@@ -5917,7 +6668,13 @@ UI.kind("select", {
     if (prop === "value") {
       ctrl.state.value = value;
       ctrl.sync();
-    } else if (prop === "disabled") el._control.disabled = !!value;
+    } else if (prop === "options") {
+      ctrl.state.options = value || [];
+      ctrl.state.active = Math.min(ctrl.state.active, ctrl.state.options.length - 1);
+      ctrl.sync();
+    } else if (prop === "size") el._control.classList.toggle("sm", value === "sm");
+    else if (prop === "max_height") ctrl.popup.style.maxHeight = value || "";
+    else if (prop === "disabled") el._control.disabled = !!value;
     else if (prop === "placeholder") ctrl.sync();
     else if (prop === "error" || prop === "description" || prop === "description_html") UI.fieldHelp(el, node.p);
     else return false;
@@ -5933,31 +6690,46 @@ function formComboLabel(options, value) {
 }
 
 function formComboboxController(wrap, input, popup, chips, p) {
-  const options = p.options || [];
   const multi = !!p.multi;
   const st = {
     open: false,
     active: -1,
     query: "",
+    options: p.options || [],
     visible: [],
     value: multi ? null : p.value,
     values: multi && Array.isArray(p.value) ? [...p.value] : [],
   };
   const selected = (opt) => (multi ? st.values.some((v) => formSame(v, opt.value)) : formSame(opt.value, st.value));
   const emit = () => UI.emit(wrap._node.id, "change", multi ? st.values.slice() : st.value);
+  const textOf = (v) => formComboLabel(st.options, v) || (typeof v === "string" && wrap._node.p.allow_create ? v : "");
   const paint = () => {
-    if (!st.visible.length) {
+    const loading = !!wrap._node.p.loading;
+    if (st.visible.length) formPaintList(popup, st.visible, selected, st.active);
+    else if (loading) popup.replaceChildren();
+    else {
       const empty = UI.h("div", "ui-option-empty", "Nenhuma opção");
       empty.setAttribute("role", "presentation");
       popup.replaceChildren(empty);
-    } else formPaintList(popup, st.visible, selected, st.active);
+    }
+    if (loading) {
+      const row = UI.h("div", "ui-option-empty ui-option-loading");
+      row.setAttribute("role", "presentation");
+      row.append(UI.h("span", "ui-spinner-inline"), "Carregando...");
+      popup.append(row);
+    }
     formSetActive(popup, input, st.open ? st.active : -1);
   };
+  // "Criar «texto»" quando o texto digitado não bate com nenhuma opção
+  const creatable = (q) => {
+    const same = (opt) => opt.label.toLowerCase() === q.toLowerCase() || formSame(opt.value, q);
+    return wrap._node.p.allow_create && q && !st.options.some(same) && !st.values.includes(q);
+  };
   const refresh = () => {
-    const q = st.query.trim().toLowerCase();
-    st.visible = q ? options.filter((opt) => opt.label.toLowerCase().includes(q)) : options.slice();
-    if (!st.visible.length) st.active = -1;
-    else st.active = Math.max(0, Math.min(st.active, st.visible.length - 1));
+    const q = st.query.trim();
+    st.visible = q ? st.options.filter((opt) => opt.label.toLowerCase().includes(q.toLowerCase())) : st.options.slice();
+    if (creatable(q)) st.visible.push({ value: q, label: `Criar «${q}»`, create: true });
+    st.active = st.visible.length ? formStep(st.visible, Math.min(st.active, st.visible.length) - 1, 1) : -1;
     paint();
   };
   const paintChips = () => {
@@ -5965,7 +6737,7 @@ function formComboboxController(wrap, input, popup, chips, p) {
     chips.hidden = st.values.length === 0;
     if (!multi) return;
     for (const v of st.values) {
-      const label = formComboLabel(options, v) || String(v);
+      const label = formComboLabel(st.options, v) || String(v);
       const chip = UI.h("span", "ui-tag");
       chip.append(UI.h("span", "ui-tag-text", label));
       const x = UI.glyph("button", "ui-tag-remove", "x", 12);
@@ -5987,7 +6759,7 @@ function formComboboxController(wrap, input, popup, chips, p) {
   };
   const restoreInput = () => {
     st.query = "";
-    input.value = multi ? "" : formComboLabel(options, st.value);
+    input.value = multi ? "" : textOf(st.value);
   };
   const close = (refocus) => {
     if (!st.open) return;
@@ -6005,13 +6777,13 @@ function formComboboxController(wrap, input, popup, chips, p) {
     UI.setOpen(popup, true);
     input.setAttribute("aria-expanded", "true");
     if (!multi) st.query = "";
-    st.active = Math.max(0, formFindOption(options, st.value));
+    st.active = Math.max(0, formFindOption(st.options, st.value));
     refresh();
     formFlip(popup);
   };
   const choose = (i) => {
     const opt = st.visible[i];
-    if (!opt) return;
+    if (!opt || opt.disabled) return;
     if (multi) {
       const at = st.values.findIndex((v) => formSame(v, opt.value));
       if (at >= 0) st.values.splice(at, 1);
@@ -6030,9 +6802,8 @@ function formComboboxController(wrap, input, popup, chips, p) {
     }
   };
   const move = (delta) => {
-    const n = st.visible.length;
-    if (!n) return;
-    st.active = st.active < 0 ? (delta > 0 ? 0 : n - 1) : (st.active + delta + n) % n;
+    if (!st.visible.length) return;
+    st.active = formStep(st.visible, st.active, delta);
     paint();
   };
   input.addEventListener("input", () => {
@@ -6042,7 +6813,7 @@ function formComboboxController(wrap, input, popup, chips, p) {
       UI.setOpen(popup, true);
       input.setAttribute("aria-expanded", "true");
     }
-    st.active = 0;
+    st.active = -1;
     refresh();
     formFlip(popup);
   });
@@ -6075,7 +6846,7 @@ function formComboboxController(wrap, input, popup, chips, p) {
       emit();
     } else if ((key === "Home" || key === "End") && st.open) {
       ev.preventDefault();
-      st.active = key === "Home" ? 0 : st.visible.length - 1;
+      st.active = formStep(st.visible, -1, key === "Home" ? 1 : -1);
       paint();
     }
   });
@@ -6103,12 +6874,21 @@ function formComboboxController(wrap, input, popup, chips, p) {
         paintChips();
       } else {
         st.value = value;
-        if (!st.open) input.value = formComboLabel(options, st.value);
+        if (!st.open) input.value = textOf(st.value);
       }
       if (st.open) refresh();
     },
     repaint() {
       paintChips();
+    },
+    setOptions(options) {
+      st.options = options || [];
+      paintChips();
+      if (st.open) refresh();
+      else restoreInput();
+    },
+    repaintList() {
+      if (st.open) paint();
     },
   };
 }
@@ -6164,6 +6944,9 @@ UI.kind("combobox", {
   update(el, prop, value, node) {
     const ctrl = el._combobox;
     if (prop === "value") ctrl.sync(value);
+    else if (prop === "options") ctrl.setOptions(value);
+    else if (prop === "loading") ctrl.repaintList();
+    else if (prop === "allow_create") ctrl.setOptions(node.p.options);
     else if (prop === "disabled") {
       el._control.disabled = !!value;
       ctrl.repaint();

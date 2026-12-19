@@ -84,26 +84,105 @@
   .ui-table-arrow.active {
     color: var(--foreground);
   }
-  /* coluna que se arrasta: mão aberta no cabeçalho, marca de onde vai cair */
+  /* coluna que se arrasta: alça de pontinhos no cabeçalho; a coluna segue o ponteiro e as vizinhas deslizam */
   .ui-table-head-cell.draggable {
     cursor: grab;
+    user-select: none;
+    touch-action: none;
   }
-  .ui-table-head-cell.dragging {
-    opacity: 0.5;
+  .ui-table-grip {
+    display: inline-flex;
+    flex: none;
+    margin: 0 0.125rem 0 -0.375rem;
+    color: var(--muted-foreground);
+    opacity: 0.35;
+    transition: opacity var(--duration-fast);
   }
-  .ui-table-head-cell.drop {
+  .ui-table-head-cell:is(:hover, .dragging) > .ui-table-grip {
+    opacity: 1;
+  }
+  .ui-table-head.reordering,
+  .ui-table-head.reordering * {
+    cursor: grabbing;
+  }
+  .ui-table-head.reordering .ui-table-head-cell {
+    overflow: visible;
+    transition: transform var(--duration-base) var(--ease-out);
+  }
+  .ui-table-head.reordering .ui-table-head-cell.dragging {
+    z-index: 2;
+    border-radius: calc(var(--radius) - 4px);
     background: var(--accent);
-    box-shadow: inset 2px 0 0 var(--ring);
+    color: var(--accent-foreground);
+    box-shadow: var(--shadow-md);
+    transition: none;
+  }
+  /* linhas novas (ordenar, filtrar, trocar coluna) entram com um fade curto; rolar não refaz a camada */
+  .ui-table-layer {
+    animation: ui-table-in var(--duration-base) var(--ease-out);
+  }
+  @keyframes ui-table-in {
+    from {
+      opacity: 0;
+    }
+  }
+  .ui-table-colopts {
+    display: flex;
+    flex-direction: column;
+    max-height: 13rem;
+    margin-top: 0.125rem;
+    overflow: auto;
+  }
+  .ui-table-colbox {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 1rem;
+    height: 1rem;
+    border: 1px solid var(--input);
+    border-radius: 4px;
+    color: transparent;
+  }
+  [aria-checked="true"] > .ui-table-colbox {
+    border-color: var(--primary);
+    background: var(--primary);
+    color: var(--primary-foreground);
   }
   .ui-table-colmenu {
     min-width: 13rem;
   }
+  .ui-table-colbar {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    margin: 0.125rem 0;
+  }
+  .ui-table-colsort {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 2rem;
+    height: 2rem;
+    padding: 0;
+    border: 1px solid var(--input);
+    border-radius: calc(var(--radius) - 4px);
+    background: transparent;
+    color: var(--muted-foreground);
+  }
+  .ui-table-colsort:hover,
+  .ui-table-colsort.active {
+    background: var(--accent);
+    color: var(--accent-foreground);
+  }
   .ui-table-colsearch {
     display: flex;
+    flex: 1;
+    min-width: 0;
     align-items: center;
     gap: 0.5rem;
     height: 2rem;
-    margin: 0.125rem 0;
     padding: 0 0.5rem;
     border: 1px solid var(--input);
     border-radius: calc(var(--radius) - 4px);
@@ -206,6 +285,11 @@
   .ui-list-item.selected {
     background: var(--accent);
     color: var(--accent-foreground);
+  }
+  .ui-list-item.disabled {
+    opacity: 0.5;
+    cursor: default;
+    pointer-events: none;
   }
   .ui-pagination {
     display: flex;
