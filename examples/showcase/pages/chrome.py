@@ -12,7 +12,6 @@ from ardor import (
     Column,
     Dialog,
     FileDrop,
-    Look,
     Row,
     SearchButton,
     Shortcuts,
@@ -22,7 +21,7 @@ from ardor import (
     toast,
 )
 
-from ..kit import demo, page
+from ..kit import demo, page, reset_look, set_app_mode
 from ..registry import docs
 
 SHORTCUTS = {
@@ -34,13 +33,10 @@ SHORTCUTS = {
     "Navegação": [("alt+left", "Página anterior"), ("alt+right", "Próxima página")],
     "Edição": [("ctrl+z", "Desfazer"), ("ctrl+shift+z", "Refazer"), ("ctrl+s", "Salvar")],
 }
-BOX = {"width": "16rem"}  # o botão encolhe ao conteúdo sem largura própria
 IMAGES = ("Imagens (*.png;*.jpg;*.jpeg)",)
 
 
 class ChromeState(State):
-    dark: bool = False
-    look: Look = Look()
     searches: int = 0
     shortcuts_open: bool = False
     photos: tuple[str, ...] = ()
@@ -60,23 +56,20 @@ class ChromeState(State):
     def report_picked(self, paths: tuple[str, ...]) -> None:
         self.report = Path(paths[0]).name if paths else ""
 
-    def reset_look(self) -> None:
-        self.look = Look(mode=self.look.mode)
-
 
 # ---------------------------------------------------------------- ThemeToggle
 
 
 def theme_basic(s):
     with Row(gap=3, align="center"):
-        yield ThemeToggle()
+        yield ThemeToggle().on("change", set_app_mode)
         yield Text("Troca o tema da app inteira, claro ou escuro.", muted=True, size="sm")
 
 
 def theme_field(s):
     with Row(gap=3, align="center"):
-        yield ThemeToggle(ChromeState.dark)
-        yield Badge("Escuro" if s.chrome.dark else "Claro", tone="secondary")
+        yield ThemeToggle().on("change", set_app_mode)
+        yield Badge("Escuro" if s.look.mode == "dark" else "Claro", tone="secondary")
 
 
 @docs("chrome", "ThemeToggle")
@@ -84,8 +77,13 @@ def theme_toggle(s):
     yield page(
         "ThemeToggle",
         "A lua (ou o sol) do cabeçalho que troca entre claro e escuro, como nos templates do shadcn.",
-        demo(theme_basic, "Padrão", "Não precisa de campo: já chama `set_theme` sozinho."),
-        demo(theme_field, "Gravando num campo", "`ThemeToggle(Estado.campo)` também guarda `True` no escuro."),
+        demo(
+            theme_basic,
+            "Padrão",
+            '`ThemeToggle()` já chama `set_theme` sozinho. Aqui o `.on("change", ...)` troca isso por um handler que'
+            " também grava o `Look` do estado: assim o Ctrl+D e o painel de aparência seguem de acordo.",
+        ),
+        demo(theme_field, "Lendo o tema no estado", "O mesmo handler deixa o tema em `s.look.mode`."),
         props={"target": "Um campo booleano que recebe `True` no tema escuro. Opcional."},
     )
 
@@ -94,12 +92,12 @@ def theme_toggle(s):
 
 
 def search_basic(s):
-    yield SearchButton("Buscar componentes...", css=BOX)
+    yield SearchButton("Buscar componentes...", width=64)
 
 
 def search_handler(s):
     with Row(gap=3, align="center"):
-        yield SearchButton("Procurar pedidos", shortcut="ctrl+j", on_click=ChromeState.search, css=BOX)
+        yield SearchButton("Procurar pedidos", shortcut="ctrl+j", on_click=ChromeState.search, width=64)
         yield Text(f"{s.chrome.searches} buscas", muted=True, size="sm")
 
 
@@ -115,6 +113,7 @@ def search_button(s):
             "on_click": "Handler no lugar de abrir a paleta.",
             "value": "O que o handler recebe.",
             "shortcut": "Os chips do atalho, como `ctrl+k`.",
+            "width": 'A largura: número na escala (64 = 16rem) ou CSS (`"16rem"`, `"100%"`). Sem ela, 14rem.',
         },
     )
 
@@ -151,10 +150,8 @@ def shortcuts(s):
 
 
 def appearance_basic(s):
-    yield Card(
-        Appearance(ChromeState.look, heading=False), title="Aparência", description="Aplica na hora, na app toda."
-    )
-    yield Button("Restaurar", variant="outline", size="sm", on_click=ChromeState.reset_look)
+    yield Card(Appearance(type(s).look, heading=False), title="Aparência", description="Aplica na hora, na app toda.")
+    yield Button("Restaurar", variant="outline", size="sm", on_click=reset_look)
 
 
 @docs("chrome", "Appearance")
@@ -165,7 +162,7 @@ def appearance(s):
         demo(
             appearance_basic,
             "Padrão",
-            "Muda o tema da vitrine enquanto o painel está na tela; guardar o `Look` fica por sua conta.",
+            "Liga ao `Look` do estado da vitrine (`type(s).look`, o mesmo do painel Personalizar): muda o app todo.",
             width=26,
         ),
         also=("Look",),

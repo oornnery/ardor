@@ -22,7 +22,7 @@ from ardor import (
     ToggleGroup,
 )
 
-from .kit import READING, DemoUi, prose
+from .kit import READING, DemoUi, go, prose
 from .registry import DOCS, GROUPS, ordered
 from .state import BINDINGS, Showcase
 
@@ -85,7 +85,7 @@ def group_card(key: str):
             return
         with Row(wrap=True, gap=3):
             for d in docs[:8]:
-                yield Link(d.name, on_click=DemoUi.go, value=d.slug, key=d.slug)
+                yield Link(d.name, to=d.slug, key=d.slug)
             if len(docs) > 8:
                 yield Text(f"+{len(docs) - 8}", muted=True, size="sm")
 
@@ -98,8 +98,8 @@ def home(s):
             "UI desktop em Python com o visual do shadcn/ui. O estado e a lógica ficam no Python; a janela só desenha.",
         )
         with Row(gap=2):
-            yield Button("Ver os componentes", icon_right="arrow-right", on_click=DemoUi.go, value=first)
-            yield Button("Personalizar o tema", variant="outline", icon="palette", on_click=DemoUi.go, value="temas")
+            yield Button("Ver os componentes", icon_right="arrow-right", on_click=go, value=first)
+            yield Button("Personalizar o tema", variant="outline", icon="palette", on_click=go, value="temas")
         with Column(gap=3):
             yield Heading("Instalação", level=2)
             yield Text("Precisa de Python 3.14 ou mais novo. No Linux a janela usa o Qt.", muted=True, size="sm")

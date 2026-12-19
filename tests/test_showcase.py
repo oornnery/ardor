@@ -76,3 +76,39 @@ def test_default_tab_setting_shows_code_everywhere():
 @pytest.mark.parametrize(("annotation", "text"), [(str | None, "str | None"), (int, "int")])
 def test_fmt_type(annotation, text):
     assert fmt_type(annotation) == text
+
+
+def test_effect_alert_and_component_alert_have_their_own_pages():
+    assert DOCS["alert"].name == "Alert"
+    assert DOCS["alert-effect"].name == "alert"
+
+
+def test_sidebar_and_prev_next_follow_the_page():
+    t = Tester(build_app())
+    t.navigate("button")
+    assert t.page == "button"
+    t.press("alt+arrowright")
+    assert t.page == "button-group"
+    t.close()
+
+
+def test_theme_stays_in_one_place_after_the_demos():
+    t = Tester(build_app())
+    t.navigate("set-theme")
+    t.click("dark")
+    assert t.state.look.mode == "dark"
+    t.press("ctrl+d")
+    assert t.state.look.mode == "light"
+    t.navigate("theme-toggle")
+    toggle = next(n for n in _walk(t.tree) if n.kind == "theme-toggle" and n.events)
+    t.send(toggle, "change", "dark")
+    assert t.state.look.mode == "dark"
+    t.press("ctrl+d")
+    assert t.state.look.mode == "light"
+    t.close()
+
+
+def _walk(node):
+    yield node
+    for child in node.children:
+        yield from _walk(child)

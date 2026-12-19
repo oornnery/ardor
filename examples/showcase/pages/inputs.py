@@ -406,7 +406,7 @@ def switch_basic(s):
 
 def switch_settings(s):
     with Column(gap=4):
-        yield Switch(InputsState.updates, "Atualizações", description="Instala sozinha, de madrugada.")
+        yield Switch(InputsState.updates, "Atualizações", description="Instala sozinha, de madrugada com `cron`.")
         yield Switch(InputsState.marketing, "Ofertas", description="Promoções e novidades por e-mail.")
 
 
@@ -427,7 +427,7 @@ def switch(s):
         props={
             "target": "Um campo booleano do estado.",
             "label": "O texto ao lado da chave.",
-            "description": "Texto de apoio; muda o visual para a linha de ajuste.",
+            "description": "Texto de apoio, com `código`, **negrito**, *itálico* e links; vira a linha de ajuste.",
             "on_change": "Handler que recebe o valor; no lugar da gravação automática.",
             "disabled": "Desliga a chave.",
         },

@@ -36,3 +36,7 @@ SHOWCASE_PAGE=button SHOWCASE_THEME=dark SHOWCASE_TAB=code \
 
 `SHOWCASE_PAGE` é o slug (`button-group`, `text-area`...), `SHOWCASE_TAB` é `preview` ou `code`. Use uma altura maior
 (`1280x2800`) para ver a página inteira.
+
+Navegação e tema: link para outra página usa `to=` (`NavItem`, `Link`, `MenuItem`, `Breadcrumb(to=True)`); a página atual
+é `current_page()`, sem campo no estado. O modo claro/escuro mora só em `Showcase.look.mode`: uma demo que mude o tema
+usa `set_app_mode` (em `kit.py`) como handler, nunca `set_theme` direto.

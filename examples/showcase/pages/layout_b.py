@@ -219,6 +219,15 @@ def separator_label():
         yield Input("", placeholder="nome@email.com.br")
 
 
+def separator_vertical():
+    with Row(gap=3, align="center"):
+        yield Text("Blog", weight="semibold")
+        yield Separator(orientation="vertical")
+        yield Text("Docs")
+        yield Separator(orientation="vertical")
+        yield Text("Fonte")
+
+
 @docs("layout", "Separator")
 def separator_page(s):
     yield page(
@@ -226,7 +235,11 @@ def separator_page(s):
         "Linha que separa blocos de conteúdo, com um rótulo opcional no meio.",
         demo(separator_basic, "Padrão", width=22),
         demo(separator_label, "Com rótulo", "O texto passado vira o rótulo no centro da linha.", width=22),
-        props={"label": "Texto no meio da linha."},
+        demo(separator_vertical, "Vertical", 'Numa `Row`, `orientation="vertical"` ocupa a altura da linha.'),
+        props={
+            "label": "Texto no meio da linha.",
+            "orientation": "`horizontal` (padrão) ou `vertical`; o rótulo só vale na horizontal.",
+        },
     )
 
 

@@ -23,18 +23,18 @@ from ardor import (
     current_page,
     focus,
     lazy,
+    navigate,
     open_file,
     pick_folder,
     quit_app,
     save_file,
     scroll_to,
-    set_theme,
     set_title,
     toast,
     window,
 )
 
-from ..kit import DemoUi, demo, page
+from ..kit import demo, page, set_app_mode
 from ..registry import docs
 
 MODES = (("light", "Claro", "sun"), ("dark", "Escuro", "moon"), ("system", "Sistema", "monitor"))
@@ -63,9 +63,8 @@ class SysState(State):
     focus_hint: str = ""
     quit_asked: int = 0
 
-    def set_mode(self, mode: str) -> None:
-        set_theme(mode)  # ty: ignore[invalid-argument-type]
-        toast(f"Tema: {mode}")
+    def go(self, page: str) -> None:
+        navigate(page)
 
     def apply_title(self) -> None:
         set_title(self.window_title.value.strip() or "ardor")
@@ -128,10 +127,10 @@ class SysState(State):
 def navigate_basic(s):
     with Row(gap=2, wrap=True, justify="center"):
         yield Button(
-            "Ir para Button", icon="mouse-pointer-click", variant="outline", on_click=DemoUi.go, value="button"
+            "Ir para Button", icon="mouse-pointer-click", variant="outline", on_click=SysState.go, value="button"
         )
-        yield Button("Ir para Input", icon="text-cursor-input", variant="outline", on_click=DemoUi.go, value="input")
-        yield Button("Voltar ao Início", icon="house", variant="ghost", on_click=DemoUi.go, value="inicio")
+        yield Button("Ir para Input", icon="text-cursor-input", variant="outline", on_click=SysState.go, value="input")
+        yield Button("Voltar ao Início", icon="house", variant="ghost", on_click=SysState.go, value="inicio")
 
 
 @docs("effects", "navigate")
@@ -142,7 +141,7 @@ def navigate_page(s):
         demo(
             navigate_basic,
             "Padrão",
-            "Nome desconhecido dá erro na hora. Aqui, `DemoUi.go` chama `navigate(slug)` e guarda a página.",
+            "Nome desconhecido dá erro na hora.",
         ),
         props={"page": "O nome da página, ou `-1` para a anterior."},
     )
@@ -200,7 +199,7 @@ def outlet_page(s):
 def theme_modes(s):
     with Row(gap=2):
         for mode, label, icon in MODES:
-            yield Button(label, icon=icon, variant="outline", on_click=SysState.set_mode, value=mode, key=mode)
+            yield Button(label, icon=icon, variant="outline", on_click=set_app_mode, value=mode, key=mode)
 
 
 @docs("effects", "set_theme")

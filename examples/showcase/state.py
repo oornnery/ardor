@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from typing import Any
 
-from ardor import Look, State, copy, set_theme, toast
+from ardor import Look, State, copy, toast
 
-from .kit import DemoUi
+from .kit import DemoUi, reset_look, set_app_mode
 from .pages.actions import ActionsState
 from .pages.charts import ChartsState
 from .pages.choice import ChoiceState
@@ -49,9 +49,7 @@ class Showcase(State):
         self.collapsed = not self.collapsed
 
     def toggle_theme(self) -> None:
-        mode = "light" if self.look.mode == "dark" else "dark"
-        self.look = replace(self.look, mode=mode)
-        set_theme(mode)
+        set_app_mode(self, "light" if self.look.mode == "dark" else "dark")
 
     def open_look(self) -> None:
         self.look_open = True
@@ -60,7 +58,7 @@ class Showcase(State):
         self.palette = True
 
     def reset_look(self) -> None:
-        self.look = Look(mode=self.look.mode)
+        reset_look(self)
         toast("Aparência restaurada")
 
     def copy_text(self, text: str) -> None:

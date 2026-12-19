@@ -29,7 +29,6 @@ from ardor import (
 )
 from ardor.components.overlay import MenuEntry
 
-from .kit import DemoUi
 from .registry import DOCS, FIXED, GROUPS, ordered
 from .state import Showcase
 
@@ -41,7 +40,6 @@ TOTAL = sum(len(g.names) for g in GROUPS.values())
 
 
 def sidebar(s: Showcase):
-    here = current_page()
     with Sidebar(
         title="ardor",
         subtitle=f"vitrine · v{VERSION}",
@@ -51,14 +49,14 @@ def sidebar(s: Showcase):
     ):
         with SidebarGroup("Geral", key="fixed"):
             for slug, (title, icon) in FIXED.items():
-                yield NavItem(title, icon=icon, active=slug == here, on_click=DemoUi.go, value=slug, key=slug)
+                yield NavItem(title, icon=icon, to=slug, key=slug)
         for group in GROUPS.values():
             docs = ordered(group.key)
             if not docs:
                 continue
             with SidebarGroup(group.title, key=group.key):
                 for d in docs:
-                    yield NavItem(d.name, active=d.slug == here, on_click=DemoUi.go, value=d.slug, key=d.slug)
+                    yield NavItem(d.name, to=d.slug, key=d.slug)
 
 
 def breadcrumb(here: str):
@@ -71,7 +69,7 @@ def breadcrumb(here: str):
 
 def header(s: Showcase):
     with Header():
-        yield Breadcrumb(breadcrumb(current_page()), on_click=DemoUi.go)
+        yield Breadcrumb(breadcrumb(current_page()), to=True)
         yield Spacer()
         yield SearchButton("Buscar componentes...")
         yield Button(
@@ -106,17 +104,17 @@ def look_sheet(s: Showcase):
 
 def palette(s: Showcase):
     items: list[MenuEntry] = [MenuLabel("Geral")]
-    items += [MenuItem(title, DemoUi.go, value=slug, icon=icon) for slug, (title, icon) in FIXED.items()]
+    items += [MenuItem(title, to=slug, icon=icon) for slug, (title, icon) in FIXED.items()]
     for group in GROUPS.values():
         if docs := ordered(group.key):
             items.append(MenuLabel(group.title))
-            items += [MenuItem(d.name, DemoUi.go, value=d.slug, icon=group.icon) for d in docs]
+            items += [MenuItem(d.name, to=d.slug, icon=group.icon) for d in docs]
     items += [
         MenuLabel("Ações"),
         MenuItem("Alternar tema claro e escuro", Showcase.toggle_theme, icon="sun-moon", shortcut="Ctrl+D"),
         MenuItem("Personalizar a aparência", Showcase.open_look, icon="palette", shortcut="Ctrl+,"),
         MenuItem("Recolher a barra lateral", Showcase.toggle_sidebar, icon="panel-left", shortcut="Ctrl+B"),
-        MenuItem("Ver os atalhos", DemoUi.go, value="atalhos", icon="keyboard"),
+        MenuItem("Ver os atalhos", to="atalhos", icon="keyboard"),
     ]
     yield CommandPalette(open=Showcase.palette, placeholder="Buscar componentes e ações...", items=items)
 

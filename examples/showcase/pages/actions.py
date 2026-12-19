@@ -37,6 +37,7 @@ class ActionsState(State):
     align: str | None = "left"
     formats: tuple[str, ...] = ("bold",)
     layout: str | None = "grid"
+    view: str = "month"
     period: str | None = "month"
     fab_clicks: int = 0
     link_clicks: int = 0
@@ -251,6 +252,11 @@ def togglegroup_single(s):
     yield Text(f"Alinhamento: {s.actions.align or 'nenhum'}", muted=True, size="sm")
 
 
+def togglegroup_required(s):
+    yield ToggleGroup(ActionsState.view, [("day", "Dia"), ("month", "Mês"), ("year", "Ano")], required=True)
+    yield Text(f"Visão: {s.actions.view}", muted=True, size="sm")
+
+
 def togglegroup_multi(s):
     yield ToggleGroup(
         ActionsState.formats,
@@ -277,6 +283,11 @@ def toggle_group(s):
         demo(
             togglegroup_single, "Uma escolha", "O valor é o da opção; clicar na ativa desmarca (o valor vira `None`)."
         ),
+        demo(
+            togglegroup_required,
+            "Escolha obrigatória",
+            'Com `required=True`, clicar na opção ativa não a desmarca, como o `type="single"` do Radix.',
+        ),
         demo(togglegroup_multi, "Várias escolhas", "Com `multi=True` o valor é uma tupla."),
         demo(togglegroup_text, "Só texto"),
         demo(togglegroup_disabled, "Desabilitado"),
@@ -284,6 +295,7 @@ def toggle_group(s):
             "target": "O campo com a escolha (ou a tupla, com `multi`).",
             "options": "Lista de `(valor, rótulo)` ou `(valor, rótulo, ícone)`.",
             "multi": "Permite marcar várias; o valor vira uma tupla.",
+            "required": "Uma escolha só: clicar na opção ativa não a desmarca.",
             "label": "Nome do grupo para leitores de tela.",
             "on_change": "Handler que recebe o valor; no lugar da gravação automática.",
             "disabled": "Desliga todos.",

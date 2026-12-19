@@ -31,7 +31,7 @@ from ardor import (
     toast,
 )
 
-from ..kit import DemoUi, demo, page
+from ..kit import demo, page
 from ..registry import docs
 
 SIDES = (("left", "Esquerda", "panel-left"), ("top", "Em cima", "panel-top"), ("right", "Direita", "panel-right"))
@@ -375,8 +375,8 @@ def dropdown_link(s):
     yield DropdownMenu(
         "Ir para",
         items=[
-            MenuItem("Button", DemoUi.go, "button", icon="mouse-pointer-click"),
-            MenuItem("Input", DemoUi.go, "input", icon="text-cursor-input"),
+            MenuItem("Button", to="button", icon="mouse-pointer-click"),
+            MenuItem("Input", to="input", icon="text-cursor-input"),
         ],
     )
 

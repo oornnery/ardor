@@ -391,8 +391,11 @@ def avatar_group():
 
 def avatar_sizes():
     with Row(gap=3, align="center"):
-        for side in (1.5, 2, 3, 4):
-            yield Avatar(name="Ana Souza", css={"width": f"{side}rem", "height": f"{side}rem"})
+        yield Avatar(name="Ana Souza", size="sm")
+        yield Avatar(name="Ana Souza")
+        yield Avatar(name="Ana Souza", size="lg")
+        yield Avatar(name="Ana Souza", size=16)
+        yield Avatar(src=AVATAR, name="Ana Souza", size=20)
 
 
 @docs("content", "Avatar")
@@ -403,10 +406,15 @@ def avatar_page(s):
         demo(avatar_basic, "Iniciais", "As iniciais saem do `name`: primeira e última palavra; sem nome, `?`."),
         demo(avatar_photo, "Com foto", "`src` aceita caminho, URL ou `data:`."),
         demo(avatar_group, "Em grupo", "Margem negativa e uma borda do fundo sobrepõem os avatares."),
-        demo(avatar_sizes, "Tamanhos", "`css` com `width` e `height` muda o lado."),
+        demo(
+            avatar_sizes,
+            "Tamanhos",
+            "`size`: `sm`, `md` (padrão), `lg` ou um número na escala (16 = 4rem). Iniciais e foto acompanham.",
+        ),
         props={
             "src": "A foto: caminho, URL ou `data:`.",
             "name": "O nome; vira as iniciais quando não há `src`.",
+            "size": "`sm`, `md` (padrão), `lg` ou um número na escala (4 = 1rem).",
         },
     )
 

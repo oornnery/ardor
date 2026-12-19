@@ -184,6 +184,12 @@ def alert_basic():
     yield Alert("Dica", "Aperte Ctrl+K para buscar em qualquer tela.", icon="lightbulb")
 
 
+def alert_markup():
+    yield Alert(
+        "Use `uv sync`", "Instala as dependências do **projeto**; veja a [documentação](https://docs.astral.sh/uv/)."
+    )
+
+
 def alert_title_only():
     yield Alert(text="Suas alterações foram salvas.", tone="success", icon="check")
 
@@ -196,6 +202,12 @@ def alert_page(s):
         demo(alert_tones, "Tons", "`tone` escolhe a cor; `icon` o desenho.", width=34),
         demo(alert_basic, "Padrão", width=34),
         demo(alert_title_only, "Só texto", width=34),
+        demo(
+            alert_markup,
+            "Marcação em linha",
+            "Título e texto aceitam `código`, **negrito**, *itálico* e links.",
+            width=34,
+        ),
         props={
             "title": "A primeira linha, em destaque.",
             "text": "A explicação.",

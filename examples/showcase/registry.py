@@ -238,13 +238,21 @@ def slugify(name: str) -> str:
     return re.sub(r"(?<!^)(?=[A-Z])", "-", name).replace("_", "-").lower()
 
 
+def slug_of(name: str) -> str:
+    """O slug de uma página. Uma função (minúscula) que só difere de um componente na caixa (`alert`, `Alert`)
+    ganha o sufixo `-effect`: `alert-effect`."""
+    slug = slugify(name)
+    taken = any(n != name and slugify(n) == slug for g in GROUPS.values() for n in g.names)
+    return f"{slug}-effect" if taken and name.islower() else slug
+
+
 def docs(group: str, name: str) -> Callable[[Callable[[Any], Any]], Callable[[Any], Any]]:
     """Registra a view como a página do componente `name`, no grupo `group`."""
     if name not in GROUPS[group].names:
         raise ValueError(f"{name!r} não está na lista do grupo {group!r} (registry.py)")
 
     def register(view: Callable[[Any], Any]) -> Callable[[Any], Any]:
-        doc = Doc(slugify(name), name, group, view)
+        doc = Doc(slug_of(name), name, group, view)
         if doc.slug in DOCS:
             raise ValueError(f"a página {name!r} já foi registrada")
         DOCS[doc.slug] = doc

@@ -30,7 +30,7 @@ from ardor import (
 from ardor.effects import Tone
 
 from ..kit import demo, page
-from ..registry import DOCS, Doc, docs
+from ..registry import docs
 from .effects_sys import SysState
 
 TONES: tuple[tuple[Tone, str], ...] = (
@@ -377,6 +377,7 @@ def alert_basic(s):
     yield Button("Ver aviso", icon="bell", variant="outline", on_click=EffectsState.warn_session)
 
 
+@docs("effects", "alert")
 def alert_page(s):
     yield page(
         "alert",
@@ -384,10 +385,6 @@ def alert_page(s):
         demo(alert_basic, "Padrão"),
         props={"message": "O texto do aviso.", "title": "Título do diálogo.", "ok": "Texto do botão."},
     )
-
-
-# o slug `alert` é do componente Alert; o efeito entra com outro, sem passar pelo `@docs`
-DOCS["alert-effect"] = Doc("alert-effect", "alert", "effects", alert_page)
 
 
 # ---------------------------------------------------------------- background

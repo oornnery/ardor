@@ -15,7 +15,7 @@ import textwrap
 import types
 import typing
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import cache
 from typing import Any
 
@@ -26,6 +26,7 @@ from ardor import (
     Column,
     Grid,
     Heading,
+    Look,
     Markdown,
     Row,
     Separator,
@@ -34,7 +35,9 @@ from ardor import (
     Text,
     current_page,
     navigate,
+    set_theme,
 )
+from ardor.effects import go  # o handler do `to=`: o Button ainda não tem `to=`
 from ardor.tree import current_builder
 
 from .registry import Doc, all_slugs, neighbours
@@ -56,7 +59,6 @@ class DemoUi(State):
     show_import: bool = True
     show_props: bool = True
     picked: tuple[str, ...] = ()  # "<demo>:<aba>" das demos em que o usuário mexeu
-    page: str = "inicio"  # espelho da página atual: um handler não enxerga `current_page()`
 
     def set_tab(self, value: str) -> None:
         demo_id, _, mode = value.rpartition(":")
@@ -68,20 +70,28 @@ class DemoUi(State):
         self.default_tab = tab
         self.picked = ()
 
-    def go(self, slug: str) -> None:
-        """Toda navegação da vitrine passa por aqui, para `page` acompanhar a tela."""
-        self.page = slug
-        navigate(slug)
-
     def step(self, delta: int) -> None:
         slugs = all_slugs()
-        self.go(slugs[(slugs.index(self.page) + delta) % len(slugs)])
+        navigate(slugs[(slugs.index(current_page()) + delta) % len(slugs)])
 
     def previous_page(self) -> None:
         self.step(-1)
 
     def next_page(self) -> None:
         self.step(1)
+
+
+def set_app_mode(state: Any, mode: str) -> None:
+    """O único jeito de mudar o tema da vitrine: o `Look` do estado e a janela andam juntos.
+
+    É um handler solto (roda na raiz), para as demos de `set_theme` e `ThemeToggle` não desencontrarem o app."""
+    state.look = replace(state.look, mode=mode)
+    set_theme(mode)  # ty: ignore[invalid-argument-type]
+
+
+def reset_look(state: Any) -> None:
+    """Volta o `Look` do app ao padrão, mantendo o modo (handler solto: roda na raiz)."""
+    state.look = Look(mode=state.look.mode)
 
 
 def mode_of(ui: DemoUi, demo_id: str) -> str:
@@ -242,8 +252,8 @@ def _pager_button(doc: Doc | None, icon: str, side: str):
         return Row(key=f"pager-{side}")
     key = f"pager-{side}"
     if side == "left":
-        return Button(doc.name, variant="outline", icon=icon, on_click=DemoUi.go, value=doc.slug, key=key)
-    return Button(doc.name, variant="outline", icon_right=icon, on_click=DemoUi.go, value=doc.slug, key=key)
+        return Button(doc.name, variant="outline", icon=icon, on_click=go, value=doc.slug, key=key)
+    return Button(doc.name, variant="outline", icon_right=icon, on_click=go, value=doc.slug, key=key)
 
 
 def page(name: str, description: str, *demos: Demo, props: Mapping[str, str] | None = None, also: tuple[str, ...] = ()):

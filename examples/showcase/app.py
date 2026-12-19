@@ -23,5 +23,5 @@ def build_app() -> App[Showcase]:
     tab = os.environ.get("SHOWCASE_TAB", "preview")
     views = {**FIXED_VIEWS, **{d.slug: d.view for d in DOCS.values()}}
     assert set(FIXED) <= set(views)  # noqa: S101
-    state = Showcase(look=Look(mode=theme), ui=DemoUi(page=page, default_tab=tab))
+    state = Showcase(look=Look(mode=theme), ui=DemoUi(default_tab=tab))
     return App(state, pages=views, layout=shell, start=page, title="ardor · vitrine", theme=theme, keys=app_keys())
