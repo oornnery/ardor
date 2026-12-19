@@ -178,7 +178,10 @@ def appearance(s):
 
 def filedrop_basic(s):
     yield FileDrop(
-        on_pick=ChromeState.photos_picked, types=IMAGES, multiple=True, description="PNG ou JPG, vários de uma vez."
+        on_pick=ChromeState.photos_picked,
+        types=IMAGES,
+        multiple=True,
+        description="PNG ou JPG, vários. Clique ou solte (soltar só no nativo).",
     )
     if s.chrome.photos:
         yield Column(*(Text(name, mono=True, size="sm") for name in s.chrome.photos), gap=1)

@@ -247,6 +247,15 @@ def open_file(on_pick: Handler, *, types: tuple[str, ...] = (), multiple: bool =
     )
 
 
+def deliver(on_pick: Handler, value: Any) -> None:
+    """Chama `on_pick(state, value)` logo depois deste handler, como se viesse de um diálogo (acha o sub-estado)."""
+
+    def later(session: Session) -> None:
+        session.submit(session.apply_handler, on_pick, value)
+
+    _sink("deliver").actions.append(later)
+
+
 def save_file(on_pick: Handler, *, name: str = "", types: tuple[str, ...] = ()) -> None:
     """Diálogo nativo de salvar. `on_pick(state, caminho)`."""
     _sink("save_file").actions.append(

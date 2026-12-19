@@ -26,7 +26,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from urllib.parse import parse_qs, urlparse
 
-from .. import vendor
+from .. import reload, vendor
 from ..session import Session
 
 if TYPE_CHECKING:
@@ -169,6 +169,8 @@ def run_web(app: App[Any], *, port: int = 0, smoke: float | None = None, headles
     token = secrets.token_urlsafe(24)
     transport = WebTransport()
     session = Session(app, transport)
+    if app.dev:
+        reload.watch(session)
     server = ThreadingHTTPServer(("127.0.0.1", port), _handler(session, transport, token))
     server.daemon_threads = True
     transport.server = server

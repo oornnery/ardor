@@ -115,6 +115,12 @@ class Tester[S: State]:
     def change(self, target: str | int, value: Any) -> None:
         self.send(target, "change", value)
 
+    def drop(self, target: str | int, paths: list[str]) -> None:
+        """Solta arquivos numa área `FileDrop` (o que o transporte nativo faz com o caminho real)."""
+        node = self.find(target)
+        self.session.drop(node.id, paths)
+        self.settle()
+
     def navigate(self, page: str | int) -> None:
         """Vai para uma página (`-1` volta); página desconhecida dá erro, como no `navigate` do handler."""
         self.session.submit(self.session.go, page).result()

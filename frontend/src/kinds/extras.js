@@ -90,11 +90,45 @@ UI.kind("relative-time", {
 
 // ---------------------------------------------------------------- FileDrop
 
+const DROP_NATIVE = location.protocol === "file:"; // só o nativo recebe o caminho real do arquivo solto
+
 function paintFileDrop(el, p) {
-  el._title.textContent = p.title ?? "";
+  const over = el.hasAttribute("data-over");
+  el._title.textContent = over ? "Solte para enviar" : (p.title ?? "");
   el._desc.textContent = p.description ?? "";
-  el._desc.hidden = !p.description;
+  el._desc.hidden = over || !p.description;
   el.disabled = !!p.disabled;
+}
+
+// Arquivo solto fora de uma área FileDrop não pode virar navegação para o arquivo (o padrão do navegador).
+window.addEventListener("dragover", (ev) => {
+  if (ev.defaultPrevented || !ev.dataTransfer?.types.includes("Files")) return;
+  ev.preventDefault();
+  ev.dataTransfer.dropEffect = "none";
+});
+window.addEventListener("drop", (ev) => ev.preventDefault());
+
+/** Realça a área enquanto arrastam arquivos por cima. O Python recebe o caminho pelo transporte nativo (não por aqui). */
+function wireFileDrop(el) {
+  const carriesFiles = (ev) => [...(ev.dataTransfer?.types || [])].includes("Files");
+  const setOver = (on) => {
+    el.toggleAttribute("data-over", on);
+    paintFileDrop(el, el._node.p);
+  };
+  el.addEventListener("dragover", (ev) => {
+    if (!carriesFiles(ev) || el.disabled) return;
+    ev.preventDefault(); // sem isso o navegador não dispara o `drop`
+    ev.dataTransfer.dropEffect = DROP_NATIVE ? "copy" : "none";
+    if (!el.hasAttribute("data-over")) setOver(true);
+  });
+  el.addEventListener("dragleave", () => setOver(false));
+  el.addEventListener("drop", (ev) => {
+    if (!carriesFiles(ev)) return;
+    ev.preventDefault();
+    setOver(false);
+    if (!DROP_NATIVE)
+      UI.toast({ text: "Soltar arquivo só funciona no app nativo", description: "Clique para escolher." });
+  });
 }
 
 UI.kind("file-drop", {
@@ -109,6 +143,7 @@ UI.kind("file-drop", {
     el.append(icon, el._title, el._desc);
     paintFileDrop(el, node.p);
     el.addEventListener("click", () => UI.emit(el._node.id, "click"));
+    wireFileDrop(el);
     return el;
   },
   update(el, prop, _value, node) {

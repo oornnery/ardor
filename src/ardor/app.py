@@ -17,6 +17,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, ClassVar, Literal, cast
 
+from . import reload
 from .components.overlay import MenuItem, MenuSeparator
 from .effects import Outlet
 from .state import State
@@ -190,6 +191,8 @@ class App[S: State]:
         (implica headless: salva um PNG do tamanho de `size` e fecha; só no modo nativo) e `--size LxA`
         (troca `size`, para fotos).
         """
+        if reload.capture(self):  # recarregando (--dev): o reloader só quer esta app, não outra janela
+            return self.state
         args = _parse_args()
         web = args.web if web is None else web
         self.dev = self.dev or args.dev

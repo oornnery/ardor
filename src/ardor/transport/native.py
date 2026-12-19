@@ -21,8 +21,9 @@ if sys.platform.startswith("linux"):
 
 import webview
 import webview.menu as wm
+from webview.dom import DOMEventHandler
 
-from .. import vendor
+from .. import reload, vendor
 from ..components.overlay import MenuItem, MenuSeparator
 from ..session import Session
 from ..tree import UNSET
@@ -67,7 +68,9 @@ class NativeTransport:
         if message.get("op") == "mount":  # a página é file://: as libs dos extras vão por URL de arquivo
             message = {**message, "vendor": vendor.urls(lambda _, folder: folder.as_uri())}
         if self.win is not None:
-            self.win.evaluate_js(f"window.UI && window.UI.receive({json.dumps(message)})")
+            # run_js, não evaluate_js: o evaluate_js do pywebview 6.2 guarda um item em `window._callbacks` por chamada
+            # e nunca apaga (~0,3 KB por mensagem); aqui o resultado não interessa
+            self.win.run_js(f"window.UI && window.UI.receive({json.dumps(message)})")
 
     def window(self, action: str, arg: Any) -> None:
         w = self.win
@@ -124,6 +127,38 @@ def _menu_handler(session: Session, item: MenuItem) -> Any:
     return run
 
 
+def _drop_target(event: Any) -> int | None:
+    """O `data-id` do nó em que soltaram (a área `FileDrop`), lido do alvo que o pywebview serializou."""
+    target = event.get("target") if isinstance(event, dict) else None
+    attrs = target.get("attributes") if isinstance(target, dict) else None
+    node_id = attrs.get("data-id") if isinstance(attrs, dict) else None
+    return int(node_id) if isinstance(node_id, (str, int)) and str(node_id).isdigit() else None
+
+
+def drop_handler(session: Session) -> Callable[[Any], None]:
+    """Recebe o `drop` do DOM e entrega à sessão os caminhos reais (`pywebviewFullPath`, que o Qt preenche)."""
+
+    def on_drop(event: Any) -> None:
+        transfer = event.get("dataTransfer") if isinstance(event, dict) else None
+        files = transfer.get("files") if isinstance(transfer, dict) else None
+        paths = [f["pywebviewFullPath"] for f in files or () if isinstance(f, dict) and f.get("pywebviewFullPath")]
+        node_id = _drop_target(event)
+        if paths and node_id is not None:
+            session.drop(node_id, paths)
+
+    return on_drop
+
+
+def _listen_drops(win: webview.Window, session: Session) -> None:
+    """Liga o `drop` do documento à sessão; `prevent_default` impede a janela de navegar para o arquivo solto."""
+    handler = DOMEventHandler(drop_handler(session), prevent_default=True)
+
+    def attach() -> None:
+        win.dom.document.on("drop", handler)
+
+    win.events.loaded += attach
+
+
 def headless_env() -> None:
     """Prepara o Qt para rodar sem tela. Tem de vir antes de o webview iniciar; só faz algo no Linux."""
     if not sys.platform.startswith("linux"):
@@ -151,6 +186,8 @@ def run_native(
         headless_env()
     transport = NativeTransport()
     session = Session(app, transport)
+    if app.dev:
+        reload.watch(session)
     menus: tuple[Menu, ...] = app.menu
     win = webview.create_window(
         app.title,
@@ -165,6 +202,7 @@ def run_native(
     )
     transport.win = win
     if win is not None:
+        _listen_drops(win, session)
         win.events.closing += session.close  # on_close roda com a janela ainda aberta
     gui = "qt" if sys.platform.startswith("linux") else None
     if smoke is not None:

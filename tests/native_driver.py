@@ -8,6 +8,7 @@ Usado por tests/test_native.py (`uv run pytest -m native`). Cada passo espera a 
 
 from __future__ import annotations
 
+import gc
 import importlib.util
 import json
 import os
@@ -15,16 +16,20 @@ import statistics
 import sys
 import time
 import traceback
+import tracemalloc
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from ardor import App, State
+from ardor import App, Button, Column, Field, FileDrop, Input, State, Text
 from ardor.transport.native import NativeTransport, run_native
 
 EXAMPLES = Path(__file__).resolve().parent.parent / "examples"
 POLL_S = 0.02
 BENCH_CLICKS = 150
+KEYS = 30
+MAX_PY_GROWTH_KB = 256  # medido: ~100 KB em 2000 eventos; o vazamento do evaluate_js do pywebview dava 400 a 750 KB
+MEM_CHUNK = 500  # cliques entre uma medição de memória e a próxima
 
 
 class Page:
@@ -33,7 +38,11 @@ class Page:
         self.win = transport.win
 
     def js(self, code: str) -> Any:
-        return self.win.evaluate_js(code)
+        try:
+            return self.win.evaluate_js(code)
+        finally:  # o evaluate_js do pywebview 6.2 nunca apaga o item de `_callbacks`: sem isto o driver incha a medição
+            for key in [k for k, v in self.win._callbacks.items() if v is None]:
+                del self.win._callbacks[key]
 
     def until(self, condition: str, timeout: float = 5.0) -> Any:
         deadline = time.monotonic() + timeout
@@ -72,13 +81,13 @@ class Page:
     def texts(self, selector: str) -> list[str]:
         return self.js(f"[...document.querySelectorAll({json.dumps(selector)})].map(e => e.textContent.trim())")
 
-    def bench(self, click_js: str) -> dict[str, float]:
+    def bench(self, click_js: str, clicks: int = BENCH_CLICKS) -> dict[str, float]:
         """Tempo do clique até o DOM mudar (ida ao Python, diff, patch aplicado), em ms."""
         self.js(f"""
             window.__bench = {{times: [], done: false}};
             (async () => {{
               const root = document.getElementById('root');
-              for (let i = 0; i < {BENCH_CLICKS}; i++) {{
+              for (let i = 0; i < {clicks}; i++) {{
                 const changed = new Promise(ok => {{
                   const mo = new MutationObserver(() => {{ mo.disconnect(); ok(); }});
                   mo.observe(root, {{subtree: true, childList: true, characterData: true, attributes: true}});
@@ -102,6 +111,58 @@ class Page:
             "max_ms": round(times[-1], 1),
             "clicks": len(times),
         }
+
+
+# ---------------------------------------------------------------- apps só das medições
+
+
+class Typing(State):
+    text: Field = Field()
+
+
+def typing_view(s: Typing):
+    yield Input(s.text, key="entry")
+    yield Text(s.text.value, key="echo")
+
+
+class Rotor(State):
+    items: tuple[str, ...] = tuple(f"item {i}" for i in range(20))
+    turns: int = 0
+
+    def rotate(self) -> None:
+        self.turns += 1
+        self.items = (*self.items[1:], f"item {self.turns + 19}")
+
+
+def rotor_view(s: Rotor):
+    yield Button("girar", on_click=Rotor.rotate, key="rotate")
+    yield Column(*(Text(t) for t in s.items))
+
+
+class Dropzone(State):
+    got: tuple[str, ...] = ()
+
+    def picked(self, paths: tuple[str, ...]) -> None:
+        self.got = tuple(paths)
+
+
+def dropzone_view(s: Dropzone):
+    yield FileDrop(on_pick=Dropzone.picked, types=("Imagens (*.png)",), key="zone")
+    yield Text(", ".join(s.got), key="echo")
+
+
+LOCAL_APPS: dict[str, Callable[[], App[Any]]] = {
+    "typing": lambda: App(Typing(), typing_view),
+    "rotor": lambda: App(Rotor(), rotor_view),
+    "dropzone": lambda: App(Dropzone(), dropzone_view),
+}
+
+
+def rss_mb() -> float:
+    """Memória residente deste processo (o Python da app; o Chromium é outro processo), em MB."""
+    with open("/proc/self/status", encoding="utf-8") as status:
+        kb = next(int(line.split()[1]) for line in status if line.startswith("VmRSS:"))
+    return round(kb / 1024, 1)
 
 
 # ---------------------------------------------------------------- cenários
@@ -222,6 +283,141 @@ def bench_dashboard(page: Page) -> dict[str, Any]:
     return {**result, "dom_nodes": nodes}
 
 
+def _type_burst(page: Page, text: str, gap_ms: int) -> dict[str, Any]:
+    """Digita `text` tecla a tecla (um `input` por tecla, `gap_ms` entre elas) e espera o Python devolver tudo."""
+    page.js(f"""
+        window.__typing = {{done: false, stale: 0, writes: 0, stale_values: []}};
+        (async () => {{
+          const el = document.querySelector('input');
+          const native = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+          let typed = '';
+          delete el.value;  // tira o espião da rodada anterior
+          Object.defineProperty(el, 'value', {{
+            configurable: true,
+            get() {{ return native.get.call(this); }},
+            set(v) {{  // só o renderizador passa por aqui: escrever o que não é o digitado é um pulo
+              window.__typing.writes++;
+              if (v !== typed) {{ window.__typing.stale++; window.__typing.stale_values.push([v, typed]); }}
+              native.set.call(this, v);
+            }},
+          }});
+          el.focus();
+          for (const ch of {json.dumps(text)}) {{
+            typed += ch;
+            native.set.call(el, typed);  // o navegador deixa o cursor no fim ao digitar
+            el.dispatchEvent(new Event('input', {{bubbles: true}}));
+            await new Promise(r => setTimeout(r, {gap_ms}));
+          }}
+          window.__typing.final = typed;
+          window.__typing.done = true;
+        }})();
+        true
+    """)
+    page.until("window.__typing.done", timeout=30)
+    page.until(f"document.querySelector('[data-key=echo]').textContent === {json.dumps(text)}", timeout=10)
+    time.sleep(0.3)  # sobra de patches atrasados que ainda poderiam reescrever o campo
+    seen = page.js(
+        "(() => { const el = document.querySelector('input');"
+        " return {value: el.value, start: el.selectionStart, end: el.selectionEnd, ...window.__typing}; })()"
+    )
+    assert seen["value"] == text, f"o campo ficou {seen['value']!r}, digitado {text!r}"
+    assert seen["start"] == seen["end"] == len(text), f"cursor em {seen['start']}-{seen['end']}, devia estar no fim"
+    assert seen["stale"] == 0, (
+        f"{seen['stale']} escritas antigas no campo (valor, digitado): {seen['stale_values'][:3]}"
+    )
+    return {"gap_ms": gap_ms, "keys": len(text), "stale_writes": seen["stale"], "renderer_writes": seen["writes"]}
+
+
+def typing(page: Page) -> dict[str, Any]:
+    page.until("document.querySelector('input')")
+    text = "".join(chr(ord("a") + i % 26) for i in range(KEYS))
+    runs = []
+    for gap in (0, 5, 20):  # rajada, digitação muito rápida, digitação rápida
+        runs.append(_type_burst(page, text, gap))
+        page.js(
+            "(() => { const el = document.querySelector('input'); el.value = '';"
+            " el.dispatchEvent(new Event('input', {bubbles: true})); })()"
+        )
+        page.until("document.querySelector('[data-key=echo]').textContent === ''")
+    return {"runs": runs}
+
+
+def _mark(page: Page, events: int) -> dict[str, Any]:
+    gc.collect()
+    heap = page.js("performance.memory ? performance.memory.usedJSHeapSize : 0") or 0
+    return {
+        "events": events,
+        "py_traced_kb": round(tracemalloc.get_traced_memory()[0] / 1024),
+        "py_rss_mb": rss_mb(),
+        "js_heap_kb": round(heap / 1024),
+        "dom_nodes": page.js("document.getElementsByTagName('*').length"),
+    }
+
+
+def filedrop(page: Page) -> dict[str, Any]:
+    """Arrasta e solta um arquivo (evento DOM sintético) na área. O Qt, ao receber o arraste do sistema, grava
+    (nome, caminho) em `_dnd_state['paths']`; aqui o teste faz esse passo, e o resto (o `drop` do documento, o alvo,
+    `pywebviewFullPath`, a sessão, `on_pick`) é o caminho de verdade. Não cobre o arraste do sistema até o Chromium."""
+    import tempfile
+
+    from webview.dom import _dnd_state
+
+    page.until("document.querySelector('.ui-file-drop')")
+    page.until(
+        "window.pywebview && window.pywebview._eventHandlers && Object.keys(window.pywebview._eventHandlers).length"
+    )
+    with tempfile.TemporaryDirectory() as tmp:
+        good, other = Path(tmp) / "foto.png", Path(tmp) / "nota.txt"
+        good.write_bytes(b"\x89PNG")
+        other.write_text("x")
+        for path in (other, good):
+            _dnd_state["paths"].append((path.name, str(path)))  # ty: ignore[missing-union-attribute]
+        page.js(
+            f"""(() => {{
+              const dt = new DataTransfer();
+              for (const name of [{json.dumps(other.name)}, {json.dumps(good.name)}])
+                dt.items.add(new File(['x'], name));
+              const zone = document.querySelector('.ui-file-drop');
+              const init = {{dataTransfer: dt, bubbles: true, cancelable: true}};
+              const fire = (type) => zone.dispatchEvent(new DragEvent(type, init));
+              fire('dragenter'); fire('dragover');
+              window.__dropOver = zone.hasAttribute('data-over');
+              window.__dropTitle = zone.textContent;
+              fire('drop');
+            }})()"""
+        )
+        assert page.js("window.__dropOver"), "a área deveria ficar realçada durante o arrasto"
+        assert "Solte" in page.js("window.__dropTitle")
+        # o .txt não casa com "Imagens (*.png)": só a foto chega a on_pick
+        page.until(f"document.querySelector('[data-key=echo]').textContent === {json.dumps(str(good))}")
+        assert not page.js("document.querySelector('.ui-file-drop').hasAttribute('data-over')")
+    return {"delivered": 1}
+
+
+def _memory(page: Page, click_js: str, total: int) -> dict[str, Any]:
+    """`total` eventos em lotes; a cada lote anota a memória do Python, do JS e os nós do DOM."""
+    page.bench(click_js, clicks=MEM_CHUNK)  # aquecimento: caches, imports preguiçosos e o heap se acomodam
+    marks = [_mark(page, 0)]
+    for done in range(MEM_CHUNK, total + 1, MEM_CHUNK):
+        page.bench(click_js, clicks=MEM_CHUNK)
+        marks.append(_mark(page, done))
+    first, last = marks[0], marks[-1]
+    grew = {k: last[k] - first[k] for k in ("py_traced_kb", "py_rss_mb", "js_heap_kb", "dom_nodes")}
+    assert grew["dom_nodes"] == 0, f"o DOM cresceu {grew['dom_nodes']} nós em {total} eventos"
+    assert grew["py_traced_kb"] < MAX_PY_GROWTH_KB, f"o Python cresceu {grew['py_traced_kb']} KB em {total} eventos"
+    return {"events": total, "growth": grew, "marks": marks}
+
+
+def mem_counter(page: Page) -> dict[str, Any]:
+    page.until("document.querySelector('button[title=Aumentar]')")
+    return _memory(page, "() => document.querySelector('button[title=Aumentar]').click()", 2000)
+
+
+def mem_list(page: Page) -> dict[str, Any]:
+    page.until("document.querySelector('[data-key=rotate]')")
+    return _memory(page, "() => document.querySelector('[data-key=rotate]').click()", 3000)
+
+
 SCENARIOS: dict[str, tuple[str, Callable[[Page], dict[str, Any]]]] = {
     "todo": ("todo", todo),
     "debounce": ("todo", debounce),
@@ -230,10 +426,16 @@ SCENARIOS: dict[str, tuple[str, Callable[[Page], dict[str, Any]]]] = {
     "gallery-inputs": ("gallery_inputs", gallery_inputs),
     "bench-counter": ("counter", bench_counter),
     "bench-dashboard": ("dashboard", bench_dashboard),
+    "typing": ("typing", typing),
+    "filedrop": ("dropzone", filedrop),
+    "mem-counter": ("counter", mem_counter),
+    "mem-list": ("rotor", mem_list),
 }
 
 
 def _load_app(example: str) -> App[Any]:
+    if example in LOCAL_APPS:
+        return LOCAL_APPS[example]()
     spec = importlib.util.spec_from_file_location(f"example_{example}", EXAMPLES / f"{example}.py")
     assert spec
     assert spec.loader
@@ -250,6 +452,8 @@ def _load_app(example: str) -> App[Any]:
 def main() -> None:
     example, scenario = SCENARIOS[sys.argv[1]]
     result: dict[str, Any] = {"scenario": sys.argv[1]}
+    if sys.argv[1].startswith("mem-"):
+        tracemalloc.start()
 
     def drive(transport: NativeTransport) -> None:
         try:

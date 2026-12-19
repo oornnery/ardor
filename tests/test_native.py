@@ -40,3 +40,19 @@ def test_click_to_screen_latency(scenario):
     result = run(scenario)
     print(f"\n{scenario}: p50 {result['p50_ms']} ms, p95 {result['p95_ms']} ms")
     assert result["p95_ms"] < MAX_P95_MS
+
+
+def test_fast_typing_keeps_text_order_and_caret_at_the_end():
+    result = run("typing")
+    for burst in result["runs"]:
+        print(f"\ntecla a cada {burst['gap_ms']} ms: {burst['stale_writes']} escritas antigas no campo")
+
+
+@pytest.mark.parametrize("scenario", ["mem-counter", "mem-list"])
+def test_memory_and_dom_stay_flat_over_thousands_of_events(scenario):
+    result = run(scenario)
+    print(f"\n{scenario}: {result['events']} eventos, crescimento {result['growth']}")
+
+
+def test_file_drop_delivers_real_paths_through_the_native_bridge():
+    run("filedrop")

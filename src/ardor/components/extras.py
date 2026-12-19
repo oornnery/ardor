@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Iterable, Mapping
 from datetime import datetime
+from pathlib import Path
 from typing import Any, Literal
 
-from ..effects import open_file
+from ..effects import deliver, open_file, toast
 from ..icons import icon_svg
 from ..tree import Node
 from .content import AlertTone
@@ -147,11 +149,14 @@ class RelativeTime(Node):
 
 class FileDrop(Node):
     """Área para escolher arquivos no padrão do shadcn. Clicar (ou Enter/Espaço) abre o diálogo nativo de abrir;
-    `on_pick(state, caminhos)` recebe a tupla de caminhos. Só no modo nativo (no `--web` o diálogo não existe).
+    `on_pick(state, caminhos)` recebe a tupla de caminhos.
 
     `FileDrop(on_pick=App.picked, types=("Imagens (*.png;*.jpg)",), multiple=True)`
 
-    Limite: soltar arquivo na área não é tratado, porque o navegador não entrega o caminho do arquivo.
+    Soltar arquivos na área também funciona, mas só no modo nativo: lá o pywebview entrega o caminho real do
+    arquivo. Chegam a `on_pick` só os que existem, são arquivos e casam com `types`; sem `multiple`, soltar mais
+    de um arquivo é recusado com um aviso. No `--web` o navegador não revela o caminho: soltar mostra um aviso e
+    o clique continua sendo o jeito de escolher.
     """
 
     kind = "file-drop"
@@ -173,4 +178,37 @@ class FileDrop(Node):
         def open_dialog(state: Any) -> None:
             open_file(on_pick, types=types, multiple=multiple)
 
+        def dropped(state: Any, names: Any) -> None:
+            if disabled:
+                return
+            paths = _accepted(names, types)
+            if not paths:
+                toast("Nenhum arquivo aceito", description=_wanted(types))
+            elif len(paths) > 1 and not multiple:
+                toast("Solte um arquivo só")
+            else:
+                deliver(on_pick, tuple(paths))
+
         self.on("click", open_dialog)
+        self.on("drop", dropped)  # a página nunca manda `drop`: quem chama é o transporte nativo, com o caminho real
+
+
+def _suffixes(types: tuple[str, ...]) -> set[str]:
+    """As extensões dos filtros do diálogo ("Imagens (*.png;*.jpg)"); vazio quando qualquer arquivo serve."""
+    found = {f".{ext.lower()}" for text in types for ext in re.findall(r"\*\.(\w+)", text)}
+    return set() if any("*.*" in text for text in types) else found
+
+
+def _wanted(types: tuple[str, ...]) -> str | None:
+    return f"Tipos aceitos: {', '.join(sorted(_suffixes(types)))}" if _suffixes(types) else None
+
+
+def _accepted(names: Any, types: tuple[str, ...]) -> list[str]:
+    """Os caminhos que são arquivos de verdade e casam com `types`; o resto (texto estranho, pasta) é descartado."""
+    suffixes = _suffixes(types)
+    paths: list[str] = []
+    for name in names if isinstance(names, (list, tuple)) else ():
+        path = Path(name) if isinstance(name, str) and name else None
+        if path and path.is_absolute() and path.is_file() and (not suffixes or path.suffix.lower() in suffixes):
+            paths.append(str(path))
+    return paths

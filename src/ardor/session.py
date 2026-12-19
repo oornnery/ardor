@@ -126,6 +126,10 @@ class Session:
     def event(self, node_id: int | str, name: str, data: Any = None) -> None:
         self.submit(self._event, node_id, name, data)
 
+    def drop(self, node_id: int | str, paths: list[str]) -> None:
+        """Arquivos soltos numa área (só o transporte nativo sabe o caminho; a página nunca manda `drop`)."""
+        self.submit(self._drop, node_id, paths)
+
     def rows(self, node_id: int, start: int, end: int) -> dict[str, Any]:
         with self.lock:
             node = self.data_nodes.get(node_id)
@@ -175,20 +179,50 @@ class Session:
             else:
                 future.set_result(result)
 
+    def _show(self, tree: Node) -> None:
+        self.tree = tree
+        self.transport.send({"op": "mount", "tree": tree.to_json(), **self.app.page_config(self.theme)})
+
+    def reload(self, app: App[Any], state: State, *, restarted: bool) -> bool:
+        """Troca a app (e o estado) por uma recarregada e remonta a tela. Se a view nova quebra, tudo volta."""
+        before = (self.app, self.state, self.page, self.history, self.tree, self.lazy_cache)
+        self.app, self.state, self.tree, self.lazy_cache = app, state, None, {}
+        if restarted or self.page not in app.pages:
+            self.page, self.history = app.start, []
+        tree = self._render_tree()
+        if tree is None:  # o erro da view já foi para a tela
+            self.app, self.state, self.page, self.history, self.tree, self.lazy_cache = before
+            return False
+        self._show(tree)
+        if restarted and app.on_start is not None:
+            self._apply(Callback(app.on_start), UNSET)
+        return True
+
+    def notify(self, text: str, description: str | None = None, tone: str = "default") -> None:
+        """Um toast que não vem de um handler (avisos da própria lib)."""
+        toast = {"text": text, "tone": tone, "description": description, "duration": 8 if tone == "destructive" else 3}
+        self.transport.send({"op": "patch", "patches": [["toast", toast]]})
+
     def _mount(self) -> None:
         self.tree = None
         self.lazy_cache = {}
         tree = self._render_tree()
         if tree is None:
             return
-        self.tree = tree
-        self.transport.send({"op": "mount", "tree": tree.to_json(), **self.app.page_config(self.theme)})
+        self._show(tree)
         if not self.started:
             self.started = True
             if self.app.on_start is not None:
                 self._apply(Callback(self.app.on_start), UNSET)
 
+    def _drop(self, node_id: int | str, paths: list[str]) -> None:
+        callback = self.handlers.get(node_id, {}).get("drop")
+        if callback is not None:
+            self._apply(callback, list(paths))
+
     def _event(self, node_id: int | str, name: str, data: Any) -> None:
+        if name == "drop":
+            return  # a página só diz o que o navegador sabe; o caminho de arquivo vem do transporte, por `drop()`
         if node_id == "app":
             callback = self.app.keys.get(data) if name == "key" else None
             if callback is not None:

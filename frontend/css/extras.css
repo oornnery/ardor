@@ -155,6 +155,15 @@
     background: var(--accent);
     color: var(--accent-foreground);
   }
+  .ui-file-drop[data-over] {
+    border-style: solid;
+    border-color: var(--ring);
+    background: var(--accent);
+    color: var(--accent-foreground);
+  }
+  .ui-file-drop > * {
+    pointer-events: none; /* o alvo do arrasto é sempre a própria área */
+  }
   .ui-file-drop-icon {
     display: flex;
     margin-bottom: 0.25rem;
