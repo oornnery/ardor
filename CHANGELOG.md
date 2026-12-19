@@ -2,6 +2,25 @@
 
 Versões marcadas com tags no git. Até a 0.0.4 o pacote se chamava `leve` (nome provisório).
 
+## 0.0.23 (2026-12-19)
+
+Novo:
+
+- `ChatInput`: anexos (`attachments=`, `on_attach=`, `on_remove=`) com clipe, colar imagem e arrastar arquivo;
+  envia com anexo e texto vazio.
+- `ChatMessage`: ações prontas `on_copy=`, `on_retry=`, `on_edit=` (mensagem do usuário vira campo) e
+  `on_feedback=` com `feedback=`.
+- `Chat`: botão para voltar ao fim; mensagem nova do usuário sempre leva ao fim.
+- `ChatThinking` (raciocínio recolhível), `ChatTool` (chamada de ferramenta com estado, entrada e saída) e
+  `ChatSuggestions` (chips de sugestão).
+
+Corrigido:
+
+- Fora do Linux a janela nativa importava Qt ao carregar a página; a liberação de rede e de área de
+  transferência agora só roda no Qt.
+- Tema claro: borda de checkbox e radio desmarcados (e desabilitados) visível; item de menu focado sem contorno
+  duplo.
+
 ## 0.0.22 (2026-12-19)
 
 Novo:
