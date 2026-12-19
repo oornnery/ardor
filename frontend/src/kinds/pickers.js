@@ -113,25 +113,59 @@ UI.kind("tags", {
   },
 });
 
+// "#abc" e "#aabbcc" (com ou sem "#") viram "#rrggbb"; qualquer outra coisa, "".
+function colorHex(text) {
+  const m = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec((text || "").trim());
+  if (!m) return "";
+  const hex = m[1].length === 3 ? [...m[1]].map((c) => c + c).join("") : m[1];
+  return `#${hex.toLowerCase()}`;
+}
+
 UI.kind("colorpicker", {
   leaf: true,
   create(node) {
     const p = node.p;
     const input = UI.h("input", "ui-color-input");
     input.type = "color";
-    input.value = /^#[0-9a-fA-F]{6}$/.test(p.value || "") ? p.value : "#000000";
+    input.value = colorHex(p.value) || "#000000";
     input.disabled = !!p.disabled;
+    input.setAttribute("aria-label", p.label ? `${p.label} (seletor)` : "Seletor de cor");
+    const hex = UI.h("input", "ui-input-control ui-color-hex");
+    hex.type = "text";
+    hex.value = input.value;
+    hex.maxLength = 7;
+    hex.spellcheck = false;
+    hex.autocomplete = "off";
+    hex.disabled = !!p.disabled;
+    hex.setAttribute("aria-label", p.label ? `${p.label} (hex)` : "Cor em hex");
     const wrap = formBox(node, input, "ui-color-box");
-    input.addEventListener("input", () => UI.emit(wrap._node.id, "change", input.value));
+    input.parentElement.append(hex);
+    wrap._hex = hex;
+    input.addEventListener("input", () => {
+      hex.value = input.value;
+      hex.removeAttribute("aria-invalid");
+      UI.emit(wrap._node.id, "change", input.value);
+    });
+    const commit = () => {
+      const color = colorHex(hex.value);
+      if (!color) return hex.setAttribute("aria-invalid", "true");
+      hex.removeAttribute("aria-invalid");
+      hex.value = input.value = color;
+      UI.emit(wrap._node.id, "change", color);
+    };
+    hex.addEventListener("change", commit);
+    hex.addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter") commit();
+    });
+    hex.addEventListener("input", () => hex.removeAttribute("aria-invalid"));
     return wrap;
   },
   update(el, prop, value, node) {
     const input = el._control;
     if (prop === "value") {
-      if (/^#[0-9a-fA-F]{6}$/.test(value || "") && input.value !== value.toLowerCase()) {
-        input.value = value.toLowerCase();
-      }
-    } else if (prop === "disabled") input.disabled = !!value;
+      const color = colorHex(value);
+      if (color && input.value !== color) input.value = el._hex.value = color;
+    } else if (prop === "disabled") input.disabled = el._hex.disabled = !!value;
     else if (prop === "error" || prop === "description" || prop === "description_html") UI.fieldHelp(el, node.p);
     else return false;
     return true;

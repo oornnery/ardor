@@ -183,6 +183,32 @@
   .ui-input:has([aria-invalid="true"]) {
     border-color: var(--destructive);
   }
+  /* botões dentro do campo: olho da senha e × de limpar */
+  .ui-input-action {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 1.5rem;
+    height: 1.5rem;
+    padding: 0;
+    border: 0;
+    border-radius: calc(var(--radius) - 4px);
+    background: transparent;
+    color: var(--muted-foreground);
+    cursor: pointer;
+  }
+  .ui-input-action:hover {
+    background: var(--accent);
+    color: var(--foreground);
+  }
+  .ui-input-action:focus-visible {
+    outline: none;
+    box-shadow: var(--ring-shadow);
+  }
+  .ui-input-action[hidden] {
+    display: none;
+  }
   .ui-input:has([aria-invalid="true"]):focus-within {
     box-shadow: 0 0 0 3px color-mix(in oklab, var(--destructive) 20%, transparent);
   }
@@ -328,6 +354,25 @@
     flex-direction: column;
     gap: 0.75rem;
   }
+  .ui-radiogroup.horizontal {
+    flex-flow: row wrap;
+    gap: 0.75rem 1.5rem;
+  }
+  .ui-radio-row.with-desc {
+    align-items: flex-start;
+  }
+  .ui-radio-row.with-desc > .ui-radio {
+    margin-top: 0.125rem;
+  }
+  .ui-radio-text {
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
+  }
+  .ui-radio-desc {
+    font-size: var(--text-sm);
+    color: var(--muted-foreground);
+  }
   .ui-slider {
     display: flex;
     align-items: center;
@@ -405,12 +450,71 @@
   .ui-slider-input:focus-visible::-webkit-slider-thumb {
     box-shadow: 0 0 0 4px color-mix(in oklab, var(--ring) 50%, transparent);
   }
+  /* show_value: balão com o valor sobre o cursor, só enquanto arrasta ou foca */
+  .ui-slider-bubble {
+    position: absolute;
+    bottom: calc(100% + 0.25rem);
+    left: calc(0.5rem + var(--at, 0) * (100% - 1rem));
+    z-index: 1;
+    padding: 0.125rem 0.375rem;
+    border-radius: calc(var(--radius) - 4px);
+    background: var(--foreground);
+    color: var(--background);
+    font-size: var(--text-xs);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    transform: translateX(-50%);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--duration-fast);
+  }
+  .ui-slider-input:is(:focus, :active) + .ui-slider-bubble {
+    opacity: 1;
+  }
+  /* vertical: mínimo embaixo; o trilho em pé usa writing-mode e inverte a direção do input */
+  .ui-slider.vertical {
+    flex-direction: column;
+    width: fit-content;
+    height: 10rem;
+  }
+  .ui-slider.vertical .ui-slider-track {
+    flex: 1;
+    width: 1rem;
+    height: auto;
+    min-height: 0;
+  }
+  .ui-slider.vertical .ui-slider-track::before {
+    justify-self: center;
+    align-self: stretch;
+    width: 0.375rem;
+    height: auto;
+    background: linear-gradient(
+      to top,
+      var(--muted) var(--lo),
+      var(--primary) var(--lo) var(--hi),
+      var(--muted) var(--hi)
+    );
+  }
+  .ui-slider.vertical .ui-slider-input {
+    width: 1rem;
+    height: 100%;
+    writing-mode: vertical-lr;
+    direction: rtl;
+  }
+  .ui-slider.vertical .ui-slider-bubble {
+    bottom: calc(0.5rem + var(--at, 0) * (100% - 1rem));
+    left: calc(100% + 0.375rem);
+    transform: translateY(50%);
+  }
   .ui-slider-value {
     min-width: 2.5rem;
     font-size: var(--text-sm);
     color: var(--muted-foreground);
     text-align: right;
     font-variant-numeric: tabular-nums;
+  }
+  .ui-slider.bubbles .ui-slider-value {
+    display: none;
   }
   .ui-select,
   .ui-combobox {
@@ -499,6 +603,30 @@
     padding: 0.375rem 0.5rem;
     font-size: var(--text-sm);
     color: var(--muted-foreground);
+  }
+  .ui-option-loading {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  .ui-option.disabled {
+    opacity: 0.5;
+    pointer-events: none;
+  }
+  .ui-option-group {
+    padding: 0.375rem 0.5rem;
+    font-size: var(--text-xs);
+    color: var(--muted-foreground);
+  }
+  .ui-option-group:not(:first-child) {
+    margin-top: 0.25rem;
+    border-top: 1px solid var(--border);
+    padding-top: 0.5rem;
+  }
+  .ui-select-trigger.sm {
+    height: 2rem;
+    padding: 0 0.625rem;
+    font-size: var(--text-sm);
   }
   .ui-toggle {
     display: inline-flex;
@@ -627,6 +755,13 @@
     border: 0;
     background: none;
     cursor: pointer;
+  }
+  .ui-color-hex {
+    flex: none;
+    width: 4.75rem;
+    height: 100%;
+    font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
   }
   .ui-color-input::-webkit-color-swatch-wrapper {
     padding: 0;

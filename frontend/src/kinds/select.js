@@ -23,15 +23,34 @@ function formFindOption(options, value) {
   return options.findIndex((opt) => formSame(opt.value, value));
 }
 
+// Próximo índice habilitado andando `delta` (com volta); sem nenhum habilitado, devolve `from`.
+function formStep(options, from, delta) {
+  const n = options.length;
+  let i = from;
+  for (let k = 0; k < n; k++) {
+    i = i < 0 ? (delta > 0 ? 0 : n - 1) : (i + delta + n) % n;
+    if (!options[i].disabled) return i;
+  }
+  return from;
+}
+
 function formPaintList(popup, options, isSelected, active) {
   popup.replaceChildren();
+  let group = null;
   options.forEach((opt, i) => {
-    const cls = `ui-option${isSelected(opt) ? " selected" : ""}${i === active ? " active" : ""}`;
+    if (opt.group && opt.group !== group) {
+      const head = UI.h("div", "ui-option-group", opt.group);
+      head.setAttribute("role", "presentation");
+      popup.append(head);
+    }
+    group = opt.group || null;
+    const cls = `ui-option${isSelected(opt) ? " selected" : ""}${i === active ? " active" : ""}${opt.disabled ? " disabled" : ""}`;
     const item = UI.h("div", cls);
     item.append(...optionContent(opt));
     item.id = `${popup.id}-opt-${i}`;
     item.setAttribute("role", "option");
     item.setAttribute("aria-selected", String(!!isSelected(opt)));
+    if (opt.disabled) item.setAttribute("aria-disabled", "true");
     popup.append(item);
   });
 }
@@ -50,6 +69,7 @@ function formSetActive(popup, trigger, active) {
 
 function formSelectController(wrap, trigger, popup, p, labelSpan) {
   const st = { open: false, active: -1, value: p.value, options: p.options || [] };
+  if (p.max_height) popup.style.maxHeight = p.max_height;
   let typed = "";
   let typedTimer = null;
   const syncLabel = () => {
@@ -62,9 +82,8 @@ function formSelectController(wrap, trigger, popup, p, labelSpan) {
     formSetActive(popup, trigger, st.active);
   };
   const move = (delta) => {
-    const n = st.options.length;
-    if (!n) return;
-    st.active = st.active < 0 ? (delta > 0 ? 0 : n - 1) : (st.active + delta + n) % n;
+    if (!st.options.length) return;
+    st.active = formStep(st.options, st.active, delta);
     paint();
   };
   const close = (refocus) => {
@@ -81,13 +100,14 @@ function formSelectController(wrap, trigger, popup, p, labelSpan) {
     st.open = true;
     UI.setOpen(popup, true);
     trigger.setAttribute("aria-expanded", "true");
-    st.active = Math.max(0, formFindOption(st.options, st.value));
+    const at = formFindOption(st.options, st.value);
+    st.active = at >= 0 ? at : formStep(st.options, -1, 1);
     paint();
     formFlip(popup);
   };
   const choose = (i) => {
     const opt = st.options[i];
-    if (!opt) return;
+    if (!opt || opt.disabled) return;
     st.value = opt.value;
     syncLabel();
     close(true);
@@ -102,7 +122,7 @@ function formSelectController(wrap, trigger, popup, p, labelSpan) {
     const n = st.options.length;
     for (let step = 1; step <= n; step++) {
       const i = (Math.max(st.active, -1) + step + n) % n;
-      if (st.options[i].label.toLowerCase().startsWith(typed)) {
+      if (!st.options[i].disabled && st.options[i].label.toLowerCase().startsWith(typed)) {
         st.active = i;
         paint();
         break;
@@ -132,7 +152,7 @@ function formSelectController(wrap, trigger, popup, p, labelSpan) {
     } else if (key === "Tab") close(false);
     else if (key === "Home" || key === "End") {
       ev.preventDefault();
-      st.active = key === "Home" ? 0 : st.options.length - 1;
+      st.active = formStep(st.options, -1, key === "Home" ? 1 : -1);
       paint();
     } else if (key.length === 1 && !ev.ctrlKey && !ev.metaKey && !ev.altKey) typeahead(key);
   });
@@ -140,7 +160,7 @@ function formSelectController(wrap, trigger, popup, p, labelSpan) {
   popup.addEventListener("click", (ev) => {
     const item = ev.target.closest(".ui-option");
     if (!item || !popup.contains(item)) return;
-    choose([...popup.children].indexOf(item));
+    choose([...popup.querySelectorAll(".ui-option")].indexOf(item));
   });
   const outside = (ev) => {
     if (!wrap.isConnected) {
@@ -157,6 +177,7 @@ function formSelectController(wrap, trigger, popup, p, labelSpan) {
       syncLabel();
       if (st.open) paint();
     },
+    popup,
   };
 }
 
@@ -173,7 +194,7 @@ UI.kind("select", {
     }
     const box = UI.h("div", "ui-select");
     box.id = id;
-    const trigger = UI.h("button", "ui-select-trigger");
+    const trigger = UI.h("button", `ui-select-trigger${p.size === "sm" ? " sm" : ""}`);
     trigger.type = "button";
     trigger.setAttribute("role", "combobox");
     trigger.setAttribute("aria-haspopup", "listbox");
@@ -205,7 +226,13 @@ UI.kind("select", {
     if (prop === "value") {
       ctrl.state.value = value;
       ctrl.sync();
-    } else if (prop === "disabled") el._control.disabled = !!value;
+    } else if (prop === "options") {
+      ctrl.state.options = value || [];
+      ctrl.state.active = Math.min(ctrl.state.active, ctrl.state.options.length - 1);
+      ctrl.sync();
+    } else if (prop === "size") el._control.classList.toggle("sm", value === "sm");
+    else if (prop === "max_height") ctrl.popup.style.maxHeight = value || "";
+    else if (prop === "disabled") el._control.disabled = !!value;
     else if (prop === "placeholder") ctrl.sync();
     else if (prop === "error" || prop === "description" || prop === "description_html") UI.fieldHelp(el, node.p);
     else return false;
@@ -221,31 +248,46 @@ function formComboLabel(options, value) {
 }
 
 function formComboboxController(wrap, input, popup, chips, p) {
-  const options = p.options || [];
   const multi = !!p.multi;
   const st = {
     open: false,
     active: -1,
     query: "",
+    options: p.options || [],
     visible: [],
     value: multi ? null : p.value,
     values: multi && Array.isArray(p.value) ? [...p.value] : [],
   };
   const selected = (opt) => (multi ? st.values.some((v) => formSame(v, opt.value)) : formSame(opt.value, st.value));
   const emit = () => UI.emit(wrap._node.id, "change", multi ? st.values.slice() : st.value);
+  const textOf = (v) => formComboLabel(st.options, v) || (typeof v === "string" && wrap._node.p.allow_create ? v : "");
   const paint = () => {
-    if (!st.visible.length) {
+    const loading = !!wrap._node.p.loading;
+    if (st.visible.length) formPaintList(popup, st.visible, selected, st.active);
+    else if (loading) popup.replaceChildren();
+    else {
       const empty = UI.h("div", "ui-option-empty", "Nenhuma opção");
       empty.setAttribute("role", "presentation");
       popup.replaceChildren(empty);
-    } else formPaintList(popup, st.visible, selected, st.active);
+    }
+    if (loading) {
+      const row = UI.h("div", "ui-option-empty ui-option-loading");
+      row.setAttribute("role", "presentation");
+      row.append(UI.h("span", "ui-spinner-inline"), "Carregando...");
+      popup.append(row);
+    }
     formSetActive(popup, input, st.open ? st.active : -1);
   };
+  // "Criar «texto»" quando o texto digitado não bate com nenhuma opção
+  const creatable = (q) => {
+    const same = (opt) => opt.label.toLowerCase() === q.toLowerCase() || formSame(opt.value, q);
+    return wrap._node.p.allow_create && q && !st.options.some(same) && !st.values.includes(q);
+  };
   const refresh = () => {
-    const q = st.query.trim().toLowerCase();
-    st.visible = q ? options.filter((opt) => opt.label.toLowerCase().includes(q)) : options.slice();
-    if (!st.visible.length) st.active = -1;
-    else st.active = Math.max(0, Math.min(st.active, st.visible.length - 1));
+    const q = st.query.trim();
+    st.visible = q ? st.options.filter((opt) => opt.label.toLowerCase().includes(q.toLowerCase())) : st.options.slice();
+    if (creatable(q)) st.visible.push({ value: q, label: `Criar «${q}»`, create: true });
+    st.active = st.visible.length ? formStep(st.visible, Math.min(st.active, st.visible.length) - 1, 1) : -1;
     paint();
   };
   const paintChips = () => {
@@ -253,7 +295,7 @@ function formComboboxController(wrap, input, popup, chips, p) {
     chips.hidden = st.values.length === 0;
     if (!multi) return;
     for (const v of st.values) {
-      const label = formComboLabel(options, v) || String(v);
+      const label = formComboLabel(st.options, v) || String(v);
       const chip = UI.h("span", "ui-tag");
       chip.append(UI.h("span", "ui-tag-text", label));
       const x = UI.glyph("button", "ui-tag-remove", "x", 12);
@@ -275,7 +317,7 @@ function formComboboxController(wrap, input, popup, chips, p) {
   };
   const restoreInput = () => {
     st.query = "";
-    input.value = multi ? "" : formComboLabel(options, st.value);
+    input.value = multi ? "" : textOf(st.value);
   };
   const close = (refocus) => {
     if (!st.open) return;
@@ -293,13 +335,13 @@ function formComboboxController(wrap, input, popup, chips, p) {
     UI.setOpen(popup, true);
     input.setAttribute("aria-expanded", "true");
     if (!multi) st.query = "";
-    st.active = Math.max(0, formFindOption(options, st.value));
+    st.active = Math.max(0, formFindOption(st.options, st.value));
     refresh();
     formFlip(popup);
   };
   const choose = (i) => {
     const opt = st.visible[i];
-    if (!opt) return;
+    if (!opt || opt.disabled) return;
     if (multi) {
       const at = st.values.findIndex((v) => formSame(v, opt.value));
       if (at >= 0) st.values.splice(at, 1);
@@ -318,9 +360,8 @@ function formComboboxController(wrap, input, popup, chips, p) {
     }
   };
   const move = (delta) => {
-    const n = st.visible.length;
-    if (!n) return;
-    st.active = st.active < 0 ? (delta > 0 ? 0 : n - 1) : (st.active + delta + n) % n;
+    if (!st.visible.length) return;
+    st.active = formStep(st.visible, st.active, delta);
     paint();
   };
   input.addEventListener("input", () => {
@@ -330,7 +371,7 @@ function formComboboxController(wrap, input, popup, chips, p) {
       UI.setOpen(popup, true);
       input.setAttribute("aria-expanded", "true");
     }
-    st.active = 0;
+    st.active = -1;
     refresh();
     formFlip(popup);
   });
@@ -363,7 +404,7 @@ function formComboboxController(wrap, input, popup, chips, p) {
       emit();
     } else if ((key === "Home" || key === "End") && st.open) {
       ev.preventDefault();
-      st.active = key === "Home" ? 0 : st.visible.length - 1;
+      st.active = formStep(st.visible, -1, key === "Home" ? 1 : -1);
       paint();
     }
   });
@@ -391,12 +432,21 @@ function formComboboxController(wrap, input, popup, chips, p) {
         paintChips();
       } else {
         st.value = value;
-        if (!st.open) input.value = formComboLabel(options, st.value);
+        if (!st.open) input.value = textOf(st.value);
       }
       if (st.open) refresh();
     },
     repaint() {
       paintChips();
+    },
+    setOptions(options) {
+      st.options = options || [];
+      paintChips();
+      if (st.open) refresh();
+      else restoreInput();
+    },
+    repaintList() {
+      if (st.open) paint();
     },
   };
 }
@@ -452,6 +502,9 @@ UI.kind("combobox", {
   update(el, prop, value, node) {
     const ctrl = el._combobox;
     if (prop === "value") ctrl.sync(value);
+    else if (prop === "options") ctrl.setOptions(value);
+    else if (prop === "loading") ctrl.repaintList();
+    else if (prop === "allow_create") ctrl.setOptions(node.p.options);
     else if (prop === "disabled") {
       el._control.disabled = !!value;
       ctrl.repaint();

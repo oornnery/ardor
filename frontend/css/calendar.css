@@ -15,8 +15,35 @@
     height: 2rem;
   }
   .ui-calendar-caption {
-    font-size: var(--text-base);
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    font-size: var(--text-sm);
     font-weight: 500;
+  }
+  .ui-calendar-select {
+    height: 1.75rem;
+    padding: 0 0.25rem;
+    border: 0;
+    border-radius: calc(var(--radius) - 2px);
+    background: transparent;
+    color: var(--foreground);
+    font: inherit;
+    cursor: pointer;
+  }
+  .ui-calendar-select:hover {
+    background: var(--accent);
+  }
+  .ui-calendar-select:focus-visible {
+    outline: none;
+    box-shadow: var(--ring-shadow);
+  }
+  .ui-calendar-select option {
+    background: var(--popover);
+    color: var(--popover-foreground);
+  }
+  .ui-calendar-today {
+    align-self: center;
   }
   .ui-calendar-nav {
     display: inline-flex;
@@ -88,17 +115,32 @@
     box-shadow: var(--ring-shadow);
   }
 
+  /* intervalo: faixa contínua de accent atrás dos dias, pontas em primary */
+  .ui-calendar-grid td.in-range {
+    background: var(--accent);
+  }
+  .ui-calendar-grid td.range-start:not(.range-end) {
+    background: linear-gradient(to right, transparent 50%, var(--accent) 50%);
+  }
+  .ui-calendar-grid td.range-end:not(.range-start) {
+    background: linear-gradient(to left, transparent 50%, var(--accent) 50%);
+  }
+  .ui-calendar-grid td.in-range .ui-calendar-day:not(.selected) {
+    border-radius: 0;
+    background: transparent;
+    color: var(--accent-foreground);
+  }
+
   /* DatePicker: botão outline + popover com o calendário */
   .ui-datepicker {
-    display: inline-flex;
-  }
-  .ui-datepicker .ui-datepicker-trigger {
-    justify-content: flex-start;
     width: 15rem;
-    font-weight: 400;
   }
-  .ui-datepicker-trigger.empty {
-    color: var(--muted-foreground);
+  .ui-datepicker.range {
+    width: 18.5rem;
+  }
+  .ui-datepicker-input {
+    font-size: var(--text-base);
+    font-variant-numeric: tabular-nums;
   }
   .ui-datepicker-panel {
     position: fixed;
