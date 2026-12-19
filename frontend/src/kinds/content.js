@@ -18,12 +18,12 @@ function cardHeader(el, p) {
   if (p.title) el._titleRow.append(UI.h("h3", "ui-card-title", p.title));
   if (p.meta) el._titleRow.append(UI.h("span", "ui-card-meta", p.meta));
   el._titleRow.hidden = !(p.icon || p.title || p.meta);
-  el._desc.textContent = p.description || "";
+  UI.rich(el._desc, p.description, p.description_html);
   el._desc.hidden = !p.description;
   el._header.hidden = el._titleRow.hidden && !p.description;
 }
 
-const CARD_HEADER_PROPS = ["title", "description", "icon", "meta"];
+const CARD_HEADER_PROPS = ["title", "description", "description_html", "icon", "meta"];
 
 UI.kind("card", {
   create(node) {
@@ -121,15 +121,19 @@ UI.kind("avatar", {
   leaf: true,
   create(node) {
     const p = node.p;
+    let el;
     if (p.src) {
-      const img = UI.h("img", "ui-avatar");
-      img.src = p.src;
-      img.alt = p.name || p.initials || "";
-      return img;
+      el = UI.h("img", "ui-avatar");
+      el.src = p.src;
+      el.alt = p.name || p.initials || "";
+    } else {
+      el = UI.h("span", "ui-avatar ui-avatar-fallback", p.initials || "?");
+      el.setAttribute("role", "img");
+      el.setAttribute("aria-label", p.name || p.initials || "avatar");
     }
-    const el = UI.h("span", "ui-avatar ui-avatar-fallback", p.initials || "?");
-    el.setAttribute("role", "img");
-    el.setAttribute("aria-label", p.name || p.initials || "avatar");
+    // "sm"/"lg" são classes; um número (ou texto CSS) vai para --avatar-size, que a imagem e as iniciais seguem
+    if (p.size === "sm" || p.size === "lg") el.classList.add(p.size);
+    else if (p.size != null && p.size !== "md") el.style.setProperty("--avatar-size", UI.size(p.size));
     return el;
   },
 });
@@ -259,8 +263,15 @@ UI.kind("alert", {
       el.append(icon);
     }
     const content = UI.h("div", "ui-alert-content");
-    if (p.title) content.append(UI.h("div", "ui-alert-title", p.title));
-    if (p.text) content.append(UI.h("p", "ui-alert-text", p.text));
+    for (const [key, tag, cls] of [
+      ["title", "div", "ui-alert-title"],
+      ["text", "p", "ui-alert-text"],
+    ]) {
+      if (!p[key]) continue;
+      const line = UI.h(tag, cls);
+      UI.rich(line, p[key], p[`${key}_html`]);
+      content.append(line);
+    }
     el.append(content);
     return el;
   },

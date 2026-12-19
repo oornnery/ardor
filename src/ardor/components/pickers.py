@@ -18,6 +18,7 @@ from ._validate import (
     _options,
     _values,
 )
+from .markdown import inline_html
 
 type Handler = Callable[..., Any]
 
@@ -51,6 +52,7 @@ class Select(Node):
             placeholder=placeholder,
             label=label,
             description=description,
+            description_html=inline_html(description),
             error=error,
             disabled=disabled,
             **props,
@@ -91,6 +93,7 @@ class Combobox(Node):
             placeholder=placeholder,
             label=label,
             description=description,
+            description_html=inline_html(description),
             error=error,
             disabled=disabled,
             **props,
@@ -127,6 +130,7 @@ class SortableList(Node):
             options=opts,
             label=label,
             description=description,
+            description_html=inline_html(description),
             disabled=disabled,
             grip_icon=icon_svg("grip-vertical"),
             plus_icon=icon_svg("plus"),
@@ -160,6 +164,7 @@ class Tags(Node):
             label=label,
             placeholder=placeholder,
             description=description,
+            description_html=inline_html(description),
             error=error,
             disabled=disabled,
             **props,
@@ -218,6 +223,7 @@ class DatePicker(Node):
             max=max,
             label=label,
             description=description,
+            description_html=inline_html(description),
             error=error,
             placeholder=placeholder,
             calendar_icon=icon_svg("calendar"),
@@ -249,6 +255,7 @@ class ColorPicker(Node):
             value=str(current or "#000000"),
             label=label,
             description=description,
+            description_html=inline_html(description),
             error=error,
             disabled=disabled,
             **props,
@@ -283,6 +290,7 @@ class InputOTP(Node):
             length=length,
             label=label,
             description=description,
+            description_html=inline_html(description),
             error=error,
             disabled=disabled,
             **props,

@@ -13,12 +13,13 @@ from typing import Any, Literal
 from ..effects import go
 from ..icons import icon_svg
 from ..tree import UNSET, Node
-from .markdown import code_block, render_markdown
+from .markdown import code_block, inline_html, render_markdown
 
 type Handler = Callable[..., Any]
 type Tone = Literal["default", "secondary", "outline", "success", "warning", "destructive", "info"]
 type AlertTone = Literal["default", "info", "success", "warning", "destructive"]
 type ImageFit = Literal["cover", "contain", "fill", "none", "scale-down"]
+type AvatarSize = Literal["sm", "md", "lg"] | int | float
 
 # Só esquemas seguros: nada de javascript: ou data: em links.
 _SAFE_HREF = re.compile(r"^(?:https?:|mailto:|#|/(?!/)|\.\.?/)", re.IGNORECASE)
@@ -54,6 +55,7 @@ class Card(Node):
             *children,
             title=title,
             description=description,
+            description_html=inline_html(description),
             icon=icon_svg(icon) if icon else None,
             meta=meta,
             **props,
@@ -129,12 +131,17 @@ def _initials(name: str) -> str:
 
 
 class Avatar(Node):
-    """Foto (`src`) ou as iniciais de `name` quando não há imagem."""
+    """Foto (`src`) ou as iniciais de `name` quando não há imagem.
+
+    `size`: "sm", "md" (padrão), "lg" ou um número na escala comum (4 = 1rem), como `width`.
+    """
 
     kind = "avatar"
 
-    def __init__(self, *, src: str | None = None, name: str = "", **props: Any) -> None:
-        super().__init__(src=src, initials=_initials(name), name=name, **props)
+    def __init__(self, *, src: str | None = None, name: str = "", size: AvatarSize = "md", **props: Any) -> None:
+        if isinstance(size, bool) or not (size in ("sm", "md", "lg") or isinstance(size, int | float)):
+            raise ValueError(f"Avatar: size é 'sm', 'md', 'lg' ou um número, veio {size!r}")
+        super().__init__(src=src, initials=_initials(name), name=name, size=size, **props)
 
 
 class Image(Node):
@@ -245,7 +252,15 @@ class Alert(Node):
         icon: str | None = None,
         **props: Any,
     ) -> None:
-        super().__init__(title=title, text=text, tone=tone, icon=icon_svg(icon) if icon else None, **props)
+        super().__init__(
+            title=title,
+            text=text,
+            title_html=inline_html(title),
+            text_html=inline_html(text),
+            tone=tone,
+            icon=icon_svg(icon) if icon else None,
+            **props,
+        )
 
 
 class Progress(Node):

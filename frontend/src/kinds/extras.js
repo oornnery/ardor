@@ -5,7 +5,7 @@
 function paintFieldset(el, p) {
   el._legend.textContent = p.legend ?? "";
   el._legend.hidden = !p.legend;
-  el._desc.textContent = p.description ?? "";
+  UI.rich(el._desc, p.description, p.description_html);
   el._desc.hidden = !p.description;
   el.disabled = !!p.disabled;
 }
@@ -22,7 +22,7 @@ UI.kind("fieldset", {
     return el;
   },
   update(el, prop, _value, node) {
-    if (!["legend", "description", "disabled"].includes(prop)) return false;
+    if (!["legend", "description", "description_html", "disabled"].includes(prop)) return false;
     paintFieldset(el, node.p);
     return true;
   },

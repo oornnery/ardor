@@ -10,6 +10,7 @@ from ..effects import open_file
 from ..icons import icon_svg
 from ..tree import Node
 from .content import AlertTone
+from .markdown import inline_html
 
 type Handler = Callable[..., Any]
 
@@ -32,7 +33,14 @@ class Fieldset(Node):
         disabled: bool | None = None,
         **props: Any,
     ) -> None:
-        super().__init__(*children, legend=legend, description=description, disabled=disabled, **props)
+        super().__init__(
+            *children,
+            legend=legend,
+            description=description,
+            description_html=inline_html(description),
+            disabled=disabled,
+            **props,
+        )
 
 
 # ---------------------------------------------------------------- Banner

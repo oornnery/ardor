@@ -95,7 +95,7 @@ UI.kind("tags", {
       el._control.disabled = !!value;
       t.paint();
     } else if (prop === "placeholder") el._control.placeholder = value || "";
-    else if (prop === "error" || prop === "description") UI.fieldHelp(el, node.p);
+    else if (prop === "error" || prop === "description" || prop === "description_html") UI.fieldHelp(el, node.p);
     else return false;
     return true;
   },
@@ -120,7 +120,7 @@ UI.kind("colorpicker", {
         input.value = value.toLowerCase();
       }
     } else if (prop === "disabled") input.disabled = !!value;
-    else if (prop === "error" || prop === "description") UI.fieldHelp(el, node.p);
+    else if (prop === "error" || prop === "description" || prop === "description_html") UI.fieldHelp(el, node.p);
     else return false;
     return true;
   },
@@ -244,7 +244,7 @@ UI.kind("otp", {
       if (o.inputs.map((input) => input.value).join("") !== (value || "")) formOtpRender(o.inputs, value);
     } else if (prop === "disabled") {
       for (const input of o.inputs) input.disabled = !!value;
-    } else if (prop === "error" || prop === "description") UI.fieldHelp(el, node.p);
+    } else if (prop === "error" || prop === "description" || prop === "description_html") UI.fieldHelp(el, node.p);
     else return false;
     return true;
   },
@@ -323,7 +323,7 @@ UI.kind("rating", {
       r.sync();
     } else if (prop === "disabled") {
       for (const star of r.stars) star.disabled = !!value;
-    } else if (prop === "error" || prop === "description") UI.fieldHelp(el, node.p);
+    } else if (prop === "error" || prop === "description" || prop === "description_html") UI.fieldHelp(el, node.p);
     else return false;
     return true;
   },

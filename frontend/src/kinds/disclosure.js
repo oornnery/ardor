@@ -135,6 +135,11 @@ UI.kind("accordion", { create: () => UI.h("div", "ui-accordion") });
 UI.kind("separator", {
   leaf: true,
   create(node) {
+    if (node.p.orientation === "vertical") {
+      const hr = UI.h("hr", "ui-separator vertical");
+      hr.setAttribute("aria-orientation", "vertical");
+      return hr;
+    }
     if (node.p.label) {
       const el = UI.h("div", "ui-separator with-label");
       el.setAttribute("role", "separator");

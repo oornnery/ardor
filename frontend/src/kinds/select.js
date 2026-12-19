@@ -207,7 +207,7 @@ UI.kind("select", {
       ctrl.sync();
     } else if (prop === "disabled") el._control.disabled = !!value;
     else if (prop === "placeholder") ctrl.sync();
-    else if (prop === "error" || prop === "description") UI.fieldHelp(el, node.p);
+    else if (prop === "error" || prop === "description" || prop === "description_html") UI.fieldHelp(el, node.p);
     else return false;
     return true;
   },
@@ -454,7 +454,7 @@ UI.kind("combobox", {
       el._control.disabled = !!value;
       ctrl.repaint();
     } else if (prop === "placeholder") el._control.placeholder = value || "";
-    else if (prop === "error" || prop === "description") UI.fieldHelp(el, node.p);
+    else if (prop === "error" || prop === "description" || prop === "description_html") UI.fieldHelp(el, node.p);
     else return false;
     return true;
   },

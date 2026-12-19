@@ -106,6 +106,17 @@ UI.kind("sidebar-group", {
 
 UI.kind("sidebar-footer", { create: () => UI.h("div", "ui-sidebar-footer") });
 
+/** Rola a barra lateral o mínimo para mostrar o item ativo. Só o corpo da barra rola: a página e o foco ficam. */
+function revealNav(el) {
+  const body = el.closest(".ui-sidebar-body");
+  if (!body) return;
+  const box = body.getBoundingClientRect();
+  const r = el.getBoundingClientRect();
+  if (r.height === 0) return; // escondido (barra recolhida em outra aba etc.)
+  if (r.top < box.top) body.scrollTop += r.top - box.top;
+  else if (r.bottom > box.bottom) body.scrollTop += r.bottom - box.bottom;
+}
+
 function navContent(el, p) {
   el.replaceChildren();
   if (p.icon) el.append(UI.icon(p.icon));
@@ -116,6 +127,9 @@ function navContent(el, p) {
   // a barra recolhida esconde o texto: o nome acessível e a dica (data-label) continuam
   el.setAttribute("aria-label", p.text || p.tooltip || "item");
   el.dataset.label = p.text || p.tooltip || "";
+  // só quando passa a ser o ativo; no primeiro desenho o item ainda não está na página, então espera o quadro
+  if (p.active && !el._wasActive) requestAnimationFrame(() => el.isConnected && revealNav(el));
+  el._wasActive = !!p.active;
 }
 
 UI.kind("nav-item", {

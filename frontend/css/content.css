@@ -227,16 +227,22 @@
     align-items: center;
     justify-content: center;
     flex: none;
-    width: 2rem;
-    height: 2rem;
+    width: var(--avatar-size, 2rem);
+    height: var(--avatar-size, 2rem);
     border-radius: 50%;
     object-fit: cover;
+  }
+  .ui-avatar.sm {
+    --avatar-size: 1.5rem;
+  }
+  .ui-avatar.lg {
+    --avatar-size: 2.5rem;
   }
   .ui-avatar-fallback {
     overflow: hidden;
     background: var(--muted);
     color: var(--muted-foreground);
-    font-size: var(--text-xs);
+    font-size: calc(var(--avatar-size, 2rem) * 0.375);
     font-weight: 600;
   }
   .ui-image {

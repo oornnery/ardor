@@ -49,7 +49,8 @@ UI.field = (node, control) => {
 
 UI.fieldHelp = (wrap, p) => {
   const help = wrap.querySelector(":scope > .ui-field-help");
-  help.textContent = p.error || p.description || "";
+  if (p.error) help.textContent = p.error;
+  else UI.rich(help, p.description, p.description_html);
   help.classList.toggle("error", !!p.error);
   help.hidden = !(p.error || p.description);
   const control = wrap._control || wrap.querySelector("input,textarea,select,button");
@@ -110,7 +111,7 @@ UI.kind("input", {
     } else if (prop === "placeholder") input.placeholder = value || "";
     else if (prop === "disabled") input.disabled = !!value;
     else if (prop === "debounce") return true;
-    else if (prop === "error" || prop === "description") UI.fieldHelp(el, node.p);
+    else if (prop === "error" || prop === "description" || prop === "description_html") UI.fieldHelp(el, node.p);
     else return false;
     return true;
   },
@@ -138,7 +139,9 @@ UI.kind("switch", {
       wrap.classList.add("setting");
       const text = UI.h("span", "ui-switch-text");
       if (p.label) text.append(UI.h("span", "ui-switch-label", p.label));
-      text.append(UI.h("span", "ui-switch-desc", p.description));
+      const desc = UI.h("span", "ui-switch-desc");
+      UI.rich(desc, p.description, p.description_html);
+      text.append(desc);
       wrap.append(text, btn);
     } else {
       wrap.append(btn);
@@ -234,7 +237,7 @@ UI.kind("textarea", {
         ta.style.height = "auto";
         ta.style.height = `${ta.scrollHeight}px`;
       }
-    } else if (prop === "error" || prop === "description") UI.fieldHelp(el, node.p);
+    } else if (prop === "error" || prop === "description" || prop === "description_html") UI.fieldHelp(el, node.p);
     else return false;
     return true;
   },
@@ -284,7 +287,7 @@ UI.kind("number", {
       else input.setAttribute(prop, String(value));
     } else if (prop === "placeholder") input.placeholder = value || "";
     else if (prop === "disabled") input.disabled = !!value;
-    else if (prop === "error" || prop === "description") UI.fieldHelp(el, node.p);
+    else if (prop === "error" || prop === "description" || prop === "description_html") UI.fieldHelp(el, node.p);
     else return false;
     return true;
   },
@@ -336,7 +339,7 @@ UI.kind("checkbox", {
       el._label.textContent = value || "";
       el._label.hidden = !value;
     } else if (prop === "disabled") input.disabled = !!value;
-    else if (prop === "error" || prop === "description") UI.fieldHelp(el, node.p);
+    else if (prop === "error" || prop === "description" || prop === "description_html") UI.fieldHelp(el, node.p);
     else return false;
     return true;
   },
@@ -411,7 +414,7 @@ UI.kind("radiogroup", {
       for (const input of r.inputs) input.disabled = !!value;
       if (value) el._control.setAttribute("aria-disabled", "true");
       else el._control.removeAttribute("aria-disabled");
-    } else if (prop === "error" || prop === "description") UI.fieldHelp(el, node.p);
+    } else if (prop === "error" || prop === "description" || prop === "description_html") UI.fieldHelp(el, node.p);
     else return false;
     return true;
   },
@@ -495,7 +498,7 @@ UI.kind("slider", {
     } else if (prop === "min" || prop === "max" || prop === "step") {
       for (const input of s.inputs) input.setAttribute(prop, String(value));
       s.show();
-    } else if (prop === "error" || prop === "description") UI.fieldHelp(el, node.p);
+    } else if (prop === "error" || prop === "description" || prop === "description_html") UI.fieldHelp(el, node.p);
     else return false;
     return true;
   },
@@ -571,7 +574,9 @@ UI.kind("togglegroup", {
           sync();
           UI.emit(wrap._node.id, "change", cur.slice());
         } else {
-          st.value = formSame(st.value, opt.value) ? null : opt.value;
+          const same = formSame(st.value, opt.value);
+          if (same && p.required) return; // valor obrigatório: a opção ativa não desmarca
+          st.value = same ? null : opt.value;
           sync();
           UI.emit(wrap._node.id, "change", st.value);
         }

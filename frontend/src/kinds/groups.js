@@ -74,7 +74,7 @@ UI.kind("input-group", {
       input._sent = undefined;
     } else if (prop === "placeholder") input.placeholder = value || "";
     else if (prop === "disabled") input.disabled = !!value;
-    else if (prop === "error" || prop === "description") UI.fieldHelp(el, node.p);
+    else if (prop === "error" || prop === "description" || prop === "description_html") UI.fieldHelp(el, node.p);
     else return false;
     return true;
   },

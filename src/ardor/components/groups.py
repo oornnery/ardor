@@ -8,6 +8,7 @@ from typing import Any, Literal
 from ..icons import icon_svg
 from ..tree import UNSET, Node, Text, bind
 from .content import Icon
+from .markdown import inline_html
 
 type Handler = Callable[..., Any]
 type Orientation = Literal["horizontal", "vertical"]
@@ -90,6 +91,7 @@ class InputGroup(Node):
             label=label,
             placeholder=placeholder,
             description=description,
+            description_html=inline_html(description),
             error=error,
             type=type,
             disabled=disabled,

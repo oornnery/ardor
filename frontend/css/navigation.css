@@ -145,6 +145,13 @@
     height: 1px;
     background: var(--border);
   }
+  /* vertical: a linha ocupa a altura da Row (align-self) em vez de virar um traço de 1px */
+  hr.ui-separator.vertical {
+    align-self: stretch;
+    width: 1px;
+    height: auto;
+    min-height: 1rem;
+  }
   .ui-separator.with-label {
     display: flex;
     align-items: center;

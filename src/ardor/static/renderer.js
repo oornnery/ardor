@@ -27,8 +27,14 @@ UI.emit = (id, name, data = null) => {
   UI.transport.event(id, name, data);
 };
 
-/** Converte um tamanho: número = escala do Tailwind, texto = CSS como veio. */
-UI.size = (v) => (typeof v === "number" ? `${v * SPACING_REM}rem` : v);
+/** Texto com marcação em linha: `html` vem só do `inline` do Python (já escapado); sem ele, texto puro. */
+UI.rich = (el, text, html) => {
+  if (html != null) el.innerHTML = html;
+  else el.textContent = text ?? "";
+};
+
+/** Converte um tamanho: número (ou texto só de dígitos, "18") = escala do Tailwind; outro texto = CSS como veio. */
+UI.size = (v) => (typeof v === "number" || /^\d+(\.\d+)?$/.test(v) ? `${Number(v) * SPACING_REM}rem` : v);
 
 UI.h = (tag, cls, text) => {
   const el = document.createElement(tag);
@@ -750,7 +756,7 @@ UI.kind("datepicker", {
     if (prop === "value" || prop === "placeholder" || prop === "label") datepickerLabel(el._dp, p);
     else if (prop === "min" || prop === "max") el._dp.cal._cal.setLimits(p.min, p.max, false);
     else if (prop === "disabled") el._dp.trigger.disabled = !!p.disabled;
-    else if (prop === "error" || prop === "description") UI.fieldHelp(el, p);
+    else if (prop === "error" || prop === "description" || prop === "description_html") UI.fieldHelp(el, p);
     else return false;
     return true;
   },
@@ -1031,12 +1037,12 @@ function cardHeader(el, p) {
   if (p.title) el._titleRow.append(UI.h("h3", "ui-card-title", p.title));
   if (p.meta) el._titleRow.append(UI.h("span", "ui-card-meta", p.meta));
   el._titleRow.hidden = !(p.icon || p.title || p.meta);
-  el._desc.textContent = p.description || "";
+  UI.rich(el._desc, p.description, p.description_html);
   el._desc.hidden = !p.description;
   el._header.hidden = el._titleRow.hidden && !p.description;
 }
 
-const CARD_HEADER_PROPS = ["title", "description", "icon", "meta"];
+const CARD_HEADER_PROPS = ["title", "description", "description_html", "icon", "meta"];
 
 UI.kind("card", {
   create(node) {
@@ -1134,15 +1140,19 @@ UI.kind("avatar", {
   leaf: true,
   create(node) {
     const p = node.p;
+    let el;
     if (p.src) {
-      const img = UI.h("img", "ui-avatar");
-      img.src = p.src;
-      img.alt = p.name || p.initials || "";
-      return img;
+      el = UI.h("img", "ui-avatar");
+      el.src = p.src;
+      el.alt = p.name || p.initials || "";
+    } else {
+      el = UI.h("span", "ui-avatar ui-avatar-fallback", p.initials || "?");
+      el.setAttribute("role", "img");
+      el.setAttribute("aria-label", p.name || p.initials || "avatar");
     }
-    const el = UI.h("span", "ui-avatar ui-avatar-fallback", p.initials || "?");
-    el.setAttribute("role", "img");
-    el.setAttribute("aria-label", p.name || p.initials || "avatar");
+    // "sm"/"lg" são classes; um número (ou texto CSS) vai para --avatar-size, que a imagem e as iniciais seguem
+    if (p.size === "sm" || p.size === "lg") el.classList.add(p.size);
+    else if (p.size != null && p.size !== "md") el.style.setProperty("--avatar-size", UI.size(p.size));
     return el;
   },
 });
@@ -1272,8 +1282,15 @@ UI.kind("alert", {
       el.append(icon);
     }
     const content = UI.h("div", "ui-alert-content");
-    if (p.title) content.append(UI.h("div", "ui-alert-title", p.title));
-    if (p.text) content.append(UI.h("p", "ui-alert-text", p.text));
+    for (const [key, tag, cls] of [
+      ["title", "div", "ui-alert-title"],
+      ["text", "p", "ui-alert-text"],
+    ]) {
+      if (!p[key]) continue;
+      const line = UI.h(tag, cls);
+      UI.rich(line, p[key], p[`${key}_html`]);
+      content.append(line);
+    }
     el.append(content);
     return el;
   },
@@ -2285,6 +2302,11 @@ UI.kind("accordion", { create: () => UI.h("div", "ui-accordion") });
 UI.kind("separator", {
   leaf: true,
   create(node) {
+    if (node.p.orientation === "vertical") {
+      const hr = UI.h("hr", "ui-separator vertical");
+      hr.setAttribute("aria-orientation", "vertical");
+      return hr;
+    }
     if (node.p.label) {
       const el = UI.h("div", "ui-separator with-label");
       el.setAttribute("role", "separator");
@@ -2478,7 +2500,7 @@ UI.kind("map", {
 function paintFieldset(el, p) {
   el._legend.textContent = p.legend ?? "";
   el._legend.hidden = !p.legend;
-  el._desc.textContent = p.description ?? "";
+  UI.rich(el._desc, p.description, p.description_html);
   el._desc.hidden = !p.description;
   el.disabled = !!p.disabled;
 }
@@ -2495,7 +2517,7 @@ UI.kind("fieldset", {
     return el;
   },
   update(el, prop, _value, node) {
-    if (!["legend", "description", "disabled"].includes(prop)) return false;
+    if (!["legend", "description", "description_html", "disabled"].includes(prop)) return false;
     paintFieldset(el, node.p);
     return true;
   },
@@ -2643,7 +2665,8 @@ UI.field = (node, control) => {
 
 UI.fieldHelp = (wrap, p) => {
   const help = wrap.querySelector(":scope > .ui-field-help");
-  help.textContent = p.error || p.description || "";
+  if (p.error) help.textContent = p.error;
+  else UI.rich(help, p.description, p.description_html);
   help.classList.toggle("error", !!p.error);
   help.hidden = !(p.error || p.description);
   const control = wrap._control || wrap.querySelector("input,textarea,select,button");
@@ -2704,7 +2727,7 @@ UI.kind("input", {
     } else if (prop === "placeholder") input.placeholder = value || "";
     else if (prop === "disabled") input.disabled = !!value;
     else if (prop === "debounce") return true;
-    else if (prop === "error" || prop === "description") UI.fieldHelp(el, node.p);
+    else if (prop === "error" || prop === "description" || prop === "description_html") UI.fieldHelp(el, node.p);
     else return false;
     return true;
   },
@@ -2732,7 +2755,9 @@ UI.kind("switch", {
       wrap.classList.add("setting");
       const text = UI.h("span", "ui-switch-text");
       if (p.label) text.append(UI.h("span", "ui-switch-label", p.label));
-      text.append(UI.h("span", "ui-switch-desc", p.description));
+      const desc = UI.h("span", "ui-switch-desc");
+      UI.rich(desc, p.description, p.description_html);
+      text.append(desc);
       wrap.append(text, btn);
     } else {
       wrap.append(btn);
@@ -2828,7 +2853,7 @@ UI.kind("textarea", {
         ta.style.height = "auto";
         ta.style.height = `${ta.scrollHeight}px`;
       }
-    } else if (prop === "error" || prop === "description") UI.fieldHelp(el, node.p);
+    } else if (prop === "error" || prop === "description" || prop === "description_html") UI.fieldHelp(el, node.p);
     else return false;
     return true;
   },
@@ -2878,7 +2903,7 @@ UI.kind("number", {
       else input.setAttribute(prop, String(value));
     } else if (prop === "placeholder") input.placeholder = value || "";
     else if (prop === "disabled") input.disabled = !!value;
-    else if (prop === "error" || prop === "description") UI.fieldHelp(el, node.p);
+    else if (prop === "error" || prop === "description" || prop === "description_html") UI.fieldHelp(el, node.p);
     else return false;
     return true;
   },
@@ -2930,7 +2955,7 @@ UI.kind("checkbox", {
       el._label.textContent = value || "";
       el._label.hidden = !value;
     } else if (prop === "disabled") input.disabled = !!value;
-    else if (prop === "error" || prop === "description") UI.fieldHelp(el, node.p);
+    else if (prop === "error" || prop === "description" || prop === "description_html") UI.fieldHelp(el, node.p);
     else return false;
     return true;
   },
@@ -3005,7 +3030,7 @@ UI.kind("radiogroup", {
       for (const input of r.inputs) input.disabled = !!value;
       if (value) el._control.setAttribute("aria-disabled", "true");
       else el._control.removeAttribute("aria-disabled");
-    } else if (prop === "error" || prop === "description") UI.fieldHelp(el, node.p);
+    } else if (prop === "error" || prop === "description" || prop === "description_html") UI.fieldHelp(el, node.p);
     else return false;
     return true;
   },
@@ -3089,7 +3114,7 @@ UI.kind("slider", {
     } else if (prop === "min" || prop === "max" || prop === "step") {
       for (const input of s.inputs) input.setAttribute(prop, String(value));
       s.show();
-    } else if (prop === "error" || prop === "description") UI.fieldHelp(el, node.p);
+    } else if (prop === "error" || prop === "description" || prop === "description_html") UI.fieldHelp(el, node.p);
     else return false;
     return true;
   },
@@ -3165,7 +3190,9 @@ UI.kind("togglegroup", {
           sync();
           UI.emit(wrap._node.id, "change", cur.slice());
         } else {
-          st.value = formSame(st.value, opt.value) ? null : opt.value;
+          const same = formSame(st.value, opt.value);
+          if (same && p.required) return; // valor obrigatório: a opção ativa não desmarca
+          st.value = same ? null : opt.value;
           sync();
           UI.emit(wrap._node.id, "change", st.value);
         }
@@ -3280,7 +3307,7 @@ UI.kind("input-group", {
       input._sent = undefined;
     } else if (prop === "placeholder") input.placeholder = value || "";
     else if (prop === "disabled") input.disabled = !!value;
-    else if (prop === "error" || prop === "description") UI.fieldHelp(el, node.p);
+    else if (prop === "error" || prop === "description" || prop === "description_html") UI.fieldHelp(el, node.p);
     else return false;
     return true;
   },
@@ -3615,6 +3642,17 @@ UI.kind("sidebar-group", {
 
 UI.kind("sidebar-footer", { create: () => UI.h("div", "ui-sidebar-footer") });
 
+/** Rola a barra lateral o mínimo para mostrar o item ativo. Só o corpo da barra rola: a página e o foco ficam. */
+function revealNav(el) {
+  const body = el.closest(".ui-sidebar-body");
+  if (!body) return;
+  const box = body.getBoundingClientRect();
+  const r = el.getBoundingClientRect();
+  if (r.height === 0) return; // escondido (barra recolhida em outra aba etc.)
+  if (r.top < box.top) body.scrollTop += r.top - box.top;
+  else if (r.bottom > box.bottom) body.scrollTop += r.bottom - box.bottom;
+}
+
 function navContent(el, p) {
   el.replaceChildren();
   if (p.icon) el.append(UI.icon(p.icon));
@@ -3625,6 +3663,9 @@ function navContent(el, p) {
   // a barra recolhida esconde o texto: o nome acessível e a dica (data-label) continuam
   el.setAttribute("aria-label", p.text || p.tooltip || "item");
   el.dataset.label = p.text || p.tooltip || "";
+  // só quando passa a ser o ativo; no primeiro desenho o item ainda não está na página, então espera o quadro
+  if (p.active && !el._wasActive) requestAnimationFrame(() => el.isConnected && revealNav(el));
+  el._wasActive = !!p.active;
 }
 
 UI.kind("nav-item", {
@@ -4530,7 +4571,7 @@ UI.kind("tags", {
       el._control.disabled = !!value;
       t.paint();
     } else if (prop === "placeholder") el._control.placeholder = value || "";
-    else if (prop === "error" || prop === "description") UI.fieldHelp(el, node.p);
+    else if (prop === "error" || prop === "description" || prop === "description_html") UI.fieldHelp(el, node.p);
     else return false;
     return true;
   },
@@ -4555,7 +4596,7 @@ UI.kind("colorpicker", {
         input.value = value.toLowerCase();
       }
     } else if (prop === "disabled") input.disabled = !!value;
-    else if (prop === "error" || prop === "description") UI.fieldHelp(el, node.p);
+    else if (prop === "error" || prop === "description" || prop === "description_html") UI.fieldHelp(el, node.p);
     else return false;
     return true;
   },
@@ -4679,7 +4720,7 @@ UI.kind("otp", {
       if (o.inputs.map((input) => input.value).join("") !== (value || "")) formOtpRender(o.inputs, value);
     } else if (prop === "disabled") {
       for (const input of o.inputs) input.disabled = !!value;
-    } else if (prop === "error" || prop === "description") UI.fieldHelp(el, node.p);
+    } else if (prop === "error" || prop === "description" || prop === "description_html") UI.fieldHelp(el, node.p);
     else return false;
     return true;
   },
@@ -4758,7 +4799,7 @@ UI.kind("rating", {
       r.sync();
     } else if (prop === "disabled") {
       for (const star of r.stars) star.disabled = !!value;
-    } else if (prop === "error" || prop === "description") UI.fieldHelp(el, node.p);
+    } else if (prop === "error" || prop === "description" || prop === "description_html") UI.fieldHelp(el, node.p);
     else return false;
     return true;
   },
@@ -5332,7 +5373,7 @@ UI.kind("select", {
       ctrl.sync();
     } else if (prop === "disabled") el._control.disabled = !!value;
     else if (prop === "placeholder") ctrl.sync();
-    else if (prop === "error" || prop === "description") UI.fieldHelp(el, node.p);
+    else if (prop === "error" || prop === "description" || prop === "description_html") UI.fieldHelp(el, node.p);
     else return false;
     return true;
   },
@@ -5579,7 +5620,7 @@ UI.kind("combobox", {
       el._control.disabled = !!value;
       ctrl.repaint();
     } else if (prop === "placeholder") el._control.placeholder = value || "";
-    else if (prop === "error" || prop === "description") UI.fieldHelp(el, node.p);
+    else if (prop === "error" || prop === "description" || prop === "description_html") UI.fieldHelp(el, node.p);
     else return false;
     return true;
   },

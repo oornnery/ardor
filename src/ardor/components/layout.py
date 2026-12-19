@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Literal
 
 from ..effects import go, is_current
 from ..icons import icon_svg
@@ -302,12 +302,19 @@ class Accordion(Node):
 
 
 class Separator(Node):
-    """Linha divisória, com rótulo opcional. (O `ardor.Separator` do menu nativo é outro tipo.)"""
+    """Linha divisória, com rótulo opcional. (O `ardor.Separator` do menu nativo é outro tipo.)
+
+    `orientation="vertical"` faz uma linha na altura do contêiner (numa `Row`); o rótulo só vale na horizontal.
+    """
 
     kind = "separator"
 
-    def __init__(self, label: str | None = None, **props: Any) -> None:
-        super().__init__(label=label, **props)
+    def __init__(
+        self, label: str | None = None, *, orientation: Literal["horizontal", "vertical"] = "horizontal", **props: Any
+    ) -> None:
+        if orientation not in ("horizontal", "vertical"):
+            raise ValueError(f"Separator: orientation é 'horizontal' ou 'vertical', veio {orientation!r}")
+        super().__init__(label=label, orientation=orientation if orientation == "vertical" else None, **props)
 
 
 class Header(Node):

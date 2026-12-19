@@ -25,8 +25,14 @@ UI.emit = (id, name, data = null) => {
   UI.transport.event(id, name, data);
 };
 
-/** Converte um tamanho: número = escala do Tailwind, texto = CSS como veio. */
-UI.size = (v) => (typeof v === "number" ? `${v * SPACING_REM}rem` : v);
+/** Texto com marcação em linha: `html` vem só do `inline` do Python (já escapado); sem ele, texto puro. */
+UI.rich = (el, text, html) => {
+  if (html != null) el.innerHTML = html;
+  else el.textContent = text ?? "";
+};
+
+/** Converte um tamanho: número (ou texto só de dígitos, "18") = escala do Tailwind; outro texto = CSS como veio. */
+UI.size = (v) => (typeof v === "number" || /^\d+(\.\d+)?$/.test(v) ? `${Number(v) * SPACING_REM}rem` : v);
 
 UI.h = (tag, cls, text) => {
   const el = document.createElement(tag);

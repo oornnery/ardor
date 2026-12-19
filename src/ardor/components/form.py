@@ -26,6 +26,7 @@ from ._validate import (
     _options,
     _values,
 )
+from .markdown import inline_html
 
 type Handler = Callable[..., Any]
 type ButtonVariant = Literal["default", "primary", "secondary", "outline", "ghost", "destructive", "link"]
@@ -106,6 +107,7 @@ class Input(Node):
             label=label,
             placeholder=placeholder,
             description=description,
+            description_html=inline_html(description),
             error=error,
             type=type,
             disabled=disabled,
@@ -146,6 +148,7 @@ class TextArea(Node):
             label=label,
             placeholder=placeholder,
             description=description,
+            description_html=inline_html(description),
             error=error,
             rows=max(1, int(rows)),
             auto_grow=auto_grow,
@@ -198,6 +201,7 @@ class Number(Node):
             label=label,
             placeholder=placeholder,
             description=description,
+            description_html=inline_html(description),
             error=error,
             disabled=disabled,
             **props,
@@ -222,7 +226,14 @@ class Switch(Node):
         **props: Any,
     ) -> None:
         current, setter = bind(target, kind="Switch")
-        super().__init__(checked=bool(current), label=label, description=description, disabled=disabled, **props)
+        super().__init__(
+            checked=bool(current),
+            label=label,
+            description=description,
+            description_html=inline_html(description),
+            disabled=disabled,
+            **props,
+        )
         self.on("change", on_change or setter, value)
 
 
@@ -250,6 +261,7 @@ class Checkbox(Node):
             label=label,
             indeterminate=indeterminate_prop,
             description=description,
+            description_html=inline_html(description),
             disabled=disabled,
             **props,
         )
@@ -285,6 +297,7 @@ class RadioGroup(Node):
             options=opts,
             label=label,
             description=description,
+            description_html=inline_html(description),
             disabled=disabled,
             **props,
         )
@@ -319,7 +332,10 @@ class Toggle(Node):
 
 
 class ToggleGroup(Node):
-    """Grupo de toggles (segmented control). `options=[(valor, rótulo[, ícone])]`; `multi=True` → tupla."""
+    """Grupo de toggles (segmented control). `options=[(valor, rótulo[, ícone])]`; `multi=True` → tupla.
+
+    `required=True` (uma escolha só): clicar na opção ativa não a desmarca, como o `type="single"` do Radix.
+    """
 
     kind = "togglegroup"
 
@@ -329,6 +345,7 @@ class ToggleGroup(Node):
         options: Iterable[Iterable[Any]] = (),
         *,
         multi: bool = False,
+        required: bool = False,
         label: str | None = None,
         disabled: bool | None = None,
         on_change: Handler | None = None,
@@ -351,6 +368,7 @@ class ToggleGroup(Node):
             value=written,
             options=opts,
             multi=True if multi else None,
+            required=True if required and not multi else None,
             label=label,
             disabled=disabled,
             **props,
@@ -408,6 +426,7 @@ class Slider(Node):
             step=step,
             label=label,
             description=description,
+            description_html=inline_html(description),
             disabled=disabled,
             **props,
         )

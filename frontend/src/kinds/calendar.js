@@ -248,7 +248,7 @@ UI.kind("datepicker", {
     if (prop === "value" || prop === "placeholder" || prop === "label") datepickerLabel(el._dp, p);
     else if (prop === "min" || prop === "max") el._dp.cal._cal.setLimits(p.min, p.max, false);
     else if (prop === "disabled") el._dp.trigger.disabled = !!p.disabled;
-    else if (prop === "error" || prop === "description") UI.fieldHelp(el, p);
+    else if (prop === "error" || prop === "description" || prop === "description_html") UI.fieldHelp(el, p);
     else return false;
     return true;
   },

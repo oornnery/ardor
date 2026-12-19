@@ -102,6 +102,14 @@ def inline(text: str) -> str:
     return "".join(out)
 
 
+def inline_html(text: str | None) -> str | None:
+    """HTML de `inline(text)` só quando há marcação; texto puro dá `None` (o JS usa `textContent`)."""
+    if not text:
+        return None
+    out = inline(text)
+    return out if out != html.escape(text) else None
+
+
 _HEADING = re.compile(r"^(#{1,4})\s+(.*?)\s*#*\s*$")
 _BULLET = re.compile(r"^\s*[-*]\s+(.*)")
 _ORDERED = re.compile(r"^\s*\d+[.)]\s+(.*)")
