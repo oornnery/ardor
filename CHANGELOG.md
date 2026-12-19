@@ -2,6 +2,37 @@
 
 Versões marcadas com tags no git. Até a 0.0.4 o pacote se chamava `leve` (nome provisório).
 
+## 0.0.22 (2026-12-19)
+
+Novo:
+
+- Menus (`DropdownMenu`, `ContextMenu`, `Menubar`): `MenuSub` (submenu), `MenuCheck` (marcar sem fechar o menu),
+  `MenuRadio` (escolha única) e ir ao item digitando a letra.
+- `DataTable`: o menu da coluna lista os valores dela com caixas de marcar (um ou vários; `TableState.picks`) e
+  mostra a ordem como dois ícones ao lado da busca. Mover a coluna é só arrastar: o cabeçalho tem alça de
+  pontinhos, a coluna segue o ponteiro e as vizinhas deslizam. Saíram os itens "mover" do menu.
+- `Table`: `facets=`, `picks=` e `on_picks=`.
+- `Tooltip`: posicionado pela página (não é cortado, vira de lado sem espaço), `align=`, `delay=`, Esc fecha.
+- `Dialog` e `Sheet`: `size=` e `dismissable=False`.
+- `Input`: olho na senha, `clearable=`, `icon_right=`, `readonly=`, `max_length=`, `autocomplete=`.
+  `InputGroup(debounce=)`.
+- `RadioGroup`: `orientation="horizontal"` e descrição por opção. `ToggleGroup`: setas, Home e End.
+- `Slider`: `show_value=` (valor sobre o cursor) e `orientation="vertical"`.
+- `Select` e `Combobox`: grupos com rótulo, opção desabilitada, lista que acompanha `options`. `Select(size=,
+  max_height=)`; `Combobox(allow_create=, loading=)`.
+- `Calendar` e `DatePicker`: `mode="range"`, seletores de mês e ano, botão "Hoje", `first_day=`; o `DatePicker`
+  aceita digitar `dd/mm/aaaa`. `ColorPicker`: campo para digitar o hex.
+- `Tabs`: aba com ícone, aba desabilitada, `orientation="vertical"`, `variant="line"`.
+- `Stepper`: `on_change=` (passos clicáveis), `orientation="vertical"`, `error=`.
+- `Carousel`: pontos, arrastar, `autoplay=`. `Timeline`: ícone e tom por evento.
+- `List`: `disabled=`, PageUp/PageDown e busca por letra.
+
+Corrigido:
+
+- Arrastar coluna da tabela usava o arrastar-e-soltar nativo, suspeito de travar a janela no Wayland; agora usa
+  eventos de ponteiro.
+- `Calendar` e `DatePicker` validam `min`/`max` no Python.
+
 ## 0.0.21 (2026-12-19)
 
 Novo:
