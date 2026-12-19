@@ -2,7 +2,7 @@
 
 import pytest
 
-from ardor import App, Button, Row, State, Text
+from ardor import App, Button, Outlet, Row, State, Text
 from ardor.components.charts import BarChart, LineChart, Sparkline
 from ardor.components.content import (
     Alert,
@@ -37,6 +37,7 @@ from ardor.components.layout import (
     Scroll,
     Separator,
     Sidebar,
+    SidebarTrigger,
     Spacer,
     Stack,
     Tabs,
@@ -343,7 +344,8 @@ def test_layout_components_render_and_sidebar_toggle():
             yield Header("Título", Button("Ação"), key="header")
             yield Toolbar(Button("B"), Separator(), Button("C"), label="Ferramentas", key="toolbar")
             yield Breadcrumb([("Início", "home"), ("Atual", "now")], on_click=Demo.go, key="crumb")
-            with Sidebar(title="Menu", collapsed=True, on_toggle=Demo.toggle_side, key="side"):
+            yield SidebarTrigger(Demo.sidebar_collapsed, key="trigger")
+            with Sidebar(title="Menu", collapsed=True, key="side"):
                 yield NavItem("Item", icon="settings", key="nav")
             yield Scroll(Text("linha"), follow=True, key="scroll")
             yield Collapsible(Text("corpo"), title="Seção", open=True, key="sec")
@@ -363,8 +365,27 @@ def test_layout_components_render_and_sidebar_toggle():
     assert t.find("scroll").props["follow"] is True
     assert t.find("sep").props["label"] == "ou"
     assert t.find("aspect").props["ratio"] == 16 / 9
-    t.send("side", "toggle")
+    assert t.find("trigger").props["collapsed"] is False
+    assert t.find("trigger").props["icon"].startswith("<")
+    t.send("trigger", "change", True)
     assert t.state.sidebar_collapsed is True
+    t.send("trigger", "change", False)
+    assert t.state.sidebar_collapsed is False
+
+
+def test_page_carries_the_current_route_so_the_renderer_scrolls_to_top():
+    def home(s: Demo):
+        yield Text("início")
+
+    def view(s: Demo):
+        with Page(key="page"):
+            yield Outlet()
+
+    t = Tester(App(Demo(), pages={"a": home, "b": home}, layout=view, start="a"))
+    assert t.find("page").props["route"] == "a"
+    t.navigate("b")
+    assert t.find("page").props["route"] == "b"
+    t.close()
 
 
 def test_popover_tooltip_and_empty_icon_props():
@@ -382,3 +403,20 @@ def test_popover_tooltip_and_empty_icon_props():
     assert t.find("pop").props["trigger_icon"]
     assert t.find("tip").props["text"] == "Dica"
     assert t.find("dmenu").props["trigger_icon"]
+
+
+def test_popover_open_is_controlled_when_given():
+    class P(State):
+        shown: bool = False
+
+    def view(s: P):
+        yield Popover(Text("x"), trigger_icon="palette", open=P.shown, variant="ghost", key="pop")
+        yield Popover(Text("y"), trigger_text="Solto", key="free")
+
+    t = Tester(App(P(), view))
+    assert t.find("pop").props["open"] is False
+    t.send("pop", "change", True)
+    assert t.state.shown is True
+    assert "open" not in t.find("free").props
+    assert "change" not in t.find("free").events
+    t.close()

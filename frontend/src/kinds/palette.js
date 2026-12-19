@@ -29,7 +29,7 @@ function paletteButton(el, item, index) {
   btn.disabled = !!item.disabled;
   if (item.icon) btn.append(UI.icon(item.icon, 16));
   btn.append(UI.h("span", "ui-menu-text", item.text));
-  if (item.shortcut) btn.append(UI.h("span", "ui-menu-shortcut", item.shortcut));
+  if (item.shortcut) btn.append(menuShortcut(item.shortcut));
   btn.addEventListener("click", () => pickPalette(el, item));
   return btn;
 }
@@ -61,27 +61,16 @@ function renderPalette(el) {
   el._list.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
 }
 
-/** Teclas como chips: "ctrl+shift+k" → Ctrl Shift K. */
-UI.kbd = (keys) => {
-  const NAMES = { ctrl: "Ctrl", alt: "Alt", shift: "Shift", meta: "⌘", up: "↑", down: "↓", left: "←", right: "→" };
-  const box = UI.h("span", "ui-kbd-group");
-  for (const key of String(keys).split("+")) {
-    const name = NAMES[key.toLowerCase()] || key.charAt(0).toUpperCase() + key.slice(1);
-    box.append(UI.h("kbd", "ui-kbd", name));
-  }
-  return box;
-};
-
 function paletteFooter() {
   const foot = UI.h("div", "ui-palette-footer");
   foot.setAttribute("aria-hidden", "true");
   for (const [keys, text] of [
-    ["up+down", "mover"],
-    ["Enter", "abrir"],
-    ["Esc", "fechar"],
+    [["up", "down"], "mover"],
+    [["Enter"], "abrir"],
+    [["Esc"], "fechar"],
   ]) {
     const hint = UI.h("span", "ui-palette-hint");
-    hint.append(UI.kbd(keys), text);
+    hint.append(...keys.map(UI.kbd), text);
     foot.append(hint);
   }
   return foot;

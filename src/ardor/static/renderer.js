@@ -43,6 +43,29 @@ UI.h = (tag, cls, text) => {
   return el;
 };
 
+const KEY_NAMES = { ctrl: "Ctrl", alt: "Alt", shift: "Shift", meta: "⌘", up: "↑", down: "↓", left: "←", right: "→" };
+
+/** Atalho como teclas separadas com "+" entre elas: "ctrl+k" → [Ctrl] + [K]. Uma tecla só vira um chip. */
+UI.kbd = (keys) => {
+  const names = String(keys)
+    .split(/\+(?=.)/)
+    .map((key) => KEY_NAMES[key.toLowerCase()] || key.charAt(0).toUpperCase() + key.slice(1));
+  const chips = names.map((name) => UI.h("kbd", "ui-kbd", name));
+  if (chips.length === 1) return chips[0];
+  const box = UI.h("span", "ui-kbd-group");
+  box.setAttribute("role", "img");
+  box.setAttribute("aria-label", names.join("+"));
+  chips.forEach((chip, i) => {
+    if (i) {
+      const plus = UI.h("span", "ui-kbd-plus", "+");
+      plus.setAttribute("aria-hidden", "true");
+      box.append(plus);
+    }
+    box.append(chip);
+  });
+  return box;
+};
+
 // Libs de terceiros dos extras (ardor[mermaid], ardor[map]), carregadas só quando um componente pede.
 // `UI.vendor[nome]` é a URL da pasta da lib; quem sabe é o transporte (mensagem de montagem).
 const VENDOR = { mermaid: ["mermaid.min.js"], leaflet: ["leaflet.css", "leaflet.js"] };
@@ -1201,12 +1224,7 @@ UI.kind("link", {
 
 UI.kind("kbd", {
   leaf: true,
-  create: (node) => UI.h("kbd", "ui-kbd", node.p.text),
-  update(el, prop, value) {
-    if (prop !== "text") return false;
-    el.textContent = value ?? "";
-    return true;
-  },
+  create: (node) => UI.kbd(node.p.text),
 });
 
 /** Liga o botão de copiar dos blocos de código dentro de `el` (o HTML vem escapado do Python). */
@@ -1521,7 +1539,7 @@ function dataTableSync(el) {
 function dataRowFlags(el, row) {
   const st = el._table.st;
   const picked = st.selected === Number(row.dataset.index);
-  const checked = st.checked.has(Number(row.dataset.id));
+  const checked = st.checked.has(Number(row.dataset.row));
   row.classList.toggle("selected", picked);
   row.classList.toggle("checked", checked);
   row.setAttribute("aria-selected", String(picked || checked));
@@ -1544,7 +1562,7 @@ function dataTableRow(el, index, cells) {
   const row = UI.h("div", "ui-table-row");
   row.id = `ui-tr-${el._node.id}-${index}`;
   row.dataset.index = String(index);
-  row.dataset.id = String(data._id ?? index);
+  row.dataset.row = String(data._id ?? index);
   row.setAttribute("role", "row");
   row.setAttribute("aria-rowindex", String(index + 2));
   row.style.top = `${index * rowh}px`;
@@ -1705,7 +1723,7 @@ function dataTableKey(el, ev) {
     UI.emit(el._node.id, "pick", cur);
     return;
   } else if (ev.key === " " && cur != null && el._node.p.checked != null) {
-    const id = Number(st.rows.get(cur)?.dataset.id);
+    const id = Number(st.rows.get(cur)?.dataset.row);
     ev.preventDefault();
     if (Number.isInteger(id)) UI.emit(el._node.id, "check", [id, !st.checked.has(id)]);
     return;
@@ -1728,7 +1746,7 @@ function dataTableListen(el) {
   t.layer.addEventListener("change", (ev) => {
     const row = ev.target.closest(".ui-table-row");
     if (!row || !ev.target.closest(".ui-table-check")) return;
-    UI.emit(el._node.id, "check", [Number(row.dataset.id), ev.target.checked]);
+    UI.emit(el._node.id, "check", [Number(row.dataset.row), ev.target.checked]);
   });
   t.layer.addEventListener("click", (ev) => {
     const row = ev.target.closest(".ui-table-row");
@@ -3646,13 +3664,21 @@ UI.kind("span", {
 UI.kind("stack", { create: () => UI.h("div", "ui-stack") });
 UI.kind("center", { create: () => UI.h("div", "ui-center") });
 UI.kind("spacer", { leaf: true, create: () => UI.h("div", "ui-spacer") });
-UI.kind("page", { create: () => UI.h("main", "ui-page") });
+UI.kind("page", {
+  create: () => UI.h("main", "ui-page"),
+  update(el, prop) {
+    if (prop !== "route") return false;
+    el.scrollTop = 0; // página nova começa no topo
+    return true;
+  },
+});
 
 UI.kind("sidebar", {
   create(node) {
     const p = node.p;
     const el = UI.h("aside", "ui-sidebar");
     el.setAttribute("aria-label", p.title || "Barra lateral");
+    el.id = `ui-sidebar-${node.id}`;
     el.classList.toggle("collapsed", !!p.collapsed);
     const head = UI.h("div", "ui-sidebar-header");
     const brand = UI.h("div", "ui-sidebar-brand");
@@ -3666,14 +3692,6 @@ UI.kind("sidebar", {
     if (p.subtitle) names.append(UI.h("span", "ui-sidebar-subtitle", p.subtitle));
     brand.append(names);
     head.append(brand);
-    if ((node.on || []).includes("toggle")) {
-      const btn = UI.h("button", "ui-sidebar-toggle");
-      btn.type = "button";
-      btn.setAttribute("aria-label", "Recolher ou expandir barra lateral");
-      btn.append(UI.icon(p.toggle_icon));
-      btn.addEventListener("click", () => UI.emit(el._node.id, "toggle"));
-      head.append(btn);
-    }
     const body = UI.h("nav", "ui-sidebar-body");
     el.append(head, body);
     el._slot = body;
@@ -3682,6 +3700,31 @@ UI.kind("sidebar", {
   update(el, prop, value) {
     if (prop !== "collapsed") return false;
     el.classList.toggle("collapsed", !!value);
+    return true;
+  },
+});
+
+// O gatilho fica fora da barra (no cabeçalho): acha a barra da página para o aria-controls.
+UI.kind("sidebar-trigger", {
+  leaf: true,
+  create(node) {
+    const p = node.p;
+    const el = UI.h("button", "ui-button ghost sm icon-only ui-sidebar-trigger");
+    el.type = "button";
+    el.setAttribute("aria-label", p.label);
+    el.title = p.label;
+    el.append(UI.icon(p.icon, 16));
+    el.setAttribute("aria-expanded", String(!p.collapsed));
+    requestAnimationFrame(() => {
+      const bar = document.querySelector(".ui-sidebar");
+      if (bar) el.setAttribute("aria-controls", bar.id);
+    });
+    el.addEventListener("click", () => UI.emit(el._node.id, "change", !el._node.p.collapsed));
+    return el;
+  },
+  update(el, prop, value) {
+    if (prop !== "collapsed") return false;
+    el.setAttribute("aria-expanded", String(!value));
     return true;
   },
 });
@@ -4305,7 +4348,7 @@ function paletteButton(el, item, index) {
   btn.disabled = !!item.disabled;
   if (item.icon) btn.append(UI.icon(item.icon, 16));
   btn.append(UI.h("span", "ui-menu-text", item.text));
-  if (item.shortcut) btn.append(UI.h("span", "ui-menu-shortcut", item.shortcut));
+  if (item.shortcut) btn.append(menuShortcut(item.shortcut));
   btn.addEventListener("click", () => pickPalette(el, item));
   return btn;
 }
@@ -4337,27 +4380,16 @@ function renderPalette(el) {
   el._list.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
 }
 
-/** Teclas como chips: "ctrl+shift+k" → Ctrl Shift K. */
-UI.kbd = (keys) => {
-  const NAMES = { ctrl: "Ctrl", alt: "Alt", shift: "Shift", meta: "⌘", up: "↑", down: "↓", left: "←", right: "→" };
-  const box = UI.h("span", "ui-kbd-group");
-  for (const key of String(keys).split("+")) {
-    const name = NAMES[key.toLowerCase()] || key.charAt(0).toUpperCase() + key.slice(1);
-    box.append(UI.h("kbd", "ui-kbd", name));
-  }
-  return box;
-};
-
 function paletteFooter() {
   const foot = UI.h("div", "ui-palette-footer");
   foot.setAttribute("aria-hidden", "true");
   for (const [keys, text] of [
-    ["up+down", "mover"],
-    ["Enter", "abrir"],
-    ["Esc", "fechar"],
+    [["up", "down"], "mover"],
+    [["Enter"], "abrir"],
+    [["Esc"], "fechar"],
   ]) {
     const hint = UI.h("span", "ui-palette-hint");
-    hint.append(UI.kbd(keys), text);
+    hint.append(...keys.map(UI.kbd), text);
     foot.append(hint);
   }
   return foot;
@@ -4788,6 +4820,13 @@ UI.kind("rating", {
 // ---- src/kinds/popover.js
 // Sobreposição: popover, menus, dicas, hovercard e menubar.
 
+/** O atalho à direita de um item de menu ou da paleta, com as teclas separadas. */
+function menuShortcut(keys) {
+  const box = UI.h("span", "ui-menu-shortcut");
+  box.append(UI.kbd(keys));
+  return box;
+}
+
 // Posiciona um painel `popover` abaixo de um gatilho, ou no ponto do clique (menu de contexto).
 function positionPanel(panel, trigger, options = {}) {
   const { point = null, gap = 4 } = options;
@@ -4817,7 +4856,10 @@ UI.kind("popover", {
   create(node) {
     const p = node.p;
     const el = UI.h("div", "ui-popover-wrap");
-    const trigger = UI.h("button", `ui-button outline md ui-popover-trigger${p.trigger_text ? "" : " icon-only"}`);
+    const trigger = UI.h(
+      "button",
+      `ui-button ${p.variant} ${p.size} ui-popover-trigger${p.trigger_text ? "" : " icon-only"}`,
+    );
     trigger.type = "button";
     if (p.trigger_icon) trigger.append(UI.icon(p.trigger_icon, 16));
     if (p.trigger_text) trigger.append(UI.h("span", "", p.trigger_text));
@@ -4836,6 +4878,8 @@ UI.kind("popover", {
     panel.addEventListener("toggle", (ev) => {
       const isOpen = ev.newState === "open";
       trigger.setAttribute("aria-expanded", String(isOpen));
+      if (el._node && el._node.p.open !== undefined && el._node.p.open !== isOpen)
+        UI.emit(el._node.id, "change", isOpen);
       if (!isOpen) return;
       positionPanel(panel, trigger);
       const focusable = panel.querySelector("button, [href], input, select, textarea, [tabindex]:not([tabindex='-1'])");
@@ -4847,7 +4891,15 @@ UI.kind("popover", {
       panel.hidePopover();
       trigger.focus();
     });
+    // aberto pela app (open=): espera o gatilho entrar na página para posicionar
+    if (p.open) requestAnimationFrame(() => panel.isConnected && panel.showPopover());
     return el;
+  },
+  update(el, prop, value) {
+    if (prop !== "open") return false;
+    const panel = el._slot;
+    if (value !== panel.matches(":popover-open")) value ? panel.showPopover() : panel.hidePopover();
+    return true;
   },
 });
 
@@ -4874,7 +4926,7 @@ function renderMenu(panel, host, node) {
     btn.disabled = !!item.disabled;
     if (item.icon) btn.append(UI.icon(item.icon, 14));
     btn.append(UI.h("span", "ui-menu-text", item.text));
-    if (item.shortcut) btn.append(UI.h("span", "ui-menu-shortcut", item.shortcut));
+    if (item.shortcut) btn.append(menuShortcut(item.shortcut));
     btn.addEventListener("click", () => activateMenu(panel, host, item));
     panel.append(btn);
     buttons.push(btn);
@@ -5717,6 +5769,68 @@ UI.kind("sortable-list", {
     return true;
   },
 });
+
+// ---- src/kinds/window.js
+// TitleBar: a barra de uma janela sem moldura. A área do título arrasta a janela (classe do pywebview);
+// os filhos e os botões de janela ficam fora dela, para o clique não virar arrasto.
+
+const TITLEBAR_BUTTONS = [
+  ["minimize", "Minimizar"],
+  ["maximize", "Maximizar"],
+  ["close", "Fechar"],
+];
+
+UI.kind("titlebar", {
+  create(node) {
+    const p = node.p;
+    const el = UI.h("div", "ui-titlebar");
+    const drag = UI.h("div", "ui-titlebar-drag pywebview-drag-region");
+    drag.append(UI.h("span", "ui-titlebar-title", p.title));
+    const slot = UI.h("div", "ui-titlebar-actions");
+    el.append(drag, slot);
+    el._slot = slot;
+    if (p.controls) {
+      el.append(titlebarControls(el, p));
+      drag.addEventListener("dblclick", () => UI.emit(el._node.id, "window", "maximize"));
+    }
+    return el;
+  },
+  update(el, prop, value) {
+    if (prop !== "title") return false;
+    el.querySelector(".ui-titlebar-title").textContent = value ?? "";
+    return true;
+  },
+});
+
+function titlebarControls(el, p) {
+  const box = UI.h("div", "ui-titlebar-controls");
+  for (const [action, label] of TITLEBAR_BUTTONS) {
+    const button = UI.h("button", `ui-titlebar-button ${action}`);
+    button.type = "button";
+    button.setAttribute("aria-label", label);
+    button.title = label;
+    button.append(UI.icon(p[`icon_${action}`], 14));
+    button.addEventListener("click", () => UI.emit(el._node.id, "window", action));
+    if (action === "maximize") button._icons = [p.icon_maximize, p.icon_restore];
+    box.append(button);
+  }
+  requestAnimationFrame(syncMaximized);
+  return box;
+}
+
+// o botão do meio mostra "restaurar" quando a janela ocupa a tela toda (o pywebview não avisa a página)
+function syncMaximized() {
+  const full = window.outerWidth >= screen.availWidth && window.outerHeight >= screen.availHeight;
+  for (const button of document.querySelectorAll(".ui-titlebar-button.maximize")) {
+    if (button._full === full) continue;
+    button._full = full;
+    const label = full ? "Restaurar" : "Maximizar";
+    button.setAttribute("aria-label", label);
+    button.title = label;
+    button.replaceChildren(UI.icon(button._icons[full ? 1 : 0], 14));
+  }
+}
+window.addEventListener("resize", syncMaximized);
 
 // ---- src/90-transport.js
 // Transportes: nativo (pywebview js_api, sem porta) ou navegador (SSE + POST em 127.0.0.1, com token).

@@ -41,6 +41,8 @@ KEEPALIVE_S = 15
 
 
 class WebTransport:
+    native = False  # o navegador tem a moldura dele: sem `frameless`, a TitleBar fica só com o título
+
     def __init__(self) -> None:
         self.outbox: queue.Queue[dict[str, Any] | None] = queue.Queue()
         self.server: ThreadingHTTPServer | None = None
@@ -56,6 +58,10 @@ class WebTransport:
 
     def file_dialog(self, kind: str, options: dict[str, Any]) -> Any:
         raise NotImplementedError("diálogos de arquivo só existem no modo nativo")
+
+    def open_window(self, session: Session, name: str, options: dict[str, Any]) -> WebTransport:
+        # shortcut: o --web atende uma aba só; outra janela pediria uma Session por aba (ver "Planos para o futuro")
+        raise NotImplementedError(f"open_window({name!r}) só no app nativo; no --web há uma janela só")
 
     def close(self) -> None:
         self.outbox.put(None)

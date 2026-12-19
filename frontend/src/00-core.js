@@ -41,6 +41,29 @@ UI.h = (tag, cls, text) => {
   return el;
 };
 
+const KEY_NAMES = { ctrl: "Ctrl", alt: "Alt", shift: "Shift", meta: "⌘", up: "↑", down: "↓", left: "←", right: "→" };
+
+/** Atalho como teclas separadas com "+" entre elas: "ctrl+k" → [Ctrl] + [K]. Uma tecla só vira um chip. */
+UI.kbd = (keys) => {
+  const names = String(keys)
+    .split(/\+(?=.)/)
+    .map((key) => KEY_NAMES[key.toLowerCase()] || key.charAt(0).toUpperCase() + key.slice(1));
+  const chips = names.map((name) => UI.h("kbd", "ui-kbd", name));
+  if (chips.length === 1) return chips[0];
+  const box = UI.h("span", "ui-kbd-group");
+  box.setAttribute("role", "img");
+  box.setAttribute("aria-label", names.join("+"));
+  chips.forEach((chip, i) => {
+    if (i) {
+      const plus = UI.h("span", "ui-kbd-plus", "+");
+      plus.setAttribute("aria-hidden", "true");
+      box.append(plus);
+    }
+    box.append(chip);
+  });
+  return box;
+};
+
 // Libs de terceiros dos extras (ardor[mermaid], ardor[map]), carregadas só quando um componente pede.
 // `UI.vendor[nome]` é a URL da pasta da lib; quem sabe é o transporte (mensagem de montagem).
 const VENDOR = { mermaid: ["mermaid.min.js"], leaflet: ["leaflet.css", "leaflet.js"] };

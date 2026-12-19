@@ -186,7 +186,11 @@ class Drawer(_Modal):
 
 
 class Popover(Node):
-    """Caixa presa ao gatilho (`trigger_text` e/ou `trigger_icon`); os filhos são o conteúdo."""
+    """Caixa presa ao gatilho (`trigger_text` e/ou `trigger_icon`); os filhos são o conteúdo.
+
+    `variant`/`size` são os do `Button` do gatilho (`variant="ghost", size="sm"` para o cabeçalho). Com `open=`
+    (campo ou bool + `on_change=`) a app abre e fecha o painel: `Popover(..., open=Dash.temas)`.
+    """
 
     kind = "popover"
 
@@ -195,16 +199,26 @@ class Popover(Node):
         *children: Any,
         trigger_text: str | None = None,
         trigger_icon: str | None = None,
+        variant: str = "outline",
+        size: str = "md",
+        open: Any = None,
+        on_change: Handler | None = None,
         **props: Any,
     ) -> None:
         if not trigger_text and not trigger_icon:
             raise ValueError("Popover precisa de trigger_text ou trigger_icon")
+        current, setter = bind(open, kind="Popover")
         super().__init__(
             *children,
             trigger_text=trigger_text,
             trigger_icon=icon_svg(trigger_icon) if trigger_icon else None,
+            variant=variant,
+            size=size,
+            open=None if current is None else bool(current),
             **props,
         )
+        if current is not None:
+            self.on("change", on_change or setter)
 
 
 class DropdownMenu(Node):

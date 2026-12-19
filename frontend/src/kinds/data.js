@@ -139,7 +139,7 @@ function dataTableSync(el) {
 function dataRowFlags(el, row) {
   const st = el._table.st;
   const picked = st.selected === Number(row.dataset.index);
-  const checked = st.checked.has(Number(row.dataset.id));
+  const checked = st.checked.has(Number(row.dataset.row));
   row.classList.toggle("selected", picked);
   row.classList.toggle("checked", checked);
   row.setAttribute("aria-selected", String(picked || checked));
@@ -162,7 +162,7 @@ function dataTableRow(el, index, cells) {
   const row = UI.h("div", "ui-table-row");
   row.id = `ui-tr-${el._node.id}-${index}`;
   row.dataset.index = String(index);
-  row.dataset.id = String(data._id ?? index);
+  row.dataset.row = String(data._id ?? index);
   row.setAttribute("role", "row");
   row.setAttribute("aria-rowindex", String(index + 2));
   row.style.top = `${index * rowh}px`;
@@ -323,7 +323,7 @@ function dataTableKey(el, ev) {
     UI.emit(el._node.id, "pick", cur);
     return;
   } else if (ev.key === " " && cur != null && el._node.p.checked != null) {
-    const id = Number(st.rows.get(cur)?.dataset.id);
+    const id = Number(st.rows.get(cur)?.dataset.row);
     ev.preventDefault();
     if (Number.isInteger(id)) UI.emit(el._node.id, "check", [id, !st.checked.has(id)]);
     return;
@@ -346,7 +346,7 @@ function dataTableListen(el) {
   t.layer.addEventListener("change", (ev) => {
     const row = ev.target.closest(".ui-table-row");
     if (!row || !ev.target.closest(".ui-table-check")) return;
-    UI.emit(el._node.id, "check", [Number(row.dataset.id), ev.target.checked]);
+    UI.emit(el._node.id, "check", [Number(row.dataset.row), ev.target.checked]);
   });
   t.layer.addEventListener("click", (ev) => {
     const row = ev.target.closest(".ui-table-row");

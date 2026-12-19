@@ -1,0 +1,69 @@
+@layer components {
+  /* TitleBar: barra de uma janela sem moldura; título à esquerda, filhos e botões de janela à direita */
+  .ui-titlebar {
+    display: flex;
+    align-items: center;
+    flex: none;
+    height: 2.5rem;
+    padding-left: 0.75rem;
+    border-bottom: 1px solid var(--border);
+    background: var(--background);
+    user-select: none;
+  }
+  .ui-titlebar-drag {
+    display: flex;
+    align-items: center;
+    flex: 1;
+    min-width: 0;
+    align-self: stretch;
+    cursor: default;
+  }
+  .ui-titlebar-title {
+    overflow: hidden;
+    font-size: var(--text-sm);
+    font-weight: 500;
+    color: var(--foreground);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .ui-titlebar-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding-right: 0.5rem;
+  }
+  .ui-titlebar-actions:empty {
+    display: none;
+  }
+  .ui-titlebar-controls {
+    display: flex;
+    align-self: stretch;
+    padding-left: 0.25rem;
+    border-left: 1px solid var(--border);
+  }
+  .ui-titlebar-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.75rem;
+    border: 0;
+    background: transparent;
+    color: var(--muted-foreground);
+    cursor: pointer;
+    transition:
+      background-color 0.15s,
+      color 0.15s;
+  }
+  .ui-titlebar-button:hover {
+    background: var(--accent);
+    color: var(--accent-foreground);
+  }
+  .ui-titlebar-button.close:hover {
+    background: var(--destructive);
+    color: var(--destructive-foreground);
+  }
+  .ui-titlebar-button:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: -2px;
+  }
+}

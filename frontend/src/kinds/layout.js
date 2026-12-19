@@ -50,13 +50,21 @@ UI.kind("span", {
 UI.kind("stack", { create: () => UI.h("div", "ui-stack") });
 UI.kind("center", { create: () => UI.h("div", "ui-center") });
 UI.kind("spacer", { leaf: true, create: () => UI.h("div", "ui-spacer") });
-UI.kind("page", { create: () => UI.h("main", "ui-page") });
+UI.kind("page", {
+  create: () => UI.h("main", "ui-page"),
+  update(el, prop) {
+    if (prop !== "route") return false;
+    el.scrollTop = 0; // página nova começa no topo
+    return true;
+  },
+});
 
 UI.kind("sidebar", {
   create(node) {
     const p = node.p;
     const el = UI.h("aside", "ui-sidebar");
     el.setAttribute("aria-label", p.title || "Barra lateral");
+    el.id = `ui-sidebar-${node.id}`;
     el.classList.toggle("collapsed", !!p.collapsed);
     const head = UI.h("div", "ui-sidebar-header");
     const brand = UI.h("div", "ui-sidebar-brand");
@@ -70,14 +78,6 @@ UI.kind("sidebar", {
     if (p.subtitle) names.append(UI.h("span", "ui-sidebar-subtitle", p.subtitle));
     brand.append(names);
     head.append(brand);
-    if ((node.on || []).includes("toggle")) {
-      const btn = UI.h("button", "ui-sidebar-toggle");
-      btn.type = "button";
-      btn.setAttribute("aria-label", "Recolher ou expandir barra lateral");
-      btn.append(UI.icon(p.toggle_icon));
-      btn.addEventListener("click", () => UI.emit(el._node.id, "toggle"));
-      head.append(btn);
-    }
     const body = UI.h("nav", "ui-sidebar-body");
     el.append(head, body);
     el._slot = body;
@@ -86,6 +86,31 @@ UI.kind("sidebar", {
   update(el, prop, value) {
     if (prop !== "collapsed") return false;
     el.classList.toggle("collapsed", !!value);
+    return true;
+  },
+});
+
+// O gatilho fica fora da barra (no cabeçalho): acha a barra da página para o aria-controls.
+UI.kind("sidebar-trigger", {
+  leaf: true,
+  create(node) {
+    const p = node.p;
+    const el = UI.h("button", "ui-button ghost sm icon-only ui-sidebar-trigger");
+    el.type = "button";
+    el.setAttribute("aria-label", p.label);
+    el.title = p.label;
+    el.append(UI.icon(p.icon, 16));
+    el.setAttribute("aria-expanded", String(!p.collapsed));
+    requestAnimationFrame(() => {
+      const bar = document.querySelector(".ui-sidebar");
+      if (bar) el.setAttribute("aria-controls", bar.id);
+    });
+    el.addEventListener("click", () => UI.emit(el._node.id, "change", !el._node.p.collapsed));
+    return el;
+  },
+  update(el, prop, value) {
+    if (prop !== "collapsed") return false;
+    el.setAttribute("aria-expanded", String(!value));
     return true;
   },
 });

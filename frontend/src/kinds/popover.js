@@ -1,5 +1,12 @@
 // Sobreposição: popover, menus, dicas, hovercard e menubar.
 
+/** O atalho à direita de um item de menu ou da paleta, com as teclas separadas. */
+function menuShortcut(keys) {
+  const box = UI.h("span", "ui-menu-shortcut");
+  box.append(UI.kbd(keys));
+  return box;
+}
+
 // Posiciona um painel `popover` abaixo de um gatilho, ou no ponto do clique (menu de contexto).
 function positionPanel(panel, trigger, options = {}) {
   const { point = null, gap = 4 } = options;
@@ -29,7 +36,10 @@ UI.kind("popover", {
   create(node) {
     const p = node.p;
     const el = UI.h("div", "ui-popover-wrap");
-    const trigger = UI.h("button", `ui-button outline md ui-popover-trigger${p.trigger_text ? "" : " icon-only"}`);
+    const trigger = UI.h(
+      "button",
+      `ui-button ${p.variant} ${p.size} ui-popover-trigger${p.trigger_text ? "" : " icon-only"}`,
+    );
     trigger.type = "button";
     if (p.trigger_icon) trigger.append(UI.icon(p.trigger_icon, 16));
     if (p.trigger_text) trigger.append(UI.h("span", "", p.trigger_text));
@@ -48,6 +58,8 @@ UI.kind("popover", {
     panel.addEventListener("toggle", (ev) => {
       const isOpen = ev.newState === "open";
       trigger.setAttribute("aria-expanded", String(isOpen));
+      if (el._node && el._node.p.open !== undefined && el._node.p.open !== isOpen)
+        UI.emit(el._node.id, "change", isOpen);
       if (!isOpen) return;
       positionPanel(panel, trigger);
       const focusable = panel.querySelector("button, [href], input, select, textarea, [tabindex]:not([tabindex='-1'])");
@@ -59,7 +71,15 @@ UI.kind("popover", {
       panel.hidePopover();
       trigger.focus();
     });
+    // aberto pela app (open=): espera o gatilho entrar na página para posicionar
+    if (p.open) requestAnimationFrame(() => panel.isConnected && panel.showPopover());
     return el;
+  },
+  update(el, prop, value) {
+    if (prop !== "open") return false;
+    const panel = el._slot;
+    if (value !== panel.matches(":popover-open")) value ? panel.showPopover() : panel.hidePopover();
+    return true;
   },
 });
 
@@ -86,7 +106,7 @@ function renderMenu(panel, host, node) {
     btn.disabled = !!item.disabled;
     if (item.icon) btn.append(UI.icon(item.icon, 14));
     btn.append(UI.h("span", "ui-menu-text", item.text));
-    if (item.shortcut) btn.append(UI.h("span", "ui-menu-shortcut", item.shortcut));
+    if (item.shortcut) btn.append(menuShortcut(item.shortcut));
     btn.addEventListener("click", () => activateMenu(panel, host, item));
     panel.append(btn);
     buttons.push(btn);

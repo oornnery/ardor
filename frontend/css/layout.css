@@ -75,10 +75,9 @@
   .ui-sidebar-header {
     display: flex;
     align-items: center;
-    justify-content: space-between;
     gap: 0.5rem;
     min-height: 3rem;
-    padding: 0.5rem 0.5rem 0.5rem 1rem;
+    padding: 0.5rem;
   }
   .ui-sidebar-brand {
     display: flex;
@@ -125,13 +124,17 @@
     font-weight: 500;
     line-height: 1.5rem;
   }
-  /* preso embaixo: a coluna da barra empurra o rodapé com margin-top: auto */
+  /* preso embaixo: colado no fim quando a lista é curta e fixo (sticky) quando ela rola, como no shadcn */
   .ui-sidebar-footer {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
     display: flex;
     flex-direction: column;
     gap: 0.25rem;
     margin-top: auto;
     padding-top: 0.5rem;
+    background: var(--sidebar);
   }
   .ui-sidebar-title {
     overflow: hidden;
@@ -140,31 +143,17 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .ui-sidebar-toggle {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    flex: none;
-    width: 1.75rem;
-    height: 1.75rem;
-    border: 0;
-    border-radius: calc(var(--radius) - 2px);
-    background: transparent;
-    color: inherit;
-    cursor: pointer;
-  }
-  .ui-sidebar-toggle:hover {
-    background: var(--sidebar-accent);
-    color: var(--sidebar-accent-foreground);
-  }
   .ui-sidebar-body {
     display: flex;
     flex-direction: column;
     gap: 0.25rem;
     flex: 1 1 auto;
     min-height: 0;
-    padding: 0.5rem;
+    padding: 0.5rem 0.5rem 0;
     overflow: auto;
+  }
+  .ui-sidebar-body > :last-child {
+    margin-bottom: 0.5rem;
   }
   .ui-nav-item {
     display: flex;
@@ -196,18 +185,10 @@
   .ui-sidebar.collapsed .ui-sidebar-footer > :not(.ui-nav-item) {
     display: none;
   }
-  /* recolhida com logo: o logo some e fica só o botão de expandir, como no shadcn */
-  .ui-sidebar.collapsed .ui-sidebar-brand {
-    display: none;
-  }
   /* recolhida, como o modo "icon" do shadcn: quadrados de 32px centralizados, com o nome numa dica à direita */
-  .ui-sidebar.collapsed .ui-sidebar-header {
-    justify-content: center;
-    padding: 0.5rem 0;
-  }
   .ui-sidebar.collapsed .ui-sidebar-body {
     align-items: center;
-    padding: 0.5rem 0;
+    padding: 0.5rem 0 0;
     overflow: visible;
   }
   .ui-sidebar.collapsed .ui-nav-item {

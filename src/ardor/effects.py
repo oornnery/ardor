@@ -3,6 +3,9 @@
 Durante um handler, a sessão guarda numa ContextVar a lista de efeitos daquele evento. Os efeitos de tela
 (toast, dialog, tema) saem no mesmo lote dos patches; as ações (thread, timer, diálogo de arquivo) rodam
 depois que o estado foi gravado. Se o handler der erro, tudo isso é descartado junto com o rascunho.
+
+Com várias janelas (`open_window`), os efeitos de tela (toast, diálogos, copy, focus, scroll, set_title, window)
+vão para a janela de onde veio o evento; o tema vale para todas.
 """
 
 from __future__ import annotations
@@ -20,6 +23,7 @@ if TYPE_CHECKING:
 
 type Handler = Callable[..., Any]
 type Tone = Literal["default", "success", "warning", "destructive", "info"]
+MAIN = "main"  # o nome da janela principal
 
 
 @dataclass
@@ -30,10 +34,23 @@ class Effects:
     actions: list[Callable[[Session], None]] = field(default_factory=list)
     pages: tuple[str, ...] = ()  # as páginas da app, para `navigate` recusar um nome desconhecido na hora
     page: str | None = None  # a página no começo do handler, para `current_page()`
+    window: str = MAIN  # a janela de onde veio o evento: os efeitos de tela vão para ela
+    windows: frozenset[str] = frozenset({MAIN})  # as janelas abertas no começo do handler, para `window_open()`
+
+
+@dataclass(frozen=True)
+class Frame:
+    """A janela cuja view está sendo montada: nome, título, se é sem moldura e quais janelas estão abertas."""
+
+    name: str
+    title: str
+    frameless: bool
+    windows: frozenset[str]
 
 
 _current: ContextVar[Effects] = ContextVar("ardor_effects")
 _route: ContextVar[tuple[str, Handler] | None] = ContextVar("ardor_route", default=None)  # (nome, view) da página atual
+_frame: ContextVar[Frame | None] = ContextVar("ardor_frame", default=None)
 BACK = -1
 _task_ids = count(1)
 
@@ -269,13 +286,42 @@ def pick_folder(on_pick: Handler) -> None:
 
 
 def set_title(title: str) -> None:
-    """Troca o título da janela."""
-    _sink("set_title").actions.append(lambda session: session.transport.window("set_title", title))
+    """Troca o título da janela de onde veio o evento."""
+    _sink("set_title").actions.append(lambda session: session.screen.transport.window("set_title", title))
 
 
-def window(action: Literal["minimize", "maximize", "restore", "fullscreen", "on_top", "off_top"]) -> None:
-    """Controla a janela (só no modo nativo)."""
-    _sink("window").actions.append(lambda session: session.transport.window(action, None))
+def window(
+    action: Literal["minimize", "maximize", "restore", "toggle_maximize", "fullscreen", "on_top", "off_top"],
+) -> None:
+    """Controla a janela de onde veio o evento (só no modo nativo)."""
+    _sink("window").actions.append(lambda session: session.screen.transport.window(action, None))
+
+
+def open_window(
+    name: str, *, title: str | None = None, size: tuple[int, int] = (800, 600), frameless: bool = False
+) -> None:
+    """Abre a janela `name` de `App(windows={...})`, com o mesmo estado da principal. Se já está aberta, vem
+    para a frente. `frameless=True` tira a moldura do sistema (ponha uma `TitleBar` na view). Só no app nativo."""
+    _sink("open_window").actions.append(lambda session: session.open_window(name, title or name, size, frameless))
+
+
+def close_window(name: str | None = None) -> None:
+    """Fecha a janela `name`; sem nome, a janela de onde veio o evento. Fechar a principal fecha a app."""
+    sink = _sink("close_window")
+    target = name or sink.window
+    sink.actions.append(lambda session: session.close_window(target))
+
+
+def window_open(name: str) -> bool:
+    """A janela `name` está aberta? Vale na view e nos handlers (`"main"` é a principal, sempre aberta).
+    Fechar uma janela pelo X da moldura também conta: a view roda de novo."""
+    frame = _frame.get()
+    if frame is not None:
+        return name in frame.windows
+    sink = _current.get(None)
+    if sink is None:
+        raise RuntimeError("window_open() só funciona numa view ou num handler")
+    return name in sink.windows
 
 
 def quit_app() -> None:

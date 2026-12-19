@@ -1,0 +1,185 @@
+"""Várias janelas com o mesmo estado e a TitleBar da janela sem moldura, pelo Tester (sem janela de verdade)."""
+
+import pytest
+
+from ardor import App, Button, Column, State, Text, confirm, set_theme, toast
+from ardor.components.window import TitleBar
+from ardor.effects import close_window, open_window, window_open
+from ardor.session import Session
+from ardor.testing import Tester
+from ardor.transport.web import WebTransport
+
+
+class Board(State):
+    count: int = 0
+
+    def inc(self) -> None:
+        self.count += 1
+
+    def inspect(self) -> None:
+        open_window("inspector", title="Inspetor", size=(400, 300))
+
+    def ghost(self) -> None:
+        open_window("nope")
+
+    def hello(self) -> None:
+        toast("oi")
+
+    def dark(self) -> None:
+        set_theme("dark")
+
+    def ask(self) -> None:
+        confirm("Zerar?", Board.reset)
+
+    def reset(self) -> None:
+        self.count = 0
+
+    def leave(self) -> None:
+        close_window()
+
+
+def main(s: Board):
+    with Column():
+        yield TitleBar("Principal")
+        yield Text(f"aberto: {window_open('inspector')}", key="open")
+        yield Button("Mais", on_click=Board.inc)
+        yield Button("Inspetor", on_click=Board.inspect)
+        yield Button("Fantasma", on_click=Board.ghost)
+        yield Button("Sair", on_click=Board.leave)
+
+
+def inspector(s: Board):
+    with Column():
+        yield TitleBar(key="bar")
+        yield Text(str(s.count), key="count")
+        yield Button("Mais aqui", on_click=Board.inc)
+        yield Button("Oi", on_click=Board.hello)
+        yield Button("Escuro", on_click=Board.dark)
+        yield Button("Perguntar", on_click=Board.ask)
+        yield Button("Fechar", on_click=Board.leave)
+
+
+def make(**options) -> Tester[Board]:
+    return Tester(App(Board(), main, windows={"inspector": inspector}, **options))
+
+
+def opened(**options) -> tuple[Tester[Board], Tester[Board]]:
+    t = make(**options)
+    t.click("Inspetor")
+    return t, t.window("inspector")
+
+
+def test_extra_window_shows_the_same_state_both_ways():
+    t, w = opened()
+    assert t.windows == ["main", "inspector"]
+    assert w.find("count").props["text"] == "0"
+    t.click("Mais")
+    assert w.find("count").props["text"] == "1"
+    w.click("Mais aqui")
+    assert t.state.count == 2
+    assert w.find("count").props["text"] == "2"
+
+
+def test_window_open_follows_open_and_close_by_the_user():
+    t, w = opened()
+    assert t.find("open").props["text"] == "aberto: True"
+    w.close()  # o X da moldura
+    assert t.windows == ["main"]
+    assert t.find("open").props["text"] == "aberto: False"
+    with pytest.raises(LookupError):
+        t.window("inspector")
+
+
+def test_opening_an_open_window_brings_it_to_front():
+    t, w = opened()
+    t.click("Inspetor")
+    assert t.windows == ["main", "inspector"]
+    assert {"op": "window", "action": "focus", "arg": None} in w.transport.messages
+
+
+def test_screen_effects_go_to_the_window_of_the_event_and_theme_to_all():
+    t, w = opened()
+    w.click("Oi")
+    assert w.toasts == ["oi"]
+    assert t.toasts == []
+    w.click("Escuro")
+    assert ["theme", "dark"] in t.patches
+    assert ["theme", "dark"] in w.patches
+
+
+def test_dialog_opens_and_answers_in_the_window_that_asked():
+    t, w = opened()
+    t.click("Mais")
+    w.click("Perguntar")
+    assert t.dialogs == []
+    w.answer("yes")
+    assert t.state.count == 0
+
+
+def test_close_window_without_name_closes_the_window_of_the_event():
+    t, w = opened()
+    w.click("Fechar")
+    assert t.windows == ["main"]
+    assert not t.transport.closed
+    t.click("Sair")  # na principal, fecha a app
+    assert t.transport.closed
+
+
+def test_unknown_window_is_reported_and_nothing_opens():
+    t = make(dev=True)
+    t.click("Fantasma")
+    assert t.windows == ["main"]
+    assert any("janela desconhecida" in text for text in t.toasts)
+
+
+def test_main_is_a_reserved_window_name():
+    with pytest.raises(ValueError, match="main"):
+        App(Board(), main, windows={"main": inspector})
+
+
+def test_titlebar_without_frameless_has_no_window_buttons():
+    t = make()
+    bar = t.find("Principal")
+    assert "controls" not in bar.props
+    assert "window" not in bar.events
+
+
+def test_titlebar_buttons_control_the_window_they_are_in():
+    t = make(frameless=True)
+    t.send("Principal", "window", "minimize")
+    t.send("Principal", "window", "maximize")
+    actions = [m["action"] for m in t.transport.messages if m["op"] == "window"]
+    assert actions == ["minimize", "toggle_maximize"]
+    t.send("Principal", "window", "close")
+    assert t.transport.closed
+
+
+def test_titlebar_rejects_unknown_buttons():
+    t = make(frameless=True, dev=True)
+    t.send("Principal", "window", "explode")
+    assert not t.transport.closed
+    assert any("botão de janela" in text for text in t.toasts)
+
+
+def test_extra_window_can_be_frameless_and_uses_its_title():
+    t = make()
+    t.session.submit(t.session.open_window, "inspector", "Inspetor", (400, 300), True).result()
+    t.settle()
+    w = t.window("inspector")
+    bar = w.find("bar")
+    assert bar.props["title"] == "Inspetor"
+    assert bar.props["controls"] is True
+    w.send("bar", "window", "close")
+    assert t.windows == ["main"]
+
+
+def test_web_has_no_frameless_and_no_extra_windows():
+    transport = WebTransport()
+    session = Session(App(Board(), main, windows={"inspector": inspector}, frameless=True), transport)
+    try:
+        assert not session.screens["main"].frameless
+        with pytest.raises(NotImplementedError, match="só no app nativo"):
+            session.submit(session.open_window, "inspector", "Inspetor", (400, 300), False).result()
+        assert list(session.screens) == ["main"]
+    finally:
+        session.stop()

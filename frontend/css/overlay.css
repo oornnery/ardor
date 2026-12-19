@@ -18,7 +18,9 @@
     margin: 0;
     min-width: 12rem;
     max-width: min(360px, calc(100vw - 1rem));
+    max-height: calc(100vh - 1rem);
     padding: 1rem;
+    overflow: auto;
     border: 1px solid var(--border);
     border-radius: calc(var(--radius) - 2px);
     background: var(--popover);
@@ -89,8 +91,6 @@
   .ui-menu-shortcut {
     margin-left: auto;
     padding-left: 1rem;
-    font-size: var(--text-xs);
-    letter-spacing: 0.1em;
     color: var(--muted-foreground);
   }
   .ui-menu-sep {

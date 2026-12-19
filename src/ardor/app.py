@@ -3,6 +3,7 @@
 ```python
 App(Dash(), view, title="Pinga", theme="system").run()          # janela nativa, sem porta
 App(Dash(), view).run(web=True)                                  # no navegador, em 127.0.0.1
+App(Dash(), view, windows={"inspector": inspector})              # janelas extras: open_window("inspector")
 ```
 """
 
@@ -19,7 +20,7 @@ from typing import Any, ClassVar, Literal, cast
 
 from . import reload
 from .components.overlay import MenuItem, MenuSeparator
-from .effects import Outlet
+from .effects import MAIN, Outlet
 from .state import State
 from .theme import contrast_warnings, theme_css
 from .tree import UNSET, Node
@@ -104,6 +105,7 @@ class App[S: State]:
         pages: Mapping[str, Callable[[S], Any]] | None = None,
         layout: Callable[[S], Any] | None = None,
         start: str | None = None,
+        windows: Mapping[str, Callable[[S], Any]] | None = None,
         title: str = "ardor",
         theme: ThemeMode = "system",
         density: Density = "default",
@@ -118,6 +120,7 @@ class App[S: State]:
         confirm_close: bool = False,
         size: tuple[int, int] = (1100, 720),
         min_size: tuple[int, int] = (480, 360),
+        frameless: bool = False,
         dev: bool = False,
     ) -> None:
         if not isinstance(state, State):
@@ -134,6 +137,9 @@ class App[S: State]:
         if start is not None and start not in self.pages:
             raise ValueError(f"start={start!r}: não é uma página ({', '.join(self.pages)})")
         self.start = start or next(iter(self.pages), None)
+        self.windows = dict(windows or {})  # nome → view das janelas que `open_window(nome)` abre
+        if MAIN in self.windows:
+            raise ValueError(f"windows=: {MAIN!r} é o nome da janela principal")
         self.state = state
         self.view = cast("Callable[[S], Any]", view)
         self.title = title
@@ -152,6 +158,7 @@ class App[S: State]:
         self.confirm_close = confirm_close  # só nativo: o sistema pergunta antes de fechar a janela
         self.size = size
         self.min_size = min_size
+        self.frameless = frameless  # só nativo: sem a moldura do sistema; a view põe uma TitleBar
         self.dev = dev
         self._theme_css = theme_css(self.tokens, self.tokens_dark)
         for warning in contrast_warnings(self.tokens, self.tokens_dark):

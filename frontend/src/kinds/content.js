@@ -182,12 +182,7 @@ UI.kind("link", {
 
 UI.kind("kbd", {
   leaf: true,
-  create: (node) => UI.h("kbd", "ui-kbd", node.p.text),
-  update(el, prop, value) {
-    if (prop !== "text") return false;
-    el.textContent = value ?? "";
-    return true;
-  },
+  create: (node) => UI.kbd(node.p.text),
 });
 
 /** Liga o botão de copiar dos blocos de código dentro de `el` (o HTML vem escapado do Python). */

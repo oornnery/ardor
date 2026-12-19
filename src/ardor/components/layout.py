@@ -13,7 +13,7 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any, Literal
 
-from ..effects import go, is_current
+from ..effects import current_page, go, is_current
 from ..icons import icon_svg
 from ..tree import UNSET, Node, bind
 from .markdown import inline_html
@@ -92,19 +92,29 @@ class Spacer(Node):
 
 
 class Page(Node):
-    """Área principal com rolagem própria; `pad=6` (1.5rem) por padrão."""
+    """Área principal com rolagem própria; `pad=6` (1.5rem) por padrão.
+
+    Numa app com `pages=`, volta ao topo quando a página atual muda.
+    """
 
     kind = "page"
 
     def __init__(self, *children: Any, pad: int | str | None = 6, **props: Any) -> None:
-        super().__init__(*children, pad=pad, **props)
+        try:
+            route = current_page()
+        except RuntimeError:  # app sem pages=
+            route = None
+        super().__init__(*children, pad=pad, route=route, **props)
 
 
 class Sidebar(Node):
-    """Barra lateral recolhível (`collapsed=`); `on_toggle=` mostra o botão de recolher.
+    """Barra lateral recolhível (`collapsed=`), como o `collapsible="icon"` do shadcn.
 
+    O gatilho de recolher fica fora dela: `SidebarTrigger(S.collapsed)` no cabeçalho da página.
+    Recolhida, mostra só o `icon=` (o logo) no topo e os itens viram ícones com dica.
     `icon=` põe o logo num quadrado da cor primária e `subtitle=` uma linha embaixo do título (a versão, o plano).
-    Agrupe os itens com `SidebarGroup("Plataforma", ...)` e prenda o rodapé com `SidebarFooter(...)`.
+    Agrupe os itens com `SidebarGroup("Plataforma", ...)`; `SidebarFooter(...)` prende no fim a navegação
+    secundária (Ajustes, Ajuda) ou um cartão de status.
     """
 
     kind = "sidebar"
@@ -116,7 +126,6 @@ class Sidebar(Node):
         subtitle: str | None = None,
         icon: str | None = None,
         collapsed: bool = False,
-        on_toggle: Handler | None = None,
         **props: Any,
     ) -> None:
         super().__init__(
@@ -125,10 +134,31 @@ class Sidebar(Node):
             subtitle=subtitle,
             icon=icon_svg(icon) if icon else None,
             collapsed=bool(collapsed),
-            toggle_icon=icon_svg("panel-left"),
             **props,
         )
-        self.on("toggle", on_toggle)
+
+
+class SidebarTrigger(Node):
+    """Botão que recolhe e expande a `Sidebar` da página (o `SidebarTrigger` do shadcn); ponha no `Header`.
+
+    `SidebarTrigger(S.collapsed)` liga ao mesmo campo que `Sidebar(collapsed=s.collapsed)`; também aceita
+    `SidebarTrigger(s.collapsed, on_change=S.set_collapsed)`, que recebe o valor novo. O atalho de teclado é
+    da app (`App(keys={"ctrl+b": S.toggle_sidebar})`).
+    """
+
+    kind = "sidebar-trigger"
+
+    def __init__(
+        self,
+        collapsed: Any = False,
+        *,
+        on_change: Handler | None = None,
+        label: str = "Recolher a barra lateral",
+        **props: Any,
+    ) -> None:
+        current, setter = bind(collapsed, kind="SidebarTrigger")
+        super().__init__(collapsed=bool(current), label=label, icon=icon_svg("panel-left"), **props)
+        self.on("change", on_change or setter)
 
 
 class SidebarGroup(Node):

@@ -76,6 +76,7 @@ from .components.layout import (
     Sidebar,
     SidebarFooter,
     SidebarGroup,
+    SidebarTrigger,
     Spacer,
     Span,
     Stack,
@@ -110,12 +111,14 @@ from .components.pickers import (
     SortableList,
     Tags,
 )
+from .components.window import TitleBar
 from .effects import (
     Outlet,
     alert,
     background,
     cancel,
     choose,
+    close_window,
     confirm,
     copy,
     current_page,
@@ -123,6 +126,7 @@ from .effects import (
     focus,
     navigate,
     open_file,
+    open_window,
     pick_folder,
     prompt,
     quit_app,
@@ -133,6 +137,7 @@ from .effects import (
     stop_every,
     toast,
     window,
+    window_open,
 )
 from .html import Element, Html, raw
 from .state import Field, FieldRef, FrozenStateError, State
@@ -241,6 +246,7 @@ __all__ = [
     "Sidebar",
     "SidebarFooter",
     "SidebarGroup",
+    "SidebarTrigger",
     "Skeleton",
     "Slider",
     "SortableList",
@@ -263,6 +269,7 @@ __all__ = [
     "TextArea",
     "ThemeToggle",
     "Timeline",
+    "TitleBar",
     "Toggle",
     "ToggleGroup",
     "Toolbar",
@@ -273,6 +280,7 @@ __all__ = [
     "background",
     "cancel",
     "choose",
+    "close_window",
     "confirm",
     "copy",
     "current_page",
@@ -281,6 +289,7 @@ __all__ = [
     "lazy",
     "navigate",
     "open_file",
+    "open_window",
     "pick_folder",
     "prompt",
     "quit_app",
@@ -292,4 +301,5 @@ __all__ = [
     "stop_every",
     "toast",
     "window",
+    "window_open",
 ]

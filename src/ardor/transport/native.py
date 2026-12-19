@@ -25,6 +25,7 @@ from webview.dom import DOMEventHandler
 
 from .. import reload, vendor
 from ..components.overlay import MenuItem, MenuSeparator
+from ..effects import MAIN
 from ..session import Session
 from ..tree import UNSET
 
@@ -37,17 +38,19 @@ _DIALOGS = {"open": webview.FileDialog.OPEN, "save": webview.FileDialog.SAVE, "f
 
 
 class Bridge:
-    """Só o que o JS pode chamar. Separado da sessão porque o pywebview expõe todo atributo público."""
+    """Só o que o JS pode chamar. Separado da sessão porque o pywebview expõe todo atributo público.
+    Uma ponte por janela: os eventos chegam à sessão com o nome da janela de onde vieram."""
 
-    def __init__(self, session: Session) -> None:
+    def __init__(self, session: Session, window: str = MAIN) -> None:
         self._session = session
+        self._window = window
 
     def ready(self) -> None:
-        self._session.ready()
+        self._session.ready(self._window)
 
     def event(self, node_id: int | str, name: str, data: Any = None) -> None:
         if isinstance(node_id, (int, str)) and isinstance(name, str):  # a ponte recebe dados do JS: confere o tipo
-            self._session.event(node_id, name, data)
+            self._session.event(node_id, name, data, self._window)
 
     def rows(self, node_id: int, start: int, end: int) -> dict[str, Any]:
         if not all(isinstance(v, int) for v in (node_id, start, end)) or end - start > MAX_ROWS:
@@ -61,8 +64,16 @@ MAX_ROWS = 500  # uma fatia de tabela por pedido; o JS pede só o que aparece
 class NativeTransport:
     """Implementa o Transport da sessão sobre uma janela do pywebview."""
 
+    native = True
+
     def __init__(self) -> None:
         self.win: webview.Window | None = None
+        self.maximized = False  # o pywebview não diz o estado da janela: vem dos eventos maximized/restored
+
+    def attach(self, win: webview.Window) -> None:
+        self.win = win
+        win.events.maximized += lambda: setattr(self, "maximized", True)
+        win.events.restored += lambda: setattr(self, "maximized", False)
 
     def send(self, message: dict[str, Any]) -> None:
         if message.get("op") == "mount":  # a página é file://: as libs dos extras vão por URL de arquivo
@@ -85,6 +96,11 @@ class NativeTransport:
                 w.maximize()
             case "restore":
                 w.restore()
+            case "toggle_maximize":
+                w.restore() if self.maximized else w.maximize()
+            case "focus":  # shortcut: o pywebview não tem "trazer para a frente"; restore faz isso no Qt
+                if not self.maximized:
+                    w.restore()
             case "fullscreen":
                 w.toggle_fullscreen()
             case "on_top" | "off_top":
@@ -99,6 +115,27 @@ class NativeTransport:
         if kind == "open":
             return tuple(result)
         return result[0] if isinstance(result, (list, tuple)) else result
+
+    def open_window(self, session: Session, name: str, options: dict[str, Any]) -> NativeTransport:
+        """Outra janela no mesmo processo; nasce sem aparecer quando a app é headless (o Qt vale para todas)."""
+        width, height = options["size"]
+        transport = NativeTransport()
+        win = webview.create_window(
+            options["title"],
+            STATIC.joinpath("index.html").as_uri(),
+            js_api=Bridge(session, name),
+            width=width,
+            height=height,
+            frameless=options["frameless"],
+            easy_drag=False,  # arrasta só pela TitleBar (.pywebview-drag-region), não pela janela toda
+            background_color="#0a0a0a" if options["theme"] == "dark" else "#ffffff",
+        )
+        if win is None:
+            raise RuntimeError(f"open_window({name!r}): o pywebview não criou a janela")
+        transport.attach(win)
+        _listen_drops(win, session, name)
+        win.events.closed += lambda: session.window_closed(name)
+        return transport
 
     def close(self) -> None:
         if self.win is not None:
@@ -135,7 +172,7 @@ def _drop_target(event: Any) -> int | None:
     return int(node_id) if isinstance(node_id, (str, int)) and str(node_id).isdigit() else None
 
 
-def drop_handler(session: Session) -> Callable[[Any], None]:
+def drop_handler(session: Session, window: str = MAIN) -> Callable[[Any], None]:
     """Recebe o `drop` do DOM e entrega à sessão os caminhos reais (`pywebviewFullPath`, que o Qt preenche)."""
 
     def on_drop(event: Any) -> None:
@@ -144,14 +181,14 @@ def drop_handler(session: Session) -> Callable[[Any], None]:
         paths = [f["pywebviewFullPath"] for f in files or () if isinstance(f, dict) and f.get("pywebviewFullPath")]
         node_id = _drop_target(event)
         if paths and node_id is not None:
-            session.drop(node_id, paths)
+            session.drop(node_id, paths, window)
 
     return on_drop
 
 
-def _listen_drops(win: webview.Window, session: Session) -> None:
+def _listen_drops(win: webview.Window, session: Session, window: str = MAIN) -> None:
     """Liga o `drop` do documento à sessão; `prevent_default` impede a janela de navegar para o arquivo solto."""
-    handler = DOMEventHandler(drop_handler(session), prevent_default=True)
+    handler = DOMEventHandler(drop_handler(session, window), prevent_default=True)
 
     def attach() -> None:
         win.dom.document.on("drop", handler)
@@ -199,11 +236,14 @@ def run_native(
         menu=_menu(menus, session) if menus else [],
         background_color="#0a0a0a" if app.theme == "dark" else "#ffffff",
         confirm_close=app.confirm_close,
+        frameless=app.frameless,
+        easy_drag=False,  # arrasta só pela TitleBar (.pywebview-drag-region), não pela janela toda
     )
-    transport.win = win
     if win is not None:
+        transport.attach(win)
         _listen_drops(win, session)
         win.events.closing += session.close  # on_close roda com a janela ainda aberta
+        win.events.closed += session.close_windows  # fechar a principal fecha as outras
     gui = "qt" if sys.platform.startswith("linux") else None
     if smoke is not None:
         driver = partial(_smoke, seconds=smoke)
