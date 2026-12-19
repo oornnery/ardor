@@ -1,0 +1,87 @@
+import pytest
+
+from ardor import App, DataTable, MenuItem, State, TableColumn, TableState
+from ardor.testing import Tester
+
+COLUMNS = (
+    TableColumn("name", "Nome", sortable=True, searchable=True),
+    TableColumn("total", "Total", sortable=True, format="money"),
+    TableColumn("status", "Status", badge={"ok": "success"}),
+)
+
+
+class Dash(State):
+    rows: tuple[dict, ...] = tuple(
+        {"name": n, "total": t, "status": "ok"} for n, t in (("Bia", 10.5), ("ana", 3), ("Caio", 1234.5), ("Dani", 7))
+    )
+    table: TableState = TableState()
+    paged: TableState = TableState()
+    last: str = ""
+
+    def edit(self, row: dict) -> None:
+        self.last = row["name"]
+
+
+def view(s: Dash):
+    yield DataTable(s.rows, COLUMNS, state=Dash.table, actions=[MenuItem("Editar", Dash.edit)], key="dt")
+    yield DataTable(s.rows, COLUMNS, state=Dash.paged, page_size=2, key="paged")
+
+
+def table_of(t: Tester, key: str):
+    return t.find(f"{key}-table")
+
+
+def names(t: Tester, key: str) -> list[str]:
+    return [r["name"] for r in table_of(t, key).slice_rows(0, 99)["rows"]]
+
+
+def test_formats_and_badge():
+    t = Tester(App(Dash(), view))
+    row = table_of(t, "dt").slice_rows(0, 1)["rows"][0]
+    assert row["total"] == "R$ 10,50"
+    assert row["status"] == {"t": "ok", "tone": "success"}
+    assert [c["align"] for c in table_of(t, "dt").props["columns"]] == ["left", "right", "left"]
+
+
+def test_sort_and_filter_in_python():
+    t = Tester(App(Dash(), view))
+    t.send("dt-table", "sort", ["total", True])
+    assert names(t, "dt") == ["Caio", "Bia", "Dani", "ana"]
+    t.change("dt-filter", "DAN")
+    assert names(t, "dt") == ["Dani"]
+    assert t.state.table.page == 1
+
+
+def test_selection_and_footer():
+    t = Tester(App(Dash(), view))
+    t.send("dt-table", "check", [1, True])
+    assert t.state.table.selected == (1,)
+    t.send("dt-table", "check_all", True)
+    assert t.state.table.selected == (0, 1, 2, 3)
+    assert "4 de 4 linha(s) selecionada(s)." in t.texts()
+    t.send("dt-table", "check", [99, True])  # linha desconhecida é recusada
+    assert t.state.table.selected == (0, 1, 2, 3)
+
+
+def test_pagination():
+    t = Tester(App(Dash(), view))
+    assert names(t, "paged") == ["Bia", "ana"]
+    t.click("Próxima")
+    assert t.state.paged.page == 2
+    assert names(t, "paged") == ["Caio", "Dani"]
+
+
+def test_row_action_gets_the_row():
+    t = Tester(App(Dash(), view))
+    t.send("dt-table", "action", [2, 0])
+    assert t.state.last == "Caio"
+
+
+def test_requires_table_state():
+    with pytest.raises(RuntimeError):  # a view não monta
+        assert Tester(App(Dash(), lambda s: DataTable(s.rows, COLUMNS, state=Dash.last))).tree
+
+
+def test_bad_format_name():
+    with pytest.raises(ValueError, match="desconhecido"):
+        TableColumn("x", "X", format="nope")

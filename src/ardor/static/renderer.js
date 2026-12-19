@@ -1324,48 +1324,123 @@ UI.kind("stepper", {
 // Dados: tabela virtual (só as linhas visíveis, fatias pedidas ao Python), lista, paginação, log e árvore.
 
 const DATA_OVERSCAN = 8;
+const DATA_MIN_COL = 56; // menor largura (px) ao arrastar a borda de uma coluna
 
 // ---------------------------------------------------------------- tabela virtual
 
-function dataCols(columns) {
-  const parts = (columns || []).map((col) => {
+// Colunas do grid: [caixa de marcar] + colunas + [menu de ações]. `widths` vem do arrasto da borda.
+function dataCols(p, widths) {
+  const columns = p.columns || [];
+  const parts = columns.map((col, i) => {
+    const w = widths?.[i];
+    if (w != null) return i === columns.length - 1 ? `minmax(${w}px, 1fr)` : `${w}px`;
     if (col.width == null) return "1fr";
     return typeof col.width === "number" ? `${col.width}px` : String(col.width);
   });
+  if (p.checked != null) parts.unshift("2.5rem");
+  if (p.actions) parts.push("3rem");
   return parts.join(" ") || "1fr";
 }
 
-function dataTableHead(el) {
-  const node = el._node;
-  const t = el._table;
-  const columns = node.p.columns || [];
-  const head = t.head;
-  head.replaceChildren();
-  for (const col of columns) {
-    const cell = UI.h("div", `ui-table-head-cell align-${col.align || "left"}`);
-    cell.setAttribute("role", "columnheader");
-    if (col.sortable) {
-      const active = t.st.sort && t.st.sort[0] === col.name ? (t.st.sort[1] ? "descending" : "ascending") : "none";
-      cell.setAttribute("aria-sort", active);
-      const btn = UI.h("button", "ui-table-sort");
-      btn.type = "button";
-      btn.append(UI.h("span", "", col.label));
-      const arrow = UI.glyph(
-        "span",
-        "ui-table-arrow",
-        active === "ascending" ? "arrowUp" : active === "descending" ? "arrowDown" : "updown",
-        14,
-      );
-      arrow.setAttribute("aria-hidden", "true");
-      btn.append(arrow);
-      btn.addEventListener("click", () => {
-        const same = t.st.sort && t.st.sort[0] === col.name;
-        UI.emit(el._node.id, "sort", [col.name, same ? !t.st.sort[1] : false]);
-      });
-      cell.append(btn);
-    } else cell.textContent = col.label;
-    head.append(cell);
+function dataCheckbox(label) {
+  const box = UI.h("input", "ui-checkbox");
+  box.type = "checkbox";
+  box.setAttribute("aria-label", label);
+  return box;
+}
+
+function dataSortHead(el, cell, col) {
+  const sort = el._table.st.sort;
+  const dir = sort && sort[0] === col.name ? (sort[1] ? "descending" : "ascending") : "none";
+  cell.setAttribute("aria-sort", dir);
+  const btn = UI.h("button", "ui-table-sort");
+  btn.type = "button";
+  btn.append(UI.h("span", "", col.label));
+  const icon = dir === "ascending" ? "arrowUp" : dir === "descending" ? "arrowDown" : "updown";
+  const arrow = UI.glyph("span", "ui-table-arrow", icon, 14);
+  arrow.setAttribute("aria-hidden", "true");
+  btn.append(arrow);
+  btn.addEventListener("click", () => {
+    const now = el._table.st.sort;
+    UI.emit(el._node.id, "sort", [col.name, now && now[0] === col.name ? !now[1] : false]);
+  });
+  cell.append(btn);
+}
+
+function dataResizeStart(el, index, ev) {
+  const st = el._table.st;
+  const cells = el._table.head.querySelectorAll("[data-col]");
+  if (!st.widths) st.widths = [...cells].map((cell) => cell.getBoundingClientRect().width);
+  const x0 = ev.clientX;
+  const w0 = st.widths[index];
+  const handle = ev.currentTarget;
+  handle.setPointerCapture(ev.pointerId);
+  const move = (e) => {
+    st.widths[index] = Math.max(DATA_MIN_COL, w0 + e.clientX - x0);
+    el.style.setProperty("--tcols", dataCols(el._node.p, st.widths));
+  };
+  const stop = () => {
+    handle.removeEventListener("pointermove", move);
+    handle.removeEventListener("pointerup", stop);
+    handle.removeEventListener("pointercancel", stop);
+  };
+  handle.addEventListener("pointermove", move);
+  handle.addEventListener("pointerup", stop);
+  handle.addEventListener("pointercancel", stop);
+}
+
+function dataHeadCell(el, col, index, last) {
+  const cell = UI.h("div", `ui-table-head-cell align-${col.align || "left"}`);
+  cell.setAttribute("role", "columnheader");
+  cell.dataset.col = String(index);
+  if (col.sortable) dataSortHead(el, cell, col);
+  else cell.append(UI.h("span", "", col.label));
+  if (!last) {
+    const grip = UI.h("span", "ui-table-resize");
+    grip.setAttribute("aria-hidden", "true");
+    grip.addEventListener("pointerdown", (ev) => dataResizeStart(el, index, ev));
+    cell.append(grip);
   }
+  return cell;
+}
+
+function dataTableHead(el) {
+  const t = el._table;
+  const p = el._node.p;
+  const columns = p.columns || [];
+  t.head.replaceChildren();
+  t.all = null;
+  if (p.checked != null) {
+    const cell = UI.h("div", "ui-table-head-cell ui-table-check");
+    cell.setAttribute("role", "columnheader");
+    t.all = dataCheckbox("Selecionar todas as linhas");
+    t.all.addEventListener("change", () => UI.emit(el._node.id, "check_all", t.all.checked));
+    cell.append(t.all);
+    t.head.append(cell);
+  }
+  columns.forEach((col, i) => {
+    t.head.append(dataHeadCell(el, col, i, i === columns.length - 1));
+  });
+  if (p.actions) {
+    const cell = UI.h("div", "ui-table-head-cell");
+    cell.setAttribute("role", "columnheader");
+    cell.setAttribute("aria-label", "Ações");
+    t.head.append(cell);
+  }
+  dataTableSyncAll(el);
+}
+
+// A caixa do cabeçalho: marcada se todas as linhas da tabela estão marcadas, mista se só algumas.
+function dataTableSyncAll(el) {
+  const box = el._table.all;
+  if (!box) return;
+  const p = el._node.p;
+  const n = (p.checked || []).length;
+  const count = Number(p.count) || 0;
+  box.checked = count > 0 && n === count;
+  box.indeterminate = n > 0 && n < count;
+  if (box.indeterminate) box.setAttribute("aria-checked", "mixed");
+  else box.removeAttribute("aria-checked");
 }
 
 function dataTableSync(el) {
@@ -1377,32 +1452,98 @@ function dataTableSync(el) {
   t.spacer.style.height = `${count * rowh}px`;
   t.empty.hidden = count > 0;
   t.empty.textContent = p.empty || "";
-  t.body.setAttribute("aria-rowcount", String(count));
+  el.setAttribute("aria-rowcount", String(count + 1));
   if (t.st.selected != null && t.st.selected < count) {
     t.body.setAttribute("aria-activedescendant", `ui-tr-${el._node.id}-${t.st.selected}`);
   } else t.body.removeAttribute("aria-activedescendant");
 }
 
+// Linha escolhida (clique/Enter) e linha marcada (caixa) têm aparência própria; as duas valem aria-selected.
+function dataRowFlags(el, row) {
+  const st = el._table.st;
+  const picked = st.selected === Number(row.dataset.index);
+  const checked = st.checked.has(Number(row.dataset.id));
+  row.classList.toggle("selected", picked);
+  row.classList.toggle("checked", checked);
+  row.setAttribute("aria-selected", String(picked || checked));
+  const box = row.querySelector(".ui-table-check input");
+  if (box) box.checked = checked;
+}
+
+function dataTableCell(col, value) {
+  const cell = UI.h("div", `ui-table-cell align-${col.align || "left"}`);
+  cell.setAttribute("role", "gridcell");
+  if (value && typeof value === "object") cell.append(UI.h("span", `ui-badge ${value.tone || "default"}`, value.t));
+  else cell.textContent = value ?? "";
+  return cell;
+}
+
 function dataTableRow(el, index, cells) {
   const p = el._node.p;
-  const st = el._table.st;
   const rowh = Number(p.row_height) || 40;
+  const data = cells && typeof cells === "object" ? cells : {};
   const row = UI.h("div", "ui-table-row");
   row.id = `ui-tr-${el._node.id}-${index}`;
   row.dataset.index = String(index);
+  row.dataset.id = String(data._id ?? index);
   row.setAttribute("role", "row");
-  row.setAttribute("aria-rowindex", String(index + 1));
-  row.setAttribute("aria-selected", String(st.selected === index));
-  row.classList.toggle("selected", st.selected === index);
+  row.setAttribute("aria-rowindex", String(index + 2));
   row.style.top = `${index * rowh}px`;
   row.style.height = `${rowh}px`;
-  for (const col of p.columns || []) {
-    const value = cells && typeof cells === "object" ? cells[col.name] : "";
-    const cell = UI.h("div", `ui-table-cell align-${col.align || "left"}`, value ?? "");
+  if (p.checked != null) {
+    const cell = UI.h("div", "ui-table-cell ui-table-check");
     cell.setAttribute("role", "gridcell");
+    cell.append(dataCheckbox(`Selecionar linha ${index + 1}`));
     row.append(cell);
   }
+  for (const col of p.columns || []) row.append(dataTableCell(col, data[col.name]));
+  if (p.actions) {
+    const cell = UI.h("div", "ui-table-cell ui-table-actions");
+    cell.setAttribute("role", "gridcell");
+    const btn = UI.h("button", "ui-button ghost icon-only sm ui-table-actions-btn");
+    btn.type = "button";
+    btn.setAttribute("aria-label", `Ações da linha ${index + 1}`);
+    btn.setAttribute("aria-haspopup", "menu");
+    if (p.actions_icon) btn.append(UI.icon(p.actions_icon, 16));
+    cell.append(btn);
+    row.append(cell);
+  }
+  dataRowFlags(el, row);
   return row;
+}
+
+// Um menu só por tabela: o ⋯ de cada linha o abre e guarda a linha em `panel._row`.
+function dataActionsMenu(el, items) {
+  const panel = UI.h("div", "ui-menu");
+  panel.setAttribute("popover", "auto");
+  panel.setAttribute("role", "menu");
+  panel._items = [];
+  for (const item of items) {
+    if (item.sep || item.label != null) continue;
+    const btn = UI.h("button", `ui-menu-item${item.destructive ? " destructive" : ""}`);
+    btn.type = "button";
+    btn.setAttribute("role", "menuitem");
+    btn.tabIndex = -1;
+    btn.disabled = !!item.disabled;
+    if (item.icon) btn.append(UI.icon(item.icon, 14));
+    btn.append(UI.h("span", "ui-menu-text", item.text));
+    btn.addEventListener("click", () => {
+      panel.hidePopover();
+      panel._trigger?.focus();
+      UI.emit(el._node.id, "action", [panel._row, item.i]);
+    });
+    panel.append(btn);
+    panel._items.push(btn);
+  }
+  panel.addEventListener("keydown", (ev) => menuKeydown(panel, ev));
+  panel.addEventListener("toggle", (ev) => {
+    const open = ev.newState === "open";
+    panel._trigger?.setAttribute("aria-expanded", String(open));
+    if (!open) return;
+    positionPanel(panel, panel._trigger);
+    focusFirstItem(panel);
+  });
+  return panel;
 }
 
 function dataTableReset(el) {
@@ -1469,10 +1610,7 @@ function dataTableSelect(el, index, emitPick, scroll) {
   const count = Math.max(0, Number(el._node.p.count) || 0);
   if (!Number.isInteger(index) || index < 0 || index >= count) return;
   st.selected = index;
-  for (const [i, row] of st.rows) {
-    row.classList.toggle("selected", i === index);
-    row.setAttribute("aria-selected", String(i === index));
-  }
+  for (const row of st.rows.values()) dataRowFlags(el, row);
   if (scroll) {
     const rowh = Number(el._node.p.row_height) || 40;
     const top = index * rowh;
@@ -1490,6 +1628,7 @@ function dataTableSelect(el, index, emitPick, scroll) {
 function dataTableKey(el, ev) {
   const t = el._table;
   const st = t.st;
+  if (ev.target !== t.body) return; // teclas dos botões e caixas dentro das linhas são deles
   const count = Math.max(0, Number(el._node.p.count) || 0);
   if (!count) return;
   const page = Math.max(1, Math.floor((t.body.clientHeight || 400) / (Number(el._node.p.row_height) || 40)));
@@ -1506,22 +1645,63 @@ function dataTableKey(el, ev) {
     ev.preventDefault();
     UI.emit(el._node.id, "pick", cur);
     return;
+  } else if (ev.key === " " && cur != null && el._node.p.checked != null) {
+    const id = Number(st.rows.get(cur)?.dataset.id);
+    ev.preventDefault();
+    if (Number.isInteger(id)) UI.emit(el._node.id, "check", [id, !st.checked.has(id)]);
+    return;
   } else return;
   ev.preventDefault();
   dataTableSelect(el, next, false, true);
+}
+
+function dataTableListen(el) {
+  const t = el._table;
+  t.body.addEventListener("scroll", () => {
+    t.head.scrollLeft = t.body.scrollLeft;
+    if (el._raf) return;
+    el._raf = requestAnimationFrame(() => {
+      el._raf = null;
+      dataTableFill(el);
+    });
+  });
+  t.body.addEventListener("keydown", (ev) => dataTableKey(el, ev));
+  t.layer.addEventListener("change", (ev) => {
+    const row = ev.target.closest(".ui-table-row");
+    if (!row || !ev.target.closest(".ui-table-check")) return;
+    UI.emit(el._node.id, "check", [Number(row.dataset.id), ev.target.checked]);
+  });
+  t.layer.addEventListener("click", (ev) => {
+    const row = ev.target.closest(".ui-table-row");
+    if (!row || row.parentElement !== t.layer) return;
+    const more = ev.target.closest(".ui-table-actions-btn");
+    if (more && t.menu) {
+      t.menu._trigger = more;
+      t.menu._row = Number(row.dataset.index);
+      t.menu.showPopover();
+    } else if (!ev.target.closest(".ui-table-check")) {
+      t.body.focus({ preventScroll: true });
+      dataTableSelect(el, Number(row.dataset.index), true, false);
+    }
+  });
 }
 
 UI.kind("table", {
   leaf: true,
   create(node) {
     const p = node.p;
-    const el = UI.h("div", "ui-table");
-    el.style.setProperty("--tcols", dataCols(p.columns));
+    const el = UI.h("div", `ui-table${p.fit ? " fit" : ""}`);
+    el.setAttribute("role", "grid");
+    if (p.label) el.setAttribute("aria-label", p.label);
+    if (p.checked != null) el.setAttribute("aria-multiselectable", "true");
+    el.setAttribute("aria-colcount", String((p.columns || []).length + (p.checked != null) + !!p.actions));
+    el.style.setProperty("--tcols", dataCols(p, null));
     el.style.setProperty("--rowh", `${p.row_height || 40}px`);
     const head = UI.h("div", "ui-table-head");
     head.setAttribute("role", "row");
+    head.setAttribute("aria-rowindex", "1");
     const body = UI.h("div", "ui-table-body");
-    body.setAttribute("role", "grid");
+    body.setAttribute("role", "rowgroup");
     body.tabIndex = 0;
     const spacer = UI.h("div", "ui-table-spacer");
     const layer = UI.h("div", "ui-table-layer");
@@ -1534,6 +1714,8 @@ UI.kind("table", {
       spacer,
       layer,
       empty,
+      all: null,
+      menu: p.actions ? dataActionsMenu(el, p.actions) : null,
       st: {
         rows: new Map(),
         version: p.version,
@@ -1542,22 +1724,12 @@ UI.kind("table", {
         count: p.count ?? 0,
         selected: p.selected ?? null,
         sort: p.sort || null,
+        checked: new Set(p.checked || []),
+        widths: null,
       },
     };
-    body.addEventListener("scroll", () => {
-      if (el._raf) return;
-      el._raf = requestAnimationFrame(() => {
-        el._raf = null;
-        dataTableFill(el);
-      });
-    });
-    body.addEventListener("keydown", (ev) => dataTableKey(el, ev));
-    layer.addEventListener("click", (ev) => {
-      const row = ev.target.closest(".ui-table-row");
-      if (!row || row.parentElement !== layer) return;
-      body.focus({ preventScroll: true });
-      dataTableSelect(el, Number(row.dataset.index), true, false);
-    });
+    if (el._table.menu) el.append(el._table.menu);
+    dataTableListen(el);
     el._fill = () => dataTableFill(el);
     return el;
   },
@@ -1569,14 +1741,11 @@ UI.kind("table", {
   },
   update(el, prop, value, _node) {
     const t = el._table;
-    if (prop === "version") {
-      t.st.version = value;
+    if (prop === "version" || prop === "count") {
+      if (prop === "version") t.st.version = value;
       dataTableReset(el);
       dataTableSync(el);
-      dataTableFill(el);
-    } else if (prop === "count") {
-      dataTableReset(el);
-      dataTableSync(el);
+      dataTableSyncAll(el);
       dataTableFill(el);
     } else if (prop === "row_height") {
       el.style.setProperty("--rowh", `${value || 40}px`);
@@ -1585,11 +1754,12 @@ UI.kind("table", {
       dataTableFill(el);
     } else if (prop === "selected") {
       t.st.selected = value ?? null;
-      for (const [i, row] of t.st.rows) {
-        row.classList.toggle("selected", i === t.st.selected);
-        row.setAttribute("aria-selected", String(i === t.st.selected));
-      }
+      for (const row of t.st.rows.values()) dataRowFlags(el, row);
       dataTableSync(el);
+    } else if (prop === "checked" && value != null && t.all) {
+      t.st.checked = new Set(value);
+      for (const row of t.st.rows.values()) dataRowFlags(el, row);
+      dataTableSyncAll(el);
     } else if (prop === "sort") {
       t.st.sort = value || null;
       dataTableHead(el);

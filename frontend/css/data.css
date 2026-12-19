@@ -28,12 +28,39 @@
     font-size: var(--text-base);
     font-weight: 500;
   }
+  .ui-table.fit {
+    max-height: none;
+  }
   .ui-table-head-cell {
+    position: relative;
     display: flex;
     align-items: center;
     padding: 0 0.75rem;
     min-width: 0;
     overflow: hidden;
+  }
+  /* alça de largura: faixa fina na borda direita do cabeçalho */
+  .ui-table-resize {
+    position: absolute;
+    top: 0.5rem;
+    right: 0;
+    bottom: 0.5rem;
+    width: 0.5rem;
+    border-right: 1px solid var(--border);
+    cursor: col-resize;
+    touch-action: none;
+  }
+  .ui-table-resize:hover {
+    border-right-color: var(--ring);
+  }
+  .ui-table-check {
+    justify-content: center;
+    padding: 0;
+  }
+  .ui-table-actions {
+    justify-content: center;
+    padding: 0;
+    overflow: visible;
   }
   .ui-table-sort {
     display: inline-flex;
@@ -82,11 +109,15 @@
   .ui-table-row:hover {
     background: color-mix(in oklab, var(--muted) 50%, var(--card));
   }
-  .ui-table-row.selected {
+  .ui-table-row.selected,
+  .ui-table-row.checked {
     background: var(--muted);
   }
   .ui-table-cell {
+    display: flex;
+    align-items: center;
     padding: 0 0.75rem;
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;

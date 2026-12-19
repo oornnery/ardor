@@ -6,41 +6,97 @@ As linhas de uma `Table` nunca vão para a árvore: ficam em `node.data`, e o JS
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal
 
+from ..icons import icon_svg
 from ..tree import UNSET, Node, Text, bind, coerce, current_builder
+from .content import Tone
+from .overlay import MenuEntry, MenuItem, _menu_data
 
 type Handler = Callable[..., Any]
 type Align = Literal["left", "center", "right"]
 
 
+def _group(text: str) -> str:
+    """Troca os separadores de `1,234.50` para o padrão brasileiro `1.234,50`."""
+    return text.replace(",", "\0").replace(".", ",").replace("\0", ".")
+
+
+def _number(value: Any) -> str:
+    return _group(f"{value:,}" if isinstance(value, int) else f"{value:,.2f}")
+
+
+def _date(value: Any) -> str:
+    return value.strftime("%d/%m/%Y") if hasattr(value, "strftime") else str(value)
+
+
+# atalhos de `TableColumn(format=...)`; um valor que não casa com o formato aparece como texto
+FORMATS: dict[str, Callable[[Any], str]] = {
+    "number": _number,
+    "money": lambda value: f"R$ {_group(f'{value:,.2f}')}",
+    "percent": lambda value: f"{_group(f'{value:,.1f}')}%",
+    "date": _date,
+    "datetime": lambda value: value.strftime("%d/%m/%Y %H:%M") if hasattr(value, "strftime") else str(value),
+}
+_NUMERIC = frozenset({"number", "money", "percent"})
+
+
 @dataclass(frozen=True, slots=True)
 class TableColumn:
-    """Coluna da `Table`. `name` é a chave da linha (ou o índice, se a linha for tupla)."""
+    """Coluna da `Table`. `name` é a chave da linha (ou o índice, se a linha for tupla).
+
+    `format` é um atalho (`"number"`, `"money"`, `"percent"`, `"date"`, `"datetime"`) ou uma função do valor
+    para texto; números ficam à direita. `badge` (mapa valor -> tom, ou função) mostra o valor num `Badge`.
+    `searchable` marca as colunas que o filtro do `DataTable` olha (nenhuma marcada = todas).
+    """
 
     name: str
     label: str
     width: str | int | None = None
-    align: Align = "left"
+    align: Align | None = None
     sortable: bool = False
+    format: str | Callable[[Any], Any] | None = None
+    badge: Mapping[Any, Tone] | Callable[[Any], Tone] | None = None
+    searchable: bool = False
+
+    def __post_init__(self) -> None:
+        if isinstance(self.format, str) and self.format not in FORMATS:
+            raise ValueError(f"formato {self.format!r} desconhecido; use {', '.join(FORMATS)} ou uma função")
 
     def to_json(self) -> dict[str, Any]:
-        out: dict[str, Any] = {"name": self.name, "label": self.label, "align": self.align, "sortable": self.sortable}
+        align = self.align or ("right" if self.format in _NUMERIC else "left")
+        out: dict[str, Any] = {"name": self.name, "label": self.label, "align": align, "sortable": self.sortable}
         if self.width is not None:
             out["width"] = self.width
         return out
 
+    def raw(self, row: Any, index: int) -> Any:
+        """Valor cru da célula; `index` é a posição da coluna (para linhas em tupla)."""
+        if isinstance(row, dict):
+            return row.get(self.name)
+        if isinstance(row, (tuple, list)):
+            return row[index] if index < len(row) else None
+        return getattr(row, self.name, None)
 
-def _cell(row: Any, column: TableColumn, index: int) -> str:
-    if isinstance(row, dict):
-        value = row.get(column.name)
-    elif isinstance(row, (tuple, list)):
-        value = row[index] if index < len(row) else None
-    else:
-        value = getattr(row, column.name, None)
-    return "" if value is None else str(value)
+    def text(self, value: Any) -> str:
+        if value is None:
+            return ""
+        if isinstance(self.format, str):
+            try:
+                return FORMATS[self.format](value)
+            except TypeError, ValueError:
+                return str(value)
+        return str(self.format(value) if self.format else value)
+
+    def cell(self, value: Any) -> str | dict[str, Any]:
+        """O que vai ao JS: o texto, ou `{"t": texto, "tone": tom}` numa coluna com badge."""
+        text = self.text(value)
+        if self.badge is None or not text:
+            return text
+        tone = self.badge(value) if callable(self.badge) else self.badge.get(value, "outline")
+        return {"t": text, "tone": tone}
 
 
 def _validated(clean: Callable[[Any], Any], setter: Any) -> Handler | None:
@@ -79,13 +135,36 @@ def _sort_handler(on_sort: Handler | None, setter: Any, sortable: set[str]) -> H
     return handler
 
 
+def _check_handler(valid: Callable[[Any], bool], on_check: Handler) -> Handler:
+    def handler(state: Any, data: Any) -> None:
+        if not isinstance(data, (list, tuple)) or len(data) != 2 or not isinstance(data[1], bool) or not valid(data[0]):
+            raise ValueError("seleção de linha inválida")
+        on_check(state, data[0], data[1])
+
+    return handler
+
+
+def _bool_handler(fn: Handler) -> Handler:
+    def handler(state: Any, data: Any) -> None:
+        if not isinstance(data, bool):
+            raise ValueError("seleção inválida")
+        fn(state, data)
+
+    return handler
+
+
 class Table(Node):
     """Tabela virtual: 50 mil linhas sem pôr nenhuma delas na árvore.
 
     `Table(s.rows, columns=[TableColumn("name", "Nome", sortable=True)], sort=Dash.sort, on_pick=Dash.pick)`.
     Clique no cabeçalho ordenável emite `sort` com `[coluna, desc]` (o estado ordena as linhas); clique numa
     linha ou Enter emite `pick` com o índice, trocado pela própria linha antes do handler. Teclado: setas
-    cima/baixo mudam a seleção; Enter escolhe.
+    cima/baixo mudam a seleção; Enter escolhe. Arrastar a borda do cabeçalho muda a largura da coluna.
+
+    - `checked=[ids]` liga a coluna de caixas de marcar (`ids` dá o id de cada linha; sem ele, o índice);
+      `on_check(state, id, marcada)` e `on_check_all(state, marcada)` tratam os cliques.
+    - `actions=[MenuItem("Editar", Dash.edit)]` põe um menu ⋯ em cada linha; o handler recebe a linha.
+    - `hidden` esconde colunas pelo nome; `fit=True` tira o teto de altura (tabelas paginadas).
     """
 
     kind = "table"
@@ -101,39 +180,82 @@ class Table(Node):
         selected: int | None = None,
         row_height: int = 40,
         empty: str = "Nenhum resultado",
+        ids: Sequence[int] | None = None,
+        checked: Iterable[int] | None = None,
+        on_check: Handler | None = None,
+        on_check_all: Handler | None = None,
+        actions: Iterable[MenuEntry] = (),
+        hidden: Iterable[str] = (),
+        fit: bool = False,
         **props: Any,
     ) -> None:
         cols = tuple(columns)
         data: Any = rows if isinstance(rows, (list, tuple)) else tuple(rows)
+        if ids is not None and len(ids) != len(data):
+            raise ValueError("`ids` precisa ter uma entrada por linha")
         version = current_builder().table_version(data)
         current_sort, setter = bind(sort, kind="Table")
         sortable = {col.name for col in cols if col.sortable}
         sort_prop = _sort_prop(current_sort, sortable)
+        hide = set(hidden)
+        menu = tuple(actions)
+        self.shown = [(index, col) for index, col in enumerate(cols) if col.name not in hide]
         super().__init__(
             count=len(data),
-            columns=[col.to_json() for col in cols],
+            columns=[col.to_json() for _, col in self.shown],
             version=version,
             row_height=row_height,
             empty=empty,
             selected=selected,
             sort=list(sort_prop) if sort_prop is not None else None,
+            checked=None if checked is None else list(checked),
+            actions=_menu_data(menu) if menu else None,
+            actions_icon=icon_svg("ellipsis") if menu else None,
+            fit=fit or None,
             **props,
         )
         self.data = data
+        self.ids = ids
         self.columns = cols
         self.on("pick", on_pick)
         if on_sort is not None or setter is not None:
             self.on("sort", _sort_handler(on_sort, setter, sortable))
+        if on_check is not None:
+            self.on("check", _check_handler(self._known_id, on_check))
+        if on_check_all is not None:
+            self.on("check_all", _bool_handler(on_check_all))
+        calls = {index: item.on_click for index, item in enumerate(menu) if isinstance(item, MenuItem)}
+        if any(calls.values()):
+            self.on("action", self._action_handler(calls))
+
+    def _known_id(self, row_id: Any) -> bool:
+        if isinstance(row_id, bool) or not isinstance(row_id, int):
+            return False
+        return row_id in self.ids if self.ids is not None else 0 <= row_id < len(self.data)
+
+    def _action_handler(self, calls: dict[int, Handler | None]) -> Handler:
+        def handler(state: Any, data: Any) -> None:
+            if not isinstance(data, (list, tuple)) or len(data) != 2 or not all(type(n) is int for n in data):
+                raise ValueError("ação de linha inválida")
+            row, item = data
+            if not 0 <= row < len(self.data) or calls.get(item) is None:
+                raise ValueError("ação de linha inválida")
+            calls[item](state, self.data[row])  # ty: ignore[not-callable]
+
+        return handler
 
     def slice_rows(self, start: int, end: int) -> dict[str, Any]:
-        """Fatia `[start, end)` como dicts por coluna; é isso que o JS pede ao rolar."""
-        data = self.data
-        count = len(data)
+        """Fatia `[start, end)` como dicts por coluna (`_id` leva o id, se houver `ids`); o JS pede ao rolar."""
+        count = len(self.data)
         first = max(0, min(int(start), count))
         last = max(first, min(int(end), count))
-        rows = [
-            {col.name: _cell(row, col, index) for index, col in enumerate(self.columns)} for row in data[first:last]
-        ]
+        rows = []
+        for position in range(first, last):
+            row = self.data[position]
+            cells: dict[str, Any] = {col.name: col.cell(col.raw(row, index)) for index, col in self.shown}
+            if self.ids is not None:
+                cells["_id"] = self.ids[position]
+            rows.append(cells)
         return {"rows": rows, "count": count}
 
     def transform_event(self, name: str, data: Any) -> Any:

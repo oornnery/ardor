@@ -29,6 +29,7 @@ from .components.content import (
     Timeline,
 )
 from .components.data import List, Log, Pagination, Table, TableColumn, Tree, TreeItem
+from .components.datatable import DataTable, TableState
 from .components.form import (
     Button,
     Checkbox,
@@ -165,6 +166,7 @@ __all__ = [
     "Combobox",
     "CommandPalette",
     "ContextMenu",
+    "DataTable",
     "DatePicker",
     "Dialog",
     "Drawer",
@@ -250,6 +252,7 @@ __all__ = [
     "Switch",
     "Table",
     "TableColumn",
+    "TableState",
     "Tabs",
     "Tags",
     "Text",
