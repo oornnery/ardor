@@ -149,7 +149,7 @@ def run_native(
     transport = NativeTransport()
     session = Session(app, transport)
     menus: tuple[Menu, ...] = app.menu
-    transport.win = webview.create_window(
+    win = webview.create_window(
         app.title,
         STATIC.joinpath("index.html").as_uri(),
         js_api=Bridge(session),
@@ -158,7 +158,11 @@ def run_native(
         min_size=app.size if screenshot else app.min_size,  # a foto tem de sair do tamanho pedido
         menu=_menu(menus, session) if menus else [],
         background_color="#0a0a0a" if app.theme == "dark" else "#ffffff",
+        confirm_close=app.confirm_close,
     )
+    transport.win = win
+    if win is not None:
+        win.events.closing += session.close  # on_close roda com a janela ainda aberta
     gui = "qt" if sys.platform.startswith("linux") else None
     if smoke is not None:
         driver = partial(_smoke, seconds=smoke)
@@ -186,7 +190,7 @@ def _screenshot(transport: NativeTransport, path: Path, timeout: float = 15.0) -
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline and not _mounted(win):
         time.sleep(0.05)
-    time.sleep(0.3)  # deixa fontes e transições terminarem antes da foto
+    time.sleep(1.0)  # deixa fontes, transições e animações de entrada terminarem antes da foto
     saved: list[bool] = []
     done = threading.Event()
 

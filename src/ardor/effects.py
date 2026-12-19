@@ -7,9 +7,10 @@ depois que o estado foi gravado. Se o handler der erro, tudo isso é descartado 
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Hashable, Sequence
 from contextvars import ContextVar
 from dataclasses import dataclass, field
+from itertools import count
 from typing import TYPE_CHECKING, Any, Literal
 
 from .tree import UNSET
@@ -30,6 +31,7 @@ class Effects:
 
 
 _current: ContextVar[Effects] = ContextVar("ardor_effects")
+_task_ids = count(1)
 
 
 def _sink(name: str) -> Effects:
@@ -121,6 +123,25 @@ def prompt(
     )
 
 
+def choose(
+    message: str,
+    options: Sequence[str],
+    on_pick: Handler,
+    *,
+    value: Any = UNSET,
+    title: str | None = None,
+    cancel: str = "Cancelar",
+) -> None:
+    """Pede uma opção da lista. `on_pick(state, opção)`; com `value=`, `on_pick(state, value, opção)`. Esc cancela."""
+    _sink("choose").actions.append(
+        lambda session: session.open_dialog(
+            "choose",
+            {"title": title, "message": message, "options": list(options), "no": cancel},
+            {"yes": (on_pick, value), "no": (None, UNSET)},
+        )
+    )
+
+
 def alert(message: str, *, title: str | None = None, ok: str = "OK") -> None:
     """Aviso que precisa de um clique para fechar."""
     _sink("alert").actions.append(
@@ -137,13 +158,27 @@ def background(
     on_done: Handler | None = None,
     on_error: Handler | None = None,
     on_progress: Handler | None = None,
-) -> None:
+    key: Hashable | None = None,
+) -> Hashable:
     """Roda `fn(*args)` numa thread. O resultado volta em `on_done(state, resultado)`.
 
     Se `fn` for um gerador, cada `yield` chega em `on_progress(state, valor)` e o `return` em `on_done`.
     Um erro chega em `on_error(state, exceção)`; sem ele, aparece como erro da app.
+
+    Devolve a chave da tarefa (a `key=` dada, ou um número) para `cancel(chave)`. Reusar a chave troca a tarefa.
     """
-    _sink("background").actions.append(lambda session: session.run_background(fn, args, on_done, on_error, on_progress))
+    key = next(_task_ids) if key is None else key
+    _sink("background").actions.append(
+        lambda session: session.run_background(fn, args, on_done, on_error, on_progress, key)
+    )
+    return key
+
+
+def cancel(key: Hashable) -> None:
+    """Cancela a tarefa de `background`. Na fila, ela nem começa. Rodando, uma thread não pode ser morta:
+    ela termina sozinha, mas o resultado, o erro e o progresso são descartados (`on_done` não roda);
+    um gerador para no próximo `yield`."""
+    _sink("cancel").actions.append(lambda session: session.cancel_task(key))
 
 
 def every(seconds: float, handler: Handler) -> None:

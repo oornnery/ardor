@@ -109,6 +109,8 @@ class App[S: State]:
         keys: Mapping[str, Handler] | None = None,
         menu: Iterable[Menu] = (),
         on_start: Handler | None = None,
+        on_close: Handler | None = None,
+        confirm_close: bool = False,
         size: tuple[int, int] = (1100, 720),
         min_size: tuple[int, int] = (480, 360),
         dev: bool = False,
@@ -128,6 +130,8 @@ class App[S: State]:
         self.menu = tuple(menu)
         self.keys = _menu_keys(self.menu) | {_normalize_key(k): h for k, h in (keys or {}).items()}
         self.on_start = on_start
+        self.on_close = on_close  # roda ao fechar a janela (nativo), ao encerrar o servidor (web) e no Tester
+        self.confirm_close = confirm_close  # só nativo: o sistema pergunta antes de fechar a janela
         self.size = size
         self.min_size = min_size
         self.dev = dev

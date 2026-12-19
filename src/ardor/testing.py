@@ -111,7 +111,7 @@ class Tester[S: State]:
         self.send(target, "change", value)
 
     def answer(self, reply: str = "yes", data: Any = None) -> None:
-        """Responde o último diálogo aberto (`confirm`, `prompt`): "yes" ou "no"."""
+        """Responde o último diálogo (`confirm`, `prompt`, `choose`): "yes" ou "no"; `data` é o texto ou a opção."""
         dialog = self.dialogs[-1]
         self.session.event(dialog["id"], reply, data)
         self.settle()

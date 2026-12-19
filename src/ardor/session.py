@@ -88,6 +88,8 @@ class Session:
         self.rows_kept: list[Any] = []
         self.dialogs = count(1)
         self.timers: dict[Any, threading.Event] = {}
+        self.tasks: dict[Any, tuple[threading.Event, Future[Any]]] = {}  # chave → (descartada?, futuro)
+        self.closed = False
         self.lock = threading.RLock()
         self.jobs: queue.Queue[Any] = queue.Queue()
         self.executor = ThreadPoolExecutor(WORKERS, thread_name_prefix="ardor-bg")
@@ -122,7 +124,15 @@ class Session:
         """Roda um handler fora de um evento da página (menu nativo, timer). Chamar pela fila: `submit`."""
         self._apply(Callback(fn, value), data)
 
+    def close(self) -> None:
+        """Roda `on_close` uma vez, pela fila, e espera terminar. Os transportes chamam ao fechar a janela."""
+        if self.closed or self.app.on_close is None:
+            return
+        self.closed = True
+        self.submit(self.apply_handler, self.app.on_close).result()
+
     def stop(self) -> None:
+        self.close()
         for flag in self.timers.values():
             flag.set()
         self.jobs.put(_STOP)
@@ -338,22 +348,29 @@ class Session:
         on_done: Callable[..., Any] | None,
         on_error: Callable[..., Any] | None,
         on_progress: Callable[..., Any] | None,
+        key: Any,
     ) -> None:
+        dropped = threading.Event()  # `cancel(key)`: o que a tarefa produzir daqui para frente é descartado
+
         def run() -> Any:
             if not inspect.isgeneratorfunction(fn):
                 return fn(*args)
             gen = fn(*args)
-            while True:
+            while not dropped.is_set():
                 try:
                     value = next(gen)
                 except StopIteration as stop:
                     return stop.value
-                if on_progress is not None:
+                if on_progress is not None and not dropped.is_set():
                     self.submit(self._apply, Callback(on_progress), value)
+            gen.close()
+            return None
 
         def done(future: Future[Any]) -> None:
             self._track(-1)
-            if future.cancelled():
+            if self.tasks.get(key, (None,))[0] is dropped:
+                self.tasks.pop(key, None)  # cancel() pode ter tirado a chave em outra thread
+            if future.cancelled() or dropped.is_set():
                 return
             exc = future.exception()
             if exc is not None:
@@ -365,7 +382,16 @@ class Session:
                 self.submit(self._apply, Callback(on_done), future.result())
 
         self._track(1)
-        self.executor.submit(run).add_done_callback(done)
+        self.cancel_task(key)
+        future = self.executor.submit(run)
+        self.tasks[key] = (dropped, future)
+        future.add_done_callback(done)
+
+    def cancel_task(self, key: Any) -> None:
+        task = self.tasks.pop(key, None)
+        if task is not None:
+            task[0].set()
+            task[1].cancel()
 
     def set_timer(self, handler: Callable[..., Any], seconds: float | None) -> None:
         old = self.timers.pop(handler, None)

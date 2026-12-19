@@ -1,4 +1,4 @@
-// Efeitos de tela pedidos pelo Python: toasts e diálogos prontos (confirm, prompt, alert).
+// Efeitos de tela pedidos pelo Python: toasts e diálogos prontos (confirm, prompt, choose, alert).
 
 const TOAST_MAX = 4;
 
@@ -36,6 +36,7 @@ UI.dialog = ({
   destructive,
   initial = "",
   placeholder = "",
+  options = [],
 }) => {
   const dlg = UI.h("dialog", "ui-dialog ui-dialog-small");
   const form = UI.h("form", "ui-dialog-body");
@@ -50,6 +51,13 @@ UI.dialog = ({
     input.setAttribute("aria-label", title || message);
     form.append(input);
   }
+  let picked = null;
+  for (const option of options) {
+    const pick = UI.h("button", "ui-button outline md", option);
+    pick.value = "yes";
+    pick.addEventListener("click", () => (picked = option));
+    form.append(pick);
+  }
   const footer = UI.h("div", "ui-dialog-footer");
   if (kind !== "alert") {
     const cancel = UI.h("button", "ui-button outline md", no);
@@ -58,15 +66,15 @@ UI.dialog = ({
   }
   const ok = UI.h("button", `ui-button ${destructive ? "destructive" : "primary"} md`, yes);
   ok.value = "yes";
-  footer.append(ok);
+  if (kind !== "choose") footer.append(ok);
   form.append(footer);
   dlg.append(form);
   document.body.append(dlg);
   dlg.addEventListener("close", () => {
     const reply = dlg.returnValue === "yes" ? "yes" : "no";
-    if (kind !== "alert") UI.transport.event(id, reply, input ? input.value : null);
+    if (kind !== "alert") UI.transport.event(id, reply, input ? input.value : picked);
     dlg.remove();
   });
   dlg.showModal();
-  (input || ok).focus();
+  (input || (kind === "choose" ? form.querySelector("button") : ok)).focus();
 };
