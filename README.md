@@ -57,6 +57,80 @@ Precisa de Python 3.14+ (t-strings, PEP 750). No Linux a janela usa Qt:
 - **Tema**: tokens do shadcn (`theme.py`), `theme="light" | "dark" | "system"`, `tokens={...}` para trocar
   cores; contraste abaixo de AA vira aviso no log.
 
+## Arquitetura
+
+O estado, a lógica e o diff ficam no Python. A WebView só desenha: recebe a árvore uma vez, depois só os
+patches, e devolve os eventos. Entre os dois passa só JSON, e trocar de modo (janela nativa ou navegador) é
+trocar o transporte.
+
+```mermaid
+flowchart TB
+  subgraph py["Processo Python"]
+    direction LR
+    session["Session<br/>fila, um evento por vez"] --> handler["handler<br/>no rascunho do State"]
+    handler --> state["novo State<br/>congelado"] --> view["view(state)<br/>yield e with"]
+    view --> diff["diff por key<br/>tree.py"]
+  end
+  subgraph tr["Transporte: só JSON"]
+    direction LR
+    native["nativo: pywebview<br/>js_api + evaluate_js, sem porta"]
+    web["--web: só stdlib<br/>SSE + POST, 127.0.0.1 + token"]
+  end
+  subgraph wv["WebView"]
+    direction LR
+    core["renderer.js<br/>monta e aplica patches"] --> kinds["kinds/*.js<br/>um arquivo por grupo"]
+    kinds -.-> css["ardor.css<br/>variáveis do tema"]
+  end
+  py -- "mount e patch" --> tr
+  tr -- "mount e patch" --> wv
+  wv -- "ready, event, rows" --> tr
+  tr -- "ready, event, rows" --> py
+```
+
+O ciclo de um evento, do clique até o DOM mudar:
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant U as Usuário
+  participant JS as renderer.js
+  participant T as Transporte
+  participant S as Session
+  participant H as Handler
+  U->>JS: clique
+  JS->>T: event(id, click, dado)
+  T->>S: entra na fila, um evento por vez
+  S->>H: chama o handler num rascunho do State
+  H-->>S: termina, ou dá erro e o rascunho é descartado
+  S->>S: congela o State, roda a view, diff com a árvore anterior
+  S->>T: um lote de patches e efeitos
+  T->>JS: UI.receive(lote)
+  JS->>U: DOM atualizado
+```
+
+| Peça | Onde | O que faz |
+|---|---|---|
+| Estado | `state.py` | `State` congelado, rascunho por evento, `Field`, ligação `Switch(Dash.dark)` |
+| Árvore | `tree.py` | `Node`, montagem com `yield`/`with`, `lazy()`, diff por key que gera os patches |
+| Sessão | `session.py` | fila de eventos, handlers (síncronos e `async`), timers, `background()` |
+| Efeitos | `effects.py` | `toast`, `confirm`, `open_file`... achados pelo evento atual num `ContextVar` |
+| App | `app.py` | `App`, `Menu`, `JsComponent`, `run()` e as flags `--web`, `--dev`, `--smoke` |
+| Transportes | `transport/` | `native.py` (pywebview, sem porta) e `web.py` (stdlib, SSE + POST) |
+| Componentes | `components/` | um arquivo Python por grupo; cada componente tem par em `frontend/src/kinds/` e `frontend/css/` |
+| Renderizador | `frontend/` → `static/` | JS e CSS sem framework; `tools/build.py` junta os arquivos, sem Node |
+| Testes | `testing.py` | `Tester`: a app inteira sem janela, com um transporte falso |
+
+**Protocolo.** A primeira mensagem é `mount`, com a árvore inteira; depois vêm só lotes `patch`. Os patches da
+árvore são `set` (troca uma prop), `insert`, `remove`, `order` (reordena filhos com key) e `replace` (o tipo
+mudou). No mesmo lote vão os efeitos: `toast`, `dialog`, `theme`, `focus`, `scroll`, `copy`. Do JS para o
+Python há três chamadas: `ready`, `event` (sem resposta, a mudança volta como patch) e `rows`, a única que
+responde, com uma fatia de uma tabela virtual.
+
+**Threads.** Os eventos são tratados um por vez numa thread própria (`ardor-worker`), na ordem em que
+chegam. Handlers `async def` rodam num loop `asyncio` separado e gravam o estado a cada `await`.
+`background()` e os diálogos de arquivo usam um pool de 4 threads. O resultado de qualquer um deles volta
+pela mesma fila, então o estado nunca é gravado por duas threads ao mesmo tempo.
+
 ## Componentes
 
 Todos saem de `from ardor import ...` (127 nomes).
@@ -174,16 +248,76 @@ as variantes do Pinga medidas na mesma máquina (`pinga/tools/measure.py`, 2 rod
 O Pinga lê os 500 servidores de um SQLite e o ardor os gera na memória, então a diferença de abertura
 é em parte isso; a de memória não.
 
-Renderizador com o catálogo inteiro: `renderer.js` 120 KB (26 KB gzip) e `ardor.css` 55 KB (9 KB gzip).
+Renderizador com o catálogo inteiro: `renderer.js` 158 KB (36 KB gzip) e `ardor.css` 77 KB (13 KB gzip).
 
+## Decisões
 
-Como escrever um componente: `CONTRIBUTING.md`. O desenho completo, com as decisões e as medições:
-`docs/design.md`.
+O desenho completo, com as alternativas pesadas e as medições dos protótipos, está em
+[`docs/design.md`](docs/design.md). As que moldam a lib:
 
-## Diferenças em relação ao desenho
+| Decisão | Por quê |
+|---|---|
+| Estado e lógica só no Python: `State` congelado, rascunho por evento, view que faz `yield` | `if` e `for` comuns na view, sem `cond`/`foreach`; mexer no estado fora de um handler dá erro; dá para testar sem janela |
+| A view roda inteira a cada mudança e o Python faz o diff por key | é mais simples que reatividade por campo e mediu 0,6 ms para ~300 nós e 7 ms para ~3000; `lazy()` corta subárvores caras |
+| Renderizador em JS puro, sem React, Preact ou Solid | o diff já foi feito no Python; um VDOM ou sinais no JS refariam o mesmo trabalho |
+| Janela nativa sem porta: `js_api` e `evaluate_js` do pywebview | nada escuta na rede; o NiceGUI, por exemplo, mantém um servidor mesmo no modo nativo |
+| Modo web só com a stdlib (SSE + POST), em 127.0.0.1 com token por execução | o desenho previa WebSocket com Starlette num extra `ardor[web]`; para um usuário local a stdlib basta e não há dependência a mais |
+| `Select`, `Combobox`, menus e a paleta em JS próprio, sobre `<dialog>` e `popover` nativos | o desenho previa Zag.js e Floating UI; ficaram de fora por ser uma dependência a menos, e o MVP não precisava das máquinas de estado inteiras |
+| Frontend sem etapa de Node: `tools/build.py` só junta `frontend/` em `static/` | quem usa a lib não precisa de Node (o desenho previa TypeScript com esbuild); o Node só serve ao Biome e para atualizar os ícones |
+| Tema em variáveis CSS com os nomes do shadcn, geradas no Python, com checagem de contraste AA | componentes da lib e CSS do usuário leem as mesmas variáveis |
+| HTML próprio com t-strings (PEP 750), com escape conforme o lugar | texto, atributo, `on*=` e URL escapados sem o usuário lembrar; é por isso que a lib pede Python 3.14 |
+| Tabelas grandes fora da árvore: o JS pede fatias ao Python | 50 mil linhas com ~130 nós no DOM; fatia em 3,1 ms p50 no protótipo |
+| Efeitos como funções soltas (`toast()`, `confirm()`), sem `self` nem `return` | funcionam igual num método do `State` ou numa função comum |
+| Um evento por vez; `async def` grava o estado a cada `await`; erro descarta o rascunho | ordem garantida e estado nunca pela metade; se dois handlers `async` gravam o mesmo campo, vale o último |
+| Handler de item de lista pelo próprio item: `on_change=item.toggle`, além de `value=item` | o item é achado pela identidade, sem lambda nem índice |
 
-- `Select`, `Combobox`, menus e a paleta são JS próprio, sem Zag nem Floating UI: menos uma dependência, e o MVP não precisava das máquinas de
-  estado inteiras.
-- O modo web usa só a stdlib: SSE para Python → JS e POST para JS → Python, em 127.0.0.1 com um token por
-  execução. Um usuário por processo, sem login: não é para servir a outras pessoas.
-- Handler de item de lista: além de `value=item`, vale `item.toggle` (o item é achado pela identidade).
+## Estado do projeto
+
+Versão 0.0.5, ainda não publicada no PyPI. Histórico por versão no [`CHANGELOG.md`](CHANGELOG.md).
+
+### O que já tem
+
+- **Núcleo**: `State` com rascunho, view com `yield`/`with`, diff por key, `lazy()`, handlers síncronos e
+  `async`, `background()`, `every()` e os efeitos listados em [Como funciona](#como-funciona).
+- **127 nomes públicos**: todos os componentes das fases MVP e v1 do desenho e boa parte da fase "depois"
+  (Calendar, DatePicker, Drawer, HoverCard, Menubar, Carousel, Tree, Log, gráficos), além de peças que o
+  desenho deixava para o futuro, como a `SortableList`.
+- **Dois modos**: janela nativa (pywebview, sem porta) e navegador (`--web`), com o mesmo código da app.
+- **Desktop**: menu nativo com atalhos, diálogos de arquivo, controle da janela (`window()`), atalhos de
+  teclado da app (`keys=`).
+- **Tema**: claro, escuro e sistema; tokens próprios; `Appearance` em tempo real; modo compacto; Geist.
+- **Saídas de emergência**: `Html`, `Element`, `JsComponent`, `css=`/`js=` com o CSS do usuário em
+  `@layer user`.
+- **Testes**: `Tester` sem janela, 103 testes na rodada padrão e 6 que abrem a janela de verdade e medem a
+  latência.
+- **Empacotamento** com PyInstaller testado no Linux, e 9 exemplos, dois deles apps reais (`dashboard.py` e
+  `logs.py`).
+
+### O que falta
+
+- **Plataformas**: Windows e macOS não foram testados; no Linux só o Qt WebEngine foi usado (WebKitGTK não).
+  O modo celular do desenho (WebView dentro de um app Briefcase) não começou.
+- **Publicação**: pacote no PyPI e CI.
+- **Desenvolvimento**: recarregar ao salvar. Hoje `--dev` só mostra os erros completos na tela.
+- **Desktop**: várias janelas, janela sem moldura com barra de título própria, confirmar ao fechar, arrastar
+  arquivos para a janela, bandeja e notificação do sistema (o pywebview não tem as duas últimas).
+- **Catálogo**: `Markdown`, destaque de sintaxe no `Code`, `Fit` (escolhe o layout pela largura),
+  `Resizable` (vários painéis), efeitos `choose` e `cancel`, páginas declaradas no `App` (`pages=`,
+  `navigate`). Hoje uma app troca de tela por um campo do `State`, como o `route` do `gallery_layout.py`.
+- **Limites conhecidos no código**: handler `async` só na classe raiz do `State` (não em sub-estados); o
+  `Input` manda cada tecla ao Python, sem debounce; tabela virtual só com linhas de altura fixa; o modo web
+  atende um usuário por processo, sem login.
+- **Medições que o desenho pedia e ainda não foram feitas**: digitação rápida (o cursor fica estável com 30
+  teclas seguidas?), memória depois de 10 minutos de eventos, teste com leitor de tela.
+
+A lista longa de ideias para depois (DataGrid, Kanban, Chat, editor de código, geradores de formulário...)
+está no apêndice B do [desenho](docs/design.md#apêndice-b-catálogo-completo-mapa).
+
+### Fora de escopo
+
+- Servidor web para muitos usuários: o modo navegador é local, sem login, escala nem deploy.
+- Widgets nativos no celular, como o React Native: o celular usaria WebView.
+- Exigir JS, CSS ou Node de quem usa a lib: eles existem só como saída de emergência.
+- Sites públicos, renderização no servidor e SEO.
+
+Como escrever um componente: [`CONTRIBUTING.md`](CONTRIBUTING.md).
