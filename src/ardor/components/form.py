@@ -84,7 +84,10 @@ class Button(Node):
 class Input(Node):
     """Campo de texto. `Input(s.name)` liga ao `Field`; `on_submit` roda com Enter.
 
-    `debounce=300` espera 300 ms sem digitar antes de mandar o texto (Enter e perder o foco mandam já)."""
+    `debounce=300` espera 300 ms sem digitar antes de mandar o texto (Enter e perder o foco mandam já).
+    `type="password"` ganha um olho que mostra/oculta o texto; `clearable=True` põe um × que limpa o campo
+    (e manda o vazio); `icon_right=` é o ícone à direita; `readonly=True` deixa copiar mas não editar;
+    `max_length=` limita os caracteres; `autocomplete=` é a dica do navegador (`"email"`, `"off"`...)."""
 
     kind = "input"
 
@@ -102,9 +105,16 @@ class Input(Node):
         value: Any = UNSET,
         disabled: bool | None = None,
         icon: str | None = None,
+        icon_right: str | None = None,
+        clearable: bool = False,
+        readonly: bool = False,
+        max_length: int | None = None,
+        autocomplete: str | None = None,
         debounce: int = 0,
         **props: Any,
     ) -> None:
+        if max_length is not None and max_length < 1:
+            raise ValueError(f"max_length deve ser >= 1, recebi {max_length}")
         current, setter = bind(target, kind="Input")
         super().__init__(
             debounce=_debounce(debounce),
@@ -117,6 +127,11 @@ class Input(Node):
             type=type,
             disabled=disabled,
             icon=icon_svg(icon) if icon else None,
+            icon_right=icon_svg(icon_right) if icon_right else None,
+            clearable=True if clearable else None,
+            readonly=True if readonly else None,
+            max_length=max_length,
+            autocomplete=autocomplete,
             **props,
         )
         self.on("change", on_change or setter, value)
@@ -277,7 +292,10 @@ class Checkbox(Node):
 
 
 class RadioGroup(Node):
-    """Uma opção entre poucas, com setas do teclado. `RadioGroup(Dash.size, options=[("s", "P"), ...])`."""
+    """Uma opção entre poucas, com setas do teclado. `RadioGroup(Dash.size, options=[("s", "P"), ...])`.
+
+    A opção aceita uma descrição como terceiro item: `("pro", "Pro", "Para times pequenos")`.
+    `orientation="horizontal"` põe as opções lado a lado."""
 
     kind = "radiogroup"
 
@@ -290,10 +308,17 @@ class RadioGroup(Node):
         description: str | None = None,
         on_change: Handler | None = None,
         value: Any = UNSET,
+        orientation: Literal["vertical", "horizontal"] = "vertical",
         disabled: bool | None = None,
         **props: Any,
     ) -> None:
-        opts = _options(options)
+        if orientation not in ("vertical", "horizontal"):
+            raise ValueError(f"RadioGroup: orientation é 'vertical' ou 'horizontal', veio {orientation!r}")
+        rows = [list(option) for option in options]
+        opts = _options([row[:2] for row in rows])
+        for opt, row in zip(opts, rows, strict=True):
+            if len(row) > 2 and row[2]:
+                opt["description"] = str(row[2])
         choices = _values(opts)
         current, setter = bind(target, kind="RadioGroup")
         clean = _choice_cleaner(choices)
@@ -303,6 +328,7 @@ class RadioGroup(Node):
             label=label,
             description=description,
             description_html=inline_html(description),
+            orientation=None if orientation == "vertical" else orientation,
             disabled=disabled,
             **props,
         )
@@ -385,7 +411,10 @@ class ToggleGroup(Node):
 
 
 class Slider(Node):
-    """Deslizante nativo (`input` a cada movimento). `(low, high)` vira dois cursores; envia tupla ordenada."""
+    """Deslizante nativo (`input` a cada movimento). `(low, high)` vira dois cursores; envia tupla ordenada.
+
+    `show_value=True` mostra o valor numa bolha sobre o cursor enquanto arrasta ou foca (no lugar do número
+    ao lado). `orientation="vertical"` deita o trilho em pé, com o mínimo embaixo."""
 
     kind = "slider"
 
@@ -398,11 +427,15 @@ class Slider(Node):
         step: int | float = 1,
         label: str | None = None,
         description: str | None = None,
+        show_value: bool = False,
+        orientation: Literal["horizontal", "vertical"] = "horizontal",
         on_change: Handler | None = None,
         value: Any = UNSET,
         disabled: bool | None = None,
         **props: Any,
     ) -> None:
+        if orientation not in ("horizontal", "vertical"):
+            raise ValueError(f"Slider: orientation é 'horizontal' ou 'vertical', veio {orientation!r}")
         if step <= 0:
             raise ValueError("step precisa ser positivo")
         if min > max:
@@ -432,6 +465,8 @@ class Slider(Node):
             label=label,
             description=description,
             description_html=inline_html(description),
+            show_value=True if show_value else None,
+            orientation=None if orientation == "horizontal" else orientation,
             disabled=disabled,
             **props,
         )

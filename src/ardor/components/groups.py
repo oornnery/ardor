@@ -8,6 +8,7 @@ from typing import Any, Literal
 from ..icons import icon_svg
 from ..tree import UNSET, Node, Text, bind
 from .content import Icon
+from .form import _debounce
 from .markdown import inline_html
 
 type Handler = Callable[..., Any]
@@ -58,7 +59,7 @@ class InputGroup(Node):
     `InputGroup(s.q, icon="search", end=Kbd("/"), placeholder="Buscar")`
 
     `start`/`end` aceitam texto, um nó (`Icon`, `Button`, `Kbd`, `Spinner`) ou uma lista deles.
-    Liga a um `Field` como o `Input` e tem o mesmo `label`, `description` e `error`.
+    Liga a um `Field` como o `Input` e tem o mesmo `label`, `description`, `error` e `debounce`.
     """
 
     kind = "input-group"
@@ -79,6 +80,7 @@ class InputGroup(Node):
         on_submit: Handler | None = None,
         value: Any = UNSET,
         disabled: bool | None = None,
+        debounce: int = 0,
         **props: Any,
     ) -> None:
         current, setter = bind(target, kind="InputGroup")
@@ -87,6 +89,7 @@ class InputGroup(Node):
         super().__init__(
             *([InputGroupAddon(*lead, align="start")] if lead else []),
             *([InputGroupAddon(*trail, align="end")] if trail else []),
+            debounce=_debounce(debounce),
             value=str(current),
             label=label,
             placeholder=placeholder,

@@ -58,22 +58,25 @@ UI.kind("input-group", {
     box.addEventListener("click", (ev) => {
       if (!ev.target.closest("button, a, input")) input.focus();
     });
-    input.addEventListener("input", () => {
-      input._sent = input.value;
-      UI.emit(wrap._node.id, "change", input.value);
-    });
+    const out = typing(input, node, (v) => UI.emit(wrap._node.id, "change", v));
+    input._typing = out;
+    input.addEventListener("input", out.schedule);
     input.addEventListener("keydown", (ev) => {
-      if (ev.key === "Enter" && !ev.isComposing) UI.emit(wrap._node.id, "submit", input.value);
+      if (ev.key !== "Enter" || ev.isComposing) return;
+      out.flush();
+      UI.emit(wrap._node.id, "submit", input.value);
     });
     return wrap;
   },
   update(el, prop, value, node) {
     const input = el._control;
     if (prop === "value") {
+      if (input._typing.pending() || input._typing.isEcho(value ?? "")) return true;
       if (input.value !== (value ?? "") && value !== input._sent) input.value = value ?? "";
       input._sent = undefined;
     } else if (prop === "placeholder") input.placeholder = value || "";
     else if (prop === "disabled") input.disabled = !!value;
+    else if (prop === "debounce") return true;
     else if (prop === "error" || prop === "description" || prop === "description_html") UI.fieldHelp(el, node.p);
     else return false;
     return true;

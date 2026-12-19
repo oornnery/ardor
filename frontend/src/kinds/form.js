@@ -97,6 +97,53 @@ function typing(control, node, send) {
   return { schedule, flush, isEcho, pending: () => timer !== null };
 }
 
+const EYE = {
+  on: '<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/>',
+  off: '<path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/>',
+};
+
+/** Botão pequeno dentro da caixa do campo (olho, ×). */
+function inputAction(label, glyph, onClick) {
+  const btn = UI.h("button", "ui-input-action");
+  btn.type = "button";
+  btn.setAttribute("aria-label", label);
+  btn.append(UI.icon(glyph, 14));
+  btn.addEventListener("click", onClick);
+  return btn;
+}
+
+/** Olho (senha), × (clearable) e ícone à direita; devolve o `sync` que mostra/esconde o ×. */
+function inputExtras(box, input, p, out) {
+  const clear = p.clearable
+    ? inputAction("Limpar", UI.ICONS.x, () => {
+        input.value = "";
+        out.schedule();
+        out.flush();
+        input.focus();
+        sync();
+      })
+    : null;
+  const sync = () => {
+    if (clear) clear.hidden = !input.value || input.disabled || input.readOnly;
+  };
+  if (clear) box.append(clear);
+  if (p.type === "password") {
+    const eye = inputAction("Mostrar senha", EYE.on, () => {
+      const show = input.type === "password";
+      input.type = show ? "text" : "password";
+      eye.setAttribute("aria-label", show ? "Ocultar senha" : "Mostrar senha");
+      eye.setAttribute("aria-pressed", String(show));
+      eye.replaceChildren(UI.icon(show ? EYE.off : EYE.on, 14));
+    });
+    eye.setAttribute("aria-pressed", "false");
+    box.append(eye);
+  }
+  if (p.icon_right) box.append(UI.icon(p.icon_right));
+  input.addEventListener("input", sync);
+  sync();
+  return sync;
+}
+
 UI.kind("input", {
   leaf: true,
   create(node) {
@@ -107,6 +154,9 @@ UI.kind("input", {
     input.value = p.value ?? "";
     input.placeholder = p.placeholder || "";
     input.disabled = !!p.disabled;
+    input.readOnly = !!p.readonly;
+    if (p.max_length) input.maxLength = p.max_length;
+    if (p.autocomplete) input.autocomplete = p.autocomplete;
     if (p.icon) box.append(UI.icon(p.icon));
     box.append(input);
     const wrap = UI.field(node, input);
@@ -114,6 +164,7 @@ UI.kind("input", {
     box.append(input);
     const out = typing(input, node, (v) => UI.emit(wrap._node.id, "change", v));
     input._typing = out;
+    input._sync = inputExtras(box, input, p, out);
     input.addEventListener("input", out.schedule);
     input.addEventListener("keydown", (ev) => {
       if (ev.key !== "Enter" || ev.isComposing) return;
@@ -125,12 +176,23 @@ UI.kind("input", {
   update(el, prop, value, node) {
     const input = el._control;
     if (prop === "value") {
-      if (input._typing.pending()) return true; // digitando: o patch é de um valor antigo
-      if (input._typing.isEcho(value ?? "")) return true;
-      if (input.value !== (value ?? "") && value !== input._sent) input.value = value ?? "";
-      input._sent = undefined;
+      const pending = input._typing.pending(); // digitando: o patch é de um valor antigo
+      if (!pending && !input._typing.isEcho(value ?? "")) {
+        if (input.value !== (value ?? "") && value !== input._sent) input.value = value ?? "";
+        input._sent = undefined;
+      }
+      input._sync();
     } else if (prop === "placeholder") input.placeholder = value || "";
-    else if (prop === "disabled") input.disabled = !!value;
+    else if (prop === "disabled") {
+      input.disabled = !!value;
+      input._sync();
+    } else if (prop === "readonly") {
+      input.readOnly = !!value;
+      input._sync();
+    } else if (prop === "max_length") {
+      if (value) input.maxLength = value;
+      else input.removeAttribute("maxlength");
+    } else if (prop === "autocomplete") input.autocomplete = value || "";
     else if (prop === "debounce") return true;
     else if (prop === "error" || prop === "description" || prop === "description_html") UI.fieldHelp(el, node.p);
     else return false;
@@ -377,6 +439,8 @@ UI.kind("radiogroup", {
     if (p.label) wrap.append(UI.label(p));
     const group = UI.h("div", "ui-radiogroup");
     group.setAttribute("role", "radiogroup");
+    group.classList.toggle("horizontal", p.orientation === "horizontal");
+    if (p.orientation === "horizontal") group.setAttribute("aria-orientation", "horizontal");
     if (p.label) group.setAttribute("aria-label", p.label);
     if (p.disabled) group.setAttribute("aria-disabled", "true");
     const name = `ui-radio-${node.id}`;
@@ -403,7 +467,13 @@ UI.kind("radiogroup", {
         UI.emit(wrap._node.id, "change", st.value);
       });
       inputs.push(input);
-      row.append(input, UI.h("span", "ui-radio-label", opt.label));
+      if (!opt.description) row.append(input, UI.h("span", "ui-radio-label", opt.label));
+      else {
+        row.classList.add("with-desc");
+        const text = UI.h("span", "ui-radio-text");
+        text.append(UI.h("span", "ui-radio-label", opt.label), UI.h("span", "ui-radio-desc", opt.description));
+        row.append(input, text);
+      }
       group.append(row);
     });
     sync();
@@ -451,6 +521,8 @@ UI.kind("slider", {
     const box = UI.h("div", "ui-slider");
     const span = Array.isArray(p.value);
     if (span) box.classList.add("range");
+    if (p.orientation === "vertical") box.classList.add("vertical");
+    const bubbles = []; // show_value: um balão por cursor, visível enquanto arrasta ou foca
     const min = p.min ?? 0;
     const max = p.max ?? 100;
     const step = p.step ?? 1;
@@ -463,9 +535,14 @@ UI.kind("slider", {
       out.textContent = span ? `${cur[0]} – ${cur[1]}` : String(cur[0]);
       const lo = Number(inputs[0].min);
       const range = Number(inputs[0].max) - lo || 1;
-      const pct = (v) => `${Math.min(100, Math.max(0, ((v - lo) / range) * 100))}%`;
+      const frac = (v) => Math.min(1, Math.max(0, (v - lo) / range));
+      const pct = (v) => `${frac(v) * 100}%`;
       track.style.setProperty("--lo", span ? pct(cur[0]) : "0%");
       track.style.setProperty("--hi", pct(span ? cur[1] : cur[0]));
+      bubbles.forEach((bubble, i) => {
+        bubble.textContent = String(cur[i]);
+        bubble.style.setProperty("--at", String(frac(cur[i])));
+      });
     };
     for (let i = 0; i < (span ? 2 : 1); i++) {
       const input = UI.h("input", "ui-slider-input");
@@ -490,7 +567,14 @@ UI.kind("slider", {
       });
       inputs.push(input);
       track.append(input);
+      if (p.show_value) {
+        const bubble = UI.h("span", "ui-slider-bubble");
+        bubble.setAttribute("aria-hidden", "true");
+        bubbles.push(bubble);
+        track.append(bubble);
+      }
     }
+    box.classList.toggle("bubbles", !!p.show_value);
     box.append(track, out);
     show();
     wrap.append(box);
@@ -558,6 +642,34 @@ UI.kind("toggle", {
   },
 });
 
+/** Foco com setas, como o shadcn: Tab entra no grupo numa parada só; ←/→ andam, Home/End vão às pontas. */
+function rovingFocus(group, buttons) {
+  const live = () => buttons.filter((b) => !b.disabled);
+  const stop = (btn) => {
+    for (const b of buttons) b.tabIndex = b === btn ? 0 : -1;
+  };
+  const home = () => buttons.find((b) => b.getAttribute("aria-pressed") === "true" && !b.disabled) || live()[0];
+  stop(home());
+  group.addEventListener("focusin", (ev) => {
+    if (buttons.includes(ev.target)) stop(ev.target);
+  });
+  group.addEventListener("keydown", (ev) => {
+    const items = live();
+    const at = items.indexOf(document.activeElement);
+    const next = {
+      ArrowRight: at + 1,
+      ArrowDown: at + 1,
+      ArrowLeft: at - 1,
+      ArrowUp: at - 1,
+      Home: 0,
+      End: items.length - 1,
+    }[ev.key];
+    if (at < 0 || next === undefined || !items.length) return;
+    ev.preventDefault();
+    items[(next + items.length) % items.length].focus();
+  });
+}
+
 UI.kind("togglegroup", {
   leaf: true,
   create(node) {
@@ -607,6 +719,7 @@ UI.kind("togglegroup", {
       group.append(btn);
     });
     sync();
+    rovingFocus(group, buttons);
     wrap.append(group);
     wrap._control = group;
     wrap._group = { state: st, sync, buttons };
