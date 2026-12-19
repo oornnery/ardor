@@ -2,6 +2,12 @@
 
 Versões marcadas com tags no git. Até a 0.0.4 o pacote se chamava `leve` (nome provisório).
 
+## 0.0.16 (2026-12-19)
+
+- `Button(to=)` navega para uma página (`to=-1` volta).
+- `ThemeToggle(on_change=)`: roda depois de trocar o tema e recebe "light" ou "dark".
+- `Appearance(on_change=)` recebe o `Look` já validado (antes vinha o dicionário cru da página).
+
 ## 0.0.15 (2026-12-19)
 
 - `Separator(orientation="vertical")`, `Avatar(size=)`, `ToggleGroup(required=True)`.

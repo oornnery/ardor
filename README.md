@@ -190,7 +190,7 @@ App(Shop(), pages={"home": home, "orders": orders}, layout=shell).run()
 ```
 
 Num handler, `navigate("orders")` troca de página e `navigate(-1)` volta. Na view, `current_page()` diz
-onde está. `to=` vale em `NavItem`, `Link`, `MenuItem` e `NavLink`; no `Breadcrumb`, `to=True`.
+onde está. `to=` vale em `NavItem`, `Button`, `Link`, `MenuItem` e `NavLink`; no `Breadcrumb`, `to=True`.
 `App(state, view)` continua igual.
 
 ## Exemplos
@@ -316,7 +316,7 @@ O desenho completo, com as alternativas pesadas e as medições dos protótipos,
 
 ## Estado do projeto
 
-Versão 0.0.15, ainda não publicada no PyPI. Histórico por versão no [`CHANGELOG.md`](CHANGELOG.md).
+Versão 0.0.16, ainda não publicada no PyPI. Histórico por versão no [`CHANGELOG.md`](CHANGELOG.md).
 
 ### O que já tem
 
@@ -331,7 +331,7 @@ Versão 0.0.15, ainda não publicada no PyPI. Histórico por versão no [`CHANGE
 - **Tema**: claro, escuro e sistema; tokens próprios; `Appearance` em tempo real; modo compacto; Geist.
 - **Saídas de emergência**: `Html`, `Element`, `JsComponent`, `css=`/`js=` com o CSS do usuário em
   `@layer user`.
-- **Testes**: `Tester` sem janela, 220 testes na rodada padrão e 9 na janela nativa (headless por padrão) e medem a
+- **Testes**: `Tester` sem janela, 223 testes na rodada padrão e 9 na janela nativa (headless por padrão) e medem a
   latência.
 - **Empacotamento** com PyInstaller testado no Linux, e 14 exemplos, quatro deles apps reais (`showcase/`, `admin.py`, `dashboard.py` e
   `logs.py`).
