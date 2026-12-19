@@ -133,7 +133,7 @@ pela mesma fila, então o estado nunca é gravado por duas threads ao mesmo temp
 
 ## Componentes
 
-Todos saem de `from ardor import ...` (157 nomes).
+Todos saem de `from ardor import ...` (160 nomes).
 
 | Grupo | Componentes |
 |---|---|
@@ -141,7 +141,8 @@ Todos saem de `from ardor import ...` (157 nomes).
 | Conteúdo | `Text` (`mono=`), `Heading`, `Card` (`icon=`, `meta=`) + `CardAction`/`CardFooter`, `Stat` (`size="sm"`, `dot=`), `Badge` (`dot=`), `Icon` (1951 ícones Lucide), `Avatar`, `Image`, `Link`, `Kbd`, `Code` (`lang=` destaca python, js, json e bash; botão de copiar), `Markdown` (subconjunto seguro, feito no Python), `Empty`, `Skeleton`, `Alert`, `Progress`, `Spinner`, `Timeline`, `Stepper` |
 | Entrada | `Button`, `Input`, `TextArea`, `Number`, `Switch`, `Checkbox`, `RadioGroup`, `Slider` (valor ou faixa), `Toggle`, `ToggleGroup`, `Form` |
 | Escolha | `Select`, `Combobox` (com busca, `multi=`), `Tags`, `Calendar`, `DatePicker` (popover com o calendário), `ColorPicker`, `InputOTP`, `Rating`, `SortableList` (arrastar ou ↑/↓ ordena; "+" põe o que ficou de fora) |
-| Dados | `DataTable` + `TableState` (a tabela pronta do shadcn: filtro, menu de colunas, ordenação, seleção com checkbox, paginação e ações por linha, numa chamada), `Table` + `TableColumn` (virtual, ordenação, seleção; `format=`, `align=`, `badge=`, colunas redimensionáveis), `List`, `Pagination`, `Log`, `Tree` + `TreeItem` |
+| Dados | `DataTable` + `TableState` (a tabela pronta do shadcn: filtro, menu por coluna com ordem e busca, colunas que se arrastam, ordenação, seleção com checkbox, paginação e ações por linha, numa chamada), `Table` + `TableColumn` (virtual, ordenação, seleção; `format=`, `align=`, `badge=`, colunas redimensionáveis), `List`, `Pagination`, `Log`, `Tree` + `TreeItem` |
+| Chat | `Chat` (conversa que rola e acompanha o fim), `ChatMessage` (papéis `user`, `assistant` e `system`, texto em Markdown, avatar, hora, `pending=` com os três pontos, ações abaixo), `ChatInput` (Enter envia, Shift+Enter quebra a linha, `loading=` troca enviar por parar) |
 | Sobreposição | `Dialog`, `Sheet`, `Drawer` (arrastar fecha), `Popover`, `Tooltip`, `HoverCard`, `DropdownMenu`, `ContextMenu`, `Menubar` + `MenubarMenu`, `CommandPalette` (abre com Ctrl+K, grupos e rodapé de teclas), `MenuItem`, `MenuSeparator`, `MenuLabel` (título de grupo) |
 | Moldura | `TitleBar` (barra de título de janela sem moldura: arrasta pelo título, minimizar, maximizar e fechar), `ThemeToggle` (a lua/sol do canto; `ThemeToggle(S.dark)` também grava o campo), `SearchButton` (campo do cabeçalho que abre a paleta), `Fab` (botão redondo no canto), `Shortcuts` (lista de atalhos por grupo), `Appearance` (modo, cor base, destaque, raio, escala e animações, ligado a um `Look`) |
 | Extras | `Banner` (faixa de aviso com fechar), `Fieldset` (grupo de campos com legenda; `disabled=` desliga os filhos), `DescriptionList` (pares rótulo e valor), `RelativeTime` ("há 3 min", calculado no Python), `FileDrop` (área que abre o diálogo de arquivo no clique e aceita arquivo solto; só no nativo) |
@@ -335,13 +336,13 @@ O desenho completo, com as alternativas pesadas e as medições dos protótipos,
 
 ## Estado do projeto
 
-Versão 0.0.20, ainda não publicada no PyPI. Histórico por versão no [`CHANGELOG.md`](CHANGELOG.md).
+Versão 0.0.21, ainda não publicada no PyPI. Histórico por versão no [`CHANGELOG.md`](CHANGELOG.md).
 
 ### O que já tem
 
 - **Núcleo**: `State` com rascunho, view com `yield`/`with`, diff por key, `lazy()`, handlers síncronos e
   `async`, `background()`, `every()` e os efeitos listados em [Como funciona](#como-funciona).
-- **157 nomes públicos**: todos os componentes das fases MVP e v1 do desenho e boa parte da fase "depois"
+- **160 nomes públicos**: todos os componentes das fases MVP e v1 do desenho e boa parte da fase "depois"
   (Calendar, DatePicker, Drawer, HoverCard, Menubar, Carousel, Tree, Log, gráficos), além de peças que o
   desenho deixava para o futuro, como a `SortableList`.
 - **Dois modos**: janela nativa (pywebview, sem porta) e navegador (`--web`), com o mesmo código da app.
@@ -354,7 +355,7 @@ Versão 0.0.20, ainda não publicada no PyPI. Histórico por versão no [`CHANGE
 - **Tema**: claro, escuro e sistema; tokens próprios; `Appearance` em tempo real; modo compacto; Geist.
 - **Saídas de emergência**: `Html`, `Element`, `JsComponent`, `css=`/`js=` com o CSS do usuário em
   `@layer user`.
-- **Testes**: `Tester` sem janela, 270 testes na rodada padrão e 16 na janela nativa (headless por padrão), que também medem digitação rápida
+- **Testes**: `Tester` sem janela, 282 testes na rodada padrão e 16 na janela nativa (headless por padrão), que também medem digitação rápida
   (30 teclas seguidas, texto e cursor certos, nenhum eco atrasado), memória (2000 cliques: +94 KB no Python,
   DOM estável) e a
   latência.

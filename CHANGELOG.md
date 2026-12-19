@@ -2,6 +2,30 @@
 
 Versões marcadas com tags no git. Até a 0.0.4 o pacote se chamava `leve` (nome provisório).
 
+## 0.0.21 (2026-12-19)
+
+Novo:
+
+- Chat: `Chat` (rola e acompanha o fim, a menos que a pessoa suba para ler), `ChatMessage` (papéis `user`,
+  `assistant` e `system`, Markdown com bloco de código, avatar, nome, hora, `pending=`, ações abaixo) e
+  `ChatInput` (Enter envia, Shift+Enter quebra a linha, `loading=` troca enviar por parar com `on_stop=`).
+- `DataTable`: segurar e arrastar um cabeçalho troca a coluna de lugar; o cabeçalho abre um menu com ordem
+  crescente e decrescente, busca só naquela coluna, mover e ocultar. `TableState` ganha `order` e `filters`.
+- `Table`: `order=`, `on_reorder=`, `filters=`, `on_filter=` e `on_hide=` (o mesmo cabeçalho, com o estado por
+  conta da app).
+- `Popover` e `DropdownMenu`: `side=` e `align=`; sem espaço no lado pedido o painel vira para o oposto.
+- `Accordion(single=True)`: abrir uma seção fecha as outras.
+- `Alert(on_close=)`: botão de fechar.
+- `Progress(label=, show_value=)`: nome para leitor de tela e a porcentagem ao lado.
+- `Tags`: vírgula e colar texto com vírgulas criam etiquetas; o texto digitado vira etiqueta ao sair do campo.
+
+Corrigido:
+
+- `Avatar`: imagem que não carrega cai para as iniciais.
+- `Rating`: a seta para a esquerda chega a zero.
+- `Log`: não puxa para o fim quando a pessoa subiu para ler.
+- Campos: a ajuda e o erro ficam ligados ao controle por `aria-describedby`.
+
 ## 0.0.20 (2026-12-19)
 
 Novo:

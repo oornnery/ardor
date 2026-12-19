@@ -11,7 +11,7 @@ members = [
 
 [[package]]
 name = "ardor"
-version = "0.0.20"
+version = "0.0.21"
 source = { editable = "." }
 dependencies = [
     { name = "pywebview" },
@@ -65,12 +65,12 @@ dev = [
 
 [[package]]
 name = "ardor-leaflet"
-version = "0.0.20"
+version = "0.0.21"
 source = { editable = "packages/ardor-leaflet" }
 
 [[package]]
 name = "ardor-mermaid"
-version = "0.0.20"
+version = "0.0.21"
 source = { editable = "packages/ardor-mermaid" }
 
 [[package]]
