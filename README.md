@@ -310,14 +310,28 @@ Versão 0.0.5, ainda não publicada no PyPI. Histórico por versão no [`CHANGEL
 - **Medições que o desenho pedia e ainda não foram feitas**: digitação rápida (o cursor fica estável com 30
   teclas seguidas?), memória depois de 10 minutos de eventos, teste com leitor de tela.
 
+### Planos para o futuro
+
+Nada disto está implementado. Fica registrado com o que cada item precisa.
+
+- **Sites públicos, renderização no servidor e SEO.** A árvore já existe no Python antes de ir ao JS. Falta
+  gerar o HTML dela no servidor (cada componente com a sua saída em HTML), o renderizador assumir essa
+  página em vez de montar do zero, rotas com URL própria e as tags de SEO por página (título, descrição,
+  Open Graph).
+- **Servidor web para muitos usuários.** Hoje o `--web` atende um usuário por processo, em 127.0.0.1 e sem
+  login. Falta uma `Session` por aba ou usuário, um gancho para a app plugar a autenticação, CSRF, limite de
+  requisições e um jeito de fazer deploy (vários processos atrás de um proxy).
+- **Celular com widgets nativos**, como o React Native. O protocolo é só JSON, então outra interface pode
+  desenhar a mesma árvore com os widgets do sistema no lugar da WebView: um renderizador por plataforma, com
+  um exemplo funcionando no celular. O visual shadcn teria que ser refeito com esses widgets. O caminho mais
+  curto até o celular continua sendo a WebView dentro de um app (em [O que falta](#o-que-falta)).
+- **Libs externas de JS e CSS.** Continua sem exigir JS, CSS ou Node de quem usa, mas quem quiser deve
+  conseguir usar uma lib pronta (gráficos, editor de código, mapas). Hoje `js=`, `css=` e `JsComponent`
+  aceitam só arquivo local ou código, que vão embutidos na página: não há `import` de pacote npm nem URL.
+  Falta carregar pacotes (módulos ES com import map, ou o bundle do pacote) e um exemplo funcionando com
+  uma lib conhecida.
+
 A lista longa de ideias para depois (DataGrid, Kanban, Chat, editor de código, geradores de formulário...)
 está no apêndice B do [desenho](docs/design.md#apêndice-b-catálogo-completo-mapa).
-
-### Fora de escopo
-
-- Servidor web para muitos usuários: o modo navegador é local, sem login, escala nem deploy.
-- Widgets nativos no celular, como o React Native: o celular usaria WebView.
-- Exigir JS, CSS ou Node de quem usa a lib: eles existem só como saída de emergência.
-- Sites públicos, renderização no servidor e SEO.
 
 Como escrever um componente: [`CONTRIBUTING.md`](CONTRIBUTING.md).

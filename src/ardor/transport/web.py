@@ -6,7 +6,7 @@ só o SSE leva o token na query, porque o EventSource não manda cabeçalhos. Um
 remonta a tela nela.
 
 shortcut: um usuário por processo e sem login; para servir a outras pessoas faltam estado por aba e
-autenticação (fora de escopo, ver o desenho).
+autenticação (planejado para o futuro, ver "Planos para o futuro" no README).
 """
 
 from __future__ import annotations

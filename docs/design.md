@@ -572,6 +572,11 @@ Toga no futuro, mas isso é outra lib.
 
 ## 11. O que a lib não vai fazer
 
+> Revisto em 2026-12-18: sites públicos com renderização no servidor e SEO, servidor web para muitos
+> usuários, widgets nativos no celular e o uso de libs externas de JS e CSS passaram a ser planos para o
+> futuro, ainda sem implementação (ver "Planos para o futuro" no README). Continua valendo não exigir JS, CSS
+> ou Node de quem usa a lib. A lista abaixo é a original.
+
 - **Servidor web para muitos usuários.** O modo navegador é local, para desenvolvimento e uso na própria
   máquina; não há login, escala nem deploy.
 - **Widgets nativos no celular** (como o React Native). O celular usa WebView (seção 9).
