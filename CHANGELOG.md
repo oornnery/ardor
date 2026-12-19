@@ -2,6 +2,14 @@
 
 Versões marcadas com tags no git. Até a 0.0.4 o pacote se chamava `leve` (nome provisório).
 
+## 0.0.13 (2026-12-19)
+
+- Páginas declaradas: `App(pages=, layout=, start=)`, `Outlet`, `navigate`, `current_page`; `to=` em `NavItem`,
+  `Link`, `MenuItem`, `NavLink` e `Breadcrumb`. `admin.py` usa.
+- Handler `async` funciona em sub-estados.
+- `debounce=` em `Input` e `TextArea`.
+- Gráficos largos: texto e traço ficam do tamanho normal em vez de crescer com a largura.
+
 ## 0.0.12 (2026-12-19)
 
 - `LineChart`, `AreaChart` e `BarChart` com `aspect=` (largura:altura): gráfico mais baixo em cartão largo.

@@ -133,7 +133,7 @@ pela mesma fila, então o estado nunca é gravado por duas threads ao mesmo temp
 
 ## Componentes
 
-Todos saem de `from ardor import ...` (154 nomes).
+Todos saem de `from ardor import ...` (157 nomes).
 
 | Grupo | Componentes |
 |---|---|
@@ -172,6 +172,25 @@ pip install 'ardor[all]'
 ```
 
 Sem o extra, criar o componente dá erro com o comando de instalação.
+
+## Páginas
+
+Uma app com várias telas declara as páginas e a moldura; a página atual fica na sessão, sem campo no `State`:
+
+```python
+def shell(s):
+    with Row():
+        with Sidebar(title="Loja"):
+            yield NavItem("Início", to="home")      # ativo sozinho, sem handler
+            yield NavItem("Pedidos", to="orders")
+        yield Outlet()                              # o lugar da página
+
+App(Shop(), pages={"home": home, "orders": orders}, layout=shell).run()
+```
+
+Num handler, `navigate("orders")` troca de página e `navigate(-1)` volta. Na view, `current_page()` diz
+onde está. `to=` vale em `NavItem`, `Link`, `MenuItem` e `NavLink`; no `Breadcrumb`, `to=True`.
+`App(state, view)` continua igual.
 
 ## Exemplos
 
@@ -295,13 +314,13 @@ O desenho completo, com as alternativas pesadas e as medições dos protótipos,
 
 ## Estado do projeto
 
-Versão 0.0.12, ainda não publicada no PyPI. Histórico por versão no [`CHANGELOG.md`](CHANGELOG.md).
+Versão 0.0.13, ainda não publicada no PyPI. Histórico por versão no [`CHANGELOG.md`](CHANGELOG.md).
 
 ### O que já tem
 
 - **Núcleo**: `State` com rascunho, view com `yield`/`with`, diff por key, `lazy()`, handlers síncronos e
   `async`, `background()`, `every()` e os efeitos listados em [Como funciona](#como-funciona).
-- **154 nomes públicos**: todos os componentes das fases MVP e v1 do desenho e boa parte da fase "depois"
+- **157 nomes públicos**: todos os componentes das fases MVP e v1 do desenho e boa parte da fase "depois"
   (Calendar, DatePicker, Drawer, HoverCard, Menubar, Carousel, Tree, Log, gráficos), além de peças que o
   desenho deixava para o futuro, como a `SortableList`.
 - **Dois modos**: janela nativa (pywebview, sem porta) e navegador (`--web`), com o mesmo código da app.
@@ -310,7 +329,7 @@ Versão 0.0.12, ainda não publicada no PyPI. Histórico por versão no [`CHANGE
 - **Tema**: claro, escuro e sistema; tokens próprios; `Appearance` em tempo real; modo compacto; Geist.
 - **Saídas de emergência**: `Html`, `Element`, `JsComponent`, `css=`/`js=` com o CSS do usuário em
   `@layer user`.
-- **Testes**: `Tester` sem janela, 183 testes na rodada padrão e 7 na janela nativa (headless por padrão) e medem a
+- **Testes**: `Tester` sem janela, 196 testes na rodada padrão e 8 na janela nativa (headless por padrão) e medem a
   latência.
 - **Empacotamento** com PyInstaller testado no Linux, e 13 exemplos, três deles apps reais (`admin.py`, `dashboard.py` e
   `logs.py`).
@@ -323,11 +342,9 @@ Versão 0.0.12, ainda não publicada no PyPI. Histórico por versão no [`CHANGE
 - **Desenvolvimento**: recarregar ao salvar. Hoje `--dev` só mostra os erros completos na tela.
 - **Desktop**: várias janelas, janela sem moldura com barra de título própria, arrastar
   arquivos para a janela, bandeja e notificação do sistema (o pywebview não tem as duas últimas).
-- **Catálogo**: `Fit` (escolhe o layout pela largura),
-  páginas declaradas no `App` (`pages=`,
-  `navigate`). Hoje uma app troca de tela por um campo do `State`, como o `route` do `gallery_layout.py`.
-- **Limites conhecidos no código**: handler `async` só na classe raiz do `State` (não em sub-estados); o
-  `Input` manda cada tecla ao Python, sem debounce; tabela virtual só com linhas de altura fixa; o modo web
+- **Catálogo**: `Fit` (escolhe o layout pela largura).
+- **Limites conhecidos no código**: handler `async` não funciona em item de lista (tupla); o
+  `Input` manda cada tecla ao Python, a menos que receba `debounce=`; tabela virtual só com linhas de altura fixa; o modo web
   atende um usuário por processo, sem login.
 - **Medições que o desenho pedia e ainda não foram feitas**: digitação rápida (o cursor fica estável com 30
   teclas seguidas?), memória depois de 10 minutos de eventos, teste com leitor de tela.
