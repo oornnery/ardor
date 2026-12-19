@@ -192,7 +192,7 @@ class _Server(ThreadingHTTPServer):
     def server_bind(self) -> None:
         """Sem o `socket.getfqdn` do `HTTPServer`: no macOS a busca reversa de 127.0.0.1 atrasa a subida em segundos."""
         TCPServer.server_bind(self)
-        self.server_name, self.server_port = self.server_address[:2]
+        self.server_name, self.server_port = str(self.server_address[0]), self.server_address[1]
 
 
 def run_web(app: App[Any], *, port: int = 0, smoke: float | None = None, headless: bool = False) -> State:
