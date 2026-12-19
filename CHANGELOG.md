@@ -2,6 +2,11 @@
 
 Versões marcadas com tags no git. Até a 0.0.4 o pacote se chamava `leve` (nome provisório).
 
+## 0.0.11 (2026-12-19)
+
+- `Banner`, `Fieldset`, `DescriptionList`, `RelativeTime` e `FileDrop` (clique abre o diálogo de arquivo).
+- Corrigido o cenário nativo da galeria de entrada, quebrado pelas abas da 0.0.10.
+
 ## 0.0.10 (2026-12-19)
 
 - Exemplo `admin.py`: painel de loja completo (visão geral, pedidos, clientes, relatório, ajustes).

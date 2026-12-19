@@ -133,7 +133,7 @@ pela mesma fila, então o estado nunca é gravado por duas threads ao mesmo temp
 
 ## Componentes
 
-Todos saem de `from ardor import ...` (149 nomes).
+Todos saem de `from ardor import ...` (154 nomes).
 
 | Grupo | Componentes |
 |---|---|
@@ -144,6 +144,7 @@ Todos saem de `from ardor import ...` (149 nomes).
 | Dados | `DataTable` + `TableState` (a tabela pronta do shadcn: filtro, menu de colunas, ordenação, seleção com checkbox, paginação e ações por linha, numa chamada), `Table` + `TableColumn` (virtual, ordenação, seleção; `format=`, `align=`, `badge=`, colunas redimensionáveis), `List`, `Pagination`, `Log`, `Tree` + `TreeItem` |
 | Sobreposição | `Dialog`, `Sheet`, `Drawer` (arrastar fecha), `Popover`, `Tooltip`, `HoverCard`, `DropdownMenu`, `ContextMenu`, `Menubar` + `MenubarMenu`, `CommandPalette` (abre com Ctrl+K, grupos e rodapé de teclas), `MenuItem`, `MenuSeparator`, `MenuLabel` (título de grupo) |
 | Moldura | `ThemeToggle` (a lua/sol do canto; `ThemeToggle(S.dark)` também grava o campo), `SearchButton` (campo do cabeçalho que abre a paleta), `Fab` (botão redondo no canto), `Shortcuts` (lista de atalhos por grupo), `Appearance` (modo, cor base, destaque, raio, escala e animações, ligado a um `Look`) |
+| Extras | `Banner` (faixa de aviso com fechar), `Fieldset` (grupo de campos com legenda; `disabled=` desliga os filhos), `DescriptionList` (pares rótulo e valor), `RelativeTime` ("há 3 min", calculado no Python), `FileDrop` (área que abre o diálogo de arquivo; só no nativo, soltar arquivo ainda não) |
 | Grupos | `ButtonGroup` (botões colados), `InputGroup` (campo com ícone, texto, botão ou `Kbd` na mesma borda), `Item` + `ItemGroup` (linha com mídia, título, descrição e ações), `Resizable` (N painéis com divisores arrastáveis) |
 | Gráficos | `Sparkline`, `LineChart`, `AreaChart`, `BarChart` (`horizontal=`, `stacked=`), `PieChart` (`donut=`), `RadialChart`: SVG gerado no Python, cores `--chart-1..5`, `legend=`, tooltip no mouse e no teclado |
 | Com lib externa (extras) | `Mermaid` (diagramas; o bloco ` ```mermaid ` do `Markdown` também), `Map` + `Marker` (Leaflet com OpenStreetMap, clique no mapa e nos marcadores) |
@@ -294,13 +295,13 @@ O desenho completo, com as alternativas pesadas e as medições dos protótipos,
 
 ## Estado do projeto
 
-Versão 0.0.10, ainda não publicada no PyPI. Histórico por versão no [`CHANGELOG.md`](CHANGELOG.md).
+Versão 0.0.11, ainda não publicada no PyPI. Histórico por versão no [`CHANGELOG.md`](CHANGELOG.md).
 
 ### O que já tem
 
 - **Núcleo**: `State` com rascunho, view com `yield`/`with`, diff por key, `lazy()`, handlers síncronos e
   `async`, `background()`, `every()` e os efeitos listados em [Como funciona](#como-funciona).
-- **149 nomes públicos**: todos os componentes das fases MVP e v1 do desenho e boa parte da fase "depois"
+- **154 nomes públicos**: todos os componentes das fases MVP e v1 do desenho e boa parte da fase "depois"
   (Calendar, DatePicker, Drawer, HoverCard, Menubar, Carousel, Tree, Log, gráficos), além de peças que o
   desenho deixava para o futuro, como a `SortableList`.
 - **Dois modos**: janela nativa (pywebview, sem porta) e navegador (`--web`), com o mesmo código da app.
@@ -309,7 +310,7 @@ Versão 0.0.10, ainda não publicada no PyPI. Histórico por versão no [`CHANGE
 - **Tema**: claro, escuro e sistema; tokens próprios; `Appearance` em tempo real; modo compacto; Geist.
 - **Saídas de emergência**: `Html`, `Element`, `JsComponent`, `css=`/`js=` com o CSS do usuário em
   `@layer user`.
-- **Testes**: `Tester` sem janela, 168 testes na rodada padrão e 7 na janela nativa (headless por padrão) e medem a
+- **Testes**: `Tester` sem janela, 182 testes na rodada padrão e 7 na janela nativa (headless por padrão) e medem a
   latência.
 - **Empacotamento** com PyInstaller testado no Linux, e 13 exemplos, três deles apps reais (`admin.py`, `dashboard.py` e
   `logs.py`).
