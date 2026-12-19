@@ -6,6 +6,7 @@ from ardor import (
     Avatar,
     Badge,
     Button,
+    Card,
     Column,
     CommandPalette,
     ContextMenu,
@@ -245,9 +246,12 @@ def drawer(s):
 
 
 def popover_basic(s):
-    with Popover(trigger_text="Dimensões"):
-        yield Text("Tamanho da camada", weight="medium")
-        yield Slider(OverlayState.width, min=10, max=100, label=f"Largura: {s.overlay.width}%")
+    with Column(align="center", gap=3, width="100%"):
+        with Popover(trigger_text="Dimensões"):
+            yield Text("Tamanho da camada", weight="medium")
+            yield Slider(OverlayState.width, min=10, max=100, label=f"Largura: {s.overlay.width}%")
+        with Card(width=f"{s.overlay.width}%"):
+            yield Text(f"Camada com {s.overlay.width}% da largura", muted=True, size="sm")
 
 
 def popover_icon(s):
@@ -284,6 +288,14 @@ def tooltip_icons(s):
         yield Tooltip(Button(icon="underline", variant="outline"), "Sublinhado")
 
 
+def tooltip_sides(s):
+    with Row(gap=2, wrap=True, justify="center"):
+        yield Tooltip(Button("Em cima", variant="outline"), "side='top'", side="top")
+        yield Tooltip(Button("Embaixo", variant="outline"), "side='bottom'", side="bottom")
+        yield Tooltip(Button("Esquerda", variant="outline"), "side='left'", side="left")
+        yield Tooltip(Button("Direita", variant="outline"), "side='right'", side="right")
+
+
 def tooltip_badge(s):
     yield Tooltip(Badge("Beta", tone="outline"), "Pode mudar sem aviso")
 
@@ -294,11 +306,13 @@ def tooltip(s):
         "Tooltip",
         "Dica curta ao passar o mouse ou focar o componente com o teclado.",
         demo(tooltip_basic, "Padrão", "Passe o mouse no botão."),
+        demo(tooltip_sides, "Lados", "`side` escolhe onde a dica aparece."),
         demo(tooltip_icons, "Em botões de ícone", "O jeito comum de nomear um botão que não tem texto."),
         demo(tooltip_badge, "Em qualquer componente"),
         props={
             "child": "O componente que ganha a dica.",
             "text": "O texto da dica.",
+            "side": "Lado da dica: `top` (padrão), `bottom`, `left` ou `right`.",
         },
     )
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from ardor import Button, Element, Field, Html, Input, JsComponent, Row, State, Text, raw, toast
+from ardor import Button, Column, Element, Field, Html, Input, JsComponent, Row, State, Text, raw, toast
 
 from ..kit import demo, page
 from ..registry import docs
@@ -140,10 +140,11 @@ def element_page(s):
 
 
 def js_basic(s):
-    yield Gauge(s.custom.cpu, "CPU", on_click=CustomState.gauge_clicked)
-    with Row(gap=2):
-        yield Button(icon="minus", variant="outline", on_click=CustomState.less, tooltip="Menos")
-        yield Button(icon="plus", variant="outline", on_click=CustomState.more, tooltip="Mais")
+    with Column(align="center", gap=3):
+        yield Gauge(s.custom.cpu, "CPU", on_click=CustomState.gauge_clicked)
+        with Row(gap=2):
+            yield Button(icon="minus", variant="outline", on_click=CustomState.less, tooltip="Menos")
+            yield Button(icon="plus", variant="outline", on_click=CustomState.more, tooltip="Mais")
 
 
 @docs("custom", "JsComponent")
