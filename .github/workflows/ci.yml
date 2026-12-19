@@ -24,7 +24,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: uv sync
+      - run: uv sync --extra qt  # o ty precisa enxergar o qtpy
       - run: uv run ruff format --check
       - run: uv run ruff check
       - run: uv run ty check

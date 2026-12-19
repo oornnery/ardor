@@ -16,6 +16,7 @@ DRIVER = Path(__file__).resolve().parent / "native_driver.py"
 HAS_DISPLAY = bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")) or sys.platform != "linux"
 MAX_P95_MS = 50  # o spike mediu ~10 ms; acima disso algo regrediu de verdade
 
+LINUX = sys.platform == "linux"
 pytestmark = [pytest.mark.native, pytest.mark.skipif(not HAS_DISPLAY, reason="precisa de uma tela")]
 
 
@@ -48,6 +49,7 @@ def test_fast_typing_keeps_text_order_and_caret_at_the_end():
         print(f"\ntecla a cada {burst['gap_ms']} ms: {burst['stale_writes']} escritas antigas no campo")
 
 
+@pytest.mark.skipif(not LINUX, reason="mede a memória do processo por /proc")
 @pytest.mark.parametrize("scenario", ["mem-counter", "mem-list"])
 def test_memory_and_dom_stay_flat_over_thousands_of_events(scenario):
     result = run(scenario)
@@ -62,6 +64,7 @@ def test_file_drop_delivers_real_paths_through_the_native_bridge():
     run("filedrop")
 
 
+@pytest.mark.skipif(not LINUX, reason="confere pelo Qt que a segunda janela nasce escondida")
 def test_second_window_is_headless_shares_state_and_closes_by_its_titlebar():
     run("windows")
 

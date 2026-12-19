@@ -96,7 +96,7 @@ def web_base(monkeypatch):
     app = App(Demo(), lambda s: iter(()))
     thread = threading.Thread(target=web.run_web, args=(app,), kwargs={"smoke": 3}, daemon=True)
     thread.start()
-    deadline = time.monotonic() + 3
+    deadline = time.monotonic() + 10  # runner lento demora a subir o servidor
     while not printed and time.monotonic() < deadline:
         time.sleep(0.01)
     yield printed[0].split(" em ")[1].split("/#")[0]
