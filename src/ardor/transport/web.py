@@ -157,8 +157,9 @@ def _handler(session: Session, transport: WebTransport, token: str) -> type[Base
     return Handler
 
 
-def run_web(app: App[Any], *, port: int = 0, smoke: float | None = None) -> State:
-    open_browser = not os.environ.get("ARDOR_NO_BROWSER")  # testes e CI não abrem o navegador
+def run_web(app: App[Any], *, port: int = 0, smoke: float | None = None, headless: bool = False) -> State:
+    # testes, CI e --headless não abrem o navegador
+    open_browser = not (headless or os.environ.get("ARDOR_NO_BROWSER"))
     token = secrets.token_urlsafe(24)
     transport = WebTransport()
     session = Session(app, transport)

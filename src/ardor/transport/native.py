@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import os
 import sys
+import threading
 import time
 from collections.abc import Callable
 from functools import partial
@@ -120,10 +121,31 @@ def _menu_handler(session: Session, item: MenuItem) -> Any:
     return run
 
 
+def headless_env() -> None:
+    """Prepara o Qt para rodar sem tela. Tem de vir antes de o webview iniciar; só faz algo no Linux."""
+    if not sys.platform.startswith("linux"):
+        return  # shortcut: sem tela só no Linux/Qt; no Windows/macOS a janela aparece, quando alguém precisar
+    os.environ["QT_QPA_PLATFORM"] = "offscreen"
+    os.environ["QT_QUICK_BACKEND"] = "software"  # só offscreen sai em branco: o WebEngine precisa dos dois e do flag
+    flags = os.environ.get("QTWEBENGINE_CHROMIUM_FLAGS", "")
+    if "--disable-gpu" not in flags.split():
+        os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = f"{flags} --disable-gpu".strip()
+
+
 def run_native(
-    app: App[Any], *, smoke: float | None = None, driver: Callable[[NativeTransport], None] | None = None
+    app: App[Any],
+    *,
+    smoke: float | None = None,
+    driver: Callable[[NativeTransport], None] | None = None,
+    headless: bool = False,
+    screenshot: str | Path | None = None,
 ) -> State:
-    """Abre a janela e roda até ela fechar. `driver(transport)` roda numa thread com a janela aberta (testes)."""
+    """Abre a janela e roda até ela fechar. `driver(transport)` roda numa thread com a janela aberta (testes).
+
+    `headless` esconde a janela; `screenshot` (que implica headless) salva um PNG da página montada e fecha.
+    """
+    if headless or screenshot:
+        headless_env()
     transport = NativeTransport()
     session = Session(app, transport)
     menus: tuple[Menu, ...] = app.menu
@@ -133,13 +155,15 @@ def run_native(
         js_api=Bridge(session),
         width=app.size[0],
         height=app.size[1],
-        min_size=app.min_size,
+        min_size=app.size if screenshot else app.min_size,  # a foto tem de sair do tamanho pedido
         menu=_menu(menus, session) if menus else [],
         background_color="#0a0a0a" if app.theme == "dark" else "#ffffff",
     )
     gui = "qt" if sys.platform.startswith("linux") else None
     if smoke is not None:
         driver = partial(_smoke, seconds=smoke)
+    if screenshot is not None:
+        driver = partial(_screenshot, path=Path(screenshot))
     if driver is None:
         webview.start(gui=gui, debug=app.dev)
     else:
@@ -154,3 +178,34 @@ def _smoke(transport: NativeTransport, seconds: float) -> None:
     mounted = transport.win.evaluate_js("document.querySelectorAll('[data-id]').length") if transport.win else 0
     print(json.dumps({"mode": "native", "mounted_nodes": mounted, "ok": bool(mounted)}))
     transport.close()
+
+
+def _screenshot(transport: NativeTransport, path: Path, timeout: float = 15.0) -> None:
+    """Espera a página montar, salva um PNG da view e fecha. Imprime o resultado em JSON."""
+    win: Any = transport.win
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline and not _mounted(win):
+        time.sleep(0.05)
+    time.sleep(0.3)  # deixa fontes e transições terminarem antes da foto
+    saved: list[bool] = []
+    done = threading.Event()
+
+    def grab() -> None:  # roda na thread da GUI: o Qt não deixa tocar widgets de outra
+        saved.append(win.native.webview.grab().save(str(path)))
+        done.set()
+
+    from qtpy.QtCore import QTimer
+
+    QTimer.singleShot(
+        0, win.native, grab
+    )  # shortcut: só Qt (Linux); em outras GUIs falta o equivalente, quando precisar
+    done.wait(5)
+    print(json.dumps({"mode": "native", "screenshot": str(path), "ok": bool(saved and saved[0])}))
+    transport.close()
+
+
+def _mounted(win: Any) -> bool:
+    try:
+        return int(win.evaluate_js("document.querySelectorAll('[data-id]').length") or 0) > 1
+    except Exception:  # a página ainda está carregando
+        return False

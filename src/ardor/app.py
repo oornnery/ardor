@@ -153,23 +153,43 @@ class App[S: State]:
             "dev": self.dev,
         }
 
-    def run(self, *, web: bool | None = None, port: int = 0, smoke: float | None = None) -> S:
+    def run(
+        self,
+        *,
+        web: bool | None = None,
+        port: int = 0,
+        smoke: float | None = None,
+        headless: bool | None = None,
+        screenshot: str | Path | None = None,
+    ) -> S:
         """Abre a app e devolve o estado final.
 
-        Pela linha de comando: `--web`, `--port N`, `--dev` e `--smoke SEGUNDOS` (abre, espera e fecha).
+        Pela linha de comando: `--web`, `--port N`, `--dev`, `--smoke SEGUNDOS` (abre, espera e fecha),
+        `--headless` (janela sem aparecer; com `--web`, sem abrir o navegador) e `--screenshot ARQ.png`
+        (implica headless: salva um PNG do tamanho de `size` e fecha; só no modo nativo) e `--size LxA`
+        (troca `size`, para fotos).
         """
         args = _parse_args()
         web = args.web if web is None else web
         self.dev = self.dev or args.dev
+        if args.size:
+            self.size = args.size
         smoke = args.smoke if smoke is None else smoke
+        screenshot = args.screenshot if screenshot is None else screenshot
+        headless = (args.headless if headless is None else headless) or bool(screenshot)
         logging.basicConfig(level=logging.INFO if self.dev else logging.WARNING, format="%(message)s")
         if web:
             from .transport.web import run_web
 
-            return cast("S", run_web(self, port=args.port or port, smoke=smoke))
+            return cast("S", run_web(self, port=args.port or port, smoke=smoke, headless=headless))
         from .transport.native import run_native
 
-        return cast("S", run_native(self, smoke=smoke))
+        return cast("S", run_native(self, smoke=smoke, headless=headless, screenshot=screenshot))
+
+
+def _size(text: str) -> tuple[int, int]:
+    width, _, height = text.lower().partition("x")
+    return int(width), int(height)
 
 
 def _parse_args() -> argparse.Namespace:
@@ -178,6 +198,9 @@ def _parse_args() -> argparse.Namespace:
     parser.add_argument("--port", type=int, default=0)
     parser.add_argument("--dev", action="store_true")
     parser.add_argument("--smoke", type=float, default=None)
+    parser.add_argument("--headless", action="store_true")
+    parser.add_argument("--screenshot", default=None, metavar="ARQUIVO.png")
+    parser.add_argument("--size", type=_size, default=None, metavar="LxA")
     args, _ = parser.parse_known_args(sys.argv[1:])
     return args
 
