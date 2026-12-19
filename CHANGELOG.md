@@ -2,6 +2,13 @@
 
 Versões marcadas com tags no git. Até a 0.0.4 o pacote se chamava `leve` (nome provisório).
 
+## 0.0.9 (2026-12-19)
+
+- `Mermaid` e `Map` (+ `Marker`), com as libs em pacotes extras: `ardor[mermaid]`, `ardor[map]`, `ardor[all]`.
+  O pacote base não leva mermaid nem Leaflet; a lib carrega só quando o componente aparece.
+- O bloco ` ```mermaid ` do `Markdown` vira diagrama.
+- Repositório vira um workspace do uv com `packages/ardor-mermaid` e `packages/ardor-leaflet`.
+
 ## 0.0.8 (2026-12-19)
 
 - `DataTable` + `TableState`: a tabela pronta do shadcn (filtro, menu de colunas, ordenação, seleção com

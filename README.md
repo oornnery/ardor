@@ -133,7 +133,7 @@ pela mesma fila, então o estado nunca é gravado por duas threads ao mesmo temp
 
 ## Componentes
 
-Todos saem de `from ardor import ...` (146 nomes).
+Todos saem de `from ardor import ...` (149 nomes).
 
 | Grupo | Componentes |
 |---|---|
@@ -146,6 +146,7 @@ Todos saem de `from ardor import ...` (146 nomes).
 | Moldura | `ThemeToggle` (a lua/sol do canto; `ThemeToggle(S.dark)` também grava o campo), `SearchButton` (campo do cabeçalho que abre a paleta), `Fab` (botão redondo no canto), `Shortcuts` (lista de atalhos por grupo), `Appearance` (modo, cor base, destaque, raio, escala e animações, ligado a um `Look`) |
 | Grupos | `ButtonGroup` (botões colados), `InputGroup` (campo com ícone, texto, botão ou `Kbd` na mesma borda), `Item` + `ItemGroup` (linha com mídia, título, descrição e ações), `Resizable` (N painéis com divisores arrastáveis) |
 | Gráficos | `Sparkline`, `LineChart`, `AreaChart`, `BarChart` (`horizontal=`, `stacked=`), `PieChart` (`donut=`), `RadialChart`: SVG gerado no Python, cores `--chart-1..5`, `legend=`, tooltip no mouse e no teclado |
+| Com lib externa (extras) | `Mermaid` (diagramas; o bloco ` ```mermaid ` do `Markdown` também), `Map` + `Marker` (Leaflet com OpenStreetMap, clique no mapa e nos marcadores) |
 | Próprios | `Html` (t-strings), `Element`, `JsComponent` |
 
 Todo campo aceita `info="..."`, que põe um ⓘ com a dica ao lado do rótulo; `Switch(..., description=)` vira a
@@ -159,6 +160,17 @@ tema neutral com o matiz de cada uma (aproximação), e a escala não mexe em ta
 
 O menu nativo da janela usa os mesmos itens: `App(menu=[Menu("Arquivo", [MenuItem("Abrir", Dash.open,
 shortcut="ctrl+o"), MenuSeparator()])])`; o `shortcut` vira atalho da app.
+
+As libs JS de fora não vêm no pacote base. Cada uma é um pacote extra, carregado só quando o componente
+aparece na tela:
+
+```bash
+pip install 'ardor[mermaid]'   # Mermaid (2,6 MB)
+pip install 'ardor[map]'       # Map, com Leaflet (o mapa busca as imagens do OpenStreetMap pela rede)
+pip install 'ardor[all]'
+```
+
+Sem o extra, criar o componente dá erro com o comando de instalação.
 
 ## Exemplos
 
@@ -178,6 +190,7 @@ uv run python examples/todo.py --web
 | `gallery_layout.py` | todos os componentes de layout, conteúdo, sobreposição e gráficos |
 | `gallery_inputs.py` | todos os de entrada e dados, com uma tabela de 50 mil linhas |
 | `datatable.py` | `DataTable` com 5 mil pedidos: filtro, colunas, seleção, paginação, Badge por status e menu de ações |
+| `embeds.py` | diagrama Mermaid, Markdown com bloco mermaid e mapa com marcadores |
 | `charts.py` | painel só de gráficos: área, linha, barras, pizza, donut e radial |
 | `painel.py` | painel denso no modo compacto: cartões com ação, mini estatísticas, pílulas de estado, formulário com dicas ⓘ, barra lateral com grupo e rodapé, busca, paleta agrupada, painel de aparência, atalhos (Ctrl+/), lista ordenável |
 
@@ -279,13 +292,13 @@ O desenho completo, com as alternativas pesadas e as medições dos protótipos,
 
 ## Estado do projeto
 
-Versão 0.0.8, ainda não publicada no PyPI. Histórico por versão no [`CHANGELOG.md`](CHANGELOG.md).
+Versão 0.0.9, ainda não publicada no PyPI. Histórico por versão no [`CHANGELOG.md`](CHANGELOG.md).
 
 ### O que já tem
 
 - **Núcleo**: `State` com rascunho, view com `yield`/`with`, diff por key, `lazy()`, handlers síncronos e
   `async`, `background()`, `every()` e os efeitos listados em [Como funciona](#como-funciona).
-- **146 nomes públicos**: todos os componentes das fases MVP e v1 do desenho e boa parte da fase "depois"
+- **149 nomes públicos**: todos os componentes das fases MVP e v1 do desenho e boa parte da fase "depois"
   (Calendar, DatePicker, Drawer, HoverCard, Menubar, Carousel, Tree, Log, gráficos), além de peças que o
   desenho deixava para o futuro, como a `SortableList`.
 - **Dois modos**: janela nativa (pywebview, sem porta) e navegador (`--web`), com o mesmo código da app.
@@ -294,9 +307,9 @@ Versão 0.0.8, ainda não publicada no PyPI. Histórico por versão no [`CHANGEL
 - **Tema**: claro, escuro e sistema; tokens próprios; `Appearance` em tempo real; modo compacto; Geist.
 - **Saídas de emergência**: `Html`, `Element`, `JsComponent`, `css=`/`js=` com o CSS do usuário em
   `@layer user`.
-- **Testes**: `Tester` sem janela, 150 testes na rodada padrão e 7 na janela nativa (headless por padrão) e medem a
+- **Testes**: `Tester` sem janela, 162 testes na rodada padrão e 7 na janela nativa (headless por padrão) e medem a
   latência.
-- **Empacotamento** com PyInstaller testado no Linux, e 11 exemplos, dois deles apps reais (`dashboard.py` e
+- **Empacotamento** com PyInstaller testado no Linux, e 12 exemplos, dois deles apps reais (`dashboard.py` e
   `logs.py`).
 
 ### O que falta
@@ -334,8 +347,9 @@ Nada disto está implementado. Fica registrado com o que cada item precisa.
 - **Libs externas de JS e CSS.** Continua sem exigir JS, CSS ou Node de quem usa, mas quem quiser deve
   conseguir usar uma lib pronta (gráficos, editor de código, mapas). Hoje `js=`, `css=` e `JsComponent`
   aceitam só arquivo local ou código, que vão embutidos na página: não há `import` de pacote npm nem URL.
-  Falta carregar pacotes (módulos ES com import map, ou o bundle do pacote) e um exemplo funcionando com
-  uma lib conhecida.
+  Mermaid e Leaflet já funcionam assim, como pacotes extras (`ardor[mermaid]`, `ardor[map]`). Falta o
+  mesmo caminho para uma lib qualquer escolhida por quem usa (módulos ES com import map, ou o bundle do
+  pacote).
 
 A lista longa de ideias para depois (DataGrid, Kanban, Chat, editor de código, geradores de formulário...)
 está no apêndice B do [desenho](docs/design.md#apêndice-b-catálogo-completo-mapa).
