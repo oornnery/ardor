@@ -26,11 +26,17 @@ ACCENT_LABELS = {
 }
 
 
+def _theme_mode(mode: Any) -> str:
+    """Valida o modo que a página mandou e aplica o tema; o handler do usuário recebe "light" ou "dark"."""
+    if mode not in ("light", "dark"):
+        raise ValueError("tema esperado: light ou dark")
+    set_theme(mode)
+    return mode
+
+
 def _theme_handler(setter: Any) -> Handler:
     def handler(state: Any, mode: Any) -> None:
-        if mode not in ("light", "dark"):
-            raise ValueError("tema esperado: light ou dark")
-        set_theme(mode)
+        _theme_mode(mode)
         if setter is not None:
             setter(state, mode == "dark")
 
@@ -41,14 +47,18 @@ class ThemeToggle(Node):
     """A lua (ou sol) que troca claro/escuro, no canto do cabeçalho como nos templates shadcn.
 
     `ThemeToggle()` não precisa de campo; `ThemeToggle(S.dark)` também grava o campo, para quem lê o tema no State.
+    `on_change=S.themed` roda depois de trocar o tema e recebe "light" ou "dark".
     """
 
     kind = "theme-toggle"
 
-    def __init__(self, target: Any = None, **props: Any) -> None:
+    def __init__(self, target: Any = None, *, on_change: Handler | None = None, **props: Any) -> None:
         _current, setter = bind(target)
         super().__init__(moon=icon_svg("moon"), sun=icon_svg("sun"), **props)
-        self.on("change", _theme_handler(setter))
+        if on_change is not None:
+            self.on("change", on_change, clean=_theme_mode)
+        else:
+            self.on("change", _theme_handler(setter))
 
 
 class SearchButton(Node):
@@ -121,6 +131,7 @@ class Appearance(Node):
     Liga a um campo `Look`: `Popover(Button(icon="moon"), Appearance(S.look))`. Aplica na hora; para guardar
     entre aberturas, salve `state.look` onde preferir. Fica valendo enquanto o painel estiver na árvore.
     `heading=False` tira o título, para pôr o painel num `Card` que já tem o seu.
+    `on_change=S.restyle` substitui a gravação no campo e recebe o `Look` já validado.
     """
 
     kind = "appearance"
@@ -144,4 +155,7 @@ class Appearance(Node):
             scales=list(SCALES),
             **props,
         )
-        self.on("change", on_change or _clean_handler(_clean_look, setter), value)
+        if on_change is not None:
+            self.on("change", on_change, value, clean=_clean_look)
+        else:
+            self.on("change", _clean_handler(_clean_look, setter))

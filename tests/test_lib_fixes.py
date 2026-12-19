@@ -231,3 +231,58 @@ def test_renderer_fixes_in_native_window():
     assert lines, f"sem resposta:\n{done.stdout[-1500:]}\n{done.stderr[-1500:]}"
     result = json.loads(lines[-1])
     assert result.get("ok"), result.get("error", "") + "\n" + result.get("trace", "")
+
+
+def test_button_to_navigates() -> None:
+    from ardor import App, Button, State, Text
+
+    class S(State):
+        pass
+
+    def home(s: S):
+        yield Button("ir", to="other", key="go")
+
+    def other(s: S):
+        yield Text("outra")
+
+    t = Tester(App(S(), pages={"home": home, "other": other}))
+    t.click("go")
+    assert t.page == "other"
+
+
+def test_theme_toggle_on_change_gets_a_validated_mode() -> None:
+    from ardor import App, State, ThemeToggle
+
+    class S(State):
+        mode: str = ""
+
+        def themed(self, mode: str) -> None:
+            self.mode = mode
+
+    def view(s: S):
+        yield ThemeToggle(on_change=S.themed, key="t")
+
+    t = Tester(App(S(), view))
+    t.send("t", "change", "dark")
+    assert t.state.mode == "dark"
+    t.send("t", "change", "<script>")
+    assert t.state.mode == "dark"  # recusado: o handler nem roda
+
+
+def test_appearance_on_change_gets_a_validated_look() -> None:
+    from ardor import App, Appearance, Look, State
+
+    class S(State):
+        look: Look = Look()
+
+        def restyle(self, look: Look) -> None:
+            self.look = look
+
+    def view(s: S):
+        yield Appearance(S.look, on_change=S.restyle, key="a")
+
+    t = Tester(App(S(), view))
+    t.send("a", "change", {"mode": "dark"})
+    assert t.state.look.mode == "dark"
+    t.send("a", "change", {"mode": "dark", "radius": "999px"})
+    assert t.state.look == Look(mode="dark")  # fora das opções: recusado

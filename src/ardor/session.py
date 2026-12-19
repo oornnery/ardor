@@ -232,7 +232,7 @@ class Session:
         target, path = self._target(callback.fn, draft)
         args = [] if callback.value is UNSET else [callback.value]
         if data is not UNSET:
-            args.append(data)
+            args.append(callback.clean(data) if callback.clean else data)
         result = fn(target, *args[: max(_positional_count(fn) - 1, 0)])
         if not path:
             return result

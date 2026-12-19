@@ -13,6 +13,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable
 from typing import Any, Literal
 
+from ..effects import go
 from ..icons import icon_svg
 from ..tree import UNSET, Node, bind
 from ._validate import (
@@ -43,7 +44,8 @@ def _debounce(ms: int) -> int | None:
 
 
 class Button(Node):
-    """Botão com as variantes do shadcn. `value=` é o que o handler recebe (ações por item, sem lambda)."""
+    """Botão com as variantes do shadcn. `value=` é o que o handler recebe (ações por item, sem lambda).
+    `to="orders"` navega para uma página de `App(pages=...)`; `to=-1` volta."""
 
     kind = "button"
 
@@ -60,8 +62,11 @@ class Button(Node):
         disabled: bool | None = None,
         loading: bool | None = None,
         submit: bool | None = None,
+        to: str | int | None = None,
         **props: Any,
     ) -> None:
+        if to is not None:
+            on_click, value = go, to
         super().__init__(
             text=text,
             variant=variant,

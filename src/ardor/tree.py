@@ -25,6 +25,7 @@ class Callback:
 
     fn: Callable[..., Any]
     value: Any = UNSET
+    clean: Callable[[Any], Any] | None = None  # valida o dado da página antes de o handler do usuário vê-lo
 
 
 class Node:
@@ -43,10 +44,13 @@ class Node:
         self.data: Any = None  # o que fica no Python e não vai ao JS (as linhas de uma tabela)
         self._entered = False
 
-    def on(self, name: str, fn: Callable[..., Any] | None, value: Any = UNSET) -> Self:
-        """Liga um evento a um handler. `fn=None` não liga nada (fica fácil repassar argumentos opcionais)."""
+    def on(
+        self, name: str, fn: Callable[..., Any] | None, value: Any = UNSET, *, clean: Callable[[Any], Any] | None = None
+    ) -> Self:
+        """Liga um evento a um handler. `fn=None` não liga nada (fica fácil repassar argumentos opcionais).
+        `clean` valida o dado que vem da página; o handler recebe o que ele devolver."""
         if fn is not None:
-            self.events[name] = Callback(fn, value)
+            self.events[name] = Callback(fn, value, clean)
         return self
 
     def __enter__(self) -> Self:
