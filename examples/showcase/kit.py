@@ -260,6 +260,9 @@ def _pager_button(doc: Doc | None, icon: str, side: str):
     return Button(doc.name, variant="outline", icon_right=icon, to=doc.slug, key=key)
 
 
+IMPORT_WIDTH = 70  # caracteres de nomes que cabem na linha do import
+
+
 def page(name: str, description: str, *demos: Demo, props: Mapping[str, str] | None = None, also: tuple[str, ...] = ()):
     """A página de um componente: título, descrição, import, as demos, a tabela de props e anterior/próximo.
 
@@ -269,6 +272,8 @@ def page(name: str, description: str, *demos: Demo, props: Mapping[str, str] | N
     state = current_builder().state
     ui: DemoUi = state.ui  # ty: ignore[missing-attribute]
     names = ", ".join((name, *also))
+    if len(names) > IMPORT_WIDTH:  # muitos nomes: um por linha, como o ruff formata
+        names = "(\n" + "".join(f"    {n},\n" for n in (name, *also)) + ")"
     with Column(gap=8, css=READING, key=f"page-{current_page()}"):
         with Column(gap=2, key="intro"):
             yield Heading(name, level=1)

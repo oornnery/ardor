@@ -48,6 +48,9 @@ class LayoutState(State):
     back_clicks: int = 0
     tab: str = "overview"
     tab_inner: str = "perfil"
+    tab_line: str = "conta"
+    tab_vert: str = "geral"
+    slide_auto: int = 0
     open_a: bool = True
     open_b: bool = False
     open_c: bool = False

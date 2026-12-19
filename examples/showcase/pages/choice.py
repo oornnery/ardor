@@ -36,6 +36,10 @@ STACK = [("python", "Python"), ("rust", "Rust"), ("go", "Go"), ("typescript", "T
 STATUS = [("open", "Aberto", "dot:success"), ("review", "Em revisão", "dot:warning"), ("closed", "Fechado", "dot:info")]
 CODECS = [("opus", "Opus"), ("g722", "G.722"), ("pcmu", "PCMU"), ("pcma", "PCMA"), ("ilbc", "iLBC")]
 SWATCHES = ("#ef4444", "#f59e0b", "#22c55e", "#3b82f6", "#8b5cf6")
+LANGS = [
+    ("Compiladas", [("rust", "Rust"), ("go", "Go"), ("cpp", "C++", {"disabled": True})]),
+    ("Interpretadas", [("python", "Python"), ("ruby", "Ruby")]),
+]
 OTP_CODE = "482913"
 
 
@@ -47,6 +51,10 @@ def brazilian(iso: str) -> str:
 class ChoiceState(State):
     framework: str | None = "fastapi"
     stack: tuple[str, ...] = ("python", "sql")
+    topics: tuple[str, ...] = ("python",)
+    lang: str | None = None
+    searching: bool = False
+    more_langs: bool = False
     status: str | None = "review"
     tags: tuple[str, ...] = ("python", "ui")
     recipients: tuple[str, ...] = ()
@@ -54,6 +62,9 @@ class ChoiceState(State):
     window_day: str = "2026-12-15"
     deadline: str = ""
     trip: str = "2027-01-10"
+    holiday: tuple[str, str] = ("2026-12-21", "2026-12-26")
+    stay: tuple[str, str] = ("", "")
+    monday_day: str = "2026-12-22"
     color: str = "#6366f1"
     brand: str = "#22c55e"
     otp: str = ""
@@ -62,6 +73,14 @@ class ChoiceState(State):
     stars: int = 3
     nps: int = 8
     codecs: tuple[str, ...] = ("opus", "pcmu")
+
+    def toggle_searching(self) -> None:
+        self.searching = not self.searching
+
+    def toggle_langs(self) -> None:
+        self.more_langs = not self.more_langs
+        if not self.more_langs and self.lang == "ruby":
+            self.lang = None
 
     def check_code(self, code: str) -> None:
         ok = code == OTP_CODE
@@ -97,6 +116,41 @@ def combobox_dots(s):
     yield Combobox(ChoiceState.status, STATUS, label="Situação", placeholder="Filtrar por situação")
 
 
+def combobox_groups(s):
+    langs = [*LANGS, ("Outras", [("lua", "Lua")])] if s.choice.more_langs else LANGS
+    yield Combobox(ChoiceState.lang, langs, label="Linguagem", placeholder="Buscar...")
+    yield Button(
+        "Tirar a Lua" if s.choice.more_langs else "Adicionar a Lua",
+        variant="outline",
+        size="sm",
+        on_click=ChoiceState.toggle_langs,
+    )
+
+
+def combobox_create(s):
+    yield Combobox(
+        ChoiceState.topics,
+        STACK,
+        multi=True,
+        allow_create=True,
+        label="Assuntos",
+        placeholder="Digite e crie um novo...",
+    )
+    yield Text(f"Valor: {', '.join(s.choice.topics) or 'nada'}", muted=True, size="sm")
+
+
+def combobox_loading(s):
+    yield Combobox(
+        ChoiceState.framework, [] if s.choice.searching else FRAMEWORKS, label="Framework", loading=s.choice.searching
+    )
+    yield Button(
+        "Terminar a busca" if s.choice.searching else "Buscar de novo",
+        variant="outline",
+        size="sm",
+        on_click=ChoiceState.toggle_searching,
+    )
+
+
 def combobox_disabled(s):
     yield Combobox("flask", FRAMEWORKS, label="Framework", disabled=True)
 
@@ -109,11 +163,22 @@ def combobox(s):
         demo(combobox_basic, "Padrão", "Cada opção é `(valor, rótulo)`; um terceiro item põe ícone.", width=22),
         demo(combobox_multi, "Várias escolhas", "Com `multi=True` o valor é uma tupla.", width=22),
         demo(combobox_dots, "Com ponto de estado", '`"dot:success"` no terceiro item pinta um ponto.', width=22),
+        demo(
+            combobox_groups,
+            "Grupos, opção desabilitada e lista que muda",
+            "Mexer em `options` atualiza a lista.",
+            width=22,
+        ),
+        demo(combobox_create, "Criar o que não existe", '`allow_create=True` oferece "Criar «texto»".', width=22),
+        demo(combobox_loading, "Carregando", "`loading=True` põe um spinner na lista.", width=22),
         demo(combobox_disabled, "Desabilitado", width=22),
         props={
             "target": "O campo com a escolha (ou a tupla, com `multi`).",
-            "options": "Lista de `(valor, rótulo)`, com ícone Lucide ou `dot:<tom>` opcional.",
+            "options": "Lista de `(valor, rótulo)`, com ícone Lucide ou `dot:<tom>` opcional; "
+            '`{"disabled": True}` no último item e `("Grupo", [opções])`, como no `Select`.',
             "multi": "Permite várias escolhas; o valor vira uma tupla.",
+            "allow_create": 'Sem opção que bata, oferece "Criar «texto»" e entrega o texto novo (até 100 letras).',
+            "loading": "Mostra um spinner na lista.",
             "placeholder": "Texto com nada escolhido.",
             "label": "Rótulo acima do campo.",
             "description": "Dica abaixo.",
@@ -178,6 +243,16 @@ def calendar_range(s):
     yield Text("Só de 10 a 28 de dezembro.", muted=True, size="sm")
 
 
+def calendar_period(s):
+    yield Calendar(ChoiceState.holiday, mode="range")
+    start, end = s.choice.holiday
+    yield Text(f"De {brazilian(start)} a {brazilian(end)}", muted=True, size="sm")
+
+
+def calendar_monday(s):
+    yield Calendar(ChoiceState.monday_day, first_day=1)
+
+
 def calendar_disabled(s):
     yield Calendar("2026-12-24", disabled=True)
 
@@ -186,14 +261,23 @@ def calendar_disabled(s):
 def calendar(s):
     yield page(
         "Calendar",
-        "Calendário do mês. O valor é uma data ISO (`AAAA-MM-DD`); setas andam pelos dias.",
+        "Calendário do mês. O valor é uma data ISO (`AAAA-MM-DD`); setas andam pelos dias; "
+        "mês e ano ficam no cabeçalho.",
         demo(calendar_basic, "Padrão", "PageUp e PageDown trocam o mês; a troca roda só no navegador."),
         demo(calendar_range, "Com limites", "`min` e `max` desligam os dias de fora."),
+        demo(
+            calendar_period,
+            "Intervalo",
+            "O primeiro clique marca o início, o segundo o fim.",
+        ),
+        demo(calendar_monday, "Semana a partir da segunda", "`first_day=1`."),
         demo(calendar_disabled, "Desabilitado"),
         props={
-            "target": "Um campo de texto com a data ISO.",
+            "target": 'Um campo com a data ISO; com `mode="range"`, a tupla `(início, fim)`.',
             "min": "Primeira data aceita.",
             "max": "Última data aceita.",
+            "mode": '`"single"` (padrão) ou `"range"`.',
+            "first_day": "Primeiro dia da semana: 0 domingo (padrão), 1 segunda.",
             "on_change": "Handler que recebe a data; no lugar da gravação automática.",
             "disabled": "Desliga o calendário.",
         },
@@ -218,6 +302,12 @@ def datepicker_limits(s):
     )
 
 
+def datepicker_range(s):
+    yield DatePicker(ChoiceState.stay, label="Hospedagem", mode="range", first_day=1)
+    start, end = s.choice.stay
+    yield Text(f"De {brazilian(start)} a {brazilian(end)}", muted=True, size="sm")
+
+
 def datepicker_error(s):
     late = bool(s.choice.deadline) and s.choice.deadline < "2026-12-19"
     yield DatePicker(ChoiceState.deadline, label="Prazo", error="O prazo já passou." if late else None)
@@ -231,19 +321,22 @@ def datepicker_disabled(s):
 def date_picker(s):
     yield page(
         "DatePicker",
-        "Um botão com a data que abre o `Calendar` num popover.",
-        demo(datepicker_basic, "Padrão", width=20),
+        "Campo para digitar `dd/mm/aaaa` e botão que abre o `Calendar` num popover.",
+        demo(datepicker_basic, "Padrão", "Digite a data ou escolha no calendário.", width=20),
         demo(datepicker_limits, "Com limites", width=20),
+        demo(datepicker_range, "Intervalo", "Digite `dd/mm/aaaa - dd/mm/aaaa` ou clique início e fim.", width=22),
         demo(datepicker_error, "Com erro", "O erro vem da view; aqui, uma data anterior a hoje.", width=20),
         demo(datepicker_disabled, "Desabilitado", width=20),
         props={
-            "target": "Um campo de texto com a data ISO.",
+            "target": 'Um campo com a data ISO; com `mode="range"`, a tupla `(início, fim)`.',
             "min": "Primeira data aceita.",
             "max": "Última data aceita.",
-            "label": "Rótulo acima do botão.",
+            "mode": '`"single"` (padrão) ou `"range"`.',
+            "first_day": "Primeiro dia da semana: 0 domingo (padrão), 1 segunda.",
+            "label": "Rótulo acima do campo.",
             "description": "Dica abaixo.",
             "error": "Mensagem de erro.",
-            "placeholder": "Texto do botão sem data.",
+            "placeholder": "Texto do campo sem data.",
             "on_change": "Handler que recebe a data; no lugar da gravação automática.",
             "disabled": "Desliga o seletor.",
         },
@@ -254,9 +347,8 @@ def date_picker(s):
 
 
 def color_basic(s):
-    with Row(gap=3, align="end"):
-        yield ColorPicker(ChoiceState.color, label="Cor do tema")
-        yield Badge(s.choice.color.upper(), tone="outline")
+    yield ColorPicker(ChoiceState.color, label="Cor do tema")
+    yield Text(f"Cor: {s.choice.color}", muted=True, size="sm")
 
 
 def color_swatches(s):
@@ -282,8 +374,8 @@ def color_disabled(s):
 def color_picker(s):
     yield page(
         "ColorPicker",
-        "Cor `#rrggbb` no seletor nativo do sistema.",
-        demo(color_basic, "Padrão", "O valor é sempre `#rrggbb` em minúsculas."),
+        "Cor `#rrggbb`: amostra que abre o seletor do sistema e campo para digitar o hex.",
+        demo(color_basic, "Padrão", "Aceita `#rgb` e `#rrggbb`; o valor é sempre `#rrggbb` em minúsculas."),
         demo(color_swatches, "Com amostras", "Botões fixos e o seletor gravam no mesmo campo.", width=20),
         demo(color_disabled, "Desabilitado"),
         props={

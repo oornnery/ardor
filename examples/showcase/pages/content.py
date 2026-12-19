@@ -49,6 +49,8 @@ class ContentState(State):
     progress: int = 30
     running: bool = False
     step: int = 1
+    step_v: int = 1
+    step_error: bool = False
     banner_open: bool = True
     alert_open: bool = True
     loaded: bool = False
@@ -99,6 +101,9 @@ class ContentState(State):
 
     def more(self) -> None:
         self.bump(10)
+
+    def toggle_step_error(self) -> None:
+        self.step_error = not self.step_error
 
     def next_step(self) -> None:
         self.step = min(self.step + 1, 3)

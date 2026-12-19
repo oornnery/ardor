@@ -18,9 +18,12 @@ from ardor import (
     Input,
     Menubar,
     MenubarMenu,
+    MenuCheck,
     MenuItem,
     MenuLabel,
+    MenuRadio,
     MenuSeparator,
+    MenuSub,
     Popover,
     Row,
     Sheet,
@@ -61,6 +64,39 @@ class OverlayState(State):
     picked: str = ""
     bookmarked: bool = False
     removed: bool = False
+    grid: bool = True
+    ruler: bool = False
+    layout: str = "list"
+    big: bool = False
+    big_size: str = "lg"
+    locked: bool = False
+    panel: bool = False
+    panel_size: str = "md"
+    lock_sheet: bool = False
+
+    def open_big(self, size: str) -> None:
+        self.big_size = size
+        self.big = True
+
+    def close_big(self) -> None:
+        self.big = False
+
+    def open_locked(self) -> None:
+        self.locked = True
+
+    def close_locked(self) -> None:
+        self.locked = False
+        toast("Confirmado", tone="success")
+
+    def open_panel(self, size: str) -> None:
+        self.panel_size = size
+        self.panel = True
+
+    def open_lock_sheet(self) -> None:
+        self.lock_sheet = True
+
+    def close_lock_sheet(self) -> None:
+        self.lock_sheet = False
 
     def open_dialog(self) -> None:
         self.dialog = True
@@ -162,6 +198,31 @@ def dialog_form(s):
             yield Button("Salvar", variant="primary", on_click=OverlayState.save_name)
 
 
+def dialog_size(s):
+    with Row(gap=2, wrap=True, justify="center"):
+        for size in ("sm", "md", "lg", "xl", "full"):
+            yield Button(size, variant="outline", on_click=OverlayState.open_big, value=size, key=size)
+    with Dialog(
+        open=OverlayState.big,
+        size=s.overlay.big_size,
+        title=f"Janela {s.overlay.big_size}",
+        description="A largura muda com `size`.",
+    ):
+        yield Text("O conteúdo se ajusta; em `full` a janela ocupa quase toda a tela.")
+        yield Row(Button("Fechar", on_click=OverlayState.close_big), justify="end")
+
+
+def dialog_locked(s):
+    yield Button("Aceitar a política", variant="outline", on_click=OverlayState.open_locked)
+    with Dialog(
+        open=OverlayState.locked,
+        dismissable=False,
+        title="Política atualizada",
+        description="Clicar fora e Esc não fecham: escolha um botão.",
+    ):
+        yield Row(Button("Li e aceito", variant="primary", on_click=OverlayState.close_locked), justify="end")
+
+
 @docs("overlay", "Dialog")
 def dialog(s):
     yield page(
@@ -172,7 +233,11 @@ def dialog(s):
             dialog_danger, "Ação destrutiva", "Para uma pergunta pronta, `confirm()` faz o mesmo sem montar o diálogo."
         ),
         demo(dialog_form, "Com formulário", "Os campos de dentro gravam no estado como em qualquer lugar."),
+        demo(dialog_size, "Tamanhos", "`size`: `sm`, `md` (padrão), `lg`, `xl` e `full`."),
+        demo(dialog_locked, "Sem fechar por fora", "`dismissable=False`: só os botões fecham."),
         props={
+            "size": "Largura: `sm`, `md` (padrão), `lg`, `xl` ou `full`.",
+            "dismissable": "`False` impede fechar com clique no fundo e Esc; só os botões fecham. Padrão `True`.",
             "open": "Um campo booleano do estado (`Estado.campo`): liga e desliga a janela.",
             "title": "Título da janela.",
             "description": "Texto de apoio abaixo do título.",
@@ -199,13 +264,32 @@ def sheet_sides(s):
         yield Button("Salvar", variant="primary", on_click=OverlayState.save_sheet)
 
 
+def sheet_size(s):
+    with Row(gap=2, wrap=True, justify="center"):
+        for size in ("sm", "md", "lg", "xl", "full"):
+            yield Button(size, variant="outline", on_click=OverlayState.open_panel, value=size, key=size)
+        yield Button("Sem fechar por fora", variant="outline", on_click=OverlayState.open_lock_sheet)
+    with Sheet(open=OverlayState.panel, size=s.overlay.panel_size, title=f"Painel {s.overlay.panel_size}"):
+        yield Text("A largura muda com `size`.", muted=True)
+    with Sheet(
+        open=OverlayState.lock_sheet,
+        dismissable=False,
+        title="Termine antes de sair",
+        description="Clicar fora e Esc não fecham.",
+    ):
+        yield Button("Concluir", variant="primary", on_click=OverlayState.close_lock_sheet)
+
+
 @docs("overlay", "Sheet")
 def sheet(s):
     yield page(
         "Sheet",
         "Painel que desliza de uma borda da janela, para detalhes e ajustes sem sair da tela.",
         demo(sheet_sides, "Lados", '`side` aceita `"right"` (padrão), `"left"`, `"top"` e `"bottom"`.'),
+        demo(sheet_size, "Tamanhos", "`size` muda a largura; `dismissable=False` só deixa os botões fecharem."),
         props={
+            "size": "Largura (altura em `top`/`bottom`): `sm`, `md` (padrão), `lg`, `xl` ou `full`.",
+            "dismissable": "`False` impede fechar com clique no fundo e Esc; só os botões fecham. Padrão `True`.",
             "open": "Um campo booleano do estado: liga e desliga o painel.",
             "side": "A borda de onde o painel sai.",
             "title": "Título do painel.",
@@ -296,6 +380,19 @@ def tooltip_sides(s):
         yield Tooltip(Button("Direita", variant="outline"), "side='right'", side="right")
 
 
+def tooltip_align(s):
+    with Row(gap=2, wrap=True, justify="center"):
+        for align in ("start", "center", "end"):
+            yield Tooltip(Button(f"align={align}", variant="outline"), f"align='{align}'", side="bottom", align=align)
+
+
+def tooltip_delay(s):
+    with Row(gap=2, wrap=True, justify="center"):
+        yield Tooltip(Button("Na hora", variant="outline"), "delay=0", delay=0)
+        yield Tooltip(Button("Padrão (0,3 s)", variant="outline"), "delay=0.3")
+        yield Tooltip(Button("Devagar", variant="outline"), "delay=1", delay=1)
+
+
 def tooltip_badge(s):
     yield Tooltip(Badge("Beta", tone="outline"), "Pode mudar sem aviso")
 
@@ -307,12 +404,18 @@ def tooltip(s):
         "Dica curta ao passar o mouse ou focar o componente com o teclado.",
         demo(tooltip_basic, "Padrão", "Passe o mouse no botão."),
         demo(tooltip_sides, "Lados", "`side` escolhe onde a dica aparece."),
+        demo(
+            tooltip_align, "Alinhamento", "`align` alinha a dica ao longo do componente; sem espaço, ela vira de lado."
+        ),
+        demo(tooltip_delay, "Atraso", "`delay` em segundos; com Tab a dica abre na hora. Esc fecha."),
         demo(tooltip_icons, "Em botões de ícone", "O jeito comum de nomear um botão que não tem texto."),
         demo(tooltip_badge, "Em qualquer componente"),
         props={
             "child": "O componente que ganha a dica.",
             "text": "O texto da dica.",
             "side": "Lado da dica: `top` (padrão), `bottom`, `left` ou `right`.",
+            "align": "Alinhamento ao longo do componente: `start`, `center` (padrão) ou `end`.",
+            "delay": "Segundos até abrir ao passar o mouse (padrão 0,3). O foco pelo teclado abre na hora.",
         },
     )
 
@@ -377,6 +480,37 @@ def dropdown_basic(s):
     yield Text(f"Último: {s.overlay.picked or 'nenhum'}", muted=True, size="sm")
 
 
+def dropdown_rich(s):
+    yield DropdownMenu(
+        "Exibir",
+        trigger_icon="layout-grid",
+        items=[
+            MenuLabel("Painel"),
+            MenuCheck("Mostrar grade", OverlayState.grid),
+            MenuCheck("Mostrar régua", OverlayState.ruler, icon="ruler"),
+            MenuSeparator(),
+            MenuLabel("Layout"),
+            MenuRadio(OverlayState.layout, [("list", "Lista"), ("cards", "Cartões"), ("table", "Tabela")]),
+            MenuSeparator(),
+            MenuSub(
+                "Compartilhar",
+                [
+                    MenuItem("E-mail", OverlayState.pick, "E-mail", icon="mail"),
+                    MenuItem("Copiar link", OverlayState.pick, "Link copiado", icon="link"),
+                    MenuSub("Mais", [MenuItem("Slack", OverlayState.pick, "Slack"), MenuItem("Teams", None)]),
+                ],
+                icon="share-2",
+            ),
+        ],
+    )
+    on = [name for name, flag in (("grade", s.overlay.grid), ("régua", s.overlay.ruler)) if flag]
+    yield Text(
+        f"Mostrando: {', '.join(on) or 'nada'} · layout {s.overlay.layout} · último: {s.overlay.picked or '-'}",
+        muted=True,
+        size="sm",
+    )
+
+
 def dropdown_icon(s):
     yield DropdownMenu(
         trigger_icon="ellipsis",
@@ -408,16 +542,22 @@ def dropdown_menu(s):
             "Padrão",
             "Os itens são `MenuItem`; `MenuLabel` e `MenuSeparator` organizam. Setas e Esc funcionam.",
         ),
+        demo(
+            dropdown_rich,
+            "Submenu, marcar e escolha única",
+            "`MenuSub` abre outro menu (→ abre, ← fecha); `MenuCheck` marca e `MenuRadio` escolhe um, sem fechar. "
+            "Digitar uma letra vai ao próximo item que começa com ela.",
+        ),
         demo(dropdown_icon, "Só ícone", "Sem texto no gatilho, vira o botão de três pontos."),
         demo(
             dropdown_link,
             "Levando a outra página",
             "O handler do item chama `navigate`. Com `App(pages=...)` simples, `to=` faz o mesmo.",
         ),
-        also=("MenuItem", "MenuLabel", "MenuSeparator"),
+        also=("MenuItem", "MenuLabel", "MenuSeparator", "MenuSub", "MenuCheck", "MenuRadio"),
         props={
             "trigger": "O texto do botão gatilho.",
-            "items": "Lista de `MenuItem`, `MenuLabel` e `MenuSeparator`.",
+            "items": "Lista de `MenuItem`, `MenuLabel`, `MenuSeparator`, `MenuSub`, `MenuCheck` e `MenuRadio`.",
             "trigger_icon": "Ícone Lucide do gatilho.",
         },
     )
@@ -431,6 +571,13 @@ def context_basic(s):
         items=[
             MenuItem("Abrir", OverlayState.pick, "Abrir", icon="folder-open", shortcut="Enter"),
             MenuItem("Copiar link", OverlayState.pick, "Link copiado", icon="link"),
+            MenuSub(
+                "Abrir com",
+                [
+                    MenuItem("Editor", OverlayState.pick, "Editor"),
+                    MenuItem("Navegador", OverlayState.pick, "Navegador"),
+                ],
+            ),
             MenuSeparator(),
             MenuItem("Excluir", OverlayState.pick, "Excluído", icon="trash-2", destructive=True),
         ]
@@ -487,6 +634,19 @@ def menubar_basic(s):
             [
                 MenuItem("Desfazer", OverlayState.pick, "Desfazer", shortcut="Ctrl+Z"),
                 MenuItem("Refazer", OverlayState.pick, "Refazer", shortcut="Ctrl+Shift+Z"),
+            ],
+        ),
+        MenubarMenu(
+            "Exibir",
+            [
+                MenuCheck("Mostrar grade", OverlayState.grid),
+                MenuSub(
+                    "Zoom",
+                    [
+                        MenuItem("Aproximar", OverlayState.pick, "Aproximar"),
+                        MenuItem("Afastar", OverlayState.pick, "Afastar"),
+                    ],
+                ),
             ],
         ),
         MenubarMenu("Ajuda", [MenuItem("Documentação", OverlayState.pick, "Documentação", icon="book-open")]),

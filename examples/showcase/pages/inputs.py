@@ -32,6 +32,23 @@ from ..registry import docs
 
 EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 BIO_LIMIT = 120
+FOODS = [
+    ("Frutas", [("apple", "Maçã"), ("pear", "Pera"), ("fig", "Figo", {"disabled": True})]),
+    ("Legumes", [("carrot", "Cenoura"), ("beet", "Beterraba")]),
+    ("Sem grupo", [("rice", "Arroz")]),
+]
+CITIES = [
+    ("sp", "São Paulo"),
+    ("rj", "Rio de Janeiro"),
+    ("bh", "Belo Horizonte"),
+    ("poa", "Porto Alegre"),
+    ("rec", "Recife"),
+    ("for", "Fortaleza"),
+    ("sal", "Salvador"),
+    ("cur", "Curitiba"),
+    ("bel", "Belém"),
+    ("man", "Manaus"),
+]
 
 
 class InputsState(State):
@@ -40,6 +57,10 @@ class InputsState(State):
     email: Field = Field()
     password: Field = Field()
     typed: Field = Field()
+    city_q: Field = Field("São Paulo")
+    handle: Field = Field("@ardor")
+    group_typed: Field = Field()
+    group_sent: int = 0
     sent: int = 0
     submitted: str = ""
     bio: Field = Field()
@@ -56,10 +77,18 @@ class InputsState(State):
     plan: str = "pro"
     shipping: str = "standard"
     airplane: bool = False
+    radio_h: str = "m"
+    plan_desc: str = "pro"
+    level: int = 60
+    bubble_span: tuple[int, int] = (25, 75)
+    vertical: int = 50
     updates: bool = True
     marketing: bool = False
     country: str | None = None
     status: str = "ok"
+    food: str | None = None
+    city_pick: str | None = None
+    all_cities: bool = False
     volume: int = 40
     span: tuple[int, int] = (20, 70)
     temperature: float = 21.5
@@ -75,6 +104,15 @@ class InputsState(State):
     def typed_changed(self, text: str) -> None:
         self.typed = Field(text)
         self.sent += 1
+
+    def group_changed(self, text: str) -> None:
+        self.group_typed = Field(text)
+        self.group_sent += 1
+
+    def toggle_cities(self) -> None:
+        self.all_cities = not self.all_cities
+        if not self.all_cities and self.city_pick not in dict(CITIES[:3]):
+            self.city_pick = None
 
     def submit_search(self) -> None:
         toast("Buscando", description=self.search.value or "tudo")
@@ -131,6 +169,16 @@ def input_types(s):
     )
 
 
+def input_extras(s):
+    yield Input(s.inputs.city_q, label="Cidade", clearable=True, icon_right="map-pin", autocomplete="off")
+    yield Text(f"Valor: {s.inputs.city_q.value or '(vazio)'}", muted=True, size="sm")
+
+
+def input_readonly(s):
+    yield Input(s.inputs.handle, label="Usuário", readonly=True, description="Dá para copiar, não para editar.")
+    yield Input("", label="Código", max_length=6, placeholder="6 caracteres no máximo")
+
+
 def input_debounce(s):
     yield Input(s.inputs.typed, label="Digite rápido", debounce=500, on_change=InputsState.typed_changed)
     yield Text(f"O Python recebeu {s.inputs.sent} envios.", muted=True, size="sm")
@@ -153,6 +201,13 @@ def input_page(s):
             input_types, "Tipos e ícone", "`type` troca o teclado e o comportamento; Enter chama `on_submit`.", width=22
         ),
         demo(
+            input_extras,
+            "Limpar e ícone à direita",
+            "O × aparece com texto e limpa o campo, mandando o vazio ao estado.",
+            width=22,
+        ),
+        demo(input_readonly, "Somente leitura e limite", width=22),
+        demo(
             input_debounce,
             "Debounce",
             "`debounce=500` espera 500 ms sem digitar; Enter ou sair do campo mandam já.",
@@ -169,6 +224,11 @@ def input_page(s):
             "on_change": "Handler que recebe o texto; no lugar da gravação automática.",
             "on_submit": "Handler chamado com Enter.",
             "icon": "Ícone Lucide dentro do campo.",
+            "icon_right": "Ícone Lucide à direita.",
+            "clearable": "Mostra um × que limpa o campo.",
+            "readonly": "Campo só de leitura: copia, não edita.",
+            "max_length": "Máximo de caracteres.",
+            "autocomplete": "Dica do navegador (`email`, `off`...).",
             "debounce": "Milissegundos de espera antes de mandar o texto ao Python.",
             "disabled": "Desliga o campo.",
         },
@@ -285,6 +345,17 @@ def group_copy(s):
     )
 
 
+def group_debounce(s):
+    yield InputGroup(
+        s.inputs.group_typed,
+        icon="search",
+        placeholder="Digite rápido",
+        debounce=500,
+        on_change=InputsState.group_changed,
+    )
+    yield Text(f"O Python recebeu {s.inputs.group_sent} envios.", muted=True, size="sm")
+
+
 def group_disabled(s):
     yield InputGroup("ardor", icon="user", end="@ardor.dev", disabled=True)
 
@@ -297,6 +368,7 @@ def input_group(s):
         demo(group_url, "Prefixo", "`start` aceita texto ou um nó.", width=24),
         demo(group_search, "Ícone e atalho", width=24),
         demo(group_copy, "Com botão", "`end` aceita `Button`, `Kbd`, `Icon` ou `Spinner`.", width=24),
+        demo(group_debounce, "Debounce", "Igual ao `Input`: espera 500 ms sem digitar.", width=24),
         demo(group_disabled, "Desabilitado", width=24),
         also=("Kbd",),
         props={
@@ -310,6 +382,7 @@ def input_group(s):
             "error": "Mensagem de erro.",
             "type": "O mesmo do `Input`.",
             "on_submit": "Handler chamado com Enter.",
+            "debounce": "Milissegundos de espera antes de mandar o texto.",
             "disabled": "Desliga o campo.",
         },
     )
@@ -385,6 +458,24 @@ def radio_description(s):
     )
 
 
+def radio_horizontal(s):
+    yield RadioGroup(
+        InputsState.radio_h, [("p", "P"), ("m", "M"), ("g", "G")], label="Tamanho", orientation="horizontal"
+    )
+
+
+def radio_options_desc(s):
+    yield RadioGroup(
+        InputsState.plan_desc,
+        [
+            ("free", "Grátis", "Para testar, com limites."),
+            ("pro", "Pro", "Para quem usa todo dia."),
+            ("team", "Equipe", "Várias pessoas, uma conta."),
+        ],
+        label="Plano",
+    )
+
+
 def radio_disabled(s):
     yield RadioGroup("a", [("a", "Opção A"), ("b", "Opção B")], disabled=True)
 
@@ -396,10 +487,13 @@ def radio_group(s):
         "Uma opção entre poucas, com as setas do teclado.",
         demo(radio_basic, "Padrão"),
         demo(radio_description, "Com descrição"),
+        demo(radio_horizontal, "Horizontal", '`orientation="horizontal"` põe as opções lado a lado.'),
+        demo(radio_options_desc, "Descrição por opção", "O terceiro item da opção é a descrição."),
         demo(radio_disabled, "Desabilitado"),
         props={
             "target": "O campo com o valor escolhido.",
-            "options": "Lista de `(valor, rótulo)`.",
+            "options": "Lista de `(valor, rótulo)` ou `(valor, rótulo, descrição)`.",
+            "orientation": "`vertical` (padrão) ou `horizontal`.",
             "label": "Nome do grupo.",
             "description": "Texto de apoio.",
             "on_change": "Handler que recebe o valor; no lugar da gravação automática.",
@@ -471,6 +565,26 @@ def select_dots(s):
     )
 
 
+def select_groups(s):
+    yield Select(InputsState.food, FOODS, label="Comida", placeholder="Escolha um prato")
+    yield Text("Figo está desabilitado.", muted=True, size="sm")
+
+
+def select_small(s):
+    yield Select(InputsState.status, [("ok", "Operacional"), ("slow", "Lento")], label="Status", size="sm")
+
+
+def select_dynamic(s):
+    cities = CITIES if s.inputs.all_cities else CITIES[:3]
+    yield Select(InputsState.city_pick, cities, label="Cidade", placeholder="Escolha", max_height="8rem")
+    yield Button(
+        "Só 3 cidades" if s.inputs.all_cities else "Mostrar todas",
+        variant="outline",
+        size="sm",
+        on_click=InputsState.toggle_cities,
+    )
+
+
 def select_error(s):
     yield Select(None, [("a", "Opção A")], label="Categoria", placeholder="Escolha", error="Escolha uma categoria.")
 
@@ -486,15 +600,26 @@ def select(s):
         "Lista suspensa com teclado e leitor de tela. O terceiro item de uma opção é um ícone ou `dot:<tom>`.",
         demo(select_basic, "Padrão", width=20),
         demo(select_dots, "Com bolinha de estado", width=20),
+        demo(select_groups, "Grupos e opção desabilitada", '`("Grupo", [opções])` e `{"disabled": True}`.', width=20),
+        demo(select_small, "Tamanho pequeno", width=20),
+        demo(
+            select_dynamic,
+            "Opções que mudam",
+            "A lista aberta acompanha o Python; `max_height` faz ela rolar.",
+            width=20,
+        ),
         demo(select_error, "Com erro", width=20),
         demo(select_disabled, "Desabilitado", width=20),
         props={
             "target": "O campo com o valor escolhido.",
-            "options": "Lista de `(valor, rótulo)` ou `(valor, rótulo, ícone)`.",
+            "options": 'Lista de `(valor, rótulo)`, com ícone no terceiro item e `{"disabled": True}` no último; '
+            '`("Grupo", [opções])` agrupa.',
             "placeholder": "Texto com nada escolhido.",
             "label": "Rótulo acima.",
             "description": "Dica abaixo.",
             "error": "Mensagem de erro.",
+            "size": '`"md"` (padrão) ou `"sm"`.',
+            "max_height": "Altura máxima da lista (CSS, como `12rem`); passando disso, rola.",
             "on_change": "Handler que recebe o valor; no lugar da gravação automática.",
             "disabled": "Desliga o seletor.",
         },
@@ -519,6 +644,15 @@ def slider_step(s):
     )
 
 
+def slider_bubble(s):
+    yield Slider(InputsState.level, label="Nível", show_value=True)
+    yield Slider(InputsState.bubble_span, label="Faixa", show_value=True)
+
+
+def slider_vertical(s):
+    yield Slider(InputsState.vertical, label="Vertical", orientation="vertical", show_value=True)
+
+
 def slider_disabled(s):
     yield Slider(30, label="Bloqueado", disabled=True)
 
@@ -531,6 +665,8 @@ def slider(s):
         demo(slider_basic, "Padrão", width=22),
         demo(slider_range, "Faixa", width=22),
         demo(slider_step, "Passo fracionário", width=22),
+        demo(slider_bubble, "Valor sobre o cursor", "Arraste ou foque: o valor aparece numa bolha.", width=22),
+        demo(slider_vertical, "Vertical", "O mínimo fica embaixo.", width=22),
         demo(slider_disabled, "Desabilitado", width=22),
         props={
             "target": "O campo com o número, ou a tupla da faixa.",
@@ -539,6 +675,8 @@ def slider(s):
             "step": "Passo; inteiro devolve `int`.",
             "label": "Rótulo acima.",
             "description": "Texto de apoio.",
+            "show_value": "Mostra o valor numa bolha sobre o cursor, ao arrastar ou focar.",
+            "orientation": "`horizontal` (padrão) ou `vertical`.",
             "on_change": "Handler que recebe o valor a cada movimento.",
             "disabled": "Desliga o slider.",
         },

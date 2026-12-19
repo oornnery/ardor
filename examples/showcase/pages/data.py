@@ -303,6 +303,13 @@ def list_render(s):
     )
 
 
+def list_disabled(s):
+    yield List(FRUITS, disabled=lambda fruit: fruit in ("Laranja", "Uva"), on_pick=DataState.pick_fruit, width="100%")
+    yield Text(
+        "Setas e PageUp/PageDown pulam os desabilitados; digite uma letra para ir ao item.", muted=True, size="sm"
+    )
+
+
 def list_empty():
     yield List([], empty="Nenhuma tarefa por aqui", width="100%")
 
@@ -314,12 +321,14 @@ def list_doc(s):
         "Lista simples com escolha por clique, Enter e setas. Para listas enormes, use `Table`.",
         demo(list_basic, "Padrão", "O item vira texto; `on_pick` recebe o próprio item.", width=20),
         demo(list_render, "Itens ricos", "`render(item)` devolve qualquer componente; `selected` marca um.", width=30),
+        demo(list_disabled, "Desabilitados e busca por letra", "`disabled(item)` bloqueia o item.", width=30),
         demo(list_empty, "Vazia", width=20),
         props={
             "items": "Os itens, de qualquer tipo.",
             "render": "Função item -> componente ou texto.",
             "on_pick": "Handler chamado com o item clicado.",
             "selected": "Índice do item marcado.",
+            "disabled": "Função item -> bool; os itens que dão True não podem ser escolhidos.",
             "empty": "Texto quando não há itens.",
         },
     )

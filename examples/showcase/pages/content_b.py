@@ -364,6 +364,27 @@ def timeline_short():
     yield Timeline([("Conta criada", "", "12/03"), ("Primeiro projeto", "", "14/03"), ("Plano Pro", "", "02/04")])
 
 
+def timeline_tones():
+    yield Timeline(
+        [
+            ("Build concluído", "42 testes passaram.", "10:02", {"icon": "check", "tone": "success"}),
+            (
+                "Aviso de lentidão",
+                "A etapa de imagens levou 3 min.",
+                "10:05",
+                {"icon": "triangle-alert", "tone": "warning"},
+            ),
+            ("Deploy em produção", "Versão 0.0.22.", "10:09", {"icon": "rocket", "tone": "info"}),
+            (
+                "Falha no healthcheck",
+                "Revertido para a versão anterior.",
+                "10:11",
+                {"icon": "x", "tone": "destructive"},
+            ),
+        ]
+    )
+
+
 @docs("content", "Timeline")
 def timeline_page(s):
     yield page(
@@ -371,7 +392,16 @@ def timeline_page(s):
         "Eventos em ordem, cada um com título, texto e horário.",
         demo(timeline_basic, "Padrão", "`items` é uma lista de `(título, texto, horário)`.", width=30),
         demo(timeline_short, "Só título e data", "Texto vazio deixa o evento mais enxuto.", width=30),
-        props={"items": "Lista de `(título, texto, horário)`; texto e horário são opcionais."},
+        demo(
+            timeline_tones,
+            "Ícone e tom",
+            'Um 4º item `{"icon":, "tone":}` (success, warning, info, destructive).',
+            width=30,
+        ),
+        props={
+            "items": 'Lista de `(título, texto, horário)` (texto e horário opcionais), com um 4º item `{"icon": nome, '
+            '"tone": tom}` ou um dict `{"title":, "text":, "time":, "icon":, "tone":}`.'
+        },
     )
 
 
@@ -382,7 +412,7 @@ STEPS = [("Conta", "Seus dados"), ("Plano", "Escolha um"), ("Pagamento", "Cartã
 
 def stepper_basic(s):
     with Column(gap=4, width="100%"):
-        yield Stepper(STEPS, current=s.content.step)
+        yield Stepper(STEPS, current=ContentState.step)
         with Row(gap=2, justify="end"):
             yield Button("Voltar", variant="outline", on_click=ContentState.prev_step, disabled=s.content.step == 0)
             yield Button("Continuar", on_click=ContentState.next_step, disabled=s.content.step == 3)
@@ -392,6 +422,17 @@ def stepper_plain():
     yield Stepper(["Carrinho", "Entrega", "Pagamento"], current=1)
 
 
+def stepper_vertical(s):
+    with Row(gap=6, align="start"):
+        yield Stepper(
+            STEPS, current=ContentState.step_v, orientation="vertical", error=2 if s.content.step_error else None
+        )
+        yield Button(
+            "Tirar o erro" if s.content.step_error else "Marcar erro em Pagamento",
+            variant="outline", size="sm", on_click=ContentState.toggle_step_error,
+        )  # fmt: skip
+
+
 @docs("content", "Stepper")
 def stepper_page(s):
     yield page(
@@ -399,9 +440,13 @@ def stepper_page(s):
         "Os passos de um assistente. `current` marca onde a pessoa está; os anteriores ficam concluídos.",
         demo(stepper_basic, "Com navegação", "`steps` aceita `(título, apoio)`; os botões mudam `current`.", width=40),
         demo(stepper_plain, "Só títulos", "Uma lista de textos basta.", width=40),
+        demo(stepper_vertical, "Vertical com erro", '`orientation="vertical"`; `error=` marca um passo.', width=40),
         props={
             "steps": "Lista de títulos ou de `(título, apoio)`.",
-            "current": "O passo ativo (0 é o primeiro).",
+            "current": "O passo ativo (0 é o primeiro). Aceita campo do estado: com ele, clicar num passo o escolhe.",
+            "on_change": "Handler que recebe o índice do passo clicado; liga os passos como botões.",
+            "orientation": "`horizontal` (padrão) ou `vertical`.",
+            "error": "Índice do passo com erro (ou `None`).",
         },
     )
 

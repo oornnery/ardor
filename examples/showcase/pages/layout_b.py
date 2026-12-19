@@ -134,6 +134,23 @@ def tabs_form(s):
         yield Button("Salvar", variant="primary", size="sm")
 
 
+def tabs_icons(s):
+    tabs = [
+        ("conta", "Conta", {"icon": "user"}),
+        ("seguranca", "Segurança", {"icon": "shield"}),
+        ("cobranca", "Cobrança", {"icon": "credit-card", "disabled": True}),
+        ("equipe", "Equipe", {"icon": "users"}),
+    ]
+    with Tabs(value=LayoutState.tab_line, tabs=tabs, variant="line", label="Minha conta", width="100%"):
+        yield Text(f"Aba aberta: {s.layout.tab_line}. As setas pulam Cobrança, que está desabilitada.", muted=True)
+
+
+def tabs_vertical(s):
+    tabs = [("geral", "Geral"), ("avisos", "Avisos"), ("privacidade", "Privacidade")]
+    with Tabs(value=LayoutState.tab_vert, tabs=tabs, orientation="vertical", label="Preferências"):
+        yield Text(f"Preferências: {s.layout.tab_vert}.", muted=True)
+
+
 @docs("layout", "Tabs")
 def tabs_page(s):
     yield page(
@@ -141,9 +158,21 @@ def tabs_page(s):
         "Abas acessíveis: setas, Home e End trocam de aba. Os filhos são o corpo da aba ativa.",
         demo(tabs_basic, "Padrão", "`value` liga a um campo do estado; o `if` escolhe o corpo de cada aba.", width=36),
         demo(tabs_form, "Com cartão", "Cada aba mostra um cartão com os campos dela.", width=30),
+        demo(
+            tabs_icons,
+            "Linha, ícone e desabilitada",
+            '`variant="line"` sublinha a aba ativa; `{"icon":, "disabled":}` no terceiro item.',
+            width=40,
+        ),
+        demo(
+            tabs_vertical, "Vertical", '`orientation="vertical"`: a lista fica ao lado e as setas são ↑ e ↓.', width=30
+        ),
         props={
             "value": "O id da aba ativa. Aceita campo do estado.",
-            "tabs": "Lista de `(id, rótulo)`.",
+            "tabs": 'Lista de `(id, rótulo)`, `(id, rótulo, {"icon": nome, "disabled": True})` ou dict '
+            '`{"id":, "label":, "icon":, "disabled":}`.',
+            "orientation": "`horizontal` (padrão) ou `vertical`.",
+            "variant": "`default` (pílula) ou `line` (sublinhado na aba ativa).",
             "on_change": "Handler que recebe o id; no lugar da gravação automática.",
             "label": "Nome do conjunto de abas para leitores de tela.",
         },
@@ -483,6 +512,15 @@ def carousel_loop(s):
         yield Card(Text("“As telas ficaram iguais ao shadcn, só que em Python.”", muted=True), title="Júlia, produto")
 
 
+def carousel_auto(s):
+    with Carousel(index=LayoutState.slide_auto, loop=True, autoplay=4, label="Destaques", width=96):
+        yield Card(
+            Text("Para ao passar o mouse ou focar, e não roda com movimento reduzido.", muted=True), title="Automático"
+        )
+        yield Card(Text("Arraste com o mouse ou o dedo para trocar de slide.", muted=True), title="Arrastar")
+        yield Card(Text("Os pontos abaixo também levam direto ao slide.", muted=True), title="Pontos")
+
+
 @docs("layout", "Carousel")
 def carousel_page(s):
     yield page(
@@ -490,7 +528,10 @@ def carousel_page(s):
         "Um slide por vez, com botões redondos e as setas do teclado.",
         demo(carousel_basic, "Padrão", "`index` liga ao slide atual no estado."),
         demo(carousel_loop, "Em loop", "Com `loop=True` o último slide volta ao primeiro."),
+        demo(carousel_auto, "Automático", "`autoplay=4` troca a cada 4 segundos; arraste ou use os pontos."),
         props={
+            "autoplay": "Segundos entre as trocas. Para no hover, no foco e com movimento reduzido.",
+            "indicators": "Pontos clicáveis abaixo do carrossel (padrão `True`).",
             "index": "O slide atual (0 é o primeiro). Aceita campo do estado.",
             "loop": "Volta ao começo depois do último slide.",
             "on_change": "Handler que recebe o índice; no lugar da gravação automática.",

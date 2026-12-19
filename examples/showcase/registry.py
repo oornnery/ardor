@@ -214,6 +214,7 @@ COVERED: dict[str, str] = {
     "Span": "Grid", "CardAction": "Card", "CardFooter": "Card", "SidebarGroup": "Sidebar",
     "SidebarFooter": "Sidebar", "InputGroupAddon": "InputGroup", "ItemGroup": "Item",
     "MenuItem": "DropdownMenu", "MenuLabel": "DropdownMenu", "MenuSeparator": "DropdownMenu",
+    "MenuSub": "DropdownMenu", "MenuCheck": "DropdownMenu", "MenuRadio": "DropdownMenu",
     "MenubarMenu": "Menubar", "NavGroup": "NavigationMenu", "NavLink": "NavigationMenu", "TableColumn": "Table",
     "TableState": "DataTable", "TreeItem": "Tree", "Marker": "Map", "Look": "Appearance",
     "close_window": "open_window", "window_open": "open_window",
