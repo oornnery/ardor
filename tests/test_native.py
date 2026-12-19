@@ -30,7 +30,7 @@ def run(scenario: str) -> dict:
     return result
 
 
-@pytest.mark.parametrize("scenario", ["todo", "dashboard", "gallery-layout", "gallery-inputs"])
+@pytest.mark.parametrize("scenario", ["todo", "debounce", "dashboard", "gallery-layout", "gallery-inputs"])
 def test_scenario(scenario):
     run(scenario)
 

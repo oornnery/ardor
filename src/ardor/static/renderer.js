@@ -2486,7 +2486,25 @@ UI.fieldHelp = (wrap, p) => {
   if (control) control.setAttribute("aria-invalid", p.error ? "true" : "false");
 };
 
-const INPUT_DEBOUNCE_MS = 0; // shortcut: manda a cada tecla (9 ms ida e volta); medir antes de pôr debounce
+const INPUT_DEBOUNCE_MS = 0; // Number manda a cada tecla
+
+/** Envio do texto digitado: atrasa `p.debounce` ms; `flush()` manda o pendente na hora. Pendente nunca é sobrescrito. */
+function typing(control, node, send) {
+  let timer = null;
+  const flush = () => {
+    if (timer === null) return;
+    clearTimeout(timer);
+    timer = null;
+    send(control.value);
+  };
+  const schedule = () => {
+    clearTimeout(timer);
+    control._sent = control.value; // o Python só devolve o valor se for diferente: o cursor não pula
+    timer = setTimeout(flush, node.p.debounce || 0);
+  };
+  control.addEventListener("blur", flush);
+  return { schedule, flush, pending: () => timer !== null };
+}
 
 UI.kind("input", {
   leaf: true,
@@ -2503,24 +2521,25 @@ UI.kind("input", {
     const wrap = UI.field(node, input);
     wrap.replaceChild(box, input);
     box.append(input);
-    let timer = null;
-    input.addEventListener("input", () => {
-      clearTimeout(timer);
-      input._sent = input.value; // o Python só devolve o valor se for diferente: o cursor não pula
-      timer = setTimeout(() => UI.emit(wrap._node.id, "change", input.value), INPUT_DEBOUNCE_MS);
-    });
+    const out = typing(input, node, (v) => UI.emit(wrap._node.id, "change", v));
+    input._typing = out;
+    input.addEventListener("input", out.schedule);
     input.addEventListener("keydown", (ev) => {
-      if (ev.key === "Enter" && !ev.isComposing) UI.emit(wrap._node.id, "submit", input.value);
+      if (ev.key !== "Enter" || ev.isComposing) return;
+      out.flush();
+      UI.emit(wrap._node.id, "submit", input.value);
     });
     return wrap;
   },
   update(el, prop, value, node) {
     const input = el._control;
     if (prop === "value") {
+      if (input._typing.pending()) return true; // digitando: o patch é de um valor antigo
       if (input.value !== (value ?? "") && value !== input._sent) input.value = value ?? "";
       input._sent = undefined;
     } else if (prop === "placeholder") input.placeholder = value || "";
     else if (prop === "disabled") input.disabled = !!value;
+    else if (prop === "debounce") return true;
     else if (prop === "error" || prop === "description") UI.fieldHelp(el, node.p);
     else return false;
     return true;
@@ -2619,23 +2638,24 @@ UI.kind("textarea", {
       ta.classList.add("auto-grow");
       queueMicrotask(grow);
     }
-    let timer = null;
+    const out = typing(ta, node, (v) => UI.emit(wrap._node.id, "change", v));
+    ta._typing = out;
     ta.addEventListener("input", () => {
       grow();
-      clearTimeout(timer);
-      ta._sent = ta.value; // só devolve o valor se diferente: o cursor não pula
-      timer = setTimeout(() => UI.emit(wrap._node.id, "change", ta.value), INPUT_DEBOUNCE_MS);
+      out.schedule();
     });
     return wrap;
   },
   update(el, prop, value, node) {
     const ta = el._control;
     if (prop === "value") {
+      if (ta._typing.pending()) return true; // digitando: o patch é de um valor antigo
       const text = value ?? "";
       if (ta.value !== text && text !== ta._sent) ta.value = text;
       ta._sent = undefined;
     } else if (prop === "placeholder") ta.placeholder = value || "";
     else if (prop === "rows") ta.rows = value || 3;
+    else if (prop === "debounce") return true;
     else if (prop === "disabled") ta.disabled = !!value;
     else if (prop === "auto_grow") {
       ta.classList.toggle("auto-grow", !!value);

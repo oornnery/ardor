@@ -122,6 +122,25 @@ def todo(page: Page) -> dict[str, Any]:
     return {"tasks": page.texts(".ui-checkbox-label")}
 
 
+def debounce(page: Page) -> dict[str, Any]:
+    """Com debounce, três teclas viram um só envio; Enter manda o pendente na hora."""
+    page.until("document.querySelector('input')")
+    page.js(
+        "(() => { const w = document.querySelector('input').closest('.ui-field'); w._node.p.debounce = 300;"
+        " window.sent = []; const emit = UI.emit;"
+        " UI.emit = (...a) => { sent.push(a.slice(1)); return emit(...a); }; })()"
+    )
+    for text in ("a", "ab", "abc"):
+        page.type("input", text)
+    assert page.js("sent.length") == 0, "o envio devia esperar"
+    page.until("sent.length === 1", timeout=2)
+    assert page.js("sent[0][1]") == "abc"
+    page.type("input", "abcd")
+    page.key("input", "Enter")
+    assert page.js("sent.slice(1).map(s => s[0])") == ["change", "submit"], "Enter manda o pendente antes do submit"
+    return {}
+
+
 def dashboard(page: Page) -> dict[str, Any]:
     page.until("document.querySelectorAll('.ui-card').length >= 7")
     page.click('button[title="Novo servidor"]')
@@ -205,6 +224,7 @@ def bench_dashboard(page: Page) -> dict[str, Any]:
 
 SCENARIOS: dict[str, tuple[str, Callable[[Page], dict[str, Any]]]] = {
     "todo": ("todo", todo),
+    "debounce": ("todo", debounce),
     "dashboard": ("dashboard", dashboard),
     "gallery-layout": ("gallery_layout", gallery_layout),
     "gallery-inputs": ("gallery_inputs", gallery_inputs),

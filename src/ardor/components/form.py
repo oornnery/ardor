@@ -34,6 +34,13 @@ type Size = Literal["sm", "md", "lg"]
 # ---------------------------------------------------------------- botões e campos simples
 
 
+def _debounce(ms: int) -> int | None:
+    """Milissegundos de espera ao digitar; 0 (nada a mandar ao JS) = a cada tecla."""
+    if ms < 0:
+        raise ValueError(f"debounce deve ser >= 0 (milissegundos), recebi {ms}")
+    return int(ms) or None
+
+
 class Button(Node):
     """Botão com as variantes do shadcn. `value=` é o que o handler recebe (ações por item, sem lambda)."""
 
@@ -69,7 +76,9 @@ class Button(Node):
 
 
 class Input(Node):
-    """Campo de texto. `Input(s.name)` liga ao `Field`; `on_submit` roda com Enter."""
+    """Campo de texto. `Input(s.name)` liga ao `Field`; `on_submit` roda com Enter.
+
+    `debounce=300` espera 300 ms sem digitar antes de mandar o texto (Enter e perder o foco mandam já)."""
 
     kind = "input"
 
@@ -87,10 +96,12 @@ class Input(Node):
         value: Any = UNSET,
         disabled: bool | None = None,
         icon: str | None = None,
+        debounce: int = 0,
         **props: Any,
     ) -> None:
         current, setter = bind(target, kind="Input")
         super().__init__(
+            debounce=_debounce(debounce),
             value=str(current),
             label=label,
             placeholder=placeholder,
@@ -106,7 +117,9 @@ class Input(Node):
 
 
 class TextArea(Node):
-    """Várias linhas, como o `Input`. `auto_grow=True` cresce com o texto. `TextArea(s.notes, rows=4)`."""
+    """Várias linhas, como o `Input` (também `debounce=`). `auto_grow=True` cresce com o texto.
+
+    `TextArea(s.notes, rows=4)`."""
 
     kind = "textarea"
 
@@ -123,10 +136,12 @@ class TextArea(Node):
         on_change: Handler | None = None,
         value: Any = UNSET,
         disabled: bool | None = None,
+        debounce: int = 0,
         **props: Any,
     ) -> None:
         current, setter = bind(target, kind="TextArea")
         super().__init__(
+            debounce=_debounce(debounce),
             value=str(current),
             label=label,
             placeholder=placeholder,
