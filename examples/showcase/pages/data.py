@@ -10,6 +10,7 @@ from ardor import (
     Avatar,
     Badge,
     Button,
+    Column,
     DataTable,
     List,
     Log,
@@ -146,6 +147,9 @@ def datatable_basic(s):
         TableColumn("total", "Total", width="8rem", sortable=True, format="money"),
     ]
     yield DataTable(s.data.orders, columns, state=DataState.table, page_size=6, key="orders")
+    marked = [s.data.orders[i] for i in s.data.table.selected]
+    total = f"{sum(o.total for o in marked):,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+    yield Text(f"Soma das marcadas: R$ {total}", muted=True, size="sm")
 
 
 def datatable_actions(s):
@@ -221,7 +225,8 @@ def table_sort(s):
         TableColumn("customer", "Cliente", sortable=True),
         TableColumn("total", "Total", width="8rem", sortable=True, format="money"),
     ]
-    yield Table(rows, columns, sort=DataState.sort, fit=True)
+    yield Table(rows, columns, sort=DataState.sort, on_pick=DataState.pick, fit=True)
+    yield Text(f"Pedido escolhido: {s.data.picked or 'nenhum'}", muted=True, size="sm")
 
 
 def table_format(s):
@@ -322,8 +327,11 @@ def list_doc(s):
 
 
 def pagination_basic(s):
+    first = (s.data.page - 1) * 5
+    with Column(gap=1):
+        for n in range(first, first + 5):
+            yield Text(f"Pedido #{1000 + n}", size="sm", key=f"p{n}")
     yield Pagination(DataState.page, pages=12)
-    yield Text(f"Página {s.data.page} de 12", muted=True, size="sm")
 
 
 def pagination_few(s):
@@ -356,11 +364,7 @@ def pagination_page(s):
 # ---------------------------------------------------------------- Log
 
 
-def log_basic():
-    yield Log(BOOT_LOG, height=40, width="100%")
-
-
-def log_follow(s):
+def log_basic(s):
     with Row(gap=2):
         yield Button("Nova requisição", size="sm", variant="outline", icon="plus", on_click=DataState.add_log)
         yield Button("Limpar", size="sm", variant="ghost", on_click=DataState.clear_log)
@@ -376,8 +380,7 @@ def log_page(s):
     yield page(
         "Log",
         "Linhas em fonte monoespaçada, com rolagem automática para o fim quando chegam linhas novas.",
-        demo(log_basic, "Padrão", width=44),
-        demo(log_follow, "Seguindo o fim", "Com `follow=True` (o padrão) a área acompanha o que chega.", width=44),
+        demo(log_basic, "Padrão", "Com `follow=True` (o padrão) a área acompanha o que chega.", width=44),
         demo(log_text, "De um texto", "Uma `str` com quebras de linha também serve.", width=30),
         props={
             "lines": "Uma lista de linhas ou uma `str` com quebras.",

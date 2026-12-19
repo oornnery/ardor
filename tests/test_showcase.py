@@ -129,6 +129,75 @@ def test_theme_stays_in_one_place_after_the_demos():
     t.close()
 
 
+def test_button_group_demo_picks_the_span():
+    t = Tester(build_app())
+    t.navigate("button-group")
+    t.click("month")
+    assert t.state.actions.span == "month"
+    assert "Período: month" in t.texts()
+    t.close()
+
+
+def test_checkbox_demo_enables_its_button():
+    t = Tester(build_app())
+    t.navigate("checkbox")
+    assert t.find("Continuar").props["disabled"] is True
+    t.change("Aceito os termos de uso", True)
+    assert t.find("Continuar").props["disabled"] is False
+    t.click("Continuar")
+    assert "Termos aceitos" in t.toasts
+    t.close()
+
+
+def test_select_demo_shows_the_choice():
+    t = Tester(build_app())
+    t.navigate("select")
+    t.change("País", "pt")
+    assert "País: pt" in t.texts()
+    t.close()
+
+
+def test_pagination_demo_lists_the_page_items():
+    t = Tester(build_app())
+    t.navigate("pagination")
+    assert "Pedido #1010" in t.texts()  # página 3, de 5 em 5
+    t.change(_first(t, "pagination"), 1)
+    assert "Pedido #1000" in t.texts()
+    t.close()
+
+
+def test_sparkline_demo_switches_the_series():
+    t = Tester(build_app())
+    t.navigate("sparkline")
+    assert "Último valor: 15" in t.texts()
+    t.change(_first(t, "togglegroup"), "visits")
+    assert "Último valor: 17" in t.texts()
+    t.close()
+
+
+def test_card_demo_creates_a_project_with_the_typed_name():
+    t = Tester(build_app())
+    t.navigate("card")
+    t.type("Nome", "loja")
+    t.click("Criar")
+    assert "Projeto criado" in t.toasts
+    assert t.state.content.project.value == ""
+    t.close()
+
+
+def test_empty_demo_swaps_to_the_created_project():
+    t = Tester(build_app())
+    t.navigate("empty")
+    t.click("Novo projeto")
+    assert t.state.content.has_project is True
+    assert "meu-projeto" in t.texts()
+    t.close()
+
+
+def _first(t, kind):
+    return next(n for n in _walk(t.tree) if n.kind == kind and n.events)
+
+
 def _walk(node):
     yield node
     for child in node.children:

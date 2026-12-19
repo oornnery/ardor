@@ -68,6 +68,7 @@ def broken_job() -> str:
 class EffectsState(State):
     # toast, confirm, prompt, choose, alert
     toasts: int = 0
+    warned: int = 0
     files: tuple[str, ...] = FILES
     answer: str = "Nenhuma resposta ainda."
     project: str = "Meu projeto"
@@ -147,6 +148,7 @@ class EffectsState(State):
 
     # ---- alert
     def warn_session(self) -> None:
+        self.warned += 1
         alert("Sua sessão expira em 5 minutos. Salve o que estiver fazendo.", title="Sessão quase no fim", ok="Entendi")
 
     # ---- background
@@ -331,7 +333,7 @@ def prompt_page(s):
         "prompt",
         "Pede um texto numa janela. `Cancelar` ou Esc não chamam o handler.",
         demo(prompt_basic, "Padrão", "`initial` já vem preenchido; o handler recebe o texto."),
-        demo(prompt_value, "Com `value=`", "O handler recebe `(value, texto)`.", width=18),
+        demo(prompt_value, "Com value", "O handler recebe `(value, texto)`.", width=18),
         props={
             "message": "O texto do pedido.",
             "on_submit": "Handler que recebe o texto digitado.",
@@ -375,6 +377,7 @@ def choose_page(s):
 
 def alert_basic(s):
     yield Button("Ver aviso", icon="bell", variant="outline", on_click=EffectsState.warn_session)
+    yield Text(f"{s.effects.warned} avisos abertos", muted=True, size="sm")
 
 
 @docs("effects", "alert")

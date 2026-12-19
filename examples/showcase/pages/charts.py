@@ -56,13 +56,22 @@ class ChartsState(State):
     horizontal: bool = False
     donut: bool = True
     goal: int = 72
+    metric: str | None = "orders"
+    ranking: str | None = "all"
+    dataset: str | None = "browsers"
 
 
 # ---------------------------------------------------------------- Sparkline
 
 
+METRICS = {"orders": [4, 7, 5, 9, 8, 12, 11, 15], "visits": [30, 26, 31, 24, 22, 20, 18, 17]}
+
+
 def spark_basic(s):
-    yield Column(Sparkline([4, 7, 5, 9, 8, 12, 11, 15], label="Pedidos por dia"), width=10)
+    values = METRICS[s.charts.metric or "orders"]
+    yield ToggleGroup(ChartsState.metric, [("orders", "Pedidos"), ("visits", "Visitas")], required=True)
+    yield Column(Sparkline(values, label="Últimos 8 dias"), width=32)
+    yield Text(f"Último valor: {values[-1]}", muted=True, size="sm")
 
 
 def spark_rows(s):
@@ -73,8 +82,8 @@ def spark_rows(s):
     )
     for name, values, total in rows:
         with Row(gap=4, align="center", key=name):
-            yield Column(Text(name, muted=True, size="sm"), width=7)
-            yield Column(Sparkline(values, label=name), width=9)
+            yield Column(Text(name, muted=True, size="sm"), width=24)
+            yield Column(Sparkline(values, label=name), width=32)
             yield Text(total, weight="medium", size="sm")
 
 
@@ -181,7 +190,9 @@ def area_chart(s):
 
 
 def bar_basic(s):
-    yield BarChart(SEATS, aspect=2.5, label="Vendas por região")
+    seats = SEATS[:3] if s.charts.ranking == "top" else SEATS
+    yield ToggleGroup(ChartsState.ranking, [("all", "Todas"), ("top", "Três maiores")], required=True)
+    yield BarChart(seats, aspect=2.5, label="Vendas por região")
 
 
 def bar_groups(s):
@@ -226,7 +237,9 @@ def bar_chart(s):
 
 
 def pie_basic(s):
-    yield PieChart(BROWSERS, legend=True, label="Navegadores")
+    data = BROWSERS if s.charts.dataset == "browsers" else PAYMENTS
+    yield ToggleGroup(ChartsState.dataset, [("browsers", "Navegadores"), ("payments", "Pagamentos")], required=True)
+    yield PieChart(data, legend=True, label="Participação por categoria")
 
 
 def pie_donut(s):

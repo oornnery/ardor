@@ -34,6 +34,7 @@ from ardor import (
 )
 from ardor.components.overlay import MenuEntry
 
+from .kit import prose
 from .registry import DOCS, FIXED, GROUPS, ordered
 from .state import BINDINGS, Showcase
 
@@ -146,7 +147,7 @@ def shortcuts_dialog(s: Showcase):
         key="shortcuts-dialog",
     ):
         yield Shortcuts(groups)
-        yield Text('No seu app: `App(keys={"ctrl+b": Estado.metodo})`.', size="sm", muted=True)
+        yield prose('No seu app: `App(keys={"ctrl+b": Estado.metodo})`.')
 
 
 def commands() -> list[MenuEntry]:

@@ -22,9 +22,11 @@ from ardor import (
     Input,
     Kbd,
     Row,
+    Slider,
     Stat,
     State,
     Text,
+    ToggleGroup,
     toast,
 )
 
@@ -55,10 +57,27 @@ class ContentState(State):
     saved_at: datetime = datetime.now() - timedelta(minutes=3)
     plan: str = "Pro"
     notified: bool = False
+    has_project: bool = False
+    project: Field = Field()
+    period: str = "month"
+    icon_size: int = 24
 
     def notify(self) -> None:
         self.notified = True
         toast("Convite enviado", description="ana@empresa.com.br", tone="success")
+
+    def add_project(self) -> None:
+        self.has_project = True
+
+    def remove_project(self) -> None:
+        self.has_project = False
+
+    def clear_project(self) -> None:
+        self.project = Field()
+
+    def create_project(self) -> None:
+        toast("Projeto criado", tone="success", description=self.project.value or "sem nome")
+        self.project = Field()
 
     def undo_notify(self) -> None:
         self.notified = False
@@ -125,7 +144,7 @@ def text_sizes():
 
 
 def text_mono_truncate():
-    with Column(gap=2, width=64):
+    with Column(gap=2, width=80):
         yield Text("a3f9c2e1-7b44-4d10-9a2e-0c5e8d1f6b73", mono=True, size="sm")
         yield Text("Relatório trimestral de vendas da região sul, versão final revisada", truncate=True)
 
@@ -183,10 +202,13 @@ def heading_page(s):
 # ---------------------------------------------------------------- Card
 
 
-def card_basic():
+def card_basic(s):
     with Card(title="Criar projeto", description="Comece com um modelo pronto.", width="100%"):
-        yield Input("", label="Nome", placeholder="meu-projeto")
-        yield CardFooter(Button("Cancelar", variant="outline"), Button("Criar", variant="primary"))
+        yield Input(s.content.project, label="Nome", placeholder="meu-projeto")
+        yield CardFooter(
+            Button("Limpar", variant="outline", on_click=ContentState.clear_project),
+            Button("Criar", variant="primary", on_click=ContentState.create_project),
+        )
 
 
 def card_action(s):
@@ -234,10 +256,12 @@ def card_page(s):
 # ---------------------------------------------------------------- Stat
 
 
-def stat_basic():
+def stat_basic(s):
+    year = s.content.period == "year"
+    yield ToggleGroup(ContentState.period, [("month", "Mês"), ("year", "Ano")], required=True)
     with Row(gap=8, align="start"):
-        yield Stat("Receita", "R$ 48,2 mil", delta="+12%", tone="success")
-        yield Stat("Cancelamentos", "37", delta="+5%", tone="destructive")
+        yield Stat("Receita", "R$ 561 mil" if year else "R$ 48,2 mil", delta="+12%", tone="success")
+        yield Stat("Cancelamentos", "412" if year else "37", delta="+5%", tone="destructive")
         yield Stat("Clientes", "1.284")
 
 
@@ -313,10 +337,9 @@ def badge_page(s):
 # ---------------------------------------------------------------- Icon
 
 
-def icon_sizes():
-    with Row(gap=4, align="center"):
-        for size in (14, 18, 24, 32):
-            yield Icon("heart", size=size)
+def icon_sizes(s):
+    yield Icon("heart", size=s.content.icon_size)
+    yield Slider(ContentState.icon_size, min=12, max=64, label=f"Tamanho: {s.content.icon_size}px")
 
 
 def icon_gallery():
@@ -354,7 +377,7 @@ def icon_page(s):
     yield page(
         "Icon",
         "Ícone do Lucide pelo nome. Um nome que não existe dá erro com sugestões parecidas.",
-        demo(icon_sizes, "Tamanhos", "`size` é em pixels (padrão 16)."),
+        demo(icon_sizes, "Tamanhos", "`size` é em pixels (padrão 16).", width=18),
         demo(icon_gallery, "Alguns nomes", "São mais de mil; veja todos em lucide.dev.", width=34),
         demo(icon_color, "Cor", 'O ícone herda a cor do texto; mude com `css={"color": ...}`.'),
         props={

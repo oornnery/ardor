@@ -94,8 +94,9 @@ class OverlayState(State):
         self.side = side
         self.sheet = True
 
-    def close_sheet(self) -> None:
+    def save_sheet(self) -> None:
         self.sheet = False
+        toast("Ajustes salvos", tone="success")
 
     def open_drawer(self) -> None:
         self.drawer = True
@@ -186,6 +187,7 @@ def sheet_sides(s):
     with Row(gap=2, wrap=True, justify="center"):
         for side, label, icon in SIDES:
             yield Button(label, icon=icon, variant="outline", on_click=OverlayState.open_sheet, value=side, key=side)
+    yield Text(f"Avisos por e-mail: {'ligados' if s.overlay.notify else 'desligados'}", muted=True, size="sm")
     with Sheet(
         open=OverlayState.sheet,
         side=s.overlay.side,
@@ -193,7 +195,7 @@ def sheet_sides(s):
         description="Escolha o que chega até você.",
     ):
         yield Switch(OverlayState.notify, "Avisos por e-mail", description="Um resumo por dia.")
-        yield Button("Fechar", variant="outline", on_click=OverlayState.close_sheet)
+        yield Button("Salvar", variant="primary", on_click=OverlayState.save_sheet)
 
 
 @docs("overlay", "Sheet")
@@ -217,6 +219,7 @@ def sheet(s):
 
 def drawer_basic(s):
     yield Button("Filtros", icon="sliders-horizontal", variant="outline", on_click=OverlayState.open_drawer)
+    yield Text(f"Até R$ {s.overlay.price}" + (", só em estoque" if s.overlay.stock else ""), muted=True, size="sm")
     with Drawer(open=OverlayState.drawer, title="Filtros", description="Refine a lista de produtos."):
         yield Switch(OverlayState.stock, "Só em estoque")
         yield Slider(OverlayState.price, min=10, max=200, label="Preço máximo (R$)")

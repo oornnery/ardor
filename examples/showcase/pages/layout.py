@@ -9,6 +9,7 @@ from ardor import (
     Card,
     Center,
     Column,
+    Field,
     Grid,
     Header,
     Heading,
@@ -43,7 +44,7 @@ class LayoutState(State):
     sizes: tuple[float, ...] = (22.0, 56.0, 22.0)
     vsizes: tuple[float, ...] = (65.0, 35.0)
     collapsed: bool = False
-    nav: str = "inbox"
+    nav: str = "Entrada"
     back_clicks: int = 0
     tab: str = "overview"
     tab_inner: str = "perfil"
@@ -60,6 +61,7 @@ class LayoutState(State):
     lines: tuple[str, ...] = ("Servidor iniciado na porta 8000", "Conectado ao banco")
     status_clicks: int = 0
     menu_pick: str = ""
+    email: Field = Field()
 
     def pick_nav(self, value: str) -> None:
         self.nav = value
@@ -77,6 +79,12 @@ class LayoutState(State):
     def clear_lines(self) -> None:
         self.lines = ()
 
+    def notify(self, text: str) -> None:
+        toast(text)
+
+    def sign_in(self) -> None:
+        toast("Entrou", description=self.email.value or "sem e-mail", tone="success")
+
     def pick_menu(self, value: str) -> None:
         self.menu_pick = value
 
@@ -91,10 +99,10 @@ def row_basic():
         yield Badge("Admin", tone="secondary")
 
 
-def row_between():
+def row_between(s):
     with Row(justify="between", width="100%"):
         yield Text("Plano Pro", weight="medium")
-        yield Button("Alterar plano", size="sm", variant="outline")
+        yield Button("Alterar plano", size="sm", variant="outline", on_click=LayoutState.notify, value="Plano alterado")
 
 
 def row_align():
@@ -139,12 +147,12 @@ def row_page(s):
 # ---------------------------------------------------------------- Column
 
 
-def column_basic():
+def column_basic(s):
     with Column(gap=2):
         yield Text("Entrar", weight="semibold", size="lg")
-        yield Input("", placeholder="E-mail")
-        yield Input("", placeholder="Senha", type="password")
-        yield Button("Continuar", variant="primary")
+        yield Input(s.layout.email, placeholder="E-mail", on_submit=LayoutState.sign_in)
+        yield Input("", placeholder="Senha", type="password", on_submit=LayoutState.sign_in)
+        yield Button("Continuar", variant="primary", on_click=LayoutState.sign_in)
 
 
 def column_align():
@@ -317,12 +325,12 @@ def center_page(s):
 # ---------------------------------------------------------------- Spacer
 
 
-def spacer_basic():
+def spacer_basic(s):
     with Row(width="100%"):
         yield Text("ardor", weight="semibold")
         yield Spacer()
-        yield Button("Entrar", variant="ghost", size="sm")
-        yield Button("Criar conta", size="sm")
+        yield Button("Entrar", variant="ghost", size="sm", on_click=LayoutState.notify, value="Entrando")
+        yield Button("Criar conta", size="sm", on_click=LayoutState.notify, value="Conta criada")
 
 
 def spacer_column():
@@ -352,17 +360,18 @@ def spacer_page(s):
 # ---------------------------------------------------------------- Page
 
 FRAME = {"border": "1px solid var(--border)", "border-radius": "0.5rem", "overflow": "hidden"}
+PAGE_FRAME = {**FRAME, "overflow": "auto"}  # a Page rola sozinha
 
 
 def page_basic():
-    with Page(height=56, width="100%", css=FRAME):
+    with Page(height=56, width="100%", css=PAGE_FRAME):
         yield Heading("Relatório mensal", level=3)
         for week in range(1, 7):
             yield Card(Text(f"{week * 38} pedidos fechados", muted=True), title=f"Semana {week}")
 
 
 def page_pad():
-    with Page(pad=2, gap=2, height=28, width="100%", css=FRAME):
+    with Page(height=28, width="100%", css=PAGE_FRAME, pad=2, gap=2):
         yield Text("Pouco respiro: pad=2", weight="medium")
         yield Text("Útil em painéis estreitos ou listas densas.", muted=True, size="sm")
 
@@ -384,10 +393,10 @@ def page_page(s):
 # ---------------------------------------------------------------- PageHeader
 
 
-def pageheader_basic():
+def pageheader_basic(s):
     yield PageHeader(
         "Contas",
-        Button("Nova conta", icon="plus"),
+        Button("Nova conta", icon="plus", on_click=LayoutState.notify, value="Conta criada"),
         description="Ramais, troncos e filas da sua central.",
     )
 
@@ -444,33 +453,37 @@ def sidebar_basic(s):
                 yield NavItem(
                     "Entrada",
                     icon="inbox",
-                    active=s.layout.nav == "inbox",
+                    active=s.layout.nav == "Entrada",
                     on_click=LayoutState.pick_nav,
-                    value="inbox",
+                    value="Entrada",
                 )
                 yield NavItem(
-                    "Enviados", icon="send", active=s.layout.nav == "sent", on_click=LayoutState.pick_nav, value="sent"
+                    "Enviados",
+                    icon="send",
+                    active=s.layout.nav == "Enviados",
+                    on_click=LayoutState.pick_nav,
+                    value="Enviados",
                 )
                 yield NavItem(
                     "Rascunhos",
                     icon="file-pen",
-                    active=s.layout.nav == "drafts",
+                    active=s.layout.nav == "Rascunhos",
                     on_click=LayoutState.pick_nav,
-                    value="drafts",
+                    value="Rascunhos",
                 )
             with SidebarFooter():
                 yield NavItem(
                     "Ajustes",
                     icon="settings",
-                    active=s.layout.nav == "settings",
+                    active=s.layout.nav == "Ajustes",
                     on_click=LayoutState.pick_nav,
-                    value="settings",
+                    value="Ajustes",
                 )
         with Column(gap=0, grow=True):
             with Header():
                 yield SidebarTrigger(LayoutState.collapsed)
                 yield Separator(orientation="vertical", height=4)
-                yield Text(s.layout.nav.capitalize(), weight="medium")
+                yield Text(s.layout.nav, weight="medium")
             with Page():
                 yield Text("O conteúdo da página ao lado da barra.", muted=True)
 
@@ -546,12 +559,8 @@ def sidebar_trigger_doc(s):
 
 def navitem_active(s):
     with Column(gap=1, width=48):
-        for value, label, icon in (
-            ("home", "Início", "house"),
-            ("team", "Equipe", "users"),
-            ("docs", "Documentos", "file-text"),
-        ):
-            yield NavItem(label, icon=icon, active=s.layout.nav == value, on_click=LayoutState.pick_nav, value=value)
+        for label, icon in (("Entrada", "inbox"), ("Enviados", "send"), ("Rascunhos", "file-pen")):
+            yield NavItem(label, icon=icon, active=s.layout.nav == label, on_click=LayoutState.pick_nav, value=label)
     yield Text(f"Item ativo: {s.layout.nav}", muted=True, size="sm")
 
 

@@ -41,6 +41,7 @@ class ActionsState(State):
     period: str | None = "month"
     fab_clicks: int = 0
     link_clicks: int = 0
+    span: str = "week"
 
     def click(self) -> None:
         self.clicks += 1
@@ -72,6 +73,9 @@ class ActionsState(State):
 
     def to_top(self) -> None:
         toast("Voltando ao topo")
+
+    def pick_span(self, span: str) -> None:
+        self.span = span
 
     def link_pick(self, name: str) -> None:
         self.link_clicks += 1
@@ -160,9 +164,10 @@ def button(s):
 
 def group_basic(s):
     with ButtonGroup(label="Período"):
-        yield Button("Dia", variant="outline")
-        yield Button("Semana", variant="outline")
-        yield Button("Mês", variant="outline")
+        for span, label in (("day", "Dia"), ("week", "Semana"), ("month", "Mês")):
+            variant = "secondary" if s.actions.span == span else "outline"
+            yield Button(label, variant=variant, on_click=ActionsState.pick_span, value=span, key=span)
+    yield Text(f"Período: {s.actions.span}", muted=True, size="sm")
 
 
 def group_vertical(s):

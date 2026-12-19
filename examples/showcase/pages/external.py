@@ -104,7 +104,7 @@ def mermaid(s):
                 mermaid_basic,
                 "Padrão",
                 "Fluxograma, sequência, estados, Gantt... Segue o tema claro e escuro.",
-                width=34,
+                width=48,
             ),
             demo(mermaid_live, "Edição ao vivo", "Sintaxe inválida mostra a mensagem no lugar do diagrama.", width=34),
         )

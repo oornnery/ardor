@@ -63,6 +63,9 @@ class InputsState(State):
     volume: int = 40
     span: tuple[int, int] = (20, 70)
     temperature: float = 21.5
+    street: Field = Field()
+    city: Field = Field()
+    zip: Field = Field()
     f_name: Field = Field()
     f_email: Field = Field()
     f_name_error: str = ""
@@ -79,6 +82,9 @@ class InputsState(State):
     def copy_token(self) -> None:
         copy(self.token.value)
         toast("Token copiado")
+
+    def accept_terms(self) -> None:
+        toast("Termos aceitos", tone="success")
 
     def set_all(self, checked: bool) -> None:
         self.option_a = self.option_b = self.option_c = checked
@@ -174,6 +180,8 @@ def input_page(s):
 
 def textarea_basic(s):
     yield TextArea(s.inputs.notes, label="Anotações", placeholder="Escreva aqui...", rows=4)
+    words = len(s.inputs.notes.value.split())
+    yield Text(f"{words} palavras, {len(s.inputs.notes.value)} caracteres", muted=True, size="sm")
 
 
 def textarea_limit(s):
@@ -262,6 +270,7 @@ def number(s):
 
 def group_url(s):
     yield InputGroup(s.inputs.site, start="https://", label="Endereço do site")
+    yield Text(f"https://{s.inputs.site.value}", muted=True, size="sm", truncate=True)
 
 
 def group_search(s):
@@ -311,6 +320,7 @@ def input_group(s):
 
 def check_basic(s):
     yield Checkbox(InputsState.terms, "Aceito os termos de uso")
+    yield Button("Continuar", disabled=not s.inputs.terms, on_click=InputsState.accept_terms)
 
 
 def check_description(s):
@@ -320,11 +330,12 @@ def check_description(s):
 def check_all(s):
     i = s.inputs
     marked = sum((i.option_a, i.option_b, i.option_c))
-    yield Checkbox(marked == 3, "Marcar todos", indeterminate=0 < marked < 3, on_change=InputsState.set_all)
-    with Column(gap=2, pad=0, css={"padding-left": "1.5rem"}):
-        yield Checkbox(InputsState.option_a, "Notificações")
-        yield Checkbox(InputsState.option_b, "Lembretes")
-        yield Checkbox(InputsState.option_c, "Resumo semanal")
+    with Column(gap=2, align="start"):
+        yield Checkbox(marked == 3, "Marcar todos", indeterminate=0 < marked < 3, on_change=InputsState.set_all)
+        with Column(gap=2, pad=0, css={"padding-left": "1.5rem"}):
+            yield Checkbox(InputsState.option_a, "Notificações")
+            yield Checkbox(InputsState.option_b, "Lembretes")
+            yield Checkbox(InputsState.option_c, "Resumo semanal")
 
 
 def check_disabled(s):
@@ -402,6 +413,7 @@ def radio_group(s):
 
 def switch_basic(s):
     yield Switch(InputsState.airplane, "Modo avião")
+    yield Text("Sem rede." if s.inputs.airplane else "Conectado.", muted=True, size="sm")
 
 
 def switch_settings(s):
@@ -444,6 +456,7 @@ def select_basic(s):
         label="País",
         placeholder="Escolha um país",
     )
+    yield Text(f"País: {s.inputs.country or 'nenhum'}", muted=True, size="sm")
 
 
 def select_dots(s):
@@ -537,10 +550,12 @@ def slider(s):
 
 def fieldset_basic(s):
     with Fieldset(legend="Endereço", description="Onde entregamos o pedido."):
-        yield Input("", label="Rua", placeholder="Rua das Flores, 100")
+        yield Input(s.inputs.street, label="Rua", placeholder="Rua das Flores, 100")
         with Row(gap=3):
-            yield Input("", label="Cidade", placeholder="Curitiba")
-            yield Input("", label="CEP", placeholder="80000-000")
+            yield Input(s.inputs.city, label="Cidade", placeholder="Curitiba")
+            yield Input(s.inputs.zip, label="CEP", placeholder="80000-000")
+    parts = (s.inputs.street.value, s.inputs.city.value, s.inputs.zip.value)
+    yield Text(", ".join(p for p in parts if p) or "Endereço vazio", muted=True, size="sm")
 
 
 def fieldset_disabled(s):

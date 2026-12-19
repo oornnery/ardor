@@ -63,9 +63,9 @@ def markdown_page(s):
     yield page(
         "Markdown",
         "Texto em Markdown: títulos, listas, código, citação e links. O que não é Markdown vira texto escapado.",
-        demo(markdown_basic, "Padrão", width=34),
+        demo(markdown_live, "Padrão", "Edite à esquerda; a prévia acompanha a cada tecla.", width=48),
+        demo(markdown_basic, "Texto simples", width=34),
         demo(markdown_code, "Com código e citação", width=34),
-        demo(markdown_live, "Ao vivo", "Edite à esquerda; a prévia acompanha a cada tecla.", width=48),
         props={"text": "O Markdown. Links só aceitam `http`, `https` e `mailto`."},
     )
 
@@ -73,9 +73,13 @@ def markdown_page(s):
 # ---------------------------------------------------------------- Empty
 
 
-def empty_basic():
+def empty_basic(s):
+    if s.content.has_project:
+        yield Item(title="meu-projeto", description="Criado agora", icon="folder", variant="outline", actions=[
+            Button("Excluir", size="sm", variant="outline", on_click=ContentState.remove_project)])  # fmt: skip
+        return
     yield Empty(
-        Button("Novo projeto", icon="plus"),
+        Button("Novo projeto", icon="plus", on_click=ContentState.add_project),
         icon="folder-open",
         title="Nenhum projeto ainda",
         description="Crie o primeiro projeto para começar.",
@@ -150,10 +154,8 @@ def skeleton_page(s):
     yield page(
         "Skeleton",
         "Bloco pulsante que ocupa o lugar do conteúdo enquanto ele carrega.",
+        demo(skeleton_load, "Padrão", "O handler `async` troca o esqueleto pelo conteúdo quando termina."),
         demo(skeleton_card, "Perfil", "`width` e `height` usam a escala (4 = 1rem); arredonde com `css`."),
-        demo(
-            skeleton_load, "Carregando de verdade", "O handler `async` troca o esqueleto pelo conteúdo quando termina."
-        ),
         demo(skeleton_blocks, "Cartão", "Sem `width` ele ocupa a linha toda.", width=22),
         props={
             "width": "Largura: número na escala ou CSS.",
@@ -385,11 +387,15 @@ def stepper_page(s):
 # ---------------------------------------------------------------- Item
 
 
-def item_basic():
+def item_basic(s):
+    invited = s.content.notified
     yield Item(
         title="Ana Souza", description="ana@empresa.com.br", icon="user",
-        actions=[Button("Convidar", size="sm", variant="outline")], variant="outline", width="100%",
+        actions=[Button("Convidada" if invited else "Convidar", size="sm", variant="outline", disabled=invited,
+                        on_click=ContentState.notify)], variant="outline", width="100%",
     )  # fmt: skip
+    if invited:
+        yield Button("Desfazer convite", variant="ghost", size="sm", on_click=ContentState.undo_notify)
 
 
 def item_variants():

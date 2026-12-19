@@ -200,8 +200,8 @@ def accordion_page(s):
 
 def collapsible_basic(s):
     yield Collapsible(
-        Text("Variável `API_URL` apontando para o servidor de staging.", muted=True, size="sm"),
-        Text("Variável `DEBUG` ligada.", muted=True, size="sm"),
+        Text("Variável API_URL apontando para o servidor de staging.", muted=True, size="sm"),
+        Text("Variável DEBUG ligada.", muted=True, size="sm"),
         title="Variáveis de ambiente", open=LayoutState.section, width="100%",
     )  # fmt: skip
     yield Text("Aberta" if s.layout.section else "Fechada", muted=True, size="sm")
@@ -275,9 +275,12 @@ def separator_page(s):
 # ---------------------------------------------------------------- Header
 
 
-def header_basic():
+def header_basic(s):
     with Column(width="100%", css=FRAME):
-        yield Header("Projetos", Button("Novo projeto", icon="plus", size="sm"))
+        yield Header(
+            "Projetos",
+            Button("Novo projeto", icon="plus", size="sm", on_click=LayoutState.notify, value="Projeto criado"),
+        )
 
 
 def header_actions():

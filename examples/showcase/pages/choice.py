@@ -254,7 +254,7 @@ def date_picker(s):
 
 
 def color_basic(s):
-    with Row(gap=3, align="center"):
+    with Row(gap=3, align="end"):
         yield ColorPicker(ChoiceState.color, label="Cor do tema")
         yield Badge(s.choice.color.upper(), tone="outline")
 

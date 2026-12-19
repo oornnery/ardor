@@ -82,9 +82,7 @@ def home(s):
             yield Code(INSTALL, lang="bash")
         with Column(gap=3):
             yield Heading("Uma app inteira", level=2)
-            yield Text(
-                "Um estado congelado, uma view com `yield` e handlers: nada de JavaScript.", muted=True, size="sm"
-            )
+            yield prose("Um estado congelado, uma view com `yield` e handlers: nada de JavaScript.")
             yield Code(HELLO, lang="python")
         with Column(gap=3):
             yield Heading("Componentes", level=2)

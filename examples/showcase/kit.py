@@ -202,7 +202,9 @@ def fmt_type(t: Any) -> str:
 def fmt_default(p: inspect.Parameter) -> str:
     if p.default is inspect.Parameter.empty:
         return "obrigatório"
-    if p.default is None or isinstance(p.default, bool | int | float):
+    if isinstance(p.default, float):
+        return f"{p.default:.4g}"  # 16/9 vira 1.778, não 1.7777777777777777
+    if p.default is None or isinstance(p.default, bool | int):
         return str(p.default)
     if isinstance(p.default, str):
         return f'"{p.default}"' if p.default else '""'
