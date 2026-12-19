@@ -7,6 +7,11 @@ UI.kind("chart", {
     const el = UI.h("div", `ui-chart ${node.p.chart || ""} enter`);
     el.innerHTML = node.p.svg || "";
     UI.chartTips(el);
+    // o SVG escala com a largura: acima da largura do viewBox, o texto encolhe na mesma proporção e fica do tamanho de sempre
+    new ResizeObserver(() => {
+      const box = el.querySelector("svg")?.viewBox.baseVal.width;
+      if (box && el.clientWidth) el.style.setProperty("--chart-zoom", Math.min(1, box / el.clientWidth));
+    }).observe(el);
     setTimeout(() => el.classList.remove("enter"), 600);
     return el;
   },

@@ -435,6 +435,10 @@
     max-width: 15rem;
     margin-inline: auto;
   }
+  /* o traço não engrossa quando o SVG escala com a largura */
+  .ui-chart svg :is(path, line, polyline) {
+    vector-effect: non-scaling-stroke;
+  }
   .ui-chart .grid {
     stroke: var(--border);
     stroke-width: 1;
@@ -442,11 +446,11 @@
   .ui-chart .tick,
   .ui-chart .caption {
     fill: var(--muted-foreground);
-    font-size: 12px;
+    font-size: calc(12px * var(--chart-zoom, 1));
   }
   .ui-chart .key {
     fill: var(--muted-foreground);
-    font-size: 12px;
+    font-size: calc(12px * var(--chart-zoom, 1));
     dominant-baseline: central;
   }
   .ui-chart .big {
@@ -455,7 +459,7 @@
     font-weight: 700;
   }
   .ui-chart .caption {
-    font-size: 13px;
+    font-size: calc(13px * var(--chart-zoom, 1));
   }
 
   /* alvos do tooltip: colunas, fatias e anéis */
