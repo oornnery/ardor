@@ -336,7 +336,7 @@ O desenho completo, com as alternativas pesadas e as medições dos protótipos,
 
 ## Estado do projeto
 
-Versão 0.0.23, ainda não publicada no PyPI. Histórico por versão no [`CHANGELOG.md`](CHANGELOG.md).
+Versão 0.0.24, ainda não publicada no PyPI. Histórico por versão no [`CHANGELOG.md`](CHANGELOG.md).
 
 ### O que já tem
 
@@ -355,7 +355,7 @@ Versão 0.0.23, ainda não publicada no PyPI. Histórico por versão no [`CHANGE
 - **Tema**: claro, escuro e sistema; tokens próprios; `Appearance` em tempo real; modo compacto; Geist.
 - **Saídas de emergência**: `Html`, `Element`, `JsComponent`, `css=`/`js=` com o CSS do usuário em
   `@layer user`.
-- **Testes**: `Tester` sem janela, 342 testes na rodada padrão e 16 na janela nativa (headless por padrão), que também medem digitação rápida
+- **Testes**: `Tester` sem janela, 353 testes na rodada padrão e 16 na janela nativa (headless por padrão), que também medem digitação rápida
   (30 teclas seguidas, texto e cursor certos, nenhum eco atrasado), memória (2000 cliques: +94 KB no Python,
   DOM estável) e a
   latência.

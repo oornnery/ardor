@@ -1,6 +1,6 @@
 [project]
 name = "ardor"
-version = "0.0.23"
+version = "0.0.24"
 description = "UI desktop em Python com visual shadcn: estado no Python, WebView desenhando, sem servidor e sem porta."
 readme = "README.md"
 requires-python = ">=3.14"  # t-strings (PEP 750)
@@ -16,7 +16,15 @@ map = ["ardor-leaflet"]
 all = ["ardor-mermaid", "ardor-leaflet"]
 
 [dependency-groups]
-dev = ["pytest>=8", "ruff>=0.17", "ty>=0.0.1a1", "ardor-mermaid", "ardor-leaflet"]
+dev = [
+    "pytest>=8",
+    "ruff>=0.17",
+    "ty>=0.0.1a1",
+    "ardor-mermaid",
+    "ardor-leaflet",
+    "bandit>=1.9.4",
+    "pip-audit>=2.10.1",
+]
 
 [tool.uv.workspace]
 members = ["packages/*"]

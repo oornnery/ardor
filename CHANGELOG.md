@@ -2,6 +2,26 @@
 
 Versões marcadas com tags no git. Até a 0.0.4 o pacote se chamava `leve` (nome provisório).
 
+## 0.0.24 (2026-12-19)
+
+Segurança (auditoria):
+
+- **Crítico, janela nativa:** a página chegava a `os.system` pela ponte do pywebview (`getattr` encadeado sobre o
+  objeto `js_api`, sem barrar `_`). A ponte agora são três funções expostas pelo nome exato, sem objeto para
+  percorrer.
+- Link para fora (`Html`, `Element`) não navega mais dentro da janela da app, onde o site de destino receberia a
+  ponte; abre no navegador do sistema. `<form action>` não envia.
+- `Markdown`: cabeçalho e link com regex de custo cúbico e quadrático congelavam a app com 2 KB de texto; agora
+  lineares.
+- `Html`: valor dentro de uma tag fora de aspas (`class=item-{x}`, `href = {x}`, `<div {x}>`) levanta
+  `ValueError`; ali o escape não impedia criar atributos.
+- `Input`, `InputGroup` e `Switch` ligados a campo recusam valor de tipo errado vindo da página.
+- Área de transferência só para a própria app (arquivo local).
+- `--web`: recusa `Host` que não seja 127.0.0.1/localhost (DNS rebinding), `nosniff` e
+  `frame-ancestors 'none'` nos estáticos, tempo limite por conexão, `Content-Length` negativo e token não ASCII
+  tratados.
+- `bandit` e `pip-audit` no grupo `dev`.
+
 ## 0.0.23 (2026-12-19)
 
 Novo:
