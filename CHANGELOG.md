@@ -2,6 +2,14 @@
 
 Versões marcadas com tags no git. Até a 0.0.4 o pacote se chamava `leve` (nome provisório).
 
+## 0.0.14 (2026-12-19)
+
+- Vitrine da lib em `examples/showcase`: 127 páginas (todos os componentes e efeitos), demos com Preview e
+  Código, tabela de propriedades, Ctrl+K, tema ao vivo.
+- `current_page()` funciona dentro de handler.
+- `Markdown` sem margem sobrando no começo e no fim.
+- Arquivos grandes do renderizador e dos gráficos divididos por assunto, sem mudar comportamento.
+
 ## 0.0.13 (2026-12-19)
 
 - Páginas declaradas: `App(pages=, layout=, start=)`, `Outlet`, `navigate`, `current_page`; `to=` em `NavItem`,

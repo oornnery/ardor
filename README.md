@@ -202,6 +202,7 @@ uv run python examples/todo.py --web
 
 | Exemplo | Mostra |
 |---|---|
+| `showcase/` | a vitrine da lib, no estilo do site do shadcn: uma página por componente (127), demos com abas Preview e Código, tabela de propriedades, busca com Ctrl+K, personalização do tema ao vivo, páginas de Temas, Atalhos e Ajustes. `uv run python examples/showcase` |
 | `admin.py` | a Aurora, painel de loja completo para servir de ponto de partida: visão geral com métricas e gráficos, pedidos em `DataTable`, clientes com formulário validado, relatório em Markdown com diagrama, ajustes de aparência, Ctrl+K |
 | `dashboard.py` | o Pinga: barra lateral recolhível, cartões, gráficos, tabela, diálogo, menu nativo, Ctrl+K, checagem periódica |
 | `logs.py` | leitor de logs: abre arquivo, filtra por nível e texto, acompanha o arquivo crescendo, Ctrl+K (sem JS nem Html) |
@@ -315,7 +316,7 @@ O desenho completo, com as alternativas pesadas e as medições dos protótipos,
 
 ## Estado do projeto
 
-Versão 0.0.13, ainda não publicada no PyPI. Histórico por versão no [`CHANGELOG.md`](CHANGELOG.md).
+Versão 0.0.14, ainda não publicada no PyPI. Histórico por versão no [`CHANGELOG.md`](CHANGELOG.md).
 
 ### O que já tem
 
@@ -330,9 +331,9 @@ Versão 0.0.13, ainda não publicada no PyPI. Histórico por versão no [`CHANGE
 - **Tema**: claro, escuro e sistema; tokens próprios; `Appearance` em tempo real; modo compacto; Geist.
 - **Saídas de emergência**: `Html`, `Element`, `JsComponent`, `css=`/`js=` com o CSS do usuário em
   `@layer user`.
-- **Testes**: `Tester` sem janela, 196 testes na rodada padrão e 8 na janela nativa (headless por padrão) e medem a
+- **Testes**: `Tester` sem janela, 205 testes na rodada padrão e 8 na janela nativa (headless por padrão) e medem a
   latência.
-- **Empacotamento** com PyInstaller testado no Linux, e 13 exemplos, três deles apps reais (`admin.py`, `dashboard.py` e
+- **Empacotamento** com PyInstaller testado no Linux, e 14 exemplos, quatro deles apps reais (`showcase/`, `admin.py`, `dashboard.py` e
   `logs.py`).
 
 ### O que falta
