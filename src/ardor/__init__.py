@@ -31,6 +31,7 @@ from .components.content import (
 from .components.data import List, Log, Pagination, Table, TableColumn, Tree, TreeItem
 from .components.datatable import DataTable, TableState
 from .components.embeds import Map, Marker, Mermaid
+from .components.extras import Banner, DescriptionList, Fieldset, FileDrop, RelativeTime
 from .components.form import (
     Button,
     Checkbox,
@@ -149,6 +150,7 @@ __all__ = [
     "AspectRatio",
     "Avatar",
     "Badge",
+    "Banner",
     "BarChart",
     "Breadcrumb",
     "Button",
@@ -169,6 +171,7 @@ __all__ = [
     "ContextMenu",
     "DataTable",
     "DatePicker",
+    "DescriptionList",
     "Dialog",
     "Drawer",
     "DropdownMenu",
@@ -177,6 +180,8 @@ __all__ = [
     "Fab",
     "Field",
     "FieldRef",
+    "Fieldset",
+    "FileDrop",
     "Form",
     "FrozenStateError",
     "Grid",
@@ -229,6 +234,7 @@ __all__ = [
     "RadialChart",
     "RadioGroup",
     "Rating",
+    "RelativeTime",
     "Resizable",
     "Row",
     "Scroll",

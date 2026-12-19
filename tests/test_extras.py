@@ -1,0 +1,87 @@
+"""Fieldset, Banner, DescriptionList, RelativeTime e FileDrop pela app inteira."""
+
+from datetime import datetime, timedelta
+
+import pytest
+
+from ardor import App, Banner, DescriptionList, Fieldset, FileDrop, Input, RelativeTime, State
+from ardor.testing import Tester
+
+NOW = datetime(2026, 1, 10, 12, 0)
+
+
+class S(State):
+    shown: bool = True
+    locked: bool = False
+    picked: tuple[str, ...] = ()
+
+    def dismiss(self) -> None:
+        self.shown = False
+
+    def got(self, paths: tuple[str, ...]) -> None:
+        self.picked = paths
+
+
+def view(s: S):
+    if s.shown:
+        yield Banner("Nova versão.", tone="info", icon="info", on_close=S.dismiss, key="banner")
+    with Fieldset(legend="Endereço", description="Onde entregar.", disabled=s.locked, key="fs"):
+        yield Input("", label="Rua")
+    yield DescriptionList({"Nome": "Ana", "Plano": "Pro"}, key="dl")
+    yield FileDrop(on_pick=S.got, title="Soltar", multiple=True, key="drop")
+
+
+def test_banner_close_runs_handler_and_removes_it():
+    t = Tester(App(S(), view))
+    t.send("banner", "close")
+    assert not t.state.shown
+    assert "Nova versão." not in t.texts()
+
+
+def test_banner_without_on_close_has_no_close_event():
+    assert "close" not in Banner("Aviso").events
+
+
+def test_fieldset_disabled_follows_state():
+    t = Tester(App(S(locked=True), view))
+    assert t.find("fs").props["disabled"] is True
+
+
+def test_description_list_takes_dict_or_pairs():
+    assert DescriptionList({"a": 1}).props["items"] == [["a", "1"]]
+    assert DescriptionList([("a", "b")]).props["items"] == [["a", "b"]]
+
+
+def test_description_list_rejects_bad_orientation():
+    with pytest.raises(ValueError, match="orientation"):
+        DescriptionList({}, orientation="diagonal")  # ty: ignore[invalid-argument-type]
+
+
+@pytest.mark.parametrize(
+    ("delta", "text"),
+    [
+        (timedelta(seconds=10), "agora"),
+        (timedelta(minutes=3), "há 3 min"),
+        (timedelta(hours=2), "há 2 h"),
+        (timedelta(days=1), "há 1 dia"),
+        (timedelta(days=65), "há 2 meses"),
+        (timedelta(days=800), "há 2 anos"),
+        (-timedelta(days=3), "em 3 dias"),
+    ],
+)
+def test_relative_time_text(delta, text):
+    assert RelativeTime(NOW - delta, now=NOW).props["text"] == text
+
+
+def test_relative_time_keeps_full_date_for_the_title():
+    node = RelativeTime(datetime(2026, 1, 10, 9, 5), now=NOW)
+    assert node.props["full"] == "10/01/2026 09:05"
+    assert node.props["datetime"] == "2026-01-10T09:05:00"
+
+
+def test_file_drop_click_opens_dialog_and_delivers_paths():
+    t = Tester(App(S(), view))
+    t.transport.file_answers.append(("a.png", "b.png"))
+    t.click("drop")
+    t.settle()
+    assert t.state.picked == ("a.png", "b.png")

@@ -1914,6 +1914,177 @@
 }
 
 @layer components {
+  /* Fieldset */
+  .ui-fieldset {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .ui-fieldset:disabled {
+    opacity: 0.5;
+  }
+  .ui-fieldset-legend {
+    margin-bottom: 0.25rem;
+    padding: 0;
+    font-size: var(--text-base);
+    font-weight: 600;
+    color: var(--foreground);
+  }
+  .ui-fieldset-desc {
+    margin: -0.5rem 0 0.25rem;
+    font-size: var(--text-sm);
+    color: var(--muted-foreground);
+  }
+
+  /* Banner */
+  .ui-banner {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.5rem 1rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--muted);
+    color: var(--foreground);
+    font-size: var(--text-base);
+  }
+  .ui-banner-icon {
+    display: flex;
+    flex: none;
+  }
+  .ui-banner-text {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+  }
+  .ui-banner-close {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 1.75rem;
+    height: 1.75rem;
+    padding: 0;
+    border: 0;
+    border-radius: calc(var(--radius) - 2px);
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+    opacity: 0.7;
+  }
+  .ui-banner-close:hover {
+    background: var(--accent);
+    opacity: 1;
+  }
+  .ui-banner-close:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 1px;
+  }
+  .ui-banner.info {
+    border-color: color-mix(in oklab, var(--info) 40%, var(--border));
+    background: color-mix(in oklab, var(--info) 10%, var(--background));
+  }
+  .ui-banner.success {
+    border-color: color-mix(in oklab, var(--success) 40%, var(--border));
+    background: color-mix(in oklab, var(--success) 10%, var(--background));
+  }
+  .ui-banner.warning {
+    border-color: color-mix(in oklab, var(--warning) 40%, var(--border));
+    background: color-mix(in oklab, var(--warning) 10%, var(--background));
+  }
+  .ui-banner.destructive {
+    border-color: color-mix(in oklab, var(--destructive) 40%, var(--border));
+    background: color-mix(in oklab, var(--destructive) 10%, var(--background));
+  }
+
+  /* DescriptionList */
+  .ui-dl {
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+    font-size: var(--text-base);
+  }
+  .ui-dl-row {
+    display: grid;
+    grid-template-columns: minmax(6rem, 12rem) 1fr;
+    gap: 1rem;
+    padding: 0.625rem 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .ui-dl-row:last-child {
+    border-bottom: 0;
+  }
+  .ui-dl-term {
+    color: var(--muted-foreground);
+  }
+  .ui-dl-desc {
+    margin: 0;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    color: var(--foreground);
+  }
+  .ui-dl.vertical .ui-dl-row {
+    grid-template-columns: 1fr;
+    gap: 0.125rem;
+  }
+  .ui-dl.vertical .ui-dl-desc {
+    font-weight: 500;
+  }
+
+  /* RelativeTime */
+  .ui-relative-time {
+    color: var(--muted-foreground);
+    font-size: var(--text-sm);
+  }
+
+  /* FileDrop */
+  .ui-file-drop {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.25rem;
+    width: 100%;
+    padding: 2rem 1rem;
+    border: 1px dashed var(--input);
+    border-radius: var(--radius);
+    background: transparent;
+    color: var(--muted-foreground);
+    font: inherit;
+    text-align: center;
+    cursor: pointer;
+  }
+  .ui-file-drop:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  .ui-file-drop:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
+  .ui-file-drop:hover:not(:disabled) {
+    background: var(--accent);
+    color: var(--accent-foreground);
+  }
+  .ui-file-drop-icon {
+    display: flex;
+    margin-bottom: 0.25rem;
+  }
+  .ui-file-drop-title {
+    color: var(--foreground);
+    font-size: var(--text-base);
+    font-weight: 500;
+  }
+  .ui-file-drop-desc {
+    font-size: var(--text-sm);
+  }
+}
+
+@layer components {
   .ui-button {
     display: inline-flex;
     align-items: center;

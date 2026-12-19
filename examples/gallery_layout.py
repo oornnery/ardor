@@ -4,16 +4,24 @@ uv run python examples/gallery_layout.py          # janela nativa
 uv run python examples/gallery_layout.py --web    # no navegador
 """
 
+from datetime import datetime, timedelta
+
 from ardor import (
     App,
+    Banner,
     Button,
     ButtonGroup,
     Column,
+    DescriptionList,
     Field,
+    Fieldset,
+    FileDrop,
     Grid,
+    Input,
     InputGroup,
     Item,
     ItemGroup,
+    RelativeTime,
     Resizable,
     Row,
     SearchButton,
@@ -98,6 +106,7 @@ TABS = [
     ("content", "Conteúdo"),
     ("overlay", "Sobreposição"),
     ("charts", "Gráficos"),
+    ("extras", "Extras"),
 ]
 
 NAV_TAB = {"content": "content", "overlay": "overlay"}
@@ -134,6 +143,9 @@ class Gallery(State):
     url: Field = Field("")
     sizes: tuple[float, ...] = (25.0, 50.0, 25.0)
     view_mode: str = "lista"
+
+    def picked(self, paths: tuple[str, ...]) -> None:
+        self.action = f"{len(paths)} arquivo(s)"
 
     def set_view(self, value: str) -> None:
         self.view_mode = value
@@ -447,6 +459,30 @@ def charts_section(s: Gallery):
         yield BarChart([("A", 4), ("B", 7), ("C", 5), ("D", 9), ("E", 6)])
 
 
+def extras_section(s: Gallery):
+    yield Heading("Extras", level=2)
+    for tone in ("info", "warning", "destructive"):
+        yield Banner(
+            f"Banner {tone}: manutenção às 22h.", tone=tone, icon="info", on_close=Gallery.set_action, value=tone
+        )
+    with Grid(cols=2, gap=6):
+        with Fieldset(legend="Endereço", description="Onde entregar o pedido."):
+            yield Input("", label="Rua", placeholder="Av. Brasil, 100")
+            yield Input("", label="Cidade", placeholder="São Paulo")
+        with Fieldset(legend="Cobrança", description="Desligado enquanto o pedido não fecha.", disabled=True):
+            yield Input("", label="Cartão", placeholder="0000 0000 0000 0000")
+        yield DescriptionList({"Nome": "Ana Souza", "Plano": "Pro", "Desde": "12/03/2024"})
+        yield DescriptionList({"Nome": "Ana Souza", "Plano": "Pro", "Desde": "12/03/2024"}, orientation="vertical")
+    now = datetime.now()
+    with Row(gap=4):
+        for ago in (timedelta(seconds=5), timedelta(minutes=3), timedelta(hours=5), timedelta(days=9)):
+            yield RelativeTime(now - ago)
+        yield RelativeTime(now + timedelta(days=2))
+    yield FileDrop(
+        on_pick=Gallery.picked, title="Escolher arquivos", description="PNG ou JPG, até 5 MB.", multiple=True
+    )
+
+
 def tab_body(s: Gallery):
     if s.tab == "layout":
         yield from layout_section(s)
@@ -458,6 +494,8 @@ def tab_body(s: Gallery):
         yield from overlay_section(s)
     elif s.tab == "charts":
         yield from charts_section(s)
+    elif s.tab == "extras":
+        yield from extras_section(s)
     else:
         yield from overview(s)
 
