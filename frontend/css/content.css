@@ -701,24 +701,4 @@
   .ui-step.current .ui-step-title {
     font-weight: 600;
   }
-
-  /* Gráficos */
-  .ui-chart {
-    display: block;
-    width: 100%;
-    min-width: 0;
-  }
-  .ui-chart svg {
-    display: block;
-    width: 100%;
-    height: auto;
-    overflow: visible;
-  }
-  /* sparkline ocupa a largura que tiver (o SVG estica sem distorcer o traço); width= fixa */
-  .ui-chart.sparkline {
-    height: 2rem;
-  }
-  .ui-chart.sparkline svg {
-    height: 100%;
-  }
 }

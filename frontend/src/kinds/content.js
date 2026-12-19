@@ -341,18 +341,3 @@ UI.kind("stepper", {
     return el;
   },
 });
-
-// O Python manda o SVG pronto; só o SVG gerado pela lib usa innerHTML aqui (rótulos já escapados).
-UI.kind("chart", {
-  leaf: true,
-  create(node) {
-    const el = UI.h("div", `ui-chart ${node.p.chart || ""}`);
-    el.innerHTML = node.p.svg || "";
-    return el;
-  },
-  update(el, prop, value) {
-    if (prop !== "svg") return false;
-    el.innerHTML = value;
-    return true;
-  },
-});
