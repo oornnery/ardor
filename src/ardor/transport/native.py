@@ -69,6 +69,7 @@ class NativeTransport:
 
     def __init__(self) -> None:
         self.win: webview.Window | None = None
+        self.headless = False  # janelas novas nascem sem aparecer
         self.maximized = False  # o pywebview não diz o estado da janela: vem dos eventos maximized/restored
 
     def attach(self, win: webview.Window) -> None:
@@ -121,9 +122,11 @@ class NativeTransport:
         """Outra janela no mesmo processo; nasce sem aparecer quando a app é headless (o Qt vale para todas)."""
         width, height = options["size"]
         transport = NativeTransport()
+        transport.headless = self.headless
         win = webview.create_window(
             options["title"],
             STATIC.joinpath("index.html").as_uri(),
+            **_out_of_sight(self.headless),
             text_select=True,
             width=width,
             height=height,
@@ -258,6 +261,20 @@ def headless_env() -> None:
         os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = f"{flags} --disable-gpu".strip()
 
 
+OFF_SCREEN = -32000  # px; canto que nenhum monitor alcança
+
+
+def _out_of_sight(headless: bool) -> dict[str, Any]:
+    """Argumentos de `create_window` para a janela não aparecer. No Linux quem esconde é o Qt (`headless_env`).
+    No macOS a janela nasce escondida. No Windows fica fora da tela: escondido, o WebView2 para de desenhar e a
+    foto sai em branco."""
+    if not headless or sys.platform.startswith("linux"):
+        return {}
+    if sys.platform == "win32":
+        return {"x": OFF_SCREEN, "y": OFF_SCREEN}
+    return {"hidden": True}
+
+
 def run_native(
     app: App[Any],
     *,
@@ -274,6 +291,7 @@ def run_native(
     if headless or screenshot:
         headless_env()
     transport = NativeTransport()
+    transport.headless = bool(headless or screenshot)
     session = Session(app, transport)
     if app.dev:
         reload.watch(session)
@@ -281,6 +299,7 @@ def run_native(
     win = webview.create_window(
         app.title,
         STATIC.joinpath("index.html").as_uri(),
+        **_out_of_sight(transport.headless),
         text_select=True,
         width=app.size[0],
         height=app.size[1],
@@ -326,6 +345,22 @@ def _screenshot(transport: NativeTransport, path: Path, timeout: float = 15.0) -
     while time.monotonic() < deadline and not _mounted(win):
         time.sleep(0.05)
     time.sleep(1.0)  # deixa fontes, transições e animações de entrada terminarem antes da foto
+    grab = _grab_qt if sys.platform.startswith("linux") else _grab_winforms if sys.platform == "win32" else _grab_cocoa
+    try:
+        ok = grab(win, path)
+    except Exception as exc:  # a foto é diagnóstico: o erro vai para a saída, e a janela fecha do mesmo jeito
+        print(f"ardor: screenshot falhou: {exc!r}", file=sys.stderr)
+        ok = False
+    print(json.dumps({"mode": "native", "screenshot": str(path), "ok": ok}))
+    transport.close()
+
+
+GRAB_TIMEOUT = 10  # segundos esperando a GUI entregar a imagem
+
+
+def _grab_qt(win: Any, path: Path) -> bool:
+    from qtpy.QtCore import QTimer
+
     saved: list[bool] = []
     done = threading.Event()
 
@@ -333,14 +368,54 @@ def _screenshot(transport: NativeTransport, path: Path, timeout: float = 15.0) -
         saved.append(win.native.webview.grab().save(str(path)))
         done.set()
 
-    from qtpy.QtCore import QTimer
+    QTimer.singleShot(0, win.native, grab)
+    done.wait(GRAB_TIMEOUT)
+    return bool(saved and saved[0])
 
-    QTimer.singleShot(
-        0, win.native, grab
-    )  # shortcut: só Qt (Linux); em outras GUIs falta o equivalente, quando precisar
-    done.wait(5)
-    print(json.dumps({"mode": "native", "screenshot": str(path), "ok": bool(saved and saved[0])}))
-    transport.close()
+
+def _grab_winforms(win: Any, path: Path) -> bool:
+    """WebView2: `CapturePreviewAsync` grava o PNG num stream; a chamada tem de sair da thread da janela."""
+    from Microsoft.Web.WebView2.Core import CoreWebView2CapturePreviewImageFormat  # ty: ignore[import-not-found]
+    from System import Action  # ty: ignore[import-not-found]
+    from System.IO import FileMode, FileStream  # ty: ignore[import-not-found]
+
+    form = win.native
+    stream = FileStream(str(path), FileMode.Create)
+    tasks: list[Any] = []
+
+    def start() -> None:
+        tasks.append(form.webview.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, stream))
+
+    try:
+        form.Invoke(Action(start))
+        deadline = time.monotonic() + GRAB_TIMEOUT
+        while not tasks[0].IsCompleted and time.monotonic() < deadline:
+            time.sleep(0.05)
+        return bool(tasks[0].IsCompleted and not tasks[0].IsFaulted)
+    finally:
+        stream.Close()
+
+
+def _grab_cocoa(win: Any, path: Path) -> bool:
+    """WKWebView: `takeSnapshot` devolve um NSImage num retorno de chamada, na thread principal."""
+    import AppKit  # ty: ignore[import-not-found]
+    from PyObjCTools import AppHelper  # ty: ignore[import-not-found]
+    from webview.platforms.cocoa import BrowserView
+
+    view = BrowserView.instances[win.uid].webview
+    saved: list[bool] = []
+    done = threading.Event()
+
+    def handler(image: Any, error: Any) -> None:
+        if image is not None:
+            bitmap = AppKit.NSBitmapImageRep.imageRepWithData_(image.TIFFRepresentation())
+            data = bitmap.representationUsingType_properties_(AppKit.NSBitmapImageFileTypePNG, None)
+            saved.append(bool(data.writeToFile_atomically_(str(path), True)))
+        done.set()
+
+    AppHelper.callAfter(view.takeSnapshotWithConfiguration_completionHandler_, None, handler)
+    done.wait(GRAB_TIMEOUT)
+    return bool(saved and saved[0])
 
 
 def _mounted(win: Any) -> bool:

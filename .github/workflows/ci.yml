@@ -83,3 +83,12 @@ jobs:
       - name: suíte nativa
         run: uv run pytest -m native -q
         timeout-minutes: 15
+      - name: print sem a janela aparecer
+        run: uv run python examples/dashboard.py --screenshot shot-${{ matrix.os }}.png --size 1100x720
+        timeout-minutes: 3
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shot-${{ matrix.os }}
+          path: shot-${{ matrix.os }}.png
+          if-no-files-found: warn
