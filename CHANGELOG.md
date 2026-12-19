@@ -2,6 +2,15 @@
 
 Versões marcadas com tags no git. Até a 0.0.4 o pacote se chamava `leve` (nome provisório).
 
+## 0.0.15 (2026-12-19)
+
+- `Separator(orientation="vertical")`, `Avatar(size=)`, `ToggleGroup(required=True)`.
+- Descrições aceitam Markdown em linha (código, negrito, itálico, link http/https/mailto) em `Alert`,
+  `Switch`, `Card`, `Fieldset`, `InputGroup` e nos campos de formulário. Texto sem marcação sai igual.
+- A barra lateral rola até o item ativo.
+- `width=`/`height=` como texto só de dígitos (`"18"`) valem como número.
+- Vitrine: navegação por `to=`, tema com uma fonte só, página própria do efeito `alert`.
+
 ## 0.0.14 (2026-12-19)
 
 - Vitrine da lib em `examples/showcase`: 127 páginas (todos os componentes e efeitos), demos com Preview e

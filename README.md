@@ -316,7 +316,7 @@ O desenho completo, com as alternativas pesadas e as medições dos protótipos,
 
 ## Estado do projeto
 
-Versão 0.0.14, ainda não publicada no PyPI. Histórico por versão no [`CHANGELOG.md`](CHANGELOG.md).
+Versão 0.0.15, ainda não publicada no PyPI. Histórico por versão no [`CHANGELOG.md`](CHANGELOG.md).
 
 ### O que já tem
 
@@ -331,7 +331,7 @@ Versão 0.0.14, ainda não publicada no PyPI. Histórico por versão no [`CHANGE
 - **Tema**: claro, escuro e sistema; tokens próprios; `Appearance` em tempo real; modo compacto; Geist.
 - **Saídas de emergência**: `Html`, `Element`, `JsComponent`, `css=`/`js=` com o CSS do usuário em
   `@layer user`.
-- **Testes**: `Tester` sem janela, 205 testes na rodada padrão e 8 na janela nativa (headless por padrão) e medem a
+- **Testes**: `Tester` sem janela, 220 testes na rodada padrão e 9 na janela nativa (headless por padrão) e medem a
   latência.
 - **Empacotamento** com PyInstaller testado no Linux, e 14 exemplos, quatro deles apps reais (`showcase/`, `admin.py`, `dashboard.py` e
   `logs.py`).
