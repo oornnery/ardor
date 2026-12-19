@@ -192,12 +192,21 @@ def drop_handler(session: Session, window: str = MAIN) -> Callable[[Any], None]:
     return on_drop
 
 
+DROP_ATTACH_TRIES = 30  # de 0,1 s
+
+
 def _listen_drops(win: webview.Window, session: Session, window: str = MAIN) -> None:
     """Liga o `drop` do documento à sessão; `prevent_default` impede a janela de navegar para o arquivo solto."""
     handler = DOMEventHandler(drop_handler(session, window), prevent_default=True)
 
     def attach() -> None:
-        win.dom.document.on("drop", handler)
+        for _ in range(DROP_ATTACH_TRIES):
+            try:
+                win.dom.document.on("drop", handler)
+                return
+            except TypeError:  # no WebView2 o `loaded` chega antes de o JS responder: o pywebview recebe None
+                time.sleep(0.1)
+        print("ardor: não deu para ouvir arquivos soltos na janela", file=sys.stderr)
 
     win.events.loaded += attach
 
@@ -266,13 +275,11 @@ OFF_SCREEN = -32000  # px; canto que nenhum monitor alcança
 
 def _out_of_sight(headless: bool) -> dict[str, Any]:
     """Argumentos de `create_window` para a janela não aparecer. No Linux quem esconde é o Qt (`headless_env`).
-    No macOS a janela nasce escondida. No Windows fica fora da tela: escondido, o WebView2 para de desenhar e a
-    foto sai em branco."""
+    Fora dele a janela vai para fora da tela em vez de nascer escondida: escondido, o WebView2 para de desenhar
+    (a foto sai em branco) e o WKWebView segura animações e `requestAnimationFrame`."""
     if not headless or sys.platform.startswith("linux"):
         return {}
-    if sys.platform == "win32":
-        return {"x": OFF_SCREEN, "y": OFF_SCREEN}
-    return {"hidden": True}
+    return {"x": OFF_SCREEN, "y": OFF_SCREEN}
 
 
 def run_native(
