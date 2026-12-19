@@ -1,9 +1,7 @@
 {
   "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
   "files": {
-    "includes": [
-      "frontend/**"
-    ]
+    "includes": ["frontend/**"]
   },
   "formatter": {
     "indentStyle": "space",
@@ -12,7 +10,7 @@
   },
   "linter": {
     "rules": {
-      "recommended": true,
+      "preset": "recommended",
       "style": {
         "noParameterAssign": "off"
       },
@@ -25,8 +23,6 @@
     }
   },
   "javascript": {
-    "globals": [
-      "UI"
-    ]
+    "globals": ["UI"]
   }
 }
