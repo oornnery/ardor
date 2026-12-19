@@ -346,6 +346,13 @@
     opacity: 0.5;
     cursor: not-allowed;
   }
+  :where(:root:not(.dark)) :is(.ui-checkbox, .ui-radio):not(:checked, :indeterminate) {
+    border-color: color-mix(in oklab, var(--input) 60%, var(--muted-foreground));
+  }
+  /* desabilitado tem opacidade 0.5: sem borda mais forte ele some no branco */
+  :where(:root:not(.dark)) :is(.ui-checkbox, .ui-radio):disabled:not(:checked, :indeterminate) {
+    border-color: var(--muted-foreground);
+  }
   :where(:root.dark) :is(.ui-checkbox, .ui-radio):not(:checked, :indeterminate) {
     background: color-mix(in oklab, var(--input) 30%, transparent);
   }

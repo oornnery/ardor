@@ -77,10 +77,6 @@
     color: var(--accent-foreground);
     outline: none;
   }
-  .ui-menu-item:focus-visible {
-    outline: 2px solid var(--ring);
-    outline-offset: -2px;
-  }
   .ui-menu-item.destructive {
     color: var(--destructive);
   }

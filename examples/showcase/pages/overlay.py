@@ -42,7 +42,7 @@ SIDES = (("left", "Esquerda", "panel-left"), ("top", "Em cima", "panel-top"), ("
 CONTEXT_BOX = {
     "width": "100%",
     "height": "8rem",
-    "border": "1px dashed var(--border)",
+    "border": "1px dashed color-mix(in oklab, var(--muted-foreground) 45%, transparent)",
     "border-radius": "var(--radius)",
 }
 
