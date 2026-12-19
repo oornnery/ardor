@@ -290,13 +290,21 @@ class CommandPalette(Node):
         _bind_items(self, entries)
 
 
+_SIDES = ("top", "bottom", "left", "right")
+
+
 class Tooltip(Node):
-    """Dica ao passar o mouse ou focar o filho: `Tooltip(Button("Salvar"), "Salvar (Ctrl+S)")`."""
+    """Dica ao passar o mouse ou focar o filho: `Tooltip(Button("Salvar"), "Salvar (Ctrl+S)")`.
+
+    `side` diz de que lado ela aparece: `top` (padrão), `bottom`, `left` ou `right`.
+    """
 
     kind = "tooltip"
 
-    def __init__(self, child: Any = None, text: str = "", **props: Any) -> None:
-        super().__init__(child, text=text, **props)
+    def __init__(self, child: Any = None, text: str = "", *, side: str = "top", **props: Any) -> None:
+        if side not in _SIDES:
+            raise ValueError(f"side deve ser um de {_SIDES}, veio {side!r}")
+        super().__init__(child, text=text, side=side, **props)
 
 
 class _HoverCardContent(Node):

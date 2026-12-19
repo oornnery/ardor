@@ -39,7 +39,6 @@ _SPECS: dict[str, tuple[tuple[str, str], ...]] = {
         ("c", _HASH),
         ("s", rf"(?<!\w)[rRbBuUfF]{{0,2}}(?:{_TRIPLE}|{_QUOTED})"),
         ("d", r"^[ \t]*@[\w.]+"),
-        ("f", r"(?<=def )\w+|(?<=class )\w+"),
         ("n", _NUMBER),
         ("k", _words(_PY_KEYWORDS)),
         (
@@ -49,17 +48,19 @@ _SPECS: dict[str, tuple[tuple[str, str], ...]] = {
                 "open enumerate zip map filter sorted min max sum any all abs round repr"
             ),
         ),
+        ("f", r"(?<=def )\w+|(?<=class )\w+|\b[A-Za-z_]\w*(?=\()"),
+        ("a", r"\b[A-Za-z_]\w*(?==[^=])"),
     ),
     "js": (
         ("c", r"//[^\n]*|/\*.*?\*/"),
         ("s", rf"{_QUOTED}|`(?:\\.|[^`\\])*`"),
-        ("f", r"(?<=function )\w+|(?<=class )\w+"),
         ("n", _NUMBER),
         ("k", _words(_JS_KEYWORDS)),
         (
             "b",
             _words("null undefined true false this console document window Math JSON Promise Array Object Map Set"),
         ),
+        ("f", r"(?<=function )\w+|(?<=class )\w+|\b[A-Za-z_$][\w$]*(?=\()"),
     ),
     "json": (
         ("a", r"\"(?:\\.|[^\"\\\n])*\"(?=\s*:)"),
@@ -73,6 +74,11 @@ _SPECS: dict[str, tuple[tuple[str, str], ...]] = {
         ("b", r"\$\{?\w+\}?|\$[@#?!*]"),
         ("n", _NUMBER),
         ("k", _words("if then else elif fi for while do done case esac function in return export local echo cd")),
+        (
+            "f",
+            r"^[ \t]*[\w./-]+|(?<=[|;&(] )[\w./-]+|(?<=[|;&(])[\w./-]+",
+        ),  # o comando: início da linha ou após | ; & (
+        ("a", r"(?<=\s)--?[A-Za-z][\w-]*"),
     ),
     "html": (
         ("c", r"<!--.*?-->"),

@@ -141,3 +141,24 @@ def test_current_page_works_inside_a_handler():
     t.session.submit(t.session.apply_handler, Where.look).result()
     t.settle()
     assert t.state.seen == "orders"
+
+
+def test_forward_redoes_back_and_mouse_side_buttons_walk_the_history():
+    t = open_app()
+    t.navigate("orders")
+    t.navigate(-1)
+    t.navigate(1)
+    assert t.page == "orders"
+    t.navigate(1)  # nada a refazer: fica
+    assert t.page == "orders"
+    t.session.event("app", "nav", -1)  # botão de voltar do mouse
+    t.settle()
+    assert t.page == "home"
+    t.session.event("app", "nav", 1)
+    t.settle()
+    assert t.page == "orders"
+    t.navigate(-1)
+    t.navigate("orders")  # navegar de novo esquece o que tinha sido desfeito
+    t.navigate(1)
+    assert t.page == "orders"
+    t.close()

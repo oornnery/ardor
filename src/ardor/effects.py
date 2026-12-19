@@ -52,6 +52,7 @@ _current: ContextVar[Effects] = ContextVar("ardor_effects")
 _route: ContextVar[tuple[str, Handler] | None] = ContextVar("ardor_route", default=None)  # (nome, view) da página atual
 _frame: ContextVar[Frame | None] = ContextVar("ardor_frame", default=None)
 BACK = -1
+FORWARD = 1
 _task_ids = count(1)
 
 
@@ -96,9 +97,9 @@ def scroll_to(key: str | int) -> None:
 
 
 def navigate(page: str | int) -> None:
-    """Troca de página (`App(pages=...)`): `navigate("orders")`, ou `navigate(-1)` para voltar à anterior."""
+    """Troca de página (`App(pages=...)`): `navigate("orders")`; `navigate(-1)` volta e `navigate(1)` refaz."""
     sink = _sink("navigate")
-    if page != BACK and page not in sink.pages:
+    if page not in (BACK, FORWARD) and page not in sink.pages:
         known = ", ".join(sink.pages) or "a app não tem pages="
         raise ValueError(f"navigate({page!r}): página desconhecida ({known})")
     sink.actions.append(lambda session: session.go(page))

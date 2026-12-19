@@ -24,7 +24,7 @@ from functools import cache
 from itertools import count
 from typing import TYPE_CHECKING, Any, Protocol
 
-from .effects import BACK, MAIN, Effects, Frame, _current, _frame, _route
+from .effects import BACK, FORWARD, MAIN, Effects, Frame, _current, _frame, _route
 from .state import State, field_names, find_path, read_path, write_path
 from .tree import UNSET, Callback, Node, build, diff, iter_nodes
 
@@ -116,6 +116,7 @@ class Session:
         self.state: State = app.state
         self.page = app.start  # página atual (App(pages=...)); None numa app com `view=`
         self.history: list[str] = []
+        self.undone: list[str] = []  # páginas de onde se voltou: o `navigate(1)` refaz
         self.theme = app.theme
         self.ids = count(1)  # um contador só: os ids não se repetem entre janelas
         frameless = app.frameless and transport.native
@@ -229,6 +230,7 @@ class Session:
         main.title = app.title
         if restarted or self.page not in app.pages:
             self.page, self.history = app.start, []
+            self.undone.clear()
         tree = self._render_tree(main)
         if tree is None:  # o erro da view já foi para a tela
             self.app, self.state, self.page, self.history, main.view, main.tree, main.lazy_cache = before
@@ -277,6 +279,9 @@ class Session:
             return  # a página só diz o que o navegador sabe; o caminho de arquivo vem do transporte, por `drop()`
         self.origin = window
         if node_id == "app":
+            if name == "nav" and data in (BACK, FORWARD):  # botões de voltar e avançar do mouse
+                self.go(data)
+                return
             callback = self.app.keys.get(data) if name == "key" else None
             if callback is not None:
                 self._apply(Callback(callback), UNSET)
@@ -386,10 +391,13 @@ class Session:
 
     def go(self, page: str | int) -> None:
         """Troca de página (`navigate`): lembra a anterior para o `-1` e manda só o que mudou na tela."""
-        if page == BACK:
-            if not self.history:
+        if page in (BACK, FORWARD):
+            source, sink = (self.history, self.undone) if page == BACK else (self.undone, self.history)
+            if not source:
                 return
-            target = self.history.pop()
+            target = source.pop()
+            if self.page is not None:
+                sink.append(self.page)
         elif page == self.page:
             return
         else:
@@ -398,6 +406,7 @@ class Session:
                 raise ValueError(f"navigate({page!r}): página desconhecida ({', '.join(self.app.pages)})")
             if self.page is not None:
                 self.history.append(self.page)
+            self.undone.clear()
         self.page = target
         self._refresh()
 

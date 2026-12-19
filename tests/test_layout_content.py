@@ -420,3 +420,9 @@ def test_popover_open_is_controlled_when_given():
     assert "open" not in t.find("free").props
     assert "change" not in t.find("free").events
     t.close()
+
+
+def test_tooltip_side_is_validated():
+    assert Tooltip(Button("x"), "dica", side="left").props["side"] == "left"
+    with pytest.raises(ValueError, match="side"):
+        Tooltip(Button("x"), "dica", side="middle")

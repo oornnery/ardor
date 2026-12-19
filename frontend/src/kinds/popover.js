@@ -224,7 +224,7 @@ UI.kind("context-menu", {
 
 UI.kind("tooltip", {
   create(node) {
-    const el = UI.h("span", "ui-tooltip-wrap");
+    const el = UI.h("span", `ui-tooltip-wrap ${node.p.side || "top"}`);
     const bubble = UI.h("span", "ui-tooltip-bubble", node.p.text || "");
     bubble.id = `ui-tooltip-${node.id}`;
     bubble.setAttribute("role", "tooltip");
@@ -232,8 +232,9 @@ UI.kind("tooltip", {
     return el;
   },
   update(el, prop, value) {
-    if (prop !== "text") return false;
-    el.querySelector(".ui-tooltip-bubble").textContent = value ?? "";
+    if (prop === "side") el.className = `ui-tooltip-wrap ${value || "top"}`;
+    else if (prop === "text") el.querySelector(".ui-tooltip-bubble").textContent = value ?? "";
+    else return false;
     return true;
   },
   mounted(el) {
