@@ -14,8 +14,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_SIZE = "1100x720"
-SIZES = {"todo": "720x300"}  # o resto usa DEFAULT_SIZE
-NAMES = ["dashboard", "painel", "logs", "gallery_layout", "gallery_inputs", "todo"]
+SIZES = {"todo": "720x300", "admin": "1280x800"}  # o resto usa DEFAULT_SIZE
+NAMES = ["admin", "dashboard", "painel", "logs", "datatable", "charts", "gallery_layout", "gallery_inputs", "todo"]
 
 
 def main() -> int:
