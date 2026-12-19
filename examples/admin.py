@@ -381,7 +381,9 @@ def revenue_card(s: Admin):
         yield CardAction(
             ToggleGroup(Admin.period, [("7d", "7 dias"), ("30d", "30 dias"), ("90d", "90 dias")], key="period")
         )
-        yield AreaChart(series, labels, stacked=True, legend=True, label="Receita por canal", key="revenue-chart")
+        yield AreaChart(
+            series, labels, stacked=True, legend=True, aspect=2.5, label="Receita por canal", key="revenue-chart"
+        )
 
 
 def breakdown_row(s: Admin):
@@ -610,8 +612,8 @@ def report_page(s: Admin):
 
 def settings_page(s: Admin):
     with Grid(cols=2, gap=4):
-        with Card(key="look"):
-            yield Appearance(Admin.look)
+        with Card(title="Aparência", description="Aplica na hora.", key="look"):
+            yield Appearance(Admin.look, heading=False)
         with Column(gap=4):
             with Card(title="Avisos", description="O que chega até você.", key="notify"):
                 yield Switch(Admin.notify_orders, "Novos pedidos", description="Um aviso a cada pedido pago.")
