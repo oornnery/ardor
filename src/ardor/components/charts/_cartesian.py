@@ -1,0 +1,295 @@
+"""Geometria SVG de sparkline, linhas, áreas e barras."""
+
+from __future__ import annotations
+
+import itertools
+from collections.abc import Mapping, Sequence
+from typing import Any
+
+from ._core import (
+    _CHAR,
+    _WIDTH,
+    _axis,
+    _Box,
+    _clean,
+    _color,
+    _escape,
+    _fmt,
+    _grid,
+    _layout,
+    _legend,
+    _legend_h,
+    _legend_names,
+    _number,
+    _plot,
+    _summary,
+    _svg,
+    _tip,
+    _x_labels,
+)
+
+# ---------------------------------------------------------------- sparkline
+
+
+def _sparkline(values: Sequence[Any], *, label: str, width: int = 120, height: int = 32) -> str:
+    nums = [_number(value, what="valor") for value in values]
+    if not nums:
+        return _svg(width, height, label, "", stretch=True)
+    pad = 3.0
+    low, high = min(nums), max(nums)
+    span = high - low or 1.0
+    if len(nums) == 1:
+        points = [(width / 2, height / 2)]
+    else:
+        step = (width - 2 * pad) / (len(nums) - 1)
+        points = [
+            (pad + index * step, pad + (1 - (value - low) / span) * (height - 2 * pad))
+            for index, value in enumerate(nums)
+        ]
+    if len(points) == 1:
+        x, y = points[0]
+        body = f'<circle cx="{_fmt(x)}" cy="{_fmt(y)}" r="1.5" fill="var(--chart-1)"/>'
+    else:
+        coords = " ".join(f"{_fmt(x)},{_fmt(y)}" for x, y in points)
+        body = (
+            f'<polyline points="{coords}" fill="none" stroke="var(--chart-1)" '
+            'stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>'
+        )
+    return _svg(width, height, label, body, stretch=True)
+
+
+# ---------------------------------------------------------------- linha e área
+
+
+def _curve(points: Sequence[tuple[float, float]], smooth: bool) -> str:
+    """Caminho SVG pelos pontos: reto ou curva monotônica (não passa dos valores, como o "monotone" do Recharts)."""
+    path = f"M{_fmt(points[0][0])},{_fmt(points[0][1])}"
+    if not smooth or len(points) < 3:
+        return path + "".join(f"L{_fmt(x)},{_fmt(y)}" for x, y in points[1:])
+    slopes = [(y1 - y0) / (x1 - x0) for (x0, y0), (x1, y1) in itertools.pairwise(points)]
+    tangents = [slopes[0]]
+    tangents += [0.0 if a * b <= 0 else 2 * a * b / (a + b) for a, b in itertools.pairwise(slopes)]
+    tangents.append(slopes[-1])
+    for ((x0, y0), (x1, y1)), (t0, t1) in zip(itertools.pairwise(points), itertools.pairwise(tangents), strict=True):
+        third = (x1 - x0) / 3
+        path += (
+            f"C{_fmt(x0 + third)},{_fmt(y0 + t0 * third)} {_fmt(x1 - third)},{_fmt(y1 - t1 * third)} "
+            f"{_fmt(x1)},{_fmt(y1)}"
+        )
+    return path
+
+
+def _stack(
+    series: list[tuple[str, list[float]]], length: int, stacked: bool
+) -> tuple[list[list[float]], list[list[float]]]:
+    """Topo e base de cada série em cada ponto; empilhado soma por cima da anterior (faltando = 0)."""
+    if not stacked:
+        return [values for _, values in series], [[0.0] * len(values) for _, values in series]
+    if any(v < 0 for _, values in series for v in values):
+        raise ValueError("gráfico: stacked=True precisa de valores não negativos")
+    uppers: list[list[float]] = []
+    lowers: list[list[float]] = []
+    run = [0.0] * length
+    for _, values in series:
+        top = [run[i] + (values[i] if i < len(values) else 0.0) for i in range(length)]
+        uppers.append(top)
+        lowers.append(run)
+        run = top
+    return uppers, lowers
+
+
+def _line_shapes(
+    uppers: list[list[float]],
+    lowers: list[list[float]],
+    x_at: Any,
+    y_at: Any,
+    *,
+    area: bool,
+    smooth: bool,
+) -> str:
+    gradients, fills, strokes = [], [], []
+    for k, (up, lo) in enumerate(zip(uppers, lowers, strict=True)):
+        color = _color(k)
+        top = [(x_at(i), y_at(v)) for i, v in enumerate(up)]
+        if len(top) == 1:
+            strokes.append(f'<circle cx="{_fmt(top[0][0])}" cy="{_fmt(top[0][1])}" r="3" fill="{color}"/>')
+            continue
+        strokes.append(
+            f'<path class="stroke" pathLength="1" d="{_curve(top, smooth)}" fill="none" stroke="{color}" '
+            'stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>'
+        )
+        if area:
+            back = [(x_at(i), y_at(v)) for i, v in reversed(list(enumerate(lo)))]
+            shape = _curve(top, smooth) + "L" + _curve(back, smooth)[1:] + "Z"
+            gradients.append(
+                f'<linearGradient id="ardor-fill-{k}" x1="0" y1="0" x2="0" y2="1">'
+                f'<stop offset="5%" stop-color="{color}" stop-opacity="0.8"/>'
+                f'<stop offset="95%" stop-color="{color}" stop-opacity="0.1"/></linearGradient>'
+            )
+            fills.append(f'<path class="fill" d="{shape}" fill="url(#ardor-fill-{k})"/>')
+    defs = f"<defs>{''.join(gradients)}</defs>" if gradients else ""
+    return defs + "".join(fills) + "".join(strokes)
+
+
+def _columns(
+    cats: Sequence[str],
+    series: list[tuple[str, list[float]]],
+    uppers: list[list[float]],
+    box: _Box,
+    x_at: Any,
+    y_at: Any,
+) -> str:
+    """Uma coluna por ponto: área que recebe o mouse/foco, cursor vertical e uma bolinha por série."""
+    count = len(cats)
+    step = box.w / (count - 1) if count > 1 else box.w
+    parts = []
+    for i, title in enumerate(cats):
+        x = x_at(i)
+        left = max(box.left, x - step / 2)
+        right = min(box.right, x + step / 2)
+        rows = [(name, values[i], k) for k, (name, values) in enumerate(series) if i < len(values)]
+        dots = "".join(
+            f'<circle class="dot" cx="{_fmt(x)}" cy="{_fmt(y_at(uppers[k][i]))}" r="4" fill="{_color(k)}"/>'
+            for k, (_, values) in enumerate(series)
+            if i < len(values)
+        )
+        parts.append(
+            f'<g class="col" {_tip(title, rows)}>'
+            f'<rect class="hit" x="{_fmt(left)}" y="{_fmt(box.top)}" width="{_fmt(right - left)}" '
+            f'height="{_fmt(box.h)}" fill="none" pointer-events="all"/>'
+            f'<line class="cursor" x1="{_fmt(x)}" y1="{_fmt(box.top)}" x2="{_fmt(x)}" y2="{_fmt(box.bottom)}"/>'
+            f"{dots}</g>"
+        )
+    return "".join(parts)
+
+
+def _line_area(
+    data: Mapping[str, Sequence[Any]],
+    labels: Sequence[Any],
+    *,
+    label: str,
+    legend: bool,
+    area: bool,
+    stacked: bool,
+    smooth: bool,
+    aspect: float = 2.0,
+) -> str:
+    series = _clean(data)
+    length = max((len(values) for _, values in series), default=0)
+    names = _legend_names(series) if legend else []
+    box, height = _layout(plot=_plot(aspect), legend=_legend_h(names, _WIDTH))
+    if length == 0:
+        return _svg(_WIDTH, height, label, "")
+    uppers, lowers = _stack(series, length, stacked)
+    axis = _axis([v for up in uppers for v in up])
+
+    def x_at(index: int) -> float:
+        return box.left + (box.w / 2 if length == 1 else box.w * index / (length - 1))
+
+    def y_at(value: float) -> float:
+        return box.bottom - axis.ratio(value) * box.h
+
+    cats = [str(labels[i]) if i < len(labels) else "" for i in range(length)]
+    body = (
+        _grid(box, axis)
+        + _line_shapes(uppers, lowers, x_at, y_at, area=area, smooth=smooth)
+        + _x_labels(cats, [x_at(i) for i in range(length)], box.bottom + 18, box.w)
+        + _columns(cats, series, uppers, box, x_at, y_at)
+        + (_legend(names, _WIDTH, height) if names else "")
+    )
+    return _svg(_WIDTH, height, _summary(label, series), body)
+
+
+# ---------------------------------------------------------------- barras
+
+
+def _rect(c0: float, c1: float, p0: float, p1: float, *, horizontal: bool) -> tuple[float, float, float, float]:
+    """x, y, largura, altura: `c` é o intervalo no eixo das categorias, `p` o do eixo dos valores (pixels)."""
+    near, far = min(p0, p1), max(p0, p1)
+    size = max(far - near, 1.0 if far != near else 0.0)
+    return (near, c0, size, c1 - c0) if horizontal else (c0, near, c1 - c0, size)
+
+
+def _bar_category(
+    i: int,
+    series: list[tuple[str, list[float]]],
+    pos: Any,
+    zero: float,
+    center: float,
+    thick: float,
+    *,
+    horizontal: bool,
+    stacked: bool,
+) -> str:
+    """As barras de uma categoria: lado a lado ou empilhadas."""
+    parts = []
+    gap = 4.0
+    width = thick if stacked else (thick - gap * (len(series) - 1)) / len(series)
+    run = 0.0
+    for k, (_, values) in enumerate(series):
+        if i >= len(values):
+            continue
+        start = center - thick / 2 + (0 if stacked else k * (width + gap))
+        a, b = (pos(run), pos(run + values[i])) if stacked else (zero, pos(values[i]))
+        run += values[i]
+        x, y, w, h = _rect(start, start + width, a, b, horizontal=horizontal)
+        edge = ' stroke="var(--card)" stroke-width="2"' if stacked else ""
+        parts.append(
+            f'<rect class="bar{" h" if horizontal else ""}" x="{_fmt(x)}" y="{_fmt(y)}" width="{_fmt(w)}" '
+            f'height="{_fmt(h)}" rx="4" fill="{_color(k)}"{edge}/>'
+        )
+    return "".join(parts)
+
+
+def _bars(
+    data: Mapping[str, Sequence[Any]],
+    labels: Sequence[Any],
+    *,
+    label: str,
+    legend: bool,
+    horizontal: bool,
+    stacked: bool,
+    aspect: float = 2.0,
+) -> str:
+    series = _clean(data)
+    count = max((len(values) for _, values in series), default=0)
+    cats = [str(labels[i]) if i < len(labels) else "" for i in range(count)]
+    names = _legend_names(series) if legend else []
+    margin = min(16 + _CHAR * max((len(c) for c in cats), default=0), 150.0)
+    if horizontal:
+        box, height = _layout(plot=max(120.0, count * 40.0), left=margin, bottom=12.0, legend=_legend_h(names, _WIDTH))
+    else:
+        box, height = _layout(plot=_plot(aspect), legend=_legend_h(names, _WIDTH))
+    if count == 0:
+        return _svg(_WIDTH, height, label, "")
+    uppers, _ = _stack(series, count, stacked)
+    axis = _axis([v for up in uppers for v in up] + [v for _, values in series for v in values])
+
+    def pos(value: float) -> float:
+        return box.left + axis.ratio(value) * box.w if horizontal else box.bottom - axis.ratio(value) * box.h
+
+    slot = (box.h if horizontal else box.w) / count
+    origin = box.top if horizontal else box.left
+    thick = min(slot * 0.7, 56.0)
+    parts = [_grid(box, axis, vertical=horizontal)]
+    for i, title in enumerate(cats):
+        center = origin + slot * (i + 0.5)
+        band = (box.left, origin + slot * i, box.w, slot) if horizontal else (origin + slot * i, box.top, slot, box.h)
+        rows = [(name, values[i], k) for k, (name, values) in enumerate(series) if i < len(values)]
+        parts.append(
+            f'<g class="col" {_tip(title, rows)}><rect class="band" x="{_fmt(band[0])}" y="{_fmt(band[1])}" '
+            f'width="{_fmt(band[2])}" height="{_fmt(band[3])}" rx="4" fill="none" pointer-events="all"/>'
+            + _bar_category(i, series, pos, pos(0.0), center, thick, horizontal=horizontal, stacked=stacked)
+            + "</g>"
+        )
+    centers = [origin + slot * (i + 0.5) for i in range(count)]
+    if horizontal:
+        parts += [
+            f'<text class="tick" x="{_fmt(box.left - 10)}" y="{_fmt(c)}" text-anchor="end" '
+            f'dominant-baseline="central">{_escape(name[:24])}</text>'
+            for name, c in zip(cats, centers, strict=True)
+        ]
+    else:
+        parts.append(_x_labels(cats, centers, box.bottom + 18, box.w))
+    parts.append(_legend(names, _WIDTH, height) if names else "")
+    return _svg(_WIDTH, height, _summary(label, series), "".join(parts))
