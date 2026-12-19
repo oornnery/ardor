@@ -88,6 +88,24 @@
     opacity: 0.5;
     cursor: not-allowed;
   }
+  .ui-menu-mark {
+    display: inline-flex;
+    flex: none;
+    width: 14px;
+    visibility: hidden; /* ocupa o lugar mesmo desmarcado, para o texto alinhar */
+  }
+  .ui-menu-item[aria-checked="true"] > .ui-menu-mark {
+    visibility: visible;
+  }
+  .ui-menu-chevron {
+    display: inline-flex;
+    margin-left: auto;
+    color: var(--muted-foreground);
+  }
+  .ui-menu-item[aria-expanded="true"] {
+    background: var(--accent);
+    color: var(--accent-foreground);
+  }
   .ui-menu-shortcut {
     margin-left: auto;
     padding-left: 1rem;
@@ -188,6 +206,20 @@
     overflow: auto;
   }
 
+  .ui-modal.size-sm {
+    width: min(24rem, calc(100vw - 2rem));
+  }
+  .ui-modal.size-lg {
+    width: min(40rem, calc(100vw - 2rem));
+  }
+  .ui-modal.size-xl {
+    width: min(56rem, calc(100vw - 2rem));
+  }
+  .ui-modal.size-full {
+    width: calc(100vw - 2rem);
+    height: calc(100vh - 4rem);
+  }
+
   /* Sheet */
   .ui-sheet {
     position: fixed;
@@ -221,6 +253,30 @@
     height: min(360px, 100vh);
     --ui-hidden: translateY(100%);
     border-radius: calc(var(--radius) + 4px) calc(var(--radius) + 4px) 0 0;
+  }
+
+  /* tamanho do Sheet: a largura nas bordas esquerda e direita, a altura em cima e embaixo */
+  .ui-sheet.size-sm:is(.side-left, .side-right) {
+    width: min(20rem, 100vw);
+  }
+  .ui-sheet.size-lg:is(.side-left, .side-right) {
+    width: min(32rem, 100vw);
+  }
+  .ui-sheet.size-xl:is(.side-left, .side-right) {
+    width: min(48rem, 100vw);
+  }
+  .ui-sheet.size-full {
+    width: 100vw;
+    height: 100vh;
+  }
+  .ui-sheet.size-sm:is(.side-top, .side-bottom) {
+    height: min(240px, 100vh);
+  }
+  .ui-sheet.size-lg:is(.side-top, .side-bottom) {
+    height: min(480px, 100vh);
+  }
+  .ui-sheet.size-xl:is(.side-top, .side-bottom) {
+    height: min(640px, 100vh);
   }
 
   /* CommandPalette */
@@ -354,21 +410,34 @@
     visibility: visible;
     transform: none;
   }
-  .ui-tooltip-wrap.bottom > .ui-tooltip-bubble {
-    top: calc(100% + 0.375rem);
-    bottom: auto;
+  /* Tooltip do componente `Tooltip`: popover manual no topo da tela, posicionado pelo JS */
+  .ui-tip {
+    display: inline-flex;
   }
-  .ui-tooltip-wrap:is(.left, .right) > .ui-tooltip-bubble {
-    top: 50%;
-    bottom: auto;
-    translate: 0 -50%;
+  .ui-tip-bubble {
+    position: fixed;
+    inset: auto;
+    margin: 0;
+    max-width: min(20rem, calc(100vw - 1rem));
+    padding: 0.375rem 0.75rem;
+    overflow: visible;
+    border: 1px solid var(--border);
+    border-radius: calc(var(--radius) - 2px);
+    background: var(--popover);
+    color: var(--popover-foreground);
+    box-shadow: var(--shadow-md);
+    font-size: var(--text-xs);
+    white-space: nowrap;
+    pointer-events: none;
   }
-  .ui-tooltip-wrap.left > .ui-tooltip-bubble {
-    right: calc(100% + 0.375rem);
-    left: auto;
+  .ui-tip-bubble:popover-open {
+    animation: ui-tip-in var(--duration-fast) var(--ease-out);
   }
-  .ui-tooltip-wrap.right > .ui-tooltip-bubble {
-    left: calc(100% + 0.375rem);
+  @keyframes ui-tip-in {
+    from {
+      opacity: 0;
+      transform: scale(0.95);
+    }
   }
 
   /* Drawer: sobe de baixo, cantos de cima arredondados e a alça do vaul */

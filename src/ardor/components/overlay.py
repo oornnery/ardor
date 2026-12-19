@@ -14,10 +14,14 @@ from typing import Any, Literal, Self
 from ..effects import go
 from ..icons import icon_svg
 from ..tree import UNSET, Node, bind, current_builder
+from ._validate import _clean_bool, _same
 from .markdown import inline_html
 
 type Handler = Callable[..., Any]
 type Side = Literal["right", "left", "top", "bottom"]
+type Size = Literal["sm", "md", "lg", "xl", "full"]
+
+_MODAL_SIZES = ("sm", "md", "lg", "xl", "full")
 
 
 @dataclass(frozen=True, slots=True)
@@ -49,39 +53,121 @@ class MenuLabel:
     text: str
 
 
-type MenuEntry = MenuItem | MenuSeparator | MenuLabel
+@dataclass(frozen=True, slots=True)
+class MenuSub:
+    """Item que abre outro menu ao lado: `MenuSub("Compartilhar", [MenuItem("E-mail", ...)], icon="share-2")`.
+
+    Seta para a direita (ou passar o mouse) abre; seta para a esquerda ou Esc fecha só o submenu.
+    """
+
+    text: str
+    items: Sequence[MenuEntry] = ()
+    icon: str | None = None
+    disabled: bool = False
 
 
-def _menu_data(items: Iterable[MenuEntry]) -> list[dict[str, Any]]:
-    data: list[dict[str, Any]] = []
-    for index, item in enumerate(items):
-        if isinstance(item, MenuSeparator):
-            data.append({"i": index, "sep": True})
-        elif isinstance(item, MenuLabel):
-            data.append({"i": index, "label": item.text})
-        elif isinstance(item, MenuItem):
-            data.append(
+@dataclass(frozen=True, slots=True)
+class MenuCheck:
+    """Item de marcar, com ✓ à esquerda: `MenuCheck("Mostrar grade", Dash.grid)`. Clicar não fecha o menu.
+
+    `checked` é um campo bool do estado (grava sozinho) ou um bool com `on_change=`, que recebe o novo valor.
+    """
+
+    text: str
+    checked: Any = False
+    on_change: Handler | None = None
+    icon: str | None = None
+    disabled: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class MenuRadio:
+    """Grupo de escolha única, com ponto no escolhido: `MenuRadio(Dash.view, [("list", "Lista"), ("grid", "Grade")])`.
+
+    `value` é o campo (ou valor) atual; `on_change` recebe o valor da opção. Clicar não fecha o menu.
+    """
+
+    value: Any
+    options: Sequence[tuple[Any, str]]
+    on_change: Handler | None = None
+
+
+type MenuEntry = MenuItem | MenuSeparator | MenuLabel | MenuSub | MenuCheck | MenuRadio
+
+
+def _icon(name: str | None) -> str | None:
+    return icon_svg(name) if name else None
+
+
+def _entry_data(item: MenuEntry, tag: Any) -> list[dict[str, Any]]:
+    """O dado de um item para o JS; `tag` é o índice (ou caminho `"2:1"`) que volta no evento `item:<tag>`."""
+    match item:
+        case MenuSeparator():
+            return [{"i": tag, "sep": True}]
+        case MenuLabel():
+            return [{"i": tag, "label": item.text}]
+        case MenuItem():
+            return [
                 {
-                    "i": index,
+                    "i": tag,
                     "text": item.text,
-                    "icon": icon_svg(item.icon) if item.icon else None,
+                    "icon": _icon(item.icon),
                     "shortcut": item.shortcut,
                     "destructive": bool(item.destructive),
                     "disabled": bool(item.disabled),
                 }
-            )
-        else:
-            raise TypeError(f"item de menu inválido: {type(item).__name__}")
+            ]
+        case MenuSub():
+            sub = _menu_data(item.items, f"{tag}:")
+            return [
+                {"i": tag, "text": item.text, "icon": _icon(item.icon), "disabled": bool(item.disabled), "sub": sub}
+            ]
+        case MenuCheck():
+            current, _ = bind(item.checked, kind="MenuCheck")
+            return [
+                {
+                    "i": tag,
+                    "text": item.text,
+                    "icon": _icon(item.icon),
+                    "mode": "check",
+                    "checked": bool(current),
+                    "disabled": bool(item.disabled),
+                }
+            ]
+        case MenuRadio():
+            current, _ = bind(item.value, kind="MenuRadio")
+            return [
+                {"i": f"{tag}:{k}", "text": str(label), "mode": "radio", "checked": _same(current, value)}
+                for k, (value, label) in enumerate(item.options)
+            ]
+    raise TypeError(f"item de menu inválido: {type(item).__name__}")
+
+
+def _menu_data(items: Iterable[MenuEntry], parent: str = "") -> list[dict[str, Any]]:
+    data: list[dict[str, Any]] = []
+    for index, item in enumerate(items):
+        data.extend(_entry_data(item, f"{parent}{index}" if parent else index))
     return data
 
 
 def _bind_items(node: Node, items: Iterable[MenuEntry], prefix: str = "item") -> None:
     """Cada item com handler vira um evento `item:<índice>`, levando o `value=` do item."""
     for index, item in enumerate(items):
-        if isinstance(item, MenuItem) and item.to is not None:
-            node.on(f"{prefix}:{index}", go, item.to)
-        elif isinstance(item, MenuItem) and item.on_click is not None:
-            node.on(f"{prefix}:{index}", item.on_click, item.value)
+        name = f"{prefix}:{index}"
+        match item:
+            case MenuItem(to=str() as page):
+                node.on(name, go, page)
+            case MenuItem(on_click=on_click) if on_click is not None:
+                node.on(name, on_click, item.value)
+            case MenuSub():
+                _bind_items(node, item.items, name)
+            case MenuCheck():
+                _, setter = bind(item.checked, kind="MenuCheck")
+                node.on(name, item.on_change or setter, clean=_clean_bool)
+            case MenuRadio():
+                _, setter = bind(item.value, kind="MenuRadio")
+                for k, (value, _label) in enumerate(item.options):
+                    node.on(f"{name}:{k}", item.on_change or setter, value)
 
 
 @dataclass(frozen=True, slots=True)
@@ -107,8 +193,7 @@ class Menubar(Node):
             if not isinstance(menu, MenubarMenu):
                 raise TypeError(f"Menubar aceita MenubarMenu, veio {type(menu).__name__}")
             # o índice do item leva o do menu ("1:3"): o JS emite `item:1:3` sem saber de barras
-            items = [{**d, "i": f"{m}:{d['i']}"} for d in _menu_data(menu.items)]
-            data.append({"label": menu.label, "items": items})
+            data.append({"label": menu.label, "items": _menu_data(menu.items, f"{m}:")})
         super().__init__(menus=data, label=label, **props)
         for m, menu in enumerate(menus):
             _bind_items(self, menu.items, prefix=f"item:{m}")
@@ -139,8 +224,20 @@ class _Modal(Node):
         self.on("change", on_change or setter)
 
 
-class Dialog(_Modal):
+class _Panel(_Modal):
+    """Base de Dialog/Sheet: acrescenta `size` e `dismissable`."""
+
+    def __init__(self, *children: Any, size: str = "md", dismissable: bool = True, **props: Any) -> None:
+        if size not in _MODAL_SIZES:
+            raise ValueError(f"size deve ser um de {_MODAL_SIZES}, veio {size!r}")
+        super().__init__(*children, size=size, dismissable=bool(dismissable), **props)
+
+
+class Dialog(_Panel):
     """Janela modal. Fechar por Esc, clique no fundo ou botão emite `"change"` False.
+
+    `size` (`sm`, `md`, `lg`, `xl`, `full`) é a largura; com `dismissable=False` o fundo e o Esc não fecham:
+    só os botões (o X do cabeçalho e os seus).
 
     `Dialog(Text("..."), open=Dash.show, title="Configurações", description="...")`
     """
@@ -148,8 +245,12 @@ class Dialog(_Modal):
     kind = "dialog"
 
 
-class Sheet(_Modal):
-    """Painel que desliza de uma borda (`side`: right/left/top/bottom). Fecha como o Dialog."""
+class Sheet(_Panel):
+    """Painel que desliza de uma borda (`side`: right/left/top/bottom). Fecha como o Dialog.
+
+    `size` (`sm`, `md`, `lg`, `xl`, `full`) é a largura (a altura em `top`/`bottom`); `dismissable=False`
+    como no `Dialog`.
+    """
 
     kind = "sheet"
 
@@ -304,6 +405,8 @@ class CommandPalette(Node):
         **props: Any,
     ) -> None:
         entries = tuple(items)
+        if any(isinstance(e, (MenuSub, MenuCheck, MenuRadio)) for e in entries):
+            raise TypeError("CommandPalette não aceita MenuSub, MenuCheck nem MenuRadio")
         current, setter = bind(open, kind="CommandPalette")
         super().__init__(
             open=bool(current),
@@ -319,15 +422,27 @@ class CommandPalette(Node):
 class Tooltip(Node):
     """Dica ao passar o mouse ou focar o filho: `Tooltip(Button("Salvar"), "Salvar (Ctrl+S)")`.
 
-    `side` diz de que lado ela aparece: `top` (padrão), `bottom`, `left` ou `right`.
+    `side` diz de que lado ela aparece: `top` (padrão), `bottom`, `left` ou `right`; sem espaço, vira para o
+    oposto. `align` (`start`, `center`, `end`) a alinha ao longo do filho. Abre depois de `delay` segundos
+    (foco pelo teclado abre na hora); Esc fecha.
     """
 
     kind = "tooltip"
 
-    def __init__(self, child: Any = None, text: str = "", *, side: str = "top", **props: Any) -> None:
-        if side not in _SIDES:
-            raise ValueError(f"side deve ser um de {_SIDES}, veio {side!r}")
-        super().__init__(child, text=text, side=side, **props)
+    def __init__(
+        self,
+        child: Any = None,
+        text: str = "",
+        *,
+        side: str = "top",
+        align: str = "center",
+        delay: float = 0.3,
+        **props: Any,
+    ) -> None:
+        _placement(side, align)
+        if delay < 0:
+            raise ValueError(f"delay não pode ser negativo, veio {delay!r}")
+        super().__init__(child, text=text, side=side, align=align, delay=float(delay), **props)
 
 
 class _HoverCardContent(Node):

@@ -35,6 +35,8 @@ function buildModalHeader(el, node) {
   return head;
 }
 
+const dismissable = (el) => el._node.p.dismissable !== false;
+
 function bindModal(el, onOpen) {
   el.addEventListener("close", () => {
     if (el._syncing) {
@@ -45,7 +47,14 @@ function bindModal(el, onOpen) {
   });
   // Clique no fundo: o alvo do clique é o próprio <dialog>.
   el.addEventListener("click", (ev) => {
-    if (ev.target === el) el.close("backdrop");
+    if (ev.target === el && dismissable(el)) el.close("backdrop");
+  });
+  // Esc: o keydown barra o fechar do navegador e o `cancel` cobre o resto (o Chrome fecha no segundo Esc)
+  el.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape" && !dismissable(el)) ev.preventDefault();
+  });
+  el.addEventListener("cancel", (ev) => {
+    if (!dismissable(el)) ev.preventDefault();
   });
   el._openModal = () => {
     if (el.open) return;
@@ -75,15 +84,25 @@ function openOnMount(el) {
 }
 
 const MODAL_TEXT = ["title", "description", "title_html", "description_html"];
+const MODAL_SIZES = ["sm", "md", "lg", "xl", "full"];
 
-function syncModalText(el, node) {
-  applyModalText(el, node.p);
+// open, textos, tamanho e dismissable (lido na hora do clique ou do Esc) são iguais em todo modal
+function modalUpdate(el, prop, value, node) {
+  if (prop === "open") el._syncOpen(!!value);
+  else if (MODAL_TEXT.includes(prop)) applyModalText(el, node.p);
+  else if (prop === "size") {
+    for (const size of MODAL_SIZES) el.classList.remove(`size-${size}`);
+    el.classList.add(`size-${MODAL_SIZES.includes(value) ? value : "md"}`);
+  } else return prop === "dismissable";
+  return true;
 }
+
+const sizeClass = (p) => (p.size ? ` size-${p.size}` : "");
 
 UI.kind("dialog", {
   leave: true,
   create(node) {
-    const el = UI.h("dialog", "ui-modal");
+    const el = UI.h("dialog", `ui-modal${sizeClass(node.p)}`);
     el.append(buildModalHeader(el, node));
     const body = UI.h("div", "ui-modal-body");
     el.append(body);
@@ -91,17 +110,7 @@ UI.kind("dialog", {
     bindModal(el);
     return el;
   },
-  update(el, prop, value, node) {
-    if (prop === "open") {
-      el._syncOpen(!!value);
-      return true;
-    }
-    if (MODAL_TEXT.includes(prop)) {
-      syncModalText(el, node);
-      return true;
-    }
-    return false;
-  },
+  update: modalUpdate,
   mounted: openOnMount,
 });
 
@@ -111,7 +120,7 @@ UI.kind("sheet", {
   leave: true,
   create(node) {
     const p = node.p;
-    const el = UI.h("dialog", `ui-modal ui-sheet side-${p.side || "right"}`);
+    const el = UI.h("dialog", `ui-modal ui-sheet side-${p.side || "right"}${sizeClass(p)}`);
     el.append(buildModalHeader(el, node));
     const body = UI.h("div", "ui-modal-body");
     el.append(body);
@@ -120,20 +129,10 @@ UI.kind("sheet", {
     return el;
   },
   update(el, prop, value, node) {
-    if (prop === "open") {
-      el._syncOpen(!!value);
-      return true;
-    }
-    if (MODAL_TEXT.includes(prop)) {
-      syncModalText(el, node);
-      return true;
-    }
-    if (prop === "side") {
-      for (const side of SHEET_SIDES) el.classList.remove(`side-${side}`);
-      el.classList.add(`side-${SHEET_SIDES.includes(value) ? value : "right"}`);
-      return true;
-    }
-    return false;
+    if (prop !== "side") return modalUpdate(el, prop, value, node);
+    for (const side of SHEET_SIDES) el.classList.remove(`side-${side}`);
+    el.classList.add(`side-${SHEET_SIDES.includes(value) ? value : "right"}`);
+    return true;
   },
   mounted: openOnMount,
 });
@@ -178,11 +177,6 @@ UI.kind("drawer", {
     dragToClose(el);
     return el;
   },
-  update(el, prop, value, node) {
-    if (prop === "open") el._syncOpen(!!value);
-    else if (MODAL_TEXT.includes(prop)) syncModalText(el, node);
-    else return false;
-    return true;
-  },
+  update: modalUpdate,
   mounted: openOnMount,
 });

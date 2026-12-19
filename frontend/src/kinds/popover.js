@@ -10,7 +10,7 @@ function menuShortcut(keys) {
 // Posiciona um painel `popover` junto ao gatilho (`side`: lado; `align`: start, center ou end ao longo dele),
 // ou no ponto do clique (menu de contexto). Sem espaço no lado pedido, vira para o oposto.
 function positionPanel(panel, trigger, options = {}) {
-  const { point = null, gap = 4, side = "bottom", align = "start" } = options;
+  const { point = null, gap = 4, side = "bottom", align = "start", shift = 0 } = options;
   const rect = { width: panel.offsetWidth, height: panel.offsetHeight }; // sem o zoom de entrada
   const vw = window.innerWidth;
   const vh = window.innerHeight;
@@ -32,9 +32,9 @@ function positionPanel(panel, trigger, options = {}) {
     };
     if (side === "left" || side === "right") {
       left = across(r.left, r.right, rect.width, vw);
-      top = along(r.top, r.height, rect.height);
+      top = along(r.top, r.height, rect.height) + shift;
     } else {
-      left = along(r.left, r.width, rect.width);
+      left = along(r.left, r.width, rect.width) + shift;
       top = across(r.top, r.bottom, rect.height, vh);
     }
   }
@@ -99,7 +99,34 @@ UI.kind("popover", {
 
 // ---------------------------------------------------------------- menus
 
-function renderMenu(panel, host, node) {
+const RADIO_DOT = '<circle cx="12" cy="12" r="5" fill="currentColor"/>';
+const SUB_OPEN_DELAY = 100; // ms com o mouse no item antes de abrir o submenu
+const SUB_CLOSE_DELAY = 150; // ms antes de fechar o submenu ao passar para outro item (dá tempo de ir até ele)
+const MENU_ROLES = { check: "menuitemcheckbox", radio: "menuitemradio" };
+
+function menuButton(panel, host, item, root) {
+  const btn = UI.h("button", `ui-menu-item${item.destructive ? " destructive" : ""}`);
+  btn.type = "button";
+  btn.setAttribute("role", MENU_ROLES[item.mode] || "menuitem");
+  btn.tabIndex = -1;
+  btn.disabled = !!item.disabled;
+  btn.dataset.item = item.i;
+  if (item.mode) {
+    const mark = UI.h("span", "ui-menu-mark");
+    mark.append(UI.icon(item.mode === "radio" ? RADIO_DOT : UI.ICONS.check, 14));
+    btn.append(mark);
+    btn.setAttribute("aria-checked", String(!!item.checked));
+  }
+  if (item.icon) btn.append(UI.icon(item.icon, 14));
+  btn.append(UI.h("span", "ui-menu-text", item.text));
+  if (item.shortcut) btn.append(menuShortcut(item.shortcut));
+  btn.addEventListener("pointerenter", () => menuHover(panel, btn, item));
+  if (item.sub) menuSub(panel, host, btn, item, root);
+  else btn.addEventListener("click", () => menuClick(panel, host, btn, item));
+  return btn;
+}
+
+function renderMenu(panel, host, node, root = null) {
   panel.replaceChildren();
   const buttons = [];
   for (const item of node.p.items || []) {
@@ -107,32 +134,118 @@ function renderMenu(panel, host, node) {
       const sep = UI.h("div", "ui-menu-sep");
       sep.setAttribute("role", "separator");
       panel.append(sep);
-      continue;
+    } else if (item.label != null) panel.append(UI.h("div", "ui-menu-label", item.label));
+    else {
+      const btn = menuButton(panel, host, item, root || panel);
+      panel.append(btn);
+      buttons.push(btn);
+      if (btn._sub) panel.append(btn._sub);
     }
-    if (item.label != null) {
-      panel.append(UI.h("div", "ui-menu-label", item.label));
-      continue;
-    }
-    const btn = UI.h("button", `ui-menu-item${item.destructive ? " destructive" : ""}`);
-    btn.type = "button";
-    btn.setAttribute("role", "menuitem");
-    btn.tabIndex = -1;
-    btn.disabled = !!item.disabled;
-    if (item.icon) btn.append(UI.icon(item.icon, 14));
-    btn.append(UI.h("span", "ui-menu-text", item.text));
-    if (item.shortcut) btn.append(menuShortcut(item.shortcut));
-    btn.addEventListener("click", () => activateMenu(panel, host, item));
-    panel.append(btn);
-    buttons.push(btn);
   }
   panel._items = buttons;
+  panel._shape = menuShape(node.p.items);
+}
+
+// o formato dos itens sem o estado de marcação: se só ele mudou, basta atualizar os ✓ no lugar
+const menuShape = (items) => JSON.stringify(items, (key, value) => (key === "checked" ? undefined : value));
+
+function syncMenu(panel, host, items) {
+  if (panel._shape !== menuShape(items)) {
+    renderMenu(panel, host, { p: { items } });
+    return;
+  }
+  const walk = (list) => {
+    for (const item of list || []) {
+      if (item.mode)
+        panel.querySelector(`[data-item="${item.i}"]`)?.setAttribute("aria-checked", String(!!item.checked));
+      if (item.sub) walk(item.sub);
+    }
+  };
+  walk(items);
+}
+
+function menuClick(panel, host, btn, item) {
+  if (!item.mode) return activateMenu(panel, host, item);
+  // marcar e escolher não fecham o menu; o novo estado volta do Python
+  const data = item.mode === "check" ? btn.getAttribute("aria-checked") !== "true" : undefined;
+  UI.emit(host._node.id, `item:${item.i}`, data);
 }
 
 function activateMenu(panel, host, item) {
-  const back = panel._returnFocus || panel._trigger;
-  panel.hidePopover();
+  const root = panel._root || panel;
+  const back = root._returnFocus || root._trigger;
+  root.hidePopover();
   back?.focus?.();
   UI.emit(host._node.id, `item:${item.i}`);
+}
+
+// shortcut: o mouse indo na diagonal até o submenu cruza outros itens; o atraso de fechar cobre, sem a "zona de graça" do Radix
+function menuHover(panel, btn, item) {
+  clearTimeout(panel._subTimer);
+  const open = item.sub && !item.disabled;
+  if (!open && !panel._openSub) return;
+  if (!open || btn._sub !== panel._openSub)
+    panel._subTimer = setTimeout(
+      () => (open ? menuSubOpen(panel, btn, false) : panel._openSub?.hidePopover()),
+      open ? SUB_OPEN_DELAY : SUB_CLOSE_DELAY,
+    );
+}
+
+function menuSubOpen(panel, btn, focus) {
+  const sub = btn._sub;
+  if (panel._openSub && panel._openSub !== sub) panel._openSub.hidePopover();
+  sub._focus = focus;
+  if (sub.matches(":popover-open")) focus && focusFirstItem(sub);
+  else sub.showPopover();
+  panel._openSub = sub;
+}
+
+function menuSub(panel, host, btn, item, root) {
+  const sub = UI.h("div", "ui-menu");
+  sub.setAttribute("popover", "auto"); // dentro do painel pai: abrir o submenu não fecha o pai
+  sub.setAttribute("role", "menu");
+  sub._trigger = btn;
+  sub._root = root;
+  btn._sub = sub;
+  btn.setAttribute("aria-haspopup", "menu");
+  btn.setAttribute("aria-expanded", "false");
+  btn.append(UI.glyph("span", "ui-menu-chevron", "right", 14));
+  renderMenu(sub, host, { p: { items: item.sub } }, root);
+  btn.addEventListener("click", () => menuSubOpen(panel, btn, true));
+  btn.addEventListener("keydown", (ev) => {
+    if (ev.key !== "ArrowRight") return;
+    ev.preventDefault();
+    ev.stopPropagation(); // a barra de menus usaria a seta para trocar de menu
+    menuSubOpen(panel, btn, true);
+  });
+  sub.addEventListener("pointerenter", () => clearTimeout(panel._subTimer));
+  sub.addEventListener("keydown", (ev) => {
+    ev.stopPropagation(); // o painel pai não pode tratar as teclas do submenu
+    if (ev.key !== "ArrowLeft") return menuKeydown(sub, ev);
+    ev.preventDefault();
+    sub.hidePopover();
+    btn.focus();
+  });
+  sub.addEventListener("toggle", (ev) => {
+    const open = ev.newState === "open";
+    btn.setAttribute("aria-expanded", String(open));
+    if (!open) {
+      if (panel._openSub === sub) panel._openSub = null;
+      return;
+    }
+    positionPanel(sub, btn, { side: "right", gap: 2, shift: -5 }); // -5: a borda e o respiro do painel
+    if (sub._focus) focusFirstItem(sub);
+  });
+}
+
+// Digitar uma letra foca o próximo item que começa com ela (volta ao primeiro depois do último).
+function menuTypeahead(items, index, key) {
+  const label = (btn) => btn.querySelector(".ui-menu-text")?.textContent.trim().toLowerCase() ?? "";
+  for (let step = 1; step <= items.length; step++) {
+    const at = (index + step) % items.length;
+    if (label(items[at]).startsWith(key.toLowerCase())) return at;
+  }
+  return -1;
 }
 
 function menuKeydown(panel, ev) {
@@ -151,8 +264,12 @@ function menuKeydown(panel, ev) {
     back?.focus?.();
     return;
   } else if (ev.key === "Tab") {
-    panel.hidePopover();
+    (panel._root || panel).hidePopover();
     return;
+  } else if (ev.key.length === 1 && ev.key !== " " && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
+    if (ev.target.matches?.("input, textarea")) return; // a letra é do campo dentro do painel
+    next = menuTypeahead(items, index, ev.key);
+    if (next < 0) return;
   } else {
     return;
   }
@@ -162,6 +279,13 @@ function menuKeydown(panel, ev) {
 
 function focusFirstItem(panel) {
   (panel._items || []).find((b) => !b.disabled)?.focus();
+}
+
+// Itens novos (✓ que muda): atualiza no lugar, sem fechar o menu aberto.
+function menuUpdate(el, prop, value) {
+  if (prop !== "items") return false;
+  syncMenu(el._panel, el, value);
+  return true;
 }
 
 UI.kind("dropdown-menu", {
@@ -185,6 +309,7 @@ UI.kind("dropdown-menu", {
     el.append(trigger, panel);
     el._trigger = trigger;
     panel._trigger = trigger;
+    el._panel = panel;
     renderMenu(panel, el, node);
     panel.addEventListener("toggle", (ev) => {
       const isOpen = ev.newState === "open";
@@ -196,6 +321,7 @@ UI.kind("dropdown-menu", {
     panel.addEventListener("keydown", (ev) => menuKeydown(panel, ev));
     return el;
   },
+  update: menuUpdate,
 });
 
 UI.kind("context-menu", {
@@ -209,6 +335,7 @@ UI.kind("context-menu", {
     panel._trigger = area;
     el.append(area, panel);
     el._slot = area;
+    el._panel = panel;
     renderMenu(panel, el, node);
     area.addEventListener("contextmenu", (ev) => {
       ev.preventDefault();
@@ -232,27 +359,62 @@ UI.kind("context-menu", {
     panel.addEventListener("keydown", (ev) => menuKeydown(panel, ev));
     return el;
   },
+  update: menuUpdate,
 });
 
 // ---------------------------------------------------------------- Tooltip
 
+const TIP_GAP = 6;
+
+// Abre depois de `delay` ao passar o mouse, na hora ao focar pelo teclado; fecha ao sair, clicar, rolar ou com Esc.
+function tooltipEvents(el, bubble) {
+  let timer = null;
+  const isOpen = () => bubble.matches(":popover-open");
+  const hide = () => {
+    clearTimeout(timer);
+    if (isOpen()) bubble.hidePopover();
+  };
+  const show = () => {
+    clearTimeout(timer);
+    if (isOpen()) return;
+    const p = el._node.p;
+    bubble.showPopover();
+    positionPanel(bubble, el, { side: p.side, align: p.align, gap: TIP_GAP });
+  };
+  const onKey = (ev) => ev.key === "Escape" && hide();
+  bubble.addEventListener("toggle", (ev) => {
+    const method = ev.newState === "open" ? "addEventListener" : "removeEventListener";
+    document[method]("keydown", onKey);
+    window[method]("scroll", hide, true);
+  });
+  el.addEventListener("pointerenter", () => {
+    clearTimeout(timer);
+    timer = setTimeout(show, (el._node.p.delay ?? 0.3) * 1000);
+  });
+  el.addEventListener("pointerleave", hide);
+  el.addEventListener("pointerdown", hide);
+  el.addEventListener("focusin", (ev) => ev.target.matches(":focus-visible") && show());
+  el.addEventListener("focusout", hide);
+}
+
 UI.kind("tooltip", {
   create(node) {
-    const el = UI.h("span", `ui-tooltip-wrap ${node.p.side || "top"}`);
-    const bubble = UI.h("span", "ui-tooltip-bubble", node.p.text || "");
+    const el = UI.h("span", "ui-tip");
+    const bubble = UI.h("span", "ui-tip-bubble", node.p.text || "");
     bubble.id = `ui-tooltip-${node.id}`;
     bubble.setAttribute("role", "tooltip");
+    bubble.setAttribute("popover", "manual");
     el.append(bubble);
+    tooltipEvents(el, bubble);
     return el;
   },
   update(el, prop, value) {
-    if (prop === "side") el.className = `ui-tooltip-wrap ${value || "top"}`;
-    else if (prop === "text") el.querySelector(".ui-tooltip-bubble").textContent = value ?? "";
-    else return false;
+    if (prop === "text") el.querySelector(".ui-tip-bubble").textContent = value ?? "";
+    else if (!["side", "align", "delay"].includes(prop)) return false; // lidos na hora de abrir
     return true;
   },
   mounted(el) {
-    const bubble = el.querySelector(".ui-tooltip-bubble");
+    const bubble = el.querySelector(".ui-tip-bubble");
     const target = [...el.children].find((child) => child !== bubble);
     const focusable = target?.matches?.("button,a,input,select,textarea,[tabindex]")
       ? target
@@ -322,6 +484,13 @@ UI.kind("menubar", {
     el.setAttribute("aria-label", node.p.label || "Menu");
     el._menus = (node.p.menus || []).map((menu, m) => menubarMenu(el, node, menu, m));
     return el;
+  },
+  update(el, prop, value) {
+    const same =
+      value.length === el._menus.length && value.every((menu, m) => menu.label === el._menus[m].trigger.textContent);
+    if (prop !== "menus" || !same) return false;
+    for (const [m, menu] of value.entries()) syncMenu(el._menus[m].panel, el, menu.items);
+    return true;
   },
 });
 
