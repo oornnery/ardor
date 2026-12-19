@@ -2,6 +2,20 @@
 
 Versões marcadas com tags no git. Até a 0.0.4 o pacote se chamava `leve` (nome provisório).
 
+## 0.0.25 (2026-12-19)
+
+Novo:
+
+- `--headless` e `--screenshot` no Windows (janela fora da tela, print pelo WebView2) e no macOS (janela
+  transparente, print pelo WKWebView). Antes só no Linux.
+- CI no GitHub Actions: lint, tipos, `bandit`, `pip-audit`, pytest em Linux, Windows e macOS (Python 3.14 e
+  3.15) e os testes de janela nos três.
+
+Corrigido:
+
+- `--web` demorava segundos para subir no macOS (busca reversa de DNS do servidor HTTP).
+- Windows: o ouvinte de arquivo solto falhava ao registrar quando o WebView2 ainda não respondia.
+
 ## 0.0.24 (2026-12-19)
 
 Segurança (auditoria):

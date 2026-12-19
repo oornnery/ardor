@@ -338,7 +338,7 @@ O desenho completo, com as alternativas pesadas e as medições dos protótipos,
 
 ## Estado do projeto
 
-Versão 0.0.24, ainda não publicada no PyPI. Histórico por versão no [`CHANGELOG.md`](CHANGELOG.md).
+Versão 0.0.25, ainda não publicada no PyPI. Histórico por versão no [`CHANGELOG.md`](CHANGELOG.md).
 
 ### O que já tem
 
@@ -367,8 +367,8 @@ Versão 0.0.24, ainda não publicada no PyPI. Histórico por versão no [`CHANGE
 ### O que falta
 
 - **Plataformas**: no CI a janela abre e os testes de clique passam no Linux (Qt WebEngine), no Windows (WebView2)
-  e no macOS (WKWebView). Fora do Linux ficam sem teste: soltar arquivo, janela escondida e print (`--headless`,
-  `--screenshot`), empacotar. No Linux só o Qt WebEngine foi usado (WebKitGTK não).
+  e no macOS (WKWebView), e `--headless` e `--screenshot` funcionam nos três. Fora do Linux ficam sem teste: soltar
+  arquivo com caminho real, segunda janela e empacotar. No Linux só o Qt WebEngine foi usado (WebKitGTK não).
   O modo celular do desenho (WebView dentro de um app Briefcase) não começou.
 - **Publicação**: pacote no PyPI e CI.
 - **Desktop**: bandeja e notificação do
