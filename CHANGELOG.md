@@ -2,6 +2,27 @@
 
 Versões marcadas com tags no git. Até a 0.0.4 o pacote se chamava `leve` (nome provisório).
 
+## 0.0.17 (2026-12-19)
+
+Quebra de API:
+
+- `Split` removido: use `Resizable(a, b, sizes=(68, 32), minimum=..., orientation=...)`.
+- `ItemActions`, `ItemContent`, `ItemDescription`, `ItemMedia` e `ItemTitle` deixam de ser públicos:
+  `Item(title=, description=, media=, actions=)` cobre.
+
+Novo:
+
+- `Fit({0: estreito, 720: largo})`: troca o arranjo pela largura do próprio contêiner.
+- `--dev` recarrega ao salvar, mantendo o estado quando os campos do `State` não mudaram.
+- Soltar arquivo na `FileDrop` (nativo); `Tester.drop`.
+- Markdown em linha no título e na descrição de `Empty`, `PageHeader`, `Dialog`, `Sheet`, `Drawer` e `Item`.
+
+Corrigido:
+
+- `Input` e `TextArea`: um eco atrasado do Python não reescreve mais o campo em digitação muito rápida.
+- Vazamento de ~0,3 KB por mensagem no transporte nativo (o `evaluate_js` do pywebview guarda um callback
+  por chamada); agora usa `run_js`.
+
 ## 0.0.16 (2026-12-19)
 
 - `Button(to=)` navega para uma página (`to=-1` volta).

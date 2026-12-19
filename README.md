@@ -133,18 +133,18 @@ pela mesma fila, então o estado nunca é gravado por duas threads ao mesmo temp
 
 ## Componentes
 
-Todos saem de `from ardor import ...` (157 nomes).
+Todos saem de `from ardor import ...` (152 nomes).
 
 | Grupo | Componentes |
 |---|---|
-| Layout | `Row`, `Column`, `Grid`, `Span`, `Stack`, `Center`, `Spacer`, `Page`, `PageHeader` (título, descrição, ações e "‹ voltar"), `Sidebar` (`icon=`, `subtitle=`) + `SidebarGroup`/`SidebarFooter`, `NavItem`, `Split`, `Scroll`, `Tabs`, `Accordion`, `Collapsible`, `Separator`, `Header`, `StatusBar`, `Toolbar`, `Breadcrumb`, `AspectRatio`, `Carousel`, `NavigationMenu` + `NavGroup`/`NavLink` |
+| Layout | `Row`, `Column`, `Grid`, `Span`, `Stack`, `Center`, `Spacer`, `Page`, `PageHeader` (título, descrição, ações e "‹ voltar"), `Sidebar` (`icon=`, `subtitle=`) + `SidebarGroup`/`SidebarFooter`, `NavItem`, `Fit` (`Fit({0: estreito, 720: largo})` troca o arranjo pela largura do contêiner), `Scroll`, `Tabs`, `Accordion`, `Collapsible`, `Separator`, `Header`, `StatusBar`, `Toolbar`, `Breadcrumb`, `AspectRatio`, `Carousel`, `NavigationMenu` + `NavGroup`/`NavLink` |
 | Conteúdo | `Text` (`mono=`), `Heading`, `Card` (`icon=`, `meta=`) + `CardAction`/`CardFooter`, `Stat` (`size="sm"`, `dot=`), `Badge` (`dot=`), `Icon` (1951 ícones Lucide), `Avatar`, `Image`, `Link`, `Kbd`, `Code` (`lang=` destaca python, js, json e bash; botão de copiar), `Markdown` (subconjunto seguro, feito no Python), `Empty`, `Skeleton`, `Alert`, `Progress`, `Spinner`, `Timeline`, `Stepper` |
 | Entrada | `Button`, `Input`, `TextArea`, `Number`, `Switch`, `Checkbox`, `RadioGroup`, `Slider` (valor ou faixa), `Toggle`, `ToggleGroup`, `Form` |
 | Escolha | `Select`, `Combobox` (com busca, `multi=`), `Tags`, `Calendar`, `DatePicker` (popover com o calendário), `ColorPicker`, `InputOTP`, `Rating`, `SortableList` (arrastar ou ↑/↓ ordena; "+" põe o que ficou de fora) |
 | Dados | `DataTable` + `TableState` (a tabela pronta do shadcn: filtro, menu de colunas, ordenação, seleção com checkbox, paginação e ações por linha, numa chamada), `Table` + `TableColumn` (virtual, ordenação, seleção; `format=`, `align=`, `badge=`, colunas redimensionáveis), `List`, `Pagination`, `Log`, `Tree` + `TreeItem` |
 | Sobreposição | `Dialog`, `Sheet`, `Drawer` (arrastar fecha), `Popover`, `Tooltip`, `HoverCard`, `DropdownMenu`, `ContextMenu`, `Menubar` + `MenubarMenu`, `CommandPalette` (abre com Ctrl+K, grupos e rodapé de teclas), `MenuItem`, `MenuSeparator`, `MenuLabel` (título de grupo) |
 | Moldura | `ThemeToggle` (a lua/sol do canto; `ThemeToggle(S.dark)` também grava o campo), `SearchButton` (campo do cabeçalho que abre a paleta), `Fab` (botão redondo no canto), `Shortcuts` (lista de atalhos por grupo), `Appearance` (modo, cor base, destaque, raio, escala e animações, ligado a um `Look`) |
-| Extras | `Banner` (faixa de aviso com fechar), `Fieldset` (grupo de campos com legenda; `disabled=` desliga os filhos), `DescriptionList` (pares rótulo e valor), `RelativeTime` ("há 3 min", calculado no Python), `FileDrop` (área que abre o diálogo de arquivo; só no nativo, soltar arquivo ainda não) |
+| Extras | `Banner` (faixa de aviso com fechar), `Fieldset` (grupo de campos com legenda; `disabled=` desliga os filhos), `DescriptionList` (pares rótulo e valor), `RelativeTime` ("há 3 min", calculado no Python), `FileDrop` (área que abre o diálogo de arquivo no clique e aceita arquivo solto; só no nativo) |
 | Grupos | `ButtonGroup` (botões colados), `InputGroup` (campo com ícone, texto, botão ou `Kbd` na mesma borda), `Item` + `ItemGroup` (linha com mídia, título, descrição e ações), `Resizable` (N painéis com divisores arrastáveis) |
 | Gráficos | `Sparkline`, `LineChart`, `AreaChart`, `BarChart` (`horizontal=`, `stacked=`), `PieChart` (`donut=`), `RadialChart`: SVG gerado no Python, cores `--chart-1..5`, `legend=`, tooltip no mouse e no teclado |
 | Com lib externa (extras) | `Mermaid` (diagramas; o bloco ` ```mermaid ` do `Markdown` também), `Map` + `Marker` (Leaflet com OpenStreetMap, clique no mapa e nos marcadores) |
@@ -224,7 +224,9 @@ uv run python examples/todo.py --web
 | ![Lista de tarefas com checkbox e filtro Todas, Pendentes e Feitas](docs/img/todo.png) `todo.py` | ![Painel de loja com barra lateral, quatro cartões de métrica, gráfico de área e atividade recente](docs/img/admin.png) `admin.py` |
 | ![Tabela de pedidos com filtro, seleção, status em Badge e paginação](docs/img/datatable.png) `datatable.py` | ![Painel de gráficos: área, linha, barras, pizza, donut e radial](docs/img/charts.png) `charts.py` |
 
-Flags de linha de comando em qualquer app: `--web`, `--port N`, `--dev` (erros completos na tela),
+Flags de linha de comando em qualquer app: `--web`, `--port N`, `--dev` (erros completos na tela e recarregar ao salvar: vigia os `.py` do projeto, mantém o estado quando
+os campos do `State` não mudaram, recomeça com aviso quando mudaram, e segue na versão anterior se o arquivo
+salvo tiver erro),
 `--smoke SEGUNDOS` (abre, confere que montou e fecha), `--headless` (janela nativa sem aparecer na tela; com
 `--web`, não abre o navegador), `--screenshot ARQUIVO.png` (abre sem aparecer, salva um print e fecha) e
 `--size LxA`. Headless e print só no Linux com Qt. Os prints deste README saem de
@@ -316,13 +318,13 @@ O desenho completo, com as alternativas pesadas e as medições dos protótipos,
 
 ## Estado do projeto
 
-Versão 0.0.16, ainda não publicada no PyPI. Histórico por versão no [`CHANGELOG.md`](CHANGELOG.md).
+Versão 0.0.17, ainda não publicada no PyPI. Histórico por versão no [`CHANGELOG.md`](CHANGELOG.md).
 
 ### O que já tem
 
 - **Núcleo**: `State` com rascunho, view com `yield`/`with`, diff por key, `lazy()`, handlers síncronos e
   `async`, `background()`, `every()` e os efeitos listados em [Como funciona](#como-funciona).
-- **157 nomes públicos**: todos os componentes das fases MVP e v1 do desenho e boa parte da fase "depois"
+- **152 nomes públicos**: todos os componentes das fases MVP e v1 do desenho e boa parte da fase "depois"
   (Calendar, DatePicker, Drawer, HoverCard, Menubar, Carousel, Tree, Log, gráficos), além de peças que o
   desenho deixava para o futuro, como a `SortableList`.
 - **Dois modos**: janela nativa (pywebview, sem porta) e navegador (`--web`), com o mesmo código da app.
@@ -331,7 +333,9 @@ Versão 0.0.16, ainda não publicada no PyPI. Histórico por versão no [`CHANGE
 - **Tema**: claro, escuro e sistema; tokens próprios; `Appearance` em tempo real; modo compacto; Geist.
 - **Saídas de emergência**: `Html`, `Element`, `JsComponent`, `css=`/`js=` com o CSS do usuário em
   `@layer user`.
-- **Testes**: `Tester` sem janela, 223 testes na rodada padrão e 9 na janela nativa (headless por padrão) e medem a
+- **Testes**: `Tester` sem janela, 239 testes na rodada padrão e 13 na janela nativa (headless por padrão), que também medem digitação rápida
+  (30 teclas seguidas, texto e cursor certos, nenhum eco atrasado), memória (2000 cliques: +94 KB no Python,
+  DOM estável) e a
   latência.
 - **Empacotamento** com PyInstaller testado no Linux, e 14 exemplos, quatro deles apps reais (`showcase/`, `admin.py`, `dashboard.py` e
   `logs.py`).
@@ -341,15 +345,13 @@ Versão 0.0.16, ainda não publicada no PyPI. Histórico por versão no [`CHANGE
 - **Plataformas**: Windows e macOS não foram testados; no Linux só o Qt WebEngine foi usado (WebKitGTK não).
   O modo celular do desenho (WebView dentro de um app Briefcase) não começou.
 - **Publicação**: pacote no PyPI e CI.
-- **Desenvolvimento**: recarregar ao salvar. Hoje `--dev` só mostra os erros completos na tela.
-- **Desktop**: várias janelas, janela sem moldura com barra de título própria, arrastar
-  arquivos para a janela, bandeja e notificação do sistema (o pywebview não tem as duas últimas).
-- **Catálogo**: `Fit` (escolhe o layout pela largura).
+- **Desktop**: várias janelas, janela sem moldura com barra de título própria, bandeja e notificação do
+  sistema (o pywebview não tem as duas últimas). Soltar arquivo na `FileDrop` está pronto e testado com eventos
+  sintéticos, mas falta um teste com arrasto real do gerenciador de arquivos.
 - **Limites conhecidos no código**: handler `async` não funciona em item de lista (tupla); o
   `Input` manda cada tecla ao Python, a menos que receba `debounce=`; tabela virtual só com linhas de altura fixa; o modo web
   atende um usuário por processo, sem login.
-- **Medições que o desenho pedia e ainda não foram feitas**: digitação rápida (o cursor fica estável com 30
-  teclas seguidas?), memória depois de 10 minutos de eventos, teste com leitor de tela.
+- **Medição que o desenho pedia e ainda não foi feita**: teste com leitor de tela.
 
 ### Planos para o futuro
 

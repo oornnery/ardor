@@ -843,12 +843,12 @@ do renderizador.
 | `Center`, `Spacer` | centralizar; empurrar o resto para o fim | MVP | flexbox |
 | `Page` | área principal com rolagem e padding | MVP | `<main>` |
 | `Sidebar`, `Nav` | barra lateral recolhível, itens com ícone e ativo | MVP | à mão |
-| `Split` | dois painéis com divisor arrastável; `ratio`, `minimum`, `maximum`, `vertical=` (o `SplitPane` do tuitela) | v1 | à mão (pointer events) |
+| `Split` | dois painéis com divisor arrastável. Saiu na 0.0.17: o `Resizable` cobre | removido | à mão (pointer events) |
 | `Scroll` | área com rolagem própria; `follow=` para logs | v1 | `overflow` |
 | `Tabs` | abas; `body=` a página ativa | v1 | Zag (`tabs`) |
 | `Accordion`, `Collapsible` | seções que abrem e fecham | v1 | `<details>` nativo |
 | `Separator` | linha, com rótulo opcional | MVP | `<hr>` |
-| `Fit` | escolhe o filho pela largura (`Fit({0: narrow, 900: wide})`) | depois | `ResizeObserver` |
+| `Fit` | escolhe o filho pela largura (`Fit({0: narrow, 900: wide})`) | feito | `ResizeObserver` |
 
 **Conteúdo**
 
@@ -930,7 +930,7 @@ do renderizador.
 | `Rating` | estrelas | depois | Zag (`rating-group`) |
 | `Carousel` | itens em sequência com setas | depois | Zag (`carousel`) |
 | `AspectRatio` | caixa que mantém a proporção (vídeo, imagem) | depois | CSS `aspect-ratio` |
-| `Resizable` | grupo de vários painéis redimensionáveis (o `Split` generalizado, como o do shadcn) | depois | à mão |
+| `Resizable` | grupo de vários painéis redimensionáveis (o `Split` generalizado, como o do shadcn) | feito | à mão |
 
 **Desktop** (vem do pywebview, conferido no 6.2.1 instalado: `create_window`, `webview.menu`, métodos de `Window`)
 
@@ -985,7 +985,7 @@ Layout
 | `Sticky` | algo que gruda no topo ao rolar (cabeçalho de seção) | `position: sticky` |
 | `Masonry` | grade de alturas diferentes (galeria, notas) | CSS grid / à mão |
 | `DockLayout` | painéis que o usuário arrasta, junta em abas e divide, como no VS Code | à mão (o maior de todos) |
-| `MasterDetail` | lista à esquerda e detalhe à direita; vira uma tela só quando estreito | `Split` + `Fit` |
+| `MasterDetail` | lista à esquerda e detalhe à direita; vira uma tela só quando estreito | `Resizable` + `Fit` |
 
 Conteúdo e visualização
 
