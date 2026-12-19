@@ -62,13 +62,13 @@ class ChromeState(State):
 
 def theme_basic(s):
     with Row(gap=3, align="center"):
-        yield ThemeToggle().on("change", set_app_mode)
+        yield ThemeToggle(on_change=set_app_mode)
         yield Text("Troca o tema da app inteira, claro ou escuro.", muted=True, size="sm")
 
 
 def theme_field(s):
     with Row(gap=3, align="center"):
-        yield ThemeToggle().on("change", set_app_mode)
+        yield ThemeToggle(on_change=set_app_mode)
         yield Badge("Escuro" if s.look.mode == "dark" else "Claro", tone="secondary")
 
 

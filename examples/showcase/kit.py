@@ -37,7 +37,6 @@ from ardor import (
     navigate,
     set_theme,
 )
-from ardor.effects import go  # o handler do `to=`: o Button ainda não tem `to=`
 from ardor.tree import current_builder
 
 from .registry import Doc, all_slugs, neighbours
@@ -252,8 +251,8 @@ def _pager_button(doc: Doc | None, icon: str, side: str):
         return Row(key=f"pager-{side}")
     key = f"pager-{side}"
     if side == "left":
-        return Button(doc.name, variant="outline", icon=icon, on_click=go, value=doc.slug, key=key)
-    return Button(doc.name, variant="outline", icon_right=icon, on_click=go, value=doc.slug, key=key)
+        return Button(doc.name, variant="outline", icon=icon, to=doc.slug, key=key)
+    return Button(doc.name, variant="outline", icon_right=icon, to=doc.slug, key=key)
 
 
 def page(name: str, description: str, *demos: Demo, props: Mapping[str, str] | None = None, also: tuple[str, ...] = ()):
