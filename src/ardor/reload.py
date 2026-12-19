@@ -94,7 +94,7 @@ def import_app(root: Path) -> tuple[App[Any], Callable[[], None]]:
     sys.modules["__main__"] = fresh
     _captured = []
     try:
-        exec(compile(source, entry, "exec"), fresh.__dict__)  # noqa: S102  o próprio script da app
+        exec(compile(source, entry, "exec"), fresh.__dict__)  # noqa: S102  o próprio script da app, no --dev  # nosec B102
         if not _captured:
             raise RuntimeError("o script principal não chamou App(...).run(); não há app para recarregar")
         app = _captured[-1]

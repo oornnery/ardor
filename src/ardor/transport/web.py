@@ -34,7 +34,8 @@ if TYPE_CHECKING:
     from ..state import State
 
 STATIC = Path(__file__).resolve().parent.parent / "static"
-TOKEN_HEADER = "X-Ardor-Token"  # noqa: S105  nome do cabeçalho, não um segredo
+TOKEN_HEADER = "X-Ardor-Token"  # noqa: S105  nome do cabeçalho, não um segredo  # nosec B105
+SOCKET_TIMEOUT = 30  # segundos sem dados num pedido; conexão parada não prende a thread para sempre
 MAX_BODY = 1_000_000  # bytes num POST; um evento é pequeno
 MAX_ROWS = 500
 KEEPALIVE_S = 15
@@ -72,13 +73,14 @@ class WebTransport:
 def _handler(session: Session, transport: WebTransport, token: str) -> type[BaseHTTPRequestHandler]:
     class Handler(BaseHTTPRequestHandler):
         server_version = "ardor"
+        timeout = SOCKET_TIMEOUT
 
         def log_message(self, format: str, *args: Any) -> None:
             return  # sem log por pedido: o token apareceria nas URLs do SSE
 
         def _authorized(self) -> bool:
             sent = self.headers.get(TOKEN_HEADER) or parse_qs(urlparse(self.path).query).get("token", [""])[0]
-            return hmac.compare_digest(sent, token)
+            return sent.isascii() and hmac.compare_digest(sent, token)  # compare_digest levanta com não ASCII
 
         def _json(self, status: int, body: Any) -> None:
             data = json.dumps(body).encode()
@@ -88,7 +90,17 @@ def _handler(session: Session, transport: WebTransport, token: str) -> type[Base
             self.end_headers()
             self.wfile.write(data)
 
+        def _local(self) -> bool:
+            """O pedido veio para este endereço? Outro nome apontando para 127.0.0.1 é DNS rebinding."""
+            host = (self.headers.get("Host") or "").rsplit(":", 1)[0]
+            if host in ("127.0.0.1", "localhost"):
+                return True
+            self._json(HTTPStatus.FORBIDDEN, {"error": "host"})
+            return False
+
         def do_GET(self) -> None:
+            if not self._local():
+                return
             path = urlparse(self.path).path
             if path == "/api/stream":
                 if not self._authorized():
@@ -99,11 +111,13 @@ def _handler(session: Session, transport: WebTransport, token: str) -> type[Base
             self._static(path)
 
         def do_POST(self) -> None:
+            if not self._local():
+                return
             if not self._authorized():
                 self._json(HTTPStatus.FORBIDDEN, {"error": "token"})
                 return
             length = int(self.headers.get("Content-Length") or 0)
-            if length > MAX_BODY:
+            if not 0 <= length <= MAX_BODY:
                 self._json(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"error": "grande demais"})
                 return
             try:
@@ -163,6 +177,8 @@ def _handler(session: Session, transport: WebTransport, token: str) -> type[Base
             self.send_header("Content-Type", mimetypes.guess_type(file.name)[0] or "application/octet-stream")
             self.send_header("Content-Length", str(len(data)))
             self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Content-Security-Policy", "frame-ancestors 'none'; object-src 'none'; base-uri 'none'")
             self.end_headers()
             self.wfile.write(data)
 

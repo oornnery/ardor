@@ -134,7 +134,7 @@ class Input(Node):
             autocomplete=autocomplete,
             **props,
         )
-        self.on("change", on_change or setter, value)
+        self.on("change", on_change or _clean_handler(_clean_text, setter), value)
         self.on("submit", on_submit, value)
 
 
@@ -254,7 +254,7 @@ class Switch(Node):
             disabled=disabled,
             **props,
         )
-        self.on("change", on_change or setter, value)
+        self.on("change", on_change or _clean_handler(_clean_bool, setter), value)
 
 
 class Checkbox(Node):

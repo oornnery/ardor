@@ -23,6 +23,7 @@ from typing import Any
 from .tree import Node
 
 _ATTR_BEFORE = re.compile(r"([a-zA-Z_:][-a-zA-Z0-9_:.]*)=([\"']?)$")
+_OPEN_TAG = re.compile(r"<[a-zA-Z][^<>]*$")  # o texto para dentro de uma tag ainda aberta
 _URL_ATTRS = frozenset({"href", "src", "action", "formaction", "xlink:href"})
 _SAFE_URL = re.compile(r"^(https?:|mailto:|#|/|\./|\.\./|data:image/(png|jpe?g|gif|webp);)", re.IGNORECASE)
 _RAW_TEXT = re.compile(r"<(script|style)\b[^>]*>[^<]*$", re.IGNORECASE)
@@ -80,6 +81,20 @@ def _convert(part: Interpolation) -> object:
     return format(value, part.format_spec) if part.format_spec else value
 
 
+def _unquoted(out: list[str]) -> bool:
+    """O ponto atual está dentro de uma tag aberta e fora de aspas? Ali o escape não segura espaço nem `=`."""
+    tag = _OPEN_TAG.search("".join(out))
+    if not tag:
+        return False
+    quote = ""
+    for char in tag.group():
+        if quote:
+            quote = "" if char == quote else quote
+        elif char in "\"'":
+            quote = char
+    return not quote
+
+
 def render(template: Template, handlers: dict[str, Callable[..., Any]] | None = None) -> str:
     """Transforma a t-string em HTML. As funções de `on*=` vão para `handlers` (id → função)."""
     handlers = {} if handlers is None else handlers
@@ -99,8 +114,12 @@ def render(template: Template, handlers: dict[str, Callable[..., Any]] | None = 
             after = after[len(quote) :]
         elif attr and (attr.group(1).lower() in _URL_ATTRS or attr.group(1).lower().startswith("on")):
             raise ValueError(f"em {attr.group(1)}= o valor precisa ser só o {{...}}, sem texto junto")
+        elif _unquoted(out):
+            raise ValueError(
+                "valor dentro de uma tag só como nome={valor} ou entre aspas: sem aspas ele cria atributos"
+            )
         else:
-            out.append(_text(value, handlers))  # texto, ou parte de um atributo (o escape cobre as aspas)
+            out.append(_text(value, handlers))  # texto, ou parte de um atributo entre aspas (o escape cobre as aspas)
         out.append(after)
     return "".join(out)
 

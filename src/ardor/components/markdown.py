@@ -179,7 +179,7 @@ def code_block(text: str, lang: str = "") -> str:
 
 
 _INLINE = re.compile(
-    r"`(?P<code>[^`]+)`|\*\*(?P<b>.+?)\*\*|\*(?P<i>[^*\s](?:[^*]*[^*\s])?)\*|\[(?P<t>[^\]]+)\]\((?P<u>[^)\s]+)\)"
+    r"`(?P<code>[^`]+)`|\*\*(?P<b>.+?)\*\*|\*(?P<i>[^*\s](?:[^*]*[^*\s])?)\*|\[(?P<t>[^\]\[]{1,500})\]\((?P<u>[^)\s(]{1,2048})\)"
 )
 _SAFE_LINK = re.compile(r"^(?:https?:|mailto:)", re.IGNORECASE)
 
@@ -218,7 +218,7 @@ def inline_html(text: str | None) -> str | None:
     return out if out != html.escape(text) else None
 
 
-_HEADING = re.compile(r"^(#{1,4})\s+(.*?)\s*#*\s*$")
+_HEADING = re.compile(r"^(#{1,4})[ \t]+(.*)$")  # o `#` de fecho sai com rstrip: num regex só, custa cúbico
 _BULLET = re.compile(r"^\s*[-*]\s+(.*)")
 _ORDERED = re.compile(r"^\s*\d+[.)]\s+(.*)")
 _RULE = re.compile(r"^\s*(?:-{3,}|\*{3,}|_{3,})\s*$")
@@ -264,7 +264,7 @@ def _block(lines: list[str], i: int) -> tuple[str, int]:
         return _fence(lines, i)
     if m := _HEADING.match(line):
         level = len(m[1])
-        return f"<h{level}>{inline(m[2])}</h{level}>", i + 1
+        return f"<h{level}>{inline(m[2].rstrip().rstrip('#').rstrip())}</h{level}>", i + 1
     if _RULE.match(line):
         return "<hr>", i + 1
     for pattern, tag in ((_BULLET, "ul"), (_ORDERED, "ol")):

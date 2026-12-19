@@ -7,6 +7,7 @@ from typing import Any, Literal
 
 from ..icons import icon_svg
 from ..tree import UNSET, Node, Text, bind
+from ._validate import _clean_handler, _clean_text
 from .content import Icon
 from .form import _debounce
 from .markdown import inline_html
@@ -100,7 +101,7 @@ class InputGroup(Node):
             disabled=disabled,
             **props,
         )
-        self.on("change", on_change or setter, value)
+        self.on("change", on_change or _clean_handler(_clean_text, setter), value)
         self.on("submit", on_submit, value)
 
 
