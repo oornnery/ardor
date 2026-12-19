@@ -2,6 +2,25 @@
 
 // ---------------------------------------------------------------- lista, paginação e log
 
+const TYPEAHEAD_MS = 700; // pausa que zera o que foi digitado
+
+// Procura o item habilitado que começa com o que foi digitado; a mesma letra repetida anda de item em item.
+function listTypeahead(el, all, key, at) {
+  const st = el._list;
+  clearTimeout(st.typedTimer);
+  st.typed = (st.typed || "") + key.toLowerCase();
+  st.typedTimer = setTimeout(() => {
+    st.typed = "";
+  }, TYPEAHEAD_MS);
+  const word = [...st.typed].every((c) => c === st.typed[0]) ? st.typed[0] : st.typed;
+  const from = word.length === 1 ? at + 1 : Math.max(at, 0);
+  for (let i = 0; i < all.length; i++) {
+    const pos = (from + i) % all.length;
+    if (all[pos].textContent.trim().toLowerCase().startsWith(word)) return pos;
+  }
+  return -1;
+}
+
 UI.kind("list", {
   create(node) {
     const el = UI.h("div", "ui-list");
@@ -32,26 +51,35 @@ UI.kind("list", {
     el._list.sync = sync;
     el.addEventListener("click", (ev) => {
       const item = ev.target.closest(".ui-list-item");
-      if (!item || item.parentElement !== el) return;
+      if (!item || item.parentElement !== el || item.classList.contains("disabled")) return;
       pick(Number(item.dataset.index), true);
     });
     el.addEventListener("keydown", (ev) => {
-      const all = items();
+      const all = items().filter((item) => !item.classList.contains("disabled"));
       if (!all.length) return;
       const indices = all.map((item) => Number(item.dataset.index));
       const at = indices.indexOf(el._list.selected);
+      const last = indices.length - 1;
+      const page = Math.max(1, Math.floor(el.clientHeight / (all[0].offsetHeight || 1)) - 1);
+      const move = (from, delta) => pick(indices[Math.max(0, Math.min(last, from + delta))], false);
       if (ev.key === "ArrowDown" || ev.key === "ArrowUp") {
         ev.preventDefault();
         const delta = ev.key === "ArrowDown" ? 1 : -1;
-        const next =
-          at < 0 ? (delta > 0 ? 0 : indices.length - 1) : Math.max(0, Math.min(indices.length - 1, at + delta));
-        pick(indices[next], false);
+        move(at < 0 ? (delta > 0 ? -1 : last + 1) : at, delta);
+      } else if (ev.key === "PageDown" || ev.key === "PageUp") {
+        ev.preventDefault();
+        const delta = ev.key === "PageDown" ? page : -page;
+        move(at < 0 ? (delta > 0 ? -1 : last + 1) : at, delta);
       } else if (ev.key === "Home" || ev.key === "End") {
         ev.preventDefault();
-        pick(indices[ev.key === "Home" ? 0 : indices.length - 1], false);
-      } else if ((ev.key === "Enter" || ev.key === " ") && el._list.selected != null) {
+        pick(indices[ev.key === "Home" ? 0 : last], false);
+      } else if ((ev.key === "Enter" || ev.key === " ") && !el._list.typed && at >= 0) {
         ev.preventDefault();
         UI.emit(el._node.id, "pick", el._list.selected);
+      } else if (ev.key.length === 1 && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
+        ev.preventDefault();
+        const found = listTypeahead(el, all, ev.key, at);
+        if (found >= 0) pick(indices[found], false);
       }
     });
     return el;
@@ -74,6 +102,10 @@ UI.kind("listitem", {
     el.dataset.index = String(node.p.index ?? 0);
     el.setAttribute("role", "option");
     el.setAttribute("aria-selected", "false");
+    if (node.p.disabled) {
+      el.classList.add("disabled");
+      el.setAttribute("aria-disabled", "true");
+    }
     return el;
   },
 });

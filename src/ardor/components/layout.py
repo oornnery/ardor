@@ -16,6 +16,7 @@ from typing import Any, Literal
 from ..effects import current_page, go, is_current
 from ..icons import icon_svg
 from ..tree import UNSET, Node, bind
+from ._validate import _clean_choice, _clean_number
 from .markdown import inline_html
 
 type Handler = Callable[..., Any]
@@ -232,10 +233,26 @@ class Fit(Node):
         super().__init__(*(child for _, child in ordered), at=[float(width) for width, _ in ordered], **props)
 
 
-class Tabs(Node):
-    """Abas acessíveis (setas, Home/End). `value=` é o id ativo; os filhos são o corpo da aba ativa.
+def _tab_entry(tab: Any) -> list[Any]:
+    """`(id, rótulo)`, `(id, rótulo, {"icon":, "disabled":})` ou `{"id":, "label":, "icon":, "disabled":}`."""
+    if isinstance(tab, Mapping):
+        tab_id, label, opts = tab["id"], tab.get("label", ""), tab
+    else:
+        tab_id, label, *rest = tab
+        opts = rest[0] if rest else {}
+    extra: dict[str, Any] = {}
+    if opts.get("icon"):
+        extra["icon"] = icon_svg(opts["icon"])
+    if opts.get("disabled"):
+        extra["disabled"] = True
+    return [str(tab_id), str(label), *([extra] if extra else [])]
 
-    `Tabs(value=Dash.tab, tabs=[("overview", "Visão geral"), ("settings", "Ajustes")])`
+
+class Tabs(Node):
+    """Abas acessíveis (setas, Home/End; as desabilitadas são puladas). `value=` é o id ativo; os filhos são o
+    corpo da aba ativa.
+
+    `Tabs(value=Dash.tab, tabs=[("overview", "Visão geral"), ("settings", "Ajustes", {"icon": "settings"})])`
     """
 
     kind = "tabs"
@@ -244,21 +261,38 @@ class Tabs(Node):
         self,
         *children: Any,
         value: Any = "",
-        tabs: Iterable[tuple[Any, str]] = (),
+        tabs: Iterable[Any] = (),
         on_change: Handler | None = None,
         label: str | None = None,
+        orientation: Literal["horizontal", "vertical"] = "horizontal",
+        variant: Literal["default", "line"] = "default",
         **props: Any,
     ) -> None:
+        if orientation not in ("horizontal", "vertical"):
+            raise ValueError("Tabs: orientation é 'horizontal' ou 'vertical'")
+        if variant not in ("default", "line"):
+            raise ValueError("Tabs: variant é 'default' ou 'line'")
         current, setter = bind(value, kind="Tabs")
-        entries = [[str(tab_id), str(text)] for tab_id, text in tabs]
-        super().__init__(*children, value=str(current), tabs=entries, label=label, **props)
-        self.on("change", on_change or setter)
+        entries = [_tab_entry(tab) for tab in tabs]
+        enabled = [entry[0] for entry in entries if len(entry) == 2 or not entry[2].get("disabled")]
+        super().__init__(
+            *children,
+            value=str(current),
+            tabs=entries,
+            label=label,
+            orientation=orientation if orientation != "horizontal" else None,
+            variant=variant if variant != "default" else None,
+            **props,
+        )
+        self.on("change", on_change or setter, clean=lambda data: _clean_choice(data, enabled))
 
 
 class Carousel(Node):
-    """Um slide por vez, com os botões redondos do shadcn e as setas do teclado. `index=` é o slide atual.
+    """Um slide por vez, com os botões redondos do shadcn, as setas do teclado, pontos clicáveis e arrastar
+    com o ponteiro. `index=` é o slide atual; `autoplay=` troca sozinho a cada tantos segundos (para no hover,
+    no foco e com movimento reduzido).
 
-    `Carousel(Card(...), Card(...), Card(...), index=Dash.slide, loop=True)`
+    `Carousel(Card(...), Card(...), Card(...), index=Dash.slide, loop=True, autoplay=5)`
     """
 
     kind = "carousel"
@@ -268,13 +302,25 @@ class Carousel(Node):
         *slides: Any,
         index: Any = 0,
         loop: bool = False,
+        autoplay: float | None = None,
+        indicators: bool = True,
         on_change: Handler | None = None,
         label: str = "Carrossel",
         **props: Any,
     ) -> None:
+        if autoplay is not None and autoplay <= 0:
+            raise ValueError("Carousel: autoplay precisa ser positivo (segundos)")
         current, setter = bind(index, kind="Carousel")
-        super().__init__(*slides, index=int(current), loop=bool(loop), label=label, **props)
-        self.on("change", on_change or setter)
+        super().__init__(
+            *slides,
+            index=int(current),
+            loop=bool(loop),
+            autoplay=autoplay,
+            indicators=bool(indicators),
+            label=label,
+            **props,
+        )
+        self.on("change", on_change or setter, clean=lambda data: _clean_number(data, minimum=0, integer=True))
 
 
 class Collapsible(Node):

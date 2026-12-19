@@ -7,8 +7,11 @@ function renderTabButtons(el, node) {
   const tabs = p.tabs || [];
   el._tablist.replaceChildren();
   el._tablist.setAttribute("aria-label", p.label || "Abas");
-  tabs.forEach(([id, label], index) => {
-    const btn = UI.h("button", "ui-tab", label);
+  tabs.forEach(([id, label, opts], index) => {
+    const btn = UI.h("button", "ui-tab");
+    if (opts?.icon) btn.append(UI.icon(opts.icon, 16));
+    btn.append(label);
+    btn.disabled = !!opts?.disabled;
     btn.type = "button";
     btn.id = `ui-tab-${node.id}-${index}`;
     btn.setAttribute("role", "tab");
@@ -34,16 +37,28 @@ function syncTabs(el, node) {
     btn.tabIndex = selected ? 0 : -1;
     if (selected) active = btn;
   });
-  if (!active && buttons[0]) {
-    buttons[0].tabIndex = 0;
-    active = buttons[0];
+  const first = buttons.find((b) => !b.disabled);
+  if (!active && first) {
+    first.tabIndex = 0;
+    active = first;
   }
   if (active) el._panel.setAttribute("aria-labelledby", active.id);
   else el._panel.removeAttribute("aria-labelledby");
 }
 
+// A aba habilitada mais próxima de `from` na direção `step` (dá a volta); -1 se não houver.
+function nextEnabledTab(buttons, from, step) {
+  for (let i = 1; i <= buttons.length; i++) {
+    const at = (from + step * i + buttons.length * i) % buttons.length;
+    if (!buttons[at].disabled) return at;
+  }
+  return -1;
+}
+
 function tabsKeys(el, ev) {
-  if (!["ArrowRight", "ArrowLeft", "Home", "End"].includes(ev.key)) return;
+  const vertical = el._node.p.orientation === "vertical";
+  const [back, forward] = vertical ? ["ArrowUp", "ArrowDown"] : ["ArrowLeft", "ArrowRight"];
+  if (![back, forward, "Home", "End"].includes(ev.key)) return;
   const buttons = [...el._tablist.querySelectorAll('[role="tab"]')];
   if (!buttons.length) return;
   const current = Math.max(
@@ -51,14 +66,20 @@ function tabsKeys(el, ev) {
     buttons.findIndex((b) => b.tabIndex === 0),
   );
   let next = current;
-  if (ev.key === "ArrowRight") next = (current + 1) % buttons.length;
-  else if (ev.key === "ArrowLeft") next = (current - 1 + buttons.length) % buttons.length;
-  else if (ev.key === "Home") next = 0;
-  else if (ev.key === "End") next = buttons.length - 1;
+  if (ev.key === forward) next = nextEnabledTab(buttons, current, 1);
+  else if (ev.key === back) next = nextEnabledTab(buttons, current, -1);
+  else if (ev.key === "Home") next = nextEnabledTab(buttons, -1, 1);
+  else if (ev.key === "End") next = nextEnabledTab(buttons, buttons.length, -1);
   ev.preventDefault();
-  const btn = buttons[next];
-  btn.focus();
-  if (btn.getAttribute("aria-selected") !== "true") UI.emit(el._node.id, "change", el._tabIds[next]);
+  if (next < 0) return;
+  buttons[next].focus();
+  if (buttons[next].getAttribute("aria-selected") !== "true") UI.emit(el._node.id, "change", el._tabIds[next]);
+}
+
+function tabsLook(el, p) {
+  el.classList.toggle("vertical", p.orientation === "vertical");
+  el.classList.toggle("line", p.variant === "line");
+  el._tablist.setAttribute("aria-orientation", p.orientation === "vertical" ? "vertical" : "horizontal");
 }
 
 UI.kind("tabs", {
@@ -75,12 +96,17 @@ UI.kind("tabs", {
     el._panel = panel;
     el._slot = panel;
     list.addEventListener("keydown", (ev) => tabsKeys(el, ev));
+    tabsLook(el, node.p);
     renderTabButtons(el, node);
     return el;
   },
   update(el, prop, _value, node) {
     if (prop === "value") {
       syncTabs(el, node);
+      return true;
+    }
+    if (prop === "orientation" || prop === "variant") {
+      tabsLook(el, node.p);
       return true;
     }
     if (prop === "tabs" || prop === "label") {

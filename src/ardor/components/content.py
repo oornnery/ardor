@@ -7,12 +7,13 @@ gráficos usam `innerHTML` (dados da lib, com rótulos escapados no Python).
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping
 from typing import Any, Literal
 
 from ..effects import go
 from ..icons import icon_svg
-from ..tree import UNSET, Node
+from ..tree import UNSET, Node, bind
+from ._validate import _clean_number
 from .markdown import code_block, inline_html, render_markdown
 
 type Handler = Callable[..., Any]
@@ -309,17 +310,35 @@ class Spinner(Node):
         super().__init__(label=label, **props)
 
 
-def _timeline_entry(item: Sequence[Any]) -> list[str]:
-    parts = [str(part) for part in item]
-    return [parts[0] if parts else "", parts[1] if len(parts) > 1 else "", parts[2] if len(parts) > 2 else ""]
+TIMELINE_TONES = ("success", "warning", "info", "destructive")
+
+
+def _timeline_entry(item: Any) -> list[Any]:
+    """`(título, texto, horário)`, com um 4º item `{"icon":, "tone":}`, ou um dict `{"title":, "text":, "time":,
+    "icon":, "tone":}`."""
+    if isinstance(item, Mapping):
+        parts, opts = [item.get("title", ""), item.get("text", ""), item.get("time", "")], item
+    else:
+        parts = list(item[:3])
+        opts = item[3] if len(item) > 3 else {}
+    entry: list[Any] = [str(part) for part in parts] + [""] * (3 - len(parts))
+    extra: dict[str, Any] = {}
+    if opts.get("icon"):
+        extra["icon"] = icon_svg(opts["icon"])
+    if opts.get("tone"):
+        if opts["tone"] not in TIMELINE_TONES:
+            raise ValueError(f"Timeline: tone precisa ser um de {', '.join(TIMELINE_TONES)}")
+        extra["tone"] = opts["tone"]
+    return [*entry, extra] if extra else entry
 
 
 class Timeline(Node):
-    """Eventos em ordem: `items=[(título, texto, horário)]`."""
+    """Eventos em ordem: `items=[(título, texto, horário)]`. Um 4º item `{"icon": "check", "tone": "success"}`
+    (ou um dict com `title`, `text`, `time`, `icon`, `tone`) põe ícone e cor no evento."""
 
     kind = "timeline"
 
-    def __init__(self, items: Iterable[tuple[Any, ...]] = (), **props: Any) -> None:
+    def __init__(self, items: Iterable[Any] = (), **props: Any) -> None:
         structured = [_timeline_entry(item) for item in items]
         super().__init__(items=structured, **props)
 
@@ -332,10 +351,38 @@ def _step_entry(step: Any) -> list[str]:
 
 
 class Stepper(Node):
-    """Passos de um assistente; `current` é o índice ativo (0-based)."""
+    """Passos de um assistente; `current` é o índice ativo (0-based).
+
+    Com `on_change=` (ou `current` ligado a um campo) os passos viram botões e emitem o índice. `error=` marca
+    um passo com erro; `orientation="vertical"` empilha os passos.
+    """
 
     kind = "stepper"
 
-    def __init__(self, steps: Iterable[str | tuple[str, ...]] = (), *, current: int = 0, **props: Any) -> None:
+    def __init__(
+        self,
+        steps: Iterable[str | tuple[str, ...]] = (),
+        *,
+        current: Any = 0,
+        on_change: Handler | None = None,
+        orientation: Literal["horizontal", "vertical"] = "horizontal",
+        error: int | None = None,
+        **props: Any,
+    ) -> None:
+        if orientation not in ("horizontal", "vertical"):
+            raise ValueError("Stepper: orientation é 'horizontal' ou 'vertical'")
+        position, setter = bind(current, kind="Stepper")
         structured = [_step_entry(step) for step in steps]
-        super().__init__(steps=structured, current=int(current), **props)
+        last = len(structured) - 1
+        if error is not None and not 0 <= error <= last:
+            raise ValueError(f"Stepper: error precisa ser um índice de 0 a {last}")
+        handler = on_change or setter
+        super().__init__(
+            steps=structured,
+            current=int(position),
+            error=error,
+            orientation=orientation if orientation != "horizontal" else None,
+            clickable=handler is not None or None,
+            **props,
+        )
+        self.on("change", handler, clean=lambda data: _clean_number(data, minimum=0, maximum=last, integer=True))

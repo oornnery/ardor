@@ -231,6 +231,77 @@ function navmenuPanelKey(panel, trigger, ev) {
 // ---------------------------------------------------------------- Carousel
 
 // O slide muda na hora (sem esperar o Python); o `change` só avisa o estado.
+const DRAG_START = 6; // px até o gesto virar arrasto
+const DRAG_SWIPE = 0.2; // fração da largura que confirma a troca
+
+function carouselDrag(el, viewport) {
+  let drag = null;
+  viewport.addEventListener("pointerdown", (ev) => {
+    if (ev.button !== 0) return;
+    drag = { x: ev.clientX, id: ev.pointerId, dx: 0, on: false };
+  });
+  viewport.addEventListener("pointermove", (ev) => {
+    if (!drag || ev.pointerId !== drag.id) return;
+    drag.dx = ev.clientX - drag.x;
+    if (!drag.on && Math.abs(drag.dx) > DRAG_START) {
+      drag.on = true;
+      viewport.setPointerCapture(ev.pointerId);
+      el.classList.add("dragging");
+    }
+    if (drag.on) el._slot.style.transform = `translateX(calc(${-el._index * 100}% + ${drag.dx}px))`;
+  });
+  const end = () => {
+    if (!drag) return;
+    const { dx, on } = drag;
+    drag = null;
+    if (!on) return;
+    el.classList.remove("dragging");
+    const swallow = (ev) => ev.stopPropagation(); // arrasto não é clique
+    viewport.addEventListener("click", swallow, true);
+    setTimeout(() => viewport.removeEventListener("click", swallow, true));
+    const step = Math.abs(dx) > viewport.clientWidth * DRAG_SWIPE ? (dx < 0 ? 1 : -1) : 0;
+    carouselGo(el, el._index + step, true);
+  };
+  viewport.addEventListener("pointerup", end);
+  viewport.addEventListener("pointercancel", end);
+}
+
+// Troca sozinho a cada `autoplay` segundos; para no hover, no foco e com movimento reduzido.
+function carouselAutoplay(el) {
+  clearTimeout(el._timer);
+  const seconds = Number(el._node.p.autoplay) || 0;
+  el._track.setAttribute("aria-live", seconds ? "off" : "polite");
+  if (!seconds || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  el._timer = setTimeout(() => {
+    if (!el.isConnected) return;
+    const count = el._slot.children.length;
+    const last = !el._node.p.loop && el._index >= count - 1;
+    if (!el._paused && !last) carouselGo(el, el._index + 1, true);
+    if (!last) carouselAutoplay(el);
+  }, seconds * 1000);
+}
+
+function carouselDots(el) {
+  const count = el._slot.children.length;
+  const on = el._node.p.indicators !== false && count > 1;
+  if (!on) return el._dots.replaceChildren();
+  if (el._dots.children.length !== count) {
+    el._dots.replaceChildren(
+      ...Array.from({ length: count }, (_, i) => {
+        const dot = UI.h("button", "ui-carousel-dot");
+        dot.type = "button";
+        dot.setAttribute("aria-label", `Ir para o slide ${i + 1}`);
+        dot.addEventListener("click", () => carouselGo(el, i, true));
+        return dot;
+      }),
+    );
+  }
+  [...el._dots.children].forEach((dot, i) => {
+    if (i === el._index) dot.setAttribute("aria-current", "true");
+    else dot.removeAttribute("aria-current");
+  });
+}
+
 UI.kind("carousel", {
   create(node) {
     const el = UI.h("div", "ui-carousel");
@@ -238,18 +309,19 @@ UI.kind("carousel", {
     el.setAttribute("role", "region");
     el.setAttribute("aria-roledescription", "carrossel");
     el.setAttribute("aria-label", node.p.label || "Carrossel");
+    const stage = UI.h("div", "ui-carousel-stage");
     const viewport = UI.h("div", "ui-carousel-viewport");
     const track = UI.h("div", "ui-carousel-track");
-    track.setAttribute("aria-live", "polite");
     viewport.append(track);
     const prev = UI.glyph("button", "ui-carousel-nav prev", "left");
     const next = UI.glyph("button", "ui-carousel-nav next", "right");
     prev.type = next.type = "button";
     prev.setAttribute("aria-label", "Slide anterior");
     next.setAttribute("aria-label", "Próximo slide");
-    el.append(viewport, prev, next);
-    el._slot = track;
-    el._index = node.p.index || 0;
+    stage.append(viewport, prev, next);
+    const dots = UI.h("div", "ui-carousel-dots");
+    el.append(stage, dots);
+    Object.assign(el, { _slot: track, _track: track, _dots: dots, _index: node.p.index || 0, _paused: false });
     const go = (step) => carouselGo(el, el._index + step, true);
     prev.addEventListener("click", () => go(-1));
     next.addEventListener("click", () => go(1));
@@ -258,15 +330,28 @@ UI.kind("carousel", {
       ev.preventDefault();
       go(ev.key === "ArrowRight" ? 1 : -1);
     });
+    for (const [on, paused] of [
+      ["pointerenter", true],
+      ["pointerleave", false],
+      ["focusin", true],
+    ]) {
+      el.addEventListener(on, () => (el._paused = paused));
+    }
+    el.addEventListener("focusout", () => (el._paused = el.matches(":hover")));
+    carouselDrag(el, viewport);
     return el;
   },
   update(el, prop, value) {
     if (prop === "index") carouselGo(el, value || 0, false);
-    else if (prop === "loop") carouselGo(el, el._index, false);
+    else if (prop === "loop" || prop === "indicators") carouselGo(el, el._index, false);
+    else if (prop === "autoplay") carouselAutoplay(el);
     else return false;
     return true;
   },
-  mounted: (el) => carouselGo(el, el._index, false),
+  mounted(el) {
+    carouselGo(el, el._index, false);
+    carouselAutoplay(el);
+  },
 });
 
 function carouselGo(el, target, emit) {
@@ -280,10 +365,15 @@ function carouselGo(el, target, emit) {
   el._slot.style.transform = `translateX(${-index * 100}%)`;
   slides.forEach((slide, i) => {
     slide.setAttribute("aria-roledescription", "slide");
-    slide.setAttribute("aria-label", `${i + 1} de ${count}`);
+    // o rótulo próprio do slide fica; só o "N de M" automático é refeito
+    if (!slide.hasAttribute("aria-label") || slide.dataset.autolabel) {
+      slide.setAttribute("aria-label", `${i + 1} de ${count}`);
+      slide.dataset.autolabel = "1";
+    }
     slide.inert = i !== index;
   });
   el.querySelector(".ui-carousel-nav.prev").disabled = !loop && index === 0;
   el.querySelector(".ui-carousel-nav.next").disabled = !loop && index === count - 1;
+  carouselDots(el);
   if (emit && changed) UI.emit(el._node.id, "change", index);
 }

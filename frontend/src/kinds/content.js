@@ -356,9 +356,14 @@ UI.kind("timeline", {
   leaf: true,
   create(node) {
     const el = UI.h("ol", "ui-timeline");
-    for (const [title, text, time] of node.p.items || []) {
-      const item = UI.h("li", "ui-timeline-item");
-      item.append(UI.h("span", "ui-timeline-dot"));
+    for (const [title, text, time, opts] of node.p.items || []) {
+      const item = UI.h("li", `ui-timeline-item${opts?.tone ? ` ${opts.tone}` : ""}${opts?.icon ? " has-icon" : ""}`);
+      const dot = UI.h("span", "ui-timeline-dot");
+      if (opts?.icon) {
+        dot.append(UI.icon(opts.icon, 12));
+        dot.setAttribute("aria-hidden", "true");
+      }
+      item.append(dot);
       const content = UI.h("div", "ui-timeline-content");
       const head = UI.h("div", "ui-timeline-head");
       if (title) head.append(UI.h("span", "ui-timeline-title", title));
@@ -372,26 +377,49 @@ UI.kind("timeline", {
   },
 });
 
+// Estado de cada passo (feito, atual, a fazer, erro) sem refazer a lista.
+function syncStepper(el, p) {
+  const current = Number(p.current) || 0;
+  const error = p.error ?? -1;
+  el.querySelectorAll(":scope > .ui-step").forEach((item, index) => {
+    const state = index < current ? "done" : index === current ? "current" : "upcoming";
+    item.className = `ui-step ${state}${index === error ? " error" : ""}`;
+    if (state === "current") item.setAttribute("aria-current", "step");
+    else item.removeAttribute("aria-current");
+    const marker = item.querySelector(".ui-step-marker");
+    const icon = index === error ? "x" : state === "done" ? "check" : null;
+    if (icon) marker.replaceChildren(UI.icon(UI.ICONS[icon], 14));
+    else marker.textContent = String(index + 1);
+  });
+}
+
 UI.kind("stepper", {
   leaf: true,
   create(node) {
     const el = UI.h("ol", "ui-stepper");
-    const current = Number(node.p.current) || 0;
+    el.classList.toggle("vertical", node.p.orientation === "vertical");
     (node.p.steps || []).forEach(([title, desc], index) => {
-      const state = index < current ? "done" : index === current ? "current" : "upcoming";
-      const item = UI.h("li", `ui-step ${state}`);
-      if (state === "current") item.setAttribute("aria-current", "step");
-      const marker =
-        state === "done"
-          ? UI.glyph("span", "ui-step-marker", "check", 14)
-          : UI.h("span", "ui-step-marker", String(index + 1));
+      const item = UI.h("li", "ui-step");
+      const marker = UI.h("span", "ui-step-marker");
       marker.setAttribute("aria-hidden", "true");
       const text = UI.h("span", "ui-step-text");
       text.append(UI.h("span", "ui-step-title", title));
       if (desc) text.append(UI.h("span", "ui-step-desc", desc));
-      item.append(marker, text);
+      if (node.p.clickable) {
+        const btn = UI.h("button", "ui-step-btn");
+        btn.type = "button";
+        btn.addEventListener("click", () => UI.emit(el._node.id, "change", index));
+        btn.append(marker, text);
+        item.append(btn);
+      } else item.append(marker, text);
       el.append(item);
     });
+    syncStepper(el, node.p);
     return el;
+  },
+  update(el, prop, _value, node) {
+    if (prop === "current" || prop === "error") syncStepper(el, node.p);
+    else return false;
+    return true;
   },
 });
