@@ -64,3 +64,7 @@ def test_file_drop_delivers_real_paths_through_the_native_bridge():
 
 def test_second_window_is_headless_shares_state_and_closes_by_its_titlebar():
     run("windows")
+
+
+def test_dialog_popover_and_removed_nodes_leave_animated_and_come_back():
+    run("motion")

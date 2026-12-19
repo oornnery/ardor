@@ -207,7 +207,9 @@ def look_css(look: Look) -> str:
     body = lambda values: ";".join(f"--{k}:{v}" for k, v in values.items())  # noqa: E731
     css = f":root{{{body(light)}}}:root.dark{{{body(dark)}}}"
     if not look.motion:  # !important numa camada anterior ganha de todas as outras
-        css += "*,*::before,*::after{transition:none!important;animation:none!important}"
+        off = "transition:none!important;animation:none!important"
+        # regras separadas: um seletor que o motor não conhece derruba a regra inteira
+        css += f"*,*::before,*::after{{{off}}}::backdrop{{{off}}}::details-content{{{off}}}"
     return f"@layer tokens{{{css}}}"
 
 

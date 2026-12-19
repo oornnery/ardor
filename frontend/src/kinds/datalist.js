@@ -78,6 +78,9 @@ UI.kind("listitem", {
   },
 });
 
+// ícone ellipsis do Lucide: um "…" de fonte cai na linha de base e não centraliza
+const PAGE_DOTS = '<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>';
+
 function dataPageList(page, pages) {
   if (pages <= 7) return Array.from({ length: pages }, (_, i) => i + 1);
   const out = [1];
@@ -108,8 +111,9 @@ function dataPaginationRender(el) {
   add("left", page - 1, "Página anterior", page <= 1, false);
   for (const item of dataPageList(page, pages)) {
     if (item === "…") {
-      const dots = UI.h("span", "ui-page-dots", "…");
+      const dots = UI.h("span", "ui-page-dots");
       dots.setAttribute("aria-hidden", "true");
+      dots.append(UI.icon(PAGE_DOTS, 16));
       el.append(dots);
     } else add(String(item), item, null, false, item === page);
   }

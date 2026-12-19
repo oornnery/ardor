@@ -70,7 +70,7 @@ function formSelectController(wrap, trigger, popup, p, labelSpan) {
   const close = (refocus) => {
     if (!st.open) return;
     st.open = false;
-    popup.hidden = true;
+    UI.setOpen(popup, false);
     trigger.setAttribute("aria-expanded", "false");
     trigger.removeAttribute("aria-activedescendant");
     st.active = -1;
@@ -79,7 +79,7 @@ function formSelectController(wrap, trigger, popup, p, labelSpan) {
   const open = () => {
     if (trigger.disabled || st.open) return;
     st.open = true;
-    popup.hidden = false;
+    UI.setOpen(popup, true);
     trigger.setAttribute("aria-expanded", "true");
     st.active = Math.max(0, formFindOption(st.options, st.value));
     paint();
@@ -280,7 +280,7 @@ function formComboboxController(wrap, input, popup, chips, p) {
   const close = (refocus) => {
     if (!st.open) return;
     st.open = false;
-    popup.hidden = true;
+    UI.setOpen(popup, false);
     input.setAttribute("aria-expanded", "false");
     input.removeAttribute("aria-activedescendant");
     st.active = -1;
@@ -290,7 +290,7 @@ function formComboboxController(wrap, input, popup, chips, p) {
   const open = () => {
     if (input.disabled || st.open) return;
     st.open = true;
-    popup.hidden = false;
+    UI.setOpen(popup, true);
     input.setAttribute("aria-expanded", "true");
     if (!multi) st.query = "";
     st.active = Math.max(0, formFindOption(options, st.value));
@@ -327,7 +327,7 @@ function formComboboxController(wrap, input, popup, chips, p) {
     st.query = input.value;
     if (!st.open) {
       st.open = true;
-      popup.hidden = false;
+      UI.setOpen(popup, true);
       input.setAttribute("aria-expanded", "true");
     }
     st.active = 0;
@@ -428,7 +428,9 @@ UI.kind("combobox", {
     input.setAttribute("aria-label", p.label || p.placeholder || "Buscar opção");
     input.placeholder = p.placeholder || "";
     input.disabled = !!p.disabled;
-    box.append(chips, input);
+    const caret = UI.glyph("span", "ui-select-caret", "updown");
+    caret.setAttribute("aria-hidden", "true");
+    box.append(chips, input, caret);
     const popup = UI.h("div", "ui-select-popup");
     popup.id = `${id}-list`;
     popup.setAttribute("role", "listbox");

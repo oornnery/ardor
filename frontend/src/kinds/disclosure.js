@@ -24,6 +24,8 @@ function renderTabButtons(el, node) {
 
 function syncTabs(el, node) {
   const value = String(node.p.value ?? "");
+  if (el._value !== undefined && el._value !== value) UI.replay(el._panel); // troca de aba: o conteúdo entra em fade
+  el._value = value;
   const buttons = [...el._tablist.querySelectorAll('[role="tab"]')];
   let active = null;
   buttons.forEach((btn, index) => {

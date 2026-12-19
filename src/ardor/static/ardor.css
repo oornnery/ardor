@@ -16,6 +16,12 @@
     --shadow-sm: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
     --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
     --ring-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 50%, transparent);
+    /* movimento do shadcn (tailwindcss-animate): curto, ease-out; o interruptor Animações e prefers-reduced-motion o desligam */
+    --duration-fast: 150ms;
+    --duration-base: 200ms;
+    --duration-slow: 300ms;
+    --ease-out: cubic-bezier(0, 0, 0.2, 1);
+    interpolate-size: allow-keywords; /* height: auto animável (Collapsible, Accordion) */
     /* --scale vem do painel Appearance (90%–125%): o rem e os textos crescem juntos */
     font-size: calc(16px * var(--scale, 1));
     --text-xs: calc(12px * var(--scale, 1));
@@ -69,6 +75,13 @@
       animation-duration: 0.01ms !important;
       transition-duration: 0.01ms !important;
     }
+    ::backdrop {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+    ::details-content {
+      transition-duration: 0.01ms !important;
+    }
   }
   .ui-icon {
     flex: none;
@@ -95,7 +108,7 @@
   }
   /* no escuro os campos ganham um fundo leve, como no shadcn (dark:bg-input/30); :where() deixa foco e
      estado marcado (mais específicos) ganharem */
-  :where(:root.dark) :is(.ui-input, .ui-select-trigger, .ui-button.outline, .ui-checkbox, .ui-radio, .ui-otp-input) {
+  :where(:root.dark) :is(.ui-input, .ui-select-trigger, .ui-checkbox, .ui-radio, .ui-otp-input) {
     border-color: var(--input);
     background-color: color-mix(in oklab, var(--input) 30%, transparent);
   }
@@ -215,7 +228,7 @@
     color: var(--popover-foreground);
     font-size: var(--text-base);
     box-shadow: var(--ui-shadow);
-    animation: ui-toast-in 0.18s ease-out;
+    animation: ui-toast-in var(--duration-base) var(--ease-out);
   }
   .ui-toast-title {
     font-weight: 500;
@@ -388,7 +401,7 @@
   .ui-datepicker {
     display: inline-flex;
   }
-  .ui-datepicker-trigger {
+  .ui-datepicker .ui-datepicker-trigger {
     justify-content: flex-start;
     width: 15rem;
     font-weight: 400;
@@ -1187,19 +1200,33 @@
     outline: 2px solid var(--ring);
     outline-offset: 1px;
   }
+  /* cores do realce: o token do tema com 20% do texto, o que dá AA (5,4:1 ou mais) no claro e no escuro, sobre
+     --muted e --card; o comentário usa o --muted-foreground, que já passa */
   .ui-code .tk-c {
     color: var(--muted-foreground);
     font-style: italic;
   }
   .ui-code .tk-s {
-    color: var(--success);
+    color: color-mix(in oklab, var(--success) 80%, var(--foreground));
   }
   .ui-code .tk-n {
-    color: var(--warning);
+    color: color-mix(in oklab, var(--warning) 80%, var(--foreground));
   }
   .ui-code .tk-k {
     color: var(--primary);
     font-weight: 600;
+  }
+  .ui-code :is(.tk-f, .tk-a, .tk-d) {
+    color: color-mix(in oklab, var(--info) 80%, var(--foreground));
+  }
+  .ui-code .tk-d {
+    font-style: italic;
+  }
+  .ui-code :is(.tk-b, .tk-t) {
+    color: color-mix(in oklab, var(--destructive) 80%, var(--foreground));
+  }
+  .ui-code .tk-i {
+    color: var(--foreground);
   }
 
   /* Markdown */
@@ -1270,7 +1297,8 @@
     border: 0;
     border-top: 1px solid var(--border);
   }
-  .ui-markdown a {
+  .ui-markdown a,
+  .ui-rich a {
     color: var(--primary);
     font-weight: 500;
     text-decoration: underline;
@@ -1407,7 +1435,7 @@
   .ui-progress::-webkit-progress-value {
     background: var(--primary);
     border-radius: 999px;
-    transition: width 0.2s;
+    transition: width var(--duration-base) var(--ease-out);
   }
   .ui-progress::-moz-progress-bar {
     background: var(--primary);
@@ -1595,8 +1623,6 @@
     flex: none;
     height: 2.5rem;
     overflow: hidden;
-    /* reserva o espaço da barra de rolagem do corpo: senão o cabeçalho desalinha das colunas */
-    scrollbar-gutter: stable;
     border-bottom: 1px solid var(--border);
     color: var(--foreground);
     font-size: var(--text-base);
@@ -1620,11 +1646,14 @@
     right: 0;
     bottom: 0.5rem;
     width: 0.5rem;
-    border-right: 1px solid var(--border);
+    border-right: 1px solid transparent;
     cursor: col-resize;
     touch-action: none;
   }
-  .ui-table-resize:hover {
+  .ui-table-head:hover .ui-table-resize {
+    border-right-color: var(--border);
+  }
+  .ui-table-head .ui-table-resize:hover {
     border-right-color: var(--ring);
   }
   .ui-table-check {
@@ -1659,7 +1688,6 @@
     flex: 1 1 auto;
     min-height: var(--rowh, 40px);
     overflow: auto;
-    scrollbar-gutter: stable;
     outline: none;
   }
   .ui-table-body:focus-visible {
@@ -1784,7 +1812,11 @@
     box-shadow: var(--shadow-xs);
   }
   .ui-page-dots {
-    padding: 0 0.25rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 2.25rem;
+    height: 2.25rem;
     color: var(--muted-foreground);
   }
   .ui-log {
@@ -1941,7 +1973,7 @@
   .ui-fieldset {
     display: flex;
     flex-direction: column;
-    gap: 0.75rem;
+    gap: 1.5rem;
     min-width: 0;
     margin: 0;
     padding: 0;
@@ -1951,14 +1983,14 @@
     opacity: 0.5;
   }
   .ui-fieldset-legend {
-    margin-bottom: 0.25rem;
+    margin-bottom: 0.75rem;
     padding: 0;
     font-size: var(--text-base);
     font-weight: 600;
     color: var(--foreground);
   }
   .ui-fieldset-desc {
-    margin: -0.5rem 0 0.25rem;
+    margin: -1rem 0 0; /* a legenda fica fora do fluxo do flex: o gap não vale entre ela e a descrição */
     font-size: var(--text-sm);
     color: var(--muted-foreground);
   }
@@ -2129,9 +2161,9 @@
     font-weight: 500;
     cursor: pointer;
     transition:
-      background-color 0.15s,
-      color 0.15s,
-      box-shadow 0.15s;
+      background-color var(--duration-fast),
+      color var(--duration-fast),
+      box-shadow var(--duration-fast);
     background: var(--primary);
     color: var(--primary-foreground);
     box-shadow: var(--shadow-xs);
@@ -2179,6 +2211,11 @@
     background: var(--background);
     color: var(--foreground);
     border-color: var(--border);
+  }
+  /* no escuro, como os campos (dark:bg-input/30); depois da regra acima, que ganharia na ordem */
+  :where(:root.dark) .ui-button.outline {
+    border-color: var(--input);
+    background: color-mix(in oklab, var(--input) 30%, transparent);
   }
   .ui-button.ghost {
     background: transparent;
@@ -2261,6 +2298,10 @@
   .ui-field-help.error {
     color: var(--destructive);
   }
+  /* sob a caixa de marcar, a descrição alinha com o texto do rótulo: caixa (1rem) + gap (0.5rem) */
+  .ui-field:has(> .ui-checkbox-row) > .ui-field-help {
+    padding-left: 1.5rem;
+  }
   .ui-input {
     display: flex;
     align-items: center;
@@ -2273,8 +2314,8 @@
     color: var(--muted-foreground);
     box-shadow: var(--shadow-xs);
     transition:
-      border-color 0.15s,
-      box-shadow 0.15s;
+      border-color var(--duration-fast),
+      box-shadow var(--duration-fast);
   }
   .ui-input-control {
     flex: 1;
@@ -2342,7 +2383,7 @@
     border-radius: 999px;
     background: var(--input);
     cursor: pointer;
-    transition: background-color 0.15s;
+    transition: background-color var(--duration-fast);
     flex: none;
   }
   .ui-switch[aria-checked="true"] {
@@ -2356,7 +2397,7 @@
     height: 1rem;
     border-radius: 50%;
     background: var(--background);
-    transition: transform 0.15s;
+    transition: transform var(--duration-fast);
   }
   .ui-switch[aria-checked="true"] .ui-switch-thumb {
     transform: translateX(calc(2rem - 1rem - 2px));
@@ -2407,8 +2448,8 @@
     box-shadow: var(--shadow-xs);
     cursor: pointer;
     transition:
-      border-color 0.15s,
-      box-shadow 0.15s;
+      border-color var(--duration-fast),
+      box-shadow var(--duration-fast);
   }
   .ui-radio {
     border-radius: 50%;
@@ -2505,7 +2546,7 @@
     background: var(--background);
     box-shadow: var(--shadow-sm);
     pointer-events: auto;
-    transition: box-shadow 0.15s;
+    transition: box-shadow var(--duration-fast);
   }
   .ui-slider-input::-moz-range-thumb {
     width: 1rem;
@@ -2549,8 +2590,8 @@
     box-shadow: var(--shadow-xs);
     cursor: pointer;
     transition:
-      border-color 0.15s,
-      box-shadow 0.15s;
+      border-color var(--duration-fast),
+      box-shadow var(--duration-fast);
   }
   .ui-select-trigger:disabled {
     opacity: 0.5;
@@ -2631,9 +2672,9 @@
     font-weight: 500;
     cursor: pointer;
     transition:
-      background-color 0.15s,
-      color 0.15s,
-      box-shadow 0.15s;
+      background-color var(--duration-fast),
+      color var(--duration-fast),
+      box-shadow var(--duration-fast);
   }
   .ui-toggle:hover {
     background: var(--muted);
@@ -2716,7 +2757,12 @@
   .ui-tag-remove:hover {
     color: var(--foreground);
   }
+  /* campo desligado: a caixa esmaece e as etiquetas perdem o × */
   .ui-tag-remove:disabled {
+    display: none;
+  }
+  .ui-input:has(> :is(.ui-tags-input, .ui-combobox-input):disabled) {
+    opacity: 0.5;
     cursor: not-allowed;
   }
   .ui-tags-input,
@@ -2894,8 +2940,8 @@
     background: transparent;
     box-shadow: var(--shadow-xs);
     transition:
-      border-color 0.15s,
-      box-shadow 0.15s;
+      border-color var(--duration-fast),
+      box-shadow var(--duration-fast);
   }
   :where(:root.dark) .ui-input-group {
     background-color: color-mix(in oklab, var(--input) 30%, transparent);
@@ -2916,7 +2962,7 @@
   .ui-input-group-control {
     flex: 1;
     min-width: 0;
-    height: 2.25rem;
+    height: calc(2.25rem - 2px); /* o grupo já tem 1px de borda em cima e embaixo: total 2.25rem como o Input */
     padding: 0 0.75rem;
     border: 0;
     outline: 0;
@@ -2989,8 +3035,8 @@
     outline: none;
     transition:
       background-color 0.1s,
-      border-color 0.15s,
-      box-shadow 0.15s;
+      border-color var(--duration-fast),
+      box-shadow var(--duration-fast);
   }
   .ui-item.default {
     gap: 1rem;
@@ -3189,6 +3235,7 @@
     min-height: 0;
   }
   .ui-page {
+    animation: ui-fade-in var(--duration-fast) var(--ease-out);
     display: flex;
     flex-direction: column;
     gap: var(--gap, 1rem);
@@ -3199,6 +3246,10 @@
   }
   .ui-page > * {
     flex-shrink: 0;
+  }
+  /* numa coluna, o flex-basis 0 ignoraria a altura dada (height=): ela vira a base */
+  :is(.ui-column, .ui-view) > .ui-page[style*="height"] {
+    flex-basis: auto;
   }
 
   /* Sidebar */
@@ -3211,7 +3262,7 @@
     border-right: 1px solid var(--sidebar-border);
     background: var(--sidebar);
     color: var(--sidebar-foreground);
-    transition: width 0.15s;
+    transition: width var(--duration-base) var(--ease-out);
   }
   .ui-sidebar.collapsed {
     width: 3rem;
@@ -3383,6 +3434,138 @@
   }
 }
 
+/* Entrada e saída no estilo do shadcn (tailwindcss-animate): fade, zoom de 95% e deslize curto.
+   Popover e <dialog> saem por `transition-behavior: allow-discrete` (o display só vira none no fim);
+   nós que o Python remove, e listas que usam UI.setOpen, saem por `data-state="closed"` (UI.exit, em 00-core.js).
+   As durações e a curva são variáveis do tema; o interruptor Animações e prefers-reduced-motion desligam tudo. */
+@layer components {
+  @keyframes ui-fade-in {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes ui-fade-out {
+    to {
+      opacity: 0;
+    }
+  }
+  @keyframes ui-slide-in {
+    from {
+      opacity: 0;
+      transform: translateY(var(--ui-slide, -0.25rem));
+    }
+  }
+  @keyframes ui-slide-out {
+    to {
+      opacity: 0;
+      transform: translateY(var(--ui-slide, -0.25rem));
+    }
+  }
+
+  /* painéis em popover: abrem com fade + zoom */
+  :is(.ui-popover-panel, .ui-menu, .ui-hovercard-content, .ui-navmenu-content) {
+    opacity: 0;
+    transform: scale(0.95);
+    transition:
+      opacity var(--duration-fast) var(--ease-out),
+      transform var(--duration-fast) var(--ease-out),
+      display var(--duration-fast) allow-discrete,
+      overlay var(--duration-fast) allow-discrete;
+  }
+  :is(.ui-popover-panel, .ui-menu, .ui-hovercard-content, .ui-navmenu-content):popover-open {
+    opacity: 1;
+    transform: none;
+  }
+  @starting-style {
+    :is(.ui-popover-panel, .ui-menu, .ui-hovercard-content, .ui-navmenu-content):popover-open {
+      opacity: 0;
+      transform: scale(0.95);
+    }
+  }
+
+  /* Dialog, Sheet, Drawer e paleta: fundo em fade; o conteúdo, zoom (ou deslize da borda: --ui-hidden) */
+  dialog:is(.ui-modal, .ui-dialog) {
+    opacity: 0;
+    transform: var(--ui-hidden, scale(0.95));
+    transition:
+      opacity var(--duration-base) var(--ease-out),
+      transform var(--duration-base) var(--ease-out),
+      display var(--duration-base) allow-discrete,
+      overlay var(--duration-base) allow-discrete;
+  }
+  dialog:is(.ui-modal, .ui-dialog)[open] {
+    opacity: 1;
+    transform: none;
+  }
+  .ui-modal::backdrop {
+    opacity: 0;
+    transition:
+      opacity var(--duration-base) var(--ease-out),
+      display var(--duration-base) allow-discrete,
+      overlay var(--duration-base) allow-discrete;
+  }
+  .ui-modal[open]::backdrop {
+    opacity: 1;
+  }
+  @starting-style {
+    dialog:is(.ui-modal, .ui-dialog)[open] {
+      opacity: 0;
+      transform: var(--ui-hidden, scale(0.95));
+    }
+    .ui-modal[open]::backdrop {
+      opacity: 0;
+    }
+  }
+  dialog.ui-sheet,
+  dialog.ui-drawer {
+    opacity: 1;
+    transition-duration: var(--duration-slow);
+  }
+
+  /* lista do Select e do Combobox (UI.setOpen) */
+  .ui-select-popup.up {
+    --ui-slide: 0.25rem;
+  }
+  .ui-select-popup[data-state="open"] {
+    animation: ui-slide-in var(--duration-fast) var(--ease-out);
+  }
+  .ui-select-popup[data-state="closed"] {
+    animation: ui-slide-out var(--duration-fast) var(--ease-out) forwards;
+  }
+
+  /* nós que o Python remove (spec com `leave`) e toasts */
+  :is(.ui-alert, .ui-banner, .ui-toast)[data-state="closed"] {
+    animation: ui-fade-out var(--duration-fast) var(--ease-out) forwards;
+  }
+
+  /* Collapsible e Accordion: a altura anima (interpolate-size, na raiz) */
+  .ui-collapsible::details-content {
+    height: 0;
+    overflow: clip;
+    transition:
+      height var(--duration-base) var(--ease-out),
+      content-visibility var(--duration-base) allow-discrete;
+  }
+  .ui-collapsible[open]::details-content {
+    height: auto;
+  }
+
+  /* o que não tinha transição de cor */
+  :is(
+    .ui-menu-item,
+    .ui-palette-item,
+    .ui-nav-item,
+    .ui-option,
+    .ui-menubar-trigger,
+    .ui-navmenu-trigger,
+    .ui-navmenu-link
+  ) {
+    transition:
+      background-color var(--duration-fast),
+      color var(--duration-fast);
+  }
+}
+
 @layer components {
   /* Tabs */
   .ui-tabs {
@@ -3421,8 +3604,8 @@
     white-space: nowrap;
     cursor: pointer;
     transition:
-      color 0.15s,
-      box-shadow 0.15s;
+      color var(--duration-fast),
+      box-shadow var(--duration-fast);
   }
   .ui-tab:hover {
     color: var(--foreground);
@@ -3437,6 +3620,7 @@
     background: color-mix(in oklab, var(--input) 30%, transparent);
   }
   .ui-tabpanel {
+    animation: ui-fade-in var(--duration-fast) var(--ease-out);
     display: flex;
     flex-direction: column;
     gap: var(--gap, 0.75rem);
@@ -3488,7 +3672,7 @@
     border-right: 2px solid currentColor;
     border-bottom: 2px solid currentColor;
     transform: translateY(-2px) rotate(45deg);
-    transition: transform 0.15s;
+    transition: transform var(--duration-fast);
     color: var(--muted-foreground);
   }
   .ui-collapsible[open] > .ui-collapsible-summary .ui-collapsible-chevron {
@@ -3643,7 +3827,7 @@
     display: flex;
     align-items: center;
     gap: 0.25rem;
-    align-self: flex-start;
+    width: fit-content; /* largura natural sem fixar o lado: o align do pai (centro, fim) vale */
     padding: 0.25rem;
     border: 1px solid var(--border);
     border-radius: calc(var(--radius) - 2px);
@@ -3745,7 +3929,7 @@
     color: var(--accent-foreground);
   }
   .ui-navmenu-trigger svg {
-    transition: transform 0.2s;
+    transition: transform var(--duration-base);
   }
   .ui-navmenu-trigger[aria-expanded="true"] svg {
     transform: rotate(180deg);
@@ -3823,7 +4007,7 @@
   }
   .ui-carousel-track {
     display: flex;
-    transition: transform 0.3s ease;
+    transition: transform var(--duration-slow) var(--ease-out);
   }
   .ui-carousel-track > * {
     flex: 0 0 100%;
@@ -4043,7 +4227,7 @@
     color: var(--foreground);
     opacity: 0.7;
     cursor: pointer;
-    transition: opacity 0.15s;
+    transition: opacity var(--duration-fast);
   }
   .ui-modal-close:hover {
     opacity: 1;
@@ -4069,41 +4253,27 @@
   }
   .ui-sheet.side-right {
     left: auto;
-    --ui-sheet-from: 100%;
-    animation: ui-sheet-in-x 0.2s ease-out;
+    --ui-hidden: translateX(100%);
     border-radius: calc(var(--radius) + 4px) 0 0 calc(var(--radius) + 4px);
   }
   .ui-sheet.side-left {
     right: auto;
-    --ui-sheet-from: -100%;
-    animation: ui-sheet-in-x 0.2s ease-out;
+    --ui-hidden: translateX(-100%);
     border-radius: 0 calc(var(--radius) + 4px) calc(var(--radius) + 4px) 0;
   }
   .ui-sheet.side-top {
     bottom: auto;
     width: 100vw;
     height: min(360px, 100vh);
-    --ui-sheet-from: -100%;
-    animation: ui-sheet-in-y 0.2s ease-out;
+    --ui-hidden: translateY(-100%);
     border-radius: 0 0 calc(var(--radius) + 4px) calc(var(--radius) + 4px);
   }
   .ui-sheet.side-bottom {
     top: auto;
     width: 100vw;
     height: min(360px, 100vh);
-    --ui-sheet-from: 100%;
-    animation: ui-sheet-in-y 0.2s ease-out;
+    --ui-hidden: translateY(100%);
     border-radius: calc(var(--radius) + 4px) calc(var(--radius) + 4px) 0 0;
-  }
-  @keyframes ui-sheet-in-x {
-    from {
-      transform: translateX(var(--ui-sheet-from, 100%));
-    }
-  }
-  @keyframes ui-sheet-in-y {
-    from {
-      transform: translateY(var(--ui-sheet-from, 100%));
-    }
   }
 
   /* CommandPalette */
@@ -4222,13 +4392,17 @@
     pointer-events: none;
     opacity: 0;
     visibility: hidden;
-    transform: translateX(-50%);
-    transition: opacity 0.12s;
+    transform: translateX(-50%) scale(0.95);
+    transition:
+      opacity var(--duration-fast) var(--ease-out),
+      transform var(--duration-fast) var(--ease-out),
+      visibility var(--duration-fast);
   }
   .ui-tooltip-wrap:hover > .ui-tooltip-bubble,
   .ui-tooltip-wrap:focus-within > .ui-tooltip-bubble {
     opacity: 1;
     visibility: visible;
+    transform: translateX(-50%);
   }
 
   /* Drawer: sobe de baixo, cantos de cima arredondados e a alça do vaul */
@@ -4240,8 +4414,7 @@
     margin: 0;
     border-width: 1px 0 0;
     border-radius: calc(var(--radius) + 4px) calc(var(--radius) + 4px) 0 0;
-    --ui-sheet-from: 100%;
-    animation: ui-sheet-in-y 0.25s ease-out;
+    --ui-hidden: translateY(100%);
   }
   .ui-drawer-handle {
     flex: none;
@@ -4373,8 +4546,8 @@
     color: var(--muted-foreground);
     cursor: pointer;
     transition:
-      background-color 0.15s,
-      color 0.15s;
+      background-color var(--duration-fast),
+      color var(--duration-fast);
   }
   .ui-titlebar-button:hover {
     background: var(--accent);

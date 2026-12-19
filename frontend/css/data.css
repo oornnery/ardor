@@ -21,8 +21,6 @@
     flex: none;
     height: 2.5rem;
     overflow: hidden;
-    /* reserva o espaço da barra de rolagem do corpo: senão o cabeçalho desalinha das colunas */
-    scrollbar-gutter: stable;
     border-bottom: 1px solid var(--border);
     color: var(--foreground);
     font-size: var(--text-base);
@@ -46,11 +44,14 @@
     right: 0;
     bottom: 0.5rem;
     width: 0.5rem;
-    border-right: 1px solid var(--border);
+    border-right: 1px solid transparent;
     cursor: col-resize;
     touch-action: none;
   }
-  .ui-table-resize:hover {
+  .ui-table-head:hover .ui-table-resize {
+    border-right-color: var(--border);
+  }
+  .ui-table-head .ui-table-resize:hover {
     border-right-color: var(--ring);
   }
   .ui-table-check {
@@ -85,7 +86,6 @@
     flex: 1 1 auto;
     min-height: var(--rowh, 40px);
     overflow: auto;
-    scrollbar-gutter: stable;
     outline: none;
   }
   .ui-table-body:focus-visible {
@@ -210,7 +210,11 @@
     box-shadow: var(--shadow-xs);
   }
   .ui-page-dots {
-    padding: 0 0.25rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 2.25rem;
+    height: 2.25rem;
     color: var(--muted-foreground);
   }
   .ui-log {

@@ -53,9 +53,37 @@ def test_highlight_tokens_and_escape():
     assert '<span class="tk-n">3</span>' in out
     assert "&lt;" in out
     assert "<b" not in out
-    assert 'class="tk-k">true' in highlight('{"a": true}', "json")
+    assert 'class="tk-b">true' in highlight('{"a": true}', "json")
     assert 'class="tk-c"' in highlight("echo oi # x", "bash")
     assert 'class="tk-c"' in highlight("let a = 1 // x", "js")
+
+
+def test_highlight_python_names_decorators_builtins_and_fstrings():
+    out = highlight('@app.get("/x")\nclass Foo:\n    def bar(self):\n        return f"{n} {{x}}" or None', "python")
+    assert '<span class="tk-d">@app.get</span>' in out
+    assert '<span class="tk-f">Foo</span>' in out
+    assert '<span class="tk-f">bar</span>' in out
+    assert '<span class="tk-b">self</span>' in out
+    assert '<span class="tk-b">None</span>' in out
+    assert '<span class="tk-i">{n}</span>' in out
+    assert "{{x}}" in out
+    assert 'class="tk-i">{{' not in out
+    assert 'class="tk-i"' not in highlight('"{n}"', "python")  # sem o prefixo f não há interpolação
+
+
+def test_highlight_markup_and_data_languages():
+    assert '<span class="tk-t">&lt;a</span> <span class="tk-a">href</span>' in highlight('<a href="x">', "html")
+    css = highlight(".a{color:#fff;margin:0.5rem}@media x{}", "css")
+    assert '<span class="tk-a">color</span>' in css
+    assert '<span class="tk-n">#fff</span>' in css
+    assert '<span class="tk-k">@media</span>' in css
+    toml = highlight('[tool.x]\nname = "a"  # c', "toml")
+    assert '<span class="tk-t">[tool.x]</span>' in toml
+    assert '<span class="tk-a">name</span>' in toml
+    assert '<span class="tk-a">url</span>: http' in highlight("url: http://a", "yml")
+    sql = highlight("select a from t where x = 'y'", "sql")
+    assert '<span class="tk-k">select</span>' in sql
+    assert '<span class="tk-s">&#x27;y&#x27;</span>' in sql
 
 
 def test_highlight_unknown_lang_is_plain_escaped():

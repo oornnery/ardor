@@ -15,7 +15,7 @@ window.UI = UI;
 
 const SPACING_REM = 0.25; // escala do Tailwind: gap=4 → 1rem
 
-/** Registra um tipo de componente: { create(node, ui) -> el, update?(el, prop, value, node) -> true, leaf? } */
+/** Registra um tipo: { create(node, ui) -> el, update?(el, prop, value, node) -> true, leaf?, leave? (sai animado) } */
 UI.kind = (name, spec) => {
   UI.kinds[name] = spec;
 };
@@ -29,6 +29,7 @@ UI.emit = (id, name, data = null) => {
 
 /** Texto com marcação em linha: `html` vem só do `inline` do Python (já escapado); sem ele, texto puro. */
 UI.rich = (el, text, html) => {
+  el.classList.toggle("ui-rich", html != null);
   if (html != null) el.innerHTML = html;
   else el.textContent = text ?? "";
 };
@@ -223,10 +224,49 @@ UI.build = (node) => {
   return el;
 };
 
+/** Tira do mapa o elemento e os de dentro; só os que o mapa ainda aponta (um nó reinserido com o mesmo id fica). */
 function forget(el) {
-  UI.els.delete(Number(el.dataset.id));
-  for (const child of el.querySelectorAll("[data-id]")) UI.els.delete(Number(child.dataset.id));
+  for (const e of [el, ...el.querySelectorAll("[data-id]")]) {
+    const id = Number(e.dataset.id);
+    if (UI.els.get(id) === e) UI.els.delete(id);
+  }
 }
+
+// ---------------------------------------------------------------- saída animada
+
+const EXIT_TIMEOUT_MS = 500; // rede de segurança: uma animação que nunca termina não segura o nó para sempre
+
+/**
+ * Saída animada, o mecanismo único: marca `data-state="closed"` (o CSS da saída liga nisso) e chama `done` quando
+ * as animações do nó terminarem. Sem animação (desligadas, ou o CSS não tem saída) `done` roda na hora.
+ * Animação infinita (spinner) não conta: nunca terminaria.
+ */
+UI.exit = (el, done) => {
+  el.dataset.state = "closed";
+  const running = el
+    .getAnimations({ subtree: true })
+    .filter((a) => a.effect.getComputedTiming().iterations !== Infinity);
+  if (!running.length) return done();
+  const timeout = new Promise((resolve) => setTimeout(resolve, EXIT_TIMEOUT_MS));
+  Promise.race([Promise.allSettled(running.map((a) => a.finished)), timeout]).then(done);
+};
+
+/** Mostra ou esconde (`hidden`) um elemento com entrada e saída; o CSS anima `data-state="open"` e `"closed"`. */
+UI.setOpen = (el, open) => {
+  el.dataset.state = open ? "open" : "closed";
+  if (open) el.hidden = false;
+  else
+    UI.exit(el, () => {
+      if (el.dataset.state === "closed") el.hidden = true; // reaberto durante a saída: fica
+    });
+};
+
+/** Roda de novo a animação de entrada do elemento (a mesma CSS, sem criar outro nó). */
+UI.replay = (el) => {
+  el.style.animation = "none";
+  void el.offsetWidth; // força o recálculo de estilo: sem isso o navegador junta as duas mudanças
+  el.style.animation = "";
+};
 
 /** Reconstrói um elemento com as props novas, levando junto os filhos que já existem. */
 function rebuild(el) {
@@ -240,10 +280,15 @@ function rebuild(el) {
 
 // ---------------------------------------------------------------- patches
 
+/** No modo dev, um patch para um nó que não existe avisa (um bug já ficou escondido por esse silêncio). */
+function missing(op, id) {
+  if (UI.dev) console.warn(`ardor: patch ${op} para o nó ${id}, que não existe`);
+}
+
 const ops = {
   set(id, prop, value) {
     const el = UI.els.get(id);
-    if (!el) return;
+    if (!el) return missing("set", id);
     const node = el._node;
     if (prop === "$on") {
       node.on = value;
@@ -257,20 +302,28 @@ const ops = {
   },
   insert(parentId, index, node) {
     const parent = UI.els.get(parentId);
-    if (!parent) return;
+    if (!parent) return missing("insert", parentId);
     const slot = UI.slot(parent);
     const kids = [...slot.children].filter((c) => c.dataset?.id);
     slot.insertBefore(UI.build(node), kids[index] || null);
   },
   remove(id) {
     const el = UI.els.get(id);
-    if (!el) return;
+    if (!el) return missing("remove", id);
     forget(el);
-    el.remove();
+    if (!el._spec.leave) return el.remove();
+    // sai animado: deixa de ser um nó (sem data-id nem key, ninguém o acha nem o conta no índice) e some no fim
+    el.removeAttribute("data-id");
+    el.removeAttribute("data-key");
+    if (el instanceof HTMLDialogElement && el.open) {
+      el._syncing = true; // <dialog> aberto: fecha sem avisar o Python (foi ele que mandou remover)
+      el.close();
+    }
+    UI.exit(el, () => el.remove());
   },
   replace(id, node) {
     const el = UI.els.get(id);
-    if (!el) return;
+    if (!el) return missing("replace", id);
     forget(el);
     el.replaceWith(UI.build(node));
   },
@@ -386,6 +439,11 @@ document.addEventListener("keydown", (ev) => {
 
 const TOAST_MAX = 4;
 
+/** Fecha o toast com a saída em fade (de novo não faz nada). */
+function dismiss(toast) {
+  if (toast.dataset.state !== "closed") UI.exit(toast, () => toast.remove());
+}
+
 UI.toast = ({ text, tone = "default", description, duration = 4 }) => {
   let region = document.getElementById("ui-toasts");
   if (!region) {
@@ -402,11 +460,11 @@ UI.toast = ({ text, tone = "default", description, duration = 4 }) => {
   const close = UI.glyph("button", "ui-toast-close", "x", 14);
   close.type = "button";
   close.setAttribute("aria-label", "Fechar aviso");
-  close.addEventListener("click", () => toast.remove());
+  close.addEventListener("click", () => dismiss(toast));
   toast.append(close);
   region.append(toast);
   while (region.children.length > TOAST_MAX) region.firstElementChild.remove();
-  if (duration > 0) setTimeout(() => toast.remove(), duration * 1000);
+  if (duration > 0) setTimeout(() => dismiss(toast), duration * 1000);
 };
 
 /** Diálogo pronto sobre <dialog>: foco preso, Esc e fundo inerte vêm do navegador. */
@@ -457,7 +515,7 @@ UI.dialog = ({
   dlg.addEventListener("close", () => {
     const reply = dlg.returnValue === "yes" ? "yes" : "no";
     if (kind !== "alert") UI.transport.event(id, reply, input ? input.value : picked);
-    dlg.remove();
+    UI.exit(dlg, () => dlg.remove()); // o <dialog> fecha com a transição; sai do DOM no fim
   });
   dlg.showModal();
   (input || (kind === "choose" ? form.querySelector("button") : ok)).focus();
@@ -1297,6 +1355,7 @@ UI.kind("skeleton", {
 
 UI.kind("alert", {
   leaf: true,
+  leave: true,
   create(node) {
     const p = node.p;
     const el = UI.h("div", `ui-alert ${p.tone || "default"}`);
@@ -1632,9 +1691,15 @@ function dataTableReset(el) {
   t.layer.replaceChildren();
 }
 
+// O cabeçalho só reserva o espaço da barra de rolagem quando o corpo tem uma.
+function dataTableGutter(t) {
+  t.head.style.paddingRight = `${t.body.offsetWidth - t.body.clientWidth}px`;
+}
+
 function dataTableFill(el) {
   if (!el._node || !el.isConnected) return;
   const t = el._table;
+  dataTableGutter(t);
   const st = t.st;
   const p = el._node.p;
   const rowh = Number(p.row_height) || 40;
@@ -1742,6 +1807,7 @@ function dataTableListen(el) {
       dataTableFill(el);
     });
   });
+  new ResizeObserver(() => dataTableGutter(t)).observe(t.body);
   t.body.addEventListener("keydown", (ev) => dataTableKey(el, ev));
   t.layer.addEventListener("change", (ev) => {
     const row = ev.target.closest(".ui-table-row");
@@ -1928,6 +1994,9 @@ UI.kind("listitem", {
   },
 });
 
+// ícone ellipsis do Lucide: um "…" de fonte cai na linha de base e não centraliza
+const PAGE_DOTS = '<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>';
+
 function dataPageList(page, pages) {
   if (pages <= 7) return Array.from({ length: pages }, (_, i) => i + 1);
   const out = [1];
@@ -1958,8 +2027,9 @@ function dataPaginationRender(el) {
   add("left", page - 1, "Página anterior", page <= 1, false);
   for (const item of dataPageList(page, pages)) {
     if (item === "…") {
-      const dots = UI.h("span", "ui-page-dots", "…");
+      const dots = UI.h("span", "ui-page-dots");
       dots.setAttribute("aria-hidden", "true");
+      dots.append(UI.icon(PAGE_DOTS, 16));
       el.append(dots);
     } else add(String(item), item, null, false, item === page);
   }
@@ -2216,6 +2286,8 @@ function renderTabButtons(el, node) {
 
 function syncTabs(el, node) {
   const value = String(node.p.value ?? "");
+  if (el._value !== undefined && el._value !== value) UI.replay(el._panel); // troca de aba: o conteúdo entra em fade
+  el._value = value;
   const buttons = [...el._tablist.querySelectorAll('[role="tab"]')];
   let active = null;
   buttons.forEach((btn, index) => {
@@ -2552,6 +2624,7 @@ UI.kind("fieldset", {
 
 UI.kind("banner", {
   leaf: true,
+  leave: true,
   create(node) {
     const p = node.p;
     const el = UI.h("div", `ui-banner ${p.tone || "default"}`);
@@ -3669,6 +3742,7 @@ UI.kind("page", {
   update(el, prop) {
     if (prop !== "route") return false;
     el.scrollTop = 0; // página nova começa no topo
+    UI.replay(el); // e entra com o fade, como se fosse outro nó
     return true;
   },
 });
@@ -3752,8 +3826,10 @@ function revealNav(el) {
   const box = body.getBoundingClientRect();
   const r = el.getBoundingClientRect();
   if (r.height === 0) return; // escondido (barra recolhida em outra aba etc.)
+  // o rodapé fica preso por cima do fim da lista: o item não pode parar atrás dele
+  const bottom = box.bottom - (body.querySelector(":scope > .ui-sidebar-footer")?.offsetHeight || 0);
   if (r.top < box.top) body.scrollTop += r.top - box.top;
-  else if (r.bottom > box.bottom) body.scrollTop += r.bottom - box.bottom;
+  else if (r.bottom > bottom) body.scrollTop += r.bottom - bottom;
 }
 
 function navContent(el, p) {
@@ -4213,6 +4289,7 @@ function syncModalText(el, node) {
 }
 
 UI.kind("dialog", {
+  leave: true,
   create(node) {
     const el = UI.h("dialog", "ui-modal");
     el.append(buildModalHeader(el, node));
@@ -4239,6 +4316,7 @@ UI.kind("dialog", {
 const SHEET_SIDES = ["right", "left", "top", "bottom"];
 
 UI.kind("sheet", {
+  leave: true,
   create(node) {
     const p = node.p;
     const el = UI.h("dialog", `ui-modal ui-sheet side-${p.side || "right"}`);
@@ -4297,6 +4375,7 @@ function dragToClose(el) {
 }
 
 UI.kind("drawer", {
+  leave: true,
   create(node) {
     const el = UI.h("dialog", "ui-modal ui-drawer");
     el.append(UI.h("div", "ui-drawer-handle"), buildModalHeader(el, node));
@@ -4429,6 +4508,7 @@ document.addEventListener("keydown", (ev) => {
 });
 
 UI.kind("command-palette", {
+  leave: true,
   create(node) {
     const el = UI.h("dialog", "ui-modal ui-palette");
     el.setAttribute("aria-label", node.p.placeholder || "Buscar comandos");
@@ -4830,7 +4910,7 @@ function menuShortcut(keys) {
 // Posiciona um painel `popover` abaixo de um gatilho, ou no ponto do clique (menu de contexto).
 function positionPanel(panel, trigger, options = {}) {
   const { point = null, gap = 4 } = options;
-  const rect = panel.getBoundingClientRect();
+  const rect = { width: panel.offsetWidth, height: panel.offsetHeight }; // sem o zoom de entrada
   const vw = window.innerWidth;
   const vh = window.innerHeight;
   let left;
@@ -5268,7 +5348,7 @@ function formSelectController(wrap, trigger, popup, p, labelSpan) {
   const close = (refocus) => {
     if (!st.open) return;
     st.open = false;
-    popup.hidden = true;
+    UI.setOpen(popup, false);
     trigger.setAttribute("aria-expanded", "false");
     trigger.removeAttribute("aria-activedescendant");
     st.active = -1;
@@ -5277,7 +5357,7 @@ function formSelectController(wrap, trigger, popup, p, labelSpan) {
   const open = () => {
     if (trigger.disabled || st.open) return;
     st.open = true;
-    popup.hidden = false;
+    UI.setOpen(popup, true);
     trigger.setAttribute("aria-expanded", "true");
     st.active = Math.max(0, formFindOption(st.options, st.value));
     paint();
@@ -5478,7 +5558,7 @@ function formComboboxController(wrap, input, popup, chips, p) {
   const close = (refocus) => {
     if (!st.open) return;
     st.open = false;
-    popup.hidden = true;
+    UI.setOpen(popup, false);
     input.setAttribute("aria-expanded", "false");
     input.removeAttribute("aria-activedescendant");
     st.active = -1;
@@ -5488,7 +5568,7 @@ function formComboboxController(wrap, input, popup, chips, p) {
   const open = () => {
     if (input.disabled || st.open) return;
     st.open = true;
-    popup.hidden = false;
+    UI.setOpen(popup, true);
     input.setAttribute("aria-expanded", "true");
     if (!multi) st.query = "";
     st.active = Math.max(0, formFindOption(options, st.value));
@@ -5525,7 +5605,7 @@ function formComboboxController(wrap, input, popup, chips, p) {
     st.query = input.value;
     if (!st.open) {
       st.open = true;
-      popup.hidden = false;
+      UI.setOpen(popup, true);
       input.setAttribute("aria-expanded", "true");
     }
     st.active = 0;
@@ -5626,7 +5706,9 @@ UI.kind("combobox", {
     input.setAttribute("aria-label", p.label || p.placeholder || "Buscar opção");
     input.placeholder = p.placeholder || "";
     input.disabled = !!p.disabled;
-    box.append(chips, input);
+    const caret = UI.glyph("span", "ui-select-caret", "updown");
+    caret.setAttribute("aria-hidden", "true");
+    box.append(chips, input, caret);
     const popup = UI.h("div", "ui-select-popup");
     popup.id = `${id}-list`;
     popup.setAttribute("role", "listbox");

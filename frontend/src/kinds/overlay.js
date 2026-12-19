@@ -81,6 +81,7 @@ function syncModalText(el, node) {
 }
 
 UI.kind("dialog", {
+  leave: true,
   create(node) {
     const el = UI.h("dialog", "ui-modal");
     el.append(buildModalHeader(el, node));
@@ -107,6 +108,7 @@ UI.kind("dialog", {
 const SHEET_SIDES = ["right", "left", "top", "bottom"];
 
 UI.kind("sheet", {
+  leave: true,
   create(node) {
     const p = node.p;
     const el = UI.h("dialog", `ui-modal ui-sheet side-${p.side || "right"}`);
@@ -165,6 +167,7 @@ function dragToClose(el) {
 }
 
 UI.kind("drawer", {
+  leave: true,
   create(node) {
     const el = UI.h("dialog", "ui-modal ui-drawer");
     el.append(UI.h("div", "ui-drawer-handle"), buildModalHeader(el, node));

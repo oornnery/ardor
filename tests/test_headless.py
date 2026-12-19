@@ -9,7 +9,7 @@ import pytest
 
 from ardor import App, State, Text
 from ardor import app as app_module
-from ardor.transport.native import headless_env
+from ardor.transport.native import headless_env, quiet_qt_logs
 
 ROOT = Path(__file__).resolve().parent.parent
 linux_only = pytest.mark.skipif(not sys.platform.startswith("linux"), reason="headless só no Linux/Qt")
@@ -66,3 +66,15 @@ def test_screenshot_is_not_blank(tmp_path):
     assert (image.width(), image.height()) == (480, 360)
     colors = {image.pixel(x, y) for x in range(0, image.width(), 8) for y in range(0, image.height(), 8)}
     assert len(colors) > 1
+
+
+def test_qt_wayland_textinput_warning_is_muted_without_replacing_user_rules(monkeypatch):
+    monkeypatch.delenv("QT_LOGGING_RULES", raising=False)
+    quiet_qt_logs()
+    assert os.environ["QT_LOGGING_RULES"] == "qt.qpa.wayland.textinput=false"
+    monkeypatch.setenv("QT_LOGGING_RULES", "qt.network.*=true")
+    quiet_qt_logs()
+    assert os.environ["QT_LOGGING_RULES"] == "qt.network.*=true;qt.qpa.wayland.textinput=false"
+    monkeypatch.setenv("QT_LOGGING_RULES", "qt.qpa.wayland.textinput=true")
+    quiet_qt_logs()
+    assert os.environ["QT_LOGGING_RULES"] == "qt.qpa.wayland.textinput=true"

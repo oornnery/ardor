@@ -11,9 +11,9 @@
     font-weight: 500;
     cursor: pointer;
     transition:
-      background-color 0.15s,
-      color 0.15s,
-      box-shadow 0.15s;
+      background-color var(--duration-fast),
+      color var(--duration-fast),
+      box-shadow var(--duration-fast);
     background: var(--primary);
     color: var(--primary-foreground);
     box-shadow: var(--shadow-xs);
@@ -61,6 +61,11 @@
     background: var(--background);
     color: var(--foreground);
     border-color: var(--border);
+  }
+  /* no escuro, como os campos (dark:bg-input/30); depois da regra acima, que ganharia na ordem */
+  :where(:root.dark) .ui-button.outline {
+    border-color: var(--input);
+    background: color-mix(in oklab, var(--input) 30%, transparent);
   }
   .ui-button.ghost {
     background: transparent;
@@ -143,6 +148,10 @@
   .ui-field-help.error {
     color: var(--destructive);
   }
+  /* sob a caixa de marcar, a descrição alinha com o texto do rótulo: caixa (1rem) + gap (0.5rem) */
+  .ui-field:has(> .ui-checkbox-row) > .ui-field-help {
+    padding-left: 1.5rem;
+  }
   .ui-input {
     display: flex;
     align-items: center;
@@ -155,8 +164,8 @@
     color: var(--muted-foreground);
     box-shadow: var(--shadow-xs);
     transition:
-      border-color 0.15s,
-      box-shadow 0.15s;
+      border-color var(--duration-fast),
+      box-shadow var(--duration-fast);
   }
   .ui-input-control {
     flex: 1;
@@ -224,7 +233,7 @@
     border-radius: 999px;
     background: var(--input);
     cursor: pointer;
-    transition: background-color 0.15s;
+    transition: background-color var(--duration-fast);
     flex: none;
   }
   .ui-switch[aria-checked="true"] {
@@ -238,7 +247,7 @@
     height: 1rem;
     border-radius: 50%;
     background: var(--background);
-    transition: transform 0.15s;
+    transition: transform var(--duration-fast);
   }
   .ui-switch[aria-checked="true"] .ui-switch-thumb {
     transform: translateX(calc(2rem - 1rem - 2px));
@@ -289,8 +298,8 @@
     box-shadow: var(--shadow-xs);
     cursor: pointer;
     transition:
-      border-color 0.15s,
-      box-shadow 0.15s;
+      border-color var(--duration-fast),
+      box-shadow var(--duration-fast);
   }
   .ui-radio {
     border-radius: 50%;
@@ -387,7 +396,7 @@
     background: var(--background);
     box-shadow: var(--shadow-sm);
     pointer-events: auto;
-    transition: box-shadow 0.15s;
+    transition: box-shadow var(--duration-fast);
   }
   .ui-slider-input::-moz-range-thumb {
     width: 1rem;
@@ -431,8 +440,8 @@
     box-shadow: var(--shadow-xs);
     cursor: pointer;
     transition:
-      border-color 0.15s,
-      box-shadow 0.15s;
+      border-color var(--duration-fast),
+      box-shadow var(--duration-fast);
   }
   .ui-select-trigger:disabled {
     opacity: 0.5;
@@ -513,9 +522,9 @@
     font-weight: 500;
     cursor: pointer;
     transition:
-      background-color 0.15s,
-      color 0.15s,
-      box-shadow 0.15s;
+      background-color var(--duration-fast),
+      color var(--duration-fast),
+      box-shadow var(--duration-fast);
   }
   .ui-toggle:hover {
     background: var(--muted);
@@ -598,7 +607,12 @@
   .ui-tag-remove:hover {
     color: var(--foreground);
   }
+  /* campo desligado: a caixa esmaece e as etiquetas perdem o × */
   .ui-tag-remove:disabled {
+    display: none;
+  }
+  .ui-input:has(> :is(.ui-tags-input, .ui-combobox-input):disabled) {
+    opacity: 0.5;
     cursor: not-allowed;
   }
   .ui-tags-input,

@@ -45,6 +45,7 @@
     min-height: 0;
   }
   .ui-page {
+    animation: ui-fade-in var(--duration-fast) var(--ease-out);
     display: flex;
     flex-direction: column;
     gap: var(--gap, 1rem);
@@ -55,6 +56,10 @@
   }
   .ui-page > * {
     flex-shrink: 0;
+  }
+  /* numa coluna, o flex-basis 0 ignoraria a altura dada (height=): ela vira a base */
+  :is(.ui-column, .ui-view) > .ui-page[style*="height"] {
+    flex-basis: auto;
   }
 
   /* Sidebar */
@@ -67,7 +72,7 @@
     border-right: 1px solid var(--sidebar-border);
     background: var(--sidebar);
     color: var(--sidebar-foreground);
-    transition: width 0.15s;
+    transition: width var(--duration-base) var(--ease-out);
   }
   .ui-sidebar.collapsed {
     width: 3rem;

@@ -9,42 +9,144 @@ from __future__ import annotations
 import html
 import re
 
-_KEYWORDS = {
-    "python": "and as assert async await break class continue def del elif else except finally for from global if "
-    "import in is lambda None nonlocal not or pass raise return try while with yield True False match case",
-    "js": "async await break case catch class const continue default delete do else export extends finally for "
-    "function if import in instanceof let new of return static super switch this throw try typeof var void while "
-    "yield null undefined true false",
-    "json": "true false null",
-    "bash": "if then else elif fi for while do done case esac function in return export local echo cd",
+
+def _words(text: str) -> str:
+    return r"\b(?:" + "|".join(text.split()) + r")\b"
+
+
+_NUMBER = r"\b0[xXbBoO][\da-fA-F_]+\b|\b\d[\d_]*(?:\.\d+)?(?:[eE][+-]?\d+)?\b"
+_QUOTED = r"\"(?:\\.|[^\"\\\n])*\"|'(?:\\.|[^'\\\n])*'"
+_TRIPLE = r"\"\"\".*?\"\"\"|'''.*?'''"
+_HASH = r"#[^\n]*"
+_PY_KEYWORDS = (
+    "and as assert async await break class continue def del elif else except finally for from global if import in is "
+    "lambda nonlocal not or pass raise return try while with yield match case"
+)
+_JS_KEYWORDS = (
+    "async await break case catch class const continue default delete do else export extends finally for function if "
+    "import in instanceof let new of return static super switch throw try typeof var void while yield"
+)
+_SQL_KEYWORDS = (
+    "select from where and or not in is null as join left right inner outer on group by order having limit offset "
+    "insert into values update set delete create table drop alter add index primary key foreign references unique "
+    "distinct union all case when then else end like between exists asc desc default"
+)
+
+# Por linguagem, em ordem de prioridade: (token, regex). Token: c comentário, s string, n número, k palavra-chave,
+# f nome de função ou classe, d decorador, b constante ou builtin, t tag, a atributo ou chave.
+_SPECS: dict[str, tuple[tuple[str, str], ...]] = {
+    "python": (
+        ("c", _HASH),
+        ("s", rf"(?<!\w)[rRbBuUfF]{{0,2}}(?:{_TRIPLE}|{_QUOTED})"),
+        ("d", r"^[ \t]*@[\w.]+"),
+        ("f", r"(?<=def )\w+|(?<=class )\w+"),
+        ("n", _NUMBER),
+        ("k", _words(_PY_KEYWORDS)),
+        (
+            "b",
+            _words(
+                "None True False self cls print len range int str float list dict set tuple bool type isinstance super "
+                "open enumerate zip map filter sorted min max sum any all abs round repr"
+            ),
+        ),
+    ),
+    "js": (
+        ("c", r"//[^\n]*|/\*.*?\*/"),
+        ("s", rf"{_QUOTED}|`(?:\\.|[^`\\])*`"),
+        ("f", r"(?<=function )\w+|(?<=class )\w+"),
+        ("n", _NUMBER),
+        ("k", _words(_JS_KEYWORDS)),
+        (
+            "b",
+            _words("null undefined true false this console document window Math JSON Promise Array Object Map Set"),
+        ),
+    ),
+    "json": (
+        ("a", r"\"(?:\\.|[^\"\\\n])*\"(?=\s*:)"),
+        ("s", _QUOTED),
+        ("n", _NUMBER),
+        ("b", _words("true false null")),
+    ),
+    "bash": (
+        ("c", r"(?<![\w$])#[^\n]*"),
+        ("s", _QUOTED),
+        ("b", r"\$\{?\w+\}?|\$[@#?!*]"),
+        ("n", _NUMBER),
+        ("k", _words("if then else elif fi for while do done case esac function in return export local echo cd")),
+    ),
+    "html": (
+        ("c", r"<!--.*?-->"),
+        ("t", r"</?[A-Za-z][\w-]*|<!DOCTYPE"),
+        ("s", r"\"[^\"\n]*\"|'[^'\n]*'"),
+        ("a", r"(?<=\s)[\w:@.-]+(?==)"),
+    ),
+    "css": (
+        ("c", r"/\*.*?\*/"),
+        ("s", _QUOTED),
+        ("k", r"@[\w-]+"),
+        ("a", r"--[\w-]+|[\w-]+(?=\s*:[^:{}]*[;}])"),
+        ("n", r"#[\da-fA-F]{3,8}\b|\d*\.?\d+(?:px|rem|em|%|vh|vw|s|ms|deg|fr)?\b"),
+        ("t", r"\.[A-Za-z_][\w-]*"),
+    ),
+    "toml": (
+        ("c", _HASH),
+        ("s", rf"{_TRIPLE}|{_QUOTED}"),
+        ("t", r"^[ \t]*\[[^\]\n]+\]"),
+        ("a", r"^[ \t]*[\w.-]+(?=[ \t]*=)"),
+        ("n", _NUMBER),
+        ("b", _words("true false")),
+    ),
+    "yaml": (
+        ("c", r"(?<![\w])#[^\n]*"),
+        ("s", _QUOTED),
+        ("a", r"(?<![\w\"'])[\w.-]+(?=\s*:(?:\s|$))"),
+        ("n", _NUMBER),
+        ("b", _words("true false null yes no")),
+    ),
+    "sql": (
+        ("c", r"--[^\n]*|/\*.*?\*/"),
+        ("s", _QUOTED),
+        ("n", _NUMBER),
+        ("k", _words(_SQL_KEYWORDS)),
+    ),
 }
 _ALIASES = {
     "py": "python",
     "javascript": "js",
     "ts": "js",
     "typescript": "js",
+    "jsx": "js",
+    "tsx": "js",
     "sh": "bash",
     "shell": "bash",
     "zsh": "bash",
+    "htm": "html",
+    "xml": "html",
+    "svg": "html",
+    "yml": "yaml",
+    "postgresql": "sql",
+    "sqlite": "sql",
 }
-_COMMENT = {"python": r"#[^\n]*", "bash": r"#[^\n]*", "js": r"//[^\n]*|/\*.*?\*/", "json": r"(?!)"}
-_STRING = r"\"\"\".*?\"\"\"|'''.*?'''|\"(?:\\.|[^\"\\\n])*\"|'(?:\\.|[^'\\\n])*'"
-_NUMBER = r"\b\d+(?:\.\d+)?\b"
+_FLAGS = {"sql": re.DOTALL | re.MULTILINE | re.IGNORECASE}
+_PATTERNS = {
+    lang: re.compile("|".join(f"(?P<{tk}>{rx})" for tk, rx in spec), _FLAGS.get(lang, re.DOTALL | re.MULTILINE))
+    for lang, spec in _SPECS.items()
+}
+_INTERPOLATION = re.compile(r"(?<!\{)\{[^{}]+\}(?!\})")
+_F_PREFIX = re.compile(r"[a-zA-Z]*[fF][a-zA-Z]*(?=[\"'])")
 
 
-def _pattern(lang: str) -> re.Pattern[str]:
-    strings = _STRING + ("|`(?:\\\\.|[^`\\\\])*`" if lang == "js" else "")
-    words = "|".join(_KEYWORDS[lang].split())
-    return re.compile(f"(?P<c>{_COMMENT[lang]})|(?P<s>{strings})|(?P<n>{_NUMBER})|(?P<k>\\b(?:{words})\\b)", re.DOTALL)
-
-
-_PATTERNS = {lang: _pattern(lang) for lang in _KEYWORDS}
+def _token(kind: str, text: str, lang: str) -> str:
+    body = html.escape(text)
+    if lang == "python" and kind == "s" and _F_PREFIX.match(text):  # f-string: o que está em {} volta à cor do texto
+        body = _INTERPOLATION.sub(lambda m: f'<span class="tk-i">{m.group()}</span>', body)
+    return f'<span class="tk-{kind}">{body}</span>'
 
 
 def highlight(text: str, lang: str = "") -> str:
-    """Escapa o código e envolve comentário, string, número e palavra-chave em `<span class="tk-…">`.
+    """Escapa o código e envolve cada token em `<span class="tk-…">` (c s n k f d b t a, veja `_SPECS`).
 
-    Só python, js, json e bash têm destaque; outra linguagem sai só escapada.
+    Python, js (e ts), json, bash, html, css, toml, yaml e sql; outra linguagem sai só escapada.
     """
     lang = _ALIASES.get(lang.lower(), lang.lower())
     pattern = _PATTERNS.get(lang)
@@ -54,7 +156,7 @@ def highlight(text: str, lang: str = "") -> str:
     last = 0
     for m in pattern.finditer(text):
         out.append(html.escape(text[last : m.start()]))
-        out.append(f'<span class="tk-{m.lastgroup}">{html.escape(m.group())}</span>')
+        out.append(_token(m.lastgroup or "", m.group(), lang))
         last = m.end()
     out.append(html.escape(text[last:]))
     return "".join(out)

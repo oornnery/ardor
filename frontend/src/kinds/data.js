@@ -232,9 +232,15 @@ function dataTableReset(el) {
   t.layer.replaceChildren();
 }
 
+// O cabeçalho só reserva o espaço da barra de rolagem quando o corpo tem uma.
+function dataTableGutter(t) {
+  t.head.style.paddingRight = `${t.body.offsetWidth - t.body.clientWidth}px`;
+}
+
 function dataTableFill(el) {
   if (!el._node || !el.isConnected) return;
   const t = el._table;
+  dataTableGutter(t);
   const st = t.st;
   const p = el._node.p;
   const rowh = Number(p.row_height) || 40;
@@ -342,6 +348,7 @@ function dataTableListen(el) {
       dataTableFill(el);
     });
   });
+  new ResizeObserver(() => dataTableGutter(t)).observe(t.body);
   t.body.addEventListener("keydown", (ev) => dataTableKey(el, ev));
   t.layer.addEventListener("change", (ev) => {
     const row = ev.target.closest(".ui-table-row");

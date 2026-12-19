@@ -255,6 +255,7 @@ UI.kind("skeleton", {
 
 UI.kind("alert", {
   leaf: true,
+  leave: true,
   create(node) {
     const p = node.p;
     const el = UI.h("div", `ui-alert ${p.tone || "default"}`);

@@ -196,6 +196,16 @@ def _listen_drops(win: webview.Window, session: Session, window: str = MAIN) -> 
     win.events.loaded += attach
 
 
+QT_QUIET_RULE = "qt.qpa.wayland.textinput=false"  # avisa a cada foco no Wayland e não diz nada de útil
+
+
+def quiet_qt_logs() -> None:
+    """Cala o aviso do Qt a cada foco, somando à `QT_LOGGING_RULES` do usuário (a regra dele para a categoria vale)."""
+    rules = os.environ.get("QT_LOGGING_RULES", "")
+    if "qt.qpa.wayland.textinput" not in rules:
+        os.environ["QT_LOGGING_RULES"] = ";".join(filter(None, (rules, QT_QUIET_RULE)))
+
+
 def headless_env() -> None:
     """Prepara o Qt para rodar sem tela. Tem de vir antes de o webview iniciar; só faz algo no Linux."""
     if not sys.platform.startswith("linux"):
@@ -219,6 +229,7 @@ def run_native(
 
     `headless` esconde a janela; `screenshot` (que implica headless) salva um PNG da página montada e fecha.
     """
+    quiet_qt_logs()
     if headless or screenshot:
         headless_env()
     transport = NativeTransport()

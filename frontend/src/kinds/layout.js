@@ -55,6 +55,7 @@ UI.kind("page", {
   update(el, prop) {
     if (prop !== "route") return false;
     el.scrollTop = 0; // página nova começa no topo
+    UI.replay(el); // e entra com o fade, como se fosse outro nó
     return true;
   },
 });
@@ -138,8 +139,10 @@ function revealNav(el) {
   const box = body.getBoundingClientRect();
   const r = el.getBoundingClientRect();
   if (r.height === 0) return; // escondido (barra recolhida em outra aba etc.)
+  // o rodapé fica preso por cima do fim da lista: o item não pode parar atrás dele
+  const bottom = box.bottom - (body.querySelector(":scope > .ui-sidebar-footer")?.offsetHeight || 0);
   if (r.top < box.top) body.scrollTop += r.top - box.top;
-  else if (r.bottom > box.bottom) body.scrollTop += r.bottom - box.bottom;
+  else if (r.bottom > bottom) body.scrollTop += r.bottom - bottom;
 }
 
 function navContent(el, p) {

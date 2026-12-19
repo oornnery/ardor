@@ -83,8 +83,8 @@
     background: transparent;
     box-shadow: var(--shadow-xs);
     transition:
-      border-color 0.15s,
-      box-shadow 0.15s;
+      border-color var(--duration-fast),
+      box-shadow var(--duration-fast);
   }
   :where(:root.dark) .ui-input-group {
     background-color: color-mix(in oklab, var(--input) 30%, transparent);
@@ -105,7 +105,7 @@
   .ui-input-group-control {
     flex: 1;
     min-width: 0;
-    height: 2.25rem;
+    height: calc(2.25rem - 2px); /* o grupo já tem 1px de borda em cima e embaixo: total 2.25rem como o Input */
     padding: 0 0.75rem;
     border: 0;
     outline: 0;
@@ -178,8 +178,8 @@
     outline: none;
     transition:
       background-color 0.1s,
-      border-color 0.15s,
-      box-shadow 0.15s;
+      border-color var(--duration-fast),
+      box-shadow var(--duration-fast);
   }
   .ui-item.default {
     gap: 1rem;

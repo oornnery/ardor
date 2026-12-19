@@ -10,7 +10,7 @@ function menuShortcut(keys) {
 // Posiciona um painel `popover` abaixo de um gatilho, ou no ponto do clique (menu de contexto).
 function positionPanel(panel, trigger, options = {}) {
   const { point = null, gap = 4 } = options;
-  const rect = panel.getBoundingClientRect();
+  const rect = { width: panel.offsetWidth, height: panel.offsetHeight }; // sem o zoom de entrada
   const vw = window.innerWidth;
   const vh = window.innerHeight;
   let left;

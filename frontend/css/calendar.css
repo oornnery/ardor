@@ -92,7 +92,7 @@
   .ui-datepicker {
     display: inline-flex;
   }
-  .ui-datepicker-trigger {
+  .ui-datepicker .ui-datepicker-trigger {
     justify-content: flex-start;
     width: 15rem;
     font-weight: 400;

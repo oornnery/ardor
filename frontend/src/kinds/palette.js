@@ -110,6 +110,7 @@ document.addEventListener("keydown", (ev) => {
 });
 
 UI.kind("command-palette", {
+  leave: true,
   create(node) {
     const el = UI.h("dialog", "ui-modal ui-palette");
     el.setAttribute("aria-label", node.p.placeholder || "Buscar comandos");

@@ -13,7 +13,7 @@ window.UI = UI;
 
 const SPACING_REM = 0.25; // escala do Tailwind: gap=4 → 1rem
 
-/** Registra um tipo de componente: { create(node, ui) -> el, update?(el, prop, value, node) -> true, leaf? } */
+/** Registra um tipo: { create(node, ui) -> el, update?(el, prop, value, node) -> true, leaf?, leave? (sai animado) } */
 UI.kind = (name, spec) => {
   UI.kinds[name] = spec;
 };
@@ -27,6 +27,7 @@ UI.emit = (id, name, data = null) => {
 
 /** Texto com marcação em linha: `html` vem só do `inline` do Python (já escapado); sem ele, texto puro. */
 UI.rich = (el, text, html) => {
+  el.classList.toggle("ui-rich", html != null);
   if (html != null) el.innerHTML = html;
   else el.textContent = text ?? "";
 };
@@ -221,10 +222,49 @@ UI.build = (node) => {
   return el;
 };
 
+/** Tira do mapa o elemento e os de dentro; só os que o mapa ainda aponta (um nó reinserido com o mesmo id fica). */
 function forget(el) {
-  UI.els.delete(Number(el.dataset.id));
-  for (const child of el.querySelectorAll("[data-id]")) UI.els.delete(Number(child.dataset.id));
+  for (const e of [el, ...el.querySelectorAll("[data-id]")]) {
+    const id = Number(e.dataset.id);
+    if (UI.els.get(id) === e) UI.els.delete(id);
+  }
 }
+
+// ---------------------------------------------------------------- saída animada
+
+const EXIT_TIMEOUT_MS = 500; // rede de segurança: uma animação que nunca termina não segura o nó para sempre
+
+/**
+ * Saída animada, o mecanismo único: marca `data-state="closed"` (o CSS da saída liga nisso) e chama `done` quando
+ * as animações do nó terminarem. Sem animação (desligadas, ou o CSS não tem saída) `done` roda na hora.
+ * Animação infinita (spinner) não conta: nunca terminaria.
+ */
+UI.exit = (el, done) => {
+  el.dataset.state = "closed";
+  const running = el
+    .getAnimations({ subtree: true })
+    .filter((a) => a.effect.getComputedTiming().iterations !== Infinity);
+  if (!running.length) return done();
+  const timeout = new Promise((resolve) => setTimeout(resolve, EXIT_TIMEOUT_MS));
+  Promise.race([Promise.allSettled(running.map((a) => a.finished)), timeout]).then(done);
+};
+
+/** Mostra ou esconde (`hidden`) um elemento com entrada e saída; o CSS anima `data-state="open"` e `"closed"`. */
+UI.setOpen = (el, open) => {
+  el.dataset.state = open ? "open" : "closed";
+  if (open) el.hidden = false;
+  else
+    UI.exit(el, () => {
+      if (el.dataset.state === "closed") el.hidden = true; // reaberto durante a saída: fica
+    });
+};
+
+/** Roda de novo a animação de entrada do elemento (a mesma CSS, sem criar outro nó). */
+UI.replay = (el) => {
+  el.style.animation = "none";
+  void el.offsetWidth; // força o recálculo de estilo: sem isso o navegador junta as duas mudanças
+  el.style.animation = "";
+};
 
 /** Reconstrói um elemento com as props novas, levando junto os filhos que já existem. */
 function rebuild(el) {
@@ -238,10 +278,15 @@ function rebuild(el) {
 
 // ---------------------------------------------------------------- patches
 
+/** No modo dev, um patch para um nó que não existe avisa (um bug já ficou escondido por esse silêncio). */
+function missing(op, id) {
+  if (UI.dev) console.warn(`ardor: patch ${op} para o nó ${id}, que não existe`);
+}
+
 const ops = {
   set(id, prop, value) {
     const el = UI.els.get(id);
-    if (!el) return;
+    if (!el) return missing("set", id);
     const node = el._node;
     if (prop === "$on") {
       node.on = value;
@@ -255,20 +300,28 @@ const ops = {
   },
   insert(parentId, index, node) {
     const parent = UI.els.get(parentId);
-    if (!parent) return;
+    if (!parent) return missing("insert", parentId);
     const slot = UI.slot(parent);
     const kids = [...slot.children].filter((c) => c.dataset?.id);
     slot.insertBefore(UI.build(node), kids[index] || null);
   },
   remove(id) {
     const el = UI.els.get(id);
-    if (!el) return;
+    if (!el) return missing("remove", id);
     forget(el);
-    el.remove();
+    if (!el._spec.leave) return el.remove();
+    // sai animado: deixa de ser um nó (sem data-id nem key, ninguém o acha nem o conta no índice) e some no fim
+    el.removeAttribute("data-id");
+    el.removeAttribute("data-key");
+    if (el instanceof HTMLDialogElement && el.open) {
+      el._syncing = true; // <dialog> aberto: fecha sem avisar o Python (foi ele que mandou remover)
+      el.close();
+    }
+    UI.exit(el, () => el.remove());
   },
   replace(id, node) {
     const el = UI.els.get(id);
-    if (!el) return;
+    if (!el) return missing("replace", id);
     forget(el);
     el.replaceWith(UI.build(node));
   },

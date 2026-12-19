@@ -337,19 +337,33 @@
     outline: 2px solid var(--ring);
     outline-offset: 1px;
   }
+  /* cores do realce: o token do tema com 20% do texto, o que dá AA (5,4:1 ou mais) no claro e no escuro, sobre
+     --muted e --card; o comentário usa o --muted-foreground, que já passa */
   .ui-code .tk-c {
     color: var(--muted-foreground);
     font-style: italic;
   }
   .ui-code .tk-s {
-    color: var(--success);
+    color: color-mix(in oklab, var(--success) 80%, var(--foreground));
   }
   .ui-code .tk-n {
-    color: var(--warning);
+    color: color-mix(in oklab, var(--warning) 80%, var(--foreground));
   }
   .ui-code .tk-k {
     color: var(--primary);
     font-weight: 600;
+  }
+  .ui-code :is(.tk-f, .tk-a, .tk-d) {
+    color: color-mix(in oklab, var(--info) 80%, var(--foreground));
+  }
+  .ui-code .tk-d {
+    font-style: italic;
+  }
+  .ui-code :is(.tk-b, .tk-t) {
+    color: color-mix(in oklab, var(--destructive) 80%, var(--foreground));
+  }
+  .ui-code .tk-i {
+    color: var(--foreground);
   }
 
   /* Markdown */
@@ -420,7 +434,8 @@
     border: 0;
     border-top: 1px solid var(--border);
   }
-  .ui-markdown a {
+  .ui-markdown a,
+  .ui-rich a {
     color: var(--primary);
     font-weight: 500;
     text-decoration: underline;
@@ -557,7 +572,7 @@
   .ui-progress::-webkit-progress-value {
     background: var(--primary);
     border-radius: 999px;
-    transition: width 0.2s;
+    transition: width var(--duration-base) var(--ease-out);
   }
   .ui-progress::-moz-progress-bar {
     background: var(--primary);

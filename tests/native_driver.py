@@ -21,7 +21,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from ardor import App, Button, Column, Field, FileDrop, Input, State, Text
+from ardor import Alert, App, Button, Column, Dialog, Field, FileDrop, Input, Popover, State, Text
 from ardor.transport.native import NativeTransport, run_native
 
 EXAMPLES = Path(__file__).resolve().parent.parent / "examples"
@@ -151,6 +151,34 @@ def dropzone_view(s: Dropzone):
     yield Text(", ".join(s.got), key="echo")
 
 
+class Motion(State):
+    dialog: bool = False
+    popover: bool = False
+    alert: bool = True
+    gone: bool = True
+
+    def toggle_dialog(self) -> None:
+        self.dialog = not self.dialog
+
+    def toggle_alert(self) -> None:
+        self.alert = not self.alert
+
+    def drop_gone(self) -> None:
+        self.gone = False
+
+
+def motion_view(s: Motion):
+    yield Button("abrir", on_click=Motion.toggle_dialog, key="open-dialog")
+    yield Button("alternar aviso", on_click=Motion.toggle_alert, key="toggle-alert")
+    yield Button("tirar", on_click=Motion.drop_gone, key="drop-gone")
+    yield Dialog(Text("Dentro"), open=Motion.dialog, title="Teste", key="dlg")
+    yield Popover(Text("Painel"), trigger_text="Mais", open=Motion.popover, key="pop")
+    if s.alert:
+        yield Alert("Aviso", "sai com fade", key="alert")
+    if s.gone:
+        yield Dialog(Text("Removível"), open=True, title="Removível", key="gone")
+
+
 def windows_app() -> App[Any]:
     module = _import_example("windows")
     return App(module.Board(), module.view, windows=module.WINDOWS, title="Janelas", frameless=True)
@@ -167,6 +195,7 @@ LOCAL_APPS: dict[str, Callable[[], App[Any]]] = {
     "rotor": lambda: App(Rotor(), rotor_view),
     "dropzone": lambda: App(Dropzone(), dropzone_view),
     "windows": windows_app,
+    "motion": lambda: App(Motion(), motion_view),
 }
 
 
@@ -499,6 +528,37 @@ def windows(page: Page) -> dict[str, Any]:
     return {"platform": platform}
 
 
+def motion(page: Page) -> dict[str, Any]:
+    """Saídas animadas: o <dialog> e o popover fecham e reabrem; um nó removido sai do DOM e do mapa só depois da
+    animação; um nó reinserido durante a saída não duplica; nenhum id sobra em UI.els."""
+    page.until("document.querySelector('[data-key=gone]')?.open")  # aberto pela app (open=True)
+    page.click("[data-key=drop-gone]")
+    page.until("!document.querySelector('[data-key=gone]') && !document.querySelector('dialog[open]')")
+    dlg = "document.querySelector('[data-key=dlg]')"
+    for _ in range(2):  # abre, fecha pelo X, reabre: o <dialog> só fica display:none no fim da transição
+        page.click("[data-key=open-dialog]")
+        page.until(f"{dlg}.open && getComputedStyle({dlg}).opacity === '1'")
+        page.click("[data-key=dlg] .ui-modal-close")
+        page.until(f"getComputedStyle({dlg}).display === 'none'")
+    panel = "document.querySelector('[data-key=pop] .ui-popover-panel')"
+    for _ in range(2):  # popover: abre e fecha pelo gatilho
+        page.click("[data-key=pop] .ui-popover-trigger")
+        page.until(f"{panel}.matches(':popover-open') && getComputedStyle({panel}).opacity === '1'")
+        page.click("[data-key=pop] .ui-popover-trigger")
+        page.until(f"getComputedStyle({panel}).display === 'none'")
+    page.click("[data-key=toggle-alert]")  # o aviso sai: some do DOM no fim da animação
+    page.until("!document.querySelector('.ui-alert')")
+    page.click("[data-key=toggle-alert]")
+    page.click("[data-key=toggle-alert]")  # sai e volta dentro da saída: fica um só
+    page.click("[data-key=toggle-alert]")
+    page.until("document.querySelectorAll('.ui-alert').length >= 1")
+    page.until(
+        "document.querySelectorAll('.ui-alert').length === 1 && !document.querySelector('.ui-alert[data-state=closed]')"
+    )
+    page.until("document.querySelectorAll('[data-id]').length === UI.els.size")  # nenhum id órfão no mapa nem no DOM
+    return {"nodes": page.js("UI.els.size")}
+
+
 SCENARIOS: dict[str, tuple[str, Callable[[Page], dict[str, Any]]]] = {
     "todo": ("todo", todo),
     "debounce": ("todo", debounce),
@@ -513,6 +573,7 @@ SCENARIOS: dict[str, tuple[str, Callable[[Page], dict[str, Any]]]] = {
     "mem-counter": ("counter", mem_counter),
     "mem-list": ("rotor", mem_list),
     "windows": ("windows", windows),
+    "motion": ("motion", motion),
 }
 
 

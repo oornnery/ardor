@@ -36,8 +36,8 @@
     white-space: nowrap;
     cursor: pointer;
     transition:
-      color 0.15s,
-      box-shadow 0.15s;
+      color var(--duration-fast),
+      box-shadow var(--duration-fast);
   }
   .ui-tab:hover {
     color: var(--foreground);
@@ -52,6 +52,7 @@
     background: color-mix(in oklab, var(--input) 30%, transparent);
   }
   .ui-tabpanel {
+    animation: ui-fade-in var(--duration-fast) var(--ease-out);
     display: flex;
     flex-direction: column;
     gap: var(--gap, 0.75rem);
@@ -103,7 +104,7 @@
     border-right: 2px solid currentColor;
     border-bottom: 2px solid currentColor;
     transform: translateY(-2px) rotate(45deg);
-    transition: transform 0.15s;
+    transition: transform var(--duration-fast);
     color: var(--muted-foreground);
   }
   .ui-collapsible[open] > .ui-collapsible-summary .ui-collapsible-chevron {
@@ -258,7 +259,7 @@
     display: flex;
     align-items: center;
     gap: 0.25rem;
-    align-self: flex-start;
+    width: fit-content; /* largura natural sem fixar o lado: o align do pai (centro, fim) vale */
     padding: 0.25rem;
     border: 1px solid var(--border);
     border-radius: calc(var(--radius) - 2px);
@@ -360,7 +361,7 @@
     color: var(--accent-foreground);
   }
   .ui-navmenu-trigger svg {
-    transition: transform 0.2s;
+    transition: transform var(--duration-base);
   }
   .ui-navmenu-trigger[aria-expanded="true"] svg {
     transform: rotate(180deg);
@@ -438,7 +439,7 @@
   }
   .ui-carousel-track {
     display: flex;
-    transition: transform 0.3s ease;
+    transition: transform var(--duration-slow) var(--ease-out);
   }
   .ui-carousel-track > * {
     flex: 0 0 100%;

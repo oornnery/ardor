@@ -2,6 +2,11 @@
 
 const TOAST_MAX = 4;
 
+/** Fecha o toast com a saída em fade (de novo não faz nada). */
+function dismiss(toast) {
+  if (toast.dataset.state !== "closed") UI.exit(toast, () => toast.remove());
+}
+
 UI.toast = ({ text, tone = "default", description, duration = 4 }) => {
   let region = document.getElementById("ui-toasts");
   if (!region) {
@@ -18,11 +23,11 @@ UI.toast = ({ text, tone = "default", description, duration = 4 }) => {
   const close = UI.glyph("button", "ui-toast-close", "x", 14);
   close.type = "button";
   close.setAttribute("aria-label", "Fechar aviso");
-  close.addEventListener("click", () => toast.remove());
+  close.addEventListener("click", () => dismiss(toast));
   toast.append(close);
   region.append(toast);
   while (region.children.length > TOAST_MAX) region.firstElementChild.remove();
-  if (duration > 0) setTimeout(() => toast.remove(), duration * 1000);
+  if (duration > 0) setTimeout(() => dismiss(toast), duration * 1000);
 };
 
 /** Diálogo pronto sobre <dialog>: foco preso, Esc e fundo inerte vêm do navegador. */
@@ -73,7 +78,7 @@ UI.dialog = ({
   dlg.addEventListener("close", () => {
     const reply = dlg.returnValue === "yes" ? "yes" : "no";
     if (kind !== "alert") UI.transport.event(id, reply, input ? input.value : picked);
-    dlg.remove();
+    UI.exit(dlg, () => dlg.remove()); // o <dialog> fecha com a transição; sai do DOM no fim
   });
   dlg.showModal();
   (input || (kind === "choose" ? form.querySelector("button") : ok)).focus();

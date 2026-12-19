@@ -1,0 +1,131 @@
+/* Entrada e saída no estilo do shadcn (tailwindcss-animate): fade, zoom de 95% e deslize curto.
+   Popover e <dialog> saem por `transition-behavior: allow-discrete` (o display só vira none no fim);
+   nós que o Python remove, e listas que usam UI.setOpen, saem por `data-state="closed"` (UI.exit, em 00-core.js).
+   As durações e a curva são variáveis do tema; o interruptor Animações e prefers-reduced-motion desligam tudo. */
+@layer components {
+  @keyframes ui-fade-in {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes ui-fade-out {
+    to {
+      opacity: 0;
+    }
+  }
+  @keyframes ui-slide-in {
+    from {
+      opacity: 0;
+      transform: translateY(var(--ui-slide, -0.25rem));
+    }
+  }
+  @keyframes ui-slide-out {
+    to {
+      opacity: 0;
+      transform: translateY(var(--ui-slide, -0.25rem));
+    }
+  }
+
+  /* painéis em popover: abrem com fade + zoom */
+  :is(.ui-popover-panel, .ui-menu, .ui-hovercard-content, .ui-navmenu-content) {
+    opacity: 0;
+    transform: scale(0.95);
+    transition:
+      opacity var(--duration-fast) var(--ease-out),
+      transform var(--duration-fast) var(--ease-out),
+      display var(--duration-fast) allow-discrete,
+      overlay var(--duration-fast) allow-discrete;
+  }
+  :is(.ui-popover-panel, .ui-menu, .ui-hovercard-content, .ui-navmenu-content):popover-open {
+    opacity: 1;
+    transform: none;
+  }
+  @starting-style {
+    :is(.ui-popover-panel, .ui-menu, .ui-hovercard-content, .ui-navmenu-content):popover-open {
+      opacity: 0;
+      transform: scale(0.95);
+    }
+  }
+
+  /* Dialog, Sheet, Drawer e paleta: fundo em fade; o conteúdo, zoom (ou deslize da borda: --ui-hidden) */
+  dialog:is(.ui-modal, .ui-dialog) {
+    opacity: 0;
+    transform: var(--ui-hidden, scale(0.95));
+    transition:
+      opacity var(--duration-base) var(--ease-out),
+      transform var(--duration-base) var(--ease-out),
+      display var(--duration-base) allow-discrete,
+      overlay var(--duration-base) allow-discrete;
+  }
+  dialog:is(.ui-modal, .ui-dialog)[open] {
+    opacity: 1;
+    transform: none;
+  }
+  .ui-modal::backdrop {
+    opacity: 0;
+    transition:
+      opacity var(--duration-base) var(--ease-out),
+      display var(--duration-base) allow-discrete,
+      overlay var(--duration-base) allow-discrete;
+  }
+  .ui-modal[open]::backdrop {
+    opacity: 1;
+  }
+  @starting-style {
+    dialog:is(.ui-modal, .ui-dialog)[open] {
+      opacity: 0;
+      transform: var(--ui-hidden, scale(0.95));
+    }
+    .ui-modal[open]::backdrop {
+      opacity: 0;
+    }
+  }
+  dialog.ui-sheet,
+  dialog.ui-drawer {
+    opacity: 1;
+    transition-duration: var(--duration-slow);
+  }
+
+  /* lista do Select e do Combobox (UI.setOpen) */
+  .ui-select-popup.up {
+    --ui-slide: 0.25rem;
+  }
+  .ui-select-popup[data-state="open"] {
+    animation: ui-slide-in var(--duration-fast) var(--ease-out);
+  }
+  .ui-select-popup[data-state="closed"] {
+    animation: ui-slide-out var(--duration-fast) var(--ease-out) forwards;
+  }
+
+  /* nós que o Python remove (spec com `leave`) e toasts */
+  :is(.ui-alert, .ui-banner, .ui-toast)[data-state="closed"] {
+    animation: ui-fade-out var(--duration-fast) var(--ease-out) forwards;
+  }
+
+  /* Collapsible e Accordion: a altura anima (interpolate-size, na raiz) */
+  .ui-collapsible::details-content {
+    height: 0;
+    overflow: clip;
+    transition:
+      height var(--duration-base) var(--ease-out),
+      content-visibility var(--duration-base) allow-discrete;
+  }
+  .ui-collapsible[open]::details-content {
+    height: auto;
+  }
+
+  /* o que não tinha transição de cor */
+  :is(
+    .ui-menu-item,
+    .ui-palette-item,
+    .ui-nav-item,
+    .ui-option,
+    .ui-menubar-trigger,
+    .ui-navmenu-trigger,
+    .ui-navmenu-link
+  ) {
+    transition:
+      background-color var(--duration-fast),
+      color var(--duration-fast);
+  }
+}

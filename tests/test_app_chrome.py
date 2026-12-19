@@ -98,6 +98,8 @@ def test_radius_scale_and_motion_go_to_css():
     assert "--radius:0.3rem" in css
     assert "--scale:1.1" in css
     assert "transition:none!important" in css
+    assert "::backdrop{transition:none!important" in css  # o fundo do <dialog> e o conteúdo do <details> também
+    assert "::details-content{transition:none!important" in css
     assert "transition:none" not in look_css(Look())
 
 

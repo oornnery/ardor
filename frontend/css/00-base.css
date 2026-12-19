@@ -15,6 +15,12 @@
     --shadow-sm: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
     --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
     --ring-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 50%, transparent);
+    /* movimento do shadcn (tailwindcss-animate): curto, ease-out; o interruptor Animações e prefers-reduced-motion o desligam */
+    --duration-fast: 150ms;
+    --duration-base: 200ms;
+    --duration-slow: 300ms;
+    --ease-out: cubic-bezier(0, 0, 0.2, 1);
+    interpolate-size: allow-keywords; /* height: auto animável (Collapsible, Accordion) */
     /* --scale vem do painel Appearance (90%–125%): o rem e os textos crescem juntos */
     font-size: calc(16px * var(--scale, 1));
     --text-xs: calc(12px * var(--scale, 1));
@@ -68,6 +74,13 @@
       animation-duration: 0.01ms !important;
       transition-duration: 0.01ms !important;
     }
+    ::backdrop {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+    ::details-content {
+      transition-duration: 0.01ms !important;
+    }
   }
   .ui-icon {
     flex: none;
@@ -94,7 +107,7 @@
   }
   /* no escuro os campos ganham um fundo leve, como no shadcn (dark:bg-input/30); :where() deixa foco e
      estado marcado (mais específicos) ganharem */
-  :where(:root.dark) :is(.ui-input, .ui-select-trigger, .ui-button.outline, .ui-checkbox, .ui-radio, .ui-otp-input) {
+  :where(:root.dark) :is(.ui-input, .ui-select-trigger, .ui-checkbox, .ui-radio, .ui-otp-input) {
     border-color: var(--input);
     background-color: color-mix(in oklab, var(--input) 30%, transparent);
   }
