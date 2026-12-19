@@ -23,6 +23,7 @@ import webbrowser
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from socketserver import TCPServer
 from typing import TYPE_CHECKING, Any
 from urllib.parse import parse_qs, urlparse
 
@@ -185,6 +186,15 @@ def _handler(session: Session, transport: WebTransport, token: str) -> type[Base
     return Handler
 
 
+class _Server(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def server_bind(self) -> None:
+        """Sem o `socket.getfqdn` do `HTTPServer`: no macOS a busca reversa de 127.0.0.1 atrasa a subida em segundos."""
+        TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
+
+
 def run_web(app: App[Any], *, port: int = 0, smoke: float | None = None, headless: bool = False) -> State:
     # testes, CI e --headless não abrem o navegador
     open_browser = not (headless or os.environ.get("ARDOR_NO_BROWSER"))
@@ -193,8 +203,7 @@ def run_web(app: App[Any], *, port: int = 0, smoke: float | None = None, headles
     session = Session(app, transport)
     if app.dev:
         reload.watch(session)
-    server = ThreadingHTTPServer(("127.0.0.1", port), _handler(session, transport, token))
-    server.daemon_threads = True
+    server = _Server(("127.0.0.1", port), _handler(session, transport, token))
     transport.server = server
     url = f"http://127.0.0.1:{server.server_address[1]}/#token={token}"
     print(f"ardor: {app.title} em {url}", flush=True)
