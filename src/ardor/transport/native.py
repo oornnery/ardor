@@ -14,6 +14,7 @@ import time
 from collections.abc import Callable
 from functools import partial
 from pathlib import Path
+from types import FunctionType
 from typing import TYPE_CHECKING, Any
 
 if sys.platform.startswith("linux"):
@@ -37,25 +38,25 @@ STATIC = Path(__file__).resolve().parent.parent / "static"
 _DIALOGS = {"open": webview.FileDialog.OPEN, "save": webview.FileDialog.SAVE, "folder": webview.FileDialog.FOLDER}
 
 
-class Bridge:
-    """Só o que o JS pode chamar. Separado da sessão porque o pywebview expõe todo atributo público.
-    Uma ponte por janela: os eventos chegam à sessão com o nome da janela de onde vieram."""
+def bridge(session: Session, window: str = MAIN) -> tuple[FunctionType, ...]:
+    """As três funções que o JS pode chamar, para `Window.expose`. São funções soltas, não um objeto em `js_api`:
+    o pywebview resolve o nome pedido pelo JS com `getattr` encadeado sobre o `js_api`, sem barrar `_`, e de um
+    objeto com a sessão guardada a página chegava a `_session.transport.win.gui.os.system`. Funções expostas só
+    são achadas pelo nome exato. Uma ponte por janela: os eventos chegam com o nome da janela de onde vieram."""
 
-    def __init__(self, session: Session, window: str = MAIN) -> None:
-        self._session = session
-        self._window = window
+    def ready() -> None:
+        session.ready(window)
 
-    def ready(self) -> None:
-        self._session.ready(self._window)
-
-    def event(self, node_id: int | str, name: str, data: Any = None) -> None:
+    def event(node_id: int | str, name: str, data: Any = None) -> None:
         if isinstance(node_id, (int, str)) and isinstance(name, str):  # a ponte recebe dados do JS: confere o tipo
-            self._session.event(node_id, name, data, self._window)
+            session.event(node_id, name, data, window)
 
-    def rows(self, node_id: int, start: int, end: int) -> dict[str, Any]:
+    def rows(node_id: int, start: int, end: int) -> dict[str, Any]:
         if not all(isinstance(v, int) for v in (node_id, start, end)) or end - start > MAX_ROWS:
             return {"rows": [], "count": 0}
-        return self._session.rows(node_id, start, end)
+        return session.rows(node_id, start, end)
+
+    return ready, event, rows
 
 
 MAX_ROWS = 500  # uma fatia de tabela por pedido; o JS pede só o que aparece
@@ -123,7 +124,6 @@ class NativeTransport:
         win = webview.create_window(
             options["title"],
             STATIC.joinpath("index.html").as_uri(),
-            js_api=Bridge(session, name),
             text_select=True,
             width=width,
             height=height,
@@ -133,6 +133,7 @@ class NativeTransport:
         )
         if win is None:
             raise RuntimeError(f"open_window({name!r}): o pywebview não criou a janela")
+        win.expose(*bridge(session, name))
         transport.attach(win)
         _listen_drops(win, session, name)
         _allow_remote(win)
@@ -216,7 +217,8 @@ def _allow_remote(win: webview.Window) -> None:
         page.settings().setAttribute(attribute.LocalContentCanAccessFileUrls, True)
 
         def permit(url: Any, feature: Any) -> None:  # só copiar e colar passa; câmera, microfone e o resto, não
-            wanted = feature == QWebEnginePage.Feature.ClipboardReadWrite
+            # só a própria app (arquivo local): uma página de fora que entre na janela não lê a área de transferência
+            wanted = feature == QWebEnginePage.Feature.ClipboardReadWrite and url.scheme() == "file"
             policy = QWebEnginePage.PermissionPolicy
             page.setFeaturePermission(
                 url, feature, policy.PermissionGrantedByUser if wanted else policy.PermissionDeniedByUser
@@ -279,7 +281,6 @@ def run_native(
     win = webview.create_window(
         app.title,
         STATIC.joinpath("index.html").as_uri(),
-        js_api=Bridge(session),
         text_select=True,
         width=app.size[0],
         height=app.size[1],
@@ -291,6 +292,7 @@ def run_native(
         easy_drag=False,  # arrasta só pela TitleBar (.pywebview-drag-region), não pela janela toda
     )
     if win is not None:
+        win.expose(*bridge(session))
         transport.attach(win)
         _listen_drops(win, session)
         _allow_remote(win)

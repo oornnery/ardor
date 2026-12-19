@@ -418,6 +418,20 @@ darkQuery.addEventListener("change", () => UI.theme === "system" && UI.setTheme(
 
 // ---------------------------------------------------------------- atalhos da app
 
+// Link para fora nunca navega dentro da janela da app: lá a página de destino receberia a ponte com o Python.
+// Abre em outra janela, que o pywebview entrega ao navegador do sistema.
+document.addEventListener(
+  "click",
+  (ev) => {
+    const a = ev.target.closest?.("a[href]");
+    if (!a || a.target === "_blank" || a.protocol === "javascript:" || a.origin === location.origin) return;
+    ev.preventDefault();
+    window.open(a.href, "_blank", "noopener");
+  },
+  true,
+);
+document.addEventListener("submit", (ev) => ev.target.getAttribute("action") && ev.preventDefault(), true); // idem: <form action>
+
 // botões laterais do mouse: 3 volta, 4 avança no histórico de páginas
 document.addEventListener("mouseup", (ev) => {
   if (ev.button !== 3 && ev.button !== 4) return;
