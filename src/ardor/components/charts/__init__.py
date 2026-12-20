@@ -1,8 +1,8 @@
-"""Gráficos em SVG gerado no Python, no padrão dos charts do shadcn/ui (sem biblioteca JS).
+"""SVG charts generated in Python, in the shadcn/ui charts style (no JS library).
 
-Só números viram coordenadas; rótulos e nomes passam por `html.escape` antes de entrar no markup.
-As séries usam `var(--chart-1..5)`. O SVG vai pronto para um nó folha; o tooltip é o único JS e lê o
-atributo `data-tip` de cada coluna/fatia (`[título, [[nome, valor, cor 1..5], ...]]`).
+Only numbers become coordinates; labels and names go through `html.escape` before entering the markup.
+Series use `var(--chart-1..5)`. The SVG goes ready into a leaf node; the tooltip is the only JS and reads the
+`data-tip` attribute of each column/slice (`[title, [[name, value, color 1..5], ...]]`).
 """
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ from ._round import _pie, _radial
 
 
 class Sparkline(Node):
-    """Linha compacta sem eixos: `Sparkline([3, 5, 4, 8])`."""
+    """Compact line without axes: `Sparkline([3, 5, 4, 8])`."""
 
     kind = "chart"
 
@@ -28,10 +28,10 @@ class Sparkline(Node):
 
 
 class LineChart(Node):
-    """Linhas, uma por série: `LineChart({"Receita": (10, 12, 9), "Custo": (5, 6, 7)}, labels=("Jan", "Fev", "Mar"))`.
+    """Lines, one per series: `LineChart({"Revenue": (10, 12, 9), "Cost": (5, 6, 7)}, labels=("Jan", "Feb", "Mar"))`.
 
-    `legend=True` mostra a legenda; `smooth=True` suaviza as curvas; `aspect=4` deixa o gráfico mais baixo
-    (largura:altura, padrão 2), para cartões de largura total.
+    `legend=True` shows the legend; `smooth=True` smooths the curves; `aspect=4` makes the chart shorter
+    (width:height, default 2), for full-width cards.
     """
 
     kind = "chart"
@@ -54,10 +54,10 @@ class LineChart(Node):
 
 
 class AreaChart(Node):
-    """Áreas com gradiente, uma por série: `AreaChart({"Desktop": (186, 305)}, labels=("Jan", "Fev"))`.
+    """Areas with gradient, one per series: `AreaChart({"Desktop": (186, 305)}, labels=("Jan", "Feb"))`.
 
-    `stacked=True` empilha as séries (valores não negativos); `smooth=False` usa segmentos retos; `aspect=`
-    como no `LineChart`.
+    `stacked=True` stacks the series (non-negative values); `smooth=False` uses straight segments; `aspect=`
+    as in `LineChart`.
     """
 
     kind = "chart"
@@ -81,9 +81,9 @@ class AreaChart(Node):
 
 
 class BarChart(Node):
-    """Barras. Uma série: `BarChart([("Jan", 4), ("Fev", 7)])`. Várias: `BarChart({"A": (1, 2), "B": (3, 4)},
-    labels=("Jan", "Fev"))`. `horizontal=True` deita as barras; `stacked=True` empilha as séries;
-    `aspect=` como no `LineChart` (barras em pé)."""
+    """Bars. One series: `BarChart([("Jan", 4), ("Feb", 7)])`. Several: `BarChart({"A": (1, 2), "B": (3, 4)},
+    labels=("Jan", "Feb"))`. `horizontal=True` lays the bars down; `stacked=True` stacks the series;
+    `aspect=` as in `LineChart` (upright bars)."""
 
     kind = "chart"
 
@@ -106,8 +106,8 @@ class BarChart(Node):
 
 
 class PieChart(Node):
-    """Pizza: `PieChart({"Chrome": 275, "Safari": 200})`. `donut=True` abre o miolo, onde `center`
-    escreve um texto (`"1.125"` ou `("1.125", "Visitantes")`)."""
+    """Pie: `PieChart({"Chrome": 275, "Safari": 200})`. `donut=True` opens the hole, where `center`
+    writes a text (`"1.125"` or `("1.125", "Visitors")`)."""
 
     kind = "chart"
 
@@ -126,8 +126,8 @@ class PieChart(Node):
 
 
 class RadialChart(Node):
-    """Progresso radial: `RadialChart(72)` (anel único, mostra "72%") ou `RadialChart({"A": 60, "B": 30})`
-    (até 5 anéis concêntricos). `maximum` é o valor do anel cheio."""
+    """Radial progress: `RadialChart(72)` (single ring, shows "72%") or `RadialChart({"A": 60, "B": 30})`
+    (up to 5 concentric rings). `maximum` is the value of the full ring."""
 
     kind = "chart"
 
@@ -142,6 +142,6 @@ class RadialChart(Node):
         **props: Any,
     ) -> None:
         if not maximum > 0:
-            raise ValueError(f"RadialChart: maximum precisa ser positivo, veio {maximum!r}")
+            raise ValueError(f"RadialChart: maximum must be positive, got {maximum!r}")
         svg = _radial(data, maximum=float(maximum), label=label, center=center, legend=legend)
         super().__init__(svg=svg, chart="radial", **props)

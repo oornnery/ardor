@@ -29,7 +29,7 @@ def test_event_attribute_takes_only_functions():
     assert 'data-on-click="h1"' in out
     assert handlers == {"h1": print}
     code = "alert(1)"
-    with pytest.raises(ValueError, match="função"):
+    with pytest.raises(ValueError, match="Python function"):
         render(t"<button onclick={code}>x</button>")
 
 
@@ -51,5 +51,5 @@ def test_quoted_and_mixed_attributes():
     url, name = "https://x.dev/?a=1&b=2", 'a"b'
     assert render(t'<a href="{url}">x</a>') == '<a href="https://x.dev/?a=1&amp;b=2">x</a>'
     assert render(t'<p title="oi {name}">') == '<p title="oi a&quot;b">'
-    with pytest.raises(ValueError, match="só o"):
+    with pytest.raises(ValueError, match="must be just"):
         render(t'<a href="{url}/x">x</a>')

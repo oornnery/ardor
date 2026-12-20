@@ -92,9 +92,9 @@ def test_resizable_default_sizes_and_validation():
     assert Resizable(Text("a"), Text("b")).props.get("sizes") is None
     with pytest.raises(TypeError):
         Resizable(Text("a"))
-    with pytest.raises(ValueError, match="somar 100"):
+    with pytest.raises(ValueError, match="sum to 100"):
         Resizable(Text("a"), Text("b"), sizes=[30, 30])
-    with pytest.raises(ValueError, match="tamanhos"):
+    with pytest.raises(ValueError, match="sizes"):
         Resizable(Text("a"), Text("b"), sizes=[30, 30, 40])
     with pytest.raises(ValueError, match="minimum"):
         Resizable(Text("a"), Text("b"), sizes=[5, 95], minimum=10)

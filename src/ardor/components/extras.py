@@ -20,9 +20,9 @@ type Handler = Callable[..., Any]
 
 
 class Fieldset(Node):
-    """Grupo de campos com legenda e descrição (`<fieldset>` de verdade): `disabled=True` desliga os filhos.
+    """Group of fields with legend and description (a real `<fieldset>`): `disabled=True` disables the children.
 
-    `with Fieldset(legend="Endereço", description="Onde entregar."): yield Input(...)`
+    `with Fieldset(legend="Address", description="Where to deliver."): yield Input(...)`
     """
 
     kind = "fieldset"
@@ -49,9 +49,9 @@ class Fieldset(Node):
 
 
 class Banner(Node):
-    """Faixa de aviso no topo da página, com o tom do `Alert`. `on_close` mostra o botão de fechar.
+    """Notice strip at the top of the page, with the `Alert` tone. `on_close` shows the close button.
 
-    `Banner("Nova versão disponível.", tone="info", icon="info", on_close=App.dismiss)`
+    `Banner("New version available.", tone="info", icon="info", on_close=App.dismiss)`
     """
 
     kind = "banner"
@@ -80,11 +80,11 @@ class Banner(Node):
 
 
 class DescriptionList(Node):
-    """Pares rótulo: valor num `<dl>`. Aceita um dict ou uma lista de pares.
+    """Label: value pairs in a `<dl>`. Accepts a dict or a list of pairs.
 
-    `DescriptionList({"Nome": "Ana", "Plano": "Pro"}, orientation="vertical")`
+    `DescriptionList({"Name": "Ann", "Plan": "Pro"}, orientation="vertical")`
 
-    `orientation="horizontal"` (padrão) põe o rótulo ao lado do valor; "vertical" empilha.
+    `orientation="horizontal"` (default) puts the label beside the value; "vertical" stacks them.
     """
 
     kind = "description-list"
@@ -97,7 +97,7 @@ class DescriptionList(Node):
         **props: Any,
     ) -> None:
         if orientation not in ("horizontal", "vertical"):
-            raise ValueError(f"DescriptionList: orientation é 'horizontal' ou 'vertical', veio {orientation!r}")
+            raise ValueError(f"DescriptionList: orientation must be 'horizontal' or 'vertical', got {orientation!r}")
         pairs = items.items() if isinstance(items, Mapping) else items
         super().__init__(items=[[str(k), str(v)] for k, v in pairs], orientation=orientation, **props)
 
@@ -112,7 +112,7 @@ def _unit(n: int, one: str, many: str) -> str:
 
 
 def relative_text(when: datetime, now: datetime) -> str:
-    """ "há 3 min", "em 2 dias", "agora": o texto em português para a distância entre as duas datas."""
+    """ "3 min ago", "in 2 days", "now": the text for the distance between the two dates."""
     seconds = int((now - when).total_seconds())
     span = abs(seconds)
     if span < _MINUTE:
@@ -131,10 +131,10 @@ def relative_text(when: datetime, now: datetime) -> str:
 
 
 class RelativeTime(Node):
-    """Data como "há 3 min" (`<time>`; a data completa fica no `title`). O texto é calculado na hora de montar:
-    para manter atualizado, use `every` e deixe a view refazer.
+    """Date as "3 min ago" (`<time>`; the full date stays in `title`). The text is computed at mount time:
+    to keep it up to date, use `every` and let the view redo it.
 
-    `RelativeTime(s.saved_at)`; `now=` fixa o "agora" (útil em testes).
+    `RelativeTime(s.saved_at)`; `now=` fixes the "now" (useful in tests).
     """
 
     kind = "relative-time"
@@ -148,15 +148,15 @@ class RelativeTime(Node):
 
 
 class FileDrop(Node):
-    """Área para escolher arquivos no padrão do shadcn. Clicar (ou Enter/Espaço) abre o diálogo nativo de abrir;
-    `on_pick(state, caminhos)` recebe a tupla de caminhos.
+    """Area to pick files in the shadcn style. Clicking (or Enter/Space) opens the native open dialog;
+    `on_pick(state, paths)` receives the tuple of paths.
 
-    `FileDrop(on_pick=App.picked, types=("Imagens (*.png;*.jpg)",), multiple=True)`
+    `FileDrop(on_pick=App.picked, types=("Images (*.png;*.jpg)",), multiple=True)`
 
-    Soltar arquivos na área também funciona, mas só no modo nativo: lá o pywebview entrega o caminho real do
-    arquivo. Chegam a `on_pick` só os que existem, são arquivos e casam com `types`; sem `multiple`, soltar mais
-    de um arquivo é recusado com um aviso. No `--web` o navegador não revela o caminho: soltar mostra um aviso e
-    o clique continua sendo o jeito de escolher.
+    Dropping files on the area also works, but only in native mode: there pywebview delivers the real path of
+    the file. Only those that exist, are files and match `types` reach `on_pick`; without `multiple`, dropping more
+    than one file is refused with a notice. Under `--web` the browser does not reveal the path: dropping shows a
+    notice and clicking remains the way to choose.
     """
 
     kind = "file-drop"
@@ -190,11 +190,11 @@ class FileDrop(Node):
                 deliver(on_pick, tuple(paths))
 
         self.on("click", open_dialog)
-        self.on("drop", dropped)  # a página nunca manda `drop`: quem chama é o transporte nativo, com o caminho real
+        self.on("drop", dropped)  # the page never sends `drop`: the native transport calls it, with the real path
 
 
 def _suffixes(types: tuple[str, ...]) -> set[str]:
-    """As extensões dos filtros do diálogo ("Imagens (*.png;*.jpg)"); vazio quando qualquer arquivo serve."""
+    """The extensions of the dialog filters ("Images (*.png;*.jpg)"); empty when any file will do."""
     found = {f".{ext.lower()}" for text in types for ext in re.findall(r"\*\.(\w+)", text)}
     return set() if any("*.*" in text for text in types) else found
 
@@ -204,7 +204,7 @@ def _wanted(types: tuple[str, ...]) -> str | None:
 
 
 def _accepted(names: Any, types: tuple[str, ...]) -> list[str]:
-    """Os caminhos que são arquivos de verdade e casam com `types`; o resto (texto estranho, pasta) é descartado."""
+    """The paths that are real files and match `types`; the rest (odd text, folder) is dropped."""
     suffixes = _suffixes(types)
     paths: list[str] = []
     for name in names if isinstance(names, (list, tuple)) else ():

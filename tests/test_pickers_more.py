@@ -112,5 +112,5 @@ def test_range_value_is_a_pair_and_respects_limits():
     ],
 )
 def test_invalid_arguments_raise(make):
-    with pytest.raises(ValueError, match=r"mode|first_day|data"):
+    with pytest.raises(ValueError, match=r"mode|first_day|date"):
         make()

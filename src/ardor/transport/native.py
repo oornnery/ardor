@@ -1,7 +1,7 @@
-"""Modo nativo: janela do pywebview, sem servidor e sem porta.
+"""Native mode: a pywebview window, no server and no port.
 
-JS → Python pelo `js_api` (`ready`, `event`, `rows`); Python → JS por `evaluate_js`. É a ponte da V1 do
-Pinga: o clique chega na tela em ~9 ms (medido no spike).
+JS → Python through the `js_api` (`ready`, `event`, `rows`); Python → JS through `evaluate_js`. It is the bridge of
+Pinga's V1: a click reaches the screen in ~9 ms (measured in the spike).
 """
 
 from __future__ import annotations
@@ -41,16 +41,18 @@ _DIALOGS = {"open": webview.FileDialog.OPEN, "save": webview.FileDialog.SAVE, "f
 
 
 def bridge(session: Session, window: str = MAIN) -> tuple[FunctionType, ...]:
-    """As três funções que o JS pode chamar, para `Window.expose`. São funções soltas, não um objeto em `js_api`:
-    o pywebview resolve o nome pedido pelo JS com `getattr` encadeado sobre o `js_api`, sem barrar `_`, e de um
-    objeto com a sessão guardada a página chegava a `_session.transport.win.gui.os.system`. Funções expostas só
-    são achadas pelo nome exato. Uma ponte por janela: os eventos chegam com o nome da janela de onde vieram."""
+    """The three functions JS can call, for `Window.expose`. They are free functions, not an object in `js_api`:
+    pywebview resolves the name JS asks for with chained `getattr` on the `js_api`, without blocking `_`, and from
+    an object holding the session the page could reach `_session.transport.win.gui.os.system`. Exposed functions
+    are only found by exact name. One bridge per window: events arrive with the name of the window they came from."""
 
     def ready() -> None:
         session.ready(window)
 
     def event(node_id: int | str, name: str, data: Any = None) -> None:
-        if isinstance(node_id, (int, str)) and isinstance(name, str):  # a ponte recebe dados do JS: confere o tipo
+        if isinstance(node_id, (int, str)) and isinstance(
+            name, str
+        ):  # the bridge receives data from JS: check the type
             session.event(node_id, name, data, window)
 
     def rows(node_id: int, start: int, end: int) -> dict[str, Any]:
@@ -61,18 +63,20 @@ def bridge(session: Session, window: str = MAIN) -> tuple[FunctionType, ...]:
     return ready, event, rows
 
 
-MAX_ROWS = 500  # uma fatia de tabela por pedido; o JS pede só o que aparece
+MAX_ROWS = 500  # one table slice per request; JS asks only for what is visible
 
 
 class NativeTransport:
-    """Implementa o Transport da sessão sobre uma janela do pywebview."""
+    """Implements the session's Transport on top of a pywebview window."""
 
     native = True
 
     def __init__(self) -> None:
         self.win: webview.Window | None = None
-        self.headless = False  # janelas novas nascem sem aparecer
-        self.maximized = False  # o pywebview não diz o estado da janela: vem dos eventos maximized/restored
+        self.headless = False  # new windows are created out of sight
+        self.maximized = (
+            False  # pywebview does not report the window state: it comes from the maximized/restored events
+        )
 
     def attach(self, win: webview.Window) -> None:
         self.win = win
@@ -80,11 +84,11 @@ class NativeTransport:
         win.events.restored += lambda: setattr(self, "maximized", False)
 
     def send(self, message: dict[str, Any]) -> None:
-        if message.get("op") == "mount":  # a página é file://: as libs dos extras vão por URL de arquivo
+        if message.get("op") == "mount":  # the page is file://: the extras' libs go by file URL
             message = {**message, "vendor": vendor.urls(lambda _, folder: folder.as_uri())}
         if self.win is not None:
-            # run_js, não evaluate_js: o evaluate_js do pywebview 6.2 guarda um item em `window._callbacks` por chamada
-            # e nunca apaga (~0,3 KB por mensagem); aqui o resultado não interessa
+            # run_js, not evaluate_js: pywebview 6.2's evaluate_js keeps one item in `window._callbacks` per call
+            # and never deletes it (~0.3 KB per message); the result does not matter here
             self.win.run_js(f"window.UI && window.UI.receive({json.dumps(message)})")
 
     def window(self, action: str, arg: Any) -> None:
@@ -102,7 +106,7 @@ class NativeTransport:
                 w.restore()
             case "toggle_maximize":
                 w.restore() if self.maximized else w.maximize()
-            case "focus":  # shortcut: o pywebview não tem "trazer para a frente"; restore faz isso no Qt
+            case "focus":  # shortcut: pywebview has no "bring to front"; restore does it on Qt
                 if not self.maximized:
                     w.restore()
             case "fullscreen":
@@ -124,7 +128,7 @@ class NativeTransport:
         return result[0] if isinstance(result, (list, tuple)) else result
 
     def open_window(self, session: Session, name: str, options: dict[str, Any]) -> NativeTransport:
-        """Outra janela no mesmo processo; nasce sem aparecer quando a app é headless (o Qt vale para todas)."""
+        """Another window in the same process; created out of sight when the app is headless (Qt applies to all)."""
         width, height = options["size"]
         transport = NativeTransport()
         transport.headless = self.headless
@@ -136,11 +140,11 @@ class NativeTransport:
             width=width,
             height=height,
             frameless=options["frameless"],
-            easy_drag=False,  # arrasta só pela TitleBar (.pywebview-drag-region), não pela janela toda
+            easy_drag=False,  # drags only by the TitleBar (.pywebview-drag-region), not the whole window
             background_color="#0a0a0a" if options["theme"] == "dark" else "#ffffff",
         )
         if win is None:
-            raise RuntimeError(f"open_window({name!r}): o pywebview não criou a janela")
+            raise RuntimeError(f"open_window({name!r}): pywebview did not create the window")
         win.expose(*bridge(session, name))
         transport.attach(win)
         _listen_drops(win, session, name)
@@ -155,15 +159,15 @@ class NativeTransport:
 
 
 def _open_path(path: Path, *, reveal: bool) -> None:
-    """Abre `path` com o app padrão, ou a pasta que o contém (`reveal`). Nunca URL: só `file:` de caminho real."""
-    # shortcut: `reveal` abre a pasta sem selecionar o arquivo; selecionar pede um comando por sistema
-    # (explorer /select, open -R), que entra se alguém precisar
+    """Open `path` with the default app, or its folder (`reveal`). Never a URL: only `file:` of a real path."""
+    # shortcut: `reveal` opens the folder without selecting the file; selecting needs one command per system
+    # (explorer /select, open -R), added if someone needs it
     if not webbrowser.open((path.parent if reveal else path).resolve().as_uri()):
-        raise OSError(f"o sistema não abriu {path}")
+        raise OSError(f"the system did not open {path}")
 
 
 def _menu(items: tuple[Any, ...], session: Session) -> list[Any]:
-    from ..app import Menu  # importado aqui: app.py importa este módulo indiretamente
+    from ..app import Menu  # imported here: app.py imports this module indirectly
 
     out: list[Any] = []
     for item in items:
@@ -172,7 +176,9 @@ def _menu(items: tuple[Any, ...], session: Session) -> list[Any]:
         elif isinstance(item, MenuSeparator):
             out.append(wm.MenuSeparator())
         elif isinstance(item, MenuItem) and item.on_click is not None:
-            label = f"{item.text}\t{item.shortcut}" if item.shortcut else item.text  # o Qt mostra o atalho à direita
+            label = (
+                f"{item.text}\t{item.shortcut}" if item.shortcut else item.text
+            )  # Qt shows the shortcut on the right
             out.append(wm.MenuAction(label, _menu_handler(session, item)))
     return out
 
@@ -185,7 +191,7 @@ def _menu_handler(session: Session, item: MenuItem) -> Any:
 
 
 def _drop_target(event: Any) -> int | None:
-    """O `data-id` do nó em que soltaram (a área `FileDrop`), lido do alvo que o pywebview serializou."""
+    """The `data-id` of the node the drop landed on (the `FileDrop` area), read from the target pywebview serialized."""
     target = event.get("target") if isinstance(event, dict) else None
     attrs = target.get("attributes") if isinstance(target, dict) else None
     node_id = attrs.get("data-id") if isinstance(attrs, dict) else None
@@ -193,11 +199,11 @@ def _drop_target(event: Any) -> int | None:
 
 
 class _RealDrops(list):
-    """A lista de arrastos do pywebview, lembrando cada caminho que o sistema entregou.
+    """pywebview's list of drags, remembering each path the system delivered.
 
-    O pywebview só troca o `pywebviewFullPath` de um arquivo quando o nome casa com um arrasto de verdade; o
-    que a página mandou nesse campo passa intacto. Um script na página poderia então forjar um `drop` com o
-    caminho que quisesse. Só vale caminho que passou por aqui.
+    pywebview only replaces a file's `pywebviewFullPath` when the name matches a real drag; whatever the page
+    sent in that field passes through intact. A script on the page could then forge a `drop` with any path it
+    wanted. Only a path that went through here counts.
     """
 
     def __init__(self) -> None:
@@ -207,7 +213,7 @@ class _RealDrops(list):
     def _note(self, files: Any) -> None:
         self.seen.update(unquote(path) for _name, path in files)
 
-    def __iadd__(self, files: Any) -> _RealDrops:  # como as plataformas do pywebview acrescentam
+    def __iadd__(self, files: Any) -> _RealDrops:  # as pywebview's platforms append
         self._note(files)
         return super().__iadd__(files)
 
@@ -221,13 +227,13 @@ _dnd_state["paths"] = _drops
 
 
 def drop_handler(session: Session, window: str = MAIN) -> Callable[[Any], None]:
-    """Recebe o `drop` do DOM e entrega à sessão os caminhos reais (`pywebviewFullPath`, que o Qt preenche)."""
+    """Receive the DOM `drop` and hand the session the real paths (`pywebviewFullPath`, which Qt fills in)."""
 
     def on_drop(event: Any) -> None:
         transfer = event.get("dataTransfer") if isinstance(event, dict) else None
         files = transfer.get("files") if isinstance(transfer, dict) else None
         sent = [f.get("pywebviewFullPath") for f in files or () if isinstance(f, dict)]
-        paths = [p for p in sent if isinstance(p, str) and p in _drops.seen]  # forjado pela página fica de fora
+        paths = [p for p in sent if isinstance(p, str) and p in _drops.seen]  # forged by the page stays out
         _drops.seen.difference_update(paths)
         node_id = _drop_target(event)
         if paths and node_id is not None:
@@ -236,11 +242,11 @@ def drop_handler(session: Session, window: str = MAIN) -> Callable[[Any], None]:
     return on_drop
 
 
-DROP_ATTACH_TRIES = 30  # de 0,1 s
+DROP_ATTACH_TRIES = 30  # of 0.1 s
 
 
 def _listen_drops(win: webview.Window, session: Session, window: str = MAIN) -> None:
-    """Liga o `drop` do documento à sessão; `prevent_default` impede a janela de navegar para o arquivo solto."""
+    """Bind the document's `drop` to the session; `prevent_default` stops the window navigating to the dropped file."""
     handler = DOMEventHandler(drop_handler(session, window), prevent_default=True)
 
     def attach() -> None:
@@ -248,79 +254,79 @@ def _listen_drops(win: webview.Window, session: Session, window: str = MAIN) -> 
             try:
                 win.dom.document.on("drop", handler)
                 return
-            except TypeError:  # no WebView2 o `loaded` chega antes de o JS responder: o pywebview recebe None
+            except TypeError:  # on WebView2 `loaded` arrives before JS responds: pywebview gets None
                 time.sleep(0.1)
-        print("ardor: não deu para ouvir arquivos soltos na janela", file=sys.stderr)
+        print("ardor: could not listen for files dropped on the window", file=sys.stderr)
 
     win.events.loaded += attach
 
 
 def _allow_remote(win: webview.Window) -> None:
-    """Deixa a página (um arquivo local) carregar da rede (tiles do `Map`, imagem por URL) e copiar para a área
-    de transferência. O Qt bloqueia os dois por padrão."""
+    """Let the page (a local file) load from the network (`Map` tiles, images by URL) and copy to the
+    clipboard. Qt blocks both by default."""
 
     if not sys.platform.startswith("linux"):
-        return  # WebView2 (Windows) e WKWebView (macOS) não são Qt e já deixam a página local carregar da rede
+        return  # WebView2 (Windows) and WKWebView (macOS) are not Qt and already let a local page use the network
 
-    def allow() -> None:  # roda na thread da GUI: o Qt não deixa tocar widgets de outra
+    def allow() -> None:  # runs on the GUI thread: Qt does not allow touching widgets from another
         from qtpy.QtWebEngineCore import QWebEnginePage, QWebEngineSettings
 
         native: Any = win.native
         page = native.webview.page()
         attribute = QWebEngineSettings.WebAttribute
         page.settings().setAttribute(attribute.LocalContentCanAccessRemoteUrls, True)
-        # ligar a rede na página zera o acesso a arquivo herdado do perfil: sem isto o vendor/ (leaflet.css) não carrega
+        # enabling the network resets the file access inherited from the profile: without it vendor/ (leaflet.css) fails
         page.settings().setAttribute(attribute.LocalContentCanAccessFileUrls, True)
 
-        def permit(url: Any, feature: Any) -> None:  # só copiar e colar passa; câmera, microfone e o resto, não
-            # só a própria app (arquivo local): uma página de fora que entre na janela não lê a área de transferência
+        def permit(url: Any, feature: Any) -> None:  # only copy and paste pass; camera, microphone and the rest do not
+            # only the app itself (local file): an outside page that enters the window cannot read the clipboard
             wanted = feature == QWebEnginePage.Feature.ClipboardReadWrite and url.scheme() == "file"
             policy = QWebEnginePage.PermissionPolicy
             page.setFeaturePermission(
                 url, feature, policy.PermissionGrantedByUser if wanted else policy.PermissionDeniedByUser
             )
 
-        # o tratador do pywebview quebra com o PySide6 (passa int no lugar da política) e o pedido fica sem resposta
+        # pywebview's handler breaks with PySide6 (passes an int in place of the policy) and the request goes unanswered
         page.featurePermissionRequested.disconnect()
         page.featurePermissionRequested.connect(permit)
 
     def schedule() -> None:
         from qtpy.QtCore import QTimer
 
-        native: Any = win.native  # shortcut: só Qt (Linux); em outras GUIs falta o equivalente, quando precisar
+        native: Any = win.native  # shortcut: Qt only (Linux); other GUIs lack the equivalent, add it when needed
         QTimer.singleShot(0, native, allow)
 
     win.events.loaded += schedule
 
 
-QT_QUIET_RULE = "qt.qpa.wayland.textinput=false"  # avisa a cada foco no Wayland e não diz nada de útil
+QT_QUIET_RULE = "qt.qpa.wayland.textinput=false"  # warns on every focus on Wayland and says nothing useful
 
 
 def quiet_qt_logs() -> None:
-    """Cala o aviso do Qt a cada foco, somando à `QT_LOGGING_RULES` do usuário (a regra dele para a categoria vale)."""
+    """Silence Qt's per-focus warning, adding to the user's `QT_LOGGING_RULES` (their rule for the category wins)."""
     rules = os.environ.get("QT_LOGGING_RULES", "")
     if "qt.qpa.wayland.textinput" not in rules:
         os.environ["QT_LOGGING_RULES"] = ";".join(filter(None, (rules, QT_QUIET_RULE)))
 
 
 def headless_env() -> None:
-    """Prepara o Qt para rodar sem tela. Tem de vir antes de o webview iniciar; só faz algo no Linux."""
+    """Prepare Qt to run without a screen. Must come before the webview starts; only does anything on Linux."""
     if not sys.platform.startswith("linux"):
-        return  # shortcut: sem tela só no Linux/Qt; no Windows/macOS a janela aparece, quando alguém precisar
+        return  # shortcut: screenless on Linux/Qt only; on Windows/macOS the window shows, add it when someone needs it
     os.environ["QT_QPA_PLATFORM"] = "offscreen"
-    os.environ["QT_QUICK_BACKEND"] = "software"  # só offscreen sai em branco: o WebEngine precisa dos dois e do flag
+    os.environ["QT_QUICK_BACKEND"] = "software"  # offscreen alone renders blank: WebEngine needs both and the flag
     flags = os.environ.get("QTWEBENGINE_CHROMIUM_FLAGS", "")
     if "--disable-gpu" not in flags.split():
         os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = f"{flags} --disable-gpu".strip()
 
 
-OFF_SCREEN = -32000  # px; canto que nenhum monitor alcança
+OFF_SCREEN = -32000  # px; a corner no monitor reaches
 
 
 def _out_of_sight(headless: bool) -> dict[str, Any]:
-    """Argumentos de `create_window` para a janela não aparecer. No Linux quem esconde é o Qt (`headless_env`).
-    No Windows ela vai para fora da tela: escondido, o WebView2 para de desenhar e a foto sai em branco.
-    No macOS nasce escondida e `_ghost` a põe na tela transparente."""
+    """`create_window` arguments to keep the window out of sight. On Linux Qt hides it (`headless_env`).
+    On Windows it goes off-screen: hidden, WebView2 stops drawing and the photo comes out blank.
+    On macOS it is born hidden and `_ghost` puts it on screen, transparent."""
     if not headless or sys.platform.startswith("linux"):
         return {}
     if sys.platform == "win32":
@@ -329,8 +335,8 @@ def _out_of_sight(headless: bool) -> dict[str, Any]:
 
 
 def _ghost(win: webview.Window, headless: bool) -> None:
-    """macOS: a janela headless entra na tela com opacidade zero e sem receber o mouse. Só escondida, o WKWebView
-    segura animações e `requestAnimationFrame`; posta fora da tela pelo pywebview, a janela nem abre."""
+    """macOS: the headless window goes on screen with zero opacity and ignoring the mouse. Only hidden, WKWebView
+    holds back animations and `requestAnimationFrame`; placed off-screen by pywebview, it does not even open."""
     if not headless or sys.platform != "darwin":
         return
 
@@ -357,9 +363,9 @@ def run_native(
     headless: bool = False,
     screenshot: str | Path | None = None,
 ) -> State:
-    """Abre a janela e roda até ela fechar. `driver(transport)` roda numa thread com a janela aberta (testes).
+    """Open the window and run until it closes. `driver(transport)` runs on a thread with the window open (tests).
 
-    `headless` esconde a janela; `screenshot` (que implica headless) salva um PNG da página montada e fecha.
+    `headless` hides the window; `screenshot` (which implies headless) saves a PNG of the mounted page and closes.
     """
     quiet_qt_logs()
     if headless or screenshot:
@@ -377,12 +383,12 @@ def run_native(
         text_select=True,
         width=app.size[0],
         height=app.size[1],
-        min_size=app.size if screenshot else app.min_size,  # a foto tem de sair do tamanho pedido
+        min_size=app.size if screenshot else app.min_size,  # the photo must come out at the requested size
         menu=_menu(menus, session) if menus else [],
         background_color="#0a0a0a" if app.theme == "dark" else "#ffffff",
         confirm_close=app.confirm_close,
         frameless=app.frameless,
-        easy_drag=False,  # arrasta só pela TitleBar (.pywebview-drag-region), não pela janela toda
+        easy_drag=False,  # drags only by the TitleBar (.pywebview-drag-region), not the whole window
     )
     if win is not None:
         win.expose(*bridge(session))
@@ -390,15 +396,17 @@ def run_native(
         _listen_drops(win, session)
         _ghost(win, transport.headless)
         _allow_remote(win)
-        win.events.closing += session.close  # on_close roda com a janela ainda aberta; devolver False cancela o fechar
-        win.events.closed += session.close_windows  # fechar a principal fecha as outras
+        win.events.closing += (
+            session.close
+        )  # on_close runs with the window still open; returning False cancels the close
+        win.events.closed += session.close_windows  # closing the main one closes the others
     gui = "qt" if sys.platform.startswith("linux") else None
     if smoke is not None:
         driver = partial(_smoke, seconds=smoke)
     if screenshot is not None:
         driver = partial(_screenshot, path=Path(screenshot))
     if driver is None:
-        # DevTools abre uma porta de depuração remota em localhost: só com pedido explícito, não com todo --dev
+        # DevTools opens a remote debugging port on localhost: only on explicit request, not with every --dev
         webview.start(gui=gui, debug=app.dev and os.environ.get("ARDOR_DEVTOOLS") == "1")
     else:
         webview.start(driver, (transport,), gui=gui)
@@ -407,7 +415,7 @@ def run_native(
 
 
 def _smoke(transport: NativeTransport, seconds: float) -> None:
-    """Abre, espera, confere que a página montou e fecha. Imprime o resultado (para testes de fumaça)."""
+    """Open, wait, check the page mounted and close. Prints the result (for smoke tests)."""
     time.sleep(seconds)
     mounted = transport.win.evaluate_js("document.querySelectorAll('[data-id]').length") if transport.win else 0
     print(json.dumps({"mode": "native", "mounted_nodes": mounted, "ok": bool(mounted)}))
@@ -415,23 +423,25 @@ def _smoke(transport: NativeTransport, seconds: float) -> None:
 
 
 def _screenshot(transport: NativeTransport, path: Path, timeout: float = 15.0) -> None:
-    """Espera a página montar, salva um PNG da view e fecha. Imprime o resultado em JSON."""
+    """Wait for the page to mount, save a PNG of the view and close. Prints the result as JSON."""
     win: Any = transport.win
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline and not _mounted(win):
         time.sleep(0.05)
-    time.sleep(1.0)  # deixa fontes, transições e animações de entrada terminarem antes da foto
+    time.sleep(1.0)  # let fonts, transitions and entrance animations finish before the photo
     grab = _grab_qt if sys.platform.startswith("linux") else _grab_winforms if sys.platform == "win32" else _grab_cocoa
     try:
         ok = grab(win, path)
-    except Exception as exc:  # a foto é diagnóstico: o erro vai para a saída, e a janela fecha do mesmo jeito
-        print(f"ardor: screenshot falhou: {exc!r}", file=sys.stderr)
+    except (
+        Exception
+    ) as exc:  # the photo is diagnostic: the error goes to the output, and the window closes all the same
+        print(f"ardor: screenshot failed: {exc!r}", file=sys.stderr)
         ok = False
     print(json.dumps({"mode": "native", "screenshot": str(path), "ok": ok}))
     transport.close()
 
 
-GRAB_TIMEOUT = 10  # segundos esperando a GUI entregar a imagem
+GRAB_TIMEOUT = 10  # seconds waiting for the GUI to deliver the image
 
 
 def _grab_qt(win: Any, path: Path) -> bool:
@@ -440,7 +450,7 @@ def _grab_qt(win: Any, path: Path) -> bool:
     saved: list[bool] = []
     done = threading.Event()
 
-    def grab() -> None:  # roda na thread da GUI: o Qt não deixa tocar widgets de outra
+    def grab() -> None:  # runs on the GUI thread: Qt does not allow touching widgets from another
         saved.append(win.native.webview.grab().save(str(path)))
         done.set()
 
@@ -450,7 +460,7 @@ def _grab_qt(win: Any, path: Path) -> bool:
 
 
 def _grab_winforms(win: Any, path: Path) -> bool:
-    """WebView2: `CapturePreviewAsync` grava o PNG num stream; a chamada tem de sair da thread da janela."""
+    """WebView2: `CapturePreviewAsync` writes the PNG to a stream; the call must leave the window's thread."""
     from Microsoft.Web.WebView2.Core import CoreWebView2CapturePreviewImageFormat  # ty: ignore[import-not-found]
     from System import Action  # ty: ignore[import-not-found]
     from System.IO import FileMode, FileStream  # ty: ignore[import-not-found]
@@ -473,7 +483,7 @@ def _grab_winforms(win: Any, path: Path) -> bool:
 
 
 def _grab_cocoa(win: Any, path: Path) -> bool:
-    """WKWebView: `takeSnapshot` devolve um NSImage num retorno de chamada, na thread principal."""
+    """WKWebView: `takeSnapshot` returns an NSImage in a callback, on the main thread."""
     import AppKit  # ty: ignore[import-not-found]
     from PyObjCTools import AppHelper  # ty: ignore[import-not-found]
     from webview.platforms.cocoa import BrowserView
@@ -497,5 +507,5 @@ def _grab_cocoa(win: Any, path: Path) -> bool:
 def _mounted(win: Any) -> bool:
     try:
         return int(win.evaluate_js("document.querySelectorAll('[data-id]').length") or 0) > 1
-    except Exception:  # a página ainda está carregando
+    except Exception:  # the page is still loading
         return False

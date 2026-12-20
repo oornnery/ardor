@@ -1,4 +1,4 @@
-"""Quadros: Kanban (cartões que se arrastam entre colunas) e Tour (passo a passo guiado sobre a página)."""
+"""Boards: Kanban (cards dragged between columns) and Tour (guided step-by-step over the page)."""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ type Handler = Callable[..., Any]
 
 def _index_of(data: object, size: int, what: str) -> int:
     if isinstance(data, bool) or not isinstance(data, int) or not 0 <= data < size:
-        raise ValueError(f"{what} fora do intervalo esperado")
+        raise ValueError(f"{what} outside the expected range")
     return data
 
 
@@ -25,7 +25,7 @@ def _index_of(data: object, size: int, what: str) -> int:
 
 @dataclass(frozen=True, slots=True)
 class KanbanCard:
-    """Cartão do `Kanban`. `id` é único no quadro; `badge` é uma etiqueta curta (com `tone`)."""
+    """`Kanban` card. `id` is unique on the board; `badge` is a short tag (with `tone`)."""
 
     id: str
     title: str
@@ -36,7 +36,7 @@ class KanbanCard:
 
 @dataclass(frozen=True, slots=True)
 class KanbanColumn:
-    """Coluna do `Kanban`: `id` único, título e os cartões, de cima para baixo."""
+    """`Kanban` column: unique `id`, title and the cards, top to bottom."""
 
     id: str
     title: str
@@ -47,9 +47,9 @@ class KanbanColumn:
 
 
 class KanbanMove(NamedTuple):
-    """O que `on_move` recebe: o cartão (como está nos dados), o `id` da coluna de destino e a posição nela.
+    """What `on_move` receives: the card (as in the data), the destination column `id` and the position in it.
 
-    `index` conta na coluna sem o cartão (0 = topo). `card, column, index = move` também funciona.
+    `index` counts in the column without the card (0 = top). `card, column, index = move` also works.
     """
 
     card: KanbanCard
@@ -57,7 +57,7 @@ class KanbanMove(NamedTuple):
     index: int
 
     def apply(self, columns: Iterable[KanbanColumn]) -> tuple[KanbanColumn, ...]:
-        """As colunas com o cartão no lugar novo (para o handler gravar no estado)."""
+        """The columns with the card in its new place (for the handler to write to state)."""
         out = []
         for col in columns:
             cards = [c for c in col.cards if c.id != self.card.id]
@@ -68,18 +68,18 @@ class KanbanMove(NamedTuple):
 
 
 def _clean_move(data: object, columns: tuple[KanbanColumn, ...], shown: Callable[[KanbanCard], bool]) -> KanbanMove:
-    """Valida `[id do cartão, id da coluna, posição]` contra os dados de agora.
+    """Validate `[card id, column id, position]` against the current data.
 
-    A posição vem contada entre os cartões à vista; sai contada na coluna inteira, para o filtro não perder
-    os escondidos.
+    The position arrives counted among the visible cards; it leaves counted in the whole column, so the filter
+    does not lose the hidden ones.
     """
     if not isinstance(data, (list, tuple)) or len(data) != 3:
-        raise ValueError("movimento de cartão inválido")
+        raise ValueError("invalid card move")
     card_id, column_id, index = data
     cards = {c.id: c for col in columns for c in col.cards}
     target = next((col for col in columns if col.id == column_id), None)
     if not isinstance(card_id, str) or card_id not in cards or target is None:
-        raise ValueError("cartão ou coluna desconhecidos")
+        raise ValueError("unknown card or column")
     rest = [c for c in target.cards if c.id != card_id]
     seen = [c for c in rest if shown(c)]
     if (
@@ -88,7 +88,7 @@ def _clean_move(data: object, columns: tuple[KanbanColumn, ...], shown: Callable
         or not isinstance(index, int)
         or not 0 <= index <= len(seen)
     ):
-        raise ValueError("posição de cartão inválida")
+        raise ValueError("invalid card position")
     full = rest.index(seen[index]) if index < len(seen) else (rest.index(seen[-1]) + 1 if seen else len(rest))
     return KanbanMove(cards[card_id], target.id, full)
 
@@ -97,9 +97,9 @@ def _check_board(columns: tuple[KanbanColumn, ...]) -> None:
     ids = [c.id for c in columns]
     cards = [card.id for col in columns for card in col.cards]
     if not all(isinstance(i, str) for i in (*ids, *cards)):
-        raise ValueError("ids de coluna e de cartão do Kanban são textos")
+        raise ValueError("Kanban column and card ids must be text")
     if len(set(ids)) != len(ids) or len(set(cards)) != len(cards):
-        raise ValueError("ids de coluna e de cartão precisam ser únicos no Kanban")
+        raise ValueError("Kanban column and card ids must be unique")
 
 
 def _card_json(card: KanbanCard) -> dict[str, str]:
@@ -108,13 +108,13 @@ def _card_json(card: KanbanCard) -> dict[str, str]:
 
 
 class Kanban(Node):
-    """Quadro de colunas com cartões que se arrastam, dentro da coluna e entre colunas.
+    """Board of columns with cards that drag, within a column and between columns.
 
-    `Kanban(s.columns, on_move=Board.move)`: `on_move(state, move)` recebe um `KanbanMove` (`card`, `column`,
-    `index`) já validado contra `columns`; o handler grava as colunas novas (`move.apply(columns)`). Sem
-    `on_move` o quadro é só de leitura. `filter=` (cartão -> bool) esconde cartões sem tirá-los dos dados: o
-    `index` do movimento continua valendo na coluna inteira. Arrastar com o mouse (o cartão segue o ponteiro e
-    os vizinhos abrem espaço) ou pelo teclado: Espaço pega e solta, as setas movem, Esc cancela; cada passo é anunciado.
+    `Kanban(s.columns, on_move=Board.move)`: `on_move(state, move)` receives a `KanbanMove` (`card`, `column`,
+    `index`) already validated against `columns`; the handler writes the new columns (`move.apply(columns)`). Without
+    `on_move` the board is read-only. `filter=` (card -> bool) hides cards without removing them from the data: the
+    move `index` still holds in the whole column. Drag with the mouse (the card follows the pointer and the
+    neighbors make room) or by keyboard: Space picks up and drops, arrows move, Esc cancels; each step is announced.
     """
 
     kind = "kanban"
@@ -149,7 +149,7 @@ _SIDES = ("top", "bottom", "left", "right")
 
 @dataclass(frozen=True, slots=True)
 class TourStep:
-    """Um passo do `Tour`: `target` é a `key` (ou o `id` do elemento) a destacar; `side` é o lado do balão."""
+    """A `Tour` step: `target` is the `key` (or the element `id`) to highlight; `side` is the side of the bubble."""
 
     target: str
     title: str
@@ -158,18 +158,18 @@ class TourStep:
 
     def __post_init__(self) -> None:
         if not self.target:
-            raise ValueError("TourStep precisa de um target")
+            raise ValueError("TourStep needs a target")
         _placement(self.side, "center")
 
 
 class Tour(Node):
-    """Passo a passo guiado: recorta o elemento do passo atual e põe ao lado um balão com título, texto,
-    "n de m" e Voltar, Próximo (Concluir no último) e Pular.
+    """Guided step-by-step: cuts out the current step element and puts beside it a bubble with title, text,
+    "n of m" and Back, Next (Done on the last) and Skip.
 
-    `Tour([TourStep("campo", "Nome", "Comece por aqui.")], step=Dash.tour, on_step=..., on_close=...)`.
-    `step` é o índice no estado (`None` = fechado); `bind` como nos outros controles: com um campo, a gravação é
-    automática; com um valor, `on_step(state, índice)` e `on_close(state)` mudam o estado. O alvo é achado pela
-    `key` do nó; a página rola até ele. Esc fecha, ← e → navegam e o foco fica preso no balão.
+    `Tour([TourStep("field", "Name", "Start here.")], step=Dash.tour, on_step=..., on_close=...)`.
+    `step` is the index in state (`None` = closed); `bind` as in the other controls: with a field, writing is
+    automatic; with a value, `on_step(state, index)` and `on_close(state)` change the state. The target is found by the
+    node `key`; the page scrolls to it. Esc closes, ← and → navigate and focus stays trapped in the bubble.
     """
 
     kind = "tour"
@@ -189,5 +189,5 @@ class Tour(Node):
             _index_of(current, len(items), "step")
         data = [{"target": s.target, "title": s.title, "text": s.text, "side": s.side} for s in items]
         super().__init__(steps=data, step=current, **props)
-        self.on("step", on_step or setter, clean=lambda data: _index_of(data, len(items), "passo"))
-        self.on("close", on_close or setter, None)  # fecha: grava `None`, venha o que vier da página
+        self.on("step", on_step or setter, clean=lambda data: _index_of(data, len(items), "step"))
+        self.on("close", on_close or setter, None)  # closes: writes `None`, whatever comes from the page

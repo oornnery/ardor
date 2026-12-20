@@ -49,7 +49,7 @@ def web_app(monkeypatch):
     deadline = time.monotonic() + 3
     while not printed and time.monotonic() < deadline:
         time.sleep(0.01)
-    url = printed[0].split(" em ")[1]
+    url = printed[0].split(" at ")[1]
     base, token = url.split("/#token=")
     yield base, token
     thread.join(timeout=5)

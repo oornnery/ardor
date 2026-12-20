@@ -89,7 +89,7 @@ def test_area_has_gradient_and_stacking_sums_series():
 
 
 def test_stacked_rejects_negative_values():
-    with pytest.raises(ValueError, match="não negativos"):
+    with pytest.raises(ValueError, match="non-negative"):
         AreaChart({"a": (1, -2)}, stacked=True)
 
 
@@ -117,7 +117,7 @@ def test_pie_donut_center_and_slices():
 def test_pie_single_slice_and_empty():
     assert 'class="slice"' in render(PieChart, {"A": 5})
     assert "<path" not in render(PieChart, {})
-    with pytest.raises(ValueError, match="negativos"):
+    with pytest.raises(ValueError, match="negative"):
         PieChart({"A": -1})
 
 
@@ -129,7 +129,7 @@ def test_radial_single_and_rings():
     assert rings.count('class="ring"') == 2
     assert tips(rings)[1] == ["", [["B", "40", 2]]]
     assert "ring-arc" not in render(RadialChart, 0)
-    with pytest.raises(ValueError, match="anéis"):
+    with pytest.raises(ValueError, match="rings"):
         RadialChart({str(n): n for n in range(6)})
     with pytest.raises(ValueError, match="maximum"):
         RadialChart(1, maximum=0)

@@ -145,19 +145,19 @@ def test_construction_rejects_bad_data():
         FlowNode("x", "x", 0, 0, "magia")  # ty: ignore[invalid-argument-type]
     with pytest.raises(ValueError, match="status"):
         FlowNode("x", "x", 0, 0, status="parado")  # ty: ignore[invalid-argument-type]
-    with pytest.raises(ValueError, match="finito"):
+    with pytest.raises(ValueError, match="finite"):
         FlowNode("x", "x", float("nan"), 0)
     with pytest.raises(ValueError, match="id"):
         FlowNode("x" * 65, "x", 0, 0)
-    with pytest.raises(ValueError, match="repetidas"):
+    with pytest.raises(ValueError, match="duplicate"):
         FlowNode("x", "x", 0, 0, inputs=("in", "in"))
     with pytest.raises(KeyError):
         FlowNode("x", "x", 0, 0, icon="nao-existe")
-    with pytest.raises(ValueError, match="ciclo"):
+    with pytest.raises(ValueError, match="cycle"):
         FlowEditor(NODES, (*EDGES, FlowEdge("e3", "c", "a")))
-    with pytest.raises(ValueError, match="únicos"):
+    with pytest.raises(ValueError, match="unique"):
         FlowEditor((*NODES, NODES[0]), ())
-    with pytest.raises(ValueError, match="não existe"):
+    with pytest.raises(ValueError, match="does not exist"):
         FlowEditor(NODES, (FlowEdge("e9", "a", "z"),))
 
 

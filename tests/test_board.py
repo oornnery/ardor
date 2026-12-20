@@ -97,9 +97,9 @@ def test_without_on_move_the_board_is_read_only():
 
 
 def test_duplicate_ids_raise():
-    with pytest.raises(ValueError, match="únicos"):
+    with pytest.raises(ValueError, match="unique"):
         Kanban([KanbanColumn("a", "A", (KanbanCard("1", "x"),)), KanbanColumn("b", "B", (KanbanCard("1", "y"),))])
-    with pytest.raises(ValueError, match="únicos"):
+    with pytest.raises(ValueError, match="unique"):
         Kanban([KanbanColumn("a", "A"), KanbanColumn("a", "B")])
 
 
@@ -169,5 +169,5 @@ def test_filter_hides_cards_and_keeps_the_index_in_the_whole_column():
 
 
 def test_ids_must_be_text():
-    with pytest.raises(ValueError, match="textos"):
+    with pytest.raises(ValueError, match="text"):
         Kanban([KanbanColumn("a", "A", (KanbanCard(1, "Um"),))])  # ty: ignore[invalid-argument-type]

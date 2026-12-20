@@ -1,4 +1,4 @@
-"""Validação do que chega do JS antes de gravar no estado (tipos, opções e faixas)."""
+"""Validation of what arrives from the JS before writing to state (types, options and ranges)."""
 
 from __future__ import annotations
 
@@ -17,23 +17,23 @@ _COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
 _MAX_TAG_LEN = 64
 _MAX_TAGS = 100
 
-# ---------------------------------------------------------------- validação do que vem do JS
+# ---------------------------------------------------------------- validation of what comes from the JS
 
 
 def _same(a: Any, b: Any) -> bool:
-    """Igualdade que não confunde True com 1."""
+    """Equality that does not confuse True with 1."""
     return isinstance(a, bool) == isinstance(b, bool) and a == b
 
 
 def _clean_text(data: Any) -> str:
     if not isinstance(data, str):
-        raise ValueError("texto esperado")
+        raise ValueError("text expected")
     return data
 
 
 def _clean_bool(data: Any) -> bool:
     if not isinstance(data, bool):
-        raise ValueError("booleano esperado")
+        raise ValueError("boolean expected")
     return data
 
 
@@ -41,7 +41,7 @@ def _clean_number(
     data: Any, *, minimum: float | None = None, maximum: float | None = None, integer: bool = False
 ) -> int | float:
     if isinstance(data, bool) or not isinstance(data, (int, float)) or not math.isfinite(data):
-        raise ValueError("número esperado")
+        raise ValueError("number expected")
     if minimum is not None:
         data = max(data, minimum)
     if maximum is not None:
@@ -56,7 +56,7 @@ def _clean_slider(data: Any, minimum: float, maximum: float, *, span: bool, inte
     if not span:
         return one(data)
     if not isinstance(data, (list, tuple)) or len(data) != 2:
-        raise ValueError("intervalo esperado")
+        raise ValueError("range expected")
     low, high = one(data[0]), one(data[1])
     return (low, high) if low <= high else (high, low)
 
@@ -65,14 +65,14 @@ def _clean_choice(data: Any, values: list[Any]) -> Any:
     for value in values:
         if _same(data, value):
             return value
-    raise ValueError("valor fora das opções")
+    raise ValueError("value not in options")
 
 
 def _clean_choices(data: Any, values: list[Any]) -> tuple[Any, ...]:
     if not isinstance(data, (list, tuple)):
-        raise ValueError("lista esperada")
+        raise ValueError("list expected")
     if len(data) > len(values):
-        raise ValueError("mais itens do que opções")
+        raise ValueError("more items than options")
     out: list[Any] = []
     for item in data:
         value = _clean_choice(item, values)
@@ -85,24 +85,24 @@ def _clean_date(data: Any) -> str:
     if data == "":
         return ""
     if not isinstance(data, str) or not _DATE_RE.match(data):
-        raise ValueError("data ISO esperada (AAAA-MM-DD)")
+        raise ValueError("ISO date expected (YYYY-MM-DD)")
     try:
         date.fromisoformat(data)
     except ValueError:
-        raise ValueError("data inválida") from None
+        raise ValueError("invalid date") from None
     return data
 
 
 def _clean_color(data: Any) -> str:
     if not isinstance(data, str) or not _COLOR_RE.match(data):
-        raise ValueError("cor #rrggbb esperada")
+        raise ValueError("#rrggbb color expected")
     return data.lower()
 
 
 def _digits_cleaner(length: int) -> Callable[[Any], str]:
     def clean(data: Any) -> str:
         if not isinstance(data, str) or len(data) > length or (data and not (data.isascii() and data.isdigit())):
-            raise ValueError("código inválido")
+            raise ValueError("invalid code")
         return data
 
     return clean
@@ -110,14 +110,14 @@ def _digits_cleaner(length: int) -> Callable[[Any], str]:
 
 def _clean_tags(data: Any) -> tuple[str, ...]:
     if not isinstance(data, (list, tuple)) or len(data) > _MAX_TAGS:
-        raise ValueError("etiquetas inválidas")
+        raise ValueError("invalid tags")
     out: list[str] = []
     for item in data:
         if not isinstance(item, str):
-            raise ValueError("etiqueta não é texto")
+            raise ValueError("tag is not text")
         tag = item.strip()
         if not tag or len(tag) > _MAX_TAG_LEN:
-            raise ValueError("etiqueta inválida")
+            raise ValueError("invalid tag")
         if tag not in out:
             out.append(tag)
     return tuple(out)
@@ -125,18 +125,18 @@ def _clean_tags(data: Any) -> tuple[str, ...]:
 
 def _clean_rating(data: Any, maximum: int) -> int:
     if isinstance(data, bool) or not isinstance(data, int) or not 0 <= data <= maximum:
-        raise ValueError("nota fora do intervalo")
+        raise ValueError("rating out of range")
     return data
 
 
 def _clean_page(data: Any, pages: int) -> int:
     if isinstance(data, bool) or not isinstance(data, int):
-        raise ValueError("página esperada")
+        raise ValueError("page expected")
     return max(1, min(data, pages))
 
 
 def _clean_handler(clean: Callable[[Any], Any], setter: Any) -> Handler | None:
-    """Setter que valida o dado antes de gravar; None quando o controle só tem um valor fixo."""
+    """Setter that validates the data before writing; None when the control only has a fixed value."""
     if setter is None:
         return None
 
@@ -147,13 +147,13 @@ def _clean_handler(clean: Callable[[Any], Any], setter: Any) -> Handler | None:
 
 
 def _options(options: Iterable[Iterable[Any]]) -> list[dict[str, Any]]:
-    """Normaliza `(valor, rótulo[, ícone ou "dot:<tom>"])` para o JS."""
+    """Normalize `(value, label[, icon or "dot:<tone>"])` for the JS."""
     out: list[dict[str, Any]] = []
     for option in options:
         value, label, *rest = option
         item: dict[str, Any] = {"value": value, "label": str(label)}
         if rest and rest[0]:
-            # "dot:success" põe um ponto de estado no lugar do ícone
+            # "dot:success" puts a status dot in place of the icon
             kind, _, tone = str(rest[0]).partition("dot:")
             if tone and not kind:
                 item["dot"] = tone

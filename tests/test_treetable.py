@@ -64,7 +64,7 @@ def test_rejects_unknown_pick(data):
 
 
 def test_duplicate_ids_raise():
-    with pytest.raises(ValueError, match="repetido"):
+    with pytest.raises(ValueError, match="duplicate"):
         TreeTable([TreeRow("a"), TreeRow("b", children=[TreeRow("a")])], COLS)
 
 

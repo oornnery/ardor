@@ -1,7 +1,7 @@
-"""Whiteboard: quadro branco infinito para desenhar formas, setas, traço livre, texto e notas.
+"""Whiteboard: infinite whiteboard to draw shapes, arrows, freehand strokes, text and notes.
 
-As formas ficam no estado da app (uma tupla de `Shape`). A página edita localmente (mover, redimensionar, desfazer,
-pan e zoom não passam pelo Python) e manda a lista inteira ao soltar o ponteiro; o Python valida tudo.
+The shapes live in the app state (a tuple of `Shape`). The page edits locally (move, resize, undo,
+pan and zoom do not go through Python) and sends the whole list on pointer release; Python validates everything.
 """
 
 from __future__ import annotations
@@ -22,12 +22,12 @@ type Tool = Literal["select", "hand", "rect", "ellipse", "diamond", "line", "arr
 SHAPE_TYPES = ("rect", "ellipse", "diamond", "line", "arrow", "pen", "text", "note")
 TOOLS = ("select", "hand", "rect", "ellipse", "diamond", "line", "arrow", "pen", "text", "note", "eraser")
 COLORS = ("default", "primary", "destructive", "success", "warning", "info")
-MAX_SHAPES = 2000  # formas no quadro
-MAX_POINTS = 2000  # pontos de um traço livre
-MAX_TOTAL_POINTS = 200_000  # pontos de todos os traços do quadro juntos
-MAX_TEXT = 2000  # caracteres do texto de uma forma
-MAX_ID = 64  # caracteres do id
-MAX_COORD = 1_000_000  # limite de cada coordenada e tamanho, em unidades do quadro
+MAX_SHAPES = 2000  # shapes on the board
+MAX_POINTS = 2000  # points of a freehand stroke
+MAX_TOTAL_POINTS = 200_000  # points of all strokes on the board together
+MAX_TEXT = 2000  # characters of a shape text
+MAX_ID = 64  # characters of the id
+MAX_COORD = 1_000_000  # limit of each coordinate and size, in board units
 FIELDS = frozenset({"id", "type", "x", "y", "w", "h", "points", "text", "color", "fill"})
 ICONS = {
     "select": "mouse-pointer-2",
@@ -51,21 +51,21 @@ ICONS = {
 
 def _number(value: Any, name: str) -> int | float:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
-        raise ValueError(f"{name} precisa ser um número finito")
-    if abs(value) > MAX_COORD:  # antes do isfinite: `math.isfinite(10**400)` estoura
-        raise ValueError(f"{name} fora do limite de ±{MAX_COORD}")
+        raise ValueError(f"{name} must be a finite number")
+    if abs(value) > MAX_COORD:  # before isfinite: `math.isfinite(10**400)` overflows
+        raise ValueError(f"{name} outside the limit of ±{MAX_COORD}")
     if not math.isfinite(value):
-        raise ValueError(f"{name} precisa ser um número finito")
+        raise ValueError(f"{name} must be a finite number")
     return value
 
 
 @dataclass(frozen=True, slots=True)
 class Shape:
-    """Uma forma do `Whiteboard`. `id` é único no quadro; `type` é um de `SHAPE_TYPES`.
+    """A `Whiteboard` shape. `id` is unique on the board; `type` is one of `SHAPE_TYPES`.
 
-    `x`, `y` é o canto de cima à esquerda (em `line` e `arrow`, o início; `w`, `h` vai até o fim e pode ser
-    negativo). `points` só existe no traço livre (`pen`) e fica relativo a `x`, `y`. `color` é um token do tema
-    (`COLORS`); `fill` preenche retângulo, elipse e losango. `text` aparece dentro da forma (nunca é HTML).
+    `x`, `y` is the top-left corner (for `line` and `arrow`, the start; `w`, `h` reaches the end and can be
+    negative). `points` only exists on the freehand stroke (`pen`) and is relative to `x`, `y`. `color` is a theme token
+    (`COLORS`); `fill` fills rectangle, ellipse and diamond. `text` shows inside the shape (never HTML).
     """
 
     id: str
@@ -81,25 +81,25 @@ class Shape:
 
     def __post_init__(self) -> None:
         if not isinstance(self.id, str) or not 0 < len(self.id) <= MAX_ID:
-            raise ValueError(f"id da forma precisa ser um texto de 1 a {MAX_ID} letras")
+            raise ValueError(f"shape id must be a text of 1 to {MAX_ID} characters")
         if self.type not in SHAPE_TYPES:
-            raise ValueError(f"tipo {self.type!r} desconhecido; use {', '.join(SHAPE_TYPES)}")
+            raise ValueError(f"unknown type {self.type!r}; use {', '.join(SHAPE_TYPES)}")
         if self.color not in COLORS:
-            raise ValueError(f"cor {self.color!r} desconhecida; use {', '.join(COLORS)}")
+            raise ValueError(f"unknown color {self.color!r}; use {', '.join(COLORS)}")
         if not isinstance(self.text, str) or len(self.text) > MAX_TEXT:
-            raise ValueError(f"texto precisa ter no máximo {MAX_TEXT} letras")
+            raise ValueError(f"text must have at most {MAX_TEXT} characters")
         if not isinstance(self.fill, bool):
-            raise ValueError("fill precisa ser verdadeiro ou falso")
+            raise ValueError("fill must be true or false")
         for name in ("x", "y", "w", "h"):
             _number(getattr(self, name), name)
         if not isinstance(self.points, (list, tuple)) or len(self.points) > MAX_POINTS:
-            raise ValueError(f"points precisa ser uma lista de até {MAX_POINTS} pontos")
+            raise ValueError(f"points must be a list of up to {MAX_POINTS} points")
         if self.points and self.type != "pen":
-            raise ValueError("só o traço livre (pen) tem points")
+            raise ValueError("only the freehand stroke (pen) has points")
         pairs = []
         for point in self.points:
             if not isinstance(point, (list, tuple)) or len(point) != 2:
-                raise ValueError("cada ponto é um par (x, y)")
+                raise ValueError("each point is an (x, y) pair")
             pairs.append((_number(point[0], "ponto x"), _number(point[1], "ponto y")))
         object.__setattr__(self, "points", tuple(pairs))
 
@@ -121,43 +121,44 @@ class Shape:
 def _check_all(shapes: Iterable[Any]) -> tuple[Shape, ...]:
     items = tuple(shapes)
     if len(items) > MAX_SHAPES:
-        raise ValueError(f"o quadro aceita até {MAX_SHAPES} formas")
+        raise ValueError(f"the board accepts up to {MAX_SHAPES} shapes")
     if not all(isinstance(s, Shape) for s in items):
-        raise ValueError("o quadro só guarda `Shape`")
+        raise ValueError("the board only holds `Shape`")
     if len({s.id for s in items}) != len(items):
-        raise ValueError("os `id` das formas precisam ser únicos")
+        raise ValueError("shape `id`s must be unique")
     if sum(len(s.points) for s in items) > MAX_TOTAL_POINTS:
-        raise ValueError(f"o quadro aceita até {MAX_TOTAL_POINTS} pontos de traço no total")
+        raise ValueError(f"the board accepts up to {MAX_TOTAL_POINTS} stroke points in total")
     return items
 
 
 def _clean_shapes(data: Any) -> tuple[Shape, ...]:
-    """O que a página mandou (lista de dicts) como tupla de `Shape`; `ValueError` se algo não vale."""
+    """What the page sent (list of dicts) as a tuple of `Shape`; `ValueError` if anything is invalid."""
     if not isinstance(data, (list, tuple)) or len(data) > MAX_SHAPES:
-        raise ValueError("lista de formas inválida")
+        raise ValueError("invalid shape list")
     items: list[Shape] = []
     points = 0
     for raw in data:
         if not isinstance(raw, dict) or not set(raw) <= FIELDS:
-            raise ValueError("forma inválida")
+            raise ValueError("invalid shape")
         try:
             items.append(Shape(**raw))
-        except TypeError as exc:  # campo faltando (`id` ou `type`)
-            raise ValueError("forma inválida") from exc
+        except TypeError as exc:  # missing field (`id` or `type`)
+            raise ValueError("invalid shape") from exc
         points += len(items[-1].points)
-        if points > MAX_TOTAL_POINTS:  # recusa cedo, sem validar o resto
-            raise ValueError(f"o quadro aceita até {MAX_TOTAL_POINTS} pontos de traço no total")
+        if points > MAX_TOTAL_POINTS:  # refuse early, without validating the rest
+            raise ValueError(f"the board accepts up to {MAX_TOTAL_POINTS} stroke points in total")
     return _check_all(items)
 
 
 class Whiteboard(Node):
-    """Quadro branco infinito: barra de ferramentas, cores, pan e zoom, seleção, desfazer e edição de texto.
+    """Infinite whiteboard: toolbar, colors, pan and zoom, selection, undo and text editing.
 
-    `Whiteboard(Board.shapes)` liga a tupla de `Shape` a um campo do estado e grava sozinho; `Whiteboard(shapes,
-    on_change=Board.draw)` chama `draw(state, shapes)` no lugar. A página manda a lista toda ao soltar o ponteiro,
-    já validada (`ValueError` recusa a mudança). `tool` é a ferramenta de partida (`TOOLS`); `readonly=True` só deixa
-    pan e zoom; `grid=False` tira a grade de pontos; `height` é a altura do quadro. Atalhos: V mão H, R, O, D, L, A,
-    P, T, N, E; Delete apaga, Ctrl+D duplica, Ctrl+A tudo, setas movem, Ctrl+Z desfaz, Esc volta a selecionar.
+    `Whiteboard(Board.shapes)` binds the `Shape` tuple to a state field and writes on its own; `Whiteboard(shapes,
+    on_change=Board.draw)` calls `draw(state, shapes)` instead. The page sends the whole list on pointer release,
+    already validated (`ValueError` rejects the change). `tool` is the starting tool (`TOOLS`); `readonly=True` only
+    allows pan and zoom; `grid=False` removes the dot grid; `height` is the board height. Shortcuts: V hand H, R, O,
+    D, L, A, P, T, N, E; Delete erases, Ctrl+D duplicates, Ctrl+A all, arrows move, Ctrl+Z undoes, Esc goes back to
+    select.
     """
 
     kind = "whiteboard"
@@ -176,7 +177,7 @@ class Whiteboard(Node):
         **props: Any,
     ) -> None:
         if tool not in TOOLS:
-            raise ValueError(f"ferramenta {tool!r} desconhecida; use {', '.join(TOOLS)}")
+            raise ValueError(f"unknown tool {tool!r}; use {', '.join(TOOLS)}")
         current, setter = bind(shapes, kind="Whiteboard")
         items = _check_all(current or ())
         super().__init__(

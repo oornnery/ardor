@@ -1,12 +1,12 @@
-"""A sessão: estado atual, árvore atual, fila de eventos e o lote de patches.
+"""The session: current state, current tree, event queue and the patch batch.
 
-Os transportes (nativo e web) só chamam `ready`, `event` e `rows`, e recebem mensagens por `transport.send`.
-Tudo o que muda o estado roda numa única thread de trabalho, um evento por vez, na ordem de chegada. Handlers
-`async def` rodam num loop asyncio à parte e entregam o que mudaram à thread de trabalho a cada `await`.
+Transports (native and web) only call `ready`, `event` and `rows`, and receive messages through `transport.send`.
+Everything that changes state runs on a single worker thread, one event at a time, in arrival order. `async def`
+handlers run on a separate asyncio loop and hand what they changed to the worker thread at each `await`.
 
-Cada janela (`Screen`) tem a sua view, o seu transporte, a sua árvore e os seus handlers; o estado é um só.
-Uma mudança de estado remonta a view de todas as janelas abertas. Os efeitos de tela de um evento vão para a
-janela de onde ele veio (`origin`); o que não vem de uma janela (timer, background, menu) vai para a principal.
+Each window (`Screen`) has its own view, transport, tree and handlers; the state is shared.
+A state change rebuilds the view of every open window. An event's screen effects go to the window it came from
+(`origin`); what does not come from a window (timer, background, menu) goes to the main one.
 """
 
 from __future__ import annotations
@@ -33,11 +33,11 @@ if TYPE_CHECKING:
 
 log = logging.getLogger("ardor")
 _STOP = object()
-WORKERS = 4  # threads para background() e diálogos de arquivo
+WORKERS = 4  # threads for background() and file dialogs
 
 
 class Transport(Protocol):
-    native: bool  # janela do sistema: sem moldura (`frameless`) só vale com ela
+    native: bool  # system window: `frameless` only works with it
 
     def send(self, message: dict[str, Any]) -> None: ...
     def window(self, action: str, arg: Any) -> None: ...
@@ -49,7 +49,7 @@ class Transport(Protocol):
 
 @dataclass(eq=False)
 class Screen:
-    """Uma janela aberta: a sua view, o seu transporte e o que foi montado nela (o estado é o da sessão)."""
+    """An open window: its view, its transport and what was mounted in it (the state is the session's)."""
 
     name: str
     view: Callable[..., Any]
@@ -66,7 +66,7 @@ class Screen:
 
 @cache
 def _positional_count(fn: Callable[..., Any]) -> int:
-    """Quantos argumentos posicionais o handler aceita (decide se recebe o valor do evento)."""
+    """How many positional arguments the handler takes (decides whether it receives the event value)."""
     try:
         params = inspect.signature(fn).parameters.values()
     except TypeError, ValueError:
@@ -77,11 +77,11 @@ def _positional_count(fn: Callable[..., Any]) -> int:
 
 
 def _owner(fn: Callable[..., Any]) -> type | None:
-    """A classe onde o handler foi definido (`Settings.toggle` → Settings), para achar o sub-estado certo."""
+    """The class where the handler was defined (`Settings.toggle` → Settings), to find the right sub-state."""
     qualname = getattr(fn, "__qualname__", "")
     module = inspect.getmodule(fn)
     if "." not in qualname or module is None or "<locals>" in qualname:
-        return None  # shortcut: handlers definidos dentro de funções rodam na raiz
+        return None  # shortcut: handlers defined inside functions run on the root
     obj: Any = module
     for part in qualname.split(".")[:-1]:
         obj = getattr(obj, part, None)
@@ -89,7 +89,7 @@ def _owner(fn: Callable[..., Any]) -> type | None:
 
 
 def _rebase_into(draft: State, current: State) -> None:
-    """Copia o estado atual para o rascunho, mantendo os sub-rascunhos que o handler ainda segura."""
+    """Copy the current state into the draft, keeping the sub-drafts the handler still holds."""
     for name in field_names(current):
         value = current.__dict__[name]
         mine = draft.__dict__.get(name)
@@ -100,37 +100,37 @@ def _rebase_into(draft: State, current: State) -> None:
 
 
 def _attach(draft: State, path: tuple[str | int, ...], target: State) -> None:
-    """Põe o sub-rascunho do handler async dentro do rascunho raiz (que o `_Steps` grava a cada `await`)."""
+    """Put the async handler's sub-draft inside the root draft (which `_Steps` commits at each `await`)."""
     node = draft
     for name in path[:-1]:
-        node = getattr(node, str(name))  # ler um sub-estado congelado num rascunho já o torna rascunho
+        node = getattr(node, str(name))  # reading a frozen sub-state from a draft already makes it a draft
     node.__dict__[str(path[-1])] = target
 
 
 @dataclass(eq=False)
 class _ItemLink:
-    """Handler async de um item de lista (tupla): o rascunho do item, onde ele está e a última versão gravada.
+    """Async handler of a list item (tuple): the item's draft, where it is and the last committed version.
 
-    Uma tupla não guarda rascunho, então o item é regravado no caminho a cada `await` e reencontrado depois
-    pela identidade (outro evento pode ter mexido na lista no meio).
+    A tuple holds no draft, so the item is written back to the path at each `await` and found again afterwards
+    by identity (another event may have touched the list in between).
     """
 
     path: tuple[str | int, ...]
     target: State
     last: State
-    size: int  # da lista onde o item está
+    size: int  # of the list the item is in
 
     def follow(self, draft: State) -> None:
-        """Depois do `await`: acha o item de novo, ou levanta se ele saiu da lista."""
+        """After the `await`: find the item again, or raise if it left the list."""
         if (path := find_path(draft, self.last)) is not None:
             self.path = path
             return
-        try:  # trocado por outro evento: vale o que está no mesmo lugar, se a lista não mudou de tamanho
+        try:  # replaced by another event: what is in the same place counts, if the list kept its size
             items, item = read_path(draft, self.path[:-1]), read_path(draft, self.path)
         except IndexError, KeyError, AttributeError:
             items, item = (), None
         if len(items) != self.size or type(item) is not type(self.last):
-            raise LookupError(f"{type(self.last).__name__}: o item do handler async não está mais no estado")
+            raise LookupError(f"{type(self.last).__name__}: the async handler's item is no longer in the state")
         _rebase_into(self.target, item)
         self.last = item
 
@@ -140,42 +140,42 @@ class Session:
         self.app = app
         self.transport = transport
         self.state: State = app.state
-        self.page = app.start  # página atual (App(pages=...)); None numa app com `view=`
+        self.page = app.start  # current page (App(pages=...)); None in an app with `view=`
         self.history: list[str] = []
-        self.undone: list[str] = []  # páginas de onde se voltou: o `navigate(1)` refaz
+        self.undone: list[str] = []  # pages we went back from: `navigate(1)` redoes them
         self.theme = app.theme
-        self.ids = count(1)  # um contador só: os ids não se repetem entre janelas
+        self.ids = count(1)  # one counter: ids never repeat across windows
         frameless = app.frameless and transport.native
         self.screens: dict[str, Screen] = {MAIN: Screen(MAIN, app.view, transport, app.title, frameless)}
-        self.origin = MAIN  # a janela do evento que a fila está tratando agora
+        self.origin = MAIN  # the window of the event the queue is handling now
         self.dialogs = count(1)
         self.timers: dict[Any, threading.Event] = {}
-        self.tasks: dict[Any, tuple[threading.Event, Future[Any]]] = {}  # chave → (descartada?, futuro)
+        self.tasks: dict[Any, tuple[threading.Event, Future[Any]]] = {}  # key → (dropped?, future)
         self.closed = False
-        self.keep = False  # o `on_close` pediu `keep_open()`
-        self.quitting = False  # `quit_app()`: fechar vale mesmo com `keep_open()`
+        self.keep = False  # `on_close` called `keep_open()`
+        self.quitting = False  # `quit_app()`: closing counts even with `keep_open()`
         self.lock = threading.RLock()
         self.jobs: queue.Queue[Any] = queue.Queue()
         self.executor = ThreadPoolExecutor(WORKERS, thread_name_prefix="ardor-bg")
         self.loop: asyncio.AbstractEventLoop | None = None
         self.started = False
-        self.items: dict[int, _ItemLink] = {}  # handlers async de item de lista em andamento, por rascunho
-        self.pending = 0  # tarefas fora da fila (background, async, diálogos); o Tester espera chegar a zero
+        self.items: dict[int, _ItemLink] = {}  # async list-item handlers in progress, by draft
+        self.pending = 0  # tasks outside the queue (background, async, dialogs); the Tester waits for zero
         self._pending_lock = threading.Lock()
         self.worker = threading.Thread(target=self._work, name="ardor-worker", daemon=True)
         self.worker.start()
 
     @property
     def tree(self) -> Node | None:
-        """A árvore montada na janela principal."""
+        """The tree mounted in the main window."""
         return self.screens[MAIN].tree
 
     @property
     def screen(self) -> Screen:
-        """A janela de onde veio o evento atual (a principal, se ela já fechou)."""
+        """The window the current event came from (the main one, if it has already closed)."""
         return self.screens.get(self.origin) or self.screens[MAIN]
 
-    # ------------------------------------------------------------ chamados pelos transportes (qualquer thread)
+    # ------------------------------------------------------------ called by the transports (any thread)
 
     def submit(self, fn: Callable[..., Any], *args: Any) -> Future[Any]:
         future: Future[Any] = Future()
@@ -189,27 +189,27 @@ class Session:
         self.submit(self._event, node_id, name, data, window)
 
     def drop(self, node_id: int | str, paths: list[str], window: str = MAIN) -> None:
-        """Arquivos soltos numa área (só o transporte nativo sabe o caminho; a página nunca manda `drop`)."""
+        """Files dropped on an area (only the native transport knows the path; the page never sends `drop`)."""
         self.submit(self._drop, node_id, paths, window)
 
     def window_closed(self, name: str) -> None:
-        """A janela `name` fechou (pelo X da moldura, ou por `close_window`): sai da lista e as views rodam de novo."""
+        """The window `name` closed (frame X or `close_window`): it leaves the list and the views run again."""
         self.submit(self._forget_window, name)
 
     def rows(self, node_id: int, start: int, end: int) -> dict[str, Any]:
-        with self.lock:  # os ids não se repetem entre janelas: basta achar o nó em qualquer uma
+        with self.lock:  # ids never repeat across windows: finding the node in any one is enough
             node = next((s.data_nodes[node_id] for s in self.screens.values() if node_id in s.data_nodes), None)
             if node is None or not hasattr(node, "slice_rows"):
                 return {"rows": [], "count": 0}
             return node.slice_rows(start, end)  # ty: ignore[not-callable]
 
     def apply_handler(self, fn: Callable[..., Any], data: Any = UNSET, value: Any = UNSET) -> None:
-        """Roda um handler fora de um evento da página (menu nativo, timer). Chamar pela fila: `submit`."""
+        """Run a handler outside a page event (native menu, timer). Call through the queue: `submit`."""
         self._apply(Callback(fn, value), data)
 
     def close(self) -> bool:
-        """Roda `on_close` pela fila e espera terminar. Os transportes chamam ao fechar a janela; devolver False
-        (o handler chamou `keep_open()`) cancela o fechamento, e `on_close` roda de novo na próxima tentativa."""
+        """Run `on_close` through the queue and wait for it. The transports call it when closing the window; returning
+        False (the handler called `keep_open()`) cancels the close, and `on_close` runs again on the next attempt."""
         if self.closed or self.app.on_close is None:
             return True
         self.keep = False
@@ -220,7 +220,7 @@ class Session:
         return True
 
     def quit(self) -> None:
-        """Fecha a app de verdade: o `keep_open()` do `on_close` não vale."""
+        """Really close the app: the `on_close`'s `keep_open()` does not count."""
         self.quitting = True
         self.transport.close()
 
@@ -238,10 +238,10 @@ class Session:
             self.pending += delta
 
     def drain(self) -> None:
-        """Espera a fila esvaziar (os testes usam para ver o resultado de um evento)."""
+        """Wait for the queue to empty (tests use it to see the result of an event)."""
         self.submit(lambda: None).result()
 
-    # ------------------------------------------------------------ thread de trabalho
+    # ------------------------------------------------------------ worker thread
 
     def _work(self) -> None:
         while (job := self.jobs.get()) is not _STOP:
@@ -250,7 +250,7 @@ class Session:
             try:
                 with self.lock:
                     result = fn(*args)
-            except Exception as exc:  # um erro não pode parar a fila
+            except Exception as exc:  # an error must not stop the queue
                 self._report(exc)
                 future.set_exception(exc)
             else:
@@ -262,7 +262,7 @@ class Session:
         screen.transport.send({"op": "mount", "tree": tree.to_json(), **config})
 
     def reload(self, app: App[Any], state: State, *, restarted: bool) -> bool:
-        """Troca a app (e o estado) por uma recarregada e remonta as janelas. Se a view nova quebra, tudo volta."""
+        """Swap the app (and state) for a reloaded one and rebuild the windows. A broken new view rolls back."""
         main = self.screens[MAIN]
         before = (self.app, self.state, self.page, self.history, main.view, main.tree, main.lazy_cache)
         self.app, self.state, main.view, main.tree, main.lazy_cache = app, state, app.view, None, {}
@@ -271,13 +271,13 @@ class Session:
             self.page, self.history = app.start, []
             self.undone.clear()
         tree = self._render_tree(main)
-        if tree is None:  # o erro da view já foi para a tela
+        if tree is None:  # the view's error already went to the screen
             self.app, self.state, self.page, self.history, main.view, main.tree, main.lazy_cache = before
             return False
         self._show(main, tree)
         for screen in [s for s in self.screens.values() if s is not main]:
             if screen.name not in app.windows:
-                self.close_window(screen.name)  # a janela saiu de App(windows=...)
+                self.close_window(screen.name)  # the window left App(windows=...)
                 continue
             screen.view, screen.tree, screen.lazy_cache = app.windows[screen.name], None, {}
             if (other := self._render_tree(screen)) is not None:
@@ -287,14 +287,14 @@ class Session:
         return True
 
     def notify(self, text: str, description: str | None = None, tone: str = "default") -> None:
-        """Um toast que não vem de um handler (avisos da própria lib)."""
+        """A toast that does not come from a handler (the library's own notices)."""
         toast = {"text": text, "tone": tone, "description": description, "duration": 8 if tone == "destructive" else 3}
         self.transport.send({"op": "patch", "patches": [["toast", toast]]})
 
     def _mount(self, window: str = MAIN) -> None:
         screen = self.screens.get(window)
         if screen is None:
-            return  # a janela fechou antes de a página ficar pronta
+            return  # the window closed before the page was ready
         screen.tree, screen.lazy_cache = None, {}
         tree = self._render_tree(screen)
         if tree is None:
@@ -315,10 +315,10 @@ class Session:
     def _event(self, node_id: int | str, name: str, data: Any, window: str = MAIN) -> None:
         screen = self.screens.get(window)
         if name == "drop" or screen is None:
-            return  # a página só diz o que o navegador sabe; o caminho de arquivo vem do transporte, por `drop()`
+            return  # the page only reports what the browser knows; the file path comes from the transport, via `drop()`
         self.origin = window
         if node_id == "app":
-            if name == "nav" and data in (BACK, FORWARD):  # botões de voltar e avançar do mouse
+            if name == "nav" and data in (BACK, FORWARD):  # mouse back and forward buttons
                 self.go(data)
                 return
             callback = self.app.keys.get(data) if name == "key" else None
@@ -332,22 +332,22 @@ class Session:
         if node is not None:
             data = node.transform_event(name, data)
         if isinstance(node_id, str):
-            screen.handlers.pop(node_id, None)  # diálogos respondem uma vez só
+            screen.handlers.pop(node_id, None)  # dialogs answer only once
         if callback.fn is not None:
             self._apply(callback, data)
 
-    # ------------------------------------------------------------ rodar um handler
+    # ------------------------------------------------------------ running a handler
 
     def _target(self, fn: Callable[..., Any], draft: State) -> tuple[State, tuple[str | int, ...]]:
-        """Em qual estado o handler roda: a raiz, o sub-estado da classe dele, ou a instância de `item.toggle`."""
+        """The state the handler runs on: the root, its class's sub-state, or the instance of `item.toggle`."""
         instance = getattr(fn, "__self__", None)
         if isinstance(instance, State):
             if instance is self.state:
                 return draft, ()
-            path = find_path(draft, instance)  # pela identidade: o item exato daquela linha da lista
+            path = find_path(draft, instance)  # by identity: the exact item of that list row
             if path is None:
                 raise LookupError(
-                    f"{getattr(fn, '__qualname__', fn)}: esse {type(instance).__name__} não está mais no estado"
+                    f"{getattr(fn, '__qualname__', fn)}: this {type(instance).__name__} is no longer in the state"
                 )
         else:
             owner = _owner(fn)
@@ -355,7 +355,7 @@ class Session:
                 return draft, ()
             path = find_path(draft, owner)
             if path is None:
-                raise LookupError(f"{getattr(fn, '__qualname__', fn)}: não há um {owner.__name__} no estado da app")
+                raise LookupError(f"{getattr(fn, '__qualname__', fn)}: there is no {owner.__name__} in the app state")
         return read_path(draft, path).draft(), path
 
     def _call(self, callback: Callback, data: Any, draft: State) -> Any:
@@ -372,7 +372,7 @@ class Session:
                 items = read_path(draft, path[:-1])
                 self.items[id(draft)] = _ItemLink(path, target, read_path(draft, path), len(items))
             else:
-                _attach(draft, path, target)  # o sub-estado fica no rascunho raiz: cada await grava ali
+                _attach(draft, path, target)  # the sub-state stays in the root draft: each await commits there
             return result
         write_path(draft, path, (result if isinstance(result, State) else target).freeze())
         return None
@@ -384,18 +384,18 @@ class Session:
         try:
             result = self._call(callback, data, draft)
         except Exception as exc:
-            self._report(exc)  # rascunho e efeitos descartados: o estado fica como estava
+            self._report(exc)  # draft and effects discarded: the state stays as it was
             return
         finally:
             _current.reset(token)
         if inspect.iscoroutine(result):
-            self._start_async(result, draft)  # o corpo só começa a rodar no loop async
+            self._start_async(result, draft)  # the body only starts running on the async loop
             return
         self._commit(result.freeze() if isinstance(result, State) else draft.freeze(), effects)
 
     def _commit(self, new_state: State, effects: Effects) -> None:
-        # os patches saem antes das ações: uma ação que também manda patches (navigate, open_window) parte da
-        # árvore já enviada, e uma ação que falha não deixa a tela atrás do estado
+        # patches go out before actions: an action that also sends patches (navigate, open_window) starts from the
+        # tree already sent, and a failing action does not leave the screen behind the state
         changed = new_state != self.state
         self.state = new_state
         self.origin = effects.window
@@ -404,7 +404,7 @@ class Session:
             action(self)
 
     def _refresh(self, effect_patches: Sequence[list[Any]] = (), *, render: bool = True) -> None:
-        """Remonta a view de cada janela montada e manda a cada uma o que mudou; os efeitos, à janela do evento."""
+        """Rebuild the view of each mounted window and send each what changed; effects go to the event's window."""
         target = self.screen
         for screen in list(self.screens.values()):
             patches = self._rerender(screen) if render and screen.tree is not None else []
@@ -413,7 +413,7 @@ class Session:
             if patches:
                 screen.transport.send({"op": "patch", "patches": patches})
 
-    # ------------------------------------------------------------ montar e comparar
+    # ------------------------------------------------------------ build and compare
 
     def _effects(self, window: str | None = None) -> Effects:
         window = window or self.origin
@@ -429,7 +429,7 @@ class Session:
             _route.reset(route)
 
     def go(self, page: str | int) -> None:
-        """Troca de página (`navigate`): lembra a anterior para o `-1` e manda só o que mudou na tela."""
+        """Switch page (`navigate`): remember the previous one for `-1` and send only what changed on screen."""
         if page in (BACK, FORWARD):
             source, sink = (self.history, self.undone) if page == BACK else (self.undone, self.history)
             if not source:
@@ -442,7 +442,7 @@ class Session:
         else:
             target = str(page)
             if target not in self.app.pages:
-                raise ValueError(f"navigate({page!r}): página desconhecida ({', '.join(self.app.pages)})")
+                raise ValueError(f"navigate({page!r}): unknown page ({', '.join(self.app.pages)})")
             if self.page is not None:
                 self.history.append(self.page)
             self.undone.clear()
@@ -453,7 +453,7 @@ class Session:
         try:
             tree, builder = self._build(screen)
         except Exception as exc:
-            self._report(exc)  # a tela anterior continua
+            self._report(exc)  # the previous screen stays
             return None
         screen.lazy_cache, screen.tables, screen.rows_kept = builder.lazy_next, builder.tables_next, builder.rows_kept
         if screen.tree is None:
@@ -483,7 +483,7 @@ class Session:
         return patches
 
     def _index(self, screen: Screen, tree: Node) -> None:
-        screen.handlers = {k: v for k, v in screen.handlers.items() if isinstance(k, str)}  # os diálogos ficam
+        screen.handlers = {k: v for k, v in screen.handlers.items() if isinstance(k, str)}  # dialogs stay
         screen.data_nodes = {}
         for node in iter_nodes(tree):
             if node.events:
@@ -491,24 +491,24 @@ class Session:
             if node.data is not None:
                 screen.data_nodes[node.id] = node
 
-    # ------------------------------------------------------------ várias janelas
+    # ------------------------------------------------------------ several windows
 
     def open_window(self, name: str, title: str, size: tuple[int, int], frameless: bool) -> None:
-        """`open_window`: cria a janela pelo transporte; ela monta quando a página dela chamar `ready`."""
+        """`open_window`: create the window through the transport; it mounts when its page calls `ready`."""
         if name in self.screens:
             self.screens[name].transport.window("focus", None)
             return
         view = self.app.windows.get(name)
         if view is None:
-            known = ", ".join(self.app.windows) or "a app não tem windows="
-            raise ValueError(f"open_window({name!r}): janela desconhecida ({known})")
+            known = ", ".join(self.app.windows) or "the app has no windows="
+            raise ValueError(f"open_window({name!r}): unknown window ({known})")
         options = {"title": title, "size": size, "frameless": frameless, "theme": self.theme}
         transport = self.transport.open_window(self, name, options)
         self.screens[name] = Screen(name, view, transport, title, frameless and transport.native)
-        self._refresh()  # `window_open(name)` mudou nas outras janelas
+        self._refresh()  # `window_open(name)` changed in the other windows
 
     def close_window(self, name: str) -> None:
-        """`close_window`: fechar a principal fecha a app (e as outras janelas com ela)."""
+        """`close_window`: closing the main window closes the app (and the other windows with it)."""
         if name == MAIN:
             self.quit()
             return
@@ -518,7 +518,7 @@ class Session:
             self._forget_window(name)
 
     def close_windows(self) -> None:
-        """Fecha as janelas extras (a principal fechou). Chamado pelo transporte, de qualquer thread."""
+        """Close the extra windows (the main one closed). Called by the transport, from any thread."""
         self.submit(self._close_extras)
 
     def _close_extras(self) -> None:
@@ -540,7 +540,7 @@ class Session:
         future.add_done_callback(lambda _: self._track(-1))
 
     def _call_in_worker(self, fn: Callable[..., Any], *args: Any) -> Any:
-        """Roda na thread da fila e espera (do loop async): mantém um evento por vez."""
+        """Run on the queue thread and wait (from the async loop): keeps one event at a time."""
         return self.submit(fn, *args).result()
 
     async def _drive(self, coro: Coroutine[Any, Any, Any], draft: State, window: str) -> None:
@@ -559,15 +559,15 @@ class Session:
         self._commit(draft.snapshot(), effects)
 
     def _rebase(self, draft: State) -> None:
-        """Depois do await, o rascunho passa a refletir o estado atual (outros eventos podem ter mudado algo)."""
+        """After the await, the draft reflects the current state (other events may have changed something)."""
         _rebase_into(draft, self.state)
         if link := self.items.get(id(draft)):
             link.follow(draft)
 
-    # ------------------------------------------------------------ efeitos que precisam da sessão
+    # ------------------------------------------------------------ effects that need the session
 
     def set_theme(self, mode: str) -> None:
-        """O tema vale para todas as janelas."""
+        """The theme applies to all windows."""
         self.theme = mode
         for screen in list(self.screens.values()):
             screen.transport.send({"op": "patch", "patches": [["theme", mode]]})
@@ -587,7 +587,7 @@ class Session:
         on_progress: Callable[..., Any] | None,
         key: Any,
     ) -> None:
-        dropped = threading.Event()  # `cancel(key)`: o que a tarefa produzir daqui para frente é descartado
+        dropped = threading.Event()  # `cancel(key)`: whatever the task produces from here on is discarded
 
         def run() -> Any:
             if not inspect.isgeneratorfunction(fn):
@@ -606,7 +606,7 @@ class Session:
         def done(future: Future[Any]) -> None:
             self._track(-1)
             if self.tasks.get(key, (None,))[0] is dropped:
-                self.tasks.pop(key, None)  # cancel() pode ter tirado a chave em outra thread
+                self.tasks.pop(key, None)  # cancel() may have removed the key on another thread
             if future.cancelled() or dropped.is_set():
                 return
             exc = future.exception()
@@ -646,7 +646,7 @@ class Session:
         threading.Thread(target=tick, name="ardor-timer", daemon=True).start()
 
     def file_dialog(self, kind: str, on_pick: Callable[..., Any], options: dict[str, Any]) -> None:
-        transport = self.screen.transport  # o diálogo abre sobre a janela do evento
+        transport = self.screen.transport  # the dialog opens over the event's window
 
         def ask() -> None:
             try:
@@ -663,7 +663,7 @@ class Session:
         self.executor.submit(ask)
 
     def _report(self, exc: BaseException) -> None:
-        log.error("erro na app:\n%s", "".join(traceback.format_exception(exc)))
+        log.error("app error:\n%s", "".join(traceback.format_exception(exc)))
         text = f"{type(exc).__name__}: {exc}" if self.app.dev else "Something went wrong"
         self.screen.transport.send(
             {"op": "patch", "patches": [["toast", {"text": text, "tone": "destructive", "duration": 8}]]}
@@ -671,10 +671,10 @@ class Session:
 
 
 class _Steps:
-    """Roda a corrotina do handler dentro de uma Task do asyncio e grava o estado a cada `await`.
+    """Run the handler's coroutine inside an asyncio Task and commit the state at each `await`.
 
-    Repassa cada `yield` da corrotina para a Task (futures, sleep e cancelamento funcionam como sempre); antes de
-    repassar, grava o rascunho e mostra na tela; quando volta, o rascunho passa a refletir o estado atual.
+    Passes each `yield` of the coroutine on to the Task (futures, sleep and cancellation work as usual); before
+    passing it on, commits the draft and shows it on screen; when it returns, the draft reflects the current state.
     """
 
     def __init__(self, session: Session, coro: Coroutine[Any, Any, Any], draft: State, window: str) -> None:
@@ -698,6 +698,6 @@ class _Steps:
             value, error = None, None
             try:
                 value = yield yielded
-            except BaseException as exc:  # cancelamento e erros voltam para dentro da corrotina
+            except BaseException as exc:  # cancellation and errors go back into the coroutine
                 error = exc
             session._call_in_worker(session._rebase, draft)

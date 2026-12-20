@@ -1,5 +1,5 @@
-"""Componentes que usam uma lib JS de um pacote extra, carregada só quando aparecem na tela:
-`Mermaid` e `Map` (com tiles do OpenStreetMap, que precisam de rede).
+"""Components that use a JS lib from an extra package, loaded only when they appear on screen:
+`Mermaid` and `Map` (with OpenStreetMap tiles, which need network).
 """
 
 from __future__ import annotations
@@ -12,7 +12,7 @@ from ..tree import Node
 
 
 class Marker(NamedTuple):
-    """Ponto no mapa. `label` aparece ao clicar (popup) e como dica do marcador."""
+    """Point on the map. `label` shows on click (popup) and as the marker tooltip."""
 
     lat: float
     lon: float
@@ -23,9 +23,9 @@ def _coords(lat: Any, lon: Any) -> tuple[float, float]:
     try:
         point = float(lat), float(lon)
     except TypeError, ValueError:
-        raise ValueError(f"Map: coordenada precisa ser número, veio {(lat, lon)!r}") from None
+        raise ValueError(f"Map: coordinate must be a number, got {(lat, lon)!r}") from None
     if not (math.isfinite(point[0]) and math.isfinite(point[1]) and abs(point[0]) <= 90 and abs(point[1]) <= 180):
-        raise ValueError(f"Map: latitude em [-90, 90] e longitude em [-180, 180], veio {(lat, lon)!r}")
+        raise ValueError(f"Map: latitude must be in [-90, 90] and longitude in [-180, 180], got {(lat, lon)!r}")
     return point
 
 
@@ -35,10 +35,10 @@ def _marker(item: Marker | tuple[Any, ...]) -> Marker:
 
 
 class Mermaid(Node):
-    """Diagrama mermaid (fluxograma, sequência, gantt...), com o tema claro/escuro da app.
+    """Mermaid diagram (flowchart, sequence, gantt...), with the app light/dark theme.
 
-    `Mermaid("graph TD; A-->B")`. Sintaxe inválida mostra uma mensagem no lugar do diagrama.
-    `label` é o texto para leitor de tela.
+    `Mermaid("graph TD; A-->B")`. Invalid syntax shows a message in place of the diagram.
+    `label` is the text for screen readers.
     """
 
     kind = "mermaid"
@@ -48,12 +48,12 @@ class Mermaid(Node):
 
 
 class Map(Node):
-    """Mapa Leaflet com tiles do OpenStreetMap.
+    """Leaflet map with OpenStreetMap tiles.
 
     `Map(center=(-23.55, -46.63), zoom=13, markers=[Marker(-23.56, -46.65, "Paulista")], on_click=Dash.pick)`
 
-    `on_click` recebe `(lat, lon)` do ponto clicado; `on_marker` recebe o `Marker`. `center`, `zoom` e
-    `markers` mudam por patch, sem recriar o mapa. Um marcador pode ser tupla `(lat, lon)` ou `(lat, lon, rótulo)`.
+    `on_click` receives `(lat, lon)` of the clicked point; `on_marker` receives the `Marker`. `center`, `zoom` and
+    `markers` change by patch, without recreating the map. A marker can be a `(lat, lon)` or `(lat, lon, label)` tuple.
     """
 
     kind = "map"
@@ -71,7 +71,7 @@ class Map(Node):
         **props: Any,
     ) -> None:
         if isinstance(zoom, bool) or not isinstance(zoom, int) or not 0 <= zoom <= 19:
-            raise ValueError(f"Map: zoom é um inteiro de 0 a 19, veio {zoom!r}")
+            raise ValueError(f"Map: zoom must be an integer from 0 to 19, got {zoom!r}")
         points = tuple(_marker(m) for m in markers)
         super().__init__(center=_coords(*center), zoom=zoom, markers=points, height=height, label=label, **props)
         self.data = points

@@ -98,7 +98,7 @@ def test_menu_item_key_names_the_event():
 def test_menu_item_key_is_validated():
     with pytest.raises(ValueError, match="key="):
         MenuItem("x", key="1")
-    with pytest.raises(ValueError, match="repetida"):
+    with pytest.raises(ValueError, match="repeated"):
         DropdownMenu("m", items=[MenuItem("a", key="k"), MenuItem("b", key="k")])
 
 
@@ -150,7 +150,7 @@ def test_native_open_path_hands_a_file_uri_to_the_system(monkeypatch, reveal, ex
 
 def test_native_open_path_fails_clearly_when_the_system_refuses(monkeypatch):
     monkeypatch.setattr(native.webbrowser, "open", lambda uri: False)
-    with pytest.raises(OSError, match="não abriu"):
+    with pytest.raises(OSError, match="did not open"):
         native.NativeTransport().open_path("/srv/x", reveal=False)
 
 

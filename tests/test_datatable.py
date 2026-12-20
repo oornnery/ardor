@@ -83,7 +83,7 @@ def test_requires_table_state():
 
 
 def test_bad_format_name():
-    with pytest.raises(ValueError, match="desconhecido"):
+    with pytest.raises(ValueError, match="unknown"):
         TableColumn("x", "X", format="nope")
 
 

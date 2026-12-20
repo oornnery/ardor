@@ -98,7 +98,7 @@ def test_hovercard_refuses_content_twice():
         with HoverCard(Button("x"), Text("arg")):
             yield Text("bloco")
 
-    with pytest.raises(TypeError, match="não os dois"):
+    with pytest.raises(TypeError, match="not both"):
         build(bad, S())
 
 

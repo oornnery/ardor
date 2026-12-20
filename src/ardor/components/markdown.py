@@ -1,7 +1,7 @@
-"""Markdown e destaque de código, feitos no Python. A saída é HTML pronto para `innerHTML`.
+"""Markdown and code highlighting, done in Python. The output is HTML ready for `innerHTML`.
 
-Todo texto do usuário passa por `html.escape` antes de entrar; só as tags escritas aqui são confiáveis.
-Links aceitam só http, https e mailto: o resto fica como texto.
+All user text goes through `html.escape` before entering; only the tags written here are trusted.
+Links accept only http, https and mailto: the rest stays as text.
 """
 
 from __future__ import annotations
@@ -33,8 +33,8 @@ _SQL_KEYWORDS = (
     "distinct union all case when then else end like between exists asc desc default"
 )
 
-# Por linguagem, em ordem de prioridade: (token, regex). Token: c comentário, s string, n número, k palavra-chave,
-# f nome de função ou classe, d decorador, b constante ou builtin, t tag, a atributo ou chave.
+# Per language, in priority order: (token, regex). Token: c comment, s string, n number, k keyword,
+# f function or class name, d decorator, b constant or builtin, t tag, a attribute or key.
 _SPECS: dict[str, tuple[tuple[str, str], ...]] = {
     "python": (
         ("c", _HASH),
@@ -78,7 +78,7 @@ _SPECS: dict[str, tuple[tuple[str, str], ...]] = {
         (
             "f",
             r"^[ \t]*[\w./-]+|(?<=[|;&(] )[\w./-]+|(?<=[|;&(])[\w./-]+",
-        ),  # o comando: início da linha ou após | ; & (
+        ),  # the command: start of line or after | ; & (
         ("a", r"(?<=\s)--?[A-Za-z][\w-]*"),
     ),
     "html": (
@@ -145,23 +145,25 @@ _F_PREFIX = re.compile(r"[a-zA-Z]*[fF][a-zA-Z]*(?=[\"'])")
 
 def _token(kind: str, text: str, lang: str) -> str:
     body = html.escape(text)
-    if lang == "python" and kind == "s" and _F_PREFIX.match(text):  # f-string: o que está em {} volta à cor do texto
+    if (
+        lang == "python" and kind == "s" and _F_PREFIX.match(text)
+    ):  # f-string: what is inside {} goes back to the text color
         body = _INTERPOLATION.sub(lambda m: f'<span class="tk-i">{m.group()}</span>', body)
     return f'<span class="tk-{kind}">{body}</span>'
 
 
-MAX_HIGHLIGHT_CHARS = 200_000  # acima disto o código sai só escapado
-MAX_HIGHLIGHT_LINE = 2_000  # e também se alguma linha passar disto
+MAX_HIGHLIGHT_CHARS = 200_000  # above this the code goes out escaped only
+MAX_HIGHLIGHT_LINE = 2_000  # and also if any line exceeds this
 
 
 def highlight(text: str, lang: str = "") -> str:
-    """Escapa o código e envolve cada token em `<span class="tk-…">` (c s n k f d b t a, veja `_SPECS`).
+    """Escape the code and wrap each token in `<span class="tk-…">` (c s n k f d b t a, see `_SPECS`).
 
-    Python, js (e ts), json, bash, html, css, toml, yaml e sql; outra linguagem sai só escapada.
+    Python, js (and ts), json, bash, html, css, toml, yaml and sql; another language goes out escaped only.
     """
     lang = _ALIASES.get(lang.lower(), lang.lower())
     pattern = _PATTERNS.get(lang)
-    # linha enorme sem fechar aspas custa tempo quadrático nas regex e trava a sessão: sai sem destaque
+    # a huge line without a closing quote costs quadratic time in the regexes and freezes the session: no highlight
     if (
         pattern is None
         or len(text) > MAX_HIGHLIGHT_CHARS
@@ -178,7 +180,7 @@ def highlight(text: str, lang: str = "") -> str:
     return "".join(out)
 
 
-# Classes de token aceitas em `Code(tokens=...)`, com a letra `tk-…` do tema. "name" fica sem cor (texto comum).
+# Token classes accepted in `Code(tokens=...)`, with the theme `tk-…` letter. "name" has no color (plain text).
 TOKEN_CLASSES = {
     "name": "",
     "keyword": "k",
@@ -195,21 +197,21 @@ TOKEN_CLASSES = {
 
 
 def highlight_tokens(tokens: Iterable[tuple[str, str]]) -> str:
-    """Realce vindo de fora: `(texto, classe)` com a classe em `TOKEN_CLASSES`. O texto sai sempre escapado."""
+    """Highlight from outside: `(text, class)` with the class in `TOKEN_CLASSES`. The text always goes out escaped."""
     out: list[str] = []
     for token in tokens:
         if not (isinstance(token, tuple | list) and len(token) == 2 and all(isinstance(x, str) for x in token)):
-            raise ValueError("tokens: cada item é (texto, classe)")
+            raise ValueError("tokens: each item is (text, class)")
         text, name = token
         if name not in TOKEN_CLASSES:
-            raise ValueError(f"tokens: classe {name!r} desconhecida; use {', '.join(TOKEN_CLASSES)}")
+            raise ValueError(f"tokens: unknown class {name!r}; use {', '.join(TOKEN_CLASSES)}")
         body = html.escape(text)
         out.append(f'<span class="tk-{TOKEN_CLASSES[name]}">{body}</span>' if TOKEN_CLASSES[name] else body)
     return "".join(out)
 
 
 def code_block(text: str, lang: str = "", body: str | None = None) -> str:
-    """Bloco de código com botão de copiar (o JS liga o clique em `.ui-code-copy`). `body`: HTML já realçado."""
+    """Code block with a copy button (the JS binds the click on `.ui-code-copy`). `body`: already highlighted HTML."""
     label = f'<span class="ui-code-lang">{html.escape(lang)}</span>' if lang else ""
     return (
         '<div class="ui-code-block">'
@@ -226,13 +228,13 @@ _SAFE_LINK = re.compile(r"^(?:https?:|mailto:)", re.IGNORECASE)
 
 def _link(m: re.Match[str]) -> str:
     if not _SAFE_LINK.match(m["u"]):
-        return html.escape(m.group())  # esquema não permitido: vira texto
+        return html.escape(m.group())  # scheme not allowed: becomes text
     url = html.escape(m["u"], quote=True)
     return f'<a href="{url}" target="_blank" rel="noopener noreferrer">{inline(m["t"])}</a>'
 
 
 def inline(text: str) -> str:
-    """Negrito, itálico, código e link dentro de uma linha."""
+    """Bold, italic, code and link inside a line."""
     out: list[str] = []
     last = 0
     for m in _INLINE.finditer(text):
@@ -251,14 +253,14 @@ def inline(text: str) -> str:
 
 
 def inline_html(text: str | None) -> str | None:
-    """HTML de `inline(text)` só quando há marcação; texto puro dá `None` (o JS usa `textContent`)."""
+    """HTML of `inline(text)` only when there is markup; plain text gives `None` (the JS uses `textContent`)."""
     if not text:
         return None
     out = inline(text)
     return out if out != html.escape(text) else None
 
 
-_HEADING = re.compile(r"^(#{1,4})[ \t]+(.*)$")  # o `#` de fecho sai com rstrip: num regex só, custa cúbico
+_HEADING = re.compile(r"^(#{1,4})[ \t]+(.*)$")  # the closing `#` goes out with rstrip: in one regex it costs cubic time
 _BULLET = re.compile(r"^\s*[-*]\s+(.*)")
 _ORDERED = re.compile(r"^\s*\d+[.)]\s+(.*)")
 _RULE = re.compile(r"^\s*(?:-{3,}|\*{3,}|_{3,})\s*$")
@@ -293,7 +295,7 @@ def _fence(lines: list[str], i: int) -> tuple[str, int]:
         body.append(lines[i])
         i += 1
     code = "\n".join(body)
-    if lang == "mermaid":  # o JS do Markdown desenha o diagrama (components/embeds.py)
+    if lang == "mermaid":  # the Markdown JS draws the diagram (components/embeds.py)
         return f'<div class="ui-mermaid" data-mermaid="{html.escape(code, quote=True)}"></div>', i + 1
     return code_block(code, lang), i + 1
 
@@ -326,7 +328,7 @@ def _block(lines: list[str], i: int) -> tuple[str, int]:
 
 
 def render_markdown(text: str) -> str:
-    """Subconjunto de Markdown → HTML seguro."""
+    """Subset of Markdown → safe HTML."""
     lines = text.replace("\r\n", "\n").split("\n")
     out: list[str] = []
     i = 0

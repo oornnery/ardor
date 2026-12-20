@@ -41,7 +41,7 @@ def test_markdown_heading_still_drops_closing_hashes():
     ],
 )
 def test_html_refuses_value_inside_a_tag_outside_quotes(template):
-    with pytest.raises(ValueError, match="dentro de uma tag"):
+    with pytest.raises(ValueError, match="inside a tag"):
         render(template("x onerror=alert(1)"))
 
 
@@ -78,7 +78,7 @@ def test_highlight_skips_huge_unclosed_lines():
 
 
 def test_choice_list_longer_than_the_options_is_refused():
-    with pytest.raises(ValueError, match="mais itens"):
+    with pytest.raises(ValueError, match="more items"):
         _clean_choices(["a"] * 3, ["a", "b"])
 
 
@@ -117,9 +117,9 @@ def test_forged_drop_path_is_ignored(tmp_path):
     ],
 )
 def test_image_and_avatar_refuse_inside_addresses_and_odd_schemes(src):
-    with pytest.raises(ValueError, match="src recusado"):
+    with pytest.raises(ValueError, match="src refused"):
         Image(src)
-    with pytest.raises(ValueError, match="src recusado"):
+    with pytest.raises(ValueError, match="src refused"):
         Avatar(src=src, name="Ana")
     assert Image(src, trusted=True).props["src"] == src
 

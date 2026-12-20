@@ -1,10 +1,10 @@
-"""Layout: linhas, colunas, grades e a moldura da app.
+"""Layout: rows, columns, grids and the app frame.
 
-Props comuns a todo componente (o renderizador aplica sozinho):
-- `gap`, `pad`: número na escala do Tailwind (4 = 1rem) ou texto CSS ("12px");
-- `grow`: ocupa o espaço livre; `width`, `height`: número (escala) ou texto CSS;
-- `align` (eixo cruzado) e `justify` (eixo principal): "start", "center", "end", "stretch", "between"...;
-- `cls`: classes extras; `css`: dict de estilo; `hidden`; `tooltip`.
+Props common to every component (the renderer applies them on its own):
+- `gap`, `pad`: a number on the Tailwind scale (4 = 1rem) or CSS text ("12px");
+- `grow`: takes the free space; `width`, `height`: a number (scale) or CSS text;
+- `align` (cross axis) and `justify` (main axis): "start", "center", "end", "stretch", "between"...;
+- `cls`: extra classes; `css`: style dict; `hidden`; `tooltip`.
 """
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ type Handler = Callable[..., Any]
 
 
 class Row(Node):
-    """Filhos lado a lado. `Row(a, b, gap=2)` ou `with Row(gap=2):`."""
+    """Children side by side. `Row(a, b, gap=2)` or `with Row(gap=2):`."""
 
     kind = "row"
 
@@ -32,7 +32,7 @@ class Row(Node):
 
 
 class Column(Node):
-    """Filhos empilhados. `Column(a, b, gap=2)` ou `with Column():`."""
+    """Stacked children. `Column(a, b, gap=2)` or `with Column():`."""
 
     kind = "column"
 
@@ -41,7 +41,7 @@ class Column(Node):
 
 
 class Grid(Node):
-    """Grade. `cols=3` (colunas iguais), `cols="240px 1fr"` (CSS) ou `min_cell=60` (quantas couberem)."""
+    """Grid. `cols=3` (equal columns), `cols="240px 1fr"` (CSS) or `min_cell=60` (as many as fit)."""
 
     kind = "grid"
 
@@ -57,7 +57,7 @@ class Grid(Node):
 
 
 class Span(Node):
-    """Um filho de `Grid` que ocupa várias células: `Span(card, cols=2)`."""
+    """A `Grid` child that spans several cells: `Span(card, cols=2)`."""
 
     kind = "span"
 
@@ -66,7 +66,7 @@ class Span(Node):
 
 
 class Stack(Node):
-    """Filhos empilhados no mesmo lugar: `Stack(Avatar(name="Ana"), Badge("chefe"))`."""
+    """Children stacked in the same place: `Stack(Avatar(name="Ann"), Badge("boss"))`."""
 
     kind = "stack"
 
@@ -75,7 +75,7 @@ class Stack(Node):
 
 
 class Center(Node):
-    """Centraliza os filhos nos dois eixos."""
+    """Center the children on both axes."""
 
     kind = "center"
 
@@ -84,7 +84,7 @@ class Center(Node):
 
 
 class Spacer(Node):
-    """Ocupa o espaço livre e empurra o resto para o fim."""
+    """Take the free space and push the rest to the end."""
 
     kind = "spacer"
 
@@ -93,9 +93,9 @@ class Spacer(Node):
 
 
 class Page(Node):
-    """Área principal com rolagem própria; `pad=6` (1.5rem) por padrão.
+    """Main area with its own scrolling; `pad=6` (1.5rem) by default.
 
-    Numa app com `pages=`, volta ao topo quando a página atual muda.
+    In an app with `pages=`, it returns to the top when the current page changes.
     """
 
     kind = "page"
@@ -103,19 +103,19 @@ class Page(Node):
     def __init__(self, *children: Any, pad: int | str | None = 6, **props: Any) -> None:
         try:
             route = current_page()
-        except RuntimeError:  # app sem pages=
+        except RuntimeError:  # app without pages=
             route = None
         super().__init__(*children, pad=pad, route=route, **props)
 
 
 class Sidebar(Node):
-    """Barra lateral recolhível (`collapsed=`), como o `collapsible="icon"` do shadcn.
+    """Collapsible sidebar (`collapsed=`), like the shadcn `collapsible="icon"`.
 
-    O gatilho de recolher fica fora dela: `SidebarTrigger(S.collapsed)` no cabeçalho da página.
-    Recolhida, mostra só o `icon=` (o logo) no topo e os itens viram ícones com dica.
-    `icon=` põe o logo num quadrado da cor primária e `subtitle=` uma linha embaixo do título (a versão, o plano).
-    Agrupe os itens com `SidebarGroup("Plataforma", ...)`; `SidebarFooter(...)` prende no fim a navegação
-    secundária (Ajustes, Ajuda) ou um cartão de status.
+    The collapse trigger lives outside it: `SidebarTrigger(S.collapsed)` in the page header.
+    Collapsed, it shows only the `icon=` (the logo) at the top and the items become icons with a tooltip.
+    `icon=` puts the logo in a square of the primary color and `subtitle=` a line below the title (the version, the
+    plan). Group the items with `SidebarGroup("Platform", ...)`; `SidebarFooter(...)` pins the secondary navigation
+    (Settings, Help) or a status card at the bottom.
     """
 
     kind = "sidebar"
@@ -140,11 +140,11 @@ class Sidebar(Node):
 
 
 class SidebarTrigger(Node):
-    """Botão que recolhe e expande a `Sidebar` da página (o `SidebarTrigger` do shadcn); ponha no `Header`.
+    """Button that collapses and expands the page `Sidebar` (the shadcn `SidebarTrigger`); put it in the `Header`.
 
-    `SidebarTrigger(S.collapsed)` liga ao mesmo campo que `Sidebar(collapsed=s.collapsed)`; também aceita
-    `SidebarTrigger(s.collapsed, on_change=S.set_collapsed)`, que recebe o valor novo. O atalho de teclado é
-    da app (`App(keys={"ctrl+b": S.toggle_sidebar})`).
+    `SidebarTrigger(S.collapsed)` binds to the same field as `Sidebar(collapsed=s.collapsed)`; it also accepts
+    `SidebarTrigger(s.collapsed, on_change=S.set_collapsed)`, which receives the new value. The keyboard shortcut is
+    the app's (`App(keys={"ctrl+b": S.toggle_sidebar})`).
     """
 
     kind = "sidebar-trigger"
@@ -163,7 +163,7 @@ class SidebarTrigger(Node):
 
 
 class SidebarGroup(Node):
-    """Grupo de itens da barra lateral com um rótulo pequeno em cima; o rótulo some com a barra recolhida."""
+    """Group of sidebar items with a small label on top; the label disappears when the bar is collapsed."""
 
     kind = "sidebar-group"
 
@@ -172,7 +172,7 @@ class SidebarGroup(Node):
 
 
 class SidebarFooter(Node):
-    """Rodapé da barra lateral, preso embaixo (ajustes, atalhos, um cartão de status)."""
+    """Sidebar footer, pinned at the bottom (settings, shortcuts, a status card)."""
 
     kind = "sidebar-footer"
 
@@ -181,9 +181,9 @@ class SidebarFooter(Node):
 
 
 class NavItem(Node):
-    """Item da barra lateral. `active` marca a página atual; `value=` vai para `on_click`.
+    """Sidebar item. `active` marks the current page; `value=` goes to `on_click`.
 
-    `to="orders"` leva à página de `App(pages=...)` e marca o item ativo sozinho.
+    `to="orders"` goes to the `App(pages=...)` page and marks the item active on its own.
     """
 
     kind = "nav-item"
@@ -208,7 +208,7 @@ class NavItem(Node):
 
 @dataclass(frozen=True, slots=True)
 class ScrollEvent:
-    """O que `on_scroll` recebe: `top` (px rolados) e se a área está no começo ou no fim."""
+    """What `on_scroll` receives: `top` (px scrolled) and whether the area is at the start or the end."""
 
     top: int
     at_top: bool
@@ -217,20 +217,20 @@ class ScrollEvent:
 
 def _clean_scroll(data: Any) -> ScrollEvent:
     if not isinstance(data, dict) or set(data) != {"top", "at_top", "at_bottom"}:
-        raise ValueError("posição de rolagem esperada")
+        raise ValueError("scroll position expected")
     top, at_top, at_bottom = data["top"], data["at_top"], data["at_bottom"]
     if isinstance(top, bool) or not isinstance(top, int) or top < 0:
-        raise ValueError("top deve ser um inteiro >= 0")
+        raise ValueError("top must be an integer >= 0")
     if not isinstance(at_top, bool) or not isinstance(at_bottom, bool):
-        raise ValueError("at_top e at_bottom devem ser booleanos")
+        raise ValueError("at_top and at_bottom must be booleans")
     return ScrollEvent(top, at_top, at_bottom)
 
 
 class Scroll(Node):
-    """Área com rolagem própria. `follow=True` mantém rolado no fim (logs).
+    """Area with its own scrolling. `follow=True` keeps it scrolled to the end (logs).
 
-    `on_scroll(state, evento)` recebe um `ScrollEvent` (`top`, `at_top`, `at_bottom`) enquanto se rola, no máximo
-    a cada 100 ms, e na hora quando a área chega ao começo ou ao fim, ou sai deles.
+    `on_scroll(state, event)` receives a `ScrollEvent` (`top`, `at_top`, `at_bottom`) while scrolling, at most
+    every 100 ms, and at once when the area reaches the start or the end, or leaves them.
     """
 
     kind = "scroll"
@@ -241,25 +241,25 @@ class Scroll(Node):
 
 
 class Fit(Node):
-    """Mostra um filho conforme a largura do próprio contêiner (não a da janela).
+    """Show one child according to the width of its own container (not the window).
 
-    `Fit({0: Column(...), 720: Row(...)})`: a chave é a largura mínima em px; vale o maior limite que cabe.
-    Todos os filhos ficam montados (o estado deles se mantém); só o escolhido aparece.
+    `Fit({0: Column(...), 720: Row(...)})`: the key is the minimum width in px; the largest limit that fits wins.
+    All children stay mounted (their state is kept); only the chosen one shows.
     """
 
     kind = "fit"
 
     def __init__(self, options: Mapping[int | float, Any], **props: Any) -> None:
         if not options:
-            raise ValueError("Fit exige ao menos uma opção")
+            raise ValueError("Fit requires at least one option")
         if any(width < 0 for width in options):
-            raise ValueError("Fit: a largura mínima não pode ser negativa")
+            raise ValueError("Fit: the minimum width cannot be negative")
         ordered = sorted(options.items())
         super().__init__(*(child for _, child in ordered), at=[float(width) for width, _ in ordered], **props)
 
 
 def _tab_entry(tab: Any) -> list[Any]:
-    """`(id, rótulo)`, `(id, rótulo, {"icon":, "disabled":})` ou `{"id":, "label":, "icon":, "disabled":}`."""
+    """`(id, label)`, `(id, label, {"icon":, "disabled":})` or `{"id":, "label":, "icon":, "disabled":}`."""
     if isinstance(tab, Mapping):
         tab_id, label, opts = tab["id"], tab.get("label", ""), tab
     else:
@@ -274,10 +274,10 @@ def _tab_entry(tab: Any) -> list[Any]:
 
 
 class Tabs(Node):
-    """Abas acessíveis (setas, Home/End; as desabilitadas são puladas). `value=` é o id ativo; os filhos são o
-    corpo da aba ativa.
+    """Accessible tabs (arrows, Home/End; disabled ones are skipped). `value=` is the active id; the children are the
+    body of the active tab.
 
-    `Tabs(value=Dash.tab, tabs=[("overview", "Visão geral"), ("settings", "Ajustes", {"icon": "settings"})])`
+    `Tabs(value=Dash.tab, tabs=[("overview", "Overview"), ("settings", "Settings", {"icon": "settings"})])`
     """
 
     kind = "tabs"
@@ -294,9 +294,9 @@ class Tabs(Node):
         **props: Any,
     ) -> None:
         if orientation not in ("horizontal", "vertical"):
-            raise ValueError("Tabs: orientation é 'horizontal' ou 'vertical'")
+            raise ValueError("Tabs: orientation must be 'horizontal' or 'vertical'")
         if variant not in ("default", "line"):
-            raise ValueError("Tabs: variant é 'default' ou 'line'")
+            raise ValueError("Tabs: variant must be 'default' or 'line'")
         current, setter = bind(value, kind="Tabs")
         entries = [_tab_entry(tab) for tab in tabs]
         enabled = [entry[0] for entry in entries if len(entry) == 2 or not entry[2].get("disabled")]
@@ -313,9 +313,9 @@ class Tabs(Node):
 
 
 class Carousel(Node):
-    """Um slide por vez, com os botões redondos do shadcn, as setas do teclado, pontos clicáveis e arrastar
-    com o ponteiro. `index=` é o slide atual; `autoplay=` troca sozinho a cada tantos segundos (para no hover,
-    no foco e com movimento reduzido).
+    """One slide at a time, with the shadcn round buttons, keyboard arrows, clickable dots and pointer
+    dragging. `index=` is the current slide; `autoplay=` switches on its own every so many seconds (stops on hover,
+    on focus and with reduced motion).
 
     `Carousel(Card(...), Card(...), Card(...), index=Dash.slide, loop=True, autoplay=5)`
     """
@@ -334,7 +334,7 @@ class Carousel(Node):
         **props: Any,
     ) -> None:
         if autoplay is not None and autoplay <= 0:
-            raise ValueError("Carousel: autoplay precisa ser positivo (segundos)")
+            raise ValueError("Carousel: autoplay must be positive (seconds)")
         current, setter = bind(index, kind="Carousel")
         super().__init__(
             *slides,
@@ -349,7 +349,7 @@ class Carousel(Node):
 
 
 class Collapsible(Node):
-    """Seção que abre e fecha com `<details>` nativo. `open` aceita campo ou bool + `on_change=`."""
+    """Section that opens and closes with the native `<details>`. `open` accepts a field or a bool + `on_change=`."""
 
     kind = "collapsible"
 
@@ -367,7 +367,7 @@ class Collapsible(Node):
 
 
 class Accordion(Node):
-    """Agrupa vários `Collapsible` numa lista com bordas juntas. `single=True`: só uma seção aberta por vez."""
+    """Group several `Collapsible` in a list with joined borders. `single=True`: only one section open at a time."""
 
     kind = "accordion"
 
@@ -376,9 +376,9 @@ class Accordion(Node):
 
 
 class Separator(Node):
-    """Linha divisória, com rótulo opcional. (O `ardor.Separator` do menu nativo é outro tipo.)
+    """Dividing line, with an optional label. (The native menu `ardor.Separator` is another type.)
 
-    `orientation="vertical"` faz uma linha na altura do contêiner (numa `Row`); o rótulo só vale na horizontal.
+    `orientation="vertical"` makes a line at the container height (in a `Row`); the label only applies horizontally.
     """
 
     kind = "separator"
@@ -387,12 +387,12 @@ class Separator(Node):
         self, label: str | None = None, *, orientation: Literal["horizontal", "vertical"] = "horizontal", **props: Any
     ) -> None:
         if orientation not in ("horizontal", "vertical"):
-            raise ValueError(f"Separator: orientation é 'horizontal' ou 'vertical', veio {orientation!r}")
+            raise ValueError(f"Separator: orientation must be 'horizontal' or 'vertical', got {orientation!r}")
         super().__init__(label=label, orientation=orientation if orientation == "vertical" else None, **props)
 
 
 class Header(Node):
-    """Barra do topo: título à esquerda e ações (filhos) à direita. `Header("Título", Button(...))`."""
+    """Top bar: title on the left and actions (children) on the right. `Header("Title", Button(...))`."""
 
     kind = "header"
 
@@ -403,10 +403,10 @@ class Header(Node):
 
 
 class PageHeader(Node):
-    """Cabeçalho de página: título, descrição e ações (filhos) à direita.
+    """Page header: title, description and actions (children) on the right.
 
-    `PageHeader("Contas", Button("Nova conta", Dash.new), description="Ramais e troncos SIP")`;
-    `back="Contas"` com `on_back=` põe o link "‹ Contas" acima do título.
+    `PageHeader("Accounts", Button("New account", Dash.new), description="Extensions and SIP trunks")`;
+    `back="Accounts"` with `on_back=` puts the "‹ Accounts" link above the title.
     """
 
     kind = "page-header"
@@ -434,7 +434,7 @@ class PageHeader(Node):
 
 
 class StatusBar(Node):
-    """Barra de status no rodapé da janela (contadores, conexão)."""
+    """Status bar at the window bottom (counters, connection)."""
 
     kind = "statusbar"
 
@@ -443,7 +443,7 @@ class StatusBar(Node):
 
 
 class Toolbar(Node):
-    """Fileira de ações com `role=toolbar`; filhos são botões e separadores."""
+    """Row of actions with `role=toolbar`; children are buttons and separators."""
 
     kind = "toolbar"
 
@@ -452,9 +452,9 @@ class Toolbar(Node):
 
 
 class Breadcrumb(Node):
-    """Caminho da página: `items=[(rótulo, valor)]`. O clique manda o valor para `on_click`.
+    """Page path: `items=[(label, value)]`. The click sends the value to `on_click`.
 
-    Com `to=True`, os valores são páginas de `App(pages=...)` e o clique navega sozinho.
+    With `to=True`, the values are `App(pages=...)` pages and the click navigates on its own.
     """
 
     kind = "breadcrumb"
@@ -475,19 +475,19 @@ class Breadcrumb(Node):
 
 @dataclass(frozen=True, slots=True)
 class NavLink:
-    """Link do `NavigationMenu`: `on_click` recebe `value=`; `description` aparece embaixo, no painel."""
+    """`NavigationMenu` link: `on_click` receives `value=`; `description` shows below, in the panel."""
 
     title: str
     on_click: Handler | None = None
     value: Any = UNSET
     description: str | None = None
     icon: str | None = None
-    to: str | None = None  # página de App(pages=...); no lugar de on_click/value
+    to: str | None = None  # an App(pages=...) page; in place of on_click/value
 
 
 @dataclass(frozen=True, slots=True)
 class NavGroup:
-    """Gatilho do `NavigationMenu` que abre um painel com links."""
+    """`NavigationMenu` trigger that opens a panel of links."""
 
     title: str
     links: tuple[NavLink, ...] | list[NavLink] = ()
@@ -498,17 +498,17 @@ def _nav_link(link: NavLink) -> dict[str, Any]:
 
 
 class NavigationMenu(Node):
-    """Menu de navegação do topo, como o do shadcn: grupos abrem um painel de links, links soltos navegam.
+    """Top navigation menu, like the shadcn one: groups open a panel of links, loose links navigate.
 
-    `NavigationMenu([NavGroup("Começar", [NavLink("Instalação", App.go, "install", "Como instalar")]),
-    NavLink("Docs", App.go, "docs")])`. Passar o mouse ou clicar abre; setas andam; Esc fecha.
+    `NavigationMenu([NavGroup("Get started", [NavLink("Installation", App.go, "install", "How to install")]),
+    NavLink("Docs", App.go, "docs")])`. Hover or click opens; arrows walk; Esc closes.
     """
 
     kind = "navigation-menu"
 
     def __init__(self, items: Iterable[NavGroup | NavLink] = (), *, label: str = "Navigation", **props: Any) -> None:
         data: list[dict[str, Any]] = []
-        links: list[tuple[str, NavLink]] = []  # (evento, link): ligados depois do super().__init__
+        links: list[tuple[str, NavLink]] = []  # (event, link): bound after super().__init__
         for g, item in enumerate(items):
             if isinstance(item, NavGroup):
                 data.append({"title": item.title, "links": [_nav_link(link) for link in item.links]})
@@ -517,18 +517,18 @@ class NavigationMenu(Node):
                 data.append(_nav_link(item))
                 links.append((f"link:{g}", item))
             else:
-                raise TypeError(f"NavigationMenu aceita NavGroup ou NavLink, veio {type(item).__name__}")
+                raise TypeError(f"NavigationMenu accepts NavGroup or NavLink, got {type(item).__name__}")
         super().__init__(items=data, label=label, **props)
         for event, link in links:
             self.on(event, *((go, link.to) if link.to is not None else (link.on_click, link.value)))
 
 
 class AspectRatio(Node):
-    """Caixa que mantém a proporção (`16/9` por padrão) enquanto a largura muda."""
+    """Box that keeps its aspect ratio (`16/9` by default) as the width changes."""
 
     kind = "aspect"
 
     def __init__(self, *children: Any, ratio: float = 16 / 9, **props: Any) -> None:
         if ratio <= 0:
-            raise ValueError("AspectRatio: ratio precisa ser positivo")
+            raise ValueError("AspectRatio: ratio must be positive")
         super().__init__(*children, ratio=float(ratio), **props)

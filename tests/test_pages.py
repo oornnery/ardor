@@ -106,7 +106,7 @@ def test_unknown_page_is_a_clear_error_and_discards_the_draft():
     assert t.state.visits == 0
     assert t.page == "home"
     assert t.toasts  # o erro foi mostrado
-    with pytest.raises(ValueError, match="página desconhecida"):
+    with pytest.raises(ValueError, match="unknown page"):
         t.navigate("nope")
     t.close()
 

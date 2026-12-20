@@ -129,7 +129,7 @@ def test_unknown_window_is_reported_and_nothing_opens():
     t = make(dev=True)
     t.click("Fantasma")
     assert t.windows == ["main"]
-    assert any("janela desconhecida" in text for text in t.toasts)
+    assert any("unknown window" in text for text in t.toasts)
 
 
 def test_main_is_a_reserved_window_name():
@@ -158,7 +158,7 @@ def test_titlebar_rejects_unknown_buttons():
     t = make(frameless=True, dev=True)
     t.send("Principal", "window", "explode")
     assert not t.transport.closed
-    assert any("botão de janela" in text for text in t.toasts)
+    assert any("window button" in text for text in t.toasts)
 
 
 def test_extra_window_can_be_frameless_and_uses_its_title():
@@ -178,7 +178,7 @@ def test_web_has_no_frameless_and_no_extra_windows():
     session = Session(App(Board(), main, windows={"inspector": inspector}, frameless=True), transport)
     try:
         assert not session.screens["main"].frameless
-        with pytest.raises(NotImplementedError, match="só no app nativo"):
+        with pytest.raises(NotImplementedError, match="native-only"):
             session.submit(session.open_window, "inspector", "Inspetor", (400, 300), False).result()
         assert list(session.screens) == ["main"]
     finally:

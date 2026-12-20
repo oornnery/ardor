@@ -1,7 +1,7 @@
-"""Tema: tokens com os nomes do shadcn, que viram variáveis CSS (`--primary`, `--radius`...).
+"""Theme: tokens named like shadcn's, which become CSS variables (`--primary`, `--radius`...).
 
-Os valores padrão são o tema "neutral" do shadcn (aproximados). `App(tokens={...})` troca os tokens nos dois
-modos; `tokens_dark={...}` só no escuro. Ao gerar o tema, os pares texto/fundo são conferidos (contraste AA).
+The defaults are shadcn's "neutral" theme (approximated). `App(tokens={...})` overrides the tokens in both
+modes; `tokens_dark={...}` only in dark. When the theme is generated, text/background pairs are checked (AA contrast).
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ log = logging.getLogger("ardor")
 
 LIGHT: dict[str, str] = {
     "radius": "0.625rem",
-    # Geist (fonte do shadcn) quando instalada no sistema; senão a do sistema. O escuro herda estas.
+    # Geist (shadcn's font) when installed on the system; otherwise the system font. Dark inherits these.
     "font-sans": 'Geist, "Geist Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
     "font-mono": '"Geist Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
     "background": "oklch(1 0 0)",
@@ -89,7 +89,7 @@ DARK: dict[str, str] = {
     "sidebar-border": "oklch(1 0 0 / 10%)",
 }
 
-# Pares texto/fundo conferidos: (texto, fundo).
+# Text/background pairs checked: (text, background).
 CONTRAST_PAIRS = (
     ("foreground", "background"),
     ("muted-foreground", "background"),
@@ -109,13 +109,13 @@ def _check_tokens(tokens: Mapping[str, str]) -> dict[str, str]:
     for name, value in tokens.items():
         name = name.replace("_", "-")
         if not _TOKEN_NAME.match(name) or _UNSAFE_VALUE.search(str(value)):
-            raise ValueError(f"token inválido: {name}={value!r}")
+            raise ValueError(f"invalid token: {name}={value!r}")
         clean[name] = str(value)
     return clean
 
 
 def theme_css(tokens: Mapping[str, str] | None = None, tokens_dark: Mapping[str, str] | None = None) -> str:
-    """As variáveis CSS dos dois modos, com as trocas do usuário."""
+    """The CSS variables of both modes, with the user's overrides."""
     light = LIGHT | _check_tokens(tokens or {})
     dark = DARK | _check_tokens(tokens or {}) | _check_tokens(tokens_dark or {})
     body = lambda values: ";".join(f"--{k}:{v}" for k, v in values.items())  # noqa: E731
@@ -125,24 +125,24 @@ def theme_css(tokens: Mapping[str, str] | None = None, tokens_dark: Mapping[str,
 def contrast_warnings(
     tokens: Mapping[str, str] | None = None, tokens_dark: Mapping[str, str] | None = None
 ) -> list[str]:
-    """Pares com contraste abaixo de AA (4,5:1). Cores que não são oklch() ou #hex são ignoradas."""
+    """Pairs with contrast below AA (4.5:1). Colors that are not oklch() or #hex are ignored."""
     light = LIGHT | _check_tokens(tokens or {})
     dark = DARK | _check_tokens(tokens or {}) | _check_tokens(tokens_dark or {})
     found = []
-    for mode, values in (("claro", light), ("escuro", dark)):
+    for mode, values in (("light", light), ("dark", dark)):
         for text, back in CONTRAST_PAIRS:
             a, b = luminance(values.get(text, "")), luminance(values.get(back, ""))
             if a is None or b is None:
                 continue
             ratio = (max(a, b) + 0.05) / (min(a, b) + 0.05)
             if ratio < AA_TEXT:
-                found.append(f"tema {mode}: --{text} sobre --{back} tem contraste {ratio:.1f}:1 (mínimo 4,5:1)")
+                found.append(f"{mode} theme: --{text} on --{back} has contrast {ratio:.1f}:1 (minimum 4.5:1)")
     return found
 
 
-# ---------------------------------------------------------------- aparência escolhida em tempo de execução
+# ---------------------------------------------------------------- appearance chosen at run time
 
-# cor base = o tema neutral com um matiz: (matiz, croma máximo), aproximando zinc/slate/stone/gray do shadcn
+# base color = the neutral theme with a hue: (hue, max chroma), approximating shadcn's zinc/slate/stone/gray
 BASES: dict[str, tuple[float, float]] = {
     "neutral": (0, 0),
     "zinc": (286, 0.016),
@@ -166,7 +166,7 @@ _GRAY = re.compile(r"oklch\(([\d.]+) 0 0(\s*/\s*[\d.]+%)?\)")
 
 @dataclass(frozen=True, slots=True)
 class Look:
-    """O que o painel `Appearance` escolhe: modo, cor base, destaque, raio (rem), escala (%) e animações."""
+    """What the `Appearance` panel picks: mode, base color, accent, radius (rem), scale (%) and animations."""
 
     mode: Literal["light", "dark", "system"] = "system"
     base: str = "neutral"
@@ -177,7 +177,7 @@ class Look:
 
 
 def _tint(value: str, hue: float, chroma: float) -> str:
-    """Cinza oklch(L 0 0) ganha o matiz; o croma é maior nos tons médios e some no branco e no preto."""
+    """Gray oklch(L 0 0) gets the hue; chroma is highest in the mid tones and vanishes at white and black."""
 
     def tinted(m: re.Match[str]) -> str:
         light = float(m[1])
@@ -188,15 +188,15 @@ def _tint(value: str, hue: float, chroma: float) -> str:
 
 
 def _accent(hue: float) -> dict[str, str]:
-    if hue == ACCENTS["yellow"]:  # amarelo só fica legível claro, com texto escuro
+    if hue == ACCENTS["yellow"]:  # yellow is only legible light, with dark text
         primary, fg = f"oklch(0.8 0.16 {hue})", "oklch(0.21 0 0)"
     else:
-        primary, fg = f"oklch(0.5 0.2 {hue})", "oklch(0.985 0 0)"  # L 0.5: o verde passa de 4,5:1
+        primary, fg = f"oklch(0.5 0.2 {hue})", "oklch(0.985 0 0)"  # L 0.5: green passes 4.5:1
     return {"primary": primary, "primary-foreground": fg, "ring": primary}
 
 
 def look_css(look: Look) -> str:
-    """CSS da aparência; vai depois dos tokens (mesma camada), então ganha deles."""
+    """CSS for the appearance; goes after the tokens (same layer), so it wins over them."""
     hue, chroma = BASES[look.base]
     light = {k: _tint(v, hue, chroma) for k, v in LIGHT.items()} if chroma else {}
     dark = {k: _tint(v, hue, chroma) for k, v in DARK.items()} if chroma else {}
@@ -206,14 +206,14 @@ def look_css(look: Look) -> str:
     light |= {"radius": f"{look.radius}rem", "scale": str(look.scale / 100)}
     body = lambda values: ";".join(f"--{k}:{v}" for k, v in values.items())  # noqa: E731
     css = f":root{{{body(light)}}}:root.dark{{{body(dark)}}}"
-    if not look.motion:  # !important numa camada anterior ganha de todas as outras
+    if not look.motion:  # !important in an earlier layer beats all the others
         off = "transition:none!important;animation:none!important"
-        # regras separadas: um seletor que o motor não conhece derruba a regra inteira
+        # separate rules: a selector the engine does not know drops the whole rule
         css += f"*,*::before,*::after{{{off}}}::backdrop{{{off}}}::details-content{{{off}}}"
     return f"@layer tokens{{{css}}}"
 
 
-# ---------------------------------------------------------------- cor → luminância (WCAG)
+# ---------------------------------------------------------------- color → luminance (WCAG)
 
 _OKLCH = re.compile(r"^oklch\(\s*([\d.]+)(%?)\s+([\d.]+)\s+([\d.]+)\s*\)$")
 _HEX = re.compile(r"^#([0-9a-fA-F]{6})$")
@@ -232,7 +232,7 @@ def _linear_from_oklch(lightness: float, chroma: float, hue: float) -> tuple[flo
 
 
 def luminance(color: str) -> float | None:
-    """Luminância relativa (0 a 1) de `oklch(L C H)` ou `#rrggbb`; None para o resto."""
+    """Relative luminance (0 to 1) of `oklch(L C H)` or `#rrggbb`; None for anything else."""
     color = color.strip()
     if match := _OKLCH.match(color):
         lightness = float(match[1]) / (100 if match[2] else 1)

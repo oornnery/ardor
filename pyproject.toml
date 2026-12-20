@@ -1,5 +1,5 @@
 [project]
-name = "pyardor"  # no PyPI; o import segue `ardor`
+name = "pyardor"  # on PyPI; the import stays `ardor`
 version = "0.0.31"
 description = "Desktop UI in Python with the shadcn look."
 readme = "README.md"
@@ -8,10 +8,10 @@ license = "MIT"
 dependencies = ["pywebview>=6.2"]
 
 [project.scripts]
-ardor-demo = "ardor.showcase.__main__:main"  # a vitrine de componentes
+ardor-demo = "ardor.showcase.__main__:main"  # the component showcase
 
 [project.optional-dependencies]
-# Linux sem WebKitGTK: o pywebview usa o Qt WebEngine.
+# Linux without WebKitGTK: pywebview uses Qt WebEngine.
 qt = ["qtpy>=2.4", "PySide6==6.12.0"]
 
 [dependency-groups]
@@ -32,7 +32,7 @@ module-name = "ardor"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-# os testes "native" abrem janelas de verdade: rode com `uv run pytest -m native`
+# the "native" tests open real windows: run with `uv run pytest -m native`
 addopts = "-m 'not native'"
 markers = ["native: abre a janela nativa (pywebview + Qt) e clica pelo JS"]
 
@@ -43,12 +43,12 @@ target-version = "py314"
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "PT", "S", "C4", "PIE", "RET", "PGH", "N"]
 ignore = [
-    "RUF001", "RUF002", "RUF003",  # texto em português usa acentos e travessões
+    "RUF001", "RUF002", "RUF003",  # text uses accents and typographic dashes
 ]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S101"]           # assert é o jeito de testar
-"examples/**" = ["S311"]        # dados de exemplo com random
+"tests/**" = ["S101"]           # assert is how tests check
+"examples/**" = ["S311"]        # example data with random
 
 [tool.ruff.lint.isort]
 known-first-party = ["ardor"]

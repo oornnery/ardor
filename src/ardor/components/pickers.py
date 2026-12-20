@@ -1,4 +1,4 @@
-"""Escolha e valores especiais: Select, Combobox, Tags, calendário e data, cor, código (OTP) e nota."""
+"""Choice and special values: Select, Combobox, Tags, calendar and date, color, code (OTP) and rating."""
 
 from __future__ import annotations
 
@@ -29,9 +29,9 @@ _DATE_MODES = ("single", "range")
 
 
 def _pick_options(options: Iterable[Iterable[Any]]) -> list[dict[str, Any]]:
-    """Opções do Select/Combobox: `(valor, rótulo[, ícone][, {"disabled": True}])` e grupos `("Grupo", [opções])`.
+    """Select/Combobox options: `(value, label[, icon][, {"disabled": True}])` and groups `("Group", [options])`.
 
-    Sai uma lista plana; a opção de um grupo leva `group` e a desabilitada leva `disabled`.
+    Comes out as a flat list; an option in a group carries `group` and a disabled one carries `disabled`.
     """
     out: list[dict[str, Any]] = []
     for raw in options:
@@ -48,34 +48,34 @@ def _pick_options(options: Iterable[Iterable[Any]]) -> list[dict[str, Any]]:
 
 
 def _date_setup(mode: str, first_day: int, lo: str | None, hi: str | None) -> Callable[[Any], Any]:
-    """Valida os argumentos do calendário e devolve o limpador do valor que vem da página."""
+    """Validate the calendar arguments and return the cleaner of the value that comes from the page."""
     if mode not in _DATE_MODES:
-        raise ValueError(f"mode precisa ser um de {_DATE_MODES}")
+        raise ValueError(f"mode must be one of {_DATE_MODES}")
     if first_day not in (0, 1):
-        raise ValueError("first_day é 0 (domingo) ou 1 (segunda)")
+        raise ValueError("first_day is 0 (Sunday) or 1 (Monday)")
     low, high = _clean_date(lo or ""), _clean_date(hi or "")
 
     def one(data: Any) -> str:
         iso = _clean_date(data)
         if iso and ((low and iso < low) or (high and iso > high)):
-            raise ValueError("data fora de min/max")
+            raise ValueError("date outside min/max")
         return iso
 
     def clean(data: Any) -> Any:
         if mode == "single":
             return one(data)
         if not isinstance(data, (list, tuple)) or len(data) != 2:
-            raise ValueError("intervalo (início, fim) esperado")
+            raise ValueError("(start, end) range expected")
         start, end = one(data[0]), one(data[1])
         if bool(start) != bool(end) or start > end:
-            raise ValueError("intervalo inválido")
+            raise ValueError("invalid range")
         return (start, end)
 
     return clean
 
 
 def _date_value(current: Any, mode: str) -> Any:
-    """Valor para o JS: texto ISO, ou a lista `[início, fim]` no modo intervalo."""
+    """Value for the JS: ISO text, or the `[start, end]` list in range mode."""
     if mode == "single":
         return str(current or "")
     ok = isinstance(current, (list, tuple)) and len(current) == 2
@@ -87,22 +87,22 @@ def _enabled(options: list[dict[str, Any]]) -> list[Any]:
 
 
 def _creating_cleaner(options: list[dict[str, Any]], *, multi: bool) -> Callable[[Any], Any]:
-    """Como `_choice_cleaner`, mas aceita também um texto novo (não vazio, até 100 letras)."""
+    """Like `_choice_cleaner`, but also accepts a new text (non-empty, up to 100 characters)."""
     known = _values(options)
     base = _choice_cleaner(_enabled(options))
 
     def one(item: Any) -> Any:
         if any(_same(item, value) for value in known):
-            return base(item)  # opção que existe: vale a regra normal (desabilitada levanta)
+            return base(item)  # an option that exists: the normal rule applies (disabled raises)
         if isinstance(item, str) and 0 < len(item.strip()) <= _MAX_CREATED:
             return item.strip()
-        raise ValueError("opção inválida")
+        raise ValueError("invalid option")
 
     def clean(data: Any) -> Any:
         if not multi:
             return one(data)
         if not isinstance(data, (list, tuple)):
-            raise ValueError("lista esperada")
+            raise ValueError("list expected")
         out: list[Any] = []
         for item in map(one, data):
             if not any(_same(item, seen) for seen in out):
@@ -113,11 +113,12 @@ def _creating_cleaner(options: list[dict[str, Any]], *, multi: bool) -> Callable
 
 
 class Select(Node):
-    """Lista suspensa com teclado (`role=listbox` própria, sem lib). Valor do tipo das opções.
+    """Dropdown list with keyboard (own `role=listbox`, no lib). Value of the options type.
 
-    Uma opção é `(valor, rótulo)`, com ícone ou `"dot:<tom>"` no terceiro item e `{"disabled": True}` no último;
-    `("Frutas", [opções])` agrupa sob um rótulo. `size="sm"` encolhe o gatilho; `max_height="12rem"` limita a lista,
-    que rola. Trocar `options` pelo Python atualiza a lista aberta.
+    An option is `(value, label)`, with an icon or `"dot:<tone>"` as the third item and `{"disabled": True}` as the
+    last;
+    `("Fruits", [options])` groups under a label. `size="sm"` shrinks the trigger; `max_height="12rem"` limits the list,
+    which scrolls. Changing `options` from Python updates the open list.
     """
 
     kind = "select"
@@ -139,7 +140,7 @@ class Select(Node):
         **props: Any,
     ) -> None:
         if size not in _SELECT_SIZES:
-            raise ValueError(f"size precisa ser um de {_SELECT_SIZES}")
+            raise ValueError(f"size must be one of {_SELECT_SIZES}")
         opts = _pick_options(options)
         current, setter = bind(target, kind="Select")
         clean = _choice_cleaner(_enabled(opts))
@@ -160,10 +161,11 @@ class Select(Node):
 
 
 class Combobox(Node):
-    """Select com campo de busca. `multi=True` → o valor é uma tupla.
+    """Select with a search field. `multi=True` → the value is a tuple.
 
-    Mesmas opções, grupos e opção desabilitada do `Select`. `allow_create=True` oferece "Criar «texto»" quando nada
-    bate e entrega o texto novo (até 100 letras); `loading=True` mostra um spinner na lista enquanto as opções chegam.
+    Same options, groups and disabled option as `Select`. `allow_create=True` offers "Create «text»" when nothing
+    matches and delivers the new text (up to 100 characters); `loading=True` shows a spinner in the list while
+    options arrive.
     """
 
     kind = "combobox"
@@ -209,10 +211,10 @@ class Combobox(Node):
 
 
 class SortableList(Node):
-    """Lista ordenada que se reordena arrastando (ou com ↑/↓ na alça); × tira e os chips "+" de baixo põem de volta.
+    """Ordered list reordered by dragging (or with ↑/↓ on the handle); × removes and the "+" chips below put back.
 
-    `SortableList(S.codecs, [("pcma", "PCMA"), ("pcmu", "PCMU"), ("g722", "G722")], label="Codecs")`: o valor é a
-    tupla dos escolhidos, na ordem; as opções que ficam de fora viram os chips.
+    `SortableList(S.codecs, [("pcma", "PCMA"), ("pcmu", "PCMU"), ("g722", "G722")], label="Codecs")`: the value is the
+    tuple of the chosen ones, in order; the options left out become the chips.
     """
 
     kind = "sortable-list"
@@ -247,7 +249,7 @@ class SortableList(Node):
 
 
 class Tags(Node):
-    """Etiquetas editáveis: Enter adiciona, Backspace vazio ou × remove. Valor é uma tupla de textos."""
+    """Editable tags: Enter adds, empty Backspace or × removes. Value is a tuple of texts."""
 
     kind = "tags"
 
@@ -280,11 +282,11 @@ class Tags(Node):
 
 
 class Calendar(Node):
-    """Calendário do mês, como o do shadcn. Valor ISO (`AAAA-MM-DD`); a troca de mês fica no JS.
+    """Month calendar, like the shadcn one. ISO value (`YYYY-MM-DD`); the month switch stays in the JS.
 
-    `Calendar(Agenda.day, min="2026-01-01")`. Setas andam pelos dias, PageUp/PageDown trocam o mês; o cabeçalho tem
-    seletores de mês e ano e o rodapé o botão "Hoje". `mode="range"` escolhe um intervalo: o valor é a tupla
-    `(início, fim)`, o primeiro clique marca o início e o segundo o fim. `first_day=1` começa a semana na segunda.
+    `Calendar(Agenda.day, min="2026-01-01")`. Arrows walk the days, PageUp/PageDown switch the month; the header has
+    month and year selectors and the footer the "Today" button. `mode="range"` picks a range: the value is the tuple
+    `(start, end)`, the first click marks the start and the second the end. `first_day=1` starts the week on Monday.
     """
 
     kind = "calendar"
@@ -317,10 +319,10 @@ class Calendar(Node):
 
 
 class DatePicker(Node):
-    """Data ISO (`AAAA-MM-DD`): campo onde se digita `dd/mm/aaaa` e botão que abre um `Calendar` num popover.
+    """ISO date (`YYYY-MM-DD`): a field where `dd/mm/yyyy` is typed and a button that opens a `Calendar` in a popover.
 
-    Aceita `mode="range"` (valor `(início, fim)`, digitado como `dd/mm/aaaa - dd/mm/aaaa`) e `first_day`, como o
-    `Calendar`. Data fora de `min`/`max` é recusada, digitada ou não.
+    Accepts `mode="range"` (value `(start, end)`, typed as `dd/mm/yyyy - dd/mm/yyyy`) and `first_day`, like
+    `Calendar`. A date outside `min`/`max` is rejected, typed or not.
     """
 
     kind = "datepicker"
@@ -363,7 +365,7 @@ class DatePicker(Node):
 
 
 class ColorPicker(Node):
-    """Cor `#rrggbb` no seletor nativo `<input type=color>`."""
+    """`#rrggbb` color in the native `<input type=color>` picker."""
 
     kind = "colorpicker"
 
@@ -393,7 +395,7 @@ class ColorPicker(Node):
 
 
 class InputOTP(Node):
-    """Código de `length` dígitos; envia texto parcial a cada edição e `complete` ao preencher tudo."""
+    """Code of `length` digits; sends partial text on each edit and `complete` when fully filled."""
 
     kind = "otp"
 
@@ -412,7 +414,7 @@ class InputOTP(Node):
         **props: Any,
     ) -> None:
         if length < 1:
-            raise ValueError("length precisa ser positivo")
+            raise ValueError("length must be positive")
         current, setter = bind(target, kind="InputOTP")
         super().__init__(
             value=str(current or ""),
@@ -435,7 +437,7 @@ class InputOTP(Node):
 
 
 class Rating(Node):
-    """Estrelas de 0 a `max`. Envia o número escolhido."""
+    """Stars from 0 to `max`. Sends the chosen number."""
 
     kind = "rating"
 
@@ -451,7 +453,7 @@ class Rating(Node):
         **props: Any,
     ) -> None:
         if max < 1:
-            raise ValueError("max precisa ser positivo")
+            raise ValueError("max must be positive")
         current, setter = bind(target, kind="Rating")
 
         def clean(data: Any) -> Any:

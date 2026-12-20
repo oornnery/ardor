@@ -1,4 +1,4 @@
-"""Mover coisas: `FileUpload` (área de soltar arquivos) e `TransferList` (duas listas com mover entre elas)."""
+"""Moving things: `FileUpload` (file drop area) and `TransferList` (two lists with moving between them)."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ from .chat import _clean_files, _clean_index, _clean_name, _file_info, _size_tex
 from .extras import _accepted
 from .form import Handler
 
-_MAX_FILES = 10  # por vez (o mesmo limite do ChatInput)
+_MAX_FILES = 10  # per call (same limit as ChatInput)
 
 
 def _kind_of(file: dict[str, Any]) -> str:
@@ -22,7 +22,7 @@ def _kind_of(file: dict[str, Any]) -> str:
 
 
 def _fits(file: dict[str, Any], accept: tuple[str, ...]) -> bool:
-    """`accept` como no `<input>`: `.png`, `image/*` ou `image/png`."""
+    """`accept` as in `<input>`: `.png`, `image/*` or `image/png`."""
     name, kind = file["name"].lower(), _kind_of(file).lower()
     return not accept or any(
         name.endswith(a) if a.startswith(".") else kind.startswith(a[:-1]) if a.endswith("/*") else kind == a
@@ -31,7 +31,7 @@ def _fits(file: dict[str, Any], accept: tuple[str, ...]) -> bool:
 
 
 def _extensions(accept: tuple[str, ...]) -> set[str]:
-    """As extensões que o diálogo nativo precisa (ele só filtra por `*.ext`) a partir de `accept`."""
+    """The extensions the native dialog needs (it only filters by `*.ext`), from `accept`."""
     found: set[str] = set()
     for a in accept:
         if a.startswith("."):
@@ -43,7 +43,7 @@ def _extensions(accept: tuple[str, ...]) -> set[str]:
 
 
 def _refusal(file: dict[str, Any], accept: tuple[str, ...], max_size: int | None) -> str | None:
-    """Por que um arquivo não serve (tipo fora de `accept`, maior que `max_size`), ou None."""
+    """Why a file does not fit (type outside `accept`, larger than `max_size`), or None."""
     if not _fits(file, accept):
         return f"type not accepted ({', '.join(accept)})"
     if max_size is not None and file["size"] > max_size:
@@ -52,7 +52,7 @@ def _refusal(file: dict[str, Any], accept: tuple[str, ...], max_size: int | None
 
 
 def _rows(files: Iterable[Any]) -> list[dict[str, Any]]:
-    """A lista mostrada: cada item é um nome, `(nome, bytes)` ou um dict de `on_files` (`name`, `size`)."""
+    """The list shown: each item is a name, `(name, bytes)` or a dict from `on_files` (`name`, `size`)."""
     rows = []
     for item in files:
         if isinstance(item, dict):
@@ -60,18 +60,18 @@ def _rows(files: Iterable[Any]) -> list[dict[str, Any]]:
         else:
             name, size = (item, None) if isinstance(item, str) else item
         rows.append({"name": _clean_name(name), "size": _size_text(size) if size is not None else None})
-    return rows  # sem teto aqui: a lista vem do estado, e levantar no desenho travaria a tela
+    return rows  # no cap here: the list comes from state, and raising during drawing would freeze the screen
 
 
 class FileUpload(Node):
-    """Área de soltar arquivos (tracejada, com ícone, texto e botão "Escolher") e a lista dos escolhidos.
+    """File drop area (dashed, with icon, text and a "Choose" button) and the list of chosen ones.
 
     `FileUpload(S.files, on_files=S.add, on_remove=S.drop, multiple=True, accept=(".png", "image/*"), max_size=2**21)`.
-    `files=` é a lista que o estado guarda (nomes, `(nome, bytes)` ou os dicts que `on_files` recebeu); guardar e
-    tirar é com os handlers. `on_files(state, arquivos)` recebe uma tupla de dicts `{"name", "size", "type"}` (mais
-    `"path"` quando veio do diálogo ou do arrasto no modo nativo, o mesmo caminho do `ChatInput`); só chega o que
-    passou nas regras: nome sem `/`, `\\` ou `..`, tipo em `accept` (como no `<input>`: extensão, `image/*`),
-    até `max_size` bytes. O resto vira um aviso. `on_remove(state, índice)` liga o × de cada linha.
+    `files=` is the list the state holds (names, `(name, bytes)` or the dicts `on_files` received); storing and
+    removing is up to the handlers. `on_files(state, files)` receives a tuple of dicts `{"name", "size", "type"}` (plus
+    `"path"` when it came from the dialog or a drag in native mode, the same path as `ChatInput`); only what
+    passed the rules arrives: name without `/`, `\\` or `..`, type in `accept` (as in `<input>`: extension, `image/*`),
+    up to `max_size` bytes. The rest becomes a notice. `on_remove(state, index)` binds the × of each row.
     """
 
     kind = "file-upload"
@@ -92,7 +92,7 @@ class FileUpload(Node):
     ) -> None:
         types = tuple(a.lower() for a in accept)
         if max_size is not None and (isinstance(max_size, bool) or max_size <= 0):
-            raise ValueError("FileUpload: max_size é um número de bytes maior que zero")
+            raise ValueError("FileUpload: max_size is a number of bytes greater than zero")
         rows = _rows(files)
         hint = description or ", ".join([*types, *([f"up to {_size_text(max_size)}"] if max_size else [])])
         super().__init__(
@@ -122,24 +122,24 @@ class FileUpload(Node):
             if good := tuple(f for f in files if not _refusal(f, types, max_size)):
                 deliver(on_files, good)
 
-        def picked(state: Any, paths: Any) -> None:  # o seletor e o arrasto nativo entregam caminhos
+        def picked(state: Any, paths: Any) -> None:  # the native picker and drag deliver paths
             receive(state, tuple(_file_info(p) for p in _accepted(paths, ())[:_MAX_FILES]))
 
         extensions = sorted(_extensions(types))
         filters = (f"Files ({';'.join(f'*{e}' for e in extensions)})",) if extensions else ()
-        self.on("files", receive, clean=_clean_files)  # colar/soltar na página: só o que ela sabe, nunca o caminho
+        self.on("files", receive, clean=_clean_files)  # paste/drop on the page: only what it knows, never the path
         self.on("pick", lambda state: None if off else open_file(picked, types=filters, multiple=multiple))
         self.on("drop", lambda state, paths: picked(state, paths))
 
 
 class TransferList(Node):
-    """Duas listas, as disponíveis e as escolhidas, com marcar, buscar em cada lado e mover entre elas.
+    """Two lists, available and chosen, with ticking, search on each side and moving between them.
 
-    `TransferList([("a", "Alfa"), ("b", "Beta")], S.chosen, on_change=S.set_chosen, titles=("Todos", "No grupo"))`.
-    `value` são os valores escolhidos, na ordem em que entraram (um campo ou uma tupla); `on_change(state, tupla)`
-    recebe a lista nova e só aceita valores de `options`. Cada lado mostra "n de m" (marcados de total).
-    Mover todos leva o que a busca do lado deixa à vista. Teclado: setas andam, espaço marca, Enter move os
-    marcados (ou o item em foco) para o outro lado.
+    `TransferList([("a", "Alpha"), ("b", "Beta")], S.chosen, on_change=S.set_chosen, titles=("All", "In the group"))`.
+    `value` are the chosen values, in the order they entered (a field or a tuple); `on_change(state, tuple)`
+    receives the new list and only accepts values from `options`. Each side shows "n of m" (ticked of total).
+    Moving all takes what the side search leaves in view. Keyboard: arrows move, space ticks, Enter moves the
+    ticked ones (or the focused item) to the other side.
     """
 
     kind = "transfer-list"
@@ -156,7 +156,7 @@ class TransferList(Node):
         **props: Any,
     ) -> None:
         if len(titles) != 2:
-            raise ValueError("TransferList: titles são dois textos (disponíveis, escolhidos)")
+            raise ValueError("TransferList: titles are two texts (available, chosen)")
         opts = _options(options)
         values = _values(opts)
         current, setter = bind(value, kind="TransferList")
@@ -173,4 +173,4 @@ class TransferList(Node):
             },
             **props,
         )
-        self.on("change", on_change or setter, clean=_choice_cleaner(values, multi=True))  # vale também com on_change
+        self.on("change", on_change or setter, clean=_choice_cleaner(values, multi=True))  # also holds with on_change

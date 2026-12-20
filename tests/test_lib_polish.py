@@ -97,9 +97,9 @@ def test_code_tokens_are_escaped_and_classed():
 
 
 def test_code_tokens_reject_unknown_class_and_text():
-    with pytest.raises(ValueError, match="classe"):
+    with pytest.raises(ValueError, match="class"):
         Code(tokens=[("x", "rosa")])
-    with pytest.raises(ValueError, match="text ou tokens"):
+    with pytest.raises(ValueError, match="text or tokens"):
         Code("x", tokens=[("x", "name")])
     with pytest.raises(ValueError, match="tokens"):
         Code(tokens=["x"])  # ty: ignore[invalid-argument-type]

@@ -97,9 +97,9 @@ def test_fit_orders_children_by_width_and_validates():
     t = Tester(App(Demo(), view))
     assert t.find("fit").props["at"] == [0.0, 600.0]
     assert [c.props["text"] for c in t.find("fit").children] == ["estreito", "largo"]
-    with pytest.raises(ValueError, match="ao menos uma"):
+    with pytest.raises(ValueError, match="at least one"):
         Fit({})
-    with pytest.raises(ValueError, match="negativa"):
+    with pytest.raises(ValueError, match="negative"):
         Fit({-1: Text("a")})
 
 
@@ -285,14 +285,14 @@ def test_charts_generate_svg_with_escaped_labels():
 
 
 def test_chart_rejects_non_numeric_values():
-    with pytest.raises(ValueError, match="finito"):
+    with pytest.raises(ValueError, match="finite"):
         Sparkline([1, float("nan")])
-    with pytest.raises(ValueError, match="número"):
+    with pytest.raises(ValueError, match="number"):
         BarChart([("x", "não é número")])
 
 
 def test_link_rejects_javascript_href():
-    with pytest.raises(ValueError, match="inseguro"):
+    with pytest.raises(ValueError, match="unsafe"):
         Link("perigo", href="javascript:alert(1)")
 
 

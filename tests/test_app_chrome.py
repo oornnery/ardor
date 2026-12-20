@@ -106,7 +106,7 @@ def test_radius_scale_and_motion_go_to_css():
 def test_clean_look_rejects_values_outside_the_options():
     assert _clean_look({"base": "zinc", "radius": 0.5}) == Look(base="zinc", radius=0.5)
     for bad in ({"base": "rosa"}, {"radius": 0.4}, {"scale": 300}, {"mode": "night"}, {"accent": "ouro"}, "x"):
-        with pytest.raises(ValueError, match="aparência"):
+        with pytest.raises(ValueError, match="appearance"):
             _clean_look(bad)
 
 

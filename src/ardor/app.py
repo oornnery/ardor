@@ -1,9 +1,9 @@
-"""`App`: junta o estado, a view e as opções, e abre a janela (ou o navegador).
+"""`App`: ties together the state, the view and the options, and opens the window (or the browser).
 
 ```python
-App(Dash(), view, title="Pinga", theme="system").run()          # janela nativa, sem porta
-App(Dash(), view).run(web=True)                                  # no navegador, em 127.0.0.1
-App(Dash(), view, windows={"inspector": inspector})              # janelas extras: open_window("inspector")
+App(Dash(), view, title="Pinga", theme="system").run()          # native window, no port
+App(Dash(), view).run(web=True)                                  # in the browser, on 127.0.0.1
+App(Dash(), view, windows={"inspector": inspector})              # extra windows: open_window("inspector")
 ```
 """
 
@@ -35,10 +35,10 @@ TOAST_POSITIONS = ("bottom-right", "bottom-center", "bottom-left", "top-right", 
 
 @dataclass(frozen=True)
 class Menu:
-    """Menu nativo da janela, com os mesmos itens dos menus da página:
+    """Native window menu, with the same items as the in-page menus:
 
-    `Menu("Arquivo", [MenuItem("Abrir", Dash.open, shortcut="ctrl+o"), MenuSeparator(), Menu("Recentes", [...])])`.
-    O `shortcut` de um item vira atalho da app também (o pywebview não liga atalhos a itens de menu).
+    `Menu("File", [MenuItem("Open", Dash.open, shortcut="ctrl+o"), MenuSeparator(), Menu("Recent", [...])])`.
+    An item's `shortcut` also becomes an app shortcut (pywebview does not bind shortcuts to menu items).
     """
 
     label: str
@@ -60,7 +60,7 @@ def _menu_keys(items: Iterable[MenuItem | MenuSeparator | Menu]) -> dict[str, Ha
 
 
 class JsComponent(Node):
-    """Componente com JS próprio. O módulo registra o tipo no renderizador:
+    """Component with its own JS. The module registers the kind in the renderer:
 
     ```js
     UI.kind("chart", { create(node, ui) { ... return el }, update(el, prop, value, node) { ... return true } })
@@ -69,8 +69,8 @@ class JsComponent(Node):
     ```python
     class Chart(JsComponent):
         kind = "chart"
-        script = "chart.js"   # relativo ao arquivo da classe
-        style = "chart.css"   # opcional
+        script = "chart.js"   # relative to the class file
+        style = "chart.css"   # optional
     ```
     """
 
@@ -91,7 +91,7 @@ class JsComponent(Node):
 
 
 def _load(item: str, base: Path) -> str:
-    """Um item de css=/js=: caminho de arquivo (relativo ao script da app) ou o próprio código."""
+    """One css=/js= item: a file path (relative to the app script) or the code itself."""
     candidate = base / item
     if "\n" not in item and len(item) < 260 and candidate.suffix in {".css", ".js"}:
         return candidate.read_text(encoding="utf-8")
@@ -127,30 +127,28 @@ class App[S: State]:
         dev: bool = False,
     ) -> None:
         if not isinstance(state, State):
-            raise TypeError("App recebe uma instância de State: App(Dash(), view)")
+            raise TypeError("App takes a State instance: App(Dash(), view)")
         if (view is None) == (pages is None):
-            raise TypeError(
-                "App recebe uma view (App(Dash(), view)) ou páginas (App(Dash(), pages={...})), não os dois"
-            )
+            raise TypeError("App takes a view (App(Dash(), view)) or pages (App(Dash(), pages={...})), not both")
         if pages is not None:
             view = _paged(layout)
         elif layout is not None or start is not None:
-            raise TypeError("layout= e start= só valem com pages=")
+            raise TypeError("layout= and start= only work with pages=")
         self.pages = dict(pages or {})
         if start is not None and start not in self.pages:
-            raise ValueError(f"start={start!r}: não é uma página ({', '.join(self.pages)})")
+            raise ValueError(f"start={start!r} is not a page ({', '.join(self.pages)})")
         self.start = start or next(iter(self.pages), None)
-        self.windows = dict(windows or {})  # nome → view das janelas que `open_window(nome)` abre
+        self.windows = dict(windows or {})  # name → view of the windows `open_window(name)` opens
         if MAIN in self.windows:
-            raise ValueError(f"windows=: {MAIN!r} é o nome da janela principal")
+            raise ValueError(f"windows=: {MAIN!r} is the name of the main window")
         self.state = state
         self.view = cast("Callable[[S], Any]", view)
         self.title = title
         self.theme = theme
         if toast_position not in TOAST_POSITIONS:
-            raise ValueError(f"toast_position deve ser um de {TOAST_POSITIONS}, veio {toast_position!r}")
+            raise ValueError(f"toast_position must be one of {TOAST_POSITIONS}, got {toast_position!r}")
         self.density = density
-        self.toast_position = toast_position  # o canto dos `toast(...)`
+        self.toast_position = toast_position  # the corner for `toast(...)`
         self.tokens = dict(tokens or {})
         self.tokens_dark = dict(tokens_dark or {})
         home = layout or next(iter(self.pages.values()), view)
@@ -160,19 +158,19 @@ class App[S: State]:
         self.menu = tuple(menu)
         self.keys = _menu_keys(self.menu) | {_normalize_key(k): h for k, h in (keys or {}).items()}
         self.on_start = on_start
-        self.on_close = on_close  # roda ao fechar a janela (nativo), ao encerrar o servidor (web) e no Tester;
-        # o handler chama `keep_open()` para a janela não fechar (nativo)
-        self.confirm_close = confirm_close  # só nativo: o sistema pergunta antes de fechar a janela
+        self.on_close = on_close  # runs when the window closes (native), when the server stops (web) and in the Tester;
+        # the handler calls `keep_open()` to keep the window open (native)
+        self.confirm_close = confirm_close  # native only: the system asks before closing the window
         self.size = size
         self.min_size = min_size
-        self.frameless = frameless  # só nativo: sem a moldura do sistema; a view põe uma TitleBar
+        self.frameless = frameless  # native only: no system frame; the view adds a TitleBar
         self.dev = dev
         self._theme_css = theme_css(self.tokens, self.tokens_dark)
         for warning in contrast_warnings(self.tokens, self.tokens_dark):
             log.warning(warning)
 
     def page_config(self, theme: str) -> dict[str, Any]:
-        """O que vai junto com a árvore na montagem: tema, CSS e JS do usuário, atalhos."""
+        """What goes with the tree on mount: theme, user CSS and JS, shortcuts."""
         js_parts, css_parts = list(self.js), list(self.css)
         for component in JsComponent.registry:
             script, style = component.assets()
@@ -199,14 +197,14 @@ class App[S: State]:
         headless: bool | None = None,
         screenshot: str | Path | None = None,
     ) -> S:
-        """Abre a app e devolve o estado final.
+        """Open the app and return the final state.
 
-        Pela linha de comando: `--web`, `--port N`, `--dev`, `--smoke SEGUNDOS` (abre, espera e fecha),
-        `--headless` (janela sem aparecer; com `--web`, sem abrir o navegador) e `--screenshot ARQ.png`
-        (implica headless: salva um PNG do tamanho de `size` e fecha; só no modo nativo) e `--size LxA`
-        (troca `size`, para fotos).
+        On the command line: `--web`, `--port N`, `--dev`, `--smoke SECONDS` (open, wait and close),
+        `--headless` (window not shown; with `--web`, the browser is not opened), `--screenshot FILE.png`
+        (implies headless: saves a PNG of `size` and closes; native mode only) and `--size WxH`
+        (overrides `size`, for photos).
         """
-        if reload.capture(self):  # recarregando (--dev): o reloader só quer esta app, não outra janela
+        if reload.capture(self):  # reloading (--dev): the reloader only wants this app, not another window
             return self.state
         args = _parse_args()
         web = args.web if web is None else web
@@ -227,7 +225,7 @@ class App[S: State]:
 
 
 def _paged[S: State](layout: Callable[[S], Any] | None) -> Callable[[S], Any]:
-    """A view de uma app com `pages=`: o `layout` (que põe a página com `Outlet()`), ou só a página."""
+    """The view of an app with `pages=`: the `layout` (which places the page with `Outlet()`), or just the page."""
 
     def view(state: S) -> Any:
         return Outlet() if layout is None else layout(state)
@@ -247,8 +245,8 @@ def _parse_args() -> argparse.Namespace:
     parser.add_argument("--dev", action="store_true")
     parser.add_argument("--smoke", type=float, default=None)
     parser.add_argument("--headless", action="store_true")
-    parser.add_argument("--screenshot", default=None, metavar="ARQUIVO.png")
-    parser.add_argument("--size", type=_size, default=None, metavar="LxA")
+    parser.add_argument("--screenshot", default=None, metavar="FILE.png")
+    parser.add_argument("--size", type=_size, default=None, metavar="WxH")
     args, _ = parser.parse_known_args(sys.argv[1:])
     return args
 
@@ -257,7 +255,7 @@ _KEY_ORDER = ("ctrl", "alt", "shift", "meta")
 
 
 def _normalize_key(combo: str) -> str:
-    """ "Ctrl+Shift+K" → "ctrl+shift+k", com os modificadores sempre na mesma ordem (igual ao renderizador)."""
+    """ "Ctrl+Shift+K" → "ctrl+shift+k", with modifiers always in the same order (same as the renderer)."""
     parts = [p.strip().lower() for p in combo.split("+")]
     mods = [m for m in _KEY_ORDER if m in parts]
     rest = [p for p in parts if p not in _KEY_ORDER]

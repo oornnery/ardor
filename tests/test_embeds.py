@@ -62,7 +62,7 @@ def test_map_rejects_bad_input():
         Map(center=(91, 0))
     with pytest.raises(ValueError, match="zoom"):
         Map(zoom=40)
-    with pytest.raises(ValueError, match="número"):
+    with pytest.raises(ValueError, match="number"):
         Map(markers=[("a", "b")])
 
 
@@ -96,7 +96,7 @@ def web_base(monkeypatch):
     deadline = time.monotonic() + 10  # runner lento demora a subir o servidor
     while not printed and time.monotonic() < deadline:
         time.sleep(0.01)
-    yield printed[0].split(" em ")[1].split("/#")[0]
+    yield printed[0].split(" at ")[1].split("/#")[0]
     thread.join(timeout=5)
 
 

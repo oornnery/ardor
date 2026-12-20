@@ -1,4 +1,4 @@
-"""Peças da moldura de um app: lua do tema, busca do cabeçalho, botão flutuante, atalhos e o painel de aparência."""
+"""App chrome pieces: theme moon, header search, floating button, shortcuts and the appearance panel."""
 
 from __future__ import annotations
 
@@ -24,7 +24,7 @@ ACCENT_LABELS = {
     "yellow": "Yellow",
     "green": "Green",
 }
-# Rótulos do painel de aparência: o que `Appearance(labels=...)` pode trocar (chave -> texto padrão).
+# Appearance panel labels: what `Appearance(labels=...)` can replace (key -> default text).
 APPEARANCE_LABELS = {
     "title": "Appearance",
     "description": "Applies instantly.",
@@ -42,20 +42,20 @@ APPEARANCE_LABELS = {
 
 
 def _clean_labels(labels: Mapping[str, str] | None) -> dict[str, str]:
-    """Junta os rótulos dados aos padrões; chave desconhecida ou valor que não é texto levanta ValueError."""
+    """Merge the given labels into the defaults; an unknown key or non-text value raises ValueError."""
     labels = {} if labels is None else labels
     if not isinstance(labels, Mapping):
-        raise ValueError("Appearance: labels é um dict de texto para texto")
+        raise ValueError("Appearance: labels is a dict of text to text")
     bad = [k for k in labels if k not in APPEARANCE_LABELS]
     if bad or not all(isinstance(v, str) for v in labels.values()):
-        raise ValueError(f"Appearance: labels aceita só textos, nas chaves {', '.join(APPEARANCE_LABELS)}")
+        raise ValueError(f"Appearance: labels accepts only texts, under the keys {', '.join(APPEARANCE_LABELS)}")
     return {**APPEARANCE_LABELS, **labels}
 
 
 def _theme_mode(mode: Any) -> str:
-    """Valida o modo que a página mandou e aplica o tema; o handler do usuário recebe "light" ou "dark"."""
+    """Validate the mode the page sent and apply the theme; the user handler receives "light" or "dark"."""
     if mode not in ("light", "dark"):
-        raise ValueError("tema esperado: light ou dark")
+        raise ValueError("theme expected: light or dark")
     set_theme(mode)
     return mode
 
@@ -70,10 +70,10 @@ def _theme_handler(setter: Any) -> Handler:
 
 
 class ThemeToggle(Node):
-    """A lua (ou sol) que troca claro/escuro, no canto do cabeçalho como nos templates shadcn.
+    """The moon (or sun) that toggles light/dark, in the header corner as in the shadcn templates.
 
-    `ThemeToggle()` não precisa de campo; `ThemeToggle(S.dark)` também grava o campo, para quem lê o tema no State.
-    `on_change=S.themed` roda depois de trocar o tema e recebe "light" ou "dark".
+    `ThemeToggle()` needs no field; `ThemeToggle(S.dark)` also writes the field, for whoever reads the theme from State.
+    `on_change=S.themed` runs after the theme changes and receives "light" or "dark".
     """
 
     kind = "theme-toggle"
@@ -88,7 +88,7 @@ class ThemeToggle(Node):
 
 
 class SearchButton(Node):
-    """Campo de busca falso do cabeçalho, com o atalho em chips. Sem `on_click`, abre a `CommandPalette` montada."""
+    """Fake header search field, with the shortcut as chips. Without `on_click`, opens the mounted `CommandPalette`."""
 
     kind = "search-button"
 
@@ -106,7 +106,8 @@ class SearchButton(Node):
 
 
 class Fab(Node):
-    """Botão redondo flutuante no canto inferior direito. `label` é o nome lido pelo leitor de tela e a dica."""
+    """Round floating button in the bottom-right corner. `label` is the name read by the screen reader and the
+    tooltip."""
 
     kind = "fab"
 
@@ -118,9 +119,9 @@ class Fab(Node):
 
 
 class Shortcuts(Node):
-    """Lista de atalhos em grupos, em duas colunas (ponha dentro de um `Dialog`).
+    """Shortcut list in groups, in two columns (put it inside a `Dialog`).
 
-    `Shortcuts({"Geral": [("ctrl+k", "Buscar"), ("ctrl+b", "Recolher a barra")], "Lista": [("up", "Anterior")]})`
+    `Shortcuts({"General": [("ctrl+k", "Search"), ("ctrl+b", "Collapse the bar")], "List": [("up", "Previous")]})`
     """
 
     kind = "shortcuts"
@@ -135,9 +136,9 @@ def _swatch(hue: float, chroma: float) -> str:
 
 
 def _clean_look(data: Any) -> Look:
-    """O JS manda a aparência inteira; cada campo precisa ser uma das opções do painel."""
+    """The JS sends the whole appearance; each field must be one of the panel options."""
     if not isinstance(data, dict):
-        raise ValueError("aparência esperada")
+        raise ValueError("appearance expected")
     look = replace(Look(), **{f.name: data[f.name] for f in fields(Look) if f.name in data})
     if (
         look.mode not in {m for m, *_ in MODES}
@@ -147,20 +148,20 @@ def _clean_look(data: Any) -> Look:
         or look.scale not in SCALES
         or not isinstance(look.motion, bool)
     ):
-        raise ValueError("aparência fora das opções")
+        raise ValueError("appearance not in options")
     return look
 
 
 class Appearance(Node):
-    """Painel de aparência (modo, cor base, destaque, raio, escala e animações), como o do shadcn.
+    """Appearance panel (mode, base color, accent, radius, scale and animations), like the shadcn one.
 
-    Liga a um campo `Look`: `Popover(Button(icon="moon"), Appearance(S.look))`. Aplica na hora; para guardar
-    entre aberturas, salve `state.look` onde preferir. Fica valendo enquanto o painel estiver na árvore.
-    `heading=False` tira o título, para pôr o painel num `Card` que já tem o seu.
-    `on_change=S.restyle` substitui a gravação no campo e recebe o `Look` já validado.
-    `labels={"title": "Appearance", "mode": "Mode"}` traduz os textos do painel (dict parcial; o resto fica em
-    português). Chaves: title, description, mode, base, accent, radius, scale, motion, motion_description,
-    default, light, dark, system e o nome de cada destaque (blue, violet, pink, red, orange, yellow, green).
+    Binds to a `Look` field: `Popover(Button(icon="moon"), Appearance(S.look))`. Applies at once; to keep it
+    across openings, save `state.look` wherever you prefer. Holds while the panel is in the tree.
+    `heading=False` removes the title, to put the panel in a `Card` that already has its own.
+    `on_change=S.restyle` replaces the write to the field and receives the validated `Look`.
+    `labels={"title": "Appearance", "mode": "Mode"}` replaces the panel texts (partial dict; the rest stays in
+    English). Keys: title, description, mode, base, accent, radius, scale, motion, motion_description,
+    default, light, dark, system and the name of each accent (blue, violet, pink, red, orange, yellow, green).
     """
 
     kind = "appearance"

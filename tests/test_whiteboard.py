@@ -101,7 +101,7 @@ def test_total_points_are_capped_across_the_board():
     assert sum(len(s.points) for s in t.state.shapes) == MAX_TOTAL_POINTS
     t.send("bound", "change", [*pens, {**BOX, "id": "extra", "type": "pen", "points": [[0, 0]]}])
     assert len(t.state.shapes) == per  # a lista com 1 ponto a mais foi recusada inteira
-    with pytest.raises(ValueError, match="pontos"):
+    with pytest.raises(ValueError, match="points"):
         Whiteboard(tuple(Shape(f"q{i}", "pen", points=((0, 0),) * MAX_POINTS) for i in range(per + 1)))
 
 
@@ -116,11 +116,11 @@ def test_text_stays_text_and_the_limits_are_inclusive():
 
 
 def test_shape_validates_itself_and_the_tool_and_ids():
-    with pytest.raises(ValueError, match="cor"):
+    with pytest.raises(ValueError, match="color"):
         Shape("a", "rect", color="nenhuma")
-    with pytest.raises(ValueError, match="ferramenta"):
+    with pytest.raises(ValueError, match="tool"):
         Whiteboard((), tool="martelo")  # ty: ignore[invalid-argument-type]
-    with pytest.raises(ValueError, match="únicos"):
+    with pytest.raises(ValueError, match="unique"):
         Whiteboard((Shape("a", "rect"), Shape("a", "ellipse")))
     with pytest.raises(ValueError, match="Shape"):
         Whiteboard(({"id": "a"},))

@@ -195,7 +195,7 @@ def test_wire_format_and_read_only_without_on_edit():
 
 
 def test_construction_errors():
-    with pytest.raises(ValueError, match="tipo"):
+    with pytest.raises(ValueError, match="type"):
         GridColumn("a", "A", "cor")  # ty: ignore[invalid-argument-type]
     with pytest.raises(ValueError, match="options"):
         GridColumn("a", "A", "select")
@@ -203,7 +203,7 @@ def test_construction_errors():
         DataGrid([], [GridColumn("a", "A"), GridColumn("a", "B")])
     with pytest.raises(ValueError, match="id"):
         DataGrid([{"title": "x"}], COLUMNS)
-    with pytest.raises(ValueError, match="únicos"):
+    with pytest.raises(ValueError, match="unique"):
         DataGrid([{"id": 1}, {"id": 1}], COLUMNS)
 
 
@@ -220,9 +220,9 @@ def test_odd_page_values_are_value_errors_not_other_exceptions(bad):
     t = make_tester()
     t.send("g", "edit", bad)
     assert t.state.edits == 0
-    with pytest.raises(ValueError, match="opções"):
+    with pytest.raises(ValueError, match="options"):
         COLUMNS[2].clean([["a"]])
-    with pytest.raises(ValueError, match="número"):
+    with pytest.raises(ValueError, match="number"):
         COLUMNS[4].clean(10**400)
 
 
@@ -239,7 +239,7 @@ def test_initial_rows_are_checked_by_column_type():
         {"hours": True},
         {"due": "x"},
     ):
-        with pytest.raises(ValueError, match=r"coluna|inválido"):
+        with pytest.raises(ValueError, match=r"column|invalid"):
             grid(bad)
 
 

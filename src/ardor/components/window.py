@@ -1,4 +1,4 @@
-"""Barra de título própria para a janela sem moldura (`App(frameless=True)` ou `open_window(..., frameless=True)`)."""
+"""Own title bar for the frameless window (`App(frameless=True)` or `open_window(..., frameless=True)`)."""
 
 from __future__ import annotations
 
@@ -12,14 +12,14 @@ _BUTTONS = ("minimize", "maximize", "close")
 
 
 def _button(action: Any) -> str:
-    """Valida o botão que a página mandou."""
+    """Validate the button the page sent."""
     if action not in _BUTTONS:
-        raise ValueError(f"botão de janela esperado: {', '.join(_BUTTONS)}")
+        raise ValueError(f"window button expected: {', '.join(_BUTTONS)}")
     return action
 
 
 def _press(state: Any, action: str) -> None:
-    """Handler interno dos botões: age sobre a janela de onde veio o clique (fechar a principal fecha a app)."""
+    """Internal button handler: acts on the window the click came from (closing the main one closes the app)."""
     if action == "close":
         close_window()
     else:
@@ -27,20 +27,20 @@ def _press(state: Any, action: str) -> None:
 
 
 class TitleBar(Node):
-    """A barra no topo de uma janela sem moldura: título, área de arrastar a janela, os filhos à direita e os
-    botões minimizar, maximizar/restaurar e fechar. Duplo clique no título maximiza ou restaura.
+    """The bar at the top of a frameless window: title, drag area, children on the right, and the
+    minimize, maximize/restore and close buttons. Double-clicking the title maximizes or restores.
 
     ```python
     App(Notes(), view, frameless=True)
 
     def view(s):
         with Column(gap=0):
-            with TitleBar():          # sem título, usa o da janela
+            with TitleBar():          # no title: uses the window title
                 yield ThemeToggle()
             ...
     ```
 
-    Numa janela com moldura (e no `--web`) os botões não aparecem: fica só a barra com o título.
+    In a framed window (and under `--web`) the buttons do not appear: only the title bar stays.
     """
 
     kind = "titlebar"

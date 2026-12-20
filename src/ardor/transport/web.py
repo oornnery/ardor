@@ -1,12 +1,12 @@
-"""Modo navegador: a mesma app num navegador, servida em 127.0.0.1. Só stdlib.
+"""Browser mode: the same app in a browser, served on 127.0.0.1. Stdlib only.
 
-Python → JS por SSE (`GET /api/stream`); JS → Python por POST (`/api/ready`, `/api/event`, `/api/rows`).
-Um token aleatório por execução vai no fragmento da URL (`#token=...`) e volta no cabeçalho `X-Ardor-Token`;
-só o SSE leva o token na query, porque o EventSource não manda cabeçalhos. Uma aba por vez: abrir outra
-remonta a tela nela.
+Python → JS over SSE (`GET /api/stream`); JS → Python over POST (`/api/ready`, `/api/event`, `/api/rows`).
+A random token per run goes in the URL fragment (`#token=...`) and comes back in the `X-Ardor-Token` header;
+only the SSE puts the token in the query, because EventSource cannot send headers. One tab at a time: opening
+another rebuilds the screen in it.
 
-shortcut: um usuário por processo e sem login; para servir a outras pessoas faltam estado por aba e
-autenticação (planejado para o futuro, ver "Planos para o futuro" no README).
+shortcut: one user per process and no login; serving other people needs per-tab state and
+authentication (planned, see "Future plans" in the README).
 """
 
 from __future__ import annotations
@@ -35,15 +35,15 @@ if TYPE_CHECKING:
     from ..state import State
 
 STATIC = Path(__file__).resolve().parent.parent / "static"
-TOKEN_HEADER = "X-Ardor-Token"  # noqa: S105  nome do cabeçalho, não um segredo  # nosec B105
-SOCKET_TIMEOUT = 30  # segundos sem dados num pedido; conexão parada não prende a thread para sempre
-MAX_BODY = 1_000_000  # bytes num POST; um evento é pequeno
+TOKEN_HEADER = "X-Ardor-Token"  # noqa: S105  header name, not a secret  # nosec B105
+SOCKET_TIMEOUT = 30  # seconds without data in a request; a stalled connection does not hold the thread forever
+MAX_BODY = 1_000_000  # bytes in a POST; an event is small
 MAX_ROWS = 500
 KEEPALIVE_S = 15
 
 
 class WebTransport:
-    native = False  # o navegador tem a moldura dele: sem `frameless`, a TitleBar fica só com o título
+    native = False  # the browser has its own frame: without `frameless`, the TitleBar shows only the title
 
     def __init__(self) -> None:
         self.outbox: queue.Queue[dict[str, Any] | None] = queue.Queue()
@@ -59,14 +59,14 @@ class WebTransport:
             self.send({"op": "patch", "patches": [["title", str(arg)]]})
 
     def file_dialog(self, kind: str, options: dict[str, Any]) -> Any:
-        raise NotImplementedError("diálogos de arquivo só existem no modo nativo")
+        raise NotImplementedError("file dialogs only exist in native mode")
 
     def open_path(self, path: str, *, reveal: bool) -> None:
-        """No navegador o servidor não abre nada na máquina de quem olha a página."""
+        """In the browser the server opens nothing on the machine of whoever is viewing the page."""
 
     def open_window(self, session: Session, name: str, options: dict[str, Any]) -> WebTransport:
-        # shortcut: o --web atende uma aba só; outra janela pediria uma Session por aba (ver "Planos para o futuro")
-        raise NotImplementedError(f"open_window({name!r}) só no app nativo; no --web há uma janela só")
+        # shortcut: --web serves one tab; another window would need a Session per tab (see "Future plans")
+        raise NotImplementedError(f"open_window({name!r}) is native-only; --web has a single window")
 
     def close(self) -> None:
         self.outbox.put(None)
@@ -80,11 +80,11 @@ def _handler(session: Session, transport: WebTransport, token: str) -> type[Base
         timeout = SOCKET_TIMEOUT
 
         def log_message(self, format: str, *args: Any) -> None:
-            return  # sem log por pedido: o token apareceria nas URLs do SSE
+            return  # no per-request log: the token would show up in the SSE URLs
 
         def _authorized(self) -> bool:
             sent = self.headers.get(TOKEN_HEADER) or parse_qs(urlparse(self.path).query).get("token", [""])[0]
-            return sent.isascii() and hmac.compare_digest(sent, token)  # compare_digest levanta com não ASCII
+            return sent.isascii() and hmac.compare_digest(sent, token)  # compare_digest raises on non-ASCII
 
         def _json(self, status: int, body: Any) -> None:
             data = json.dumps(body).encode()
@@ -95,7 +95,7 @@ def _handler(session: Session, transport: WebTransport, token: str) -> type[Base
             self.wfile.write(data)
 
         def _local(self) -> bool:
-            """O pedido veio para este endereço? Outro nome apontando para 127.0.0.1 é DNS rebinding."""
+            """Did the request come to this address? Another name pointing at 127.0.0.1 is DNS rebinding."""
             host = (self.headers.get("Host") or "").rsplit(":", 1)[0]
             if host in ("127.0.0.1", "localhost"):
                 return True
@@ -122,7 +122,7 @@ def _handler(session: Session, transport: WebTransport, token: str) -> type[Base
                 return
             length = int(self.headers.get("Content-Length") or 0)
             if not 0 <= length <= MAX_BODY:
-                self._json(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"error": "grande demais"})
+                self._json(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"error": "too large"})
                 return
             try:
                 body = json.loads(self.rfile.read(length) or b"{}")
@@ -146,7 +146,7 @@ def _handler(session: Session, transport: WebTransport, token: str) -> type[Base
             return {"ok": True}
 
         def _stream(self) -> None:
-            # cada aba tem a sua fila: a conexão antiga não pode pegar (e perder) a montagem da aba nova
+            # each tab has its own queue: the old connection must not take (and lose) the new tab's mount
             mine: queue.Queue[dict[str, Any] | None] = queue.Queue()
             old, transport.outbox = transport.outbox, mine
             old.put(None)
@@ -165,16 +165,16 @@ def _handler(session: Session, transport: WebTransport, token: str) -> type[Base
                     self.wfile.write(f"data: {json.dumps(message)}\n\n".encode())
                     self.wfile.flush()
                 except OSError:
-                    return  # a aba fechou; a próxima monta do zero com /api/ready
+                    return  # the tab closed; the next one mounts from scratch with /api/ready
 
         def _static(self, path: str) -> None:
             root, name = STATIC, "index.html" if path in {"", "/"} else path.lstrip("/")
-            if name.startswith("vendor/"):  # /vendor/<lib>/...: só dentro da pasta do extra instalado
+            if name.startswith("vendor/"):  # /vendor/<lib>/...: only inside the installed extra's folder
                 lib, _, name = name.removeprefix("vendor/").partition("/")
                 root = vendor.path(lib) if lib in vendor.LIBS else None
             file = (root / name).resolve() if root else None
             if root is None or file is None or not file.is_relative_to(root) or not file.is_file():
-                self._json(HTTPStatus.NOT_FOUND, {"error": "não encontrado"})
+                self._json(HTTPStatus.NOT_FOUND, {"error": "not found"})
                 return
             data = file.read_bytes()
             self.send_response(HTTPStatus.OK)
@@ -193,13 +193,13 @@ class _Server(ThreadingHTTPServer):
     daemon_threads = True
 
     def server_bind(self) -> None:
-        """Sem o `socket.getfqdn` do `HTTPServer`: no macOS a busca reversa de 127.0.0.1 atrasa a subida em segundos."""
+        """Skip `HTTPServer`'s `socket.getfqdn`: on macOS the reverse lookup of 127.0.0.1 delays startup by seconds."""
         TCPServer.server_bind(self)
         self.server_name, self.server_port = str(self.server_address[0]), self.server_address[1]
 
 
 def run_web(app: App[Any], *, port: int = 0, smoke: float | None = None, headless: bool = False) -> State:
-    # testes, CI e --headless não abrem o navegador
+    # tests, CI and --headless do not open the browser
     open_browser = not (headless or os.environ.get("ARDOR_NO_BROWSER"))
     token = secrets.token_urlsafe(24)
     transport = WebTransport()
@@ -209,7 +209,7 @@ def run_web(app: App[Any], *, port: int = 0, smoke: float | None = None, headles
     server = _Server(("127.0.0.1", port), _handler(session, transport, token))
     transport.server = server
     url = f"http://127.0.0.1:{server.server_address[1]}/#token={token}"
-    print(f"ardor: {app.title} em {url}", flush=True)
+    print(f"ardor: {app.title} at {url}", flush=True)
     if smoke is not None:
         threading.Timer(smoke, transport.close).start()
     elif open_browser:

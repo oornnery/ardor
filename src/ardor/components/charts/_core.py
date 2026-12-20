@@ -1,8 +1,8 @@
-"""Gráficos em SVG gerado no Python, no padrão dos charts do shadcn/ui (sem biblioteca JS).
+"""SVG charts generated in Python, in the shadcn/ui charts style (no JS library).
 
-Só números viram coordenadas; rótulos e nomes passam por `html.escape` antes de entrar no markup.
-As séries usam `var(--chart-1..5)`. O SVG vai pronto para um nó folha; o tooltip é o único JS e lê o
-atributo `data-tip` de cada coluna/fatia (`[título, [[nome, valor, cor 1..5], ...]]`).
+Only numbers become coordinates; labels and names go through `html.escape` before entering the markup.
+Series use `var(--chart-1..5)`. The SVG goes ready into a leaf node; the tooltip is the only JS and reads the
+`data-tip` attribute of each column/slice (`[title, [[name, value, color 1..5], ...]]`).
 """
 
 from __future__ import annotations
@@ -14,8 +14,8 @@ from collections.abc import Mapping, Sequence
 from typing import Any, NamedTuple
 
 _COLORS = 5
-_WIDTH, _HEIGHT, _PLOT = 480, 240, 200  # viewBox; o SVG escala com a largura do contêiner
-_CHAR = 6.4  # largura média de um caractere a 12px: o Python não mede texto
+_WIDTH, _HEIGHT, _PLOT = 480, 240, 200  # viewBox; the SVG scales with the container width
+_CHAR = 6.4  # average character width at 12px: Python does not measure text
 _PIE = 240.0
 
 Center = str | tuple[str, str] | None
@@ -25,14 +25,14 @@ def _number(value: Any, *, what: str) -> float:
     try:
         number = float(value)
     except TypeError, ValueError:
-        raise ValueError(f"gráfico: {what} precisa ser número, veio {value!r}") from None
+        raise ValueError(f"chart: {what} must be a number, got {value!r}") from None
     if not math.isfinite(number):
-        raise ValueError(f"gráfico: {what} precisa ser finito, veio {value!r}")
+        raise ValueError(f"chart: {what} must be finite, got {value!r}")
     return number
 
 
 def _fmt(number: float) -> str:
-    """Coordenada SVG curta: até duas casas, sem -0."""
+    """Short SVG coordinate: up to two decimals, no -0."""
     text = f"{number:.2f}".rstrip("0").rstrip(".")
     return "0" if text in {"-0", ""} else text
 
@@ -42,7 +42,7 @@ def _escape(text: Any) -> str:
 
 
 def _text(number: float) -> str:
-    """Valor para tooltip e leitor de tela, no formato pt-BR (1.234,5)."""
+    """Value for tooltip and screen reader, in pt-BR format (1.234,5)."""
     return f"{number:,.2f}".rstrip("0").rstrip(".").translate(str.maketrans(",.", ".,"))
 
 
@@ -51,7 +51,7 @@ def _color(index: int) -> str:
 
 
 def _svg(width: float, height: float, label: str, body: str, *, stretch: bool = False) -> str:
-    """`stretch`: o SVG estica para a caixa (o traço não engrossa: vector-effect no próprio desenho)."""
+    """`stretch`: the SVG stretches to the box (the stroke does not thicken: vector-effect on the drawing itself)."""
     fit = ' preserveAspectRatio="none"' if stretch else ""
     return (
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {_fmt(width)} {_fmt(height)}"{fit} role="img" '
@@ -60,17 +60,17 @@ def _svg(width: float, height: float, label: str, body: str, *, stretch: bool = 
 
 
 def _clean(data: Mapping[str, Sequence[Any]]) -> list[tuple[str, list[float]]]:
-    return [(str(name), [_number(v, what=f"série {name!r}") for v in values]) for name, values in data.items()]
+    return [(str(name), [_number(v, what=f"series {name!r}") for v in values]) for name, values in data.items()]
 
 
 def _summary(label: str, series: list[tuple[str, list[float]]]) -> str:
-    """Texto para leitor de tela: faixa de cada série (as primeiras cinco)."""
+    """Text for screen readers: range of each series (the first five)."""
     parts = [f"{name or 'values'}: from {_text(min(v))} to {_text(max(v))}" for name, v in series[:5] if v]
     return f"{label}. " + "; ".join(parts) if parts else label
 
 
 def _tip(title: str, rows: Sequence[tuple[str, float, int]]) -> str:
-    """Atributos de um alvo do tooltip: foco por teclado, nome acessível e os dados para o JS."""
+    """Attributes of a tooltip target: keyboard focus, accessible name and the data for the JS."""
     payload = [title, [[name, _text(value), index % _COLORS + 1] for name, value, index in rows]]
     spoken = ", ".join(f"{name} {_text(value)}".strip() for name, value, _ in rows)
     aria = f"{title}: {spoken}" if title else spoken
@@ -108,7 +108,7 @@ class _Axis(NamedTuple):
 
 
 def _axis(values: Sequence[float]) -> _Axis:
-    """Eixo de valores com zero incluso e passo "bonito" (4 intervalos), como o domínio padrão do Recharts."""
+    """Value axis including zero with a "nice" step (4 intervals), like the Recharts default domain."""
     low, high = min(0.0, *values), max(0.0, *values)
     if high == low:
         high = low + 1.0
@@ -119,7 +119,7 @@ def _axis(values: Sequence[float]) -> _Axis:
 
 
 def _plot(aspect: float) -> float:
-    """Altura da área de desenho para a proporção largura:altura pedida (2 dá os 200 de sempre)."""
+    """Plot area height for the requested width:height ratio (2 gives the usual 200)."""
     return max(60.0, _WIDTH / aspect - 40)
 
 
@@ -146,7 +146,7 @@ def _grid(box: _Box, axis: _Axis, *, vertical: bool = False) -> str:
 
 
 def _x_labels(names: Sequence[str], xs: Sequence[float], y: float, room: float) -> str:
-    """Rótulos do eixo X; pula alguns quando não cabem todos."""
+    """X axis labels; skips some when they do not all fit."""
     if not names:
         return ""
     need = max(len(name) for name in names) * _CHAR + 12
@@ -159,7 +159,7 @@ def _x_labels(names: Sequence[str], xs: Sequence[float], y: float, room: float) 
 
 
 def _legend_rows(names: Sequence[str], width: float) -> list[list[tuple[str, float]]]:
-    """Quebra a legenda em linhas que cabem na largura (largura de cada item estimada)."""
+    """Wrap the legend into lines that fit the width (each item width estimated)."""
     rows: list[list[tuple[str, float]]] = []
     used = width
     for name in names:
@@ -177,7 +177,7 @@ def _legend_h(names: Sequence[str], width: float) -> float:
 
 
 def _legend(names: Sequence[str], width: float, bottom: float) -> str:
-    """Legenda centralizada embaixo (até `bottom`), com o quadradinho da cor de cada série."""
+    """Centered legend at the bottom (up to `bottom`), with a color swatch for each series."""
     rows = _legend_rows(names, width)
     parts, index = [], 0
     for r, row in enumerate(rows):

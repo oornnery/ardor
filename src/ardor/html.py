@@ -1,15 +1,15 @@
-"""HTML próprio, seguro por padrão: t-strings (PEP 750) e um elemento genérico.
+"""Own HTML, safe by default: t-strings (PEP 750) and a generic element.
 
-A parte fixa da t-string foi escrita no código e é confiável. O que vem de `{...}` é dado e é escapado
-conforme o lugar onde cai:
+The fixed part of the t-string was written in the code and is trusted. What comes from `{...}` is data and is
+escaped according to where it lands:
 
-- texto entre tags → `html.escape`;
-- valor de atributo → entre aspas e escapado; `True`/`False`/`None` ligam ou desligam o atributo; lista em
-  `class`, dict em `style`;
-- `on*=` → só aceita uma função Python, que vira um handler (`<button onclick={Dash.save}>`);
-- `href`/`src` → recusa `javascript:` e `data:` (exceto imagem);
-- t-string dentro de t-string, ou uma lista delas → estrutura confiável, entra sem escapar;
-- `raw("...")` → o único jeito de pular o escape.
+- text between tags → `html.escape`;
+- attribute value → quoted and escaped; `True`/`False`/`None` turn the attribute on or off; list in
+  `class`, dict in `style`;
+- `on*=` → only accepts a Python function, which becomes a handler (`<button onclick={Dash.save}>`);
+- `href`/`src` → rejects `javascript:` and `data:` (except images);
+- t-string inside a t-string, or a list of them → trusted structure, goes in unescaped;
+- `raw("...")` → the only way to skip escaping.
 """
 
 from __future__ import annotations
@@ -23,15 +23,15 @@ from typing import Any
 from .tree import Node
 
 _ATTR_BEFORE = re.compile(r"([a-zA-Z_:][-a-zA-Z0-9_:.]*)=([\"']?)$")
-_OPEN_TAG = re.compile(r"<[a-zA-Z][^<>]*$")  # o texto para dentro de uma tag ainda aberta
+_OPEN_TAG = re.compile(r"<[a-zA-Z][^<>]*$")  # the text inside a tag that is still open
 _URL_ATTRS = frozenset({"href", "src", "action", "formaction", "xlink:href"})
 _SAFE_URL = re.compile(r"^(https?:|mailto:|#|/|\./|\.\./|data:image/(png|jpe?g|gif|webp);)", re.IGNORECASE)
 _RAW_TEXT = re.compile(r"<(script|style)\b[^>]*>[^<]*$", re.IGNORECASE)
 _BLOCKED_TAGS = frozenset({"script", "iframe", "object", "embed", "base", "meta", "link"})
 
 
-class raw(str):  # noqa: N801  minúsculo de propósito: lê como uma função
-    """Marca um texto como HTML confiável. É o único jeito de pular o escape; use pouco."""
+class raw(str):  # noqa: N801  lowercase on purpose: reads like a function
+    """Mark a text as trusted HTML. It is the only way to skip escaping; use sparingly."""
 
     __slots__ = ()
 
@@ -52,7 +52,7 @@ def _attr(name: str, value: object, handlers: dict[str, Callable[..., Any]]) -> 
     lower = name.lower()
     if lower.startswith("on"):
         if not callable(value):
-            raise ValueError(f"{name}= aceita só uma função Python, não texto (evita JS injetado)")
+            raise ValueError(f"{name}= takes only a Python function, not text (prevents injected JS)")
         handler_id = f"h{len(handlers) + 1}"
         handlers[handler_id] = value
         return f'data-on-{html.escape(lower[2:])}="{handler_id}"'
@@ -66,7 +66,7 @@ def _attr(name: str, value: object, handlers: dict[str, Callable[..., Any]]) -> 
         value = " ".join(str(v) for v in value if v)
     text = str(value)
     if lower in _URL_ATTRS and not _SAFE_URL.match(text.strip()):
-        raise ValueError(f"URL recusada em {name}=: {text!r}")
+        raise ValueError(f"URL rejected in {name}=: {text!r}")
     return f'{name}="{html.escape(text, quote=True)}"'
 
 
@@ -82,7 +82,7 @@ def _convert(part: Interpolation) -> object:
 
 
 def _unquoted(out: list[str]) -> bool:
-    """O ponto atual está dentro de uma tag aberta e fora de aspas? Ali o escape não segura espaço nem `=`."""
+    """Is the current point inside an open tag and outside quotes? There, escaping does not hold back spaces or `=`."""
     tag = _OPEN_TAG.search("".join(out))
     if not tag:
         return False
@@ -96,36 +96,34 @@ def _unquoted(out: list[str]) -> bool:
 
 
 def render(template: Template, handlers: dict[str, Callable[..., Any]] | None = None) -> str:
-    """Transforma a t-string em HTML. As funções de `on*=` vão para `handlers` (id → função)."""
+    """Turn the t-string into HTML. The `on*=` functions go to `handlers` (id → function)."""
     handlers = {} if handlers is None else handlers
     strings, parts = template.strings, template.interpolations
     out = [strings[0]]
     for i, part in enumerate(parts):
         after = strings[i + 1]
         if _RAW_TEXT.search("".join(out)):
-            raise ValueError("valores dentro de <script> ou <style> não são aceitos; use JsComponent ou css=")
+            raise ValueError("values inside <script> or <style> are not allowed; use JsComponent or css=")
         value = _convert(part)
         attr = _ATTR_BEFORE.search(out[-1])
         quote = attr.group(2) if attr else ""
         if attr and (not quote or after.startswith(quote)):
-            # o valor é o atributo inteiro (`href={x}` ou `href="{x}"`): checa e põe aspas aqui
+            # the value is the whole attribute (`href={x}` or `href="{x}"`): check and quote it here
             out[-1] = out[-1][: attr.start()]
             out.append(_attr(attr.group(1), value, handlers))
             after = after[len(quote) :]
         elif attr and (attr.group(1).lower() in _URL_ATTRS or attr.group(1).lower().startswith("on")):
-            raise ValueError(f"em {attr.group(1)}= o valor precisa ser só o {{...}}, sem texto junto")
+            raise ValueError(f"in {attr.group(1)}= the value must be just the {{...}}, with no text around it")
         elif _unquoted(out):
-            raise ValueError(
-                "valor dentro de uma tag só como nome={valor} ou entre aspas: sem aspas ele cria atributos"
-            )
+            raise ValueError("a value inside a tag must be name={value} or quoted: unquoted, it creates attributes")
         else:
-            out.append(_text(value, handlers))  # texto, ou parte de um atributo entre aspas (o escape cobre as aspas)
+            out.append(_text(value, handlers))  # text, or part of a quoted attribute (escaping covers the quotes)
         out.append(after)
     return "".join(out)
 
 
 class Html(Node):
-    """Um pedaço de HTML escrito com t-string. Trocado inteiro quando muda: bom para pedaços pequenos.
+    """A piece of HTML written as a t-string. Replaced whole when it changes: good for small pieces.
 
     ```python
     yield Html(t"<p class={tone}>{host.name} <button onclick={Dash.remove}>×</button></p>")
@@ -136,7 +134,7 @@ class Html(Node):
 
     def __init__(self, template: Template, *, key: str | int | None = None, **props: Any) -> None:
         if not isinstance(template, Template):
-            raise TypeError('Html recebe uma t-string: Html(t"<p>{texto}</p>"); para texto confiável use raw()')
+            raise TypeError('Html takes a t-string: Html(t"<p>{text}</p>"); for trusted text use raw()')
         handlers: dict[str, Callable[..., Any]] = {}
         super().__init__(key=key, html=render(template, handlers), **props)
         for handler_id, fn in handlers.items():
@@ -144,9 +142,9 @@ class Html(Node):
 
 
 class Element(Node):
-    """Um elemento HTML qualquer, com classes, estilo e atributos escapados.
+    """Any HTML element, with escaped classes, style and attributes.
 
-    `Element("section", Text("oi"), classes="hero", style={"gap": "1rem"}, attrs={"aria-label": "Topo"})`
+    `Element("section", Text("hi"), classes="hero", style={"gap": "1rem"}, attrs={"aria-label": "Top"})`
     """
 
     kind = "element"
@@ -163,13 +161,13 @@ class Element(Node):
         key: str | int | None = None,
     ) -> None:
         if tag.lower() in _BLOCKED_TAGS or not re.fullmatch(r"[a-zA-Z][a-zA-Z0-9-]*", tag):
-            raise ValueError(f"Element não cria <{tag}>")
+            raise ValueError(f"Element does not create <{tag}>")
         safe_attrs = {}
         for name, value in (attrs or {}).items():
             if name.lower().startswith("on"):
-                raise ValueError(f"{name}: use on_click= (uma função Python), não JS em atributo")
+                raise ValueError(f"{name}: use on_click= (a Python function), not JS in an attribute")
             if name.lower() in _URL_ATTRS and not _SAFE_URL.match(str(value).strip()):
-                raise ValueError(f"URL recusada em {name}=: {value!r}")
+                raise ValueError(f"URL rejected in {name}=: {value!r}")
             safe_attrs[name] = str(value)
         cls = " ".join(classes) if isinstance(classes, list) else classes
         super().__init__(*children, key=key, tag=tag.lower(), cls=cls, css=style, attrs=safe_attrs or None, text=text)

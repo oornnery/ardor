@@ -210,5 +210,5 @@ def test_every_page_renders_and_every_demo_opens_its_code_tab(caplog):
             t.change(node.key, f"{demo_id}:code")
             assert t.find(f"code-{demo_id}").props["text"].strip()
     assert len(seen) > 250
-    assert "erro na app" not in caplog.text
+    assert "app error" not in caplog.text
     t.close()

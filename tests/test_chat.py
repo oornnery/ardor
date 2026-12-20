@@ -124,9 +124,9 @@ def test_attachments_become_chips_with_sizes():
 
 
 def test_attachment_list_is_validated():
-    with pytest.raises(ValueError, match="no máximo"):
+    with pytest.raises(ValueError, match="at most"):
         ChatInput(attachments=["x"] * 11)
-    with pytest.raises(ValueError, match="nome"):
+    with pytest.raises(ValueError, match="file name"):
         ChatInput(attachments=["x" * 256])
 
 
@@ -235,5 +235,5 @@ def test_suggestion_must_be_one_offered():
     t.send("sug", "pick", "Outro")
     t.send("sug", "pick", 1)
     assert t.state.picked == "Dois"
-    with pytest.raises(ValueError, match="sugestão"):
+    with pytest.raises(ValueError, match="suggestion"):
         ChatSuggestions("")

@@ -1,11 +1,11 @@
-"""Efeitos: funções soltas chamadas de dentro de um handler (`toast("Salvo")`).
+"""Effects: free functions called from inside a handler (`toast("Saved")`).
 
-Durante um handler, a sessão guarda numa ContextVar a lista de efeitos daquele evento. Os efeitos de tela
-(toast, dialog, tema) saem no mesmo lote dos patches; as ações (thread, timer, diálogo de arquivo) rodam
-depois que o estado foi gravado. Se o handler der erro, tudo isso é descartado junto com o rascunho.
+During a handler, the session keeps that event's list of effects in a ContextVar. Screen effects
+(toast, dialog, theme) go out in the same batch as the patches; actions (thread, timer, file dialog) run
+after the state is written. If the handler raises, all of it is discarded along with the draft.
 
-Com várias janelas (`open_window`), os efeitos de tela (toast, diálogos, copy, focus, scroll, set_title, window)
-vão para a janela de onde veio o evento; o tema vale para todas.
+With several windows (`open_window`), screen effects (toast, dialogs, copy, focus, scroll, set_title, window)
+go to the window the event came from; the theme applies to all.
 """
 
 from __future__ import annotations
@@ -26,24 +26,24 @@ if TYPE_CHECKING:
 
 type Handler = Callable[..., Any]
 type Tone = Literal["default", "success", "warning", "destructive", "info"]
-MAIN = "main"  # o nome da janela principal
+MAIN = "main"  # the name of the main window
 
 
 @dataclass
 class Effects:
-    """O que um handler pediu: patches de tela e ações para depois de gravar o estado."""
+    """What a handler asked for: screen patches and actions to run after the state is written."""
 
     patches: list[list[Any]] = field(default_factory=list)
     actions: list[Callable[[Session], None]] = field(default_factory=list)
-    pages: tuple[str, ...] = ()  # as páginas da app, para `navigate` recusar um nome desconhecido na hora
-    page: str | None = None  # a página no começo do handler, para `current_page()`
-    window: str = MAIN  # a janela de onde veio o evento: os efeitos de tela vão para ela
-    windows: frozenset[str] = frozenset({MAIN})  # as janelas abertas no começo do handler, para `window_open()`
+    pages: tuple[str, ...] = ()  # the app's pages, so `navigate` rejects an unknown name right away
+    page: str | None = None  # the page at the start of the handler, for `current_page()`
+    window: str = MAIN  # the window the event came from: screen effects go to it
+    windows: frozenset[str] = frozenset({MAIN})  # the windows open at the start of the handler, for `window_open()`
 
 
 @dataclass(frozen=True)
 class Frame:
-    """A janela cuja view está sendo montada: nome, título, se é sem moldura e quais janelas estão abertas."""
+    """The window whose view is being built: name, title, whether it is frameless and which windows are open."""
 
     name: str
     title: str
@@ -52,7 +52,9 @@ class Frame:
 
 
 _current: ContextVar[Effects] = ContextVar("ardor_effects")
-_route: ContextVar[tuple[str, Handler] | None] = ContextVar("ardor_route", default=None)  # (nome, view) da página atual
+_route: ContextVar[tuple[str, Handler] | None] = ContextVar(
+    "ardor_route", default=None
+)  # (name, view) of the current page
 _frame: ContextVar[Frame | None] = ContextVar("ardor_frame", default=None)
 BACK = -1
 FORWARD = 1
@@ -63,83 +65,83 @@ _URL = re.compile(r"^[a-z][a-z0-9+.-]*://", re.IGNORECASE)
 def _sink(name: str) -> Effects:
     sink = _current.get(None)
     if sink is None:
-        raise RuntimeError(f"{name}() só funciona dentro de um handler (um método do State ou um callback)")
+        raise RuntimeError(f"{name}() only works inside a handler (a State method or a callback)")
     return sink
 
 
-# ---------------------------------------------------------------- tela
+# ---------------------------------------------------------------- screen
 
 
 def toast(text: str, *, tone: Tone = "default", description: str | None = None, duration: float = 4.0) -> None:
-    """Aviso temporário no canto da janela."""
+    """Temporary notice in the window corner."""
     _sink("toast").patches.append(
         ["toast", {"text": text, "tone": tone, "description": description, "duration": duration}]
     )
 
 
 def set_theme(mode: Literal["light", "dark", "system"]) -> None:
-    """Claro, escuro ou o do sistema (que muda junto quando o sistema troca)."""
+    """Light, dark or the system one (which changes along with the system)."""
     _sink("set_theme").actions.append(lambda session: session.set_theme(mode))
 
 
 def copy(text: str) -> None:
-    """Copia para a área de transferência."""
+    """Copy to the clipboard."""
     _sink("copy").patches.append(["copy", text])
 
 
 def focus(key: str | int) -> None:
-    """Põe o foco no componente com essa `key=`."""
+    """Focus the component with this `key=`."""
     _sink("focus").patches.append(["focus", key])
 
 
 def scroll_to(key: str | int) -> None:
-    """Rola até o componente com essa `key=`."""
+    """Scroll to the component with this `key=`."""
     _sink("scroll_to").patches.append(["scroll", key])
 
 
-# ---------------------------------------------------------------- páginas
+# ---------------------------------------------------------------- pages
 
 
 def navigate(page: str | int) -> None:
-    """Troca de página (`App(pages=...)`): `navigate("orders")`; `navigate(-1)` volta e `navigate(1)` refaz."""
+    """Switch page (`App(pages=...)`): `navigate("orders")`; `navigate(-1)` goes back and `navigate(1)` forward."""
     sink = _sink("navigate")
     if page not in (BACK, FORWARD) and page not in sink.pages:
-        known = ", ".join(sink.pages) or "a app não tem pages="
-        raise ValueError(f"navigate({page!r}): página desconhecida ({known})")
+        known = ", ".join(sink.pages) or "the app has no pages="
+        raise ValueError(f"navigate({page!r}): unknown page ({known})")
     sink.actions.append(lambda session: session.go(page))
 
 
 def go(state: Any, page: str | int) -> None:
-    """Handler interno do `to=` dos componentes de navegação (`NavItem(to="orders")`)."""
+    """Internal handler for the `to=` of navigation components (`NavItem(to="orders")`)."""
     navigate(page)
 
 
 def current_page() -> str:
-    """Nome da página atual, na view ou num handler de uma app com `pages=`. Num handler, é a página de antes
-    de um `navigate` feito nele."""
+    """Name of the current page, in the view or in a handler of an app with `pages=`. In a handler, it is the page
+    from before any `navigate` made in it."""
     route = _route.get()
     if route is not None:
         return route[0]
     sink = _current.get(None)
     if sink is None or sink.page is None:
-        raise RuntimeError("current_page() só funciona numa App com pages=")
+        raise RuntimeError("current_page() only works in an App with pages=")
     return sink.page
 
 
 def is_current(to: str | None) -> bool:
-    """`to` é a página atual? (o `active` automático dos itens com `to=`)."""
+    """Is `to` the current page? (the automatic `active` of items with `to=`)."""
     return to is not None and current_page() == to
 
 
-def Outlet() -> Any:  # noqa: N802 - é usado como um componente
-    """O lugar da página atual dentro do `layout` de `App(pages=..., layout=...)`: `yield Outlet()`."""
+def Outlet() -> Any:  # noqa: N802 - used like a component
+    """Where the current page goes inside the `layout` of `App(pages=..., layout=...)`: `yield Outlet()`."""
     route = _route.get()
     if route is None:
-        raise RuntimeError("Outlet() só funciona no layout de uma App com pages=")
+        raise RuntimeError("Outlet() only works in the layout of an App with pages=")
     return route[1](current_builder().state)
 
 
-# ---------------------------------------------------------------- perguntas prontas
+# ---------------------------------------------------------------- ready-made prompts
 
 
 def confirm(
@@ -153,7 +155,7 @@ def confirm(
     no: str = "Cancel",
     destructive: bool = False,
 ) -> None:
-    """Pergunta sim/não. A resposta chama `on_yes` (ou `on_no`) como um handler comum, com `value=`."""
+    """Yes/no question. The answer calls `on_yes` (or `on_no`) like a regular handler, with `value=`."""
     _sink("confirm").actions.append(
         lambda session: session.open_dialog(
             "confirm",
@@ -174,7 +176,7 @@ def prompt(
     ok: str = "OK",
     cancel: str = "Cancel",
 ) -> None:
-    """Pede um texto. `on_submit(state, texto)`; com `value=`, `on_submit(state, value, texto)`."""
+    """Ask for text. `on_submit(state, text)`; with `value=`, `on_submit(state, value, text)`."""
     _sink("prompt").actions.append(
         lambda session: session.open_dialog(
             "prompt",
@@ -200,7 +202,8 @@ def choose(
     title: str | None = None,
     cancel: str = "Cancel",
 ) -> None:
-    """Pede uma opção da lista. `on_pick(state, opção)`; com `value=`, `on_pick(state, value, opção)`. Esc cancela."""
+    """Ask for an option from the list. `on_pick(state, option)`; with `value=`, `on_pick(state, value, option)`.
+    Esc cancels."""
     _sink("choose").actions.append(
         lambda session: session.open_dialog(
             "choose",
@@ -211,13 +214,13 @@ def choose(
 
 
 def alert(message: str, *, title: str | None = None, ok: str = "OK") -> None:
-    """Aviso que precisa de um clique para fechar."""
+    """Notice that needs a click to close."""
     _sink("alert").actions.append(
         lambda session: session.open_dialog("alert", {"title": title, "message": message, "yes": ok}, {})
     )
 
 
-# ---------------------------------------------------------------- trabalho fora do handler
+# ---------------------------------------------------------------- work outside the handler
 
 
 def background(
@@ -228,12 +231,12 @@ def background(
     on_progress: Handler | None = None,
     key: Hashable | None = None,
 ) -> Hashable:
-    """Roda `fn(*args)` numa thread. O resultado volta em `on_done(state, resultado)`.
+    """Run `fn(*args)` in a thread. The result comes back in `on_done(state, result)`.
 
-    Se `fn` for um gerador, cada `yield` chega em `on_progress(state, valor)` e o `return` em `on_done`.
-    Um erro chega em `on_error(state, exceção)`; sem ele, aparece como erro da app.
+    If `fn` is a generator, each `yield` reaches `on_progress(state, value)` and the `return` reaches `on_done`.
+    An error reaches `on_error(state, exception)`; without it, it shows up as an app error.
 
-    Devolve a chave da tarefa (a `key=` dada, ou um número) para `cancel(chave)`. Reusar a chave troca a tarefa.
+    Returns the task key (the given `key=`, or a number) for `cancel(key)`. Reusing a key replaces the task.
     """
     key = next(_task_ids) if key is None else key
     _sink("background").actions.append(
@@ -243,34 +246,34 @@ def background(
 
 
 def cancel(key: Hashable) -> None:
-    """Cancela a tarefa de `background`. Na fila, ela nem começa. Rodando, uma thread não pode ser morta:
-    ela termina sozinha, mas o resultado, o erro e o progresso são descartados (`on_done` não roda);
-    um gerador para no próximo `yield`."""
+    """Cancel a `background` task. If queued, it never starts. If running, a thread cannot be killed:
+    it finishes on its own, but the result, error and progress are discarded (`on_done` does not run);
+    a generator stops at the next `yield`."""
     _sink("cancel").actions.append(lambda session: session.cancel_task(key))
 
 
 def every(seconds: float, handler: Handler) -> None:
-    """Chama `handler(state)` a cada `seconds`. Chamar de novo com o mesmo handler troca o intervalo."""
+    """Call `handler(state)` every `seconds`. Calling again with the same handler changes the interval."""
     _sink("every").actions.append(lambda session: session.set_timer(handler, seconds))
 
 
 def stop_every(handler: Handler) -> None:
-    """Para o timer desse handler."""
+    """Stop that handler's timer."""
     _sink("stop_every").actions.append(lambda session: session.set_timer(handler, None))
 
 
-# ---------------------------------------------------------------- janela e sistema
+# ---------------------------------------------------------------- window and system
 
 
 def open_file(on_pick: Handler, *, types: tuple[str, ...] = (), multiple: bool = False) -> None:
-    """Diálogo nativo de abrir. `on_pick(state, caminhos)` recebe uma tupla de caminhos."""
+    """Native open dialog. `on_pick(state, paths)` receives a tuple of paths."""
     _sink("open_file").actions.append(
         lambda session: session.file_dialog("open", on_pick, {"file_types": types, "allow_multiple": multiple})
     )
 
 
 def deliver(on_pick: Handler, value: Any) -> None:
-    """Chama `on_pick(state, value)` logo depois deste handler, como se viesse de um diálogo (acha o sub-estado)."""
+    """Call `on_pick(state, value)` right after this handler, as if it came from a dialog (finds the sub-state)."""
 
     def later(session: Session) -> None:
         session.submit(session.apply_handler, on_pick, value)
@@ -279,60 +282,60 @@ def deliver(on_pick: Handler, value: Any) -> None:
 
 
 def save_file(on_pick: Handler, *, name: str = "", types: tuple[str, ...] = ()) -> None:
-    """Diálogo nativo de salvar. `on_pick(state, caminho)`."""
+    """Native save dialog. `on_pick(state, path)`."""
     _sink("save_file").actions.append(
         lambda session: session.file_dialog("save", on_pick, {"save_filename": name, "file_types": types})
     )
 
 
 def pick_folder(on_pick: Handler) -> None:
-    """Diálogo nativo de escolher pasta. `on_pick(state, caminho)`."""
+    """Native pick-folder dialog. `on_pick(state, path)`."""
     _sink("pick_folder").actions.append(lambda session: session.file_dialog("folder", on_pick, {}))
 
 
 def set_title(title: str) -> None:
-    """Troca o título da janela de onde veio o evento."""
+    """Change the title of the window the event came from."""
     _sink("set_title").actions.append(lambda session: session.screen.transport.window("set_title", title))
 
 
 def window(
     action: Literal["minimize", "maximize", "restore", "toggle_maximize", "focus", "fullscreen", "on_top", "off_top"],
 ) -> None:
-    """Controla a janela de onde veio o evento (só no modo nativo)."""
+    """Control the window the event came from (native mode only)."""
     _sink("window").actions.append(lambda session: session.screen.transport.window(action, None))
 
 
 def focus_window() -> None:
-    """Traz a janela de onde veio o evento para a frente (sai de minimizada). Só no modo nativo."""
+    """Bring the window the event came from to the front (restores it if minimized). Native mode only."""
     window("focus")
 
 
 def keep_open() -> None:
-    """Dentro do `on_close` da `App`: cancela o fechamento da janela (para minimizar ou esconder em vez de fechar).
-    `quit_app()` e `close_window()` da principal fecham de verdade, sem passar por aqui."""
+    """Inside the `App`'s `on_close`: cancel closing the window (to minimize or hide instead of closing).
+    `quit_app()` and the main window's `close_window()` really close, without passing through here."""
     _sink("keep_open").actions.append(lambda session: setattr(session, "keep", True))
 
 
 def _existing(name: str, path: str | os.PathLike[str]) -> str:
     text = os.fspath(path)
     if _URL.match(text):
-        raise ValueError(f"{name}({text!r}): é uma URL; só caminho de arquivo ou pasta")
+        raise ValueError(f"{name}({text!r}) is a URL; only file or folder paths are allowed")
     resolved = Path(text).expanduser().resolve()
     if not resolved.exists():
-        raise ValueError(f"{name}({text!r}): o caminho não existe")
+        raise ValueError(f"{name}({text!r}): the path does not exist")
     return str(resolved)
 
 
 def open_path(path: str | os.PathLike[str]) -> None:
-    """Abre o arquivo ou a pasta com o app padrão do sistema. O caminho precisa existir; URL não vale.
-    No `--web` e no `Tester` nada é aberto (o `Tester` guarda o pedido em `opened`)."""
+    """Open the file or folder with the system default app. The path must exist; a URL is not allowed.
+    With `--web` and in the `Tester` nothing is opened (the `Tester` records the request in `opened`)."""
     target = _existing("open_path", path)
     _sink("open_path").actions.append(lambda session: session.screen.transport.open_path(target, reveal=False))
 
 
 def reveal_path(path: str | os.PathLike[str]) -> None:
-    """Mostra o arquivo ou a pasta no gerenciador de arquivos do sistema (no Linux, abre a pasta que o contém).
-    Mesmas regras do `open_path`."""
+    """Show the file or folder in the system file manager (on Linux, opens the containing folder).
+    Same rules as `open_path`."""
     target = _existing("reveal_path", path)
     _sink("reveal_path").actions.append(lambda session: session.screen.transport.open_path(target, reveal=True))
 
@@ -340,30 +343,30 @@ def reveal_path(path: str | os.PathLike[str]) -> None:
 def open_window(
     name: str, *, title: str | None = None, size: tuple[int, int] = (800, 600), frameless: bool = False
 ) -> None:
-    """Abre a janela `name` de `App(windows={...})`, com o mesmo estado da principal. Se já está aberta, vem
-    para a frente. `frameless=True` tira a moldura do sistema (ponha uma `TitleBar` na view). Só no app nativo."""
+    """Open the window `name` from `App(windows={...})`, with the same state as the main one. If already open, it comes
+    to the front. `frameless=True` removes the system frame (put a `TitleBar` in the view). Native app only."""
     _sink("open_window").actions.append(lambda session: session.open_window(name, title or name, size, frameless))
 
 
 def close_window(name: str | None = None) -> None:
-    """Fecha a janela `name`; sem nome, a janela de onde veio o evento. Fechar a principal fecha a app."""
+    """Close the window `name`; without a name, the window the event came from. Closing the main one closes the app."""
     sink = _sink("close_window")
     target = name or sink.window
     sink.actions.append(lambda session: session.close_window(target))
 
 
 def window_open(name: str) -> bool:
-    """A janela `name` está aberta? Vale na view e nos handlers (`"main"` é a principal, sempre aberta).
-    Fechar uma janela pelo X da moldura também conta: a view roda de novo."""
+    """Is the window `name` open? Works in the view and in handlers (`"main"` is the main one, always open).
+    Closing a window with the frame's X also counts: the view runs again."""
     frame = _frame.get()
     if frame is not None:
         return name in frame.windows
     sink = _current.get(None)
     if sink is None:
-        raise RuntimeError("window_open() só funciona numa view ou num handler")
+        raise RuntimeError("window_open() only works in a view or a handler")
     return name in sink.windows
 
 
 def quit_app() -> None:
-    """Fecha a app."""
+    """Close the app."""
     _sink("quit_app").actions.append(lambda session: session.quit())
