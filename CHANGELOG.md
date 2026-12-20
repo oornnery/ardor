@@ -19,6 +19,8 @@ Novo:
   `uvx --from "ardor[qt] @ git+https://github.com/oornnery/ardor" ardor-demo` abre sem clonar.
   `uv run python examples/showcase` deixou de existir.
 - Um tipo de componente pode definir `removed(el)` no JS: roda antes de o nó sair da página.
+- CI de publicação: uma tag de versão monta `ardor`, `ardor-mermaid` e `ardor-leaflet` e publica no PyPI
+  por Trusted Publishing (`.github/workflows/publish.yml`).
 
 Corrigido:
 
