@@ -256,6 +256,8 @@ def toast_page(s):
             "tone": "`default`, `success`, `warning`, `destructive` ou `info`.",
             "description": "Linha de apoio abaixo do texto.",
             "duration": "Segundos até sumir.",
+            "App(toast_position=)": "O canto dos avisos, na `App`: `bottom-right` (padrão), `bottom-center`, "
+            "`bottom-left`, `top-right`, `top-center` ou `top-left`.",
         },
     )
 

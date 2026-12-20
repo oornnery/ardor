@@ -30,6 +30,37 @@ UI.emit = (id, name, data = null) => {
   UI.transport.event(id, name, data);
 };
 
+const SCROLL_THROTTLE_MS = 100; // `on_scroll`: o intervalo entre eventos enquanto se rola
+const SCROLL_EDGE_PX = 8; // a que distância da borda ainda conta como "no começo" / "no fim"
+
+/** `on_scroll`: manda {top, at_top, at_bottom} no máximo a cada SCROLL_THROTTLE_MS, e na hora quando a área
+ *  chega a uma borda ou sai dela. */
+UI.watchScroll = (el, id) => {
+  let last = null;
+  let timer = 0;
+  const read = () => ({
+    top: Math.max(0, Math.round(el.scrollTop)),
+    at_top: el.scrollTop <= SCROLL_EDGE_PX,
+    at_bottom: el.scrollHeight - el.scrollTop - el.clientHeight <= SCROLL_EDGE_PX,
+  });
+  const send = () => {
+    timer = 0;
+    last = read();
+    UI.emit(id, "scroll", last);
+  };
+  el.addEventListener(
+    "scroll",
+    () => {
+      const now = read();
+      if (last && (last.at_top !== now.at_top || last.at_bottom !== now.at_bottom)) {
+        clearTimeout(timer);
+        send();
+      } else if (!timer) timer = setTimeout(send, SCROLL_THROTTLE_MS);
+    },
+    { passive: true },
+  );
+};
+
 /** Texto com marcação em linha: `html` vem só do `inline` do Python (já escapado); sem ele, texto puro. */
 UI.rich = (el, text, html) => {
   el.classList.toggle("ui-rich", html != null);
@@ -390,6 +421,8 @@ function mount(msg) {
   UI.vendor = msg.vendor || {};
   UI.setTheme(msg.theme);
   document.documentElement.classList.toggle("compact", msg.density === "compact");
+  UI.toastPosition = msg.toast_position || "bottom-right";
+  document.getElementById("ui-toasts")?.setAttribute("data-position", UI.toastPosition);
   // o JS do usuário roda antes de montar: os tipos que ele registra (UI.kind) já valem na 1ª montagem
   for (const code of msg.js || []) {
     if (UI._loaded?.has(code)) continue;
@@ -482,6 +515,7 @@ UI.toast = ({ text, tone = "default", description, duration = 4 }) => {
     region.id = "ui-toasts";
     region.setAttribute("aria-live", "polite");
     region.setAttribute("aria-label", "Avisos");
+    region.dataset.position = UI.toastPosition || "bottom-right";
     document.body.append(region);
   }
   const toast = UI.h("div", `ui-toast ${tone}`);
@@ -3278,15 +3312,15 @@ UI.kind("appearance", {
     const p = node.p;
     const el = UI.h("div", "ui-appearance");
     el._id = node.id; // el._node só existe depois do create
-    if (p.heading !== false)
-      el.append(UI.h("div", "ui-look-title", "Aparência"), UI.h("p", "ui-look-desc", "Aplica na hora."));
-    el.append(lookSection(el, "Modo", "mode", p.modes));
-    el.append(lookSection(el, "Cor base", "base", p.bases));
-    el.append(lookSection(el, "Destaque", "accent", p.accents));
+    const t = p.labels;
+    if (p.heading !== false) el.append(UI.h("div", "ui-look-title", t.title), UI.h("p", "ui-look-desc", t.description));
+    el.append(lookSection(el, t.mode, "mode", p.modes));
+    el.append(lookSection(el, t.base, "base", p.bases));
+    el.append(lookSection(el, t.accent, "accent", p.accents));
     el.append(
       lookSection(
         el,
-        "Raio",
+        t.radius,
         "radius",
         p.radii.map((r) => [r, r]),
       ),
@@ -3294,17 +3328,14 @@ UI.kind("appearance", {
     el.append(
       lookSection(
         el,
-        "Escala",
+        t.scale,
         "scale",
         p.scales.map((s) => [s, `${s}%`]),
       ),
     );
     const row = UI.h("label", "ui-switch-row setting");
     const text = UI.h("span", "ui-switch-text");
-    text.append(
-      UI.h("span", "ui-switch-label", "Animações"),
-      UI.h("span", "ui-switch-desc", "Desligado, muda na hora."),
-    );
+    text.append(UI.h("span", "ui-switch-label", t.motion), UI.h("span", "ui-switch-desc", t.motion_description));
     const motion = UI.h("button", "ui-switch");
     motion.type = "button";
     motion.setAttribute("role", "switch");
@@ -4651,6 +4682,7 @@ UI.kind("log", {
       }
     };
     el._paint(node.p.lines || []);
+    UI.watchScroll(el, node.id);
     return el;
   },
   update(el, prop, value, node) {
@@ -6735,6 +6767,7 @@ UI.kind("switch", {
     btn.setAttribute("role", "switch");
     btn.setAttribute("aria-checked", String(!!p.checked));
     btn.disabled = !!p.disabled;
+    if (p.aria_label) btn.setAttribute("aria-label", p.aria_label);
     btn.append(UI.h("span", "ui-switch-thumb"));
     // manda o valor novo, não "inverta": dois cliques rápidos terminam iguais à tela
     btn.addEventListener("click", () => {
@@ -9036,8 +9069,9 @@ function paintResizable(el) {
   const p = el._node.p;
   const vertical = p.orientation === "vertical";
   el.classList.toggle("vertical", vertical);
+  const stacked = el.classList.contains("stacked");
   panelsOf(el).forEach((panel, i) => {
-    panel.style.flex = `${el._sizes[i]} 1 0%`;
+    panel.style.flex = stacked ? "" : `${el._sizes[i]} 1 0%`;
   });
   for (const h of el._handles) {
     const i = h._i;
@@ -9128,6 +9162,26 @@ function makeHandle(el) {
   return h;
 }
 
+/** Largura em px de um comprimento CSS (rem, em, vw...): mede um elemento de prova. */
+function cssPx(value) {
+  const probe = UI.h("div");
+  probe.style.cssText = `position:fixed;visibility:hidden;width:${value}`;
+  document.body.append(probe);
+  const px = probe.getBoundingClientRect().width;
+  probe.remove();
+  return px;
+}
+
+/** `stack_below`: mais estreito que isso, os painéis empilham e o divisor some (só na horizontal). */
+function paintStack(el) {
+  const p = el._node.p;
+  const below = p.stack_below && p.orientation !== "vertical" ? cssPx(p.stack_below) : 0;
+  const stacked = el.getBoundingClientRect().width < below;
+  if (stacked === el.classList.contains("stacked")) return;
+  el.classList.toggle("stacked", stacked);
+  paintResizable(el);
+}
+
 /** Garante painel, divisor, painel, divisor... Idempotente: só mexe no DOM se a ordem estiver errada. */
 function syncResizable(el) {
   const panels = panelsOf(el);
@@ -9150,6 +9204,7 @@ UI.kind("resizable", {
     el._handles = [];
     el._sizes = [];
     new MutationObserver(() => syncResizable(el)).observe(el, { childList: true });
+    if (node.p.stack_below) new ResizeObserver(() => paintStack(el)).observe(el);
     return el;
   },
   mounted: syncResizable,
@@ -9157,6 +9212,92 @@ UI.kind("resizable", {
     if (!["sizes", "minimum", "orientation"].includes(prop)) return false;
     if (prop === "sizes") resetSizes(el);
     paintResizable(el);
+    if (prop === "orientation") paintStack(el);
+    return true;
+  },
+});
+
+// ---------------------------------------------------------------- SidePanel
+
+const SIDE_STEP = 8; // px por tecla de seta; Shift anda mais
+const SIDE_STEP_BIG = 32;
+
+/** Põe a largura (presa entre mínimo e máximo); `commit` avisa o Python. */
+function sideSet(el, width, commit) {
+  const p = el._node.p;
+  const w = Math.round(Math.min(p.maximum, Math.max(p.minimum, width)));
+  el._width = w;
+  el.style.width = `${w}px`;
+  const h = el._handle;
+  h.setAttribute("aria-valuemin", String(p.minimum));
+  h.setAttribute("aria-valuemax", String(p.maximum));
+  h.setAttribute("aria-valuenow", String(w));
+  if (commit) UI.emit(el._node.id, "change", w);
+}
+
+function sideKeys(el, ev) {
+  const p = el._node.p;
+  const grow = p.side === "left" ? "ArrowRight" : "ArrowLeft";
+  const step = ev.shiftKey ? SIDE_STEP_BIG : SIDE_STEP;
+  const width = {
+    [grow]: el._width + step,
+    [grow === "ArrowRight" ? "ArrowLeft" : "ArrowRight"]: el._width - step,
+    Home: p.minimum,
+    End: p.maximum,
+  }[ev.key];
+  if (width === undefined) return;
+  ev.preventDefault();
+  sideSet(el, width, true);
+}
+
+UI.kind("sidepanel", {
+  create(node) {
+    const el = UI.h("aside", `ui-sidepanel ${node.p.side}`);
+    const body = UI.h("div", "ui-sidepanel-body");
+    const h = UI.h("div", "ui-sidepanel-handle");
+    h.setAttribute("role", "separator");
+    h.setAttribute("aria-orientation", "vertical");
+    h.setAttribute("aria-label", "Redimensionar painel lateral");
+    h.tabIndex = 0;
+    el.append(body, h);
+    el._slot = body;
+    el._handle = h;
+    const sign = () => (el._node.p.side === "left" ? 1 : -1);
+    const end = () => {
+      el._drag = null;
+      el.classList.remove("dragging");
+    };
+    h.addEventListener("pointerdown", (ev) => {
+      if (ev.button !== 0) return;
+      ev.preventDefault();
+      h.setPointerCapture(ev.pointerId);
+      el._drag = { id: ev.pointerId, from: ev.clientX, width: el._width };
+      el.classList.add("dragging");
+    });
+    h.addEventListener("pointermove", (ev) => {
+      if (el._drag?.id === ev.pointerId) sideSet(el, el._drag.width + (ev.clientX - el._drag.from) * sign(), false);
+    });
+    h.addEventListener("pointerup", (ev) => {
+      if (el._drag?.id !== ev.pointerId) return;
+      const moved = el._width !== el._drag.width;
+      end();
+      if (moved) UI.emit(el._node.id, "change", el._width);
+    });
+    h.addEventListener("pointercancel", () => {
+      sideSet(el, el._drag?.width ?? el._width, false);
+      end();
+    });
+    h.addEventListener("keydown", (ev) => sideKeys(el, ev));
+    el._node = node; // o núcleo só define _node depois do create; a largura precisa dele
+    sideSet(el, node.p.size, false);
+    return el;
+  },
+  update(el, prop, value) {
+    if (prop === "side") el.className = `ui-sidepanel ${value}${el._drag ? " dragging" : ""}`;
+    else if (prop === "size") {
+      if (!el._drag) sideSet(el, value, false);
+    } else if (prop === "minimum" || prop === "maximum") sideSet(el, el._width, false);
+    else return false;
     return true;
   },
 });
@@ -9352,6 +9493,7 @@ UI.kind("scroll", {
     };
     new MutationObserver(el._followNow).observe(el, { childList: true, subtree: true, characterData: true });
     queueMicrotask(el._followNow);
+    UI.watchScroll(el, node.id);
     return el;
   },
   update(el, prop, value) {
@@ -9967,6 +10109,9 @@ UI.kind("drawer", {
 
 // ---------------------------------------------------------------- CommandPalette
 
+const PALETTE_QUERY_DEBOUNCE_MS = 150; // pausa na digitação antes de mandar o texto ao Python (`on_query`)
+const PALETTE_QUERY_MAX = 200; // o mesmo limite do Python
+
 function paletteText(value) {
   return String(value).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 }
@@ -10001,8 +10146,15 @@ function paletteButton(el, item, index) {
 
 function renderPalette(el) {
   const query = paletteText(el._input.value.trim());
-  const groups = paletteGroups(el._node.p.items || [], query);
-  const filtered = groups.flatMap((g) => g.items);
+  let groups = paletteGroups(el._node.p.items || [], query);
+  let filtered = groups.flatMap((g) => g.items);
+  const typed = el._input.value.trim();
+  if (!filtered.length && typed && el._node.p.submit_label) {
+    // `on_submit`: sem item que case, uma linha usa o texto
+    const text = el._node.p.submit_label.replace("{query}", typed);
+    filtered = [{ i: "submit", text, submit: true }];
+    groups = [{ label: null, items: filtered }];
+  }
   el._filtered = filtered;
   el._active = Math.min(el._active, Math.max(0, filtered.length - 1));
   el._list.replaceChildren();
@@ -10041,9 +10193,23 @@ function paletteFooter() {
   return foot;
 }
 
+// `on_query`: manda o texto depois da pausa; `now` manda já (ao fechar, para o Python não ficar com o texto velho)
+function queryPalette(el, now = false) {
+  clearTimeout(el._queryTimer);
+  const send = () => {
+    const text = el._input.value.trim();
+    if (text === el._sentQuery) return;
+    el._sentQuery = text;
+    UI.emit(el._node.id, "query", text);
+  };
+  if (now) send();
+  else el._queryTimer = setTimeout(send, PALETTE_QUERY_DEBOUNCE_MS);
+}
+
 function pickPalette(el, item) {
   if (!item || item.disabled) return;
-  UI.emit(el._node.id, `item:${item.i}`);
+  if (item.submit) UI.emit(el._node.id, "submit", el._input.value.trim());
+  else UI.emit(el._node.id, `item:${item.i}`);
   el.close("pick");
 }
 
@@ -10084,6 +10250,7 @@ UI.kind("command-palette", {
     const input = UI.h("input", "ui-palette-input");
     input.type = "text";
     input.placeholder = node.p.placeholder || "Buscar...";
+    input.maxLength = PALETTE_QUERY_MAX;
     input.setAttribute("aria-label", node.p.placeholder || "Buscar");
     input.setAttribute("role", "combobox");
     input.setAttribute("aria-expanded", "true");
@@ -10101,15 +10268,21 @@ UI.kind("command-palette", {
     el._empty = empty;
     el._active = 0;
     el._filtered = [];
+    el._sentQuery = "";
     bindModal(el, () => {
       input.value = "";
       el._active = 0;
       renderPalette(el);
       input.focus();
     });
+    el.addEventListener("close", () => {
+      input.value = "";
+      queryPalette(el, true); // o Python não fica com o texto de antes
+    });
     input.addEventListener("input", () => {
       el._active = 0;
       renderPalette(el);
+      queryPalette(el);
     });
     input.addEventListener("keydown", (ev) => paletteKey(el, ev));
     return el;

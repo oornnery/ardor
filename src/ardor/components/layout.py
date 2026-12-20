@@ -206,13 +206,38 @@ class NavItem(Node):
         self.on("click", on_click, value)
 
 
+@dataclass(frozen=True, slots=True)
+class ScrollEvent:
+    """O que `on_scroll` recebe: `top` (px rolados) e se a área está no começo ou no fim."""
+
+    top: int
+    at_top: bool
+    at_bottom: bool
+
+
+def _clean_scroll(data: Any) -> ScrollEvent:
+    if not isinstance(data, dict) or set(data) != {"top", "at_top", "at_bottom"}:
+        raise ValueError("posição de rolagem esperada")
+    top, at_top, at_bottom = data["top"], data["at_top"], data["at_bottom"]
+    if isinstance(top, bool) or not isinstance(top, int) or top < 0:
+        raise ValueError("top deve ser um inteiro >= 0")
+    if not isinstance(at_top, bool) or not isinstance(at_bottom, bool):
+        raise ValueError("at_top e at_bottom devem ser booleanos")
+    return ScrollEvent(top, at_top, at_bottom)
+
+
 class Scroll(Node):
-    """Área com rolagem própria. `follow=True` mantém rolado no fim (logs)."""
+    """Área com rolagem própria. `follow=True` mantém rolado no fim (logs).
+
+    `on_scroll(state, evento)` recebe um `ScrollEvent` (`top`, `at_top`, `at_bottom`) enquanto se rola, no máximo
+    a cada 100 ms, e na hora quando a área chega ao começo ou ao fim, ou sai deles.
+    """
 
     kind = "scroll"
 
-    def __init__(self, *children: Any, follow: bool = False, **props: Any) -> None:
+    def __init__(self, *children: Any, follow: bool = False, on_scroll: Handler | None = None, **props: Any) -> None:
         super().__init__(*children, follow=bool(follow), **props)
+        self.on("scroll", on_scroll, clean=_clean_scroll)
 
 
 class Fit(Node):

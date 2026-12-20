@@ -538,6 +538,13 @@ def switch_settings(s):
         yield Switch(InputsState.marketing, "Ofertas", description="Promoções e novidades por e-mail.")
 
 
+def switch_icon_only(s):
+    with Row(gap=3):
+        yield Switch(InputsState.updates, aria_label="Atualizações")
+        yield Switch(InputsState.marketing, aria_label="Ofertas")
+        yield Text("Atualizações e ofertas, sem texto ao lado.", muted=True, size="sm")
+
+
 def switch_disabled(s):
     with Column(gap=3):
         yield Switch(False, "Indisponível", disabled=True)
@@ -551,10 +558,12 @@ def switch(s):
         "Liga e desliga. Com `description`, vira a linha de ajuste: texto à esquerda, chave à direita.",
         demo(switch_basic, "Padrão"),
         demo(switch_settings, "Linha de ajuste", width=26),
+        demo(switch_icon_only, "Só a chave", "Sem texto visível (listas estreitas): `aria_label` dá o nome."),
         demo(switch_disabled, "Desabilitado"),
         props={
             "target": "Um campo booleano do estado.",
             "label": "O texto ao lado da chave.",
+            "aria_label": "Nome para o leitor de tela quando não há `label` visível.",
             "description": "Texto de apoio, com `código`, **negrito**, *itálico* e links; vira a linha de ajuste.",
             "on_change": "Handler que recebe o valor; no lugar da gravação automática.",
             "disabled": "Desliga a chave.",

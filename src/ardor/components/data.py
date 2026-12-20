@@ -13,6 +13,7 @@ from typing import Any, Literal
 from ..icons import icon_svg
 from ..tree import UNSET, Node, Text, bind, coerce, current_builder
 from .content import Tone
+from .layout import _clean_scroll
 from .overlay import MenuEntry, MenuItem, _menu_data
 
 type Handler = Callable[..., Any]
@@ -430,13 +431,19 @@ class Pagination(Node):
 
 
 class Log(Node):
-    """Linhas em monospace; com `follow=True` (padrão) rola sozinho para o fim quando chegam novas."""
+    """Linhas em monospace; com `follow=True` (padrão) rola sozinho para o fim quando chegam novas.
+
+    `on_scroll(state, evento)` é o do `Scroll`: recebe um `ScrollEvent`.
+    """
 
     kind = "log"
 
-    def __init__(self, lines: str | Iterable[Any] = (), *, follow: bool = True, **props: Any) -> None:
+    def __init__(
+        self, lines: str | Iterable[Any] = (), *, follow: bool = True, on_scroll: Handler | None = None, **props: Any
+    ) -> None:
         text = lines.splitlines() if isinstance(lines, str) else [str(line) for line in lines]
         super().__init__(lines=text, follow=follow, **props)
+        self.on("scroll", on_scroll, clean=_clean_scroll)
 
 
 @dataclass(frozen=True, slots=True)

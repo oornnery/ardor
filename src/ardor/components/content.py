@@ -16,7 +16,7 @@ from ..effects import go
 from ..icons import icon_svg
 from ..tree import UNSET, Node, bind
 from ._validate import _clean_number
-from .markdown import code_block, inline_html, render_markdown
+from .markdown import code_block, highlight_tokens, inline_html, render_markdown
 from .overlay import Tooltip
 
 type Handler = Callable[..., Any]
@@ -261,12 +261,33 @@ class Code(Node):
     """Bloco de código com botão de copiar. `lang` (python, js, json, bash) liga o destaque de sintaxe.
 
     `Code("print('oi')", lang="python")`
+
+    Para uma linguagem que a lib não conhece, mande os tokens já separados: `Code(tokens=[("SELECT", "keyword"),
+    (" ", "name"), ("1", "number")])`. Classes: name (sem cor), keyword, string, number, comment, function,
+    builtin, decorator, tag, attribute, punctuation. O texto é sempre escapado; classe fora da lista levanta
+    `ValueError`. Não vale junto com `text`.
     """
 
     kind = "code"
 
-    def __init__(self, text: str = "", *, lang: str = "", **props: Any) -> None:
-        super().__init__(text=text, lang=lang or None, html=code_block(text, lang), **props)
+    def __init__(
+        self,
+        text: str = "",
+        *,
+        lang: str = "",
+        tokens: Iterable[tuple[str, str]] | None = None,
+        **props: Any,
+    ) -> None:
+        if tokens is None:
+            super().__init__(text=text, lang=lang or None, html=code_block(text, lang), **props)
+            return
+        if text:
+            raise ValueError("Code: use text ou tokens, não os dois")
+        tokens = list(tokens)
+        body = highlight_tokens(tokens)
+        super().__init__(
+            text="".join(t[0] for t in tokens), lang=lang or None, html=code_block("", lang, body), **props
+        )
 
 
 class Markdown(Node):

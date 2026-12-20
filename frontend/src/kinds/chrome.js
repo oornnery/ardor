@@ -131,15 +131,15 @@ UI.kind("appearance", {
     const p = node.p;
     const el = UI.h("div", "ui-appearance");
     el._id = node.id; // el._node só existe depois do create
-    if (p.heading !== false)
-      el.append(UI.h("div", "ui-look-title", "Aparência"), UI.h("p", "ui-look-desc", "Aplica na hora."));
-    el.append(lookSection(el, "Modo", "mode", p.modes));
-    el.append(lookSection(el, "Cor base", "base", p.bases));
-    el.append(lookSection(el, "Destaque", "accent", p.accents));
+    const t = p.labels;
+    if (p.heading !== false) el.append(UI.h("div", "ui-look-title", t.title), UI.h("p", "ui-look-desc", t.description));
+    el.append(lookSection(el, t.mode, "mode", p.modes));
+    el.append(lookSection(el, t.base, "base", p.bases));
+    el.append(lookSection(el, t.accent, "accent", p.accents));
     el.append(
       lookSection(
         el,
-        "Raio",
+        t.radius,
         "radius",
         p.radii.map((r) => [r, r]),
       ),
@@ -147,17 +147,14 @@ UI.kind("appearance", {
     el.append(
       lookSection(
         el,
-        "Escala",
+        t.scale,
         "scale",
         p.scales.map((s) => [s, `${s}%`]),
       ),
     );
     const row = UI.h("label", "ui-switch-row setting");
     const text = UI.h("span", "ui-switch-text");
-    text.append(
-      UI.h("span", "ui-switch-label", "Animações"),
-      UI.h("span", "ui-switch-desc", "Desligado, muda na hora."),
-    );
+    text.append(UI.h("span", "ui-switch-label", t.motion), UI.h("span", "ui-switch-desc", t.motion_description));
     const motion = UI.h("button", "ui-switch");
     motion.type = "button";
     motion.setAttribute("role", "switch");

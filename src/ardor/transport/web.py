@@ -61,6 +61,9 @@ class WebTransport:
     def file_dialog(self, kind: str, options: dict[str, Any]) -> Any:
         raise NotImplementedError("diálogos de arquivo só existem no modo nativo")
 
+    def open_path(self, path: str, *, reveal: bool) -> None:
+        """No navegador o servidor não abre nada na máquina de quem olha a página."""
+
     def open_window(self, session: Session, name: str, options: dict[str, Any]) -> WebTransport:
         # shortcut: o --web atende uma aba só; outra janela pediria uma Session por aba (ver "Planos para o futuro")
         raise NotImplementedError(f"open_window({name!r}) só no app nativo; no --web há uma janela só")

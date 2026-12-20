@@ -387,6 +387,9 @@
   .ui-code .tk-i {
     color: var(--foreground);
   }
+  .ui-code .tk-p {
+    color: var(--muted-foreground);
+  }
 
   /* Markdown */
   .ui-markdown {

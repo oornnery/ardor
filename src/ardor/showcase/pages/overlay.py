@@ -61,6 +61,8 @@ class OverlayState(State):
     price: int = 80
     width: int = 60
     palette: bool = False
+    palette_calls: bool = False
+    typed: str = ""
     picked: str = ""
     bookmarked: bool = False
     removed: bool = False
@@ -148,6 +150,16 @@ class OverlayState(State):
 
     def open_palette(self) -> None:
         self.palette = True
+
+    def open_palette_calls(self) -> None:
+        self.palette_calls = True
+
+    def set_typed(self, text: str) -> None:
+        self.typed = text
+
+    def call(self, number: str) -> None:
+        self.picked = f"ligar para {number}"
+        toast(f"Ligando para {number}")
 
     def toggle_bookmark(self) -> None:
         self.bookmarked = not self.bookmarked
@@ -472,7 +484,7 @@ def dropdown_basic(s):
         trigger_icon="user",
         items=[
             MenuLabel("Minha conta"),
-            MenuItem("Perfil", OverlayState.pick, "Perfil aberto", icon="user", shortcut="Ctrl+P"),
+            MenuItem("Perfil", OverlayState.pick, "Perfil aberto", icon="user", shortcut="Ctrl+P", key="perfil"),
             MenuItem("Faturas", OverlayState.pick, "Faturas abertas", icon="credit-card"),
             MenuItem("Ajustes", OverlayState.pick, "Ajustes abertos", icon="settings", shortcut="Ctrl+,"),
             MenuSeparator(),
@@ -543,7 +555,8 @@ def dropdown_menu(s):
         demo(
             dropdown_basic,
             "Padrão",
-            "Os itens são `MenuItem`; `MenuLabel` e `MenuSeparator` organizam. Setas e Esc funcionam.",
+            "Os itens são `MenuItem`; `MenuLabel` e `MenuSeparator` organizam. Setas e Esc funcionam. "
+            "`key=` dá um nome ao item (o de Perfil é `item:perfil`).",
         ),
         demo(
             dropdown_rich,
@@ -694,6 +707,22 @@ def palette_basic(s):
     )
 
 
+def palette_query(s):
+    with Row(gap=3, align="center"):
+        yield Button("Buscar contato", icon="phone", variant="outline", on_click=OverlayState.open_palette_calls)
+        yield Text(
+            f"Digitado: {s.overlay.typed or '-'} | Último: {s.overlay.picked or 'nenhum'}", muted=True, size="sm"
+        )
+    yield CommandPalette(
+        open=OverlayState.palette_calls,
+        placeholder="Nome ou número...",
+        items=[MenuItem("Ana Souza", OverlayState.call, "Ana Souza", icon="user")],
+        on_query=OverlayState.set_typed,
+        on_submit=OverlayState.call,
+        submit_label="Ligar para {query}",
+    )
+
+
 @docs("overlay", "CommandPalette")
 def command_palette(s):
     yield page(
@@ -704,10 +733,19 @@ def command_palette(s):
             "Padrão",
             "Abre também com `Ctrl+K`. Aqui, o atalho abre a busca da própria vitrine, que é uma `CommandPalette`.",
         ),
+        demo(
+            palette_query,
+            "Texto digitado",
+            "`on_query` recebe o texto enquanto se digita; quando nenhum item casa, Enter chama `on_submit` com ele.",
+        ),
         props={
             "open": "Um campo booleano do estado: liga e desliga a busca.",
             "items": "Lista de `MenuItem`, `MenuLabel` e `MenuSeparator`.",
             "placeholder": "Texto do campo de busca.",
             "on_change": "Handler chamado ao abrir ou fechar.",
+            "on_query": "`on_query(state, texto)`: o que foi digitado, depois de uma pausa (vazio ao fechar). "
+            "Até 200 caracteres.",
+            "on_submit": "`on_submit(state, texto)`: Enter quando nenhum item casa; aparece uma linha que usa o texto.",
+            "submit_label": "Rótulo dessa linha, com `{query}` no lugar do texto (padrão `Usar «{query}»`).",
         },
     )

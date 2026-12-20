@@ -81,7 +81,6 @@
     border: 1px solid var(--input);
     border-radius: calc(var(--radius) - 2px);
     background: transparent;
-    box-shadow: var(--shadow-xs);
     transition:
       border-color var(--duration-fast),
       box-shadow var(--duration-fast);
@@ -312,6 +311,66 @@
     inset: -4px 0;
   }
   .ui-resizable.dragging {
+    user-select: none;
+  }
+  /* stack_below: painéis um sobre o outro, sem divisor; o contêiner rola se não couber */
+  .ui-resizable.stacked {
+    flex-direction: column;
+    overflow: auto;
+  }
+  .ui-resizable.stacked > .ui-resizable-handle {
+    display: none;
+  }
+  .ui-resizable.stacked > :not(.ui-resizable-handle) {
+    flex: none;
+  }
+
+  /* SidePanel: largura própria; a alça fica na borda de dentro */
+  .ui-sidepanel {
+    position: relative;
+    display: flex;
+    flex: none;
+    min-width: 0;
+    min-height: 0;
+  }
+  .ui-sidepanel-body {
+    flex: 1;
+    min-width: 0;
+    overflow: auto;
+  }
+  .ui-sidepanel-handle {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    z-index: 1;
+    width: 1px;
+    background: var(--border);
+    cursor: col-resize;
+    touch-action: none;
+  }
+  .ui-sidepanel-handle::after {
+    content: "";
+    position: absolute;
+    inset: 0 -4px;
+  }
+  .ui-sidepanel-handle:hover {
+    background: var(--ring);
+  }
+  .ui-sidepanel-handle:focus-visible {
+    outline: none;
+    background: var(--ring);
+    box-shadow: 0 0 0 1px var(--ring);
+  }
+  .ui-sidepanel.dragging > .ui-sidepanel-handle {
+    background: var(--ring);
+  }
+  .ui-sidepanel.left > .ui-sidepanel-handle {
+    right: 0;
+  }
+  .ui-sidepanel.right > .ui-sidepanel-handle {
+    left: 0;
+  }
+  .ui-sidepanel.dragging {
     user-select: none;
   }
   .ui-resizable-grip {

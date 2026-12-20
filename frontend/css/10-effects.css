@@ -9,6 +9,20 @@
     gap: 0.5rem;
     width: min(360px, calc(100vw - 2rem));
   }
+  /* `App(toast_position=...)`: o canto; sem o atributo vale o padrão (embaixo, à direita) */
+  .ui-toasts[data-position^="top"] {
+    top: 1rem;
+    bottom: auto;
+  }
+  .ui-toasts[data-position$="left"] {
+    right: auto;
+    left: 1rem;
+  }
+  .ui-toasts[data-position$="center"] {
+    right: auto;
+    left: 50%;
+    translate: -50% 0;
+  }
   .ui-toast {
     position: relative;
     padding: 1rem 2.25rem 1rem 1rem;

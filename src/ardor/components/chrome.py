@@ -24,6 +24,32 @@ ACCENT_LABELS = {
     "yellow": "Amarelo",
     "green": "Verde",
 }
+# Rótulos do painel de aparência: o que `Appearance(labels=...)` pode trocar (chave -> texto padrão).
+APPEARANCE_LABELS = {
+    "title": "Aparência",
+    "description": "Aplica na hora.",
+    "mode": "Modo",
+    "base": "Cor base",
+    "accent": "Destaque",
+    "radius": "Raio",
+    "scale": "Escala",
+    "motion": "Animações",
+    "motion_description": "Desligado, muda na hora.",
+    "default": "Padrão",
+    **{mode: label for mode, label, _ in MODES},
+    **ACCENT_LABELS,
+}
+
+
+def _clean_labels(labels: Mapping[str, str] | None) -> dict[str, str]:
+    """Junta os rótulos dados aos padrões; chave desconhecida ou valor que não é texto levanta ValueError."""
+    labels = {} if labels is None else labels
+    if not isinstance(labels, Mapping):
+        raise ValueError("Appearance: labels é um dict de texto para texto")
+    bad = [k for k in labels if k not in APPEARANCE_LABELS]
+    if bad or not all(isinstance(v, str) for v in labels.values()):
+        raise ValueError(f"Appearance: labels aceita só textos, nas chaves {', '.join(APPEARANCE_LABELS)}")
+    return {**APPEARANCE_LABELS, **labels}
 
 
 def _theme_mode(mode: Any) -> str:
@@ -132,11 +158,23 @@ class Appearance(Node):
     entre aberturas, salve `state.look` onde preferir. Fica valendo enquanto o painel estiver na árvore.
     `heading=False` tira o título, para pôr o painel num `Card` que já tem o seu.
     `on_change=S.restyle` substitui a gravação no campo e recebe o `Look` já validado.
+    `labels={"title": "Appearance", "mode": "Mode"}` traduz os textos do painel (dict parcial; o resto fica em
+    português). Chaves: title, description, mode, base, accent, radius, scale, motion, motion_description,
+    default, light, dark, system e o nome de cada destaque (blue, violet, pink, red, orange, yellow, green).
     """
 
     kind = "appearance"
 
-    def __init__(self, target: Any = None, *, on_change: Handler | None = None, value: Any = UNSET, **props: Any):
+    def __init__(
+        self,
+        target: Any = None,
+        *,
+        on_change: Handler | None = None,
+        value: Any = UNSET,
+        labels: Mapping[str, str] | None = None,
+        **props: Any,
+    ):
+        text = _clean_labels(labels)
         current, setter = bind(target if target is not None else Look(), kind="Appearance")
         look = current if isinstance(current, Look) else Look()
         super().__init__(
@@ -147,10 +185,11 @@ class Appearance(Node):
             scale=look.scale,
             motion=look.motion,
             css=look_css(look),
-            modes=[[m, label, icon_svg(icon)] for m, label, icon in MODES],
+            labels=text,
+            modes=[[m, text[m], icon_svg(icon)] for m, _, icon in MODES],
             bases=[[name, name.capitalize(), _swatch(h, c or 0)] for name, (h, c) in BASES.items()],
-            accents=[["default", "Padrão", "var(--foreground)"]]
-            + [[name, ACCENT_LABELS[name], _swatch(h, 0.2)] for name, h in ACCENTS.items()],
+            accents=[["default", text["default"], "var(--foreground)"]]
+            + [[name, text[name], _swatch(h, 0.2)] for name, h in ACCENTS.items()],
             radii=list(RADII),
             scales=list(SCALES),
             **props,

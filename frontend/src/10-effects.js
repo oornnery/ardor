@@ -14,6 +14,7 @@ UI.toast = ({ text, tone = "default", description, duration = 4 }) => {
     region.id = "ui-toasts";
     region.setAttribute("aria-live", "polite");
     region.setAttribute("aria-label", "Avisos");
+    region.dataset.position = UI.toastPosition || "bottom-right";
     document.body.append(region);
   }
   const toast = UI.h("div", `ui-toast ${tone}`);

@@ -182,8 +182,9 @@ function paintResizable(el) {
   const p = el._node.p;
   const vertical = p.orientation === "vertical";
   el.classList.toggle("vertical", vertical);
+  const stacked = el.classList.contains("stacked");
   panelsOf(el).forEach((panel, i) => {
-    panel.style.flex = `${el._sizes[i]} 1 0%`;
+    panel.style.flex = stacked ? "" : `${el._sizes[i]} 1 0%`;
   });
   for (const h of el._handles) {
     const i = h._i;
@@ -274,6 +275,26 @@ function makeHandle(el) {
   return h;
 }
 
+/** Largura em px de um comprimento CSS (rem, em, vw...): mede um elemento de prova. */
+function cssPx(value) {
+  const probe = UI.h("div");
+  probe.style.cssText = `position:fixed;visibility:hidden;width:${value}`;
+  document.body.append(probe);
+  const px = probe.getBoundingClientRect().width;
+  probe.remove();
+  return px;
+}
+
+/** `stack_below`: mais estreito que isso, os painéis empilham e o divisor some (só na horizontal). */
+function paintStack(el) {
+  const p = el._node.p;
+  const below = p.stack_below && p.orientation !== "vertical" ? cssPx(p.stack_below) : 0;
+  const stacked = el.getBoundingClientRect().width < below;
+  if (stacked === el.classList.contains("stacked")) return;
+  el.classList.toggle("stacked", stacked);
+  paintResizable(el);
+}
+
 /** Garante painel, divisor, painel, divisor... Idempotente: só mexe no DOM se a ordem estiver errada. */
 function syncResizable(el) {
   const panels = panelsOf(el);
@@ -296,6 +317,7 @@ UI.kind("resizable", {
     el._handles = [];
     el._sizes = [];
     new MutationObserver(() => syncResizable(el)).observe(el, { childList: true });
+    if (node.p.stack_below) new ResizeObserver(() => paintStack(el)).observe(el);
     return el;
   },
   mounted: syncResizable,
@@ -303,6 +325,92 @@ UI.kind("resizable", {
     if (!["sizes", "minimum", "orientation"].includes(prop)) return false;
     if (prop === "sizes") resetSizes(el);
     paintResizable(el);
+    if (prop === "orientation") paintStack(el);
+    return true;
+  },
+});
+
+// ---------------------------------------------------------------- SidePanel
+
+const SIDE_STEP = 8; // px por tecla de seta; Shift anda mais
+const SIDE_STEP_BIG = 32;
+
+/** Põe a largura (presa entre mínimo e máximo); `commit` avisa o Python. */
+function sideSet(el, width, commit) {
+  const p = el._node.p;
+  const w = Math.round(Math.min(p.maximum, Math.max(p.minimum, width)));
+  el._width = w;
+  el.style.width = `${w}px`;
+  const h = el._handle;
+  h.setAttribute("aria-valuemin", String(p.minimum));
+  h.setAttribute("aria-valuemax", String(p.maximum));
+  h.setAttribute("aria-valuenow", String(w));
+  if (commit) UI.emit(el._node.id, "change", w);
+}
+
+function sideKeys(el, ev) {
+  const p = el._node.p;
+  const grow = p.side === "left" ? "ArrowRight" : "ArrowLeft";
+  const step = ev.shiftKey ? SIDE_STEP_BIG : SIDE_STEP;
+  const width = {
+    [grow]: el._width + step,
+    [grow === "ArrowRight" ? "ArrowLeft" : "ArrowRight"]: el._width - step,
+    Home: p.minimum,
+    End: p.maximum,
+  }[ev.key];
+  if (width === undefined) return;
+  ev.preventDefault();
+  sideSet(el, width, true);
+}
+
+UI.kind("sidepanel", {
+  create(node) {
+    const el = UI.h("aside", `ui-sidepanel ${node.p.side}`);
+    const body = UI.h("div", "ui-sidepanel-body");
+    const h = UI.h("div", "ui-sidepanel-handle");
+    h.setAttribute("role", "separator");
+    h.setAttribute("aria-orientation", "vertical");
+    h.setAttribute("aria-label", "Redimensionar painel lateral");
+    h.tabIndex = 0;
+    el.append(body, h);
+    el._slot = body;
+    el._handle = h;
+    const sign = () => (el._node.p.side === "left" ? 1 : -1);
+    const end = () => {
+      el._drag = null;
+      el.classList.remove("dragging");
+    };
+    h.addEventListener("pointerdown", (ev) => {
+      if (ev.button !== 0) return;
+      ev.preventDefault();
+      h.setPointerCapture(ev.pointerId);
+      el._drag = { id: ev.pointerId, from: ev.clientX, width: el._width };
+      el.classList.add("dragging");
+    });
+    h.addEventListener("pointermove", (ev) => {
+      if (el._drag?.id === ev.pointerId) sideSet(el, el._drag.width + (ev.clientX - el._drag.from) * sign(), false);
+    });
+    h.addEventListener("pointerup", (ev) => {
+      if (el._drag?.id !== ev.pointerId) return;
+      const moved = el._width !== el._drag.width;
+      end();
+      if (moved) UI.emit(el._node.id, "change", el._width);
+    });
+    h.addEventListener("pointercancel", () => {
+      sideSet(el, el._drag?.width ?? el._width, false);
+      end();
+    });
+    h.addEventListener("keydown", (ev) => sideKeys(el, ev));
+    el._node = node; // o núcleo só define _node depois do create; a largura precisa dele
+    sideSet(el, node.p.size, false);
+    return el;
+  },
+  update(el, prop, value) {
+    if (prop === "side") el.className = `ui-sidepanel ${value}${el._drag ? " dragging" : ""}`;
+    else if (prop === "size") {
+      if (!el._drag) sideSet(el, value, false);
+    } else if (prop === "minimum" || prop === "maximum") sideSet(el, el._width, false);
+    else return false;
     return true;
   },
 });

@@ -395,6 +395,7 @@ def log_page(s):
         props={
             "lines": "Uma lista de linhas ou uma `str` com quebras.",
             "follow": "Rola sozinho para o fim quando chegam linhas novas.",
+            "on_scroll": "O mesmo do `Scroll`: `on_scroll(state, evento)` com um `ScrollEvent`.",
             "height": "Altura da área: número na escala ou CSS.",
         },
     )

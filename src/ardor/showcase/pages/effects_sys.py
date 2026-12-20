@@ -1,10 +1,13 @@
 """Efeitos, parte 2: páginas, tema, janela e sistema.
 
-navigate, current_page, Outlet, set_theme, set_title, window, copy, focus, scroll_to, open_file, save_file,
-pick_folder, quit_app e lazy. O estado dessas demos é `SysState`, aninhado em `EffectsState.sys`.
+navigate, current_page, Outlet, set_theme, set_title, window, copy, focus, scroll_to, open_file,
+save_file, pick_folder, open_path, reveal_path, quit_app e lazy. O estado dessas demos é `SysState`, aninhado em
+`EffectsState.sys`.
 """
 
 from __future__ import annotations
+
+from pathlib import Path
 
 from ardor import (
     Alert,
@@ -25,8 +28,10 @@ from ardor import (
     lazy,
     navigate,
     open_file,
+    open_path,
     pick_folder,
     quit_app,
+    reveal_path,
     save_file,
     scroll_to,
     set_title,
@@ -103,6 +108,12 @@ class SysState(State):
 
     def folder_picked(self, path: str) -> None:
         self.folder = path or "Cancelado."
+
+    def open_here(self) -> None:
+        open_path(Path.home())
+
+    def reveal_here(self) -> None:
+        reveal_path(Path(__file__))
 
     def ask_quit(self) -> None:
         self.quit_asked += 1
@@ -237,6 +248,9 @@ def window_basic(s):
     with Row(gap=2, wrap=True, justify="center"):
         yield Button("Maximizar", icon="maximize", variant="outline", on_click=SysState.do_window, value="maximize")
         yield Button("Restaurar", icon="minimize", variant="outline", on_click=SysState.do_window, value="restore")
+        yield Button(
+            "Trazer para a frente", icon="app-window", variant="outline", on_click=SysState.do_window, value="focus"
+        )
         yield Button("Tela cheia", icon="expand", variant="outline", on_click=SysState.do_window, value="fullscreen")
         yield Button("Sempre no topo", icon="pin", variant="outline", on_click=SysState.do_window, value="on_top")
         yield Button("Soltar do topo", icon="pin-off", variant="outline", on_click=SysState.do_window, value="off_top")
@@ -250,7 +264,10 @@ def window_page(s):
         demo(
             window_basic, "Padrão", 'Existe também `"minimize"`; ele ficou fora da demo para você não perder a janela.'
         ),
-        props={"action": "`minimize`, `maximize`, `restore`, `fullscreen`, `on_top` ou `off_top`."},
+        props={
+            "action": "`minimize`, `maximize`, `restore`, `focus`, `fullscreen`, `on_top` ou `off_top`. "
+            '`focus_window()` é o mesmo que `window("focus")`.'
+        },
     )
 
 
@@ -378,6 +395,27 @@ def pick_folder_page(s):
     )
 
 
+# ---------------------------------------------------------------- open_path
+
+
+def open_path_basic(s):
+    with Row(gap=2, wrap=True, justify="center"):
+        yield Button("Abrir a pasta pessoal", icon="folder-open", variant="outline", on_click=SysState.open_here)
+        yield Button("Mostrar este arquivo", icon="folder-search", variant="outline", on_click=SysState.reveal_here)
+
+
+@docs("effects", "open_path")
+def open_path_page(s):
+    yield page(
+        "open_path",
+        "Abre um arquivo ou uma pasta no app padrão do sistema; `reveal_path` mostra o arquivo no gerenciador de "
+        "arquivos. O caminho precisa existir e URL não vale. No `--web` nada é aberto.",
+        demo(open_path_basic, "Padrão", "Abre de verdade no modo nativo; o `Tester` só registra o pedido."),
+        also=("reveal_path",),
+        props={"path": "O caminho de um arquivo ou pasta que existe."},
+    )
+
+
 # ---------------------------------------------------------------- quit_app
 
 
@@ -389,7 +427,9 @@ def quit_basic(s):
 def quit_app_page(s):
     yield page(
         "quit_app",
-        "Fecha a app. Peça uma confirmação antes: quem clica sem querer perde o trabalho.",
+        "Fecha a app. Peça uma confirmação antes: quem clica sem querer perde o trabalho. "
+        "Num `on_close`, `keep_open()` cancela o fechar da janela (para minimizar em vez de fechar); "
+        "o `quit_app()` fecha de verdade.",
         demo(
             quit_basic, "Com confirmação", 'O botão só abre um `confirm`; o `quit_app()` está no handler do "Fechar".'
         ),

@@ -143,6 +143,11 @@
     border-color: var(--foreground);
     box-shadow: inset 0 0 0 1px var(--foreground);
   }
+  /* o foco do shadcn (borda + halo) vale também para a opção marcada: um anel só */
+  .ui-look-option[aria-pressed="true"]:focus-visible {
+    border-color: var(--ring);
+    box-shadow: var(--ring-shadow);
+  }
   .ui-look-swatch {
     flex: none;
     width: 0.75rem;

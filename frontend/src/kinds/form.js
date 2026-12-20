@@ -270,6 +270,7 @@ UI.kind("switch", {
     btn.setAttribute("role", "switch");
     btn.setAttribute("aria-checked", String(!!p.checked));
     btn.disabled = !!p.disabled;
+    if (p.aria_label) btn.setAttribute("aria-label", p.aria_label);
     btn.append(UI.h("span", "ui-switch-thumb"));
     // manda o valor novo, não "inverta": dois cliques rápidos terminam iguais à tela
     btn.addEventListener("click", () => {

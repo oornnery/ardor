@@ -48,6 +48,9 @@ class FakeTransport:
     def file_dialog(self, kind: str, options: dict[str, Any]) -> Any:
         return self.file_answers.pop(0) if self.file_answers else None
 
+    def open_path(self, path: str, *, reveal: bool) -> None:
+        self.messages.append({"op": "open_path", "path": path, "reveal": reveal})
+
     def open_window(self, session: Session, name: str, options: dict[str, Any]) -> FakeTransport:
         """Outra janela falsa; a "página" dela fica pronta na hora, como a da janela nativa faria."""
         self.messages.append({"op": "open_window", "name": name, **options})
@@ -110,6 +113,12 @@ class Tester[S: State]:
     @property
     def toasts(self) -> list[str]:
         return [p[1]["text"] for p in self.patches if p[0] == "toast"]
+
+    @property
+    def opened(self) -> list[tuple[str, str]]:
+        """O que `open_path`/`reveal_path` pediram, como `("open" | "reveal", caminho)`; nada é aberto de verdade."""
+        asked = [m for m in self.transport.messages if m["op"] == "open_path"]
+        return [("reveal" if m["reveal"] else "open", m["path"]) for m in asked]
 
     @property
     def dialogs(self) -> list[dict[str, Any]]:
@@ -178,6 +187,12 @@ class Tester[S: State]:
                 return
             time.sleep(SETTLE_STEP_S)
         raise TimeoutError(f"a app não sossegou em {SETTLE_LIMIT_S:.0f} s (tarefas pendentes: {self.session.pending})")
+
+    def try_close(self) -> bool:
+        """Pede para fechar a janela como o X: `False` se o `on_close` chamou `keep_open()` (a app segue aberta)."""
+        kept = self.session.close()
+        self.settle()
+        return kept
 
     def close(self) -> None:
         """Encerra a app; num Tester de outra janela (`window(nome)`), fecha só ela, como o X da moldura."""

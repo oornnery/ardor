@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import html
 import re
+from collections.abc import Iterable
 
 
 def _words(text: str) -> str:
@@ -177,13 +178,43 @@ def highlight(text: str, lang: str = "") -> str:
     return "".join(out)
 
 
-def code_block(text: str, lang: str = "") -> str:
-    """Bloco de código com botão de copiar (o JS liga o clique em `.ui-code-copy`)."""
+# Classes de token aceitas em `Code(tokens=...)`, com a letra `tk-…` do tema. "name" fica sem cor (texto comum).
+TOKEN_CLASSES = {
+    "name": "",
+    "keyword": "k",
+    "string": "s",
+    "number": "n",
+    "comment": "c",
+    "function": "f",
+    "builtin": "b",
+    "decorator": "d",
+    "tag": "t",
+    "attribute": "a",
+    "punctuation": "p",
+}
+
+
+def highlight_tokens(tokens: Iterable[tuple[str, str]]) -> str:
+    """Realce vindo de fora: `(texto, classe)` com a classe em `TOKEN_CLASSES`. O texto sai sempre escapado."""
+    out: list[str] = []
+    for token in tokens:
+        if not (isinstance(token, tuple | list) and len(token) == 2 and all(isinstance(x, str) for x in token)):
+            raise ValueError("tokens: cada item é (texto, classe)")
+        text, name = token
+        if name not in TOKEN_CLASSES:
+            raise ValueError(f"tokens: classe {name!r} desconhecida; use {', '.join(TOKEN_CLASSES)}")
+        body = html.escape(text)
+        out.append(f'<span class="tk-{TOKEN_CLASSES[name]}">{body}</span>' if TOKEN_CLASSES[name] else body)
+    return "".join(out)
+
+
+def code_block(text: str, lang: str = "", body: str | None = None) -> str:
+    """Bloco de código com botão de copiar (o JS liga o clique em `.ui-code-copy`). `body`: HTML já realçado."""
     label = f'<span class="ui-code-lang">{html.escape(lang)}</span>' if lang else ""
     return (
         '<div class="ui-code-block">'
         f'{label}<button type="button" class="ui-code-copy" aria-label="Copiar código"></button>'
-        f'<pre class="ui-code"><code>{highlight(text, lang)}</code></pre></div>'
+        f'<pre class="ui-code"><code>{highlight(text, lang) if body is None else body}</code></pre></div>'
     )
 
 

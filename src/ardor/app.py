@@ -29,6 +29,8 @@ log = logging.getLogger("ardor")
 type Handler = Callable[..., Any]
 type ThemeMode = Literal["light", "dark", "system"]
 type Density = Literal["default", "compact"]
+type ToastPosition = Literal["bottom-right", "bottom-center", "bottom-left", "top-right", "top-center", "top-left"]
+TOAST_POSITIONS = ("bottom-right", "bottom-center", "bottom-left", "top-right", "top-center", "top-left")
 
 
 @dataclass(frozen=True)
@@ -109,6 +111,7 @@ class App[S: State]:
         title: str = "ardor",
         theme: ThemeMode = "system",
         density: Density = "default",
+        toast_position: ToastPosition = "bottom-right",
         tokens: Mapping[str, str] | None = None,
         tokens_dark: Mapping[str, str] | None = None,
         css: Iterable[str] = (),
@@ -144,7 +147,10 @@ class App[S: State]:
         self.view = cast("Callable[[S], Any]", view)
         self.title = title
         self.theme = theme
+        if toast_position not in TOAST_POSITIONS:
+            raise ValueError(f"toast_position deve ser um de {TOAST_POSITIONS}, veio {toast_position!r}")
         self.density = density
+        self.toast_position = toast_position  # o canto dos `toast(...)`
         self.tokens = dict(tokens or {})
         self.tokens_dark = dict(tokens_dark or {})
         home = layout or next(iter(self.pages.values()), view)
@@ -154,7 +160,8 @@ class App[S: State]:
         self.menu = tuple(menu)
         self.keys = _menu_keys(self.menu) | {_normalize_key(k): h for k, h in (keys or {}).items()}
         self.on_start = on_start
-        self.on_close = on_close  # roda ao fechar a janela (nativo), ao encerrar o servidor (web) e no Tester
+        self.on_close = on_close  # roda ao fechar a janela (nativo), ao encerrar o servidor (web) e no Tester;
+        # o handler chama `keep_open()` para a janela não fechar (nativo)
         self.confirm_close = confirm_close  # só nativo: o sistema pergunta antes de fechar a janela
         self.size = size
         self.min_size = min_size
@@ -174,6 +181,7 @@ class App[S: State]:
         return {
             "theme": theme,
             "density": self.density,
+            "toast_position": self.toast_position,
             "tokens": self._theme_css,
             "css": [c for c in css_parts if c],
             "js": [j for j in js_parts if j],

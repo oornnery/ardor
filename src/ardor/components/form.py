@@ -300,7 +300,10 @@ class Number(Node):
 
 
 class Switch(Node):
-    """Liga/desliga. `Switch(Dash.dark, "Escuro")` grava sozinho; ou valor + `on_change(state, novo)`."""
+    """Liga/desliga. `Switch(Dash.dark, "Escuro")` grava sozinho; ou valor + `on_change(state, novo)`.
+
+    Sem texto visível (listas estreitas): `Switch(Dash.dark, aria_label="Escuro")` dá o nome ao leitor de tela.
+    """
 
     kind = "switch"
 
@@ -313,12 +316,16 @@ class Switch(Node):
         value: Any = UNSET,
         description: str | None = None,
         disabled: bool | None = None,
+        aria_label: str | None = None,
         **props: Any,
     ) -> None:
+        if aria_label is not None and not (isinstance(aria_label, str) and aria_label.strip()):
+            raise ValueError("Switch: aria_label é um texto não vazio")
         current, setter = bind(target, kind="Switch")
         super().__init__(
             checked=bool(current),
             label=label,
+            aria_label=aria_label,
             description=description,
             description_html=inline_html(description),
             disabled=disabled,

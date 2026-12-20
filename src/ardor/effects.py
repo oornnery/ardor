@@ -10,10 +10,13 @@ vão para a janela de onde veio o evento; o tema vale para todas.
 
 from __future__ import annotations
 
+import os
+import re
 from collections.abc import Callable, Hashable, Sequence
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from itertools import count
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
 from .tree import UNSET, current_builder
@@ -54,6 +57,7 @@ _frame: ContextVar[Frame | None] = ContextVar("ardor_frame", default=None)
 BACK = -1
 FORWARD = 1
 _task_ids = count(1)
+_URL = re.compile(r"^[a-z][a-z0-9+.-]*://", re.IGNORECASE)
 
 
 def _sink(name: str) -> Effects:
@@ -292,10 +296,45 @@ def set_title(title: str) -> None:
 
 
 def window(
-    action: Literal["minimize", "maximize", "restore", "toggle_maximize", "fullscreen", "on_top", "off_top"],
+    action: Literal["minimize", "maximize", "restore", "toggle_maximize", "focus", "fullscreen", "on_top", "off_top"],
 ) -> None:
     """Controla a janela de onde veio o evento (só no modo nativo)."""
     _sink("window").actions.append(lambda session: session.screen.transport.window(action, None))
+
+
+def focus_window() -> None:
+    """Traz a janela de onde veio o evento para a frente (sai de minimizada). Só no modo nativo."""
+    window("focus")
+
+
+def keep_open() -> None:
+    """Dentro do `on_close` da `App`: cancela o fechamento da janela (para minimizar ou esconder em vez de fechar).
+    `quit_app()` e `close_window()` da principal fecham de verdade, sem passar por aqui."""
+    _sink("keep_open").actions.append(lambda session: setattr(session, "keep", True))
+
+
+def _existing(name: str, path: str | os.PathLike[str]) -> str:
+    text = os.fspath(path)
+    if _URL.match(text):
+        raise ValueError(f"{name}({text!r}): é uma URL; só caminho de arquivo ou pasta")
+    resolved = Path(text).expanduser().resolve()
+    if not resolved.exists():
+        raise ValueError(f"{name}({text!r}): o caminho não existe")
+    return str(resolved)
+
+
+def open_path(path: str | os.PathLike[str]) -> None:
+    """Abre o arquivo ou a pasta com o app padrão do sistema. O caminho precisa existir; URL não vale.
+    No `--web` e no `Tester` nada é aberto (o `Tester` guarda o pedido em `opened`)."""
+    target = _existing("open_path", path)
+    _sink("open_path").actions.append(lambda session: session.screen.transport.open_path(target, reveal=False))
+
+
+def reveal_path(path: str | os.PathLike[str]) -> None:
+    """Mostra o arquivo ou a pasta no gerenciador de arquivos do sistema (no Linux, abre a pasta que o contém).
+    Mesmas regras do `open_path`."""
+    target = _existing("reveal_path", path)
+    _sink("reveal_path").actions.append(lambda session: session.screen.transport.open_path(target, reveal=True))
 
 
 def open_window(
@@ -327,4 +366,4 @@ def window_open(name: str) -> bool:
 
 def quit_app() -> None:
     """Fecha a app."""
-    _sink("quit_app").actions.append(lambda session: session.transport.close())
+    _sink("quit_app").actions.append(lambda session: session.quit())

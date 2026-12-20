@@ -585,6 +585,32 @@ def code_plain():
     yield Code("Sem linguagem: só o bloco, sem cores.")
 
 
+def code_tokens():
+    yield Code(
+        tokens=[
+            ("-- consulta", "comment"),
+            ("\n", "name"),
+            ("SELECT", "keyword"),
+            (" ", "name"),
+            ("count", "function"),
+            ("(", "punctuation"),
+            ("*", "name"),
+            (")", "punctuation"),
+            (" ", "name"),
+            ("FROM", "keyword"),
+            (" users ", "name"),
+            ("WHERE", "keyword"),
+            (" age > ", "name"),
+            ("18", "number"),
+            (" ", "name"),
+            ("AND", "keyword"),
+            (" name = ", "name"),
+            ("'<b>Ana</b>'", "string"),
+        ],
+        lang="sql",
+    )
+
+
 @docs("content", "Code")
 def code_doc(s):
     yield page(
@@ -594,8 +620,19 @@ def code_doc(s):
         demo(code_json, "JSON", width=34),
         demo(code_shell, "Terminal", width=34),
         demo(code_plain, "Sem linguagem", width=34),
+        demo(
+            code_tokens,
+            "Tokens do Python",
+            "Para uma linguagem que a lib não conhece: cada trecho vem com a sua classe; o texto sai sempre escapado.",
+            width=34,
+        ),
         props={
             "text": "O código.",
             "lang": "`python`, `js`, `json` ou `bash` liga o destaque; sem valor, texto puro.",
+            "tokens": (
+                "Lista de `(texto, classe)`, no lugar de `text`. Classes: `name` (sem cor), `keyword`, `string`, "
+                "`number`, `comment`, `function`, `builtin`, `decorator`, `tag`, `attribute`, `punctuation`; "
+                "outra levanta `ValueError`."
+            ),
         },
     )

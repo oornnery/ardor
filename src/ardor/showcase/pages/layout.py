@@ -21,11 +21,14 @@ from ardor import (
     PageHeader,
     Resizable,
     Row,
+    ScrollEvent,
     Separator,
     Sidebar,
     SidebarFooter,
     SidebarGroup,
     SidebarTrigger,
+    SidePanel,
+    Slider,
     Spacer,
     Span,
     Stack,
@@ -43,6 +46,8 @@ from ._media import PHOTO
 class LayoutState(State):
     sizes: tuple[float, ...] = (22.0, 56.0, 22.0)
     vsizes: tuple[float, ...] = (65.0, 35.0)
+    stack_at: float = 30
+    side_w: int = 220
     collapsed: bool = False
     nav: str = "Entrada"
     back_clicks: int = 0
@@ -62,6 +67,7 @@ class LayoutState(State):
     italic: bool = False
     align: str | None = "left"
     lines: tuple[str, ...] = ("Servidor iniciado na porta 8000", "Conectado ao banco")
+    following: bool = True
     status_clicks: int = 0
     menu_pick: str = ""
     email: Field = Field()
@@ -81,6 +87,9 @@ class LayoutState(State):
 
     def clear_lines(self) -> None:
         self.lines = ()
+
+    def watch_scroll(self, pos: ScrollEvent) -> None:
+        self.following = pos.at_bottom
 
     def notify(self, text: str) -> None:
         toast(text)
@@ -624,6 +633,18 @@ def resizable_plain():
             yield Text("Conteúdo", weight="medium")
 
 
+def resizable_stack(s):
+    yield Slider(LayoutState.stack_at, min=20, max=60, label=f"Empilha abaixo de {s.layout.stack_at:g}rem")
+    with Resizable(
+        sizes=(30, 70), minimum=20, stack_below=f"{s.layout.stack_at:g}rem", height=40, width="100%", css=FRAME
+    ):
+        with Page():
+            yield Text("Menu", weight="medium")
+        with Page():
+            yield Text("Conteúdo", weight="medium")
+    yield Text("Palco com 44rem: acima do limite lado a lado, abaixo empilhado.", muted=True, size="sm")
+
+
 @docs("layout", "Resizable")
 def resizable_doc(s):
     yield page(
@@ -632,11 +653,58 @@ def resizable_doc(s):
         demo(resizable_basic, "Três painéis", "`sizes` são porcentagens que somam 100 e ligam ao estado.", width=44),
         demo(resizable_vertical, "Vertical", '`orientation="vertical"` empilha os painéis.', width=44),
         demo(resizable_plain, "Sem alça", "Sem `with_handle` o divisor é só uma linha fina.", width=44),
+        demo(
+            resizable_stack, "Empilha em tela estreita", "`stack_below` tira o divisor e empilha os painéis.", width=44
+        ),
         props={
             "sizes": "Porcentagens dos painéis (somam 100). Aceita campo do estado.",
             "minimum": "Porcentagem mínima de cada painel: um número ou uma lista.",
             "orientation": "`horizontal` (padrão) ou `vertical`.",
             "with_handle": "Mostra uma alça no divisor.",
             "on_change": "Handler que recebe os tamanhos ao soltar o divisor.",
+            "stack_below": (
+                'Largura (px, ou CSS como `"40rem"`) abaixo da qual os painéis empilham e o divisor some; '
+                "só na horizontal."
+            ),
+        },
+    )
+
+
+# ---------------------------------------------------------------- SidePanel
+
+
+def sidepanel_basic(s):
+    with Row(height=28, width="100%", css=FRAME):
+        yield SidePanel(Page(Text("Menu", weight="medium")), size=LayoutState.side_w, minimum=140, maximum=360)
+        with Page():
+            yield Text("Conteúdo: não muda de tamanho junto com o painel.", muted=True, size="sm")
+    yield Text(f"Largura: {s.layout.side_w}px", muted=True, size="sm")
+
+
+def sidepanel_right(s):
+    with Row(height=24, width="100%", css=FRAME):
+        with Page():
+            yield Text("Conteúdo", muted=True, size="sm")
+        yield SidePanel(Page(Text("Detalhes", weight="medium")), size=200, minimum=120, maximum=320, side="right")
+
+
+@docs("layout", "SidePanel")
+def sidepanel_doc(s):
+    yield page(
+        "SidePanel",
+        "Painel lateral com alça de arrasto: só ele muda de largura, sem embrulhar a página num `Resizable`.",
+        demo(
+            sidepanel_basic,
+            "Padrão",
+            "`size` liga a um campo em px; grava ao soltar a alça ou ao usar o teclado.",
+            width=44,
+        ),
+        demo(sidepanel_right, "À direita", '`side="right"` põe a alça na borda esquerda.', width=44),
+        props={
+            "size": "Largura em px (padrão 280). Aceita campo do estado.",
+            "minimum": "Largura mínima em px (padrão 160).",
+            "maximum": "Largura máxima em px (padrão 480).",
+            "side": "`left` (padrão) ou `right`: o lado da página em que o painel fica.",
+            "on_change": "Handler que recebe a largura (px) ao soltar a alça; no lugar da gravação automática.",
         },
     )

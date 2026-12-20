@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Iterable, Sequence
 from typing import Any, Literal
 
 from ..icons import icon_svg
 from ..tree import UNSET, Node, Text, bind
-from ._validate import _clean_handler, _clean_text
+from ._validate import _clean_handler, _clean_number, _clean_text
 from .content import Icon
 from .form import _debounce
 from .markdown import inline_html
@@ -15,6 +16,20 @@ from .markdown import inline_html
 type Handler = Callable[..., Any]
 type Orientation = Literal["horizontal", "vertical"]
 type Align = Literal["start", "end"]
+
+_LENGTH = re.compile(r"^\d+(?:\.\d+)?(?:px|rem|em|ch|vw)$")
+
+
+def _css_length(value: float | str | None, who: str) -> str | None:
+    """Largura em px (número) ou comprimento CSS simples ("40rem"); devolve o texto CSS."""
+    if value is None:
+        return None
+    if isinstance(value, (int, float)) and not isinstance(value, bool) and value > 0:
+        return f"{value:g}px"
+    if isinstance(value, str) and _LENGTH.match(value):
+        return value
+    raise ValueError(f"{who}: um número positivo (px) ou um comprimento CSS como '40rem', veio {value!r}")
+
 
 # ---------------------------------------------------------------- ButtonGroup
 
@@ -199,6 +214,8 @@ class Resizable(Node):
     `sizes` são porcentagens (somam 100; padrão: iguais) e aceitam campo: `Resizable(a, b, sizes=Dash.sizes)`.
     `minimum` é a porcentagem mínima de cada painel (um número, ou uma lista com um por painel).
     `on_change` recebe a lista de tamanhos ao soltar o divisor.
+    `stack_below=640` (px, ou um comprimento CSS como `"40rem"`) empilha os painéis, sem divisor, quando o
+    Resizable fica mais estreito que isso. Só vale na horizontal.
     """
 
     kind = "resizable"
@@ -211,6 +228,7 @@ class Resizable(Node):
         orientation: Orientation = "horizontal",
         with_handle: bool = False,
         on_change: Handler | None = None,
+        stack_below: float | str | None = None,
         **props: Any,
     ) -> None:
         if orientation not in ("horizontal", "vertical"):
@@ -222,6 +240,7 @@ class Resizable(Node):
             minimum=minimum if isinstance(minimum, (int, float)) else [float(n) for n in minimum],
             orientation=orientation,
             grip=icon_svg("grip-vertical") if with_handle else None,
+            stack_below=_css_length(stack_below, "Resizable: stack_below"),
             **props,
         )
         self._check(len(self.children) or None)
@@ -245,3 +264,38 @@ class Resizable(Node):
         super().__exit__(*exc)
         if not exc[0]:
             self._check(len(self.children))
+
+
+class SidePanel(Node):
+    """Painel lateral com alça de arrasto na borda de dentro: só ele muda de tamanho, a página ao lado não.
+
+    `SidePanel(Text("Menu"), size=Dash.width, minimum=160, maximum=480, side="left")`
+    `size` é a largura em px e aceita campo do estado (grava ao soltar a alça); setas movem 8 px (Shift 32);
+    Home/End vão ao mínimo e ao máximo. `side` diz de que lado da página o painel fica ("left" ou "right").
+    Ponha-o numa `Row` ao lado do conteúdo: `with Row(): yield SidePanel(...); yield Page(...)`.
+    """
+
+    kind = "sidepanel"
+
+    def __init__(
+        self,
+        *children: Any,
+        size: Any = 280,
+        minimum: float = 160,
+        maximum: float = 480,
+        side: Literal["left", "right"] = "left",
+        on_change: Handler | None = None,
+        **props: Any,
+    ) -> None:
+        if side not in ("left", "right"):
+            raise ValueError(f"SidePanel: side é 'left' ou 'right', veio {side!r}")
+        if not 0 < minimum <= maximum:
+            raise ValueError(f"SidePanel: precisa de 0 < minimum <= maximum, veio {minimum} e {maximum}")
+        current, setter = bind(size, kind="SidePanel")
+        width = _clean_number(current, minimum=minimum, maximum=maximum)
+        super().__init__(*children, size=width, minimum=minimum, maximum=maximum, side=side, **props)
+        self.on(
+            "change",
+            on_change or setter,
+            clean=lambda data: _clean_number(data, minimum=minimum, maximum=maximum, integer=True),
+        )

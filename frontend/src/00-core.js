@@ -28,6 +28,37 @@ UI.emit = (id, name, data = null) => {
   UI.transport.event(id, name, data);
 };
 
+const SCROLL_THROTTLE_MS = 100; // `on_scroll`: o intervalo entre eventos enquanto se rola
+const SCROLL_EDGE_PX = 8; // a que distância da borda ainda conta como "no começo" / "no fim"
+
+/** `on_scroll`: manda {top, at_top, at_bottom} no máximo a cada SCROLL_THROTTLE_MS, e na hora quando a área
+ *  chega a uma borda ou sai dela. */
+UI.watchScroll = (el, id) => {
+  let last = null;
+  let timer = 0;
+  const read = () => ({
+    top: Math.max(0, Math.round(el.scrollTop)),
+    at_top: el.scrollTop <= SCROLL_EDGE_PX,
+    at_bottom: el.scrollHeight - el.scrollTop - el.clientHeight <= SCROLL_EDGE_PX,
+  });
+  const send = () => {
+    timer = 0;
+    last = read();
+    UI.emit(id, "scroll", last);
+  };
+  el.addEventListener(
+    "scroll",
+    () => {
+      const now = read();
+      if (last && (last.at_top !== now.at_top || last.at_bottom !== now.at_bottom)) {
+        clearTimeout(timer);
+        send();
+      } else if (!timer) timer = setTimeout(send, SCROLL_THROTTLE_MS);
+    },
+    { passive: true },
+  );
+};
+
 /** Texto com marcação em linha: `html` vem só do `inline` do Python (já escapado); sem ele, texto puro. */
 UI.rich = (el, text, html) => {
   el.classList.toggle("ui-rich", html != null);
@@ -388,6 +419,8 @@ function mount(msg) {
   UI.vendor = msg.vendor || {};
   UI.setTheme(msg.theme);
   document.documentElement.classList.toggle("compact", msg.density === "compact");
+  UI.toastPosition = msg.toast_position || "bottom-right";
+  document.getElementById("ui-toasts")?.setAttribute("data-position", UI.toastPosition);
   // o JS do usuário roda antes de montar: os tipos que ele registra (UI.kind) já valem na 1ª montagem
   for (const code of msg.js || []) {
     if (UI._loaded?.has(code)) continue;

@@ -88,6 +88,16 @@ def scroll_follow(s):
             yield Text(line, mono=True, size="xs")
 
 
+def scroll_watch(s):
+    with Row(gap=2, align="center"):
+        yield Button("Adicionar linha", size="sm", variant="outline", icon="plus", on_click=LayoutState.add_line)
+        yield Badge("Acompanhando" if s.layout.following else "Pausado", variant="secondary")
+    watch = {"follow": s.layout.following, "on_scroll": LayoutState.watch_scroll}
+    with Scroll(**watch, height=28, width="100%", pad=3, css=FRAME), Column(gap=1):
+        for line in s.layout.lines:
+            yield Text(line, mono=True, size="xs")
+
+
 @docs("layout", "Scroll")
 def scroll_page(s):
     yield page(
@@ -100,8 +110,16 @@ def scroll_page(s):
             "Com `follow=True` a área acompanha as linhas novas, como um terminal.",
             width=30,
         ),
+        demo(
+            scroll_watch,
+            "Saber onde está",
+            "`on_scroll` recebe um `ScrollEvent`: rolar para cima pausa o acompanhamento, voltar ao fim retoma.",
+            width=30,
+        ),
         props={
             "follow": "Mantém a rolagem no fim quando chega conteúdo novo.",
+            "on_scroll": "`on_scroll(state, evento)` com `top`, `at_top` e `at_bottom`: a cada 100 ms rolando, "
+            "e na hora ao tocar uma borda ou sair dela.",
             "height": "Altura da área: número na escala ou CSS. Sem altura, ela cresce com o conteúdo.",
             "pad": "Respiro interno.",
         },

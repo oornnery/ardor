@@ -146,7 +146,8 @@
     .ui-tab,
     .ui-otp-input,
     .ui-nav-item,
-    .ui-slider-input
+    .ui-slider-input,
+    .ui-look-option
   ):focus-visible,
   .ui-input:focus-within {
     outline: none;
@@ -241,6 +242,20 @@
     flex-direction: column;
     gap: 0.5rem;
     width: min(360px, calc(100vw - 2rem));
+  }
+  /* `App(toast_position=...)`: o canto; sem o atributo vale o padrão (embaixo, à direita) */
+  .ui-toasts[data-position^="top"] {
+    top: 1rem;
+    bottom: auto;
+  }
+  .ui-toasts[data-position$="left"] {
+    right: auto;
+    left: 1rem;
+  }
+  .ui-toasts[data-position$="center"] {
+    right: auto;
+    left: 50%;
+    translate: -50% 0;
   }
   .ui-toast {
     position: relative;
@@ -1857,6 +1872,11 @@
     border-color: var(--foreground);
     box-shadow: inset 0 0 0 1px var(--foreground);
   }
+  /* o foco do shadcn (borda + halo) vale também para a opção marcada: um anel só */
+  .ui-look-option[aria-pressed="true"]:focus-visible {
+    border-color: var(--ring);
+    box-shadow: var(--ring-shadow);
+  }
   .ui-look-swatch {
     flex: none;
     width: 0.75rem;
@@ -2355,6 +2375,9 @@
   }
   .ui-code .tk-i {
     color: var(--foreground);
+  }
+  .ui-code .tk-p {
+    color: var(--muted-foreground);
   }
 
   /* Markdown */
@@ -4093,7 +4116,6 @@
       box-shadow var(--duration-fast);
     background: var(--primary);
     color: var(--primary-foreground);
-    box-shadow: var(--shadow-xs);
   }
   .ui-button.sm {
     height: 2rem;
@@ -4137,17 +4159,15 @@
   .ui-button.outline {
     background: var(--background);
     color: var(--foreground);
-    border-color: var(--border);
+    border-color: var(--input);
   }
   /* no escuro, como os campos (dark:bg-input/30); depois da regra acima, que ganharia na ordem */
   :where(:root.dark) .ui-button.outline {
-    border-color: var(--input);
     background: color-mix(in oklab, var(--input) 30%, transparent);
   }
   .ui-button.ghost {
     background: transparent;
     color: var(--foreground);
-    box-shadow: none;
   }
   .ui-button.outline:hover,
   .ui-button.ghost:hover {
@@ -4164,7 +4184,6 @@
   .ui-button.link {
     background: none;
     color: var(--primary);
-    box-shadow: none;
     text-underline-offset: 4px;
   }
   .ui-button.link:hover {
@@ -4239,7 +4258,6 @@
     border-radius: calc(var(--radius) - 2px);
     background: transparent;
     color: var(--muted-foreground);
-    box-shadow: var(--shadow-xs);
     transition:
       border-color var(--duration-fast),
       box-shadow var(--duration-fast);
@@ -4386,7 +4404,6 @@
     border: 1px solid var(--input);
     border-radius: 4px;
     background: transparent;
-    box-shadow: var(--shadow-xs);
     cursor: pointer;
     transition:
       border-color var(--duration-fast),
@@ -4619,7 +4636,6 @@
     color: var(--foreground);
     font-size: var(--text-base);
     text-align: left;
-    box-shadow: var(--shadow-xs);
     cursor: pointer;
     transition:
       border-color var(--duration-fast),
@@ -4754,7 +4770,6 @@
     display: inline-flex;
     width: fit-content;
     border-radius: calc(var(--radius) - 2px);
-    box-shadow: var(--shadow-xs);
   }
   .ui-togglegroup > .ui-toggle {
     border-color: var(--input);
@@ -4864,7 +4879,6 @@
     display: flex;
     width: fit-content;
     border-radius: calc(var(--radius) - 2px);
-    box-shadow: var(--shadow-xs);
   }
   .ui-otp-input {
     width: 2.25rem;
@@ -5345,7 +5359,6 @@
     border: 1px solid var(--input);
     border-radius: calc(var(--radius) - 2px);
     background: transparent;
-    box-shadow: var(--shadow-xs);
     transition:
       border-color var(--duration-fast),
       box-shadow var(--duration-fast);
@@ -5576,6 +5589,66 @@
     inset: -4px 0;
   }
   .ui-resizable.dragging {
+    user-select: none;
+  }
+  /* stack_below: painéis um sobre o outro, sem divisor; o contêiner rola se não couber */
+  .ui-resizable.stacked {
+    flex-direction: column;
+    overflow: auto;
+  }
+  .ui-resizable.stacked > .ui-resizable-handle {
+    display: none;
+  }
+  .ui-resizable.stacked > :not(.ui-resizable-handle) {
+    flex: none;
+  }
+
+  /* SidePanel: largura própria; a alça fica na borda de dentro */
+  .ui-sidepanel {
+    position: relative;
+    display: flex;
+    flex: none;
+    min-width: 0;
+    min-height: 0;
+  }
+  .ui-sidepanel-body {
+    flex: 1;
+    min-width: 0;
+    overflow: auto;
+  }
+  .ui-sidepanel-handle {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    z-index: 1;
+    width: 1px;
+    background: var(--border);
+    cursor: col-resize;
+    touch-action: none;
+  }
+  .ui-sidepanel-handle::after {
+    content: "";
+    position: absolute;
+    inset: 0 -4px;
+  }
+  .ui-sidepanel-handle:hover {
+    background: var(--ring);
+  }
+  .ui-sidepanel-handle:focus-visible {
+    outline: none;
+    background: var(--ring);
+    box-shadow: 0 0 0 1px var(--ring);
+  }
+  .ui-sidepanel.dragging > .ui-sidepanel-handle {
+    background: var(--ring);
+  }
+  .ui-sidepanel.left > .ui-sidepanel-handle {
+    right: 0;
+  }
+  .ui-sidepanel.right > .ui-sidepanel-handle {
+    left: 0;
+  }
+  .ui-sidepanel.dragging {
     user-select: none;
   }
   .ui-resizable-grip {
@@ -5978,7 +6051,6 @@
   .ui-tabs {
     display: flex;
     flex-direction: column;
-    gap: 1rem;
     min-width: 0;
     min-height: 0;
   }
@@ -6101,6 +6173,14 @@
   .ui-tabpanel:focus-visible {
     outline: 2px solid var(--ring);
     outline-offset: 2px;
+  }
+  /* o espaço entre a lista e o painel só existe com painel com conteúdo */
+  .ui-tabpanel:not(:empty) {
+    margin-top: 1rem;
+  }
+  .ui-tabs.vertical > .ui-tabpanel:not(:empty) {
+    margin-top: 0;
+    margin-left: 1rem;
   }
 
   /* Collapsible e Accordion */

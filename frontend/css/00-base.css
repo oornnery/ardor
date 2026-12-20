@@ -145,7 +145,8 @@
     .ui-tab,
     .ui-otp-input,
     .ui-nav-item,
-    .ui-slider-input
+    .ui-slider-input,
+    .ui-look-option
   ):focus-visible,
   .ui-input:focus-within {
     outline: none;

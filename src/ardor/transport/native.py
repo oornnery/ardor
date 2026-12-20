@@ -11,6 +11,7 @@ import os
 import sys
 import threading
 import time
+import webbrowser
 from collections.abc import Callable
 from functools import partial
 from pathlib import Path
@@ -109,6 +110,9 @@ class NativeTransport:
             case "on_top" | "off_top":
                 w.on_top = action == "on_top"
 
+    def open_path(self, path: str, *, reveal: bool) -> None:
+        _open_path(Path(path), reveal=reveal)
+
     def file_dialog(self, kind: str, options: dict[str, Any]) -> Any:
         if self.win is None:
             return None
@@ -148,6 +152,14 @@ class NativeTransport:
     def close(self) -> None:
         if self.win is not None:
             self.win.destroy()
+
+
+def _open_path(path: Path, *, reveal: bool) -> None:
+    """Abre `path` com o app padrão, ou a pasta que o contém (`reveal`). Nunca URL: só `file:` de caminho real."""
+    # shortcut: `reveal` abre a pasta sem selecionar o arquivo; selecionar pede um comando por sistema
+    # (explorer /select, open -R), que entra se alguém precisar
+    if not webbrowser.open((path.parent if reveal else path).resolve().as_uri()):
+        raise OSError(f"o sistema não abriu {path}")
 
 
 def _menu(items: tuple[Any, ...], session: Session) -> list[Any]:
@@ -378,7 +390,7 @@ def run_native(
         _listen_drops(win, session)
         _ghost(win, transport.headless)
         _allow_remote(win)
-        win.events.closing += session.close  # on_close roda com a janela ainda aberta
+        win.events.closing += session.close  # on_close roda com a janela ainda aberta; devolver False cancela o fechar
         win.events.closed += session.close_windows  # fechar a principal fecha as outras
     gui = "qt" if sys.platform.startswith("linux") else None
     if smoke is not None:

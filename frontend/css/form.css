@@ -16,7 +16,6 @@
       box-shadow var(--duration-fast);
     background: var(--primary);
     color: var(--primary-foreground);
-    box-shadow: var(--shadow-xs);
   }
   .ui-button.sm {
     height: 2rem;
@@ -60,17 +59,15 @@
   .ui-button.outline {
     background: var(--background);
     color: var(--foreground);
-    border-color: var(--border);
+    border-color: var(--input);
   }
   /* no escuro, como os campos (dark:bg-input/30); depois da regra acima, que ganharia na ordem */
   :where(:root.dark) .ui-button.outline {
-    border-color: var(--input);
     background: color-mix(in oklab, var(--input) 30%, transparent);
   }
   .ui-button.ghost {
     background: transparent;
     color: var(--foreground);
-    box-shadow: none;
   }
   .ui-button.outline:hover,
   .ui-button.ghost:hover {
@@ -87,7 +84,6 @@
   .ui-button.link {
     background: none;
     color: var(--primary);
-    box-shadow: none;
     text-underline-offset: 4px;
   }
   .ui-button.link:hover {
@@ -162,7 +158,6 @@
     border-radius: calc(var(--radius) - 2px);
     background: transparent;
     color: var(--muted-foreground);
-    box-shadow: var(--shadow-xs);
     transition:
       border-color var(--duration-fast),
       box-shadow var(--duration-fast);
@@ -309,7 +304,6 @@
     border: 1px solid var(--input);
     border-radius: 4px;
     background: transparent;
-    box-shadow: var(--shadow-xs);
     cursor: pointer;
     transition:
       border-color var(--duration-fast),
@@ -542,7 +536,6 @@
     color: var(--foreground);
     font-size: var(--text-base);
     text-align: left;
-    box-shadow: var(--shadow-xs);
     cursor: pointer;
     transition:
       border-color var(--duration-fast),
@@ -677,7 +670,6 @@
     display: inline-flex;
     width: fit-content;
     border-radius: calc(var(--radius) - 2px);
-    box-shadow: var(--shadow-xs);
   }
   .ui-togglegroup > .ui-toggle {
     border-color: var(--input);
@@ -787,7 +779,6 @@
     display: flex;
     width: fit-content;
     border-radius: calc(var(--radius) - 2px);
-    box-shadow: var(--shadow-xs);
   }
   .ui-otp-input {
     width: 2.25rem;

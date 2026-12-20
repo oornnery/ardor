@@ -198,6 +198,7 @@ UI.kind("log", {
       }
     };
     el._paint(node.p.lines || []);
+    UI.watchScroll(el, node.id);
     return el;
   },
   update(el, prop, value, node) {

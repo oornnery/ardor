@@ -7,6 +7,7 @@ posicionamento e as setas ficam no JS.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal, Self
@@ -14,7 +15,7 @@ from typing import Any, Literal, Self
 from ..effects import go
 from ..icons import icon_svg
 from ..tree import UNSET, Node, bind, current_builder
-from ._validate import _clean_bool, _same
+from ._validate import _clean_bool, _clean_text, _same
 from .markdown import inline_html
 
 type Handler = Callable[..., Any]
@@ -24,11 +25,16 @@ type Size = Literal["sm", "md", "lg", "xl", "full"]
 _MODAL_SIZES = ("sm", "md", "lg", "xl", "full")
 
 
+PALETTE_QUERY_MAX = 200  # caracteres do texto da paleta que chegam ao Python (o JS corta no mesmo valor)
+_ITEM_KEY = re.compile(r"[A-Za-z_][\w-]*")
+
+
 @dataclass(frozen=True, slots=True)
 class MenuItem:
     """Item de menu. `on_click` recebe `value=`; `icon` é nome Lucide; `shortcut` só aparece à direita.
 
-    `to="orders"` leva à página de `App(pages=...)`, no lugar de `on_click`.
+    `to="orders"` leva à página de `App(pages=...)`, no lugar de `on_click`. `key="salvar"` dá ao item um nome
+    estável: o evento dele é `item:salvar` (no `Tester`: `t.send("menu", "item:salvar")`), não o índice.
     """
 
     text: str
@@ -39,6 +45,13 @@ class MenuItem:
     destructive: bool = False
     disabled: bool = False
     to: str | None = None
+    key: str | None = None
+
+    def __post_init__(self) -> None:
+        if self.key is not None and not _ITEM_KEY.fullmatch(self.key):
+            raise ValueError(
+                f"MenuItem key= deve ser um nome (letras, dígitos, _ e -, sem começar por dígito): {self.key!r}"
+            )
 
 
 @dataclass(frozen=True, slots=True)
@@ -143,17 +156,34 @@ def _entry_data(item: MenuEntry, tag: Any) -> list[dict[str, Any]]:
     raise TypeError(f"item de menu inválido: {type(item).__name__}")
 
 
+def _clean_query(data: Any) -> str:
+    text = _clean_text(data)
+    if len(text) > PALETTE_QUERY_MAX:
+        raise ValueError(f"texto longo demais (máximo {PALETTE_QUERY_MAX})")
+    return text
+
+
+def _tag(item: MenuEntry, index: int) -> int | str:
+    """O nome do item no evento `item:<tag>`: a `key=` do `MenuItem`, ou o índice."""
+    return item.key if isinstance(item, MenuItem) and item.key else index
+
+
 def _menu_data(items: Iterable[MenuEntry], parent: str = "") -> list[dict[str, Any]]:
+    entries = tuple(items)
+    keys = [item.key for item in entries if isinstance(item, MenuItem) and item.key]
+    if len(keys) != len(set(keys)):
+        raise ValueError(f"MenuItem key= repetida no mesmo menu: {sorted(k for k in keys if keys.count(k) > 1)[0]!r}")
     data: list[dict[str, Any]] = []
-    for index, item in enumerate(items):
-        data.extend(_entry_data(item, f"{parent}{index}" if parent else index))
+    for index, item in enumerate(entries):
+        tag = _tag(item, index)
+        data.extend(_entry_data(item, f"{parent}{tag}" if parent else tag))
     return data
 
 
 def _bind_items(node: Node, items: Iterable[MenuEntry], prefix: str = "item") -> None:
     """Cada item com handler vira um evento `item:<índice>`, levando o `value=` do item."""
     for index, item in enumerate(items):
-        name = f"{prefix}:{index}"
+        name = f"{prefix}:{_tag(item, index)}"
         match item:
             case MenuItem(to=str() as page):
                 node.on(name, go, page)
@@ -400,6 +430,10 @@ class CommandPalette(Node):
     """Busca global: abre sozinha com `Ctrl+K`/`⌘K`; o JS filtra os itens; setas escolhem, Enter dispara, Esc fecha.
 
     `CommandPalette(open=Dash.palette, items=[MenuItem("Abrir", Dash.open)])`
+
+    `on_query(state, texto)` recebe o que foi digitado (depois de uma pausa; `""` ao fechar). `on_submit(state, texto)`
+    acrescenta uma linha que usa o texto, quando nenhum item casa; Enter a escolhe. `submit_label` é o rótulo dela,
+    com `{query}` no lugar do texto: `submit_label="Ligar para {query}"`.
     """
 
     kind = "command-palette"
@@ -411,20 +445,28 @@ class CommandPalette(Node):
         items: Iterable[MenuEntry] = (),
         placeholder: str | None = None,
         on_change: Handler | None = None,
+        on_query: Handler | None = None,
+        on_submit: Handler | None = None,
+        submit_label: str = "Usar «{query}»",
         **props: Any,
     ) -> None:
         entries = tuple(items)
         if any(isinstance(e, (MenuSub, MenuCheck, MenuRadio)) for e in entries):
             raise TypeError("CommandPalette não aceita MenuSub, MenuCheck nem MenuRadio")
+        if "{query}" not in submit_label:
+            raise ValueError(f"submit_label precisa de {{query}}, veio {submit_label!r}")
         current, setter = bind(open, kind="CommandPalette")
         super().__init__(
             open=bool(current),
             items=_menu_data(entries),
             placeholder=placeholder,
             search_icon=icon_svg("search"),
+            submit_label=submit_label if on_submit is not None else None,
             **props,
         )
         self.on("change", on_change or setter)
+        self.on("query", on_query, clean=_clean_query)
+        self.on("submit", on_submit, clean=_clean_query)
         _bind_items(self, entries)
 
 

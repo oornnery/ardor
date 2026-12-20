@@ -154,6 +154,20 @@ def appearance_basic(s):
     yield Button("Restaurar", variant="outline", size="sm", on_click=reset_look)
 
 
+def appearance_labels(s):
+    yield Card(
+        Appearance(
+            type(s).look,
+            heading=False,
+            labels={"mode": "Mode", "base": "Base color", "accent": "Accent", "radius": "Radius", "scale": "Scale"}
+            | {"light": "Light", "dark": "Dark", "system": "System", "default": "Default", "motion": "Animations"}
+            | {"motion_description": "Off, changes instantly."},
+        ),
+        title="Appearance",
+        description="Applies right away.",
+    )
+
+
 @docs("chrome", "Appearance")
 def appearance(s):
     yield page(
@@ -165,10 +179,23 @@ def appearance(s):
             "Liga ao `Look` do estado da vitrine (`type(s).look`, o mesmo do painel Personalizar): muda o app todo.",
             width=26,
         ),
+        demo(
+            appearance_labels,
+            "Rótulos traduzidos",
+            "`labels=` troca só as chaves dadas; o resto fica em português. Mexer muda o mesmo `Look`.",
+            width=26,
+        ),
         also=("Look",),
         props={
             "target": "Um campo `Look` do estado.",
             "on_change": "Handler que recebe o novo `Look`; no lugar da gravação automática.",
+            "labels": (
+                "Dict parcial que troca os textos do painel. Chaves: `title`, `description`, `mode`, `base`, `accent`, "
+                "`radius`, `scale`, `motion`, `motion_description`, `default`, `light`, `dark`, `system` e o nome de "
+                "cada destaque (`blue`, `violet`, `pink`, `red`, `orange`, `yellow`, `green`). Chave desconhecida ou "
+                "valor que não é texto levanta `ValueError`."
+            ),
+            "heading": "`False` tira o título e a descrição.",
         },
     )
 

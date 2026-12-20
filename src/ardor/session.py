@@ -44,6 +44,7 @@ class Transport(Protocol):
     def file_dialog(self, kind: str, options: dict[str, Any]) -> Any: ...
     def open_window(self, session: Session, name: str, options: dict[str, Any]) -> Transport: ...
     def close(self) -> None: ...
+    def open_path(self, path: str, *, reveal: bool) -> None: ...
 
 
 @dataclass(eq=False)
@@ -151,6 +152,8 @@ class Session:
         self.timers: dict[Any, threading.Event] = {}
         self.tasks: dict[Any, tuple[threading.Event, Future[Any]]] = {}  # chave → (descartada?, futuro)
         self.closed = False
+        self.keep = False  # o `on_close` pediu `keep_open()`
+        self.quitting = False  # `quit_app()`: fechar vale mesmo com `keep_open()`
         self.lock = threading.RLock()
         self.jobs: queue.Queue[Any] = queue.Queue()
         self.executor = ThreadPoolExecutor(WORKERS, thread_name_prefix="ardor-bg")
@@ -204,12 +207,22 @@ class Session:
         """Roda um handler fora de um evento da página (menu nativo, timer). Chamar pela fila: `submit`."""
         self._apply(Callback(fn, value), data)
 
-    def close(self) -> None:
-        """Roda `on_close` uma vez, pela fila, e espera terminar. Os transportes chamam ao fechar a janela."""
+    def close(self) -> bool:
+        """Roda `on_close` pela fila e espera terminar. Os transportes chamam ao fechar a janela; devolver False
+        (o handler chamou `keep_open()`) cancela o fechamento, e `on_close` roda de novo na próxima tentativa."""
         if self.closed or self.app.on_close is None:
-            return
-        self.closed = True
+            return True
+        self.keep = False
         self.submit(self.apply_handler, self.app.on_close).result()
+        if self.keep and not self.quitting:
+            return False
+        self.closed = True
+        return True
+
+    def quit(self) -> None:
+        """Fecha a app de verdade: o `keep_open()` do `on_close` não vale."""
+        self.quitting = True
+        self.transport.close()
 
     def stop(self) -> None:
         self.close()
@@ -497,7 +510,7 @@ class Session:
     def close_window(self, name: str) -> None:
         """`close_window`: fechar a principal fecha a app (e as outras janelas com ela)."""
         if name == MAIN:
-            self.transport.close()
+            self.quit()
             return
         screen = self.screens.get(name)
         if screen is not None:

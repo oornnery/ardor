@@ -188,6 +188,7 @@ UI.kind("scroll", {
     };
     new MutationObserver(el._followNow).observe(el, { childList: true, subtree: true, characterData: true });
     queueMicrotask(el._followNow);
+    UI.watchScroll(el, node.id);
     return el;
   },
   update(el, prop, value) {
