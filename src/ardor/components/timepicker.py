@@ -9,7 +9,6 @@ from typing import Any
 
 from ..icons import icon_svg
 from ..tree import UNSET, Node, bind
-from ._validate import _clean_handler
 from .markdown import inline_html
 
 type Handler = Callable[..., Any]
@@ -99,4 +98,4 @@ class TimePicker(Node):
             disabled=disabled,
             **props,
         )
-        self.on("change", on_change or _clean_handler(clean, setter), value)
+        self.on("change", on_change or setter, value, clean=clean)  # com on_change também: chega um `time` válido

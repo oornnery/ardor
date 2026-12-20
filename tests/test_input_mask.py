@@ -56,10 +56,11 @@ def test_letter_and_any_tokens():
     assert t.state.plate.value == "ABC-1D23"
 
 
-def test_initial_value_must_fit_the_mask():
-    with pytest.raises(ValueError, match="máscara"):
-        Input("abc", mask="cpf")
+def test_initial_value_is_put_in_the_mask():
+    assert Input("12345678900", mask="cpf").props["value"] == "123.456.789-00"  # guardado sem pontuação
     assert Input("123.456", mask="cpf").props["value"] == "123.456"
+    assert Input("1234", mask="cpf").props["value"] == "123.4"
+    assert Input("abc", mask="cpf").props["value"] == ""
 
 
 def test_other_props_still_reach_the_page():

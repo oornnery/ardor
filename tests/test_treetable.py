@@ -66,3 +66,7 @@ def test_rejects_unknown_pick(data):
 def test_duplicate_ids_raise():
     with pytest.raises(ValueError, match="repetido"):
         TreeTable([TreeRow("a"), TreeRow("b", children=[TreeRow("a")])], COLS)
+
+
+def test_no_selection_does_not_pick_a_row_called_none():
+    assert TreeTable([TreeRow("None", ["x"])], COLS[:1]).props.get("selected") is None

@@ -14,7 +14,7 @@ from .chat import _clean_files, _clean_index, _clean_name, _file_info, _size_tex
 from .extras import _accepted
 from .form import Handler
 
-_MAX_FILES = 10  # por vez e na lista (o mesmo limite do ChatInput)
+_MAX_FILES = 10  # por vez (o mesmo limite do ChatInput)
 
 
 def _kind_of(file: dict[str, Any]) -> str:
@@ -23,7 +23,7 @@ def _kind_of(file: dict[str, Any]) -> str:
 
 def _fits(file: dict[str, Any], accept: tuple[str, ...]) -> bool:
     """`accept` como no `<input>`: `.png`, `image/*` ou `image/png`."""
-    name, kind = file["name"].lower(), _kind_of(file)
+    name, kind = file["name"].lower(), _kind_of(file).lower()
     return not accept or any(
         name.endswith(a) if a.startswith(".") else kind.startswith(a[:-1]) if a.endswith("/*") else kind == a
         for a in accept
@@ -60,9 +60,7 @@ def _rows(files: Iterable[Any]) -> list[dict[str, Any]]:
         else:
             name, size = (item, None) if isinstance(item, str) else item
         rows.append({"name": _clean_name(name), "size": _size_text(size) if size is not None else None})
-    if len(rows) > _MAX_FILES:
-        raise ValueError(f"FileUpload: no máximo {_MAX_FILES} arquivos")
-    return rows
+    return rows  # sem teto aqui: a lista vem do estado, e levantar no desenho travaria a tela
 
 
 class FileUpload(Node):
@@ -92,7 +90,7 @@ class FileUpload(Node):
         disabled: bool | None = None,
         **props: Any,
     ) -> None:
-        types = tuple(accept)
+        types = tuple(a.lower() for a in accept)
         if max_size is not None and (isinstance(max_size, bool) or max_size <= 0):
             raise ValueError("FileUpload: max_size é um número de bytes maior que zero")
         rows = _rows(files)
@@ -162,7 +160,7 @@ class TransferList(Node):
         opts = _options(options)
         values = _values(opts)
         current, setter = bind(value, kind="TransferList")
-        chosen = [v for v in current if v in values] if isinstance(current, (list, tuple)) else []
+        chosen = [v for v in dict.fromkeys(current) if v in values] if isinstance(current, (list, tuple)) else []
         super().__init__(
             options=opts,
             value=chosen,
