@@ -124,6 +124,7 @@ UI.kind("avatar", {
     let el;
     if (p.src) {
       el = UI.h("img", "ui-avatar");
+      el.referrerPolicy = "no-referrer";
       el.src = p.src;
       el.alt = p.name || p.initials || "";
       // imagem quebrada: troca pelas iniciais
@@ -157,6 +158,7 @@ UI.kind("image", {
   create(node) {
     const p = node.p;
     const img = UI.h("img", "ui-image");
+    img.referrerPolicy = "no-referrer"; // imagem remota não leva o endereço da página
     img.src = p.src;
     img.alt = p.alt ?? "";
     img.style.objectFit = p.fit || "cover";

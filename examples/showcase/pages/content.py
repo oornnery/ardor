@@ -468,6 +468,7 @@ def avatar_page(s):
         ),
         props={
             "src": "A foto: caminho, URL ou `data:`.",
+            "trusted": "True: aceita `src` em localhost ou na rede interna (endereço seu, não dado alheio).",
             "name": "O nome; vira as iniciais quando não há `src`.",
             "size": "`sm`, `md` (padrão), `lg` ou um número na escala (4 = 1rem).",
             "AvatarGroup(max=)": "Quantos avatares aparecem (4); o resto vira `+N` com a dica dos nomes.",
@@ -519,6 +520,7 @@ def image_page(s):
         demo(image_rounded, "Cantos", 'Arredonde com `css={"border-radius": ...}`.'),
         props={
             "src": "Caminho, URL ou `data:`.",
+            "trusted": "True: aceita `src` em localhost ou na rede interna (endereço seu, não dado alheio).",
             "alt": "Texto alternativo, lido por leitores de tela.",
             "fit": "`cover`, `contain`, `fill`, `none` ou `scale-down`.",
         },

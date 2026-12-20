@@ -6,9 +6,11 @@ gráficos usam `innerHTML` (dados da lib, com rótulos escapados no Python).
 
 from __future__ import annotations
 
+import ipaddress
 import re
 from collections.abc import Callable, Iterable, Mapping
 from typing import Any, Literal
+from urllib.parse import urlsplit
 
 from ..effects import go
 from ..icons import icon_svg
@@ -25,6 +27,36 @@ type AvatarSize = Literal["sm", "md", "lg"] | int | float
 
 # Só esquemas seguros: nada de javascript: ou data: em links.
 _SAFE_HREF = re.compile(r"^(?:https?:|mailto:|#|/(?!/)|\.\.?/)", re.IGNORECASE)
+
+
+_IMAGE_DATA = re.compile(r"^data:image/(?:png|jpe?g|gif|webp|svg\+xml)[;,]", re.IGNORECASE)
+
+
+def _inside_host(host: str) -> bool:
+    """`localhost` ou IP de loopback, rede privada ou link-local: a página não deve buscar lá por dado alheio."""
+    if host.lower() == "localhost" or host.lower().endswith(".localhost"):
+        return True
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return ip.is_loopback or ip.is_private or ip.is_link_local
+
+
+def _image_src(src: str, who: str) -> str:
+    """Confere o `src` de uma imagem: `http(s)` para fora, `data:image/…`, `file:` ou caminho.
+
+    Uma URL vinda de dado não confiável (avatar de perfil, mensagem) não pode fazer a página buscar em
+    `localhost` ou na rede interna, nem usar outro esquema. `trusted=True` no componente pula a checagem.
+    """
+    url = urlsplit(src.strip())
+    if len(url.scheme) <= 1 and not src.strip().startswith("//"):  # caminho (ou `C:\…` no Windows)
+        return src
+    if url.scheme == "file" or _IMAGE_DATA.match(src.strip()):
+        return src
+    if url.scheme in ("http", "https") and url.hostname and not _inside_host(url.hostname):
+        return src
+    raise ValueError(f"{who}: src recusado: {src!r} (use trusted=True se o endereço é seu)")
 
 
 class Heading(Node):
@@ -135,14 +167,19 @@ def _initials(name: str) -> str:
 class Avatar(Node):
     """Foto (`src`) ou as iniciais de `name` quando não há imagem.
 
-    `size`: "sm", "md" (padrão), "lg" ou um número na escala comum (4 = 1rem), como `width`.
+    `size`: "sm", "md" (padrão), "lg" ou um número na escala comum (4 = 1rem), como `width`. `src` segue a
+    regra do `Image` (nada de `localhost` ou rede interna sem `trusted=True`).
     """
 
     kind = "avatar"
 
-    def __init__(self, *, src: str | None = None, name: str = "", size: AvatarSize = "md", **props: Any) -> None:
+    def __init__(
+        self, *, src: str | None = None, name: str = "", size: AvatarSize = "md", trusted: bool = False, **props: Any
+    ) -> None:
         if isinstance(size, bool) or not (size in ("sm", "md", "lg") or isinstance(size, int | float)):
             raise ValueError(f"Avatar: size é 'sm', 'md', 'lg' ou um número, veio {size!r}")
+        if src and not trusted:
+            _image_src(src, "Avatar")
         super().__init__(src=src, initials=_initials(name), name=name, size=size, **props)
 
 
@@ -173,12 +210,19 @@ class AvatarGroup(Node):
 
 
 class Image(Node):
-    """Imagem local, remota ou `data:`; `fit` é o `object-fit` (cover/contain/...)."""
+    """Imagem local, remota ou `data:`; `fit` é o `object-fit` (cover/contain/...).
+
+    `src` aceita caminho, `file:`, `data:image/…` e `http(s)` para fora. Endereço em `localhost` ou na rede
+    interna e outros esquemas levantam `ValueError`, para uma URL vinda de dado alheio não fazer a página
+    buscar onde não deve; `trusted=True` libera quando o endereço é seu. A imagem remota vai sem `Referer`.
+    """
 
     kind = "image"
 
-    def __init__(self, src: str, *, alt: str = "", fit: ImageFit = "cover", **props: Any) -> None:
-        super().__init__(src=src, alt=alt, fit=fit, **props)
+    def __init__(
+        self, src: str, *, alt: str = "", fit: ImageFit = "cover", trusted: bool = False, **props: Any
+    ) -> None:
+        super().__init__(src=src if trusted else _image_src(src, "Image"), alt=alt, fit=fit, **props)
 
 
 class Link(Node):
