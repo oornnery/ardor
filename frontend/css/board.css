@@ -70,6 +70,9 @@
     user-select: none;
     touch-action: none;
   }
+  .ui-kanban-card.openable {
+    cursor: pointer;
+  }
   .ui-kanban-card[aria-roledescription] {
     cursor: grab;
   }

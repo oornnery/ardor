@@ -93,6 +93,13 @@ def _clean_move(data: object, columns: tuple[KanbanColumn, ...], shown: Callable
     return KanbanMove(cards[card_id], target.id, full)
 
 
+def _clean_card(data: object, columns: tuple[KanbanColumn, ...], shown: Callable[[KanbanCard], bool]) -> KanbanCard:
+    card = next((k for col in columns for k in col.cards if k.id == data and shown(k)), None)
+    if card is None:
+        raise ValueError("unknown card")
+    return card
+
+
 def _check_board(columns: tuple[KanbanColumn, ...]) -> None:
     ids = [c.id for c in columns]
     cards = [card.id for col in columns for card in col.cards]
@@ -112,7 +119,9 @@ class Kanban(Node):
 
     `Kanban(s.columns, on_move=Board.move)`: `on_move(state, move)` receives a `KanbanMove` (`card`, `column`,
     `index`) already validated against `columns`; the handler writes the new columns (`move.apply(columns)`). Without
-    `on_move` the board is read-only. `filter=` (card -> bool) hides cards without removing them from the data: the
+    `on_move` the board is read-only. `on_open(state, card)` runs on a click or Enter on a card (to show it in a
+    `Dialog` or `Sheet`); with it, only Space picks a card up.
+    `filter=` (card -> bool) hides cards without removing them from the data: the
     move `index` still holds in the whole column. Drag with the mouse (the card follows the pointer and the
     neighbors make room) or by keyboard: Space picks up and drops, arrows move, Esc cancels; each step is announced.
     """
@@ -124,6 +133,7 @@ class Kanban(Node):
         columns: Iterable[KanbanColumn],
         *,
         on_move: Handler | None = None,
+        on_open: Handler | None = None,
         filter: Callable[[KanbanCard], bool] | None = None,
         label: str | None = None,
         **props: Any,
@@ -136,10 +146,12 @@ class Kanban(Node):
             columns=data,
             label=label,
             movable=True if on_move else None,
+            openable=True if on_open else None,
             grip_icon=icon_svg("grip-vertical"),
             **props,
         )
         self.on("move", on_move, clean=lambda data: _clean_move(data, cols, shown))
+        self.on("open", on_open, clean=lambda data: _clean_card(data, cols, shown))
 
 
 # ---------------------------------------------------------------- Tour
