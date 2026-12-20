@@ -1,5 +1,5 @@
 [project]
-name = "ardor"
+name = "pyardor"  # no PyPI; o import segue `ardor`
 version = "0.0.31"
 description = "UI desktop em Python com visual shadcn: estado no Python, WebView desenhando, sem servidor e sem porta."
 readme = "README.md"
@@ -39,6 +39,9 @@ ardor-leaflet = { workspace = true }
 [build-system]
 requires = ["uv_build>=0.9,<0.20"]
 build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "ardor"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

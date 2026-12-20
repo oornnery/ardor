@@ -1,7 +1,7 @@
 name: Publicar no PyPI
 
 # Roda quando uma tag de versão (0.0.31) chega. Publica por Trusted Publishing (OIDC): sem token guardado.
-# No PyPI, cada projeto (ardor, ardor-mermaid, ardor-leaflet) precisa de um publisher com:
+# No PyPI, o projeto pyardor precisa de um publisher com:
 # owner oornnery, repositório ardor, workflow publish.yml, environment pypi.
 on:
   push:
@@ -20,7 +20,8 @@ jobs:
       - name: a tag é a versão do pyproject
         run: test "$(uv version --short)" = "$GITHUB_REF_NAME"
       - run: uv run python tools/build.py --check  # o renderer do pacote está em dia com frontend/
-      - run: uv build --all-packages
+      # shortcut: só o pyardor; os extras entram (`--all-packages`) quando tiverem publisher no PyPI
+      - run: uv build --package pyardor
       - uses: actions/upload-artifact@v4
         with:
           name: dist

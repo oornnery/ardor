@@ -11,7 +11,7 @@ eventos chegam como handlers, a tela muda por diff.
 A vitrine mostra cada componente com preview, variações e código. Para abrir sem clonar o repositório:
 
 ```bash
-uvx --from "ardor[qt] @ git+https://github.com/oornnery/ardor" ardor-demo
+uvx --from "pyardor[qt] @ git+https://github.com/oornnery/ardor" ardor-demo
 ```
 
 No repositório: `uv run ardor-demo` (`--web` abre no navegador).
@@ -178,9 +178,9 @@ As libs JS de fora não vêm no pacote base. Cada uma é um pacote extra, carreg
 aparece na tela:
 
 ```bash
-pip install 'ardor[mermaid]'   # Mermaid (2,6 MB)
-pip install 'ardor[map]'       # Map, com Leaflet (o mapa busca as imagens do OpenStreetMap pela rede)
-pip install 'ardor[all]'
+pip install 'pyardor[mermaid]'   # Mermaid (2,6 MB)
+pip install 'pyardor[map]'       # Map, com Leaflet (o mapa busca as imagens do OpenStreetMap pela rede)
+pip install 'pyardor[all]'
 ```
 
 Sem o extra, criar o componente dá erro com o comando de instalação.
@@ -276,7 +276,7 @@ assert t.state.tasks[-1].title == "Pão"
 
 ## Empacotar (Linux)
 
-Com PyInstaller, num venv com `ardor[qt]` instalado. `--collect-data ardor` leva o renderizador junto:
+Com PyInstaller, num venv com `pyardor[qt]` instalado. `--collect-data ardor` leva o renderizador junto:
 
 ```bash
 pyinstaller --onedir --name minha-app --collect-data ardor minha_app.py
@@ -337,7 +337,7 @@ O desenho completo, com as alternativas pesadas e as medições dos protótipos,
 | A view roda inteira a cada mudança e o Python faz o diff por key | é mais simples que reatividade por campo e mediu 0,6 ms para ~300 nós e 7 ms para ~3000; `lazy()` corta subárvores caras |
 | Renderizador em JS puro, sem React, Preact ou Solid | o diff já foi feito no Python; um VDOM ou sinais no JS refariam o mesmo trabalho |
 | Janela nativa sem porta: `js_api` e `evaluate_js` do pywebview | nada escuta na rede; o NiceGUI, por exemplo, mantém um servidor mesmo no modo nativo |
-| Modo web só com a stdlib (SSE + POST), em 127.0.0.1 com token por execução | o desenho previa WebSocket com Starlette num extra `ardor[web]`; para um usuário local a stdlib basta e não há dependência a mais |
+| Modo web só com a stdlib (SSE + POST), em 127.0.0.1 com token por execução | o desenho previa WebSocket com Starlette num extra `pyardor[web]`; para um usuário local a stdlib basta e não há dependência a mais |
 | `Select`, `Combobox`, menus e a paleta em JS próprio, sobre `<dialog>` e `popover` nativos | o desenho previa Zag.js e Floating UI; ficaram de fora por ser uma dependência a menos, e o MVP não precisava das máquinas de estado inteiras |
 | Frontend sem etapa de Node: `tools/build.py` só junta `frontend/` em `static/` | quem usa a lib não precisa de Node (o desenho previa TypeScript com esbuild); o Node só serve ao Biome e para atualizar os ícones |
 | Tema em variáveis CSS com os nomes do shadcn, geradas no Python, com checagem de contraste AA | componentes da lib e CSS do usuário leem as mesmas variáveis |
@@ -349,7 +349,7 @@ O desenho completo, com as alternativas pesadas e as medições dos protótipos,
 
 ## Estado do projeto
 
-Versão 0.0.31, ainda não publicada no PyPI. Histórico por versão no [`CHANGELOG.md`](CHANGELOG.md).
+Versão 0.0.31. No PyPI o pacote se chama `pyardor` (`pip install 'pyardor[qt]'`); o import é `ardor`. Histórico por versão no [`CHANGELOG.md`](CHANGELOG.md).
 
 ### O que já tem
 
@@ -408,7 +408,7 @@ Nada disto está implementado. Fica registrado com o que cada item precisa.
 - **Libs externas de JS e CSS.** Continua sem exigir JS, CSS ou Node de quem usa, mas quem quiser deve
   conseguir usar uma lib pronta (gráficos, editor de código, mapas). Hoje `js=`, `css=` e `JsComponent`
   aceitam só arquivo local ou código, que vão embutidos na página: não há `import` de pacote npm nem URL.
-  Mermaid e Leaflet já funcionam assim, como pacotes extras (`ardor[mermaid]`, `ardor[map]`). Falta o
+  Mermaid e Leaflet já funcionam assim, como pacotes extras (`pyardor[mermaid]`, `pyardor[map]`). Falta o
   mesmo caminho para uma lib qualquer escolhida por quem usa (módulos ES com import map, ou o bundle do
   pacote).
 

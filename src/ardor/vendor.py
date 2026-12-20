@@ -1,4 +1,4 @@
-"""Libs JS de fora (mermaid, leaflet) vivem em pacotes extras: `pip install 'ardor[mermaid]'` / `'ardor[map]'`.
+"""Libs JS de fora (mermaid, leaflet) vivem em pacotes extras: `pip install 'pyardor[mermaid]'` / `'pyardor[map]'`.
 
 Cada pacote expõe `PATH`, a pasta com os arquivos. Os transportes dizem à página onde buscar (`urls`).
 """
@@ -24,7 +24,7 @@ def path(lib: str) -> Path | None:
 def require(lib: str, component: str) -> None:
     """Falha ao criar o componente, com o comando de instalação, se o extra não está instalado."""
     if path(lib) is None:
-        raise ImportError(f"{component} precisa do extra: pip install 'ardor[{LIBS[lib][1]}]'")
+        raise ImportError(f"{component} precisa do extra: pip install 'pyardor[{LIBS[lib][1]}]'")
 
 
 def urls(url_of: Callable[[str, Path], str]) -> dict[str, str]:

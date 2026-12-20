@@ -5,7 +5,7 @@
 
 Cinco páginas em `App(pages=...)` com a moldura em `shell`: visão geral, pedidos, clientes, relatório e
 ajustes. Só componentes da lib, sem Html nem JS. Os dados são fixos (semente) e em reais, para rodar em
-qualquer lugar. O diagrama do relatório precisa do extra opcional: `pip install 'ardor[mermaid]'`.
+qualquer lugar. O diagrama do relatório precisa do extra opcional: `pip install 'pyardor[mermaid]'`.
 
 Variáveis de ambiente (para fotografar): ADMIN_PAGE (overview, orders, customers, report, settings),
 ADMIN_THEME (light, dark) e ADMIN_OPEN (order, customer) abre o painel lateral ou o diálogo.
@@ -592,7 +592,7 @@ def report_page(s: Admin):
     if not with_diagram:
         yield Alert(
             "Diagrama indisponível",
-            "O ciclo do pedido é um diagrama Mermaid, que vem num extra opcional: pip install 'ardor[mermaid]'.",
+            "O ciclo do pedido é um diagrama Mermaid, que vem num extra opcional: pip install 'pyardor[mermaid]'.",
             tone="info",
             icon="info",
             key="mermaid-alert",

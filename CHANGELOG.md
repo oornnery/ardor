@@ -16,11 +16,13 @@ Novo:
   teclado, `palette=` para criar nós e `auto_layout`.
 - `Graph`: grafo de forças em canvas (`GraphNode`), com lista por teclado ao lado.
 - `ardor-demo`: a vitrine passou a ir dentro do pacote (`ardor.showcase`);
-  `uvx --from "ardor[qt] @ git+https://github.com/oornnery/ardor" ardor-demo` abre sem clonar.
+  `uvx --from "pyardor[qt] @ git+https://github.com/oornnery/ardor" ardor-demo` abre sem clonar.
   `uv run python examples/showcase` deixou de existir.
 - Um tipo de componente pode definir `removed(el)` no JS: roda antes de o nó sair da página.
-- CI de publicação: uma tag de versão monta `ardor`, `ardor-mermaid` e `ardor-leaflet` e publica no PyPI
-  por Trusted Publishing (`.github/workflows/publish.yml`).
+- No PyPI o pacote se chama `pyardor` (`ardor` não é aceito lá): `pip install 'pyardor[qt]'`. O import
+  continua `import ardor`.
+- CI de publicação: uma tag de versão monta o `pyardor` e publica no PyPI por Trusted Publishing
+  (os extras `ardor-mermaid` e `ardor-leaflet` entram depois) (`.github/workflows/publish.yml`).
 
 Corrigido:
 

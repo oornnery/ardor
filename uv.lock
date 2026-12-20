@@ -4,67 +4,9 @@ requires-python = ">=3.14"
 
 [manifest]
 members = [
-    "ardor",
     "ardor-leaflet",
     "ardor-mermaid",
-]
-
-[[package]]
-name = "ardor"
-version = "0.0.31"
-source = { editable = "." }
-dependencies = [
-    { name = "pywebview" },
-]
-
-[package.optional-dependencies]
-all = [
-    { name = "ardor-leaflet" },
-    { name = "ardor-mermaid" },
-]
-map = [
-    { name = "ardor-leaflet" },
-]
-mermaid = [
-    { name = "ardor-mermaid" },
-]
-qt = [
-    { name = "pyside6" },
-    { name = "qtpy" },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "ardor-leaflet" },
-    { name = "ardor-mermaid" },
-    { name = "bandit" },
-    { name = "pip-audit" },
-    { name = "pytest" },
-    { name = "ruff" },
-    { name = "ty" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "ardor-leaflet", marker = "extra == 'all'", editable = "packages/ardor-leaflet" },
-    { name = "ardor-leaflet", marker = "extra == 'map'", editable = "packages/ardor-leaflet" },
-    { name = "ardor-mermaid", marker = "extra == 'all'", editable = "packages/ardor-mermaid" },
-    { name = "ardor-mermaid", marker = "extra == 'mermaid'", editable = "packages/ardor-mermaid" },
-    { name = "pyside6", marker = "extra == 'qt'", specifier = "==6.12.0" },
-    { name = "pywebview", specifier = ">=6.2" },
-    { name = "qtpy", marker = "extra == 'qt'", specifier = ">=2.4" },
-]
-provides-extras = ["qt", "mermaid", "map", "all"]
-
-[package.metadata.requires-dev]
-dev = [
-    { name = "ardor-leaflet", editable = "packages/ardor-leaflet" },
-    { name = "ardor-mermaid", editable = "packages/ardor-mermaid" },
-    { name = "bandit", specifier = ">=1.9.4" },
-    { name = "pip-audit", specifier = ">=2.10.1" },
-    { name = "pytest", specifier = ">=8" },
-    { name = "ruff", specifier = ">=0.17" },
-    { name = "ty", specifier = ">=0.0.1a1" },
+    "pyardor",
 ]
 
 [[package]]
@@ -524,6 +466,64 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/48/8c/cad9596066de835b304be48b0eefa30dae1834afae6e670805831cc05ea2/py_serializable-2.2.0.tar.gz", hash = "sha256:8e4fa02e8de819c0488ccdb69c2d3109274adcf224c02357fd8729cb12727aab", size = 52608, upload-time = "2026-11-06T13:43:39.943Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/7e/56/94f6a9ac81193713e6be0d41c62d6b916b53c814c05d8b3a0d90976db0d6/py_serializable-2.2.0-py3-none-any.whl", hash = "sha256:2cce775abc5aac12115f9ff572a145c7276d04a770090334bd4e51ed9c782415", size = 23101, upload-time = "2026-11-06T13:43:38.593Z" },
+]
+
+[[package]]
+name = "pyardor"
+version = "0.0.31"
+source = { editable = "." }
+dependencies = [
+    { name = "pywebview" },
+]
+
+[package.optional-dependencies]
+all = [
+    { name = "ardor-leaflet" },
+    { name = "ardor-mermaid" },
+]
+map = [
+    { name = "ardor-leaflet" },
+]
+mermaid = [
+    { name = "ardor-mermaid" },
+]
+qt = [
+    { name = "pyside6" },
+    { name = "qtpy" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "ardor-leaflet" },
+    { name = "ardor-mermaid" },
+    { name = "bandit" },
+    { name = "pip-audit" },
+    { name = "pytest" },
+    { name = "ruff" },
+    { name = "ty" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "ardor-leaflet", marker = "extra == 'all'", editable = "packages/ardor-leaflet" },
+    { name = "ardor-leaflet", marker = "extra == 'map'", editable = "packages/ardor-leaflet" },
+    { name = "ardor-mermaid", marker = "extra == 'all'", editable = "packages/ardor-mermaid" },
+    { name = "ardor-mermaid", marker = "extra == 'mermaid'", editable = "packages/ardor-mermaid" },
+    { name = "pyside6", marker = "extra == 'qt'", specifier = "==6.12.0" },
+    { name = "pywebview", specifier = ">=6.2" },
+    { name = "qtpy", marker = "extra == 'qt'", specifier = ">=2.4" },
+]
+provides-extras = ["qt", "mermaid", "map", "all"]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "ardor-leaflet", editable = "packages/ardor-leaflet" },
+    { name = "ardor-mermaid", editable = "packages/ardor-mermaid" },
+    { name = "bandit", specifier = ">=1.9.4" },
+    { name = "pip-audit", specifier = ">=2.10.1" },
+    { name = "pytest", specifier = ">=8" },
+    { name = "ruff", specifier = ">=0.17" },
+    { name = "ty", specifier = ">=0.0.1a1" },
 ]
 
 [[package]]

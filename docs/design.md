@@ -395,7 +395,7 @@ ardor/
     testing.py            Tester: roda o App sem janela, clica por id, confere estado e patches
     transport/
       native.py           pywebview: js_api + evaluate_js (padrão, sem porta)
-      web.py              WebSocket local (extra opcional ardor[web])
+      web.py              WebSocket local (extra opcional pyardor[web])
     components/
       layout.py           Row, Column, Grid, Center, Spacer, Page, Sidebar, Nav, Separator
       content.py          Text, Heading, Badge, Card, Stat, Icon
@@ -529,7 +529,7 @@ Python) e `apply` (Python → JS). O `State`, a view e os componentes continuam 
 | **navegador** (`App(...).run(web=True)`) | WebSocket num servidor local | sim, 127.0.0.1 | também serve para desenvolver com recarga a quente; um `State` por aba |
 | **celular** | o mesmo modo navegador, dentro de um app Briefcase com `toga.WebView` apontando para 127.0.0.1 (o caminho da V7) | sim, só dentro do app | `toga.WebView` não tem `js_api`; a fila da V10 levou de 8 a 53 ms, então o WebSocket deve ganhar (**SUPOSIÇÃO**) |
 
-- O modo navegador precisa de uma dependência opcional (`ardor[web]`), porque a stdlib não tem WebSocket.
+- O modo navegador precisa de uma dependência opcional (`pyardor[web]`), porque a stdlib não tem WebSocket.
   **SUPOSIÇÃO**: Starlette + uvicorn, como na V3/V7.
 - Com o modo navegador acessível por outras pessoas, entram coisas que o nativo não tem: um estado por usuário,
   login, CSRF e limites. Fica fora do MVP, que só escuta em 127.0.0.1, com token como no Pinga.

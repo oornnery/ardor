@@ -1,7 +1,7 @@
 [project]
 name = "ardor-leaflet"
 version = "0.0.31"
-description = "Leaflet embutido para o ardor (leaflet.js, leaflet.css e images/). Instale com: pip install 'ardor[map]'."
+description = "Leaflet embutido para o ardor (leaflet.js, leaflet.css e images/). Instale com: pip install 'pyardor[map]'."
 readme = "README.md"
 requires-python = ">=3.14"
 license = "BSD-2-Clause"
