@@ -606,6 +606,12 @@
   .ui-option.selected {
     font-weight: 500;
   }
+  .ui-option-check {
+    display: inline-flex;
+    flex: none;
+    margin-left: auto;
+    padding-left: 0.5rem;
+  }
   .ui-option-empty {
     padding: 0.375rem 0.5rem;
     font-size: var(--text-sm);

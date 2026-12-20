@@ -183,7 +183,16 @@
     border-top: 1px solid var(--border);
   }
   .ui-sortable-item.dragging {
-    opacity: 0.5;
+    position: relative;
+    z-index: 1;
+    box-shadow: var(--shadow-md);
+    cursor: grabbing;
+  }
+  .ui-sortable-list.reordering {
+    user-select: none;
+  }
+  .ui-sortable-list.reordering .ui-sortable-item:not(.dragging) {
+    transition: transform 0.15s ease;
   }
   .ui-sortable-grip,
   .ui-sortable-remove {
@@ -195,6 +204,7 @@
     color: var(--muted-foreground);
   }
   .ui-sortable-grip {
+    touch-action: none;
     cursor: grab;
   }
   .ui-sortable-remove {

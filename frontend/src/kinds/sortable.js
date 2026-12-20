@@ -1,4 +1,46 @@
-// SortableList: arrastar reordena (HTML5 drag and drop); no teclado, ↑/↓ na alça movem o item.
+// SortableList: arrastar reordena (por ponteiro: o arrastar nativo trava o Qt); no teclado, ↑/↓ na alça movem o item.
+
+const SORT_SLOP = 4; // px antes de virar arrasto
+
+// A linha segue o ponteiro e as vizinhas abrem espaço; ao soltar, o item vai para onde o meio dela parou.
+function sortableDrag(el, row, index, ev) {
+  if (ev.button !== 0 || el._props.disabled || ev.target.closest(".ui-sortable-remove")) return;
+  const rows = [...el._list.children];
+  const boxes = rows.map((r) => r.getBoundingClientRect());
+  const height = boxes[index].height;
+  let to = index;
+  let moved = false;
+  const move = (e) => {
+    const dy = e.clientY - ev.clientY;
+    if (!moved && Math.abs(dy) < SORT_SLOP) return;
+    if (!moved) {
+      moved = true;
+      row.setPointerCapture(ev.pointerId);
+      row.classList.add("dragging");
+      el._list.classList.add("reordering");
+    }
+    const mid = boxes[index].top + height / 2 + dy;
+    to = boxes.filter((b, i) => i !== index && b.top + b.height / 2 < mid).length;
+    row.style.transform = `translateY(${dy}px)`;
+    rows.forEach((r, i) => {
+      if (i === index) return;
+      const shift = index < to && i > index && i <= to ? -height : to < index && i >= to && i < index ? height : 0;
+      r.style.transform = shift ? `translateY(${shift}px)` : "";
+    });
+  };
+  const end = (e) => {
+    row.removeEventListener("pointermove", move);
+    row.removeEventListener("pointerup", end);
+    row.removeEventListener("pointercancel", end);
+    el._list.classList.remove("reordering");
+    row.classList.remove("dragging");
+    for (const r of rows) r.style.transform = "";
+    if (moved && e.type === "pointerup") sortableMove(el, index, to);
+  };
+  row.addEventListener("pointermove", move);
+  row.addEventListener("pointerup", end);
+  row.addEventListener("pointercancel", end);
+}
 
 function sortableLabel(el, value) {
   const opt = (el._props.options || []).find((o) => formSame(o.value, value));
@@ -22,7 +64,6 @@ function sortableRow(el, value, index) {
   const p = el._props;
   const label = sortableLabel(el, value);
   const row = UI.h("li", "ui-sortable-item");
-  row.draggable = !p.disabled;
   const grip = UI.h("button", "ui-sortable-grip");
   grip.type = "button";
   grip.disabled = !!p.disabled;
@@ -46,18 +87,7 @@ function sortableRow(el, value, index) {
   );
   row.append(grip, UI.h("span", "ui-sortable-index", String(index + 1)), UI.h("span", "ui-sortable-text", label));
   row.append(remove);
-  row.addEventListener("dragstart", (ev) => {
-    el._drag = index;
-    ev.dataTransfer.effectAllowed = "move";
-    row.classList.add("dragging");
-  });
-  row.addEventListener("dragend", () => row.classList.remove("dragging"));
-  row.addEventListener("dragover", (ev) => ev.preventDefault());
-  row.addEventListener("drop", (ev) => {
-    ev.preventDefault();
-    if (el._drag != null) sortableMove(el, el._drag, index);
-    el._drag = null;
-  });
+  row.addEventListener("pointerdown", (ev) => sortableDrag(el, row, index, ev));
   return row;
 }
 

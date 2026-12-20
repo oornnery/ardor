@@ -486,6 +486,9 @@
     color: var(--muted-foreground);
     text-align: center;
   }
+  .ui-card .ui-empty {
+    border: 0; /* a borda do card já emoldura */
+  }
   .ui-empty-icon {
     color: var(--muted-foreground);
   }
