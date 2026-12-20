@@ -21,8 +21,8 @@ Novo:
 - Um tipo de componente pode definir `removed(el)` no JS: roda antes de o nó sair da página.
 - No PyPI o pacote se chama `pyardor` (`ardor` não é aceito lá): `pip install 'pyardor[qt]'`. O import
   continua `import ardor`.
-- CI de publicação: uma tag de versão monta o `pyardor` e publica no PyPI por Trusted Publishing
-  (os extras `ardor-mermaid` e `ardor-leaflet` entram depois) (`.github/workflows/publish.yml`).
+- CI de publicação: uma tag de versão monta e publica `pyardor`, `ardor-mermaid` e `ardor-leaflet` no PyPI
+  por Trusted Publishing; pelo botão "Run workflow" publica-se um pacote só (`.github/workflows/publish.yml`).
 
 Corrigido:
 

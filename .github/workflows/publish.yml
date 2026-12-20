@@ -1,11 +1,18 @@
 name: Publicar no PyPI
 
-# Roda quando uma tag de versão (0.0.31) chega. Publica por Trusted Publishing (OIDC): sem token guardado.
-# No PyPI, o projeto pyardor precisa de um publisher com:
-# owner oornnery, repositório ardor, workflow publish.yml, environment pypi.
+# Uma tag de versão (0.0.31) publica os três pacotes; pelo botão "Run workflow" publica-se um só.
+# Publica por Trusted Publishing (OIDC): sem token guardado. No PyPI, cada projeto (pyardor, ardor-mermaid,
+# ardor-leaflet) precisa de um publisher com: owner oornnery, repositório ardor, workflow publish.yml,
+# environment pypi. Dois publishers pendentes não podem ter a mesma configuração: crie um, publique, crie o outro.
 on:
   push:
     tags: ["[0-9]+.[0-9]+.[0-9]+"]
+  workflow_dispatch:
+    inputs:
+      package:
+        description: Pacote a publicar
+        type: choice
+        options: [pyardor, ardor-mermaid, ardor-leaflet]
 
 permissions:
   contents: read
@@ -18,10 +25,14 @@ jobs:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
       - name: a tag é a versão do pyproject
+        if: github.event_name == 'push'
         run: test "$(uv version --short)" = "$GITHUB_REF_NAME"
       - run: uv run python tools/build.py --check  # o renderer do pacote está em dia com frontend/
-      # shortcut: só o pyardor; os extras entram (`--all-packages`) quando tiverem publisher no PyPI
-      - run: uv build --package pyardor
+      - name: montar
+        env:
+          PACKAGE: ${{ inputs.package }}
+        run: |
+          if [ -n "$PACKAGE" ]; then uv build --package "$PACKAGE"; else uv build --all-packages; fi
       - uses: actions/upload-artifact@v4
         with:
           name: dist
@@ -40,4 +51,5 @@ jobs:
           name: dist
           path: dist/
       - uses: astral-sh/setup-uv@v6
-      - run: uv publish --trusted-publishing always
+      # --check-url: arquivo que já está no PyPI é pulado, não é erro
+      - run: uv publish --trusted-publishing always --check-url https://pypi.org/simple/
