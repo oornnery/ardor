@@ -135,7 +135,7 @@ pela mesma fila, então o estado nunca é gravado por duas threads ao mesmo temp
 
 ## Componentes
 
-Todos saem de `from ardor import ...` (178 nomes).
+Todos saem de `from ardor import ...` (180 nomes).
 
 | Grupo | Componentes |
 |---|---|
@@ -147,7 +147,7 @@ Todos saem de `from ardor import ...` (178 nomes).
 | Chat | `Chat` (conversa que rola e acompanha o fim), `ChatMessage` (papéis `user`, `assistant` e `system`, texto em Markdown, avatar, hora, `pending=` com os três pontos, ações abaixo), `ChatInput` (Enter envia, Shift+Enter quebra a linha, `loading=` troca enviar por parar) |
 | Sobreposição | `Dialog`, `Sheet`, `Drawer` (arrastar fecha), `Popover`, `Tooltip`, `HoverCard`, `DropdownMenu`, `ContextMenu`, `Menubar` + `MenubarMenu`, `CommandPalette` (abre com Ctrl+K, grupos e rodapé de teclas), `MenuItem`, `MenuSeparator`, `MenuLabel` (título de grupo) |
 | Moldura | `TitleBar` (barra de título de janela sem moldura: arrasta pelo título, minimizar, maximizar e fechar), `ThemeToggle` (a lua/sol do canto; `ThemeToggle(S.dark)` também grava o campo), `SearchButton` (campo do cabeçalho que abre a paleta), `Fab` (botão redondo no canto), `Shortcuts` (lista de atalhos por grupo), `Appearance` (modo, cor base, destaque, raio, escala e animações, ligado a um `Look`) |
-| Extras | `Banner` (faixa de aviso com fechar), `Fieldset` (grupo de campos com legenda; `disabled=` desliga os filhos), `DescriptionList` (pares rótulo e valor), `RelativeTime` ("há 3 min", calculado no Python), `FileDrop` (área que abre o diálogo de arquivo no clique e aceita arquivo solto; só no nativo), `FileUpload` (área tracejada de soltar ou escolher, lista dos arquivos, `accept=`, `max_size=`, `multiple=`), `TransferList` (duas listas com marcar, buscar e mover), `Kanban` + `KanbanColumn`/`KanbanCard`/`KanbanMove` (cartões arrastados entre colunas, por mouse ou teclado), `Tour` + `TourStep` (passo a passo que recorta o elemento e põe um balão ao lado), `TimePicker` (hora digitada ou em colunas roláveis; `step=`, `min=`/`max=`, `hour12=`, `seconds=`; guarda `datetime.time`), `Input(mask=)` (`"000.000.000-00"` ou `cpf`, `cnpj`, `phone`, `cep`, `date`) com `unmask()`, `Diff` (diferença de código unificada ou lado a lado, calculada com `difflib`), `AvatarGroup` (avatares sobrepostos com "+N") |
+| Extras | `Banner` (faixa de aviso com fechar), `Fieldset` (grupo de campos com legenda; `disabled=` desliga os filhos), `DescriptionList` (pares rótulo e valor), `RelativeTime` ("há 3 min", calculado no Python), `FileDrop` (área que abre o diálogo de arquivo no clique e aceita arquivo solto; só no nativo), `FileUpload` (área tracejada de soltar ou escolher, lista dos arquivos, `accept=`, `max_size=`, `multiple=`), `TransferList` (duas listas com marcar, buscar e mover), `Kanban` + `KanbanColumn`/`KanbanCard`/`KanbanMove` (cartões arrastados entre colunas, por mouse ou teclado), `Tour` + `TourStep` (passo a passo que recorta o elemento e põe um balão ao lado), `TimePicker` (hora digitada ou em colunas roláveis; `step=`, `min=`/`max=`, `hour12=`, `seconds=`; guarda `datetime.time`), `Input(mask=)` (`"000.000.000-00"` ou `cpf`, `cnpj`, `phone`, `cep`, `date`) com `unmask()`, `Diff` (diferença de código unificada ou lado a lado, calculada com `difflib`), `AvatarGroup` (avatares sobrepostos com "+N"), `TreeTable` + `TreeRow` (tabela com linhas em árvore: recuo e seta na primeira coluna, teclado de tree grid) |
 | Grupos | `ButtonGroup` (botões colados), `InputGroup` (campo com ícone, texto, botão ou `Kbd` na mesma borda), `Item` + `ItemGroup` (linha com mídia, título, descrição e ações), `Resizable` (N painéis com divisores arrastáveis) |
 | Gráficos | `Sparkline`, `LineChart`, `AreaChart`, `BarChart` (`horizontal=`, `stacked=`), `PieChart` (`donut=`), `RadialChart`: SVG gerado no Python, cores `--chart-1..5`, `legend=`, tooltip no mouse e no teclado |
 | Com lib externa (extras) | `Mermaid` (diagramas; o bloco ` ```mermaid ` do `Markdown` também), `Map` + `Marker` (Leaflet com OpenStreetMap, clique no mapa e nos marcadores) |
@@ -223,6 +223,7 @@ uv run python examples/todo.py --web
 |---|---|
 | `showcase/` | a vitrine da lib, no estilo do site do shadcn: uma página por componente (127), demos com abas Preview e Código, tabela de propriedades, busca com Ctrl+K, personalização do tema ao vivo, páginas de Temas, Atalhos e Ajustes. `uv run python examples/showcase` |
 | `admin.py` | a Aurora, painel de loja completo para servir de ponto de partida: visão geral com métricas e gráficos, pedidos em `DataTable`, clientes com formulário validado, relatório em Markdown com diagrama, ajustes de aparência, Ctrl+K |
+| `projects.py` | o Pilar, gestor de projetos: quadro `Kanban` com filtro e nova tarefa em `Drawer`, equipe com `TransferList` e campos com máscara, revisão de código com `Diff`, anexos com `FileUpload` e `Tour` de boas-vindas |
 | `dashboard.py` | o Pinga: barra lateral recolhível, cartões, gráficos, tabela, diálogo, menu nativo, Ctrl+K, checagem periódica |
 | `windows.py` | janela sem moldura com `TitleBar` e uma segunda janela (inspetor) no mesmo estado |
 | `logs.py` | leitor de logs: abre arquivo, filtra por nível e texto, acompanha o arquivo crescendo, Ctrl+K (sem JS nem Html) |
@@ -243,6 +244,7 @@ uv run python examples/todo.py --web
 | ![Galeria de layout com abas, alerta, estatísticas, badges e cartões](docs/img/gallery_layout.png) `gallery_layout.py` | ![Galeria de entrada com campos, seleção, slider, calendário e paginação](docs/img/gallery_inputs.png) `gallery_inputs.py` |
 | ![Lista de tarefas com checkbox e filtro Todas, Pendentes e Feitas](docs/img/todo.png) `todo.py` | ![Painel de loja com barra lateral, quatro cartões de métrica, gráfico de área e atividade recente](docs/img/admin.png) `admin.py` |
 | ![Tabela de pedidos com filtro, seleção, status em Badge e paginação](docs/img/datatable.png) `datatable.py` | ![Painel de gráficos: área, linha, barras, pizza, donut e radial](docs/img/charts.png) `charts.py` |
+| ![Gestor de projetos no tema escuro: quadro Kanban de quatro colunas com cartões, responsável e prazo](docs/img/projects.png) `projects.py` | |
 
 Flags de linha de comando em qualquer app: `--web`, `--port N`, `--dev` (erros completos na tela e recarregar ao salvar: vigia os `.py` do projeto, mantém o estado quando
 os campos do `State` não mudaram, recomeça com aviso quando mudaram, e segue na versão anterior se o arquivo
@@ -338,13 +340,13 @@ O desenho completo, com as alternativas pesadas e as medições dos protótipos,
 
 ## Estado do projeto
 
-Versão 0.0.27, ainda não publicada no PyPI. Histórico por versão no [`CHANGELOG.md`](CHANGELOG.md).
+Versão 0.0.28, ainda não publicada no PyPI. Histórico por versão no [`CHANGELOG.md`](CHANGELOG.md).
 
 ### O que já tem
 
 - **Núcleo**: `State` com rascunho, view com `yield`/`with`, diff por key, `lazy()`, handlers síncronos e
   `async`, `background()`, `every()` e os efeitos listados em [Como funciona](#como-funciona).
-- **178 nomes públicos**: todos os componentes das fases MVP e v1 do desenho e boa parte da fase "depois"
+- **180 nomes públicos**: todos os componentes das fases MVP e v1 do desenho e boa parte da fase "depois"
   (Calendar, DatePicker, Drawer, HoverCard, Menubar, Carousel, Tree, Log, gráficos), além de peças que o
   desenho deixava para o futuro, como a `SortableList`.
 - **Dois modos**: janela nativa (pywebview, sem porta) e navegador (`--web`), com o mesmo código da app.
@@ -357,11 +359,11 @@ Versão 0.0.27, ainda não publicada no PyPI. Histórico por versão no [`CHANGE
 - **Tema**: claro, escuro e sistema; tokens próprios; `Appearance` em tempo real; modo compacto; Geist.
 - **Saídas de emergência**: `Html`, `Element`, `JsComponent`, `css=`/`js=` com o CSS do usuário em
   `@layer user`.
-- **Testes**: `Tester` sem janela, 464 testes na rodada padrão e 16 na janela nativa (headless por padrão), que também medem digitação rápida
+- **Testes**: `Tester` sem janela, 482 testes na rodada padrão e 16 na janela nativa (headless por padrão), que também medem digitação rápida
   (30 teclas seguidas, texto e cursor certos, nenhum eco atrasado), memória (2000 cliques: +94 KB no Python,
   DOM estável) e a
   latência.
-- **Empacotamento** com PyInstaller testado no Linux, e 14 exemplos, quatro deles apps reais (`showcase/`, `admin.py`, `dashboard.py` e
+- **Empacotamento** com PyInstaller testado no Linux, e 15 exemplos, cinco deles apps reais (`showcase/`, `admin.py`, `projects.py`, `dashboard.py` e
   `logs.py`).
 
 ### O que falta
