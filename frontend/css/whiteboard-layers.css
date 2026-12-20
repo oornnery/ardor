@@ -1,0 +1,73 @@
+@layer components {
+  /* Whiteboard: the arrange bar and the layers panel */
+  .ui-wb-arrange {
+    right: 0.75rem;
+    bottom: 0.75rem;
+  }
+  .ui-wb-layers {
+    position: absolute;
+    right: 0.75rem;
+    bottom: 4rem;
+    display: flex;
+    flex-direction: column;
+    width: min(16rem, calc(100% - 1.5rem));
+    max-height: calc(100% - 8rem);
+    border: 1px solid var(--border);
+    border-radius: calc(var(--radius) + 2px);
+    background: var(--popover);
+    color: var(--popover-foreground);
+    box-shadow: var(--shadow-md);
+  }
+  .ui-wb-layers[hidden] {
+    display: none;
+  }
+  .ui-wb-layers-head {
+    padding: 0.5rem 0.75rem;
+    border-bottom: 1px solid var(--border);
+    font-size: var(--text-sm);
+    font-weight: 500;
+  }
+  .ui-wb-layers-body {
+    min-height: 0;
+    padding: 4px;
+    overflow-y: auto;
+  }
+  .ui-wb-layer-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .ui-wb-layer {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+  }
+  .ui-wb-layer-off .ui-wb-layer-name {
+    opacity: 0.5;
+  }
+  .ui-wb-layer .ui-wb-btn {
+    height: 1.75rem;
+    min-width: 1.75rem;
+  }
+  .ui-wb-layer .ui-wb-layer-name {
+    flex: 1;
+    min-width: 0;
+    justify-content: flex-start;
+    gap: 6px;
+    font-size: var(--text-sm);
+  }
+  .ui-wb-layer .ui-wb-layer-name[aria-pressed="true"] {
+    background: var(--accent);
+    color: var(--accent-foreground);
+  }
+  .ui-wb-layer-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .ui-wb-layer svg {
+    flex: none;
+    width: 1rem;
+    height: 1rem;
+  }
+}

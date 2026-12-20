@@ -14,7 +14,13 @@ const WB_NAMES = {
   pen: "Freehand",
   text: "Text",
   note: "Note",
+  frame: "Frame",
+  image: "Image",
+  markdown: "Markdown",
+  file: "File",
+  embed: "Embed",
 };
+const WB_LABELED = new Set(["rect", "ellipse", "diamond", "text", "note"]); // the text is drawn inside the shape
 const WB_HANDLES = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
 const WB_ROUND = (n) => Math.round(n * 100) / 100;
 
@@ -108,13 +114,16 @@ function wbLabel(s) {
   return fo;
 }
 
-/** The `<g>` of a shape. `opts`: selected, editing (the text goes away while the editor is open). */
-function wbDraw(s, opts = {}) {
-  const g = wbEl("g", { class: `ui-wb-shape ui-wb-${s.type} ui-wb-c-${s.color}${s.fill ? " ui-wb-filled" : ""}` });
+/** The `<g>` of a shape. `o`: selected, editing (the text goes away while the editor is open), snap, html, icons, keys. */
+function wbDraw(s, o = {}) {
+  const flags = [s.fill && "ui-wb-filled", s.locked && "ui-wb-locked", o.snap && "ui-wb-snap"];
+  const g = wbEl("g", {
+    class: ["ui-wb-shape", `ui-wb-${s.type}`, `ui-wb-c-${s.color}`, ...flags].filter(Boolean).join(" "),
+  });
   g.dataset.sid = s.id;
-  g.setAttribute("tabindex", "0");
+  g.setAttribute("tabindex", s.locked ? "-1" : "0");
   g.setAttribute("role", "button");
-  g.setAttribute("aria-pressed", opts.selected ? "true" : "false");
+  g.setAttribute("aria-pressed", o.selected ? "true" : "false");
   g.setAttribute("aria-label", s.text ? `${WB_NAMES[s.type]}: ${s.text.slice(0, 60)}` : WB_NAMES[s.type]);
   const body = wbBody(s);
   if (s.type === "line" || s.type === "arrow" || s.type === "pen") {
@@ -124,15 +133,23 @@ function wbDraw(s, opts = {}) {
   } else if (s.type === "text") {
     g.append(wbEl("rect", { x: s.x, y: s.y, width: s.w, height: s.h, class: "ui-wb-hit" }));
   }
-  g.append(...body);
-  if (s.text && !opts.editing && s.type !== "line" && s.type !== "arrow" && s.type !== "pen") g.append(wbLabel(s));
+  g.append(...body, ...UI.wb.card(s, o));
+  if (s.text && !o.editing && WB_LABELED.has(s.type)) g.append(wbLabel(s));
   return g;
 }
 
-/** Selection frame and the 8 handles, in screen px (`b` is the box on screen). */
-function wbOverlay(b, handles) {
+/** Selection frame and the 8 handles, in screen px (`b` is the box on screen). `ends`: the two ends of a line instead. */
+function wbOverlay(b, handles, ends = null) {
   const g = wbEl("g");
   g.append(wbEl("rect", { class: "ui-wb-selbox", x: b.x, y: b.y, width: b.w, height: b.h }));
+  if (ends) {
+    for (const [end, p] of Object.entries(ends)) {
+      const h = wbEl("circle", { class: "ui-wb-handle ui-wb-end", cx: p.x, cy: p.y, r: WB_HANDLE / 2 + 1 });
+      h.dataset.end = end;
+      g.append(h);
+    }
+    return g;
+  }
   if (!handles) return g;
   const at = { w: b.x, n: b.y, e: b.x + b.w, s: b.y + b.h, cx: b.x + b.w / 2, cy: b.y + b.h / 2 };
   for (const name of WB_HANDLES) {
@@ -152,8 +169,9 @@ function wbOverlay(b, handles) {
   return g;
 }
 
-UI.wb = {
+UI.wb = Object.assign(UI.wb ?? {}, {
   el: wbEl,
+  names: WB_NAMES,
   box: wbBox,
   union: wbUnion,
   intersects: wbIntersects,
@@ -162,4 +180,4 @@ UI.wb = {
   draw: wbDraw,
   overlay: wbOverlay,
   round: WB_ROUND,
-};
+});

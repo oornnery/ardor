@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
-from ardor import Button, Row, Text, Whiteboard
+from ardor import Button, Card, Column, LineChart, Row, Text, Whiteboard
 
 from ...components import demo, page
 from ...registry import docs
 from .state import WhiteboardState
+
+TRAFFIC = {"Visits": (320, 410, 380, 520, 480, 610, 590, 720)}
+BOARD = 60  # rem: a board needs room for its bars
+DAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun", "Mon")
 
 
 def board_basic(s):
@@ -18,6 +22,56 @@ def board_basic(s):
             yield Button("Clear", variant="outline", size="sm", on_click=WhiteboardState.clear)
 
 
+def board_diagrams(s):
+    with Column(gap=3):
+        yield Whiteboard(WhiteboardState.flow, height="24rem", label="Flowchart", key="wb-flow")
+        yield Whiteboard(WhiteboardState.mind, height="24rem", label="Mind map", key="wb-mind")
+
+
+def board_wireframe(s):
+    yield Whiteboard(WhiteboardState.screens, height="31rem", label="Wireframe", key="wb-screens")
+
+
+def board_content(s):
+    yield Whiteboard(
+        WhiteboardState.content,
+        LineChart(TRAFFIC, DAYS, label="Visits this week", key="chart"),
+        Card(
+            Text(f"Clicked {s.whiteboard.count} times"),
+            Button("Add one", on_click=WhiteboardState.bump),
+            title="Counter",
+            key="counter",
+        ),
+        on_open=WhiteboardState.open_file,
+        height="34rem",
+        label="Content board",
+        key="wb-content",
+    )
+    yield Text(s.whiteboard.opened, muted=True, size="sm")
+
+
+def board_versions(s):
+    yield Whiteboard(WhiteboardState.sketch, height="18rem", label="Board with versions", key="wb-draft")
+    with Row(gap=2):
+        yield Button("Save version", size="sm", on_click=WhiteboardState.save_version)
+    for index, version in enumerate(s.whiteboard.versions):
+        with Row(justify="between"):
+            yield Text(f"{version.when}: {len(version.shapes)} shapes", size="sm", key=f"v-{index}")
+            yield Button("Restore", variant="outline", size="sm", on_click=WhiteboardState.restore, value=index)
+
+
+def board_export(s):
+    yield Whiteboard(WhiteboardState.export_board, height="18rem", label="Board to export", key="wb-export")
+    with Row(gap=2, wrap=True):
+        yield Button("SVG", icon="download", variant="outline", size="sm", on_click=WhiteboardState.export_svg)
+        yield Button("PNG", icon="download", variant="outline", size="sm", on_click=WhiteboardState.export_png)
+        yield Button("PDF", icon="download", variant="outline", size="sm", on_click=WhiteboardState.export_pdf)
+        yield Button(
+            "JSON Canvas", icon="download", variant="outline", size="sm", on_click=WhiteboardState.export_canvas
+        )
+        yield Button("Import JSON Canvas", icon="upload", size="sm", on_click=WhiteboardState.import_canvas)
+
+
 def board_readonly(s):
     yield Whiteboard(s.whiteboard.shapes, readonly=True, grid=False, height="15rem", label="Read-only board")
 
@@ -26,26 +80,83 @@ def board_readonly(s):
 def whiteboard(s):
     yield page(
         "Whiteboard",
-        "An infinite whiteboard to draw on: shapes, arrows, freehand, text and sticky notes. Pan and zoom are "
-        "local to the page; the shapes go to the state when you release the pointer.",
+        "An infinite whiteboard: shapes, connectors, freehand, text, notes, frames, images, Markdown, file cards and "
+        "any component. Pan and zoom are local to the page; the shapes go to the state when you release the pointer.",
         demo(
             board_basic,
             "Board",
             "Top bar: V selects, H is the hand, R rectangle, O ellipse, D diamond, L line, A arrow, P pen, "
-            "T text, N note, E eraser. Ctrl+wheel zooms at the cursor; the hand, Space+drag or the middle button "
-            "pan. Arrows move (Shift = more), Delete removes, Ctrl+D duplicates, Ctrl+A selects all, Ctrl+Z undoes.",
+            "T text, N note, F frame, M Markdown, E eraser. Ctrl+wheel zooms at the cursor; the hand, Space+drag or "
+            "the middle button pan. Arrows move (Shift = more), Delete removes, Ctrl+D duplicates, Ctrl+A selects all, "
+            "Ctrl+Z undoes, Ctrl+Shift+Z redoes. Ctrl+G groups, Ctrl+Shift+G ungroups; `]` and `[` move a layer "
+            "(with Ctrl, to the front or back). Paste or drop an image to add it. The layers button lists the shapes "
+            "with a lock and an eye on each.",
+            width=BOARD,
         ),
         demo(
-            board_readonly, "Read-only", "`readonly=True` allows only pan and zoom; this one mirrors the board above."
+            board_diagrams,
+            "Diagrams",
+            "A line or an arrow attaches its ends to shapes: drag an end onto a shape and it snaps; move or resize "
+            "the shape and the connector follows. Both boards are built from data (`start` and `end` are ids).",
+            width=BOARD,
+        ),
+        demo(
+            board_wireframe,
+            "Wireframe",
+            "A `frame` is a titled rectangle behind the others. Move one and what is inside it goes along.",
+            width=BOARD,
+        ),
+        demo(
+            board_content,
+            "Content",
+            "`embed` shapes show the child with the same `key`: a chart and a counter that stay interactive. "
+            "A `markdown` shape is rendered by Python, an `image` holds a `data:` URL and a `file` card calls "
+            "`on_open` when double-clicked.",
+            width=BOARD,
+        ),
+        demo(
+            board_versions,
+            "Versions",
+            "The shapes are plain state, so history is yours: save the tuple to a list and restore one from it.",
+            width=BOARD,
+        ),
+        demo(
+            board_export,
+            "Export",
+            "`shapes_to_svg` writes an SVG; `shapes_to_png` and `shapes_to_pdf` draw it with Qt, so they need native "
+            "mode on Linux and raise `RuntimeError` elsewhere. `shapes_to_canvas` writes JSON Canvas (the toast lists "
+            "what it cannot hold, `canvas_losses`) and `canvas_to_shapes` reads one back. Native mode only: the "
+            "buttons open the file dialogs.",
+            width=BOARD,
+        ),
+        demo(
+            board_readonly,
+            "Read-only",
+            "`readonly=True` allows only pan and zoom; this one mirrors the board above.",
+            width=BOARD,
         ),
         props={
             "shapes": "Tuple of `Shape` (a state field, which writes itself) or a fixed value with `on_change`.",
+            "*children": "Components drawn inside the `embed` shapes: the child with the shape's `embed` as its `key`.",
             "on_change": "Handler `(state, shapes)` with the whole validated list, on pointer release.",
-            "tool": "Initial tool: select, hand, rect, ellipse, diamond, line, arrow, pen, text, note, eraser.",
+            "on_open": "Handler `(state, shape)` for a double-clicked `file` card.",
+            "tool": "Initial tool: select, hand, rect, ellipse, diamond, line, arrow, pen, text, note, frame, "
+            "markdown, eraser.",
             "readonly": "`True` allows only pan and zoom.",
             "grid": "`False` removes the dot grid.",
             "height": "Board height.",
             "label": "Board name for screen readers.",
+            "snap_connectors": "`snap_connectors(shapes)` puts the attached ends of connectors on the border of their "
+            "shapes, for boards written in code.",
         },
-        also=("Shape",),
+        also=(
+            "Shape",
+            "snap_connectors",
+            "shapes_to_svg",
+            "shapes_to_png",
+            "shapes_to_pdf",
+            "shapes_to_canvas",
+            "canvas_to_shapes",
+            "canvas_losses",
+        ),
     )

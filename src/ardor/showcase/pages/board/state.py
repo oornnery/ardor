@@ -2,9 +2,31 @@
 
 from __future__ import annotations
 
-from ardor import KanbanCard, KanbanColumn, KanbanMove, Shape, State, toast
+import json
+from collections import Counter
+from collections.abc import Callable
+from datetime import datetime
+from pathlib import Path
+from typing import NamedTuple
 
-from .samples import SPRINT
+from ardor import (
+    KanbanCard,
+    KanbanColumn,
+    KanbanMove,
+    Shape,
+    State,
+    canvas_losses,
+    canvas_to_shapes,
+    open_file,
+    save_file,
+    shapes_to_canvas,
+    shapes_to_pdf,
+    shapes_to_png,
+    shapes_to_svg,
+    toast,
+)
+
+from .samples import CONTENT, DRAWING, FLOWCHART, MIND_MAP, SPRINT, WIREFRAME
 
 
 class BoardState(State):
@@ -40,25 +62,88 @@ class BoardState(State):
         toast("Tour ended")
 
 
-DRAWING = (
-    Shape("idea", "note", 120, 110, 170, 110, text="Idea: a whiteboard\nto think out loud", color="warning"),
-    Shape("a", "rect", 380, 120, 150, 70, text="Input", color="primary", fill=True),
-    Shape("b", "diamond", 600, 100, 150, 110, text="Valid?", color="info"),
-    Shape("c", "ellipse", 840, 120, 130, 70, text="Save", color="success", fill=True),
-    Shape("d", "rect", 600, 300, 150, 70, text="Error", color="destructive"),
-    Shape("l1", "arrow", 530, 155, 70, 0),
-    Shape("l2", "arrow", 750, 155, 90, 0, color="success"),
-    Shape("l3", "arrow", 675, 210, 0, 90, color="destructive"),
-    Shape("t", "text", 380, 320, 190, 42, text="Drag, resize,\ndouble-click to edit."),
-    Shape("p", "pen", 160, 290, 140, 60, points=((0, 40), (30, 0), (60, 55), (90, 5), (140, 50)), color="primary"),
-)
+VERSIONS = 6  # saved versions kept
+
+
+class Version(NamedTuple):
+    when: str
+    shapes: tuple[Shape, ...]
 
 
 class WhiteboardState(State):
     shapes: tuple[Shape, ...] = DRAWING
+    flow: tuple[Shape, ...] = FLOWCHART
+    mind: tuple[Shape, ...] = MIND_MAP
+    screens: tuple[Shape, ...] = WIREFRAME
+    content: tuple[Shape, ...] = CONTENT
+    count: int = 0
+    opened: str = "Double-click the file card."
+    sketch: tuple[Shape, ...] = DRAWING
+    export_board: tuple[Shape, ...] = DRAWING
+    versions: tuple[Version, ...] = ()
 
     def clear(self) -> None:
         self.shapes = ()
 
     def reset(self) -> None:
         self.shapes = DRAWING
+
+    def bump(self) -> None:
+        self.count += 1
+
+    def open_file(self, shape: Shape) -> None:
+        self.opened = f"Asked to open {shape.text}"
+
+    def save_version(self) -> None:
+        stamp = Version(datetime.now().strftime("%H:%M:%S"), self.sketch)
+        self.versions = (stamp, *self.versions)[:VERSIONS]
+
+    def restore(self, index: int) -> None:
+        self.sketch = self.versions[index].shapes
+
+    def export_svg(self) -> None:
+        save_file(WhiteboardState.write_svg, name="board.svg", types=("SVG (*.svg)",))
+
+    def export_png(self) -> None:
+        save_file(WhiteboardState.write_png, name="board.png", types=("PNG (*.png)",))
+
+    def export_pdf(self) -> None:
+        save_file(WhiteboardState.write_pdf, name="board.pdf", types=("PDF (*.pdf)",))
+
+    def export_canvas(self) -> None:
+        save_file(WhiteboardState.write_canvas, name="board.canvas", types=("JSON Canvas (*.canvas)",))
+
+    def import_canvas(self) -> None:
+        open_file(WhiteboardState.read_canvas, types=("JSON Canvas (*.canvas;*.json)",))
+
+    def write_svg(self, path: str) -> None:
+        self.write(path, lambda: shapes_to_svg(self.export_board).encode())
+
+    def write_png(self, path: str) -> None:
+        self.write(path, lambda: shapes_to_png(self.export_board))
+
+    def write_pdf(self, path: str) -> None:
+        self.write(path, lambda: shapes_to_pdf(self.export_board))
+
+    def write_canvas(self, path: str) -> None:
+        self.write(path, lambda: json.dumps(shapes_to_canvas(self.export_board), indent=2).encode())
+        lost = Counter(s.type for s in canvas_losses(self.export_board))
+        if lost:
+            toast("Left out of the canvas: " + ", ".join(f"{n} {kind}" for kind, n in lost.items()), tone="warning")
+
+    def write(self, path: str, make: Callable[[], bytes]) -> None:
+        """Writes what `make` builds and says where; the reason when it cannot (PNG and PDF need Qt)."""
+        try:
+            Path(path).write_bytes(make())
+        except (RuntimeError, OSError) as exc:
+            toast(str(exc), tone="destructive")
+        else:
+            toast(f"Saved {path}", tone="success")
+
+    def read_canvas(self, paths: tuple[str, ...]) -> None:
+        try:
+            self.export_board = canvas_to_shapes(json.loads(Path(paths[0]).read_text()))
+        except (ValueError, OSError) as exc:  # a bad JSON is a ValueError too
+            toast(f"Could not import: {exc}", tone="destructive")
+        else:
+            toast(f"Imported {len(self.export_board)} shape(s)", tone="success")

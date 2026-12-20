@@ -1,34 +1,77 @@
-"""Whiteboard: infinite whiteboard to draw shapes, arrows, freehand strokes, text and notes.
+"""Whiteboard: infinite whiteboard to draw shapes, connectors, freehand strokes, text, notes, frames, images,
+Markdown, file cards and embedded components.
 
-The shapes live in the app state (a tuple of `Shape`). The page edits locally (move, resize, undo,
-pan and zoom do not go through Python) and sends the whole list on pointer release; Python validates everything.
+The shapes live in the app state (a tuple of `Shape`; the tuple order is the layer order, last on top). The page edits
+locally (move, resize, undo, pan and zoom do not go through Python) and sends the whole list on pointer release;
+Python validates everything.
+
+The `Shape` model, for readers of the board data (export and the like):
+
+    id: str                     unique, 1 to MAX_ID characters
+    type: ShapeType             rect ellipse diamond line arrow pen text note frame image markdown file embed
+    x, y, w, h: float           box; line and arrow start at x, y and `w`, `h` reaches the end (can be negative)
+    points: ((x, y), ...)       pen only, relative to x, y
+    text: str                   label of a shape, title of a frame, source of a markdown, name or path of a file
+    color: str                  a theme token of COLORS
+    fill: bool                  fills rect, ellipse and diamond
+    src: str                    image only: `data:image/...`, outbound http(s) or a `media_url()`, as `Image` checks;
+                                a local file from the page only when the board already holds it
+    start, end: str             line and arrow only: id of the shape the end is attached to, "" when free
+    group: str                  group id, "" when alone
+    embed: str                  embed only: key of the child of the `Whiteboard` drawn inside the box
+    locked: bool                cannot be moved, edited or erased; still selectable in the layers panel
+    hidden: bool                not drawn
 """
 
 from __future__ import annotations
 
 import math
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass
-from typing import Any, Literal
+from dataclasses import dataclass, fields, replace
+from typing import Any, Literal, get_args
 
 from ..icons import icon_svg
 from ..tree import UNSET, Node, bind
 from ._validate import _clean_handler
+from .content import _image_src
+from .markdown import render_markdown
 
 type Handler = Callable[..., Any]
-type ShapeType = Literal["rect", "ellipse", "diamond", "line", "arrow", "pen", "text", "note"]
-type Tool = Literal["select", "hand", "rect", "ellipse", "diamond", "line", "arrow", "pen", "text", "note", "eraser"]
+type ShapeType = Literal[
+    "rect", "ellipse", "diamond", "line", "arrow", "pen", "text", "note", "frame", "image", "markdown", "file", "embed"
+]
+type Tool = Literal[
+    "select",
+    "hand",
+    "rect",
+    "ellipse",
+    "diamond",
+    "line",
+    "arrow",
+    "pen",
+    "text",
+    "note",
+    "frame",
+    "markdown",
+    "eraser",
+]
 
-SHAPE_TYPES = ("rect", "ellipse", "diamond", "line", "arrow", "pen", "text", "note")
-TOOLS = ("select", "hand", "rect", "ellipse", "diamond", "line", "arrow", "pen", "text", "note", "eraser")
+SHAPE_TYPES: tuple[str, ...] = get_args(ShapeType.__value__)
+TOOLS: tuple[str, ...] = get_args(Tool.__value__)
+LINEAR = ("line", "arrow")  # the types whose ends attach to shapes
+UNANCHORED = ("line", "arrow", "pen")  # the types an end cannot attach to
 COLORS = ("default", "primary", "destructive", "success", "warning", "info")
 MAX_SHAPES = 2000  # shapes on the board
 MAX_POINTS = 2000  # points of a freehand stroke
 MAX_TOTAL_POINTS = 200_000  # points of all strokes on the board together
 MAX_TEXT = 2000  # characters of a shape text
-MAX_ID = 64  # characters of the id
+MAX_ID = 64  # characters of the id, of a group and of the id a connector end points at
+MAX_EMBED = 64  # characters of an embed key
+MAX_IMAGE_BYTES = 2_000_000  # an image the page accepts (paste or drop), before the base64
+MAX_SRC = MAX_IMAGE_BYTES * 4 // 3 + 100  # characters of one `src` (a base64 `data:` URL of that image)
+MAX_TOTAL_SRC = 5 * MAX_SRC  # characters of all the `src` on the board together
+REMOTE_SRC = ("data:", "http://", "https://")  # the `src` a page may bring; anything else is a local file
 MAX_COORD = 1_000_000  # limit of each coordinate and size, in board units
-FIELDS = frozenset({"id", "type", "x", "y", "w", "h", "points", "text", "color", "fill"})
 ICONS = {
     "select": "mouse-pointer-2",
     "hand": "hand",
@@ -46,6 +89,22 @@ ICONS = {
     "plus": "plus",
     "fit": "maximize",
     "fill": "paint-bucket",
+    "frame": "frame",
+    "image": "image",
+    "markdown": "file-text",
+    "file": "file",
+    "embed": "app-window",
+    "layers": "layers",
+    "lock": "lock",
+    "unlock": "lock-open",
+    "hide": "eye-off",
+    "show": "eye",
+    "front": "arrow-up-to-line",
+    "back": "arrow-down-to-line",
+    "forward": "chevron-up",
+    "backward": "chevron-down",
+    "group": "group",
+    "ungroup": "ungroup",
 }
 
 
@@ -59,13 +118,24 @@ def _number(value: Any, name: str) -> int | float:
     return value
 
 
+def _text(value: Any, name: str, limit: int) -> None:
+    if not isinstance(value, str) or len(value) > limit:
+        raise ValueError(f"{name} must be a text of up to {limit} characters, got {value!r:.40}")
+
+
 @dataclass(frozen=True, slots=True)
 class Shape:
     """A `Whiteboard` shape. `id` is unique on the board; `type` is one of `SHAPE_TYPES`.
 
     `x`, `y` is the top-left corner (for `line` and `arrow`, the start; `w`, `h` reaches the end and can be
     negative). `points` only exists on the freehand stroke (`pen`) and is relative to `x`, `y`. `color` is a theme token
-    (`COLORS`); `fill` fills rectangle, ellipse and diamond. `text` shows inside the shape (never HTML).
+    (`COLORS`); `fill` fills rectangle, ellipse and diamond. `text` shows inside the shape (never HTML): it is the
+    title of a `frame`, the Markdown source of a `markdown` and the name of a `file`.
+
+    `src` is the picture of an `image` (checked like `Image`). `start` and `end` (line and arrow) are the ids of the
+    shapes the ends are attached to, "" when free; an id that does not exist is cleared. `group` ties shapes that
+    select, move and delete together. `embed` (an `embed` shape) is the `key` of the `Whiteboard` child drawn
+    inside the box. `locked` shapes cannot be moved, edited or erased; `hidden` ones are not drawn.
     """
 
     id: str
@@ -78,6 +148,13 @@ class Shape:
     text: str = ""
     color: str = "default"
     fill: bool = False
+    src: str = ""
+    start: str = ""
+    end: str = ""
+    group: str = ""
+    embed: str = ""
+    locked: bool = False
+    hidden: bool = False
 
     def __post_init__(self) -> None:
         if not isinstance(self.id, str) or not 0 < len(self.id) <= MAX_ID:
@@ -88,10 +165,15 @@ class Shape:
             raise ValueError(f"unknown color {self.color!r}; use {', '.join(COLORS)}")
         if not isinstance(self.text, str) or len(self.text) > MAX_TEXT:
             raise ValueError(f"text must have at most {MAX_TEXT} characters")
-        if not isinstance(self.fill, bool):
-            raise ValueError("fill must be true or false")
+        for name in ("fill", "locked", "hidden"):
+            if not isinstance(getattr(self, name), bool):
+                raise ValueError(f"{name} must be true or false, got {getattr(self, name)!r:.40}")
         for name in ("x", "y", "w", "h"):
             _number(getattr(self, name), name)
+        self._check_points()
+        self._check_links()
+
+    def _check_points(self) -> None:
         if not isinstance(self.points, (list, tuple)) or len(self.points) > MAX_POINTS:
             raise ValueError(f"points must be a list of up to {MAX_POINTS} points")
         if self.points and self.type != "pen":
@@ -100,22 +182,41 @@ class Shape:
         for point in self.points:
             if not isinstance(point, (list, tuple)) or len(point) != 2:
                 raise ValueError("each point is an (x, y) pair")
-            pairs.append((_number(point[0], "ponto x"), _number(point[1], "ponto y")))
+            pairs.append((_number(point[0], "point x"), _number(point[1], "point y")))
         object.__setattr__(self, "points", tuple(pairs))
 
+    def _check_links(self) -> None:
+        for name in ("start", "end", "group", "src", "embed"):
+            _text(getattr(self, name), name, {"src": MAX_SRC, "embed": MAX_EMBED}.get(name, MAX_ID))
+        if (self.start or self.end) and self.type not in LINEAR:
+            raise ValueError(f"start and end only belong to a line or an arrow, got a {self.type!r}")
+        if self.embed and (self.type != "embed" or not self.embed.isprintable()):
+            raise ValueError(f"embed must be plain text on an embed shape, got {self.embed!r:.40} on a {self.type!r}")
+        if self.src and self.type != "image":
+            raise ValueError(f"src only belongs to an image, got a {self.type!r}")
+        if self.src:
+            try:
+                _image_src(self.src, "src")
+            except ValueError:
+                raise ValueError(
+                    f"src must be a data:image URL, an outbound http(s) URL or a media_url(), got {self.src!r:.60}"
+                ) from None
+
     def to_json(self) -> dict[str, Any]:
-        return {
-            "id": self.id,
-            "type": self.type,
-            "x": self.x,
-            "y": self.y,
-            "w": self.w,
-            "h": self.h,
-            "points": [list(p) for p in self.points],
-            "text": self.text,
-            "color": self.color,
-            "fill": self.fill,
-        }
+        return {f.name: getattr(self, f.name) for f in fields(self)} | {"points": [list(p) for p in self.points]}
+
+
+FIELDS = frozenset(f.name for f in fields(Shape))
+
+
+def _unlink(items: tuple[Shape, ...]) -> tuple[Shape, ...]:
+    """The shapes with the connector ends that point at nothing (a missing shape, a line) set free."""
+    targets = {s.id for s in items if s.type not in UNANCHORED}
+    out = []
+    for s in items:
+        start, end = (s.start if s.start in targets else ""), (s.end if s.end in targets else "")
+        out.append(s if (start, end) == (s.start, s.end) else replace(s, start=start, end=end))
+    return tuple(out)
 
 
 def _check_all(shapes: Iterable[Any]) -> tuple[Shape, ...]:
@@ -128,7 +229,9 @@ def _check_all(shapes: Iterable[Any]) -> tuple[Shape, ...]:
         raise ValueError("shape `id`s must be unique")
     if sum(len(s.points) for s in items) > MAX_TOTAL_POINTS:
         raise ValueError(f"the board accepts up to {MAX_TOTAL_POINTS} stroke points in total")
-    return items
+    if sum(len(s.src) for s in items) > MAX_TOTAL_SRC:
+        raise ValueError(f"the board accepts up to {MAX_TOTAL_SRC} characters of image data in total")
+    return _unlink(items)
 
 
 def _clean_shapes(data: Any) -> tuple[Shape, ...]:
@@ -150,15 +253,48 @@ def _clean_shapes(data: Any) -> tuple[Shape, ...]:
     return _check_all(items)
 
 
+def _page_cleaner(items: tuple[Shape, ...]) -> Callable[[Any], tuple[Shape, ...]]:
+    """Validates what the page sends on `change`. A local picture (`file:` or a path) is only accepted when the
+    board already holds that same `src`: the page can keep what the app put there, never name a new file."""
+    known = {s.src for s in items if s.src}
+
+    def clean(data: Any) -> tuple[Shape, ...]:
+        shapes = _clean_shapes(data)
+        for s in shapes:
+            if s.src and s.src not in known and not s.src.strip().lower().startswith(REMOTE_SRC):
+                raise ValueError(f"src {s.src!r:.60} is a local file the board does not hold; only the app can add one")
+        return shapes
+
+    return clean
+
+
+def _file_opener(items: tuple[Shape, ...]) -> Callable[[Any], Shape]:
+    """Validates what the page sends on `open`: the id of a `file` shape that is on the board now."""
+    files = {s.id: s for s in items if s.type == "file"}
+
+    def clean(data: Any) -> Shape:
+        if not isinstance(data, str) or data not in files:
+            raise ValueError(f"open must be the id of a file shape, got {data!r:.40}")
+        return files[data]
+
+    return clean
+
+
 class Whiteboard(Node):
-    """Infinite whiteboard: toolbar, colors, pan and zoom, selection, undo and text editing.
+    """Infinite whiteboard: toolbar, colors, pan and zoom, selection, undo, text editing, connectors, groups, layers.
 
     `Whiteboard(Board.shapes)` binds the `Shape` tuple to a state field and writes on its own; `Whiteboard(shapes,
     on_change=Board.draw)` calls `draw(state, shapes)` instead. The page sends the whole list on pointer release,
     already validated (`ValueError` rejects the change). `tool` is the starting tool (`TOOLS`); `readonly=True` only
-    allows pan and zoom; `grid=False` removes the dot grid; `height` is the board height. Shortcuts: V hand H, R, O,
-    D, L, A, P, T, N, E; Delete erases, Ctrl+D duplicates, Ctrl+A all, arrows move, Ctrl+Z undoes, Esc goes back to
-    select.
+    allows pan and zoom; `grid=False` removes the dot grid; `height` is the board height.
+
+    The children are components drawn inside the `embed` shapes: the child whose `key` is `Shape.embed` fills the
+    box and stays interactive. `on_open(state, shape)` runs when a `file` card is double-clicked (the page has no
+    file access: opening is the app's job). A `markdown` shape is rendered here, with `render_markdown`.
+
+    Shortcuts: V select, H hand, R, O, D, L, A, P, T, N, F frame, M markdown, E eraser; Delete erases, Ctrl+D
+    duplicates, Ctrl+A all, Ctrl+G groups, Ctrl+Shift+G ungroups, ] and [ move a layer, Ctrl+] and Ctrl+[ go to the
+    front or the back, arrows move, Ctrl+Z undoes, Ctrl+Shift+Z or Ctrl+Y redoes, Esc goes back to select.
     """
 
     kind = "whiteboard"
@@ -166,8 +302,9 @@ class Whiteboard(Node):
     def __init__(
         self,
         shapes: Any = (),
-        *,
+        *children: Any,
         on_change: Handler | None = None,
+        on_open: Handler | None = None,
         tool: Tool = "select",
         readonly: bool = False,
         grid: bool = True,
@@ -181,7 +318,9 @@ class Whiteboard(Node):
         current, setter = bind(shapes, kind="Whiteboard")
         items = _check_all(current or ())
         super().__init__(
+            *children,
             shapes=[s.to_json() for s in items],
+            html={s.id: render_markdown(s.text) for s in items if s.type == "markdown"} or None,
             tool=tool,
             readonly=True if readonly else None,
             grid=grid,
@@ -190,9 +329,8 @@ class Whiteboard(Node):
             icons={name: icon_svg(icon) for name, icon in ICONS.items()},
             **props,
         )
-        self.on(
-            "change",
-            on_change or _clean_handler(_clean_shapes, setter),
-            value,
-            clean=_clean_shapes if on_change else None,
-        )
+        if any(c.key is None for c in self.children):
+            raise ValueError("Whiteboard children need a `key`, the one an `embed` shape names")
+        clean = _page_cleaner(items)
+        self.on("change", on_change or _clean_handler(clean, setter), value, clean=clean if on_change else None)
+        self.on("open", on_open, clean=_file_opener(items))
