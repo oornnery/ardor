@@ -143,7 +143,7 @@ same queue, so the state is never written by two threads at once.
 
 ## Components
 
-All of them come from `from ardor import ...` (202 names).
+All of them come from `from ardor import ...` (203 names).
 
 | Group | Components |
 |---|---|
@@ -175,7 +175,8 @@ The native window menu uses the same items: `App(menu=[Menu("File", [MenuItem("O
 shortcut="ctrl+o"), MenuSeparator()])])`; the `shortcut` becomes an app shortcut.
 
 Effects beyond the dialogs: `open_path(path)` and `reveal_path(path)` hand a file or its folder to the system,
-`focus_window()` brings the window forward, and `keep_open()` inside `App(on_close=)` cancels closing.
+`focus_window()` brings the window forward, `window("hide")` and `window("show")` hide and show it,
+`media_url(path)` gives a page a local file from the folders in `App(media=[...])`, and `keep_open()` inside `App(on_close=)` cancels closing.
 `CommandPalette(on_query=, on_submit=)` sends the typed text to Python; `Scroll(on_scroll=)` and
 `Log(on_scroll=)` receive a `ScrollEvent`; `App(toast_position=)` moves the toasts.
 
@@ -345,13 +346,13 @@ The full design, with the heavy alternatives and the prototype measurements, is 
 
 ## Project status
 
-Version 0.0.32. On PyPI the package is called `pyardor` (`pip install 'pyardor[qt]'`); the import is `ardor`. History by version in [`CHANGELOG.md`](CHANGELOG.md).
+Version 0.0.33. On PyPI the package is called `pyardor` (`pip install 'pyardor[qt]'`); the import is `ardor`. History by version in [`CHANGELOG.md`](CHANGELOG.md).
 
 ### What exists
 
 - **Core**: `State` with draft, view with `yield`/`with`, diff by key, `lazy()`, sync and
   `async` handlers, `background()`, `every()` and the effects listed in [How it works](#how-it-works).
-- **202 public names**: all the components of the design's MVP and v1 phases and much of the "later" phase
+- **203 public names**: all the components of the design's MVP and v1 phases and much of the "later" phase
   (Calendar, DatePicker, Drawer, HoverCard, Menubar, Carousel, Tree, Log, charts), plus pieces the
   design left for the future, such as `SortableList`.
 - **Two modes**: native window (pywebview, no port) and browser (`--web`), with the same app code.
@@ -364,7 +365,7 @@ Version 0.0.32. On PyPI the package is called `pyardor` (`pip install 'pyardor[q
 - **Theme**: light, dark and system; own tokens; live `Appearance`; compact mode; Geist.
 - **Escape hatches**: `Html`, `Element`, `JsComponent`, `css=`/`js=` with the user CSS in
   `@layer user`.
-- **Tests**: `Tester` without a window, 716 tests in the default run and 16 in the native window (headless by default), which also measure fast typing
+- **Tests**: `Tester` without a window, 741 tests in the default run and 16 in the native window (headless by default), which also measure fast typing
   (30 keys in a row, correct text and cursor, no late echo), memory (2000 clicks: +94 KB in Python,
   stable DOM) and
   latency.
