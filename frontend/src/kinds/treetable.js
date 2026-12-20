@@ -1,4 +1,4 @@
-// TreeTable: tabela em árvore (treegrid). O Python manda só as linhas visíveis; abrir/fechar volta como evento.
+// TreeTable: tabela em árvore (treegrid). Com estado ligado o Python manda só as linhas visíveis; sem, manda todas e abrir/fechar é local.
 
 function ttRows(el) {
   return [...el._tt.body.children];
@@ -31,6 +31,25 @@ function ttRow(el, row) {
     tr.append(ttCell(col, row.cells[i], row, i === 0));
   });
   return tr;
+}
+
+// Modo local: `st.all` tem todas as linhas e `st.open` os ids abertos; as visíveis saem daí.
+function ttShow(st) {
+  if (!st.local) {
+    st.rows = st.all;
+    return;
+  }
+  const hidden = new Set();
+  st.rows = [];
+  for (const r of st.all) {
+    if (hidden.has(r.parent)) {
+      hidden.add(r.id);
+      continue;
+    }
+    const open = r.kids && st.open.has(r.id);
+    if (r.kids && !open) hidden.add(r.id);
+    st.rows.push({ ...r, open });
+  }
 }
 
 function ttRender(el) {
@@ -70,7 +89,14 @@ function ttSelect(el, key) {
 }
 
 function ttToggle(el, key, open) {
-  el._tt.active = key;
+  const st = el._tt;
+  st.active = key;
+  if (st.local) {
+    if (open) st.open.add(key);
+    else st.open.delete(key);
+    ttShow(st);
+    ttRender(el);
+  }
   UI.emit(el._node.id, "toggle", [key, open]);
 }
 
@@ -117,10 +143,14 @@ UI.kind("treetable", {
     el._tt = {
       cols: p.columns || [],
       body,
-      rows: p.rows || [],
+      all: p.rows || [],
+      rows: [],
+      local: !!p.local,
+      open: new Set((p.rows || []).filter((r) => r.open).map((r) => r.id)),
       selected: p.selected ?? null,
       active: p.selected ?? null,
     };
+    ttShow(el._tt);
     el.addEventListener("click", (ev) => {
       const tr = ev.target.closest(".ui-tt-row");
       const row = el._tt.rows.find((r) => r.id === tr?.dataset.key);
@@ -134,8 +164,11 @@ UI.kind("treetable", {
   },
   update(el, prop, value) {
     const st = el._tt;
-    if (prop === "rows") st.rows = value || [];
-    else if (prop === "selected") st.selected = value ?? null;
+    if (prop === "rows") {
+      st.all = value || [];
+      if (st.local) st.open = new Set(st.all.filter((r) => r.open).map((r) => r.id));
+      ttShow(st);
+    } else if (prop === "selected") st.selected = value ?? null;
     else return false;
     ttRender(el);
     return true;

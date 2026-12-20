@@ -1,6 +1,7 @@
 """TreeTable: tabela com linhas em árvore (padrão `treegrid` da WAI-ARIA).
 
-Só as linhas visíveis (as raízes e os filhos das linhas abertas) vão para a página.
+Com `expanded` ligado a um campo (ou `on_expand`), só as linhas visíveis (as raízes e os filhos das linhas
+abertas) vão para a página. Sem isso, vão todas e a página abre e fecha sozinha.
 """
 
 from __future__ import annotations
@@ -40,7 +41,8 @@ class TreeTable(Node):
     `TreeTable(rows, columns, expanded=Files.open, selected=Files.picked)`: `rows` são `TreeRow`; as colunas
     são `TableColumn` (formato, alinhamento e `badge` como na `Table`). `expanded` (ids abertos) e `selected`
     (id da linha) ligam ao estado e gravam sozinhos; `on_expand(state, id, aberto)` e `on_select(state, id)`
-    os substituem. Sem `expanded` ligado a um campo, as setas não abrem nada.
+    os substituem. Sem `expanded` ligado a um campo nem `on_expand`, a página abre e fecha as linhas sozinha
+    (como a `Tree`) e `expanded` só diz quais nascem abertas.
 
     Teclado: cima/baixo andam; direita abre ou desce ao primeiro filho; esquerda fecha ou sobe ao pai;
     Home/End; Enter ou Espaço seleciona. Ids repetidos levantam `ValueError`.
@@ -69,14 +71,17 @@ class TreeTable(Node):
         current_expanded, expanded_setter = bind(expanded, kind="TreeTable")
         current_selected, selected_setter = bind(selected, kind="TreeTable")
         opened = list(current_expanded) if isinstance(current_expanded, (list, tuple, set, frozenset)) else []
-        shown = self._visible(roots, cols, {str(v) for v in opened})
+        local = expanded_setter is None and on_expand is None
+        shown = self._visible(roots, cols, {str(v) for v in opened}, everything=local)
         chosen = str(current_selected) if current_selected is not None and str(current_selected) in by_key else None
-        super().__init__(columns=[col.to_json() for col in cols], rows=shown, selected=chosen, **props)
+        super().__init__(columns=[col.to_json() for col in cols], rows=shown, selected=chosen, local=local, **props)
         self.on("pick", _tree_pick_handler(by_key, on_select, selected_setter))
         self.on("toggle", _tree_toggle_handler(by_key, on_expand, expanded_setter, opened))
 
     @staticmethod
-    def _visible(roots: Sequence[TreeRow], cols: tuple[TableColumn, ...], opened: set[str]) -> list[dict[str, Any]]:
+    def _visible(
+        roots: Sequence[TreeRow], cols: tuple[TableColumn, ...], opened: set[str], *, everything: bool = False
+    ) -> list[dict[str, Any]]:
         out: list[dict[str, Any]] = []
 
         def walk(items: Sequence[TreeRow], level: int, parent: str | None) -> None:
@@ -93,7 +98,7 @@ class TreeTable(Node):
                         "cells": [col.cell(col.raw(row.cells, i)) for i, col in enumerate(cols)],
                     }
                 )
-                if open_:
+                if open_ or everything:
                     walk(row.children, level + 1, key)
 
         walk(roots, 1, None)
