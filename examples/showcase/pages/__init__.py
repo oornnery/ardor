@@ -6,6 +6,7 @@ Para adicionar um grupo: crie `pages/<grupo>.py`, importe-o aqui e ponha o sub-e
 # ruff: noqa: F401 - importar já registra as páginas; os módulos não precisam estar em __all__
 from . import (
     actions,
+    board,
     charts,
     chat,
     choice,
@@ -21,6 +22,7 @@ from . import (
     layout,
     layout_b,
     overlay,
+    transfer,
     windows,
 )
 

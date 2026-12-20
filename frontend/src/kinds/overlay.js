@@ -158,7 +158,7 @@ function dragToClose(el) {
   });
   el.addEventListener("pointerup", (ev) => {
     if (startY === null) return;
-    const far = ev.clientY - startY > DRAWER_CLOSE_PX;
+    const far = dismissable(el) && ev.clientY - startY > DRAWER_CLOSE_PX;
     reset();
     if (far) el.close("drag");
   });
@@ -168,7 +168,7 @@ function dragToClose(el) {
 UI.kind("drawer", {
   leave: true,
   create(node) {
-    const el = UI.h("dialog", "ui-modal ui-drawer");
+    const el = UI.h("dialog", `ui-modal ui-drawer${sizeClass(node.p)}`);
     el.append(UI.h("div", "ui-drawer-handle"), buildModalHeader(el, node));
     const body = UI.h("div", "ui-modal-body");
     el.append(body);

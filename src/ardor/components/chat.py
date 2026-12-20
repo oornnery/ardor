@@ -43,6 +43,8 @@ def _clean_choice(data: object, options: tuple[str, ...]) -> str:
 def _clean_name(name: object) -> str:
     if not isinstance(name, str) or not name or len(name) > _MAX_NAME:
         raise ValueError(f"nome de arquivo de 1 a {_MAX_NAME} caracteres esperado")
+    if name in (".", "..") or any(c in name for c in "/\\") or not name.isprintable():
+        raise ValueError("nome de arquivo sem barra, sem '..' e sem caractere de controle esperado")
     return name
 
 

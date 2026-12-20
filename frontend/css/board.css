@@ -1,0 +1,206 @@
+/* Quadros: Kanban (colunas e cartões arrastáveis) e Tour (recorte e balão sobre a página). */
+@layer components {
+  /* ---- Kanban */
+  .ui-kanban {
+    position: relative;
+    min-width: 0;
+  }
+  .ui-kanban-board {
+    display: flex;
+    align-items: flex-start;
+    gap: 1rem;
+    overflow-x: auto;
+    padding: 2px; /* o anel de foco dos cartões não é cortado */
+  }
+  .ui-kanban-col {
+    flex: 1 0 15rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    min-width: 0;
+    padding: 0.75rem;
+    border: 1px solid var(--border);
+    border-radius: calc(var(--radius) + 2px);
+    background: color-mix(in oklab, var(--muted) 50%, transparent);
+    transition: background-color var(--duration-fast) var(--ease-out);
+  }
+  .ui-kanban-col.over {
+    background: var(--muted);
+  }
+  .ui-kanban-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0 0.25rem;
+  }
+  .ui-kanban-title {
+    margin: 0;
+    font-size: var(--text-sm);
+    font-weight: 600;
+  }
+  .ui-kanban-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    min-height: 3rem;
+  }
+  .ui-kanban-empty {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: 1;
+    min-height: 3rem;
+    border: 1px dashed var(--border);
+    border-radius: calc(var(--radius) - 2px);
+    color: var(--muted-foreground);
+    font-size: var(--text-sm);
+  }
+  .ui-kanban-card {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.5rem;
+    padding: 0.75rem;
+    border: 1px solid var(--border);
+    border-radius: calc(var(--radius) - 2px);
+    background: var(--card);
+    color: var(--card-foreground);
+    box-shadow: var(--shadow-sm);
+    user-select: none;
+    touch-action: none;
+  }
+  .ui-kanban-card[aria-roledescription] {
+    cursor: grab;
+  }
+  .ui-kanban-card:focus-visible,
+  .ui-kanban-card.grabbed {
+    outline: 2px solid var(--ring);
+    outline-offset: 1px;
+  }
+  .ui-kanban-card.grabbed {
+    box-shadow: var(--shadow-md);
+  }
+  .ui-kanban.reordering .ui-kanban-card:not(.dragging) {
+    transition: transform var(--duration-base) var(--ease-out);
+  }
+  .ui-kanban-card.dragging {
+    position: relative;
+    z-index: 10;
+    cursor: grabbing;
+    box-shadow: var(--shadow-md);
+    transition: none;
+  }
+  .ui-kanban-card.dragging.settling {
+    transition: transform var(--duration-base) var(--ease-out);
+  }
+  .ui-kanban-card-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.5rem;
+    width: 100%;
+  }
+  .ui-kanban-card-title {
+    font-size: var(--text-sm);
+    font-weight: 500;
+    line-height: 1.4;
+  }
+  .ui-kanban-grip {
+    margin-top: 0.125rem;
+    color: var(--muted-foreground);
+  }
+  .ui-kanban-card-text {
+    margin: 0;
+    color: var(--muted-foreground);
+    font-size: var(--text-sm);
+  }
+  .ui-kanban-live {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  /* ---- Tour: a camada é um popover manual (fica acima de tudo); o recorte escurece o resto pela sombra */
+  .ui-tour {
+    inset: 0;
+    width: 100%;
+    max-width: none;
+    height: 100%;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    overflow: visible;
+    background: transparent;
+    color: inherit;
+  }
+  .ui-tour.no-target {
+    background: color-mix(in oklab, var(--foreground) 45%, transparent);
+  }
+  :root.dark .ui-tour.no-target {
+    background: color-mix(in oklab, var(--background) 65%, transparent);
+  }
+  .ui-tour-spot {
+    position: fixed;
+    border-radius: calc(var(--radius) + 2px);
+    box-shadow:
+      0 0 0 2px var(--ring),
+      0 0 0 100vmax color-mix(in oklab, var(--foreground) 45%, transparent);
+    pointer-events: none;
+    transition:
+      left var(--duration-base) var(--ease-out),
+      top var(--duration-base) var(--ease-out),
+      width var(--duration-base) var(--ease-out),
+      height var(--duration-base) var(--ease-out);
+  }
+  :root.dark .ui-tour-spot {
+    box-shadow:
+      0 0 0 2px var(--ring),
+      0 0 0 100vmax color-mix(in oklab, var(--background) 75%, transparent);
+  }
+  .ui-tour.no-target .ui-tour-spot {
+    display: none;
+  }
+  .ui-tour-card {
+    position: fixed;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    width: min(22rem, calc(100vw - 1rem));
+    padding: 1rem;
+    border: 1px solid var(--border);
+    border-radius: calc(var(--radius) + 2px);
+    background: var(--popover);
+    color: var(--popover-foreground);
+    box-shadow: var(--shadow-md);
+    font-size: var(--text-sm);
+  }
+  .ui-tour-title {
+    margin: 0;
+    font-size: var(--text-base);
+    font-weight: 600;
+  }
+  .ui-tour-text {
+    margin: 0;
+    color: var(--muted-foreground);
+  }
+  .ui-tour-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-top: 0.5rem;
+  }
+  .ui-tour-count {
+    color: var(--muted-foreground);
+    font-size: var(--text-xs);
+  }
+  .ui-tour-actions {
+    display: flex;
+    gap: 0.5rem;
+  }
+}

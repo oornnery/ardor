@@ -6,6 +6,7 @@ from ardor import (
     App,
     CommandPalette,
     Dialog,
+    Drawer,
     DropdownMenu,
     Menubar,
     MenubarMenu,
@@ -102,7 +103,7 @@ def test_tooltip_align_and_delay():
         Tooltip(None, "x", delay=-1)
 
 
-@pytest.mark.parametrize("cls", [Dialog, Sheet])
+@pytest.mark.parametrize("cls", [Dialog, Sheet, Drawer])
 def test_modal_size_and_dismissable(cls):
     assert cls().props["size"] == "md"
     assert cls().props["dismissable"] is True

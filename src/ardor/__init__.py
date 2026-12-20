@@ -4,6 +4,7 @@
 """
 
 from .app import App, JsComponent, Menu
+from .components.board import Kanban, KanbanCard, KanbanColumn, KanbanMove, Tour, TourStep
 from .components.charts import AreaChart, BarChart, LineChart, PieChart, RadialChart, Sparkline
 from .components.chat import Chat, ChatInput, ChatMessage, ChatSuggestions, ChatThinking, ChatTool
 from .components.chrome import Appearance, Fab, SearchButton, Shortcuts, ThemeToggle
@@ -115,6 +116,7 @@ from .components.pickers import (
     SortableList,
     Tags,
 )
+from .components.transfer import FileUpload, TransferList
 from .components.window import TitleBar
 from .effects import (
     Outlet,
@@ -195,6 +197,7 @@ __all__ = [
     "FieldRef",
     "Fieldset",
     "FileDrop",
+    "FileUpload",
     "Fit",
     "Form",
     "FrozenStateError",
@@ -212,6 +215,10 @@ __all__ = [
     "Item",
     "ItemGroup",
     "JsComponent",
+    "Kanban",
+    "KanbanCard",
+    "KanbanColumn",
+    "KanbanMove",
     "Kbd",
     "LineChart",
     "Link",
@@ -287,6 +294,9 @@ __all__ = [
     "ToggleGroup",
     "Toolbar",
     "Tooltip",
+    "Tour",
+    "TourStep",
+    "TransferList",
     "Tree",
     "TreeItem",
     "alert",
