@@ -1,4 +1,4 @@
-"""Chat: `Chat`, `ChatMessage`, `ChatInput`, e os blocos de agente `ChatThinking`, `ChatTool` e `ChatSuggestions`."""
+"""Chat: `Chat`, `ChatMessage`, `ChatInput`, and the agent blocks `ChatThinking`, `ChatTool` and `ChatSuggestions`."""
 
 from __future__ import annotations
 
@@ -20,59 +20,60 @@ type ToolStatus = Literal["running", "done", "error"]
 _ROLES = ("user", "assistant", "system")
 _STATUSES = ("running", "done", "error")
 _FEEDBACK = ("up", "down")
-_MAX_FILES = 10  # anexos por vez e na lista
+_MAX_FILES = 10  # attachments per call and in the list
 _MAX_NAME = 255
 _MAX_TYPE = 127
 _KILOBYTE = 1024
 
 
 def _clean_message(data: object, *, allow_empty: bool = False) -> str:
-    """O texto enviado: nunca vazio, salvo com anexo (o JS já não manda; vale para quem fala com o transporte)."""
+    """The submitted text: never empty, except with an attachment (the JS no longer sends it; holds for whoever talks
+    to the transport)."""
     text = _clean_text(data)
     if not allow_empty and not text.strip():
-        raise ValueError("mensagem vazia")
+        raise ValueError("empty message")
     return text
 
 
 def _clean_choice(data: object, options: tuple[str, ...]) -> str:
     if not isinstance(data, str) or data not in options:
-        raise ValueError(f"uma das opções esperada: {options}")
+        raise ValueError(f"one of the options expected: {options}")
     return data
 
 
 def _clean_name(name: object) -> str:
     if not isinstance(name, str) or not name or len(name) > _MAX_NAME:
-        raise ValueError(f"nome de arquivo de 1 a {_MAX_NAME} caracteres esperado")
+        raise ValueError(f"file name of 1 to {_MAX_NAME} characters expected")
     return name
 
 
 def _page_name(name: object) -> str:
-    """Nome que a página diz ter recebido: nunca um caminho. O do sistema (diálogo, arrasto) vem de `Path.name`."""
+    """Name the page says it received: never a path. The system one (dialog, drag) comes from `Path.name`."""
     name = _clean_name(name)
     if name in (".", "..") or any(c in name for c in "/\\") or not name.isprintable():
-        raise ValueError("nome de arquivo sem barra, sem '..' e sem caractere de controle esperado")
+        raise ValueError("file name without slash, without '..' and without control characters expected")
     return name
 
 
 def _clean_files(data: object) -> tuple[dict[str, Any], ...]:
-    """Os arquivos que a página diz ter recebido (colar, soltar): só nome, tamanho e tipo, nunca um caminho."""
+    """The files the page says it received (paste, drop): only name, size and type, never a path."""
     if not isinstance(data, (list, tuple)) or not 0 < len(data) <= _MAX_FILES:
-        raise ValueError(f"de 1 a {_MAX_FILES} arquivos esperados")
+        raise ValueError(f"from 1 to {_MAX_FILES} files expected")
     files = []
     for item in data:
         if not isinstance(item, dict):
-            raise ValueError("arquivo esperado")
+            raise ValueError("file expected")
         size, kind = item.get("size"), item.get("type", "")
         if isinstance(size, bool) or not isinstance(size, int) or size < 0:
-            raise ValueError("tamanho esperado")
+            raise ValueError("size expected")
         if not isinstance(kind, str) or len(kind) > _MAX_TYPE:
-            raise ValueError("tipo esperado")
+            raise ValueError("type expected")
         files.append({"name": _page_name(item.get("name")), "size": size, "type": kind})
     return tuple(files)
 
 
 def _file_info(path: str) -> dict[str, Any]:
-    """Nome, tamanho, tipo e caminho de um arquivo que o transporte nativo entregou."""
+    """Name, size, type and path of a file the native transport delivered."""
     p = Path(path)
     return {"name": p.name, "size": p.stat().st_size, "type": mimetypes.guess_type(p.name)[0] or "", "path": str(p)}
 
@@ -87,7 +88,7 @@ def _size_text(size: int) -> str:
 
 def _chips(attachments: tuple[Any, ...]) -> list[dict[str, Any]]:
     if len(attachments) > _MAX_FILES:
-        raise ValueError(f"ChatInput: no máximo {_MAX_FILES} anexos")
+        raise ValueError(f"ChatInput: at most {_MAX_FILES} attachments")
     chips = []
     for item in attachments:
         name, size = (item, None) if isinstance(item, str) else item
@@ -102,11 +103,12 @@ def _text_or_json(value: Any) -> str | None:
 
 
 class Chat(Node):
-    """Conversa rolável: gruda no fim quando chega mensagem ou o texto da última cresce, a menos que o usuário
-    tenha rolado para cima (aí aparece um botão para ir ao fim); uma mensagem nova do usuário sempre rola para o
-    fim. `empty` é o texto mostrado sem mensagens (junto de um `ChatSuggestions`, se houver).
+    """Scrollable conversation: sticks to the end when a message arrives or the last text grows, unless the user
+    has scrolled up (then a button to jump to the end appears); a new user message always scrolls to the
+    end. `empty` is the text shown with no messages (together with a `ChatSuggestions`, if any).
 
-    `Chat(ChatMessage("Oi", role="user"), ChatMessage("Olá!"), height=60)` ou `with Chat(): yield ChatMessage(...)`."""
+    `Chat(ChatMessage("Hi", role="user"), ChatMessage("Hello!"), height=60)` or `with Chat(): yield
+    ChatMessage(...)`."""
 
     kind = "chat"
 
@@ -115,16 +117,17 @@ class Chat(Node):
 
 
 class ChatMessage(Node):
-    """Uma mensagem. `text` é Markdown (código com botão de copiar). O usuário fica à direita, em bolha;
-    o assistente à esquerda, sem bolha; `system` é um aviso centralizado.
+    """A message. `text` is Markdown (code with a copy button). The user sits on the right, in a bubble;
+    the assistant on the left, without a bubble; `system` is a centered notice.
 
-    `avatar` é uma imagem (`src`) ou `True` para as iniciais de `name`. `pending=True` mostra três pontos
-    animados (a resposta está a caminho).
+    `avatar` is an image (`src`) or `True` for the initials of `name`. `pending=True` shows three animated
+    dots (the reply is on its way).
 
-    Os filhos são `ChatThinking` e `ChatTool` (acima do texto) e ações soltas (um `Button` ghost, abaixo).
-    Ações prontas, abaixo da mensagem (no hover/foco; sempre visíveis na última): `on_copy=True` copia o texto
-    sem ir ao Python; `on_retry` (sem dado); `on_edit` (só `role="user"`: a bolha vira um campo, Enter confirma e
-    o handler recebe o texto novo, Esc cancela); `on_feedback` recebe "up" ou "down" e `feedback=` marca o atual."""
+    The children are `ChatThinking` and `ChatTool` (above the text) and loose actions (a ghost `Button`, below).
+    Ready-made actions, below the message (on hover/focus; always visible on the last): `on_copy=True` copies the text
+    without going to Python; `on_retry` (no data); `on_edit` (only `role="user"`: the bubble becomes a field, Enter
+    confirms and the handler receives the new text, Esc cancels); `on_feedback` receives "up" or "down" and
+    `feedback=` marks the current one."""
 
     kind = "chat-message"
 
@@ -145,11 +148,11 @@ class ChatMessage(Node):
         **props: Any,
     ) -> None:
         if role not in _ROLES:
-            raise ValueError(f"ChatMessage: role é 'user', 'assistant' ou 'system', veio {role!r}")
+            raise ValueError(f"ChatMessage: role must be 'user', 'assistant' or 'system', got {role!r}")
         if on_edit and role != "user":
-            raise ValueError("ChatMessage: on_edit só vale para role='user'")
+            raise ValueError("ChatMessage: on_edit only applies to role='user'")
         if feedback is not None and feedback not in _FEEDBACK:
-            raise ValueError(f"ChatMessage: feedback é 'up' ou 'down', veio {feedback!r}")
+            raise ValueError(f"ChatMessage: feedback must be 'up' or 'down', got {feedback!r}")
         super().__init__(
             *actions,
             text=text,
@@ -173,17 +176,18 @@ class ChatMessage(Node):
 
 
 class ChatInput(Node):
-    """Campo de envio: cresce até um limite, Enter envia, Shift+Enter quebra a linha; o botão de enviar fica
-    desligado com o texto vazio. `loading=True` troca o envio por um botão de parar (`on_stop`).
+    """Send field: grows up to a limit, Enter sends, Shift+Enter breaks the line; the send button stays
+    disabled with empty text. `loading=True` swaps send for a stop button (`on_stop`).
 
-    `ChatInput(s.composer, on_submit=Chat.send, loading=s.busy, on_stop=Chat.stop)`: `on_submit` recebe o texto;
-    guardar e limpar o rascunho é com o handler (o campo se limpa na tela sozinho).
+    `ChatInput(s.composer, on_submit=Chat.send, loading=s.busy, on_stop=Chat.stop)`: `on_submit` receives the text;
+    storing and clearing the draft is up to the handler (the field clears itself on screen).
 
-    Anexos: `attachments=` é a lista (nomes, ou `(nome, tamanho em bytes)`) mostrada como chips removíveis acima
-    do texto; `on_remove(state, índice)` tira um. Com `on_attach` o campo ganha o botão de clipe (abre o seletor),
-    aceita imagem colada e arquivo solto, e o handler recebe uma tupla de dicts `{"name", "size", "type"}` (mais
-    `"path"` quando o arquivo veio do diálogo ou do arrasto no modo nativo; imagem colada e arrasto no `--web`
-    não têm caminho). Guardar a lista é com o handler. Com anexo, enviar vale mesmo com o texto vazio."""
+    Attachments: `attachments=` is the list (names, or `(name, size in bytes)`) shown as removable chips above
+    the text; `on_remove(state, index)` removes one. With `on_attach` the field gets the paperclip button (opens the
+    picker), accepts pasted images and dropped files, and the handler receives a tuple of dicts `{"name", "size",
+    "type"}` (plus
+    `"path"` when the file came from the dialog or a drag in native mode; pasted images and drags under `--web`
+    have no path). Storing the list is up to the handler. With an attachment, sending works even with empty text."""
 
     kind = "chat-input"
 
@@ -221,25 +225,25 @@ class ChatInput(Node):
             self._wire_attach(on_attach, disabled)
 
     def _wire_attach(self, on_attach: Handler, disabled: bool | None) -> None:
-        def picked(state: Any, paths: Any) -> None:  # o seletor e o arrasto nativo entregam caminhos
+        def picked(state: Any, paths: Any) -> None:  # the native picker and drag deliver paths
             if files := tuple(_file_info(p) for p in _accepted(paths, ())[:_MAX_FILES]):
                 deliver(on_attach, files)
 
-        self.on("attach", on_attach, clean=_clean_files)  # colar e (no --web) soltar: só o que a página sabe
+        self.on("attach", on_attach, clean=_clean_files)  # paste and (under --web) drop: only what the page knows
         self.on("pick", lambda state: None if disabled else open_file(picked, multiple=True))
         self.on("drop", lambda state, paths: None if disabled else picked(state, paths))
 
 
 def _clean_index(data: object, size: int) -> int:
     if isinstance(data, bool) or not isinstance(data, int) or not 0 <= data < size:
-        raise ValueError("índice de anexo esperado")
+        raise ValueError("attachment index expected")
     return data
 
 
 class ChatThinking(Node):
-    """Bloco recolhível com o raciocínio do agente, dentro de um `ChatMessage`. `text` é Markdown; abre sozinho
-    com `open=True`. Com `pending=True` o título é "Pensando…" animado; senão "Pensou por Ns" (`duration` em
-    segundos) ou só "Pensamento"."""
+    """Collapsible block with the agent reasoning, inside a `ChatMessage`. `text` is Markdown; opens on its own
+    with `open=True`. With `pending=True` the title is an animated "Thinking…"; otherwise "Thought for Ns"
+    (`duration` in seconds) or just "Thoughts"."""
 
     kind = "chat-thinking"
 
@@ -247,16 +251,16 @@ class ChatThinking(Node):
         self, text: str = "", *, open: bool = False, duration: float | None = None, pending: bool = False, **props: Any
     ) -> None:
         if duration is not None and (isinstance(duration, bool) or not duration >= 0):
-            raise ValueError("ChatThinking: duration é um número de segundos, 0 ou mais")
+            raise ValueError("ChatThinking: duration is a number of seconds, 0 or more")
         super().__init__(
             html=render_markdown(text), open=open or None, duration=duration, pending=pending or None, **props
         )
 
 
 class ChatTool(Node):
-    """Uma chamada de ferramenta do agente, dentro de um `ChatMessage`: uma linha com o nome e o ícone do estado
-    (`status`: "running", "done" ou "error"), recolhível, com `input` e `output` em blocos de código (texto, ou
-    qualquer coisa que vire JSON)."""
+    """An agent tool call, inside a `ChatMessage`: a line with the name and the state icon
+    (`status`: "running", "done" or "error"), collapsible, with `input` and `output` in code blocks (text, or
+    anything that becomes JSON)."""
 
     kind = "chat-tool"
 
@@ -270,20 +274,20 @@ class ChatTool(Node):
         **props: Any,
     ) -> None:
         if status not in _STATUSES:
-            raise ValueError(f"ChatTool: status é 'running', 'done' ou 'error', veio {status!r}")
+            raise ValueError(f"ChatTool: status must be 'running', 'done' or 'error', got {status!r}")
         super().__init__(name=name, status=status, input=_text_or_json(input), output=_text_or_json(output), **props)
 
 
 class ChatSuggestions(Node):
-    """Chips de sugestão: clicar emite `on_pick(state, texto)`, sempre um dos oferecidos. Use no estado vazio de
-    um `Chat` ou acima do `ChatInput`.
+    """Suggestion chips: clicking emits `on_pick(state, text)`, always one of those offered. Use in the empty state of
+    a `Chat` or above the `ChatInput`.
 
-    `ChatSuggestions("Resumir o texto", "Explicar o erro", on_pick=Chat.send)`"""
+    `ChatSuggestions("Summarize the text", "Explain the error", on_pick=Chat.send)`"""
 
     kind = "chat-suggestions"
 
     def __init__(self, *texts: str, on_pick: Handler | None = None, **props: Any) -> None:
         if not all(isinstance(t, str) and t for t in texts):
-            raise ValueError("ChatSuggestions: cada sugestão é um texto não vazio")
+            raise ValueError("ChatSuggestions: each suggestion is a non-empty text")
         super().__init__(items=list(texts), **props)
         self.on("pick", on_pick, clean=lambda data: _clean_choice(data, texts))

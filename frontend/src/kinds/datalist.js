@@ -1,10 +1,10 @@
-// Dados: lista, paginação, log e árvore.
+// Data: list, pagination, log and tree.
 
-// ---------------------------------------------------------------- lista, paginação e log
+// ---------------------------------------------------------------- list, pagination and log
 
-const TYPEAHEAD_MS = 700; // pausa que zera o que foi digitado
+const TYPEAHEAD_MS = 700; // pause that resets what was typed
 
-// Procura o item habilitado que começa com o que foi digitado; a mesma letra repetida anda de item em item.
+// Finds the enabled item that starts with what was typed; the same letter repeated steps item by item.
 function listTypeahead(el, all, key, at) {
   const st = el._list;
   clearTimeout(st.typedTimer);
@@ -110,7 +110,7 @@ UI.kind("listitem", {
   },
 });
 
-// ícone ellipsis do Lucide: um "…" de fonte cai na linha de base e não centraliza
+// Lucide ellipsis icon: a font "…" sits on the baseline and does not center
 const PAGE_DOTS = '<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>';
 
 function dataPageList(page, pages) {
@@ -140,7 +140,7 @@ function dataPaginationRender(el) {
     btn.dataset.page = String(target);
     el.append(btn);
   };
-  add("left", page - 1, "Página anterior", page <= 1, false);
+  add("left", page - 1, "Previous page", page <= 1, false);
   for (const item of dataPageList(page, pages)) {
     if (item === "…") {
       const dots = UI.h("span", "ui-page-dots");
@@ -149,14 +149,14 @@ function dataPaginationRender(el) {
       el.append(dots);
     } else add(String(item), item, null, false, item === page);
   }
-  add("right", page + 1, "Próxima página", page >= pages, false);
+  add("right", page + 1, "Next page", page >= pages, false);
 }
 
 UI.kind("pagination", {
   leaf: true,
   create(_node) {
     const el = UI.h("nav", "ui-pagination");
-    el.setAttribute("aria-label", "Paginação");
+    el.setAttribute("aria-label", "Pagination");
     el.addEventListener("click", (ev) => {
       const btn = ev.target.closest("button[data-page]");
       if (!btn || btn.disabled) return;
@@ -186,7 +186,7 @@ UI.kind("log", {
     el.setAttribute("aria-live", "polite");
     el.tabIndex = 0;
     el._paint = (lines) => {
-      // só segue se já estava no fim (ou é a primeira pintura); quem subiu para ler não é puxado
+      // only follows if it was already at the end (or it is the first paint); whoever scrolled up to read is not pulled
       const atEnd = el._painted !== true || el.scrollHeight - el.scrollTop - el.clientHeight < LOG_END_SLACK_PX;
       el._painted = true;
       el.replaceChildren();
@@ -198,6 +198,7 @@ UI.kind("log", {
       }
     };
     el._paint(node.p.lines || []);
+    UI.watchScroll(el, node.id);
     return el;
   },
   update(el, prop, value, node) {
@@ -213,7 +214,7 @@ UI.kind("log", {
   },
 });
 
-// ---------------------------------------------------------------- árvore (ARIA tree)
+// ---------------------------------------------------------------- tree (ARIA tree)
 
 function dataTreeIndex(nodes) {
   const map = new Map();

@@ -1,4 +1,4 @@
-"""Handler `async def` de um sub-estado grava a cada `await`, como na classe raiz."""
+"""A sub-state `async def` handler writes at each `await`, as in the root class."""
 
 import asyncio
 import time
@@ -43,12 +43,12 @@ def view(s: Root):
 def test_async_handler_in_substate_commits_each_await_and_keeps_other_events():
     t = Tester(App(Root(), view))
     t.session.submit(t.session.apply_handler, Job.run).result()
-    time.sleep(0.05)  # o handler está parado no await
+    time.sleep(0.05)  # the handler is parked at the await
     t.session.submit(t.session.apply_handler, Root.bump).result()
     t.settle()
     assert t.state.job.steps == 2
-    assert t.state.job.deep.done == 2  # sub-sub-estado também
-    assert t.state.other == 1  # o evento entre os awaits não se perdeu
+    assert t.state.job.deep.done == 2  # sub-sub-state too
+    assert t.state.other == 1  # the event between the awaits was not lost
     assert t.texts() == ["2/2/1"]
     t.close()
 
@@ -57,8 +57,8 @@ def test_async_handler_error_in_substate_keeps_state_committed_so_far():
     t = Tester(App(Root(), view))
     t.session.submit(t.session.apply_handler, Job.fail).result()
     t.settle()
-    assert t.state.job.steps == 99  # gravado no await, como na raiz
-    assert t.toasts  # e o erro apareceu
+    assert t.state.job.steps == 99  # written at the await, as in the root
+    assert t.toasts  # and the error showed up
     t.close()
 
 
@@ -92,7 +92,7 @@ def board_view(s: Board):
 def run_on_item(change) -> Tester:
     t = Tester(App(Board(), board_view))
     t.session.submit(t.session.apply_handler, t.state.tasks[1].save).result()
-    time.sleep(0.05)  # parado no await, com o primeiro passo já gravado
+    time.sleep(0.05)  # parked at the await, with the first step already written
     assert t.texts() == ["a0 b1 c0"]
     change(t)
     t.settle()
@@ -107,7 +107,7 @@ def test_async_handler_of_a_list_item_commits_each_await():
 
 def test_async_item_handler_follows_the_item_when_the_list_shifts():
     t = run_on_item(lambda t: t.session.submit(t.session.apply_handler, Board.drop_first).result())
-    assert t.texts() == ["b2 c0"]  # achado pela identidade, não pelo índice
+    assert t.texts() == ["b2 c0"]  # found by identity, not by index
     t.close()
 
 

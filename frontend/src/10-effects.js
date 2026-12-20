@@ -1,8 +1,8 @@
-// Efeitos de tela pedidos pelo Python: toasts e diálogos prontos (confirm, prompt, choose, alert).
+// Screen effects requested by Python: toasts and ready-made dialogs (confirm, prompt, choose, alert).
 
 const TOAST_MAX = 4;
 
-/** Fecha o toast com a saída em fade (de novo não faz nada). */
+/** Closes the toast with a fade-out (closing again does nothing). */
 function dismiss(toast) {
   if (toast.dataset.state !== "closed") UI.exit(toast, () => toast.remove());
 }
@@ -13,7 +13,8 @@ UI.toast = ({ text, tone = "default", description, duration = 4 }) => {
     region = UI.h("section", "ui-toasts");
     region.id = "ui-toasts";
     region.setAttribute("aria-live", "polite");
-    region.setAttribute("aria-label", "Avisos");
+    region.setAttribute("aria-label", "Notifications");
+    region.dataset.position = UI.toastPosition || "bottom-right";
     document.body.append(region);
   }
   const toast = UI.h("div", `ui-toast ${tone}`);
@@ -23,7 +24,7 @@ UI.toast = ({ text, tone = "default", description, duration = 4 }) => {
   if (description) toast.append(UI.h("div", "ui-toast-description", description));
   const close = UI.glyph("button", "ui-toast-close", "x", 14);
   close.type = "button";
-  close.setAttribute("aria-label", "Fechar aviso");
+  close.setAttribute("aria-label", "Close notification");
   close.addEventListener("click", () => dismiss(toast));
   toast.append(close);
   region.append(toast);
@@ -31,14 +32,14 @@ UI.toast = ({ text, tone = "default", description, duration = 4 }) => {
   if (duration > 0) setTimeout(() => dismiss(toast), duration * 1000);
 };
 
-/** Diálogo pronto sobre <dialog>: foco preso, Esc e fundo inerte vêm do navegador. */
+/** Ready-made dialog on <dialog>: focus trap, Esc and inert backdrop come from the browser. */
 UI.dialog = ({
   id,
   kind,
   title,
   message,
   yes = "OK",
-  no = "Cancelar",
+  no = "Cancel",
   destructive,
   initial = "",
   placeholder = "",
@@ -81,7 +82,7 @@ UI.dialog = ({
   dlg.addEventListener("close", () => {
     const reply = dlg.returnValue === "yes" ? "yes" : "no";
     if (kind !== "alert") UI.transport.event(id, reply, input ? input.value : picked);
-    UI.exit(dlg, () => dlg.remove()); // o <dialog> fecha com a transição; sai do DOM no fim
+    UI.exit(dlg, () => dlg.remove()); // the <dialog> closes with the transition; leaves the DOM at the end
   });
   dlg.showModal();
   (input || (kind === "choose" ? form.querySelector("button") : ok)).focus();

@@ -1,10 +1,10 @@
-"""Estado da app: uma classe congelada que só muda num rascunho, durante um handler.
+"""App state: a frozen class that only changes in a draft, during a handler.
 
-Um `State` é um dataclass. Fora de um handler, atribuir dá erro. Cada evento recebe um rascunho (uma cópia
-em que atribuir é permitido); quando o handler termina, a lib congela o rascunho como o novo estado.
+A `State` is a dataclass. Outside a handler, assigning raises. Each event gets a draft (a copy where
+assigning is allowed); when the handler ends, the library freezes the draft as the new state.
 
-`Dash.dark`, lido na classe, devolve um `FieldRef`: aponta para o campo e deixa um controle ler e gravar nele
-sem handler (`Switch(Dash.dark)`). `Field` é o texto de um `Input`, ligado pela identidade do objeto.
+`Dash.dark`, read on the class, returns a `FieldRef`: it points at the field and lets a control read and write it
+without a handler (`Switch(Dash.dark)`). `Field` is an `Input`'s text, bound by object identity.
 """
 
 from __future__ import annotations
@@ -18,12 +18,12 @@ type Path = tuple[str | int, ...]
 
 
 class FrozenStateError(AttributeError):
-    """Atribuição fora de um handler."""
+    """Assignment outside a handler."""
 
 
 @dataclasses.dataclass(frozen=True, slots=True)
 class Field:
-    """Texto editável. `Input(s.name)` acha este objeto no estado pela identidade e grava nele sozinho."""
+    """Editable text. `Input(s.name)` finds this object in the state by identity and writes to it on its own."""
 
     value: str = ""
 
@@ -32,7 +32,7 @@ class Field:
 
 
 class FieldRef:
-    """O que um campo devolve quando lido na classe (`Dash.dark`). Nas instâncias, devolve o valor."""
+    """What a field returns when read on the class (`Dash.dark`). On instances, it returns the value."""
 
     __slots__ = ("name", "owner")
 
@@ -45,7 +45,7 @@ class FieldRef:
             return self
         value = obj.__dict__[self.name]
         if isinstance(value, State) and value.is_frozen and not obj.is_frozen:
-            value = value.draft()  # num rascunho, o sub-estado lido também vira rascunho
+            value = value.draft()  # in a draft, the sub-state read also becomes a draft
             obj.__dict__[self.name] = value
         return value
 
@@ -60,8 +60,8 @@ class FieldRef:
 
 def _frozen_message(obj: object, name: str) -> str:
     return (
-        f"{type(obj).__name__}.{name}: o estado só muda dentro de um handler. "
-        "Fora dele, use .set(...) para ter uma cópia alterada."
+        f"{type(obj).__name__}.{name}: state only changes inside a handler. "
+        "Outside one, use .set(...) to get a changed copy."
     )
 
 
@@ -70,17 +70,17 @@ _RESERVED = frozenset({"draft", "freeze", "snapshot", "set", "is_frozen"})
 
 @dataclass_transform()
 class State:
-    """Base do estado. Subclasses declaram campos como num dataclass; métodos viram handlers."""
+    """State base. Subclasses declare fields like a dataclass; methods become handlers."""
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
         clash = _RESERVED & set(getattr(cls, "__annotations__", {}))
         if clash:
             raise TypeError(
-                f"{cls.__name__}: o campo {sorted(clash)[0]!r} esconderia um método do State; use outro nome"
+                f"{cls.__name__}: the field {sorted(clash)[0]!r} would hide a State method; use another name"
             )
         dataclasses.dataclass(cls)
-        cls.__hash__ = object.__hash__  # permite um State como valor padrão de outro (é imutável por fora)
+        cls.__hash__ = object.__hash__  # allows a State as another's default value (it is immutable from outside)
         for f in dataclasses.fields(cls):  # ty: ignore[invalid-argument-type]
             setattr(cls, f.name, FieldRef(cls, f.name))
 
@@ -88,7 +88,7 @@ class State:
         for f in dataclasses.fields(self):  # ty: ignore[invalid-argument-type]
             value = self.__dict__[f.name]
             if isinstance(value, Field) and value is f.default:
-                # cada instância ganha o seu Field: a ligação pela identidade não pode confundir dois campos
+                # each instance gets its own Field: binding by identity must not mix up two fields
                 self.__dict__[f.name] = Field(value.value)
         self.__dict__["_frozen"] = True
 
@@ -105,13 +105,13 @@ class State:
         raise FrozenStateError(_frozen_message(self, name))
 
     def draft(self) -> Self:
-        """Uma cópia em que atribuir é permitido. A lib cria uma por evento; raramente é preciso chamar."""
+        """A copy where assigning is allowed. The library creates one per event; rarely needs calling."""
         clone = copy.copy(self)
         clone.__dict__["_frozen"] = False
         return clone
 
     def freeze(self) -> Self:
-        """Congela este rascunho e os sub-estados que viraram rascunho dentro dele."""
+        """Freeze this draft and the sub-states that became drafts inside it."""
         for name in field_names(self):
             value = self.__dict__[name]
             if isinstance(value, State) and not value.is_frozen:
@@ -120,7 +120,7 @@ class State:
         return self
 
     def snapshot(self) -> Self:
-        """Cópia congelada de um rascunho que continua em uso (os handlers async congelam a cada `await`)."""
+        """Frozen copy of a draft that stays in use (async handlers freeze at each `await`)."""
         clone = copy.copy(self)
         for name in field_names(self):
             value = clone.__dict__[name]
@@ -130,11 +130,11 @@ class State:
         return clone
 
     def set(self, **changes: Any) -> Self:
-        """Cópia congelada com os campos trocados; o original não muda."""
+        """Frozen copy with the fields replaced; the original does not change."""
         clone = self.draft()
         for name, value in changes.items():
             if name not in field_names(self):
-                raise AttributeError(f"{type(self).__name__} não tem o campo {name!r}")
+                raise AttributeError(f"{type(self).__name__} has no field {name!r}")
             setattr(clone, name, value)
         return clone.freeze()
 
@@ -143,11 +143,11 @@ def field_names(state: State) -> tuple[str, ...]:
     return tuple(f.name for f in dataclasses.fields(state))  # ty: ignore[invalid-argument-type]
 
 
-# ---------------------------------------------------------------- caminhos dentro do estado
+# ---------------------------------------------------------------- paths inside the state
 
 
 def _children(value: Any, path: Path) -> Iterator[tuple[Path, Any]]:
-    """Os valores dentro de um estado: campos de State e itens de tuplas, com o caminho de cada um."""
+    """The values inside a state: State fields and tuple items, with the path of each."""
     if isinstance(value, State):
         for name in field_names(value):
             yield (*path, name), value.__dict__[name]
@@ -158,7 +158,7 @@ def _children(value: Any, path: Path) -> Iterator[tuple[Path, Any]]:
 
 
 def walk(root: State) -> Iterator[tuple[Path, Any]]:
-    """Percorre o estado em largura: a raiz, depois os campos, depois o que há dentro deles."""
+    """Walk the state breadth-first: the root, then the fields, then what is inside them."""
     queue: list[tuple[Path, Any]] = [((), root)]
     while queue:
         path, value = queue.pop(0)
@@ -167,7 +167,7 @@ def walk(root: State) -> Iterator[tuple[Path, Any]]:
 
 
 def find_path(root: State, target: FieldRef | Field | State | type) -> Path | None:
-    """Onde está o alvo: campo de um `FieldRef`, um `Field`/`State` (por identidade) ou 1ª instância de uma classe."""
+    """Where the target is: a `FieldRef`'s field, a `Field`/`State` (by identity) or the first instance of a class."""
     for path, value in walk(root):
         if isinstance(target, FieldRef):
             if isinstance(value, target.owner):
@@ -188,7 +188,7 @@ def read_path(root: Any, path: Path) -> Any:
 
 
 def write_path(obj: Any, path: Path, value: Any) -> Any:
-    """Grava `value` no caminho e devolve o objeto (o rascunho raiz muda no lugar; o resto vira cópia)."""
+    """Write `value` at the path and return the object (the root draft changes in place; the rest becomes a copy)."""
     head, *rest = path
     if rest:
         child = obj[head] if isinstance(head, int) else obj.__dict__[head]

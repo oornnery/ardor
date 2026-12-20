@@ -59,7 +59,7 @@
     font-size: var(--text-xs);
     color: var(--muted-foreground);
   }
-  /* CardAction é filho direto (o patcher conta os filhos): o grid o põe à direita do cabeçalho */
+  /* CardAction is a direct child (the patcher counts children): the grid puts it at the right of the header */
   .ui-card:has(> .ui-card-action) {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
@@ -91,7 +91,7 @@
     gap: 0.5rem;
   }
 
-  /* ponto de estado (Badge, Stat): sem tom usa a cor do texto */
+  /* status dot (Badge, Stat): without a tone it uses the text color */
   .ui-dot {
     display: inline-block;
     flex: none;
@@ -142,7 +142,7 @@
     margin-right: 0.375rem;
     vertical-align: 0.2em;
   }
-  /* size="sm": caixinha de painel, rótulo pequeno em cima */
+  /* size="sm": small panel box, small label on top */
   .ui-stat.sm {
     gap: 0.25rem;
     padding: 0.5rem 0.75rem;
@@ -221,7 +221,7 @@
     color: var(--info);
   }
 
-  /* Avatar e imagem */
+  /* Avatar and image */
   .ui-avatar {
     display: inline-flex;
     align-items: center;
@@ -245,13 +245,13 @@
     font-size: calc(var(--avatar-size, 2rem) * 0.375);
     font-weight: 600;
   }
-  /* grupo: sobreposto, com um anel da cor do fundo entre os avatares (como o ring-2 ring-background do shadcn) */
+  /* group: overlapped, with a ring in the background color between avatars (like shadcn ring-2 ring-background) */
   .ui-avatar-group {
     display: inline-flex;
     align-items: center;
   }
   .ui-avatar-group > :not(:first-child) {
-    margin-left: -0.375rem; /* com o anel de 2px sobram as iniciais do vizinho inteiras */
+    margin-left: -0.375rem; /* with the 2px ring the neighbor's initials stay whole */
   }
   .ui-avatar-group:has(.ui-avatar.sm) > :not(:first-child) {
     margin-left: -0.25rem;
@@ -330,8 +330,7 @@
     top: 0.375rem;
     right: 2.5rem;
     color: var(--muted-foreground);
-    font:
-      var(--text-xs) / 1.75rem var(--font-mono); /* a altura do botão de copiar, para os dois ficarem na mesma linha */
+    font: var(--text-xs) / 1.75rem var(--font-mono); /* the copy button's height, so both sit on the same line */
   }
   .ui-code-copy {
     position: absolute;
@@ -356,8 +355,8 @@
     outline: 2px solid var(--ring);
     outline-offset: 1px;
   }
-  /* cores do realce: o token do tema com 20% do texto, o que dá AA (5,4:1 ou mais) no claro e no escuro, sobre
-     --muted e --card; o comentário usa o --muted-foreground, que já passa */
+  /* highlight colors: the theme token with 20% of the text, which gives AA (5.4:1 or more) in light and dark, over
+     --muted and --card; the comment uses --muted-foreground, which already passes */
   .ui-code .tk-c {
     color: var(--muted-foreground);
     font-style: italic;
@@ -387,6 +386,9 @@
   .ui-code .tk-i {
     color: var(--foreground);
   }
+  .ui-code .tk-p {
+    color: var(--muted-foreground);
+  }
 
   /* Markdown */
   .ui-markdown {
@@ -396,7 +398,7 @@
   .ui-markdown > :not(:first-child) {
     margin-top: 1rem;
   }
-  /* sem a margem do navegador nas pontas: o Markdown ocupa só o texto */
+  /* without the browser margin at the ends: Markdown takes up only the text */
   .ui-markdown > :first-child {
     margin-top: 0;
   }
@@ -487,7 +489,7 @@
     text-align: center;
   }
   .ui-card .ui-empty {
-    border: 0; /* a borda do card já emoldura */
+    border: 0; /* the card border already frames it */
   }
   .ui-empty-icon {
     color: var(--muted-foreground);
@@ -832,7 +834,7 @@
   .ui-step.error .ui-step-title {
     color: var(--destructive);
   }
-  /* passos clicáveis: o botão leva marcador e texto */
+  /* clickable steps: the button carries marker and text */
   .ui-step-btn {
     display: flex;
     align-items: center;

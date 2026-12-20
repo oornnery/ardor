@@ -1,4 +1,4 @@
-"""BlockEditor: editor de texto em blocos."""
+"""BlockEditor: a block-based text editor."""
 
 from __future__ import annotations
 
@@ -18,24 +18,24 @@ from ..kit import demo, page
 from ..registry import docs
 
 DOC = (
-    Block("t", "h1", "Notas do sprint"),
+    Block("t", "h1", "Sprint notes"),
     Block(
         "p",
         "paragraph",
-        "Escreva em **blocos**: *itálico*, `código` e [links](https://example.com) cabem em cada linha.",
+        "Write in **blocks**: *italic*, `code` and [links](https://example.com) fit in each line.",
     ),
-    Block("c", "callout", "Digite / num bloco vazio para escolher o tipo, ou use # , - , 1. , [] , > e ---."),
-    Block("h", "h2", "Para fazer"),
-    Block("k1", "todo", "Revisar o menu de tipos", checked=True),
-    Block("k2", "todo", "Arrastar um bloco pela alça à esquerda"),
-    Block("l1", "bullet", "Itens de lista"),
-    Block("l2", "bullet", "Tab recua, Shift+Tab volta", indent=1),
-    Block("q", "quote", "Quem escreve em blocos nunca perde o lugar."),
-    Block("x", "code", 'def ola(nome):\n    return f"Olá, {nome}"', language="python"),
+    Block("c", "callout", "Type / in an empty block to pick the type, or use # , - , 1. , [] , > and ---."),
+    Block("h", "h2", "To do"),
+    Block("k1", "todo", "Review the type menu", checked=True),
+    Block("k2", "todo", "Drag a block by the handle on the left"),
+    Block("l1", "bullet", "List items"),
+    Block("l2", "bullet", "Tab indents, Shift+Tab outdents", indent=1),
+    Block("q", "quote", "Whoever writes in blocks never loses their place."),
+    Block("x", "code", 'def hello(name):\n    return f"Hello, {name}"', language="python"),
     Block("d", "divider"),
-    Block("e", "paragraph", "Fim."),
+    Block("e", "paragraph", "The end."),
 )
-SMALL = (Block("a", "paragraph", "Só leitura: nada aqui muda."), Block("b", "bullet", "Item"))
+SMALL = (Block("a", "paragraph", "Read only: nothing here changes."), Block("b", "bullet", "Item"))
 
 
 class BlocksState(State):
@@ -57,17 +57,17 @@ def words(blocks: tuple[Block, ...]) -> int:
 
 def blocks_basic(s):
     with Row(gap=2, align="center"):
-        yield Badge(f"{len(s.blocks.doc)} blocos", tone="secondary")
-        yield Badge(f"{words(s.blocks.doc)} palavras", tone="secondary")
-        yield Text(f"{s.blocks.changes} edições", muted=True, size="sm")
-        yield Button("Exportar markdown", variant="outline", size="sm", on_click=BlocksState.export)
+        yield Badge(f"{len(s.blocks.doc)} blocks", tone="secondary")
+        yield Badge(f"{words(s.blocks.doc)} words", tone="secondary")
+        yield Text(f"{s.blocks.changes} edits", muted=True, size="sm")
+        yield Button("Export markdown", variant="outline", size="sm", on_click=BlocksState.export)
     yield BlockEditor(s.blocks.doc, on_change=BlocksState.edited, key="editor")
     if s.blocks.markdown:
         yield Code(s.blocks.markdown, lang="markdown")
 
 
 def blocks_bound(s):
-    yield BlockEditor(BlocksState.doc, placeholder="Escreva aqui…")
+    yield BlockEditor(BlocksState.doc, placeholder="Write here…")
 
 
 def blocks_readonly(s):
@@ -78,23 +78,25 @@ def blocks_readonly(s):
 def block_editor(s):
     yield page(
         "BlockEditor",
-        "Editor de texto em blocos: cada parágrafo é um bloco. Enter cria o próximo, Backspace no começo volta a "
-        "parágrafo e depois junta com o de cima, as setas passam de um bloco ao outro, `/` abre o menu de tipos e "
-        "a alça à esquerda arrasta (ou Alt+setas).",
+        "A block-based text editor: each paragraph is a block. Enter creates the next one, Backspace at the start "
+        "turns it back into a paragraph and then merges with the one above, the arrows move between blocks, `/` "
+        "opens the type menu and the handle on the left drags (or Alt+arrows).",
         demo(
             blocks_basic,
-            "Padrão",
-            "`on_change(state, blocks)` recebe a tupla nova, já validada; a contagem e o markdown saem do estado.",
+            "Default",
+            "`on_change(state, blocks)` gets the new, validated tuple; the count and the markdown come from the state.",
         ),
         demo(
-            blocks_bound, "Ligado a um campo", "`BlockEditor(Dash.doc)` grava sozinho: as duas telas dividem o texto."
+            blocks_bound,
+            "Bound to a field",
+            "`BlockEditor(BlocksState.doc)` writes by itself: both views share the text.",
         ),
-        demo(blocks_readonly, "Só leitura", "`readonly=True` mostra os blocos sem editar."),
+        demo(blocks_readonly, "Read only", "`readonly=True` shows the blocks without editing."),
         props={
-            "blocks": "Tupla de `Block(id, type, text, checked, language, indent)` (um campo do estado ou um valor).",
-            "on_change": "Handler `(state, blocks)`; o Python valida tipos, ids, tamanhos e links.",
-            "placeholder": "Texto do bloco de parágrafo vazio.",
-            "readonly": "Só mostra; sem alças, menu nem edição.",
+            "blocks": "Tuple of `Block(id, type, text, checked, language, indent)` (a state field or a value).",
+            "on_change": "Handler `(state, blocks)`; Python validates types, ids, sizes and links.",
+            "placeholder": "Text of the empty paragraph block.",
+            "readonly": "Display only; no handles, menu or editing.",
         },
         also=("Block", "blocks_to_markdown", "markdown_to_blocks"),
     )

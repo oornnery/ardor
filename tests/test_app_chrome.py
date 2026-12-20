@@ -1,4 +1,4 @@
-"""Moldura do app: aparência, lista ordenável, busca, atalhos, Fab, grupos de menu e barra lateral."""
+"""App frame: appearance, sortable list, search, shortcuts, Fab, menu groups and sidebar."""
 
 import re
 
@@ -44,18 +44,18 @@ PROTOCOLS = [("h2", "HTTP/2"), ("h1", "HTTP/1.1"), ("h3", "HTTP/3")]
 
 
 def view(s: S):
-    with Sidebar(title="Painel", subtitle="v1", icon="activity", key="side"):
+    with Sidebar(title="Panel", subtitle="v1", icon="activity", key="side"):
         with SidebarGroup("Plataforma", key="group"):
-            yield NavItem("Início", icon="house")
+            yield NavItem("Home", icon="house")
         with SidebarFooter(key="foot"):
-            yield NavItem("Ajustes", icon="settings")
+            yield NavItem("Settings", icon="settings")
     yield Appearance(S.look, key="look")
     yield SortableList(S.order, PROTOCOLS, label="Protocolos", key="order")
     yield Select(S.region, [("sp", "São Paulo", "dot:success"), ("rj", "Rio", "house")], key="region")
     yield SearchButton(key="search")
-    yield SearchButton("Abrir", on_click=S.hit, key="search-click")
-    yield Fab("plus", "Novo", on_click=S.hit, key="fab")
-    yield Shortcuts({"Geral": [("ctrl+k", "Buscar")]}, key="keys")
+    yield SearchButton("Open", on_click=S.hit, key="search-click")
+    yield Fab("plus", "New", on_click=S.hit, key="fab")
+    yield Shortcuts({"General": [("ctrl+k", "Search")]}, key="keys")
     yield ThemeToggle(key="theme")
     yield ThemeToggle(S.dark, key="theme-bound")
 
@@ -87,10 +87,10 @@ def test_every_accent_keeps_text_readable_in_both_modes(accent):
 
 def test_base_tints_grays_but_keeps_white_and_black_neutral():
     tokens = _vars(look_css(Look(base="slate")), ":root")
-    assert tokens["--background"] == "oklch(1 0.000 257)"  # branco não ganha cor
+    assert tokens["--background"] == "oklch(1 0.000 257)"  # white gets no color
     assert " 257" in tokens["--muted-foreground"]
     assert " 0.000 " not in tokens["--muted-foreground"]
-    assert "--primary" not in _vars(look_css(Look()), ":root")  # neutral + padrão não muda nada
+    assert "--primary" not in _vars(look_css(Look()), ":root")  # neutral + default changes nothing
 
 
 def test_radius_scale_and_motion_go_to_css():
@@ -98,7 +98,7 @@ def test_radius_scale_and_motion_go_to_css():
     assert "--radius:0.3rem" in css
     assert "--scale:1.1" in css
     assert "transition:none!important" in css
-    assert "::backdrop{transition:none!important" in css  # o fundo do <dialog> e o conteúdo do <details> também
+    assert "::backdrop{transition:none!important" in css  # the <dialog> backdrop and the <details> content too
     assert "::details-content{transition:none!important" in css
     assert "transition:none" not in look_css(Look())
 
@@ -106,7 +106,7 @@ def test_radius_scale_and_motion_go_to_css():
 def test_clean_look_rejects_values_outside_the_options():
     assert _clean_look({"base": "zinc", "radius": 0.5}) == Look(base="zinc", radius=0.5)
     for bad in ({"base": "rosa"}, {"radius": 0.4}, {"scale": 300}, {"mode": "night"}, {"accent": "ouro"}, "x"):
-        with pytest.raises(ValueError, match="aparência"):
+        with pytest.raises(ValueError, match="appearance"):
             _clean_look(bad)
 
 
@@ -129,12 +129,12 @@ def test_sortable_reorders_adds_and_rejects_unknown_or_repeated():
     t.change("order", ["h1", "xx"])
     assert t.state.order == ("h1", "h3", "h2")
     t.change("order", ["h1", "h1"])
-    assert t.state.order in {("h1", "h3", "h2"), ("h1",)}  # repetido não entra duas vezes
+    assert t.state.order in {("h1", "h3", "h2"), ("h1",)}  # a repeat does not enter twice
 
 
 def test_menu_label_and_select_dot_reach_the_renderer():
-    data = _menu_data([MenuLabel("Ir para"), MenuItem("Início", lambda: None), MenuSeparator()])
-    assert data[0] == {"i": 0, "label": "Ir para"}
+    data = _menu_data([MenuLabel("Go to"), MenuItem("Home", lambda: None), MenuSeparator()])
+    assert data[0] == {"i": 0, "label": "Go to"}
     options = make().find("region").props["options"]
     assert options[0]["dot"] == "success"
     assert "icon" not in options[0]
@@ -144,11 +144,11 @@ def test_menu_label_and_select_dot_reach_the_renderer():
 def test_search_button_fab_and_shortcuts():
     t = make()
     assert t.find("search").props["shortcut"] == "ctrl+k"
-    assert "click" not in t.find("search").events  # sem handler, o JS abre a paleta
+    assert "click" not in t.find("search").events  # without a handler, the JS opens the palette
     t.click("search-click")
     t.click("fab")
     assert t.state.clicks == 2
-    assert t.find("keys").props["groups"] == [{"title": "Geral", "keys": [["ctrl+k", "Buscar"]]}]
+    assert t.find("keys").props["groups"] == [{"title": "General", "keys": [["ctrl+k", "Search"]]}]
 
 
 def test_sidebar_brand_group_and_footer():
@@ -165,9 +165,9 @@ def test_theme_toggle_sets_the_theme_and_the_bound_field():
     t = make()
     t.change("theme", "dark")
     assert t.session.theme == "dark"
-    assert t.state.dark is False  # sem campo, só o tema muda
+    assert t.state.dark is False  # without a field, only the theme changes
     t.change("theme-bound", "dark")
     assert t.state.dark is True
-    t.change("theme-bound", "night")  # fora de light/dark: ignorado
+    t.change("theme-bound", "night")  # outside light/dark: ignored
     assert t.session.theme == "dark"
     assert t.state.dark is True

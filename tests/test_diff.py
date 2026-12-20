@@ -1,4 +1,4 @@
-"""Diff: linhas, pareamento, dobras de linhas iguais, marca dentro da linha e validação."""
+"""Diff: lines, pairing, folds of equal lines, in-line marks and validation."""
 
 import pytest
 
@@ -16,7 +16,7 @@ def kinds(rows):
 
 
 def test_numbers_and_signs_for_a_change():
-    rows = diff_rows("um\ndois\n", "um\ntrês\nquatro\n")
+    rows = diff_rows("one\ntwo\n", "one\nthree\nfour\n")
     assert [(r["k"], r["a"], r["b"]) for r in rows] == [
         ("ctx", 1, 1),
         ("del", 2, None),
@@ -78,7 +78,7 @@ def test_invalid_options_raise(bad):
 
 
 def test_line_ending_only_change_is_said_in_a_note():
-    assert Diff("a\r\nb\r\n", "a\nb\n").props["note"] == "Só o fim das linhas mudou (CRLF e LF)"
-    assert Diff("a\nb", "a\nb\n").props["note"] == "Só a quebra no fim do arquivo mudou"
+    assert Diff("a\r\nb\r\n", "a\nb\n").props["note"] == "Only the line endings changed (CRLF and LF)"
+    assert Diff("a\nb", "a\nb\n").props["note"] == "Only the line break at the end of the file changed"
     assert Diff("a\nb", "a\nc").props.get("note") is None
     assert Diff("a", "a").props.get("note") is None

@@ -1,4 +1,4 @@
-"""Calendar, DatePicker, Drawer, HoverCard, Menubar, NavigationMenu e Carousel pela app inteira."""
+"""Calendar, DatePicker, Drawer, HoverCard, Menubar, NavigationMenu and Carousel through the whole app."""
 
 import pytest
 
@@ -41,13 +41,13 @@ def view(s: S):
     with HoverCard(Button("@ardor"), key="card"):
         yield Text("Lib de UI", key="card-text")
     yield Menubar(
-        MenubarMenu("Arquivo", [MenuItem("Abrir", S.did, value="abrir")]),
-        MenubarMenu("Editar", [MenuItem("Desfazer", S.did, value="desfazer"), MenuSeparator()]),
+        MenubarMenu("File", [MenuItem("Open", S.did, value="open")]),
+        MenubarMenu("Edit", [MenuItem("Undo", S.did, value="undo"), MenuSeparator()]),
         key="menubar",
     )
     yield NavigationMenu(
         [
-            NavGroup("Começar", [NavLink("Instalação", S.did, "instalar", "como instalar")]),
+            NavGroup("Get started", [NavLink("Installation", S.did, "install", "how to install")]),
             NavLink("Docs", S.did, "docs"),
         ],
         key="nav",
@@ -98,26 +98,26 @@ def test_hovercard_refuses_content_twice():
         with HoverCard(Button("x"), Text("arg")):
             yield Text("bloco")
 
-    with pytest.raises(TypeError, match="não os dois"):
+    with pytest.raises(TypeError, match="not both"):
         build(bad, S())
 
 
 def test_menubar_items_reach_their_handler_with_value():
     t = Tester(App(S(), view))
     menus = t.find("menubar").props["menus"]
-    assert [m["label"] for m in menus] == ["Arquivo", "Editar"]
+    assert [m["label"] for m in menus] == ["File", "Edit"]
     t.send("menubar", "item:1:0")
-    assert t.state.last == "desfazer"
+    assert t.state.last == "undo"
     t.close()
 
 
 def test_navigation_menu_links_in_groups_and_alone():
     t = Tester(App(S(), view))
     t.send("nav", "link:0:0")
-    assert t.state.last == "instalar"
+    assert t.state.last == "install"
     t.send("nav", "link:1")
     assert t.state.last == "docs"
-    assert t.find("nav").props["items"][0]["links"][0]["description"] == "como instalar"
+    assert t.find("nav").props["items"][0]["links"][0]["description"] == "how to install"
     t.close()
 
 

@@ -1,9 +1,9 @@
-"""Os grupos de páginas. Cada módulo registra as suas com `@docs(grupo, Componente)`.
+"""The page groups. Each module registers its own with `@docs(group, Component)`.
 
-Para adicionar um grupo: crie `pages/<grupo>.py`, importe-o aqui e ponha o sub-estado dele em `state.py`.
+To add a group: create `pages/<group>.py`, import it here and put its sub-state in `state.py`.
 """
 
-# ruff: noqa: F401 - importar já registra as páginas; os módulos não precisam estar em __all__
+# ruff: noqa: F401 - importing already registers the pages; the modules need not be in __all__
 from . import (
     actions,
     blocks,

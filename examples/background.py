@@ -1,4 +1,4 @@
-"""Trabalho pesado sem travar a tela: `background` com progresso, handler `async` e timer com `every`.
+"""Heavy work without freezing the UI: `background` with progress, an `async` handler and a timer with `every`.
 
 uv run python examples/background.py [--web]
 """
@@ -11,17 +11,17 @@ from ardor import App, Button, Column, Header, Row, State, Text, ThemeToggle, ba
 
 
 def crunch(steps: int):
-    """Roda numa thread: cada yield vira progresso na tela."""
+    """Runs in a thread: each yield becomes progress on screen."""
     for i in range(1, steps + 1):
         time.sleep(0.15)
         yield i * 100 // steps
-    return "pronto"
+    return "done"
 
 
 class Jobs(State):
     progress: int = 0
     running: bool = False
-    status: str = "parado"
+    status: str = "idle"
     clock: str = ""
     ticking: bool = False
 
@@ -34,12 +34,12 @@ class Jobs(State):
 
     def on_done(self, result: str) -> None:
         self.running = False
-        toast(f"Tarefa: {result}", tone="success")
+        toast(f"Job: {result}", tone="success")
 
     async def fetch(self) -> None:
-        self.status = "buscando..."  # aparece na tela já, antes do await
+        self.status = "fetching..."  # shows on screen right away, before the await
         await asyncio.sleep(1.2)
-        self.status = f"atualizado às {datetime.now():%H:%M:%S}"
+        self.status = f"updated at {datetime.now():%H:%M:%S}"
 
     def toggle_clock(self) -> None:
         self.ticking = not self.ticking
@@ -53,19 +53,19 @@ class Jobs(State):
 
 
 def view(s: Jobs):
-    with Header("Trabalho em segundo plano"):
+    with Header("Background work"):
         yield ThemeToggle()
     with Column(gap=5, pad=6):
         with Row(gap=3):
-            yield Button("Rodar tarefa", icon="play", on_click=Jobs.start, loading=s.running, variant="primary")
+            yield Button("Run job", icon="play", on_click=Jobs.start, loading=s.running, variant="primary")
             yield Text(f"{s.progress}%", key="progress")
         with Row(gap=3):
-            yield Button("Buscar (async)", icon="refresh-cw", on_click=Jobs.fetch, variant="outline")
+            yield Button("Fetch (async)", icon="refresh-cw", on_click=Jobs.fetch, variant="outline")
             yield Text(s.status, muted=True)
         with Row(gap=3):
-            yield Button("Parar relógio" if s.ticking else "Ligar relógio", icon="clock", on_click=Jobs.toggle_clock)
+            yield Button("Stop clock" if s.ticking else "Start clock", icon="clock", on_click=Jobs.toggle_clock)
             yield Text(s.clock or "--:--:--", weight="medium")
 
 
 if __name__ == "__main__":
-    App(Jobs(), view, title="Segundo plano").run()
+    App(Jobs(), view, title="Background").run()

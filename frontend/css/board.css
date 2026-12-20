@@ -1,4 +1,4 @@
-/* Quadros: Kanban (colunas e cartões arrastáveis) e Tour (recorte e balão sobre a página). */
+/* Boards: Kanban (draggable columns and cards) and Tour (cutout and bubble over the page). */
 @layer components {
   /* ---- Kanban */
   .ui-kanban {
@@ -10,10 +10,10 @@
     align-items: flex-start;
     gap: 1rem;
     overflow-x: auto;
-    padding: 2px; /* o anel de foco dos cartões não é cortado */
+    padding: 2px; /* the cards' focus ring is not clipped */
   }
   .ui-kanban-col {
-    flex: 1 1 15rem; /* encolhe até 11rem antes de o quadro rolar para o lado */
+    flex: 1 1 15rem; /* shrinks down to 11rem before the board scrolls sideways */
     display: flex;
     flex-direction: column;
     gap: 0.75rem;
@@ -126,7 +126,7 @@
     white-space: nowrap;
   }
 
-  /* ---- Tour: a camada é um popover manual (fica acima de tudo); o recorte escurece o resto pela sombra */
+  /* ---- Tour: the layer is a manual popover (sits above everything); the cutout darkens the rest with a shadow */
   .ui-tour {
     inset: 0;
     width: 100%;

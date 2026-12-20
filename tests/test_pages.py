@@ -1,4 +1,4 @@
-"""`App(pages=...)`, `navigate`, `current_page`, `Outlet` e o `to=` dos componentes de navegação."""
+"""`App(pages=...)`, `navigate`, `current_page`, `Outlet` and the `to=` of navigation components."""
 
 import pytest
 
@@ -47,13 +47,13 @@ def orders(s: Shop):
 def shell(s: Shop):
     with Row():
         with Sidebar(title="Loja"):
-            yield NavItem("Início", to="home")
-            yield NavItem("Pedidos", to="orders")
+            yield NavItem("Home", to="home")
+            yield NavItem("Orders", to="orders")
         with Column():
             yield Breadcrumb([("Loja", "home"), (current_page(), current_page())], to=True)
             yield Link("ir", to="orders", key="link")
             yield Outlet()
-            yield CommandPalette(items=[MenuItem("Pedidos", to="orders")], key="palette")
+            yield CommandPalette(items=[MenuItem("Orders", to="orders")], key="palette")
 
 
 def open_app() -> Tester:
@@ -64,11 +64,11 @@ def test_first_page_is_default_and_navigation_swaps_page_and_marks_item():
     t = open_app()
     assert t.page == "home"
     assert "home" in t.texts()
-    assert [n.props["active"] for n in (t.find("Início"), t.find("Pedidos"))] == [True, False]
-    t.click("Pedidos")
+    assert [n.props["active"] for n in (t.find("Home"), t.find("Orders"))] == [True, False]
+    t.click("Orders")
     assert t.page == "orders"
     assert "orders 0" in t.texts()
-    assert [n.props["active"] for n in (t.find("Início"), t.find("Pedidos"))] == [False, True]
+    assert [n.props["active"] for n in (t.find("Home"), t.find("Orders"))] == [False, True]
     t.close()
 
 
@@ -76,7 +76,7 @@ def test_to_works_in_link_breadcrumb_and_palette():
     t = open_app()
     t.click("link")
     assert t.page == "orders"
-    t.send("Trilha", "click", "home")
+    t.send("Breadcrumb", "click", "home")
     assert t.page == "home"
     t.send("palette", "item:0")
     assert t.page == "orders"
@@ -88,7 +88,7 @@ def test_navigate_effect_and_back_with_history():
     t.navigate("orders")
     t.navigate(-1)
     assert t.page == "home"
-    t.navigate(-1)  # sem histórico: fica
+    t.navigate(-1)  # no history: stays
     assert t.page == "home"
     t.session.submit(t.session.apply_handler, Shop.open_orders).result()
     t.settle()
@@ -105,8 +105,8 @@ def test_unknown_page_is_a_clear_error_and_discards_the_draft():
     t.settle()
     assert t.state.visits == 0
     assert t.page == "home"
-    assert t.toasts  # o erro foi mostrado
-    with pytest.raises(ValueError, match="página desconhecida"):
+    assert t.toasts  # the error was shown
+    with pytest.raises(ValueError, match="unknown page"):
         t.navigate("nope")
     t.close()
 
@@ -149,16 +149,16 @@ def test_forward_redoes_back_and_mouse_side_buttons_walk_the_history():
     t.navigate(-1)
     t.navigate(1)
     assert t.page == "orders"
-    t.navigate(1)  # nada a refazer: fica
+    t.navigate(1)  # nothing to redo: stays
     assert t.page == "orders"
-    t.session.event("app", "nav", -1)  # botão de voltar do mouse
+    t.session.event("app", "nav", -1)  # mouse back button
     t.settle()
     assert t.page == "home"
     t.session.event("app", "nav", 1)
     t.settle()
     assert t.page == "orders"
     t.navigate(-1)
-    t.navigate("orders")  # navegar de novo esquece o que tinha sido desfeito
+    t.navigate("orders")  # navigating again forgets what had been undone
     t.navigate(1)
     assert t.page == "orders"
     t.close()

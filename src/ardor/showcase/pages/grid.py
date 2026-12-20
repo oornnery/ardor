@@ -1,4 +1,4 @@
-"""DataGrid: grade editável com colunas tipadas."""
+"""DataGrid: an editable grid with typed columns."""
 
 from __future__ import annotations
 
@@ -10,16 +10,16 @@ from ardor import DataGrid, GridColumn, GridEdit, State, Text
 from ..kit import demo, page
 from ..registry import docs
 
-STATUS = ("A fazer", "Em andamento", "Revisão", "Feito")
-TAGS = ("Design", "Backend", "Bug", "Docs", "Urgente")
-OWNERS = ("Ana", "Bruno", "Carla", "Diego")
+STATUS = ("To do", "In progress", "Review", "Done")
+TAGS = ("Design", "Backend", "Bug", "Docs", "Urgent")
+OWNERS = ("Ann", "Ben", "Cara", "Dan")
 
 
 @dataclass(frozen=True, slots=True)
 class Task:
     id: int
     title: str
-    status: str | None = "A fazer"
+    status: str | None = "To do"
     tags: tuple[str, ...] = ()
     owner: str | None = None
     due: date | None = None
@@ -29,29 +29,29 @@ class Task:
 
 
 TASKS = (
-    Task(1, "Desenhar a tela de login", "Em andamento", ("Design",), "Ana", date(2026, 12, 28), 5, False),
-    Task(2, "Migrar a tabela de pedidos", "A fazer", ("Backend", "Urgente"), "Bruno", date(2026, 12, 22), 8.5),
-    Task(3, "Corrigir o filtro de datas", "Revisão", ("Bug",), "Carla", date(2026, 12, 21), 2, False),
+    Task(1, "Design the login screen", "In progress", ("Design",), "Ann", date(2026, 12, 28), 5, False),
+    Task(2, "Migrate the orders table", "To do", ("Backend", "Urgent"), "Ben", date(2026, 12, 22), 8.5),
+    Task(3, "Fix the date filter", "Review", ("Bug",), "Cara", date(2026, 12, 21), 2, False),
     Task(
         4,
-        "Escrever o guia de início",
-        "Feito",
+        "Write the getting started guide",
+        "Done",
         ("Docs",),
-        "Diego",
+        "Dan",
         date(2026, 12, 15),
         3,
         True,
-        "https://example.com/guia",
+        "https://example.com/guide",
     ),
 )
 COLUMNS = (
-    GridColumn("title", "Título", width=240, required=True),
+    GridColumn("title", "Title", width=240, required=True),
     GridColumn("status", "Status", "select", STATUS, width=140),
-    GridColumn("tags", "Etiquetas", "multi", TAGS, width=200),
-    GridColumn("owner", "Responsável", "select", OWNERS, width=130),
-    GridColumn("due", "Prazo", "date", width=120),
-    GridColumn("estimate", "Estimativa (h)", "number", width=130),
-    GridColumn("done", "Feito", "checkbox", width=80),
+    GridColumn("tags", "Tags", "multi", TAGS, width=200),
+    GridColumn("owner", "Owner", "select", OWNERS, width=130),
+    GridColumn("due", "Due", "date", width=120),
+    GridColumn("estimate", "Estimate (h)", "number", width=130),
+    GridColumn("done", "Done", "checkbox", width=80),
     GridColumn("link", "Link", "url", width=200),
 )
 
@@ -59,13 +59,13 @@ COLUMNS = (
 class GridState(State):
     rows: tuple[Task, ...] = TASKS
     next_id: int = 5
-    last: str = "Clique numa célula e digite, ou use as setas e Enter."
+    last: str = "Click a cell and type, or use the arrows and Enter."
     order: str = ""
 
     def edit(self, edit: GridEdit) -> None:
         self.rows = edit.apply(self.rows)
         cells = edit.cells
-        self.last = f"{len(cells)} célula(s): {edit.key} = {edit.value!r}"
+        self.last = f"{len(cells)} cell(s): {edit.key} = {edit.value!r}"
 
     def add(self) -> None:
         self.rows = (*self.rows, Task(self.next_id, ""))
@@ -73,7 +73,7 @@ class GridState(State):
 
     def delete(self, ids: tuple[int, ...]) -> None:
         self.rows = tuple(r for r in self.rows if r.id not in ids)
-        self.last = f"{len(ids)} linha(s) apagada(s)"
+        self.last = f"{len(ids)} row(s) deleted"
 
     def columns(self, layout: tuple[tuple[str, int | None], ...]) -> None:
         self.order = ", ".join(f"{k}:{w or 'auto'}" for k, w in layout)
@@ -87,47 +87,48 @@ def grid_basic(s):
         on_add=GridState.add,
         on_delete=GridState.delete,
         on_columns=GridState.columns,
-        label="Tarefas",
+        label="Tasks",
         key="tasks-grid",
     )
     yield Text(s.grid.last, muted=True, size="sm")
-    yield Text(f"{len(s.grid.rows)} tarefa(s) · colunas: {s.grid.order or 'ordem original'}", muted=True, size="sm")
+    yield Text(f"{len(s.grid.rows)} task(s) · columns: {s.grid.order or 'original order'}", muted=True, size="sm")
 
 
 def grid_readonly(s):
     cols = (
-        GridColumn("title", "Título"),
+        GridColumn("title", "Title"),
         GridColumn("status", "Status", "select", STATUS),
-        GridColumn("done", "Feito", "checkbox"),
+        GridColumn("done", "Done", "checkbox"),
     )
-    yield DataGrid(s.grid.rows, cols, label="Tarefas, só leitura")
+    yield DataGrid(s.grid.rows, cols, label="Tasks, read-only")
 
 
 @docs("data", "DataGrid")
 def data_grid(s):
     yield page(
         "DataGrid",
-        "Grade editável no estilo de uma tabela de banco de dados de app de notas: cada coluna tem um tipo e a "
-        "célula se edita no lugar. Teclado de planilha, intervalo, copiar e colar TSV, e largura e ordem de colunas "
-        "que se arrastam.",
+        "An editable grid in the style of a notes app database table: each column has a type and the "
+        "cell is edited in place. Spreadsheet keyboard, ranges, TSV copy and paste, and draggable column "
+        "width and order.",
         demo(
             grid_basic,
-            "Tarefas",
-            "Clique numa célula; setas, Tab e Enter andam; digitar edita; Esc cancela; Delete limpa; Shift+setas ou "
-            "arrastar escolhem um intervalo; Ctrl+C e Ctrl+V copiam e colam TSV. Marque linhas e use Delete (ou o "
-            "botão direito) para apagar. Na data, o botão abre o calendário; no link, Ctrl+clique abre a página. "
-            "Seta para cima no primeiro item vai ao cabeçalho: Alt+←/→ move a coluna e Alt+Shift+←/→ muda a largura; "
-            "seta para a esquerda vai à caixa de marcar e Espaço marca. Valor recusado pelo Python volta ao anterior.",
+            "Tasks",
+            "Click a cell; arrows, Tab and Enter move; typing edits; Esc cancels; Delete clears; Shift+arrows or "
+            "dragging select a range; Ctrl+C and Ctrl+V copy and paste TSV. Check rows and use Delete (or right "
+            "click) to remove them. On a date, the button opens the calendar; on a link, Ctrl+click opens the page. "
+            "Up arrow on the first item goes to the header: Alt+←/→ moves the column and Alt+Shift+←/→ changes the "
+            "width; left arrow goes to the checkbox and Space checks. A value Python rejects "
+            "reverts to the previous one.",
         ),
-        demo(grid_readonly, "Só de leitura", "Sem `on_edit` nada se edita; a navegação e a cópia continuam."),
+        demo(grid_readonly, "Read-only", "Without `on_edit` nothing is edited; navigation and copy still work."),
         props={
-            "rows": "Tupla de dicts ou de objetos com `id` (texto ou inteiro, único).",
-            "columns": "Lista de `GridColumn(key, title, type, options, width, editable, required)`.",
-            "on_edit": "Handler `(state, edit)`: um `GridEdit` já validado e convertido; `edit.apply(rows)` grava.",
-            "on_add": 'Handler `(state)` da linha "+ Nova".',
-            "on_delete": "Handler `(state, ids)` das linhas marcadas (Delete ou o menu da linha).",
-            "on_columns": "Handler `(state, ((chave, largura), ...))` depois de arrastar ou redimensionar uma coluna.",
-            "label": "Nome da grade para leitores de tela.",
+            "rows": "Tuple of dicts or objects with an `id` (text or integer, unique).",
+            "columns": "List of `GridColumn(key, title, type, options, width, editable, required)`.",
+            "on_edit": "Handler `(state, edit)`: a validated and converted `GridEdit`; `edit.apply(rows)` writes it.",
+            "on_add": 'Handler `(state)` for the "+ New" row.',
+            "on_delete": "Handler `(state, ids)` for the checked rows (Delete or the row menu).",
+            "on_columns": "Handler `(state, ((key, width), ...))` after dragging or resizing a column.",
+            "label": "Grid name for screen readers.",
         },
         also=("GridColumn", "GridEdit"),
     )

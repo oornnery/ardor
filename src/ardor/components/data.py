@@ -1,7 +1,7 @@
-"""Dados: tabela virtual (fatias vindas do Python), lista, paginação, log e árvore.
+"""Data: virtual table (slices from Python), list, pagination, log and tree.
 
-As linhas de uma `Table` nunca vão para a árvore: ficam em `node.data`, e o JS pede só as visíveis com
-`UI.transport.rows(id, start, end)`. `slice_rows` devolve `{"rows": [dict por coluna], "count": n}`.
+The rows of a `Table` never go into the tree: they stay in `node.data`, and the JS asks only for the visible ones with
+`UI.transport.rows(id, start, end)`. `slice_rows` returns `{"rows": [dict per column], "count": n}`.
 """
 
 from __future__ import annotations
@@ -13,6 +13,7 @@ from typing import Any, Literal
 from ..icons import icon_svg
 from ..tree import UNSET, Node, Text, bind, coerce, current_builder
 from .content import Tone
+from .layout import _clean_scroll
 from .overlay import MenuEntry, MenuItem, _menu_data
 
 type Handler = Callable[..., Any]
@@ -20,7 +21,7 @@ type Align = Literal["left", "center", "right"]
 
 
 def _group(text: str) -> str:
-    """Troca os separadores de `1,234.50` para o padrão brasileiro `1.234,50`."""
+    """Swap the separators of `1,234.50` to the Brazilian standard `1.234,50`."""
     return text.replace(",", "\0").replace(".", ",").replace("\0", ".")
 
 
@@ -32,7 +33,7 @@ def _date(value: Any) -> str:
     return value.strftime("%d/%m/%Y") if hasattr(value, "strftime") else str(value)
 
 
-# atalhos de `TableColumn(format=...)`; um valor que não casa com o formato aparece como texto
+# shortcuts of `TableColumn(format=...)`; a value that does not match the format shows as text
 FORMATS: dict[str, Callable[[Any], str]] = {
     "number": _number,
     "money": lambda value: f"R$ {_group(f'{value:,.2f}')}",
@@ -45,11 +46,11 @@ _NUMERIC = frozenset({"number", "money", "percent"})
 
 @dataclass(frozen=True, slots=True)
 class TableColumn:
-    """Coluna da `Table`. `name` é a chave da linha (ou o índice, se a linha for tupla).
+    """`Table` column. `name` is the row key (or the index, if the row is a tuple).
 
-    `format` é um atalho (`"number"`, `"money"`, `"percent"`, `"date"`, `"datetime"`) ou uma função do valor
-    para texto; números ficam à direita. `badge` (mapa valor -> tom, ou função) mostra o valor num `Badge`.
-    `searchable` marca as colunas que o filtro do `DataTable` olha (nenhuma marcada = todas).
+    `format` is a shortcut (`"number"`, `"money"`, `"percent"`, `"date"`, `"datetime"`) or a function from value
+    to text; numbers go right. `badge` (map value -> tone, or function) shows the value in a `Badge`.
+    `searchable` marks the columns the `DataTable` filter looks at (none marked = all).
     """
 
     name: str
@@ -63,7 +64,7 @@ class TableColumn:
 
     def __post_init__(self) -> None:
         if isinstance(self.format, str) and self.format not in FORMATS:
-            raise ValueError(f"formato {self.format!r} desconhecido; use {', '.join(FORMATS)} ou uma função")
+            raise ValueError(f"unknown format {self.format!r}; use {', '.join(FORMATS)} or a function")
 
     def to_json(self) -> dict[str, Any]:
         align = self.align or ("right" if self.format in _NUMERIC else "left")
@@ -73,7 +74,7 @@ class TableColumn:
         return out
 
     def raw(self, row: Any, index: int) -> Any:
-        """Valor cru da célula; `index` é a posição da coluna (para linhas em tupla)."""
+        """Raw cell value; `index` is the column position (for tuple rows)."""
         if isinstance(row, dict):
             return row.get(self.name)
         if isinstance(row, (tuple, list)):
@@ -91,7 +92,7 @@ class TableColumn:
         return str(self.format(value) if self.format else value)
 
     def cell(self, value: Any) -> str | dict[str, Any]:
-        """O que vai ao JS: o texto, ou `{"t": texto, "tone": tom}` numa coluna com badge."""
+        """What goes to the JS: the text, or `{"t": text, "tone": tone}` in a column with a badge."""
         text = self.text(value)
         if self.badge is None or not text:
             return text
@@ -123,10 +124,10 @@ def _sort_prop(value: Any, sortable: set[str]) -> tuple[str, bool] | None:
 def _sort_handler(on_sort: Handler | None, setter: Any, sortable: set[str]) -> Handler:
     def handler(state: Any, data: Any) -> None:
         if not isinstance(data, (list, tuple)) or len(data) != 2:
-            raise ValueError("ordenação inválida")
+            raise ValueError("invalid sort")
         col, desc = data
         if not isinstance(col, str) or col not in sortable or not isinstance(desc, bool):
-            raise ValueError("coluna de ordenação inválida")
+            raise ValueError("invalid sort column")
         if on_sort is not None:
             on_sort(state, col, desc)
         else:
@@ -135,38 +136,38 @@ def _sort_handler(on_sort: Handler | None, setter: Any, sortable: set[str]) -> H
     return handler
 
 
-MAX_FILTER = 200  # caracteres de um filtro de coluna
+MAX_FILTER = 200  # characters of a column filter
 
 
 def _column_handler(fn: Handler, names: set[str], shape: str) -> Handler:
-    """Valida o que o cabeçalho manda: `pair` = duas colunas, `text` = coluna e texto, `name` = só a coluna."""
+    """Validate what the header sends: `pair` = two columns, `text` = column and text, `name` = just the column."""
 
     def handler(state: Any, data: Any) -> None:
         if shape == "name":
             if data not in names:
-                raise ValueError("coluna inválida")
+                raise ValueError("invalid column")
             fn(state, data)
             return
         if not isinstance(data, (list, tuple)) or len(data) != 2 or data[0] not in names:
-            raise ValueError("coluna inválida")
+            raise ValueError("invalid column")
         if shape == "pair" and data[1] not in names:
-            raise ValueError("coluna inválida")
+            raise ValueError("invalid column")
         if shape == "text" and not isinstance(data[1], str):
-            raise ValueError("filtro inválido")
+            raise ValueError("invalid filter")
         fn(state, data[0], data[1][:MAX_FILTER] if shape == "text" else data[1])
 
     return handler
 
 
 def _picks_handler(fn: Handler, facets: Mapping[str, Sequence[tuple[str, int]]]) -> Handler:
-    """Valores marcados no menu de uma coluna: só passam os que a coluna oferece."""
+    """Values ticked in a column menu: only those the column offers pass."""
 
     def handler(state: Any, data: Any) -> None:
         if not isinstance(data, (list, tuple)) or len(data) != 2 or data[0] not in facets:
-            raise ValueError("coluna inválida")
+            raise ValueError("invalid column")
         known = {text for text, _ in facets[data[0]]}
         if not isinstance(data[1], (list, tuple)) or not all(value in known for value in data[1]):
-            raise ValueError("opção de filtro inválida")
+            raise ValueError("invalid filter option")
         fn(state, data[0], tuple(dict.fromkeys(data[1])))
 
     return handler
@@ -175,7 +176,7 @@ def _picks_handler(fn: Handler, facets: Mapping[str, Sequence[tuple[str, int]]])
 def _check_handler(valid: Callable[[Any], bool], on_check: Handler) -> Handler:
     def handler(state: Any, data: Any) -> None:
         if not isinstance(data, (list, tuple)) or len(data) != 2 or not isinstance(data[1], bool) or not valid(data[0]):
-            raise ValueError("seleção de linha inválida")
+            raise ValueError("invalid row selection")
         on_check(state, data[0], data[1])
 
     return handler
@@ -184,7 +185,7 @@ def _check_handler(valid: Callable[[Any], bool], on_check: Handler) -> Handler:
 def _bool_handler(fn: Handler) -> Handler:
     def handler(state: Any, data: Any) -> None:
         if not isinstance(data, bool):
-            raise ValueError("seleção inválida")
+            raise ValueError("invalid selection")
         fn(state, data)
 
     return handler
@@ -194,24 +195,24 @@ _MENU_ICONS = {"search": "search", "filter": "list-filter", "hide": "eye-off", "
 
 
 class Table(Node):
-    """Tabela virtual: 50 mil linhas sem pôr nenhuma delas na árvore.
+    """Virtual table: 50 thousand rows without putting any of them in the tree.
 
-    `Table(s.rows, columns=[TableColumn("name", "Nome", sortable=True)], sort=Dash.sort, on_pick=Dash.pick)`.
-    Clique no cabeçalho ordenável emite `sort` com `[coluna, desc]` (o estado ordena as linhas); clique numa
-    linha ou Enter emite `pick` com o índice, trocado pela própria linha antes do handler. Teclado: setas
-    cima/baixo mudam a seleção; Enter escolhe. Arrastar a borda do cabeçalho muda a largura da coluna.
+    `Table(s.rows, columns=[TableColumn("name", "Name", sortable=True)], sort=Dash.sort, on_pick=Dash.pick)`.
+    Clicking a sortable header emits `sort` with `[column, desc]` (the state sorts the rows); clicking a
+    row or Enter emits `pick` with the index, swapped for the row itself before the handler. Keyboard: up/down
+    arrows change the selection; Enter picks. Dragging the header edge changes the column width.
 
-    - `checked=[ids]` liga a coluna de caixas de marcar (`ids` dá o id de cada linha; sem ele, o índice);
-      `on_check(state, id, marcada)` e `on_check_all(state, marcada)` tratam os cliques.
-    - `actions=[MenuItem("Editar", Dash.edit)]` põe um menu ⋯ em cada linha; o handler recebe a linha.
-    - `hidden` esconde colunas pelo nome; `order` diz a ordem delas (as não citadas vêm depois);
-      `fit=True` tira o teto de altura (tabelas paginadas).
-    - `on_reorder(state, coluna, alvo)`: segurar e arrastar um cabeçalho para cima de outro.
-    - `filters={coluna: texto}` troca o clique de ordenar por um menu no cabeçalho, com ordem crescente e
-      decrescente, busca na coluna (`on_filter(state, coluna, texto)`) e ocultar (`on_hide(state, coluna)`).
-      `facets={coluna: [(valor, quantas linhas), ...]}` lista no menu os valores da coluna, com caixas de marcar;
-      `picks={coluna: [valores marcados]}` e `on_picks(state, coluna, valores)`. Filtrar e ordenar as linhas é do
-      estado, como no `sort`.
+    - `checked=[ids]` binds the checkbox column (`ids` gives the id of each row; without it, the index);
+      `on_check(state, id, checked)` and `on_check_all(state, checked)` handle the clicks.
+    - `actions=[MenuItem("Edit", Dash.edit)]` puts a ⋯ menu on each row; the handler receives the row.
+    - `hidden` hides columns by name; `order` gives their order (those not named come after);
+      `fit=True` removes the height cap (paginated tables).
+    - `on_reorder(state, column, target)`: press and drag a header over another.
+    - `filters={column: text}` replaces click-to-sort with a header menu, with ascending and
+      descending order, a search in the column (`on_filter(state, column, text)`) and hide (`on_hide(state, column)`).
+      `facets={column: [(value, row count), ...]}` lists the column values in the menu, with checkboxes;
+      `picks={column: [ticked values]}` and `on_picks(state, column, values)`. Filtering and sorting the rows is up
+      to the state, as with `sort`.
     """
 
     kind = "table"
@@ -226,7 +227,7 @@ class Table(Node):
         on_pick: Handler | None = None,
         selected: int | None = None,
         row_height: int = 40,
-        empty: str = "Nenhum resultado",
+        empty: str = "No results",
         ids: Sequence[int] | None = None,
         checked: Iterable[int] | None = None,
         on_check: Handler | None = None,
@@ -247,7 +248,7 @@ class Table(Node):
         cols = tuple(columns)
         data: Any = rows if isinstance(rows, (list, tuple)) else tuple(rows)
         if ids is not None and len(ids) != len(data):
-            raise ValueError("`ids` precisa ter uma entrada por linha")
+            raise ValueError("`ids` must have one entry per row")
         version = current_builder().table_version(data)
         current_sort, setter = bind(sort, kind="Table")
         sortable = {col.name for col in cols if col.sortable}
@@ -255,7 +256,7 @@ class Table(Node):
         hide = set(hidden)
         menu = tuple(actions)
         rank = {name: position for position, name in enumerate(order)}
-        self.shown = sorted(  # sorted é estável: as colunas fora de `order` ficam na ordem em que vieram
+        self.shown = sorted(  # sorted is stable: columns outside `order` keep the order they came in
             ((index, col) for index, col in enumerate(cols) if col.name not in hide),
             key=lambda pair: rank.get(pair[1].name, len(rank)),
         )
@@ -314,16 +315,17 @@ class Table(Node):
     def _action_handler(self, calls: dict[int, Handler | None]) -> Handler:
         def handler(state: Any, data: Any) -> None:
             if not isinstance(data, (list, tuple)) or len(data) != 2 or not all(type(n) is int for n in data):
-                raise ValueError("ação de linha inválida")
+                raise ValueError("invalid row action")
             row, item = data
             if not 0 <= row < len(self.data) or calls.get(item) is None:
-                raise ValueError("ação de linha inválida")
+                raise ValueError("invalid row action")
             calls[item](state, self.data[row])  # ty: ignore[not-callable]
 
         return handler
 
     def slice_rows(self, start: int, end: int) -> dict[str, Any]:
-        """Fatia `[start, end)` como dicts por coluna (`_id` leva o id, se houver `ids`); o JS pede ao rolar."""
+        """Slice `[start, end)` as dicts per column (`_id` carries the id, if there is `ids`); the JS asks while
+        scrolling."""
         count = len(self.data)
         first = max(0, min(int(start), count))
         last = max(first, min(int(end), count))
@@ -355,11 +357,11 @@ class _ListItem(Node):
 
 
 class List(Node):
-    """Lista simples (não virtual) com escolha: `List(s.items, on_pick=..., selected=0)`.
+    """Simple (non-virtual) list with choice: `List(s.items, on_pick=..., selected=0)`.
 
-    `render(item)` pode devolver um componente ou texto; sem ele, o item vira texto. Clique ou Enter emite
-    `pick` com o índice, trocado pelo item antes do handler. `disabled(item)` devolve True para o item que não
-    pode ser escolhido (as setas pulam). Setas, Home/End, PageUp/PageDown e a primeira letra navegam.
+    `render(item)` can return a component or text; without it, the item becomes text. Click or Enter emits
+    `pick` with the index, swapped for the item before the handler. `disabled(item)` returns True for the item that
+    cannot be chosen (arrows skip it). Arrows, Home/End, PageUp/PageDown and the first letter navigate.
     """
 
     kind = "list"
@@ -372,7 +374,7 @@ class List(Node):
         on_pick: Handler | None = None,
         selected: int | None = None,
         disabled: Callable[[Any], bool] | None = None,
-        empty: str = "Nenhum item",
+        empty: str = "No items",
         **props: Any,
     ) -> None:
         data = tuple(items)
@@ -394,15 +396,15 @@ class List(Node):
         if isinstance(data, bool) or not isinstance(data, int) or not 0 <= data < len(self.data):
             return None
         if data in self.off:
-            raise ValueError("item desabilitado")
+            raise ValueError("item disabled")
         return self.data[data]
 
 
-# ---------------------------------------------------------------- paginação, log e árvore
+# ---------------------------------------------------------------- pagination, log and tree
 
 
 class Pagination(Node):
-    """Páginas numeradas; `page` liga ao estado como os outros controles (`Pagination(Dash.page, pages=10)`)."""
+    """Numbered pages; `page` binds to state like the other controls (`Pagination(Dash.page, pages=10)`)."""
 
     kind = "pagination"
 
@@ -422,7 +424,7 @@ class Pagination(Node):
 
         def clean(data: Any) -> int:
             if isinstance(data, bool) or not isinstance(data, int):
-                raise ValueError("página esperada")
+                raise ValueError("page expected")
             return max(1, min(data, total))
 
         super().__init__(page=page, pages=total, **props)
@@ -430,18 +432,24 @@ class Pagination(Node):
 
 
 class Log(Node):
-    """Linhas em monospace; com `follow=True` (padrão) rola sozinho para o fim quando chegam novas."""
+    """Monospace lines; with `follow=True` (default) it scrolls to the end on its own when new ones arrive.
+
+    `on_scroll(state, event)` is the one from `Scroll`: receives a `ScrollEvent`.
+    """
 
     kind = "log"
 
-    def __init__(self, lines: str | Iterable[Any] = (), *, follow: bool = True, **props: Any) -> None:
+    def __init__(
+        self, lines: str | Iterable[Any] = (), *, follow: bool = True, on_scroll: Handler | None = None, **props: Any
+    ) -> None:
         text = lines.splitlines() if isinstance(lines, str) else [str(line) for line in lines]
         super().__init__(lines=text, follow=follow, **props)
+        self.on("scroll", on_scroll, clean=_clean_scroll)
 
 
 @dataclass(frozen=True, slots=True)
 class TreeItem:
-    """Nó da `Tree`: `TreeItem("db", "Banco", [TreeItem("tables", "Tabelas")])`."""
+    """`Tree` node: `TreeItem("db", "Database", [TreeItem("tables", "Tables")])`."""
 
     id: str
     label: str
@@ -468,7 +476,7 @@ def _tree_pick_handler(by_key: dict[str, Any], on_pick: Handler | None, setter: 
 
     def handler(state: Any, data: Any) -> None:
         if not isinstance(data, str) or data not in by_key:
-            raise ValueError("nó da árvore inválido")
+            raise ValueError("invalid tree node")
         item_id = by_key[data]
         if on_pick is not None:
             on_pick(state, item_id)
@@ -486,10 +494,10 @@ def _tree_toggle_handler(
 
     def handler(state: Any, data: Any) -> None:
         if not isinstance(data, (list, tuple)) or len(data) != 2:
-            raise ValueError("expansão inválida")
+            raise ValueError("invalid expansion")
         key, open_ = data
         if not isinstance(key, str) or key not in by_key or not isinstance(open_, bool):
-            raise ValueError("expansão inválida")
+            raise ValueError("invalid expansion")
         item_id = by_key[key]
         if on_toggle is not None:
             on_toggle(state, item_id, open_)
@@ -505,10 +513,10 @@ def _tree_toggle_handler(
 
 
 class Tree(Node):
-    """Árvore ARIA (setas, Home/End, Enter). `expanded` e `selected` ligam ao estado como nos outros controles.
+    """ARIA tree (arrows, Home/End, Enter). `expanded` and `selected` bind to state like the other controls.
 
-    `Tree(items, expanded=Dash.expanded, selected=Dash.selected)`: eventos `pick` (id do nó) e
-    `toggle` (`[id, aberto]`). Sem ligação, JS ainda abre/fecha e seleciona localmente.
+    `Tree(items, expanded=Dash.expanded, selected=Dash.selected)`: `pick` (node id) and
+    `toggle` (`[id, open]`) events. Without binding, the JS still opens/closes and selects locally.
     """
 
     kind = "tree"

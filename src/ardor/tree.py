@@ -1,8 +1,8 @@
-"""A árvore de nós, a montagem da view e o diff que vira patches.
+"""The node tree, view building and the diff that becomes patches.
 
-Uma view é uma função do estado que faz `yield` dos nós (ou devolve um). `with Row():` põe dentro da linha o
-que for produzido no bloco. A cada mudança a view roda inteira; `diff` compara com a árvore anterior (casando
-filhos pela `key`, ou pela posição) e devolve só os patches do que mudou.
+A view is a function of the state that `yield`s nodes (or returns one). `with Row():` puts inside the row what
+is produced in the block. On each change the whole view runs; `diff` compares with the previous tree (matching
+children by `key`, or by position) and returns only the patches for what changed.
 """
 
 from __future__ import annotations
@@ -21,15 +21,15 @@ UNSET: Any = type("Unset", (), {"__repr__": lambda self: "UNSET"})()
 
 @dataclass(frozen=True, slots=True)
 class Callback:
-    """Um handler e o `value=` que substitui o valor do evento (para ações por item, sem lambda)."""
+    """A handler and the `value=` that replaces the event value (for per-item actions, no lambda)."""
 
     fn: Callable[..., Any]
     value: Any = UNSET
-    clean: Callable[[Any], Any] | None = None  # valida o dado da página antes de o handler do usuário vê-lo
+    clean: Callable[[Any], Any] | None = None  # validates the page data before the user's handler sees it
 
 
 class Node:
-    """Um nó da árvore. Subclasses definem `kind` (o nome do componente no renderizador)."""
+    """A tree node. Subclasses define `kind` (the component name in the renderer)."""
 
     kind: ClassVar[str] = "box"
 
@@ -41,14 +41,14 @@ class Node:
         self.events: dict[str, Callback] = {}
         self.key = key
         self.id = 0
-        self.data: Any = None  # o que fica no Python e não vai ao JS (as linhas de uma tabela)
+        self.data: Any = None  # what stays in Python and does not go to JS (a table's rows)
         self._entered = False
 
     def on(
         self, name: str, fn: Callable[..., Any] | None, value: Any = UNSET, *, clean: Callable[[Any], Any] | None = None
     ) -> Self:
-        """Liga um evento a um handler. `fn=None` não liga nada (fica fácil repassar argumentos opcionais).
-        `clean` valida o dado que vem da página; o handler recebe o que ele devolver."""
+        """Bind an event to a handler. `fn=None` binds nothing (makes passing optional arguments easy).
+        `clean` validates the data coming from the page; the handler receives what it returns."""
         if fn is not None:
             self.events[name] = Callback(fn, value, clean)
         return self
@@ -56,9 +56,11 @@ class Node:
     def __enter__(self) -> Self:
         builder = _builder.get(None)
         if builder is None:
-            raise RuntimeError(f"`with {type(self).__name__}(...)` só funciona dentro de uma view")
+            raise RuntimeError(f"`with {type(self).__name__}(...)` only works inside a view")
         if self.children:
-            raise TypeError(f"{type(self).__name__}: passe os filhos como argumentos ou pelo bloco `with`, não os dois")
+            raise TypeError(
+                f"{type(self).__name__}: pass the children as arguments or through the `with` block, not both"
+            )
         builder.add(self)
         builder.stack.append(self)
         self._entered = True
@@ -66,12 +68,12 @@ class Node:
 
     def __exit__(self, *exc: object) -> None:
         builder = _builder.get(None)
-        if builder is None:  # a view deu erro e o gerador está sendo fechado depois da montagem: nada a desfazer
+        if builder is None:  # the view raised and the generator is being closed after the build: nothing to undo
             return
         builder.stack.pop()
 
     def transform_event(self, name: str, data: Any) -> Any:
-        """Converte o dado de um evento antes do handler (a tabela troca o índice pela linha)."""
+        """Convert an event's data before the handler (the table swaps the index for the row)."""
         return data
 
     def to_json(self) -> dict[str, Any]:
@@ -89,7 +91,7 @@ class Node:
 
 
 class Text(Node):
-    """Texto simples (`mono=True` para endereços e IDs). Também é o que uma `str` produzida pela view vira."""
+    """Plain text (`mono=True` for addresses and IDs). It is also what a `str` yielded by the view becomes."""
 
     kind = "text"
 
@@ -111,13 +113,13 @@ class Text(Node):
 
 
 class Fragment(Node):
-    """Vários nós sem caixa própria (`display: contents`): o resultado de um `lazy` que produz mais de um."""
+    """Several nodes with no box of their own (`display: contents`): the result of a `lazy` yielding several."""
 
     kind = "fragment"
 
 
 class View(Node):
-    """A raiz: uma coluna que ocupa a janela."""
+    """The root: a column that fills the window."""
 
     kind = "view"
 
@@ -129,16 +131,16 @@ def coerce(value: Any) -> Node:
         return Text(value)
     if inspect.isgenerator(value):
         raise TypeError(
-            "uma sub-view (gerador) foi passada como argumento; use o bloco: `with Column(): yield sub_view(s)`"
+            "a sub-view (generator) was passed as an argument; use the block: `with Column(): yield sub_view(s)`"
         )
-    raise TypeError(f"a view produziu {type(value).__name__}; produza um componente ou um texto")
+    raise TypeError(f"the view yielded {type(value).__name__}; yield a component or a text")
 
 
-# ---------------------------------------------------------------- montagem
+# ---------------------------------------------------------------- building
 
 
 class Builder:
-    """Roda a view e junta os nós. Existe só durante a montagem (via ContextVar)."""
+    """Run the view and gather the nodes. Exists only during the build (via ContextVar)."""
 
     def __init__(self, state: State, lazy_cache: dict[Any, Node], tables: dict[int, int]) -> None:
         self.state = state
@@ -147,7 +149,7 @@ class Builder:
         self.lazy_next: dict[Any, Node] = {}
         self.tables_prev = tables
         self.tables_next: dict[int, int] = {}
-        self.rows_kept: list[Any] = []  # segura as linhas da montagem para o id delas não ser reaproveitado
+        self.rows_kept: list[Any] = []  # holds the build's rows so their id is not reused
 
     def add(self, node: Node) -> None:
         self.stack[-1].children.append(node)
@@ -165,7 +167,7 @@ class Builder:
         if inspect.isgenerator(result):
             for item in result:
                 if inspect.isgenerator(item) or isinstance(item, (list, tuple)):
-                    self.collect(item)  # `yield sub_view(x)`: a sub-view entra no mesmo lugar
+                    self.collect(item)  # `yield sub_view(x)`: the sub-view goes in the same place
                 elif item is not None:
                     self.add(coerce(item))
         elif isinstance(result, (list, tuple)):
@@ -175,7 +177,7 @@ class Builder:
             self.add(coerce(result))
 
     def table_version(self, rows: Any) -> int:
-        """Versão das linhas de uma tabela: muda quando o objeto das linhas muda (o estado é imutável)."""
+        """Version of a table's rows: changes when the rows object changes (state is immutable)."""
         key = id(rows)
         version = self.tables_prev.get(key) or self.tables_next.get(key) or next(_versions)
         self.tables_next[key] = version
@@ -190,7 +192,7 @@ _versions = count(1)
 def current_builder() -> Builder:
     builder = _builder.get(None)
     if builder is None:
-        raise RuntimeError("isto só funciona durante a montagem de uma view")
+        raise RuntimeError("this only works while a view is being built")
     return builder
 
 
@@ -211,18 +213,20 @@ def build(
 
 
 def _check_keys(root: Node) -> None:
-    """Duas `key=` iguais entre irmãos confundiriam o diff (um nó ficaria órfão na tela)."""
+    """Two equal `key=` among siblings would confuse the diff (a node would be left orphaned on screen)."""
     for node in iter_nodes(root):
         keys = [c.key for c in node.children if c.key is not None]
         if len(keys) != len(set(keys)):
             repeated = next(k for k in keys if keys.count(k) > 1)
-            raise ValueError(f"key={repeated!r} repetida dentro do mesmo {node.kind}; cada irmão precisa de uma única")
+            raise ValueError(
+                f"key={repeated!r} is repeated inside the same {node.kind}; each sibling needs a unique one"
+            )
 
 
 def lazy(fn: Callable[..., Any], *args: Any, key: str | int | None = None) -> Node:
-    """Reaproveita a subárvore de `fn(*args)` da montagem anterior quando os argumentos são os mesmos.
+    """Reuse the subtree of `fn(*args)` from the previous build when the arguments are the same.
 
-    Os argumentos precisam ser comparáveis por hash (estados, tuplas, textos). O diff pula a subárvore inteira.
+    The arguments must be hashable (states, tuples, texts). The diff skips the whole subtree.
     """
     builder = current_builder()
     try:
@@ -243,11 +247,11 @@ def lazy(fn: Callable[..., Any], *args: Any, key: str | int | None = None) -> No
     return node
 
 
-# ---------------------------------------------------------------- ligação de controles ao estado
+# ---------------------------------------------------------------- binding controls to the state
 
 
 class Setter:
-    """Handler que grava o valor do evento num caminho do estado (o controle ligado sem handler)."""
+    """Handler that writes the event value to a state path (the control bound without a handler)."""
 
     __slots__ = ("path", "wrap")
 
@@ -268,27 +272,27 @@ class Setter:
         return f"Setter({'.'.join(map(str, self.path))})"
 
 
-def bind(target: Any, *, kind: str = "valor") -> tuple[Any, Setter | None]:
-    """Valor atual e quem grava, para um controle que recebeu um `FieldRef`, um `Field` ou um valor simples.
+def bind(target: Any, *, kind: str = "value") -> tuple[Any, Setter | None]:
+    """Current value and the writer, for a control that got a `FieldRef`, a `Field` or a plain value.
 
-    - `Switch(Dash.dark)`: lê `s.dark` e grava sozinho.
-    - `Input(s.name)`: acha o `Field` pela identidade, lê o texto e grava um `Field` novo.
-    - `Switch(True, on_change=...)`: só o valor; quem grava é o handler.
+    - `Switch(Dash.dark)`: reads `s.dark` and writes on its own.
+    - `Input(s.name)`: finds the `Field` by identity, reads the text and writes a new `Field`.
+    - `Switch(True, on_change=...)`: the value only; the handler does the writing.
     """
     if isinstance(target, FieldRef):
         state = current_builder().state
         path = find_path(state, target)
         if path is None:
-            raise LookupError(f"{target!r}: não há um {target.owner.__name__} no estado da app")
+            raise LookupError(f"{target!r}: there is no {target.owner.__name__} in the app state")
         return read_path(state, path), Setter(path)
     if isinstance(target, Field):
         builder = _builder.get(None)
         path = find_path(builder.state, target) if builder else None
         if path is None:
-            return target.value, None  # um Field solto (fora do estado): só exibe
+            return target.value, None  # a loose Field (outside the state): display only
         return target.value, Setter(path, Field)
     if isinstance(target, State):
-        raise TypeError(f"passe um campo ({type(target).__name__}.campo) para ligar o {kind}, não o estado inteiro")
+        raise TypeError(f"pass a field ({type(target).__name__}.field) to bind {kind}, not the whole state")
     return target, None
 
 
@@ -303,9 +307,9 @@ def assign(node: Node, ids: Iterator[int]) -> Node:
 
 
 def diff(old: Node, new: Node, ids: Iterator[int], out: list[list[Any]]) -> None:
-    """Acrescenta em `out` os patches que levam `old` a `new`; `new` herda os ids de `old` onde casar."""
+    """Append to `out` the patches that take `old` to `new`; `new` inherits `old`'s ids where they match."""
     if old is new:
-        return  # subárvore reaproveitada por `lazy`: nada mudou
+        return  # subtree reused by `lazy`: nothing changed
     if old.kind != new.kind or old.key != new.key:
         out.append(["replace", old.id, assign(new, ids).to_json()])
         return
@@ -321,9 +325,9 @@ def diff(old: Node, new: Node, ids: Iterator[int], out: list[list[Any]]) -> None
 
 
 def _child_keys(children: list[Node]) -> list[Any]:
-    """Chave de cada filho: a `key=`, ou (tipo, n-ésimo sem key desse tipo).
+    """Key of each child: the `key=`, or (kind, n-th keyless one of that kind).
 
-    Contar por tipo, e não pela posição, deixa um botão sem key depois de uma lista no lugar quando a lista muda.
+    Counting by kind, not by position, keeps a keyless button after a list in place when the list changes.
     """
     seen: dict[str, int] = {}
     keys: list[Any] = []
@@ -343,7 +347,7 @@ def _diff_children(old: Node, new: Node, ids: Iterator[int], out: list[list[Any]
     previous = dict(zip(_child_keys(old.children), old.children, strict=True))
     new_keys = _child_keys(new.children)
     wanted = set(new_keys)
-    # remove primeiro: assim o índice de cada insert vale para o DOM como ele vai estar
+    # remove first: so each insert's index holds for the DOM as it will be
     out.extend(["remove", c.id] for k, c in previous.items() if k not in wanted)
     old_index = {id(c): i for i, c in enumerate(old.children)}
     order_changed = False

@@ -21,10 +21,10 @@
     color: var(--muted-foreground);
   }
 
-  /* Mapa (Leaflet): o css da lib vai na camada base e aqui vem o visual do tema */
+  /* Map (Leaflet): the lib's css goes in the base layer and the theme look comes here */
   .ui-map {
     position: relative;
-    isolation: isolate; /* os z-index internos do leaflet não passam por cima de diálogos e menus */
+    isolation: isolate; /* leaflet's internal z-index values do not go over dialogs and menus */
     min-height: 8rem;
     border: 1px solid var(--border);
     border-radius: var(--radius);

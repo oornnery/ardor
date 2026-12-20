@@ -1,7 +1,7 @@
-"""TreeTable: tabela com linhas em árvore (padrão `treegrid` da WAI-ARIA).
+"""TreeTable: table with tree rows (WAI-ARIA `treegrid` pattern).
 
-Com `expanded` ligado a um campo (ou `on_expand`), só as linhas visíveis (as raízes e os filhos das linhas
-abertas) vão para a página. Sem isso, vão todas e a página abre e fecha sozinha.
+With `expanded` bound to a field (or `on_expand`), only the visible rows (the roots and the children of open
+rows) go to the page. Without that, all go and the page opens and closes them on its own.
 """
 
 from __future__ import annotations
@@ -16,9 +16,9 @@ from .data import Handler, TableColumn, _tree_pick_handler, _tree_toggle_handler
 
 @dataclass(frozen=True, slots=True)
 class TreeRow:
-    """Linha da `TreeTable`: `TreeRow("src", {"name": "src", "size": 0}, [TreeRow(...)])`.
+    """`TreeTable` row: `TreeRow("src", {"name": "src", "size": 0}, [TreeRow(...)])`.
 
-    `cells` é o que a `Table` aceita como linha (dict, tupla ou objeto): cada `TableColumn` lê a sua parte.
+    `cells` is what `Table` accepts as a row (dict, tuple or object): each `TableColumn` reads its part.
     """
 
     id: Any
@@ -36,16 +36,16 @@ def _walk(rows: Iterable[TreeRow]) -> Iterator[TreeRow]:
 
 
 class TreeTable(Node):
-    """Tabela em árvore: a primeira coluna leva o recuo por nível e a seta de abrir/fechar.
+    """Tree table: the first column carries the per-level indent and the open/close arrow.
 
-    `TreeTable(rows, columns, expanded=Files.open, selected=Files.picked)`: `rows` são `TreeRow`; as colunas
-    são `TableColumn` (formato, alinhamento e `badge` como na `Table`). `expanded` (ids abertos) e `selected`
-    (id da linha) ligam ao estado e gravam sozinhos; `on_expand(state, id, aberto)` e `on_select(state, id)`
-    os substituem. Sem `expanded` ligado a um campo nem `on_expand`, a página abre e fecha as linhas sozinha
-    (como a `Tree`) e `expanded` só diz quais nascem abertas.
+    `TreeTable(rows, columns, expanded=Files.open, selected=Files.picked)`: `rows` are `TreeRow`; columns
+    are `TableColumn` (format, alignment and `badge` as in `Table`). `expanded` (open ids) and `selected`
+    (row id) bind to state and write on their own; `on_expand(state, id, open)` and `on_select(state, id)`
+    replace them. Without `expanded` bound to a field or `on_expand`, the page opens and closes rows itself
+    (like `Tree`) and `expanded` only says which start open.
 
-    Teclado: cima/baixo andam; direita abre ou desce ao primeiro filho; esquerda fecha ou sobe ao pai;
-    Home/End; Enter ou Espaço seleciona. Ids repetidos levantam `ValueError`.
+    Keyboard: up/down move; right opens or goes to the first child; left closes or goes to the parent;
+    Home/End; Enter or Space selects. Duplicate ids raise `ValueError`.
     """
 
     kind = "treetable"
@@ -66,7 +66,7 @@ class TreeTable(Node):
         by_key: dict[str, Any] = {}
         for row in _walk(roots):
             if str(row.id) in by_key:
-                raise ValueError(f"id de linha repetido: {row.id!r}")
+                raise ValueError(f"duplicate row id: {row.id!r}")
             by_key[str(row.id)] = row.id
         current_expanded, expanded_setter = bind(expanded, kind="TreeTable")
         current_selected, selected_setter = bind(selected, kind="TreeTable")

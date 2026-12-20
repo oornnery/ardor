@@ -20,7 +20,7 @@
     color: var(--foreground);
   }
   .ui-fieldset-desc {
-    margin: -1rem 0 0; /* a legenda fica fora do fluxo do flex: o gap não vale entre ela e a descrição */
+    margin: -1rem 0 0; /* the legend sits outside the flex flow: the gap does not apply between it and the description */
     font-size: var(--text-sm);
     color: var(--muted-foreground);
   }
@@ -162,7 +162,7 @@
     color: var(--accent-foreground);
   }
   .ui-file-drop > * {
-    pointer-events: none; /* o alvo do arrasto é sempre a própria área */
+    pointer-events: none; /* the drag target is always the area itself */
   }
   .ui-file-drop-icon {
     display: flex;

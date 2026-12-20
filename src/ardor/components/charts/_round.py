@@ -1,4 +1,4 @@
-"""Geometria SVG de pizza, donut e radial."""
+"""SVG geometry for pie, donut and radial."""
 
 from __future__ import annotations
 
@@ -25,7 +25,7 @@ from ._core import (
 
 
 def _point(radius: float, angle: float) -> tuple[float, float]:
-    """Ponto no círculo: ângulo 0 é o topo, cresce no sentido horário."""
+    """Point on the circle: angle 0 is the top, increasing clockwise."""
     return _PIE / 2 + radius * math.sin(angle), _PIE / 2 - radius * math.cos(angle)
 
 
@@ -61,7 +61,7 @@ def _pairs(data: Mapping[str, Any] | Sequence[tuple[Any, Any]], what: str) -> li
     items = data.items() if isinstance(data, Mapping) else data
     pairs = [(str(name), _number(value, what=f"{what} {name!r}")) for name, value in items]
     if any(value < 0 for _, value in pairs):
-        raise ValueError(f"gráfico: {what} não aceita valores negativos")
+        raise ValueError(f"chart: {what} does not accept negative values")
     return pairs
 
 
@@ -89,7 +89,7 @@ def _pie(
 
 
 def _ring(index: int, radius: float, thick: float, fraction: float) -> str:
-    """Trilho (`--muted`) e arco de progresso de um anel."""
+    """Track (`--muted`) and progress arc of a ring."""
     mid = _fmt(_PIE / 2)
     track = (
         f'<circle cx="{mid}" cy="{mid}" r="{_fmt(radius)}" fill="none" stroke="var(--muted)" '
@@ -97,7 +97,7 @@ def _ring(index: int, radius: float, thick: float, fraction: float) -> str:
     )
     if fraction <= 0:
         return track
-    d = _slice(radius, 0, 0, min(2 * math.pi * fraction, 2 * math.pi - 1e-4)).split("L")[0]  # só o arco
+    d = _slice(radius, 0, 0, min(2 * math.pi * fraction, 2 * math.pi - 1e-4)).split("L")[0]  # arc only
     return track + (
         f'<path class="ring-arc" d="{d}" fill="none" stroke="{_color(index)}" stroke-width="{_fmt(thick)}" '
         'stroke-linecap="round"/>'
@@ -106,9 +106,9 @@ def _ring(index: int, radius: float, thick: float, fraction: float) -> str:
 
 def _radial(data: Mapping[str, Any] | float, *, maximum: float, label: str, center: Center, legend: bool) -> str:
     single = not isinstance(data, Mapping)
-    pairs = [("", _number(data, what="valor"))] if single else _pairs(data, "anel")
+    pairs = [("", _number(data, what="value"))] if single else _pairs(data, "ring")
     if not 0 < len(pairs) <= _COLORS:
-        raise ValueError(f"RadialChart: de 1 a {_COLORS} anéis, veio {len(pairs)}")
+        raise ValueError(f"RadialChart: from 1 to {_COLORS} rings, got {len(pairs)}")
     thick = 18.0 if len(pairs) == 1 else 14.0
     names = [name for name, _ in pairs] if legend and not single else []
     height = _PIE + _legend_h(names, _PIE)
@@ -121,5 +121,5 @@ def _radial(data: Mapping[str, Any] | float, *, maximum: float, label: str, cent
     if single and center is None:
         center = f"{_text(100 * pairs[0][1] / maximum)}%"
     body = "".join(parts) + _center(center) + (_legend(names, _PIE, height) if names else "")
-    spoken = "; ".join(f"{name or 'valor'} {_text(value)} de {_text(maximum)}" for name, value in pairs)
+    spoken = "; ".join(f"{name or 'value'} {_text(value)} of {_text(maximum)}" for name, value in pairs)
     return _svg(_PIE, height, f"{label}. {spoken}", body)

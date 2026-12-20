@@ -1,6 +1,6 @@
-"""ardor: UI desktop em Python com visual shadcn, sem servidor e sem porta.
+"""ardor: desktop UI in Python with the shadcn look, no server and no port.
 
-`from ardor import App, State, Button, Column, toast`. Só reexporta; cada nome mora no seu módulo.
+`from ardor import App, State, Button, Column, toast`. It only re-exports; each name lives in its own module.
 """
 
 from .app import App, JsComponent, Menu
@@ -61,6 +61,7 @@ from .components.groups import (
     Item,
     ItemGroup,
     Resizable,
+    SidePanel,
 )
 from .components.layout import (
     Accordion,
@@ -81,6 +82,7 @@ from .components.layout import (
     PageHeader,
     Row,
     Scroll,
+    ScrollEvent,
     Separator,
     Sidebar,
     SidebarFooter,
@@ -140,12 +142,16 @@ from .effects import (
     current_page,
     every,
     focus,
+    focus_window,
+    keep_open,
     navigate,
     open_file,
+    open_path,
     open_window,
     pick_folder,
     prompt,
     quit_app,
+    reveal_path,
     save_file,
     scroll_to,
     set_theme,
@@ -281,12 +287,14 @@ __all__ = [
     "Resizable",
     "Row",
     "Scroll",
+    "ScrollEvent",
     "SearchButton",
     "Select",
     "Separator",
     "Shape",
     "Sheet",
     "Shortcuts",
+    "SidePanel",
     "Sidebar",
     "SidebarFooter",
     "SidebarGroup",
@@ -339,15 +347,19 @@ __all__ = [
     "current_page",
     "every",
     "focus",
+    "focus_window",
+    "keep_open",
     "lazy",
     "markdown_to_blocks",
     "navigate",
     "open_file",
+    "open_path",
     "open_window",
     "pick_folder",
     "prompt",
     "quit_app",
     "raw",
+    "reveal_path",
     "save_file",
     "scroll_to",
     "set_theme",

@@ -1,8 +1,8 @@
-// DataGrid, parte 1: tipos de célula, edição no lugar, seletor de opções e área de transferência.
-// A grade em si (montagem, seleção, teclado, colunas) está em grid.js.
+// DataGrid, part 1: cell types, in-place editing, option picker and clipboard.
+// The grid itself (mount, selection, keyboard, columns) is in grid.js.
 
 const GRID_TONES = ["info", "success", "warning", "destructive", "secondary", "outline"];
-const GRID_MAX_PASTE = 2000; // células de uma colagem; o Python recusa mais
+const GRID_MAX_PASTE = 2000; // cells of one paste; Python refuses more
 const GRID_URL = /^(https?:\/\/\S+|mailto:\S+)$/i;
 const GRID_YES = new Set(["true", "sim", "1", "x", "s", "yes"]);
 const GRID_NO = new Set(["false", "não", "nao", "0", "", "n", "no"]);
@@ -34,7 +34,7 @@ function gridDateIso(text) {
   return real ? `${y}-${gridPad(m)}-${gridPad(d)}` : null;
 }
 
-/** O valor como texto: o que o campo de edição mostra e o que vai para a área de transferência. */
+/** The value as text: what the edit field shows and what goes to the clipboard. */
 function gridText(col, v) {
   if (v == null) return "";
   if (col.type === "number") return String(v).replace(".", ",");
@@ -67,7 +67,7 @@ function gridParseMulti(col, text) {
   return { value: out };
 }
 
-/** Texto -> `{value}` do tipo da coluna, ou `null` se não serve (o campo marca erro; a colagem pula a célula). */
+/** Text -> `{value}` of the column type, or `null` if it does not fit (the field marks an error; paste skips the cell). */
 function gridParse(col, text) {
   let hit;
   switch (col.type) {
@@ -107,7 +107,7 @@ function gridBadge(col, opt) {
   return UI.h("span", `ui-badge ${GRID_TONES[col.options.indexOf(opt) % GRID_TONES.length]}`, opt);
 }
 
-/** Desenha o valor dentro da célula, conforme o tipo. */
+/** Draws the value inside the cell, by type. */
 function gridPaint(cell, col, v) {
   const kids = [];
   if (col.type === "checkbox") {
@@ -130,7 +130,7 @@ function gridPaint(cell, col, v) {
   cell.replaceChildren(...kids);
 }
 
-/** Aplica as edições `[linha, coluna, valor]` na hora e manda o Python validar; se ele não grava, `gridSettle` desfaz. */
+/** Applies the edits `[row, column, value]` right away and asks Python to validate; if it does not save, `gridSettle` undoes. */
 function gridCommit(el, edits) {
   const out = [];
   for (const [r, c, value] of edits) {
@@ -142,14 +142,14 @@ function gridCommit(el, edits) {
     out.push([row.id, col.key, value]);
   }
   if (!out.length) return;
-  // o Python recusa mais de GRID_MAX_PASTE células por evento: um intervalo grande vai em lotes
+  // Python refuses more than GRID_MAX_PASTE cells per event: a large range goes in batches
   const lots = Math.ceil(out.length / GRID_MAX_PASTE);
   for (let i = 0; i < out.length; i += GRID_MAX_PASTE) UI.emit(el._node.id, "edit", out.slice(i, i + GRID_MAX_PASTE));
-  if (lots > 1) gridSay(el, `${out.length} células alteradas em ${lots} lotes.`);
+  if (lots > 1) gridSay(el, `${out.length} cells changed in ${lots} batches.`);
   gridSettle(el);
 }
 
-/** Abre o link de uma célula `url` pelo caminho dos links externos da lib (o clique em <a> que `00-core.js` trata). */
+/** Opens the link of a `url` cell through the lib's external link path (the <a> click that `00-core.js` handles). */
 function gridOpenLink(el, r, c) {
   const href = el._rows[r].v[el._cols[c].key];
   if (typeof href !== "string" || !GRID_URL.test(href)) return;
@@ -162,7 +162,7 @@ function gridOpenLink(el, r, c) {
   a.remove();
 }
 
-// ---------------------------------------------------------------- campo de edição
+// ---------------------------------------------------------------- edit field
 
 function gridEdit(el, r, c, seed) {
   const col = el._cols[c];
@@ -189,7 +189,7 @@ function gridEdit(el, r, c, seed) {
   });
 }
 
-/** Fecha o campo; `save` grava o texto (devolve false e marca erro se ele não serve). */
+/** Closes the field; `save` stores the text (returns false and marks an error if it does not fit). */
 function gridFinish(el, save) {
   const ed = el._editing;
   const col = el._cols[ed.c];
@@ -220,16 +220,16 @@ function gridEditKey(el, ed, ev) {
   else gridFocusCur(el);
 }
 
-// ---------------------------------------------------------------- calendário da célula `date`
+// ---------------------------------------------------------------- calendar of the `date` cell
 
 function gridCalButton(el, ed) {
   const b = UI.h("button", "ui-grid-cal");
   b.type = "button";
   b.tabIndex = -1;
-  b.setAttribute("aria-label", "Abrir calendário");
+  b.setAttribute("aria-label", "Open calendar");
   b.setAttribute("aria-haspopup", "dialog");
   b.append(UI.icon(el._node.p.calendar_icon, 14));
-  b.addEventListener("pointerdown", (ev) => ev.preventDefault()); // o campo mantém o foco
+  b.addEventListener("pointerdown", (ev) => ev.preventDefault()); // the field keeps focus
   ed.openCal = () => gridCalendar(el, ed);
   b.addEventListener("click", ed.openCal);
   return b;
@@ -240,7 +240,7 @@ function gridCalendar(el, ed) {
   const pop = UI.h("div", "ui-grid-picker ui-grid-calendar");
   pop.setAttribute("popover", "auto");
   pop.setAttribute("role", "dialog");
-  pop.setAttribute("aria-label", "Escolher data");
+  pop.setAttribute("aria-label", "Pick a date");
   const cal = buildCalendar({
     value: gridDateIso(ed.input.value) || "",
     onPick: (iso) => {
@@ -266,7 +266,7 @@ function gridCalendar(el, ed) {
   cal._cal.focus();
 }
 
-// ---------------------------------------------------------------- seletor de opções (select e multi)
+// ---------------------------------------------------------------- option picker (select and multi)
 
 function gridPicker(el, r, c, seed) {
   const col = el._cols[c];
@@ -274,8 +274,8 @@ function gridPicker(el, r, c, seed) {
   const pop = UI.h("div", "ui-grid-picker");
   pop.setAttribute("popover", "auto");
   const input = UI.h("input", "ui-grid-search");
-  input.placeholder = multi ? "Buscar ou marcar…" : "Buscar…";
-  input.setAttribute("aria-label", `Opções de ${col.title}`);
+  input.placeholder = multi ? "Search or check…" : "Search…";
+  input.setAttribute("aria-label", `Options for ${col.title}`);
   input.setAttribute("role", "combobox");
   input.setAttribute("aria-expanded", "true");
   const list = UI.h("div", "ui-grid-options");
@@ -314,20 +314,20 @@ function gridPicker(el, r, c, seed) {
         row.id = `${list.id}-${i}`;
         row.setAttribute("role", "option");
         row.setAttribute("aria-selected", String(opt !== null && picked(opt)));
-        row.append(opt === null ? UI.h("span", "ui-grid-clear", "Limpar") : gridBadge(col, opt));
+        row.append(opt === null ? UI.h("span", "ui-grid-clear", "Clear") : gridBadge(col, opt));
         if (opt !== null && picked(opt)) {
           const mark = UI.h("span", "ui-option-check");
           mark.append(UI.icon(UI.ICONS.check, 14));
           row.append(mark);
         }
         row.addEventListener("pointerdown", (ev) => {
-          ev.preventDefault(); // o campo de busca mantém o foco
+          ev.preventDefault(); // the search field keeps focus
           choose(opt);
         });
         return row;
       }),
     );
-    if (!items.length) list.append(UI.h("div", "ui-option-empty", "Nenhuma opção"));
+    if (!items.length) list.append(UI.h("div", "ui-option-empty", "No options"));
     input.setAttribute("aria-activedescendant", items.length ? `${list.id}-${active}` : "");
     list.children[active]?.scrollIntoView?.({ block: "nearest" });
   };
@@ -351,7 +351,7 @@ function gridPicker(el, r, c, seed) {
     el._editing = null;
     gridFocusCur(el);
   });
-  // a linha pode mudar de índice (ou a coluna de lugar) enquanto o seletor está aberto: reposiciona na célula nova
+  // the row may change index (or the column place) while the picker is open: repositions on the new cell
   ed.place = () => {
     const cell = el._cells[ed.r][ed.c];
     pop.style.minWidth = `${Math.max(cell.offsetWidth, 208)}px`;
@@ -364,7 +364,7 @@ function gridPicker(el, r, c, seed) {
   input.focus();
 }
 
-// ---------------------------------------------------------------- área de transferência (TSV)
+// ---------------------------------------------------------------- clipboard (TSV)
 
 function gridCopy(el, ev) {
   if (el._editing || !el._cur) return;
@@ -402,12 +402,12 @@ function gridPaste(el, ev) {
   });
   gridCommit(el, edits.slice(0, GRID_MAX_PASTE));
   if (edits.length > GRID_MAX_PASTE)
-    gridSay(el, `Colagem cortada: só as primeiras ${GRID_MAX_PASTE} de ${edits.length} células.`);
+    gridSay(el, `Paste cut: only the first ${GRID_MAX_PASTE} of ${edits.length} cells.`);
   if (rows && cols) {
     el._anchor = { ...el._cur };
     gridSetCur(el, el._cur.r + rows - 1, el._cur.c + cols - 1, true);
   }
 }
 
-// usadas por grid.js: o Biome olha um arquivo por vez e as daria como sem uso
+// used by grid.js: Biome looks at one file at a time and would flag them as unused
 UI.gridEdit = { gridOpenLink, gridEdit, gridCopy, gridPaste };

@@ -4,7 +4,7 @@ from ardor import App, DataTable, MenuItem, State, TableColumn, TableState
 from ardor.testing import Tester
 
 COLUMNS = (
-    TableColumn("name", "Nome", sortable=True, searchable=True),
+    TableColumn("name", "Name", sortable=True, searchable=True),
     TableColumn("total", "Total", sortable=True, format="money"),
     TableColumn("status", "Status", badge={"ok": "success"}),
 )
@@ -23,7 +23,7 @@ class Dash(State):
 
 
 def view(s: Dash):
-    yield DataTable(s.rows, COLUMNS, state=Dash.table, actions=[MenuItem("Editar", Dash.edit)], key="dt")
+    yield DataTable(s.rows, COLUMNS, state=Dash.table, actions=[MenuItem("Edit", Dash.edit)], key="dt")
     yield DataTable(s.rows, COLUMNS, state=Dash.paged, page_size=2, key="paged")
 
 
@@ -58,15 +58,15 @@ def test_selection_and_footer():
     assert t.state.table.selected == (1,)
     t.send("dt-table", "check_all", True)
     assert t.state.table.selected == (0, 1, 2, 3)
-    assert "4 de 4 linha(s) selecionada(s)." in t.texts()
-    t.send("dt-table", "check", [99, True])  # linha desconhecida é recusada
+    assert "4 of 4 row(s) selected." in t.texts()
+    t.send("dt-table", "check", [99, True])  # unknown row is rejected
     assert t.state.table.selected == (0, 1, 2, 3)
 
 
 def test_pagination():
     t = Tester(App(Dash(), view))
     assert names(t, "paged") == ["Bia", "ana"]
-    t.click("Próxima")
+    t.click("Next")
     assert t.state.paged.page == 2
     assert names(t, "paged") == ["Caio", "Dani"]
 
@@ -78,12 +78,12 @@ def test_row_action_gets_the_row():
 
 
 def test_requires_table_state():
-    with pytest.raises(RuntimeError):  # a view não monta
+    with pytest.raises(RuntimeError):  # the view does not mount
         assert Tester(App(Dash(), lambda s: DataTable(s.rows, COLUMNS, state=Dash.last))).tree
 
 
 def test_bad_format_name():
-    with pytest.raises(ValueError, match="desconhecido"):
+    with pytest.raises(ValueError, match="unknown"):
         TableColumn("x", "X", format="nope")
 
 
@@ -93,7 +93,7 @@ def test_dragging_a_header_reorders_columns_and_rows_keep_their_values():
     assert t.state.table.order == ("status", "name", "total")
     assert [c["name"] for c in table_of(t, "dt").props["columns"]] == ["status", "name", "total"]
     assert table_of(t, "dt").slice_rows(0, 1)["rows"][0]["total"] == "R$ 10,50"
-    t.send("dt-table", "reorder", ["status", "nope"])  # coluna que não existe: recusada, nada muda
+    t.send("dt-table", "reorder", ["status", "nope"])  # column that does not exist: rejected, nothing changes
     assert t.state.table.order == ("status", "name", "total")
 
 
@@ -108,7 +108,7 @@ def test_column_filter_narrows_rows_and_combines_with_the_search():
     assert names(t, "dt") == ["Dani"]
     t.send("dt-table", "filter", ["name", ""])
     assert t.state.table.filters == ()
-    t.send("dt-table", "filter", ["name", 3])  # filtro que não é texto: recusado
+    t.send("dt-table", "filter", ["name", 3])  # filter that is not text: rejected
     assert t.state.table.filters == ()
 
 
@@ -129,7 +129,7 @@ def test_column_menu_lists_values_and_picking_some_keeps_only_those_rows():
     t.send("dt-table", "picks", ["name", ["ana", "Dani"]])
     assert names(t, "dt") == ["ana", "Dani"]
     assert table_of(t, "dt").props["picks"] == {"name": ["ana", "Dani"]}
-    t.send("dt-table", "picks", ["name", ["Zé"]])  # valor que a coluna não tem: recusado
+    t.send("dt-table", "picks", ["name", ["Zé"]])  # value the column does not have: rejected
     assert t.state.table.picks == (("name", ("ana", "Dani")),)
     t.send("dt-table", "picks", ["name", []])
     assert t.state.table.picks == ()

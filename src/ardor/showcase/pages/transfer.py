@@ -1,4 +1,4 @@
-"""Mover: FileUpload (soltar e escolher arquivos) e TransferList (duas listas com mover entre elas)."""
+"""Transfer: FileUpload (drop and pick files) and TransferList (two lists to move items between)."""
 
 from __future__ import annotations
 
@@ -10,21 +10,21 @@ from ..registry import docs
 MAX_LISTED = 5
 IMAGE_LIMIT = 2 * 1024 * 1024
 PEOPLE = [
-    ("ana", "Ana Souza"),
-    ("bruno", "Bruno Lima"),
-    ("carla", "Carla Dias"),
-    ("diego", "Diego Rocha"),
-    ("elisa", "Elisa Prado"),
-    ("fabio", "Fábio Nunes"),
-    ("gina", "Gina Alves"),
+    ("ann", "Ann Smith"),
+    ("ben", "Ben Lee"),
+    ("cara", "Cara Dunn"),
+    ("dan", "Dan Ross"),
+    ("eve", "Eve Hall"),
+    ("finn", "Finn Cole"),
+    ("gina", "Gina Park"),
 ]
-PLANS = [("free", "Grátis"), ("pro", "Pro"), ("team", "Equipe"), ("corp", "Empresa")]
+PLANS = [("free", "Free"), ("pro", "Pro"), ("team", "Team"), ("corp", "Enterprise")]
 
 
 class TransferState(State):
     files: tuple[tuple[str, int], ...] = ()
     photo: tuple[tuple[str, int], ...] = ()
-    chosen: tuple[str, ...] = ("ana", "carla")
+    chosen: tuple[str, ...] = ("ann", "cara")
     plans: tuple[str, ...] = ("pro",)
     last_removed: str = ""
 
@@ -38,7 +38,7 @@ class TransferState(State):
 
     def set_photo(self, files: tuple[dict, ...]) -> None:
         self.photo = tuple((f["name"], f["size"]) for f in files)
-        toast("Foto escolhida", description=files[0]["name"])
+        toast("Photo chosen", description=files[0]["name"])
 
     def clear_photo(self, _index: int) -> None:
         self.photo = ()
@@ -57,10 +57,10 @@ def upload_basic(s):
             on_files=TransferState.add,
             on_remove=TransferState.remove,
             multiple=True,
-            description="Qualquer tipo; as cinco últimas ficam na lista.",
+            description="Any type; the last five stay in the list.",
         )
         if s.transfer.last_removed:
-            yield Text(f"Removido: {s.transfer.last_removed}", muted=True, size="sm")
+            yield Text(f"Removed: {s.transfer.last_removed}", muted=True, size="sm")
 
 
 def upload_limits(s):
@@ -70,33 +70,38 @@ def upload_limits(s):
         on_remove=TransferState.clear_photo,
         accept=(".png", ".jpg", "image/webp"),
         max_size=IMAGE_LIMIT,
-        title="Solte a foto aqui",
+        title="Drop the photo here",
     )
 
 
 def upload_disabled(s):
-    yield FileUpload((("contrato.pdf", 120_000),), on_files=TransferState.add, disabled=True)
+    yield FileUpload((("contract.pdf", 120_000),), on_files=TransferState.add, disabled=True)
 
 
 @docs("chrome", "FileUpload")
 def file_upload(s):
     yield page(
         "FileUpload",
-        "Área tracejada para soltar ou escolher arquivos, com a lista dos escolhidos. No modo nativo o arquivo solto "
-        "chega com o caminho real; na web, só nome, tamanho e tipo.",
-        demo(upload_basic, "Vários arquivos", "Arraste para a área ou use o botão. O × tira da lista.", width=28),
-        demo(upload_limits, "Tipo e tamanho", "`accept` e `max_size` recusam o resto com um aviso.", width=28),
-        demo(upload_disabled, "Desabilitado", width=28),
+        "A dashed area to drop or pick files, with the list of the chosen ones. In native mode a dropped file "
+        "arrives with its real path; on the web, only name, size and type.",
+        demo(
+            upload_basic,
+            "Several files",
+            "Drag onto the area or use the button. The × removes from the list.",
+            width=28,
+        ),
+        demo(upload_limits, "Type and size", "`accept` and `max_size` reject the rest with a notice.", width=28),
+        demo(upload_disabled, "Disabled", width=28),
         props={
-            "files": "A lista que o estado guarda: nomes, `(nome, bytes)` ou os dicts de `on_files`.",
-            "on_files": "Recebe a tupla de `{name, size, type}` (e `path` no nativo) que passou nas regras.",
-            "on_remove": "Recebe o índice do × clicado; sem ele a lista não tem ×.",
-            "multiple": "Aceita vários arquivos de uma vez.",
-            "accept": "Extensões ou tipos, como no `<input>`: `.png`, `image/*`, `image/png`.",
-            "max_size": "Tamanho máximo de cada arquivo, em bytes.",
-            "title": "Texto principal da área.",
-            "description": "Texto de apoio; por padrão resume `accept` e `max_size`.",
-            "disabled": "Desliga a área e a lista.",
+            "files": "The list the state holds: names, `(name, bytes)` or the dicts from `on_files`.",
+            "on_files": "Receives the tuple of `{name, size, type}` (and `path` in native mode) that passed the rules.",
+            "on_remove": "Receives the index of the clicked ×; without it the list has no ×.",
+            "multiple": "Accepts several files at once.",
+            "accept": "Extensions or types, as in `<input>`: `.png`, `image/*`, `image/png`.",
+            "max_size": "Maximum size of each file, in bytes.",
+            "title": "Main text of the area.",
+            "description": "Supporting text; by default it sums up `accept` and `max_size`.",
+            "disabled": "Turns the area and the list off.",
         },
     )
 
@@ -108,7 +113,9 @@ def transfer_basic(s):
     with Column(gap=2):
         yield TransferList(PEOPLE, TransferState.chosen)
         names = dict(PEOPLE)
-        yield Text("No grupo: " + (", ".join(names[v] for v in s.transfer.chosen) or "ninguém"), muted=True, size="sm")
+        yield Text(
+            "In the group: " + (", ".join(names[v] for v in s.transfer.chosen) or "nobody"), muted=True, size="sm"
+        )
 
 
 def transfer_titles(s):
@@ -116,34 +123,34 @@ def transfer_titles(s):
         PLANS,
         s.transfer.plans,
         on_change=TransferState.set_plans,
-        titles=("Planos", "Contratados"),
+        titles=("Plans", "Subscribed"),
         searchable=False,
     )
 
 
 def transfer_disabled(s):
-    yield TransferList(PEOPLE[:4], ("bruno",), disabled=True)
+    yield TransferList(PEOPLE[:4], ("ben",), disabled=True)
 
 
 @docs("choice", "TransferList")
 def transfer_list(s):
     yield page(
         "TransferList",
-        "Duas listas, as disponíveis e as escolhidas, para passar itens de um lado a outro. Marque, busque e mova.",
+        "Two lists, the available and the chosen, to move items from one side to the other. Check, search and move.",
         demo(
             transfer_basic,
-            "Padrão",
-            "Espaço marca, Enter move, setas andam. Mover todos leva o que a busca deixa à vista.",
+            "Default",
+            "Space checks, Enter moves, arrows navigate. Move all takes what the search leaves in view.",
             width=40,
         ),
-        demo(transfer_titles, "Títulos e sem busca", "`on_change` recebe a tupla nova.", width=40),
-        demo(transfer_disabled, "Desabilitado", width=40),
+        demo(transfer_titles, "Titles and no search", "`on_change` receives the new tuple.", width=40),
+        demo(transfer_disabled, "Disabled", width=40),
         props={
-            "options": "Lista de `(valor, rótulo)`.",
-            "value": "Os valores escolhidos, na ordem em que entraram: um campo do estado ou uma tupla.",
-            "on_change": "Recebe a tupla nova (só valores de `options`); no lugar da gravação automática.",
-            "titles": "Os dois títulos: `(disponíveis, escolhidos)`.",
-            "searchable": "Mostra a busca em cada lado.",
-            "disabled": "Desliga as listas e os botões.",
+            "options": "List of `(value, label)`.",
+            "value": "The chosen values, in the order they were added: a state field or a tuple.",
+            "on_change": "Receives the new tuple (only values from `options`); replaces the automatic write.",
+            "titles": "The two titles: `(available, chosen)`.",
+            "searchable": "Shows the search on each side.",
+            "disabled": "Turns the lists and the buttons off.",
         },
     )

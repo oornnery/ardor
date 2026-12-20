@@ -1,4 +1,4 @@
-"""Conteúdo, parte 1: Text, Heading, Card, Stat, Badge, Icon, Avatar, Image, Kbd e Code."""
+"""Content, part 1: Text, Heading, Card, Stat, Badge, Icon, Avatar, Image, Kbd and Code."""
 
 from __future__ import annotations
 
@@ -35,14 +35,14 @@ from ..kit import demo, page
 from ..registry import docs
 from ._media import AVATAR, AVATAR_GREEN, AVATAR_WARM, PHOTO, PHOTO_GREEN, PHOTO_WARM
 
-SAMPLE_MARKDOWN = """## Notas da versão
+SAMPLE_MARKDOWN = """## Release notes
 
-Esta versão traz **temas** e *atalhos* novos. Veja o `CHANGELOG` completo.
+This release brings new **themes** and *shortcuts*. See the full `CHANGELOG`.
 
-- Cartões com ação no canto
-- Tabela com filtro e paginação
+- Cards with a corner action
+- Table with filter and pagination
 
-> Atualize com `uv add ardor`.
+> Update with `uv add ardor`.
 """
 
 
@@ -69,7 +69,7 @@ class ContentState(State):
 
     def notify(self) -> None:
         self.notified = True
-        toast("Convite enviado", description="ana@empresa.com.br", tone="success")
+        toast("Invite sent", description="ann@example.com", tone="success")
 
     def add_project(self) -> None:
         self.has_project = True
@@ -81,7 +81,7 @@ class ContentState(State):
         self.project = Field()
 
     def create_project(self) -> None:
-        toast("Projeto criado", tone="success", description=self.project.value or "sem nome")
+        toast("Project created", tone="success", description=self.project.value or "no name")
         self.project = Field()
 
     def undo_notify(self) -> None:
@@ -93,7 +93,7 @@ class ContentState(State):
             await asyncio.sleep(0.15)
             self.progress = min(100, self.progress + 10)
         self.running = False
-        toast("Upload concluído", tone="success")
+        toast("Upload complete", tone="success")
 
     def bump(self, delta: int) -> None:
         self.progress = max(0, min(100, self.progress + delta))
@@ -138,7 +138,7 @@ class ContentState(State):
 
     def save(self) -> None:
         self.saved_at = datetime.now()
-        toast("Salvo agora")
+        toast("Saved just now")
 
 
 # ---------------------------------------------------------------- Text
@@ -146,38 +146,38 @@ class ContentState(State):
 
 def text_basic():
     with Column(gap=1):
-        yield Text("Texto no tamanho padrão.")
-        yield Text("Texto apagado, para apoio.", muted=True)
-        yield Text("Texto em destaque.", weight="semibold")
+        yield Text("Text at the default size.")
+        yield Text("Muted text, for support.", muted=True)
+        yield Text("Highlighted text.", weight="semibold")
 
 
 def text_sizes():
     with Column(gap=1, align="center"):
         for size in ("xs", "sm", "base", "lg", "xl", "2xl"):
-            yield Text(f"Tamanho {size}", size=None if size == "base" else size)
+            yield Text(f"Size {size}", size=None if size == "base" else size)
 
 
 def text_mono_truncate():
     with Column(gap=2, width=80):
         yield Text("a3f9c2e1-7b44-4d10-9a2e-0c5e8d1f6b73", mono=True, size="sm")
-        yield Text("Relatório trimestral de vendas da região sul, versão final revisada", truncate=True)
+        yield Text("Quarterly sales report for the southern region, final reviewed version", truncate=True)
 
 
 @docs("content", "Text")
 def text_page(s):
     yield page(
         "Text",
-        "Texto simples. Uma `str` produzida pela view já vira um `Text`; o componente dá tamanho, peso e cor.",
-        demo(text_basic, "Padrão", "`muted` apaga a cor e `weight` engrossa a letra."),
-        demo(text_sizes, "Tamanhos", "De `xs` a `4xl`; sem `size` é o tamanho base."),
-        demo(text_mono_truncate, "Código e corte", "`mono` serve para IDs; `truncate` corta com reticências."),
+        "Plain text. A `str` yielded by the view already becomes a `Text`; the component sets size, weight and color.",
+        demo(text_basic, "Default", "`muted` fades the color and `weight` thickens the letters."),
+        demo(text_sizes, "Sizes", "From `xs` to `4xl`; without `size` it is the base size."),
+        demo(text_mono_truncate, "Code and truncation", "`mono` suits IDs; `truncate` cuts with an ellipsis."),
         props={
-            "text": "O conteúdo; qualquer valor vira texto.",
-            "size": "`xs`, `sm`, `lg`, `xl`, `2xl`, `3xl` ou `4xl`; sem valor, o tamanho base.",
-            "weight": "`medium`, `semibold` ou `bold`.",
-            "muted": "Cor apagada, para texto de apoio.",
-            "mono": "Fonte monoespaçada.",
-            "truncate": "Corta o que passa da largura, com reticências.",
+            "text": "The content; any value becomes text.",
+            "size": "`xs`, `sm`, `lg`, `xl`, `2xl`, `3xl` or `4xl`; with no value, the base size.",
+            "weight": "`medium`, `semibold` or `bold`.",
+            "muted": "Faded color, for supporting text.",
+            "mono": "Monospaced font.",
+            "truncate": "Cuts what overflows the width, with an ellipsis.",
         },
     )
 
@@ -187,28 +187,28 @@ def text_page(s):
 
 def heading_levels():
     with Column(gap=2):
-        yield Heading("Título nível 1", level=1)
-        yield Heading("Título nível 2", level=2)
-        yield Heading("Título nível 3", level=3)
-        yield Heading("Título nível 4", level=4)
+        yield Heading("Heading level 1", level=1)
+        yield Heading("Heading level 2", level=2)
+        yield Heading("Heading level 3", level=3)
+        yield Heading("Heading level 4", level=4)
 
 
 def heading_section():
     with Column(gap=1):
-        yield Heading("Faturamento", level=2)
-        yield Text("Receita e despesas dos últimos 12 meses.", muted=True)
+        yield Heading("Billing", level=2)
+        yield Text("Revenue and expenses for the last 12 months.", muted=True)
 
 
 @docs("content", "Heading")
 def heading_page(s):
     yield page(
         "Heading",
-        "Título de seção, de `<h1>` a `<h4>`. O nível define o tamanho e o lugar na estrutura da página.",
-        demo(heading_levels, "Níveis", "Use um `level=1` por página e desça sem pular níveis."),
-        demo(heading_section, "Com apoio", "Um `Text` apagado embaixo explica a seção."),
+        "A section heading, from `<h1>` to `<h4>`. The level sets the size and the place in the page structure.",
+        demo(heading_levels, "Levels", "Use one `level=1` per page and go down without skipping levels."),
+        demo(heading_section, "With support text", "A muted `Text` below explains the section."),
         props={
-            "text": "O texto do título.",
-            "level": "De 1 (maior) a 4 (menor).",
+            "text": "The heading text.",
+            "level": "From 1 (largest) to 4 (smallest).",
         },
     )
 
@@ -217,51 +217,47 @@ def heading_page(s):
 
 
 def card_basic(s):
-    with Card(title="Criar projeto", description="Comece com um modelo pronto.", width="100%"):
-        yield Input(s.content.project, label="Nome", placeholder="meu-projeto")
+    with Card(title="Create project", description="Start from a ready-made template.", width="100%"):
+        yield Input(s.content.project, label="Name", placeholder="my-project")
         yield CardFooter(
-            Button("Limpar", variant="outline", on_click=ContentState.clear_project),
-            Button("Criar", variant="primary", on_click=ContentState.create_project),
+            Button("Clear", variant="outline", on_click=ContentState.clear_project),
+            Button("Create", variant="primary", on_click=ContentState.create_project),
         )
 
 
 def card_action(s):
-    with Card(title="Notificações", description="Você tem 3 mensagens não lidas.", width="100%"):
-        yield CardAction(Button(icon="settings", variant="ghost", size="sm", tooltip="Ajustes"))
-        for who, what in (("Ana", "comentou no seu pedido"), ("Bruno", "enviou um arquivo"), ("Carla", "marcou você")):
+    with Card(title="Notifications", description="You have 3 unread messages.", width="100%"):
+        yield CardAction(Button(icon="settings", variant="ghost", size="sm", tooltip="Settings"))
+        for who, what in (("Ann", "commented on your request"), ("Ben", "sent a file"), ("Cara", "mentioned you")):
             yield Text(f"{who} {what}", size="sm")
 
 
 def card_icon():
     with Grid(cols=2, gap=3, width="100%"):
-        yield Card(
-            Text("Todas as 21 etapas passaram.", muted=True), title="Testes", icon="circle-check", meta="21 de 21"
-        )
-        yield Card(
-            Text("2 vulnerabilidades abertas.", muted=True), title="Segurança", icon="shield-alert", meta="2 alertas"
-        )
+        yield Card(Text("All 21 steps passed.", muted=True), title="Tests", icon="circle-check", meta="21 of 21")
+        yield Card(Text("2 open vulnerabilities.", muted=True), title="Security", icon="shield-alert", meta="2 alerts")
 
 
 def card_plain():
     with Card(width="100%"):
-        yield Heading("R$ 1.299,90", level=2)
-        yield Text("Total da compra, com frete grátis.", muted=True, size="sm")
+        yield Heading("$1,299.90", level=2)
+        yield Text("Order total, with free shipping.", muted=True, size="sm")
 
 
 @docs("content", "Card")
 def card_page(s):
     yield page(
         "Card",
-        "Cartão para agrupar conteúdo: título, descrição, corpo, ação no canto e rodapé.",
-        demo(card_basic, "Com rodapé", "`CardFooter` põe as ações alinhadas à direita.", width=24),
-        demo(card_action, "Ação no canto", "`CardAction` fica ao lado do título.", width=26),
-        demo(card_icon, "Ícone e meta", "`icon` vem antes do título e `meta` depois, apagado.", width=36),
-        demo(card_plain, "Sem cabeçalho", "Sem `title` o cartão é só a caixa.", width=22),
+        "A card to group content: title, description, body, corner action and footer.",
+        demo(card_basic, "With a footer", "`CardFooter` puts the actions aligned to the right.", width=24),
+        demo(card_action, "Corner action", "`CardAction` sits beside the title.", width=26),
+        demo(card_icon, "Icon and meta", "`icon` goes before the title and `meta` after, muted.", width=36),
+        demo(card_plain, "Without a header", "Without `title` the card is just the box.", width=22),
         props={
-            "title": "O título do cartão.",
-            "description": "Uma linha de apoio embaixo do título.",
-            "icon": "Ícone Lucide antes do título.",
-            "meta": 'Texto apagado depois do título (`"21 de 21"`).',
+            "title": "The card title.",
+            "description": "A supporting line below the title.",
+            "icon": "Lucide icon before the title.",
+            "meta": 'Muted text after the title (`"21 of 21"`).',
         },
         also=("CardAction", "CardFooter"),
     )
@@ -272,34 +268,34 @@ def card_page(s):
 
 def stat_basic(s):
     year = s.content.period == "year"
-    yield ToggleGroup(ContentState.period, [("month", "Mês"), ("year", "Ano")], required=True)
+    yield ToggleGroup(ContentState.period, [("month", "Month"), ("year", "Year")], required=True)
     with Row(gap=8, align="start"):
-        yield Stat("Receita", "R$ 561 mil" if year else "R$ 48,2 mil", delta="+12%", tone="success")
-        yield Stat("Cancelamentos", "412" if year else "37", delta="+5%", tone="destructive")
-        yield Stat("Clientes", "1.284")
+        yield Stat("Revenue", "$561k" if year else "$48.2k", delta="+12%", tone="success")
+        yield Stat("Cancellations", "412" if year else "37", delta="+5%", tone="destructive")
+        yield Stat("Customers", "1,284")
 
 
 def stat_small():
     with Row(gap=3):
         yield Stat("Online", "128", size="sm", dot="success")
-        yield Stat("Em espera", "14", size="sm", dot="warning")
-        yield Stat("Fora do ar", "2", size="sm", dot="destructive")
+        yield Stat("On hold", "14", size="sm", dot="warning")
+        yield Stat("Offline", "2", size="sm", dot="destructive")
 
 
 @docs("content", "Stat")
 def stat_page(s):
     yield page(
         "Stat",
-        "Um número em destaque com rótulo e variação. A peça de qualquer painel de métricas.",
-        demo(stat_basic, "Com variação", "`delta` mostra a mudança e `tone` a pinta de verde ou vermelho."),
-        demo(stat_small, "Compacto", '`size="sm"` vira a caixinha de painel; `dot` põe um ponto de estado.'),
+        "A highlighted number with a label and a change. The piece of any metrics panel.",
+        demo(stat_basic, "With a change", "`delta` shows the change and `tone` paints it green or red."),
+        demo(stat_small, "Compact", '`size="sm"` becomes the small panel box; `dot` adds a status dot.'),
         props={
-            "label": "O que o número mede.",
-            "value": "O número em destaque.",
-            "delta": 'A variação (`"+4%"`), embaixo do número.',
-            "tone": "A cor da variação: `success`, `destructive`...",
-            "size": "`default` ou `sm` (caixinha).",
-            "dot": "Ponto de estado antes do valor, com o tom dado.",
+            "label": "What the number measures.",
+            "value": "The highlighted number.",
+            "delta": 'The change (`"+4%"`), below the number.',
+            "tone": "The color of the change: `success`, `destructive`...",
+            "size": "`default` or `sm` (small box).",
+            "dot": "A status dot before the value, with the given tone.",
         },
     )
 
@@ -309,41 +305,41 @@ def stat_page(s):
 
 def badge_tones():
     with Row(wrap=True, gap=2, justify="center"):
-        yield Badge("Padrão")
-        yield Badge("Secundário", tone="secondary")
-        yield Badge("Contorno", tone="outline")
-        yield Badge("Sucesso", tone="success")
-        yield Badge("Atenção", tone="warning")
-        yield Badge("Erro", tone="destructive")
+        yield Badge("Default")
+        yield Badge("Secondary", tone="secondary")
+        yield Badge("Outline", tone="outline")
+        yield Badge("Success", tone="success")
+        yield Badge("Warning", tone="warning")
+        yield Badge("Error", tone="destructive")
         yield Badge("Info", tone="info")
 
 
 def badge_dot():
     with Row(wrap=True, gap=2, justify="center"):
-        yield Badge("Gravando", tone="outline", dot="destructive")
+        yield Badge("Recording", tone="outline", dot="destructive")
         yield Badge("Online", tone="outline", dot="success")
-        yield Badge("Em revisão", tone="warning", dot=True)
+        yield Badge("In review", tone="warning", dot=True)
 
 
 def badge_context():
     with Row(gap=2):
-        yield Text("Pedido #1042", weight="medium")
-        yield Badge("Pago", tone="success")
-        yield Badge("3 itens", tone="secondary")
+        yield Text("Order #1042", weight="medium")
+        yield Badge("Paid", tone="success")
+        yield Badge("3 items", tone="secondary")
 
 
 @docs("content", "Badge")
 def badge_page(s):
     yield page(
         "Badge",
-        "Etiqueta curta para status, contagem ou categoria.",
-        demo(badge_tones, "Tons", "`tone` escolhe a cor pelo significado: sucesso, atenção, erro."),
-        demo(badge_dot, "Com ponto", '`dot=True` usa a cor do texto; `dot="success"` escolhe a cor.'),
-        demo(badge_context, "No texto", "Cabe ao lado de um título ou numa linha de lista."),
+        "A short label for status, count or category.",
+        demo(badge_tones, "Tones", "`tone` picks the color by meaning: success, warning, error."),
+        demo(badge_dot, "With a dot", '`dot=True` uses the text color; `dot="success"` picks the color.'),
+        demo(badge_context, "In text", "Fits beside a heading or in a list row."),
         props={
-            "text": "O texto da etiqueta.",
-            "tone": "`default`, `secondary`, `outline`, `success`, `warning`, `destructive` ou `info`.",
-            "dot": "Ponto antes do texto: `True` ou o tom do ponto.",
+            "text": "The badge text.",
+            "tone": "`default`, `secondary`, `outline`, `success`, `warning`, `destructive` or `info`.",
+            "dot": "A dot before the text: `True` or the dot tone.",
         },
     )
 
@@ -353,7 +349,7 @@ def badge_page(s):
 
 def icon_sizes(s):
     yield Icon("heart", size=s.content.icon_size)
-    yield Slider(ContentState.icon_size, min=12, max=64, label=f"Tamanho: {s.content.icon_size}px")
+    yield Slider(ContentState.icon_size, min=12, max=64, label=f"Size: {s.content.icon_size}px")
 
 
 def icon_gallery():
@@ -390,13 +386,13 @@ def icon_color():
 def icon_page(s):
     yield page(
         "Icon",
-        "Ícone do Lucide pelo nome. Um nome que não existe dá erro com sugestões parecidas.",
-        demo(icon_sizes, "Tamanhos", "`size` é em pixels (padrão 16).", width=18),
-        demo(icon_gallery, "Alguns nomes", "São mais de mil; veja todos em lucide.dev.", width=34),
-        demo(icon_color, "Cor", 'O ícone herda a cor do texto; mude com `css={"color": ...}`.'),
+        "A Lucide icon by name. A name that does not exist raises an error with similar suggestions.",
+        demo(icon_sizes, "Sizes", "`size` is in pixels (default 16).", width=18),
+        demo(icon_gallery, "A few names", "There are over a thousand; see them all at lucide.dev.", width=34),
+        demo(icon_color, "Color", 'The icon inherits the text color; change it with `css={"color": ...}`.'),
         props={
-            "name": 'O nome do ícone Lucide (`"server"`, `"layout-dashboard"`).',
-            "size": "Lado do ícone, em pixels.",
+            "name": 'The Lucide icon name (`"server"`, `"layout-dashboard"`).',
+            "size": "Side of the icon, in pixels.",
         },
     )
 
@@ -406,27 +402,27 @@ def icon_page(s):
 
 def avatar_basic():
     with Row(gap=3):
-        yield Avatar(name="Ana Souza")
-        yield Avatar(name="Bruno")
-        yield Avatar(name="Carla Dias Lima")
+        yield Avatar(name="Ann Smith")
+        yield Avatar(name="Ben")
+        yield Avatar(name="Cara Dunn Lee")
         yield Avatar()
 
 
 def avatar_photo():
     with Row(gap=3):
-        yield Avatar(src=AVATAR, name="Ana Souza")
-        yield Avatar(src=AVATAR_WARM, name="Bruno Lima")
-        yield Avatar(src=AVATAR_GREEN, name="Carla Dias")
+        yield Avatar(src=AVATAR, name="Ann Smith")
+        yield Avatar(src=AVATAR_WARM, name="Ben Lee")
+        yield Avatar(src=AVATAR_GREEN, name="Cara Dunn")
 
 
 def avatar_group(s):
     team = (
-        Avatar(src=AVATAR, name="Ana Souza"),
-        Avatar(src=AVATAR_WARM, name="Bruno Lima"),
-        Avatar(src=AVATAR_GREEN, name="Carla Dias"),
-        Avatar(name="Davi Rocha"),
-        Avatar(name="Eva Lins"),
-        Avatar(name="Caio Melo"),
+        Avatar(src=AVATAR, name="Ann Smith"),
+        Avatar(src=AVATAR_WARM, name="Ben Lee"),
+        Avatar(src=AVATAR_GREEN, name="Cara Dunn"),
+        Avatar(name="Dave Rock"),
+        Avatar(name="Eve Lin"),
+        Avatar(name="Cal Moore"),
     )
     with Column(gap=3):
         yield Slider(ContentState.group_max, min=1, max=6, label=f"max: {s.content.group_max}")
@@ -436,43 +432,43 @@ def avatar_group(s):
 
 def avatar_broken():
     with Row(gap=3):
-        yield Avatar(src="/nao-existe.png", name="Ana Souza")
+        yield Avatar(src="/missing.png", name="Ann Smith")
 
 
 def avatar_sizes():
     with Row(gap=3, align="center"):
-        yield Avatar(name="Ana Souza", size="sm")
-        yield Avatar(name="Ana Souza")
-        yield Avatar(name="Ana Souza", size="lg")
-        yield Avatar(name="Ana Souza", size=16)
-        yield Avatar(src=AVATAR, name="Ana Souza", size=20)
+        yield Avatar(name="Ann Smith", size="sm")
+        yield Avatar(name="Ann Smith")
+        yield Avatar(name="Ann Smith", size="lg")
+        yield Avatar(name="Ann Smith", size=16)
+        yield Avatar(src=AVATAR, name="Ann Smith", size=20)
 
 
 @docs("content", "Avatar")
 def avatar_page(s):
     yield page(
         "Avatar",
-        "A foto de uma pessoa, ou as iniciais do nome quando não há foto.",
-        demo(avatar_basic, "Iniciais", "As iniciais saem do `name`: primeira e última palavra; sem nome, `?`."),
-        demo(avatar_photo, "Com foto", "`src` aceita caminho, URL ou `data:`."),
+        "A person's photo, or the initials of the name when there is no photo.",
+        demo(avatar_basic, "Initials", "The initials come from `name`: first and last word; with no name, `?`."),
+        demo(avatar_photo, "With a photo", "`src` accepts a path, URL or `data:`."),
         demo(
             avatar_group,
-            "Em grupo",
-            "`AvatarGroup` sobrepõe os avatares; o que passa de `max` vira `+N`, com os nomes numa dica.",
+            "In a group",
+            "`AvatarGroup` overlaps the avatars; what goes past `max` becomes `+N`, with the names in a hint.",
         ),
-        demo(avatar_broken, "Foto que falha", "Se a imagem não carrega, aparecem as iniciais."),
+        demo(avatar_broken, "A photo that fails", "If the image does not load, the initials show."),
         demo(
             avatar_sizes,
-            "Tamanhos",
-            "`size`: `sm`, `md` (padrão), `lg` ou um número na escala (16 = 4rem). Iniciais e foto acompanham.",
+            "Sizes",
+            "`size`: `sm`, `md` (default), `lg` or a scale number (16 = 4rem). Initials and photo follow.",
         ),
         props={
-            "src": "A foto: caminho, URL ou `data:`.",
-            "trusted": "True: aceita `src` em localhost ou na rede interna (endereço seu, não dado alheio).",
-            "name": "O nome; vira as iniciais quando não há `src`.",
-            "size": "`sm`, `md` (padrão), `lg` ou um número na escala (4 = 1rem).",
-            "AvatarGroup(max=)": "Quantos avatares aparecem (4); o resto vira `+N` com a dica dos nomes.",
-            "AvatarGroup(size=)": "O tamanho de todos os avatares do grupo, como no `Avatar`.",
+            "src": "The photo: path, URL or `data:`.",
+            "trusted": "True: accepts `src` on localhost or an internal network (your own address, not external data).",
+            "name": "The name; becomes the initials when there is no `src`.",
+            "size": "`sm`, `md` (default), `lg` or a scale number (4 = 1rem).",
+            "AvatarGroup(max=)": "How many avatars show (4); the rest becomes `+N` with a hint of the names.",
+            "AvatarGroup(size=)": "The size of all avatars in the group, as in `Avatar`.",
         },
     )
 
@@ -481,7 +477,7 @@ def avatar_page(s):
 
 
 def image_basic():
-    yield Image(PHOTO, alt="Montanhas ao fim da tarde", width=96, height=48)
+    yield Image(PHOTO, alt="Mountains at dusk", width=96, height=48)
 
 
 def image_fit():
@@ -490,7 +486,7 @@ def image_fit():
             with Column(gap=1, align="center"):
                 yield Image(
                     PHOTO_WARM,
-                    alt=f"Duna, fit {fit}",
+                    alt=f"Dune, fit {fit}",
                     fit=fit,
                     width=36,
                     height=36,
@@ -501,28 +497,28 @@ def image_fit():
 
 def image_rounded():
     with Row(gap=3):
-        yield Image(PHOTO_GREEN, alt="Vale verde", width=28, height=28, css={"border-radius": "9999px"})
-        yield Image(PHOTO, alt="Montanhas", width=44, height=28, css={"border-radius": "0.75rem"})
+        yield Image(PHOTO_GREEN, alt="Green valley", width=28, height=28, css={"border-radius": "9999px"})
+        yield Image(PHOTO, alt="Mountains", width=44, height=28, css={"border-radius": "0.75rem"})
 
 
 @docs("content", "Image")
 def image_page(s):
     yield page(
         "Image",
-        "Imagem local, remota ou `data:`, com `alt` para leitores de tela e `fit` para o corte.",
-        demo(image_basic, "Padrão", "Dê `width` e `height`; sem eles a imagem toma o tamanho de origem."),
+        "A local, remote or `data:` image, with `alt` for screen readers and `fit` for the crop.",
+        demo(image_basic, "Default", "Give `width` and `height`; without them the image takes its source size."),
         demo(
             image_fit,
-            "Ajuste",
-            "`fit` é o `object-fit`: `cover` corta, `contain` mostra inteira, `fill` estica.",
+            "Fit",
+            "`fit` is `object-fit`: `cover` crops, `contain` shows it whole, `fill` stretches.",
             width=30,
         ),
-        demo(image_rounded, "Cantos", 'Arredonde com `css={"border-radius": ...}`.'),
+        demo(image_rounded, "Corners", 'Round them with `css={"border-radius": ...}`.'),
         props={
-            "src": "Caminho, URL ou `data:`.",
-            "trusted": "True: aceita `src` em localhost ou na rede interna (endereço seu, não dado alheio).",
-            "alt": "Texto alternativo, lido por leitores de tela.",
-            "fit": "`cover`, `contain`, `fill`, `none` ou `scale-down`.",
+            "src": "Path, URL or `data:`.",
+            "trusted": "True: accepts `src` on localhost or an internal network (your own address, not external data).",
+            "alt": "Alternative text, read by screen readers.",
+            "fit": "`cover`, `contain`, `fill`, `none` or `scale-down`.",
         },
     )
 
@@ -546,20 +542,20 @@ def kbd_combo():
 
 def kbd_inline():
     with Row(gap=2):
-        yield Text("Para buscar, aperte")
+        yield Text("To search, press")
         yield Kbd("Ctrl+K")
-        yield Text("em qualquer tela.")
+        yield Text("on any screen.")
 
 
 @docs("content", "Kbd")
 def kbd_page(s):
     yield page(
         "Kbd",
-        "Tecla ou atalho de teclado, no estilo de uma tecla de verdade.",
-        demo(kbd_basic, "Teclas"),
-        demo(kbd_combo, "Atalhos", "Escreva a combinação num texto só."),
-        demo(kbd_inline, "No meio da frase"),
-        props={"text": 'A tecla ou combinação (`"Ctrl+K"`).'},
+        "A key or keyboard shortcut, styled like a real key.",
+        demo(kbd_basic, "Keys"),
+        demo(kbd_combo, "Shortcuts", "Write the combination as one text."),
+        demo(kbd_inline, "Mid-sentence"),
+        props={"text": 'The key or combination (`"Ctrl+K"`).'},
     )
 
 
@@ -568,13 +564,13 @@ def kbd_page(s):
 
 def code_python():
     yield Code(
-        "from ardor import App, Button\n\n\ndef view():\n    yield Button('Oi')\n\n\nApp(None, view).run()",
+        "from ardor import App, Button\n\n\ndef view():\n    yield Button('Hi')\n\n\nApp(None, view).run()",
         lang="python",
     )
 
 
 def code_json():
-    yield Code('{\n  "nome": "ardor",\n  "versao": "0.0.13",\n  "ativo": true\n}', lang="json")
+    yield Code('{\n  "name": "ardor",\n  "version": "0.0.13",\n  "active": true\n}', lang="json")
 
 
 def code_shell():
@@ -582,20 +578,57 @@ def code_shell():
 
 
 def code_plain():
-    yield Code("Sem linguagem: só o bloco, sem cores.")
+    yield Code("No language: just the block, no colors.")
+
+
+def code_tokens():
+    yield Code(
+        tokens=[
+            ("-- query", "comment"),
+            ("\n", "name"),
+            ("SELECT", "keyword"),
+            (" ", "name"),
+            ("count", "function"),
+            ("(", "punctuation"),
+            ("*", "name"),
+            (")", "punctuation"),
+            (" ", "name"),
+            ("FROM", "keyword"),
+            (" users ", "name"),
+            ("WHERE", "keyword"),
+            (" age > ", "name"),
+            ("18", "number"),
+            (" ", "name"),
+            ("AND", "keyword"),
+            (" name = ", "name"),
+            ("'<b>Ana</b>'", "string"),
+        ],
+        lang="sql",
+    )
 
 
 @docs("content", "Code")
 def code_doc(s):
     yield page(
         "Code",
-        "Bloco de código com destaque de sintaxe e um botão para copiar.",
+        "A code block with syntax highlighting and a copy button.",
         demo(code_python, "Python", width=34),
         demo(code_json, "JSON", width=34),
         demo(code_shell, "Terminal", width=34),
-        demo(code_plain, "Sem linguagem", width=34),
+        demo(code_plain, "No language", width=34),
+        demo(
+            code_tokens,
+            "Python tokens",
+            "For a language the lib does not know: each piece comes with its class; the text is always escaped.",
+            width=34,
+        ),
         props={
-            "text": "O código.",
-            "lang": "`python`, `js`, `json` ou `bash` liga o destaque; sem valor, texto puro.",
+            "text": "The code.",
+            "lang": "`python`, `js`, `json` or `bash` turns on highlighting; with no value, plain text.",
+            "tokens": (
+                "List of `(text, class)`, instead of `text`. Classes: `name` (no color), `keyword`, `string`, "
+                "`number`, `comment`, `function`, `builtin`, `decorator`, `tag`, `attribute`, `punctuation`; "
+                "any other raises `ValueError`."
+            ),
         },
     )

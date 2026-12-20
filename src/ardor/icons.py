@@ -1,4 +1,4 @@
-"""Ícones Lucide (os mesmos do shadcn). O pacote leva todos; a página só recebe os que a view usa."""
+"""Lucide icons (the same as shadcn's). The package ships all of them; the page only receives the ones the view uses."""
 
 from __future__ import annotations
 
@@ -16,14 +16,14 @@ def _all() -> dict[str, str]:
 
 
 def icon_svg(name: str) -> str:
-    """O conteúdo interno do SVG (24×24, traço) do ícone `name`, por exemplo "server" ou "layout-dashboard"."""
+    """The inner content of the SVG (24×24, stroke) of icon `name`, for example "server" or "layout-dashboard"."""
     icons = _all()
     try:
         return icons[name]
     except KeyError:
         close = difflib.get_close_matches(name, icons, n=3)
-        hint = f" Parecidos: {', '.join(close)}." if close else ""
-        raise KeyError(f"ícone {name!r} não existe no Lucide.{hint}") from None
+        hint = f" Similar: {', '.join(close)}." if close else ""
+        raise KeyError(f"icon {name!r} does not exist in Lucide.{hint}") from None
 
 
 def icon_names() -> tuple[str, ...]:

@@ -1,23 +1,23 @@
-"""Painel só de gráficos, no padrão dos charts do shadcn/ui: área, barra, linha, pizza, donut e radial.
+"""Charts-only dashboard, following the shadcn/ui charts: area, bar, line, pie, donut and radial.
 
     uv run python examples/charts.py [--web]
     uv run python examples/charts.py --screenshot charts.png --size 1100x900
 
-Dados fixos (sem rede), para o exemplo rodar em qualquer lugar.
+Fixed data (no network), so the example runs anywhere.
 """
 
 from ardor import App, Badge, Card, Column, Grid, Header, Heading, Row, Spacer, State, Text, ThemeToggle
 from ardor.components.charts import AreaChart, BarChart, LineChart, PieChart, RadialChart, Sparkline
 
-MONTHS = ("Jan", "Fev", "Mar", "Abr", "Mai", "Jun")
+MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun")
 VISITORS = {
     "Desktop": (186, 305, 237, 273, 209, 314),
     "Mobile": (80, 200, 120, 190, 130, 140),
 }
-REVENUE = {"Receita": (4200, 5100, 4800, 6200, 5900, 7300), "Custo": (3100, 3300, 3600, 3900, 4100, 4300)}
-BROWSERS = {"Chrome": 275, "Safari": 200, "Firefox": 187, "Edge": 173, "Outros": 90}
-TEAMS = {"Plataforma": 42, "Produto": 31, "Dados": 24, "Suporte": 17}
-SQUADS = {"Entregues": (12, 15, 11, 18, 16, 21), "Em andamento": (6, 4, 7, 5, 8, 6)}
+REVENUE = {"Revenue": (4200, 5100, 4800, 6200, 5900, 7300), "Cost": (3100, 3300, 3600, 3900, 4100, 4300)}
+BROWSERS = {"Chrome": 275, "Safari": 200, "Firefox": 187, "Edge": 173, "Other": 90}
+TEAMS = {"Platform": 42, "Product": 31, "Data": 24, "Support": 17}
+SQUADS = {"Shipped": (12, 15, 11, 18, 16, 21), "In progress": (6, 4, 7, 5, 8, 6)}
 
 
 class Panel(State):
@@ -25,40 +25,40 @@ class Panel(State):
 
 
 def view(s: Panel):
-    with Header("Gráficos"):
+    with Header("Charts"):
         yield Spacer()
         yield ThemeToggle()
     with Column(gap=6, pad=6, grow=True, css={"overflow_y": "auto"}):
-        yield Heading("Painel", level=2)
+        yield Heading("Dashboard", level=2)
         with Grid(cols=2, gap=6):
-            with Card(title="Visitantes", description="Janeiro a junho", key="area"):
-                yield AreaChart(VISITORS, MONTHS, stacked=True, legend=True, label="Visitantes por mês")
-            with Card(title="Receita e custo", description="Em milhares de reais", key="line"):
-                yield LineChart(REVENUE, MONTHS, legend=True, smooth=True, label="Receita e custo por mês")
-            with Card(title="Tarefas por mês", description="Entregues e em andamento", key="bars"):
-                yield BarChart(SQUADS, MONTHS, legend=True, label="Tarefas por mês")
-            with Card(title="Navegadores", description="Participação no tráfego", key="bars-h"):
-                yield BarChart(list(BROWSERS.items()), horizontal=True, label="Visitas por navegador")
+            with Card(title="Visitors", description="January to June", key="area"):
+                yield AreaChart(VISITORS, MONTHS, stacked=True, legend=True, label="Visitors per month")
+            with Card(title="Revenue and cost", description="In thousands", key="line"):
+                yield LineChart(REVENUE, MONTHS, legend=True, smooth=True, label="Revenue and cost per month")
+            with Card(title="Tasks per month", description="Shipped and in progress", key="bars"):
+                yield BarChart(SQUADS, MONTHS, legend=True, label="Tasks per month")
+            with Card(title="Browsers", description="Share of traffic", key="bars-h"):
+                yield BarChart(list(BROWSERS.items()), horizontal=True, label="Visits per browser")
         with Grid(cols=3, gap=6):
-            with Card(title="Navegadores", description="Último mês", key="pie"):
-                yield PieChart(BROWSERS, legend=True, label="Navegadores")
-            with Card(title="Equipes", description="Pessoas por área", key="donut"):
-                yield PieChart(TEAMS, donut=True, center=(str(sum(TEAMS.values())), "pessoas"), legend=True)
-            with Card(title="Meta do trimestre", description="72% concluído", key="radial"):
-                yield RadialChart(72, label="Meta do trimestre")
+            with Card(title="Browsers", description="Last month", key="pie"):
+                yield PieChart(BROWSERS, legend=True, label="Browsers")
+            with Card(title="Teams", description="People per area", key="donut"):
+                yield PieChart(TEAMS, donut=True, center=(str(sum(TEAMS.values())), "people"), legend=True)
+            with Card(title="Quarter goal", description="72% complete", key="radial"):
+                yield RadialChart(72, label="Quarter goal")
         with Grid(cols=2, gap=6, css={"align_items": "start"}):
-            with Card(title="Metas por área", description="Percentual de cada meta", key="rings"):
-                yield RadialChart({"Vendas": 82, "Suporte": 64, "Produto": 45}, legend=True)
-            with Card(title="Resumo", key="summary"):
+            with Card(title="Goals by area", description="Percentage of each goal", key="rings"):
+                yield RadialChart({"Sales": 82, "Support": 64, "Product": 45}, legend=True)
+            with Card(title="Summary", key="summary"):
                 for name, tone, status in (
-                    ("Latência (24h)", "success", "estável"),
-                    ("Erros (24h)", "warning", "atenção"),
+                    ("Latency (24h)", "success", "stable"),
+                    ("Errors (24h)", "warning", "watch"),
                 ):
                     with Row(gap=3, align="center", justify="between"):
                         yield Text(name, muted=True)
                         yield Badge(status, tone=tone)
-                yield Sparkline([42, 40, 44, 41, 39, 45, 43, 40], label="Latência nas últimas 24 horas")
+                yield Sparkline([42, 40, 44, 41, 39, 45, 43, 40], label="Latency over the last 24 hours")
 
 
 if __name__ == "__main__":
-    App(Panel(), view, title="Gráficos", theme="light").run()
+    App(Panel(), view, title="Charts", theme="light").run()

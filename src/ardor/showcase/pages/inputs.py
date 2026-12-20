@@ -1,4 +1,4 @@
-"""Entrada: Input, TextArea, Number, InputGroup, Checkbox, RadioGroup, Switch, Select, Slider, Fieldset e Form."""
+"""Inputs: Input, TextArea, Number, InputGroup, Checkbox, RadioGroup, Switch, Select, Slider, Fieldset and Form."""
 
 from __future__ import annotations
 
@@ -34,34 +34,34 @@ from ..registry import docs
 EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 BIO_LIMIT = 120
 FOODS = [
-    ("Frutas", [("apple", "Maçã"), ("pear", "Pera"), ("fig", "Figo", {"disabled": True})]),
-    ("Legumes", [("carrot", "Cenoura"), ("beet", "Beterraba")]),
-    ("Sem grupo", [("rice", "Arroz")]),
+    ("Fruits", [("apple", "Apple"), ("pear", "Pear"), ("fig", "Fig", {"disabled": True})]),
+    ("Vegetables", [("carrot", "Carrot"), ("beet", "Beet")]),
+    ("Ungrouped", [("rice", "Rice")]),
 ]
 CITIES = [
-    ("sp", "São Paulo"),
-    ("rj", "Rio de Janeiro"),
-    ("bh", "Belo Horizonte"),
-    ("poa", "Porto Alegre"),
-    ("rec", "Recife"),
-    ("for", "Fortaleza"),
-    ("sal", "Salvador"),
-    ("cur", "Curitiba"),
-    ("bel", "Belém"),
-    ("man", "Manaus"),
+    ("ny", "New York"),
+    ("la", "Los Angeles"),
+    ("chi", "Chicago"),
+    ("hou", "Houston"),
+    ("phx", "Phoenix"),
+    ("phi", "Philadelphia"),
+    ("sa", "San Antonio"),
+    ("sd", "San Diego"),
+    ("dal", "Dallas"),
+    ("sj", "San Jose"),
 ]
 
 
 class InputsState(State):
     name: Field = Field()
-    cpf: Field = Field()
+    id_number: Field = Field()
     phone: Field = Field()
     plate: Field = Field()
     search: Field = Field()
     email: Field = Field()
     password: Field = Field()
     typed: Field = Field()
-    city_q: Field = Field("São Paulo")
+    city_q: Field = Field("New York")
     handle: Field = Field("@ardor")
     group_typed: Field = Field()
     group_sent: int = 0
@@ -119,25 +119,25 @@ class InputsState(State):
             self.city_pick = None
 
     def submit_search(self) -> None:
-        toast("Buscando", description=self.search.value or "tudo")
+        toast("Searching", description=self.search.value or "everything")
 
     def copy_token(self) -> None:
         copy(self.token.value)
-        toast("Token copiado")
+        toast("Token copied")
 
     def accept_terms(self) -> None:
-        toast("Termos aceitos", tone="success")
+        toast("Terms accepted", tone="success")
 
     def set_all(self, checked: bool) -> None:
         self.option_a = self.option_b = self.option_c = checked
 
     def submit_form(self) -> None:
         name, email = self.f_name.value.strip(), self.f_email.value.strip()
-        self.f_name_error = "" if len(name.split()) >= 2 else "Informe nome e sobrenome."
-        self.f_email_error = "" if EMAIL.match(email) else "Informe um e-mail válido, como nome@email.com.br."
+        self.f_name_error = "" if len(name.split()) >= 2 else "Enter first and last name."
+        self.f_email_error = "" if EMAIL.match(email) else "Enter a valid email, like name@example.com."
         self.f_done = not (self.f_name_error or self.f_email_error)
         if self.f_done:
-            toast("Cadastro enviado", tone="success", description=name)
+            toast("Sign-up sent", tone="success", description=name)
 
     def reset_form(self) -> None:
         self.f_name, self.f_email = Field(), Field()
@@ -149,8 +149,8 @@ class InputsState(State):
 
 
 def input_basic(s):
-    yield Input(s.inputs.name, label="Nome", placeholder="Maria Souza")
-    yield Text(f"Olá, {s.inputs.name.value or 'visitante'}!", muted=True, size="sm")
+    yield Input(s.inputs.name, label="Name", placeholder="Mary Smith")
+    yield Text(f"Hello, {s.inputs.name.value or 'visitor'}!", muted=True, size="sm")
 
 
 def input_error(s):
@@ -158,101 +158,110 @@ def input_error(s):
     invalid = bool(email) and not EMAIL.match(email)
     yield Input(
         s.inputs.email,
-        label="E-mail",
+        label="Email",
         type="email",
-        placeholder="nome@email.com.br",
-        description="Usamos só para o recibo.",
-        error="Esse e-mail não parece certo." if invalid else None,
+        placeholder="name@example.com",
+        description="We use it only for the receipt.",
+        error="That email does not look right." if invalid else None,
     )
 
 
 def input_types(s):
-    yield Input(s.inputs.password, label="Senha", type="password", icon="lock")
+    yield Input(s.inputs.password, label="Password", type="password", icon="lock")
     yield Input(
-        s.inputs.query, type="search", icon="search", placeholder="Buscar...", on_submit=InputsState.submit_search
+        s.inputs.query, type="search", icon="search", placeholder="Search...", on_submit=InputsState.submit_search
     )
 
 
 def input_extras(s):
-    yield Input(s.inputs.city_q, label="Cidade", clearable=True, icon_right="map-pin", autocomplete="off")
-    yield Text(f"Valor: {s.inputs.city_q.value or '(vazio)'}", muted=True, size="sm")
+    yield Input(s.inputs.city_q, label="City", clearable=True, icon_right="map-pin", autocomplete="off")
+    yield Text(f"Value: {s.inputs.city_q.value or '(empty)'}", muted=True, size="sm")
 
 
 def input_readonly(s):
-    yield Input(s.inputs.handle, label="Usuário", readonly=True, description="Dá para copiar, não para editar.")
-    yield Input("", label="Código", max_length=6, placeholder="6 caracteres no máximo")
+    yield Input(s.inputs.handle, label="User", readonly=True, description="You can copy it, not edit it.")
+    yield Input("", label="Code", max_length=6, placeholder="6 characters at most")
 
 
 def input_debounce(s):
-    yield Input(s.inputs.typed, label="Digite rápido", debounce=500, on_change=InputsState.typed_changed)
-    yield Text(f"O Python recebeu {s.inputs.sent} envios.", muted=True, size="sm")
+    yield Input(s.inputs.typed, label="Type fast", debounce=500, on_change=InputsState.typed_changed)
+    yield Text(f"Python received {s.inputs.sent} submissions.", muted=True, size="sm")
 
 
 def input_mask(s):
-    yield Input(s.inputs.cpf, label="CPF", mask="cpf", placeholder="000.000.000-00", clearable=True)
-    yield Input(s.inputs.phone, label="Telefone", mask="phone", placeholder="(00) 0000-0000 ou (00) 00000-0000")
-    yield Input(s.inputs.plate, label="Placa", mask="AAA-0*00", placeholder="ABC-1D23")
-    yield Text(f"CPF sem pontuação: {unmask(s.inputs.cpf.value) or '(vazio)'}", muted=True, size="sm")
+    yield Input(s.inputs.id_number, label="ID number", mask="000-00-0000", placeholder="000-00-0000", clearable=True)
+    yield Input(s.inputs.phone, label="Phone", mask="(000) 000-0000", placeholder="(000) 000-0000")
+    yield Input(s.inputs.plate, label="Plate", mask="AAA-0*00", placeholder="ABC-1D23")
+    yield Text(f"ID without punctuation: {unmask(s.inputs.id_number.value) or '(empty)'}", muted=True, size="sm")
 
 
 def input_disabled(s):
-    yield Input("ardor", label="Projeto", disabled=True)
+    yield Input("ardor", label="Project", disabled=True)
 
 
 @docs("inputs", "Input")
 def input_page(s):
     yield page(
         "Input",
-        "Campo de texto de uma linha. `Input(s.campo)` liga a um `Field` do estado: lê e grava sozinho.",
+        "A single-line text field. `Input(s.field)` binds to a `Field` of the state: it reads and writes by itself.",
         demo(
-            input_basic, "Padrão", "`Field` é o texto editável do estado; o `Input` o acha pela identidade.", width=22
+            input_basic, "Default", "`Field` is the editable text of the state; `Input` finds it by identity.", width=22
         ),
-        demo(input_error, "Com descrição e erro", "O erro é calculado na view: digite um e-mail sem arroba.", width=22),
         demo(
-            input_types, "Tipos e ícone", "`type` troca o teclado e o comportamento; Enter chama `on_submit`.", width=22
+            input_error,
+            "With description and error",
+            "The error is computed in the view: type an email without an at sign.",
+            width=22,
+        ),
+        demo(
+            input_types,
+            "Types and icon",
+            "`type` changes the keyboard and the behavior; Enter calls `on_submit`.",
+            width=22,
         ),
         demo(
             input_extras,
-            "Limpar e ícone à direita",
-            "O × aparece com texto e limpa o campo, mandando o vazio ao estado.",
+            "Clear and right icon",
+            "The × shows when there is text and clears the field, sending the empty value to the state.",
             width=22,
         ),
-        demo(input_readonly, "Somente leitura e limite", width=22),
+        demo(input_readonly, "Read-only and limit", width=22),
         demo(
             input_debounce,
             "Debounce",
-            "`debounce=500` espera 500 ms sem digitar; Enter ou sair do campo mandam já.",
+            "`debounce=500` waits 500 ms without typing; Enter or leaving the field sends at once.",
             width=22,
         ),
         demo(
             input_mask,
-            "Máscara",
-            "`0` dígito, `A` letra, `*` qualquer; o resto é literal. O cursor fica no lugar ao digitar e apagar.",
+            "Mask",
+            "`0` digit, `A` letter, `*` anything; the rest is literal. The cursor stays in place "
+            "while typing and deleting.",
             width=22,
         ),
-        demo(input_disabled, "Desabilitado", width=22),
+        demo(input_disabled, "Disabled", width=22),
         props={
-            "target": "Um `Field` do estado (ou um texto com `on_change`).",
-            "label": "Rótulo acima do campo.",
-            "placeholder": "Texto de apoio com o campo vazio.",
-            "description": "Dica abaixo do campo.",
-            "error": "Mensagem de erro; deixa o campo vermelho.",
-            "type": "`text`, `password`, `email`, `search`, `url`, `tel` ou `number`.",
-            "on_change": "Handler que recebe o texto; no lugar da gravação automática.",
-            "on_submit": "Handler chamado com Enter.",
-            "icon": "Ícone Lucide dentro do campo.",
-            "icon_right": "Ícone Lucide à direita.",
-            "clearable": "Mostra um × que limpa o campo.",
-            "readonly": "Campo só de leitura: copia, não edita.",
-            "max_length": "Máximo de caracteres.",
-            "autocomplete": "Dica do navegador (`email`, `off`...).",
+            "target": "A `Field` of the state (or a text with `on_change`).",
+            "label": "Label above the field.",
+            "placeholder": "Placeholder text when the field is empty.",
+            "description": "Hint below the field.",
+            "error": "Error message; turns the field red.",
+            "type": "`text`, `password`, `email`, `search`, `url`, `tel` or `number`.",
+            "on_change": "Handler that receives the text; replaces the automatic write.",
+            "on_submit": "Handler called on Enter.",
+            "icon": "Lucide icon inside the field.",
+            "icon_right": "Lucide icon on the right.",
+            "clearable": "Shows a × that clears the field.",
+            "readonly": "Read-only field: copy, no edit.",
+            "max_length": "Maximum characters.",
+            "autocomplete": "Browser hint (`email`, `off`...).",
             "mask": (
-                '`"000.000.000-00"` (`0` dígito, `A` letra, `*` qualquer) ou `"cpf"`, `"cnpj"`, '
-                '`"phone"` (fixo ou celular), `"cpf_cnpj"`, `"cep"`, `"date"`. Uma tupla de máscaras, da menor '
-                "para a maior, vale a primeira em que o texto cabe. `unmask(texto)` tira a pontuação."
+                '`"000-00-0000"` (`0` digit, `A` letter, `*` anything) or `"cpf"`, `"cnpj"`, '
+                '`"phone"` (landline or mobile), `"cpf_cnpj"`, `"cep"`, `"date"`. A tuple of masks, from the shortest '
+                "to the longest, uses the first one the text fits. `unmask(text)` strips the punctuation."
             ),
-            "debounce": "Milissegundos de espera antes de mandar o texto ao Python.",
-            "disabled": "Desliga o campo.",
+            "debounce": "Milliseconds to wait before sending the text to Python.",
+            "disabled": "Turns the field off.",
         },
     )
 
@@ -261,9 +270,9 @@ def input_page(s):
 
 
 def textarea_basic(s):
-    yield TextArea(s.inputs.notes, label="Anotações", placeholder="Escreva aqui...", rows=4)
+    yield TextArea(s.inputs.notes, label="Notes", placeholder="Write here...", rows=4)
     words = len(s.inputs.notes.value.split())
-    yield Text(f"{words} palavras, {len(s.inputs.notes.value)} caracteres", muted=True, size="sm")
+    yield Text(f"{words} words, {len(s.inputs.notes.value)} characters", muted=True, size="sm")
 
 
 def textarea_limit(s):
@@ -271,41 +280,44 @@ def textarea_limit(s):
     yield TextArea(
         s.inputs.bio,
         label="Bio",
-        description=f"{size} de {BIO_LIMIT} caracteres",
-        error="Passou do limite." if size > BIO_LIMIT else None,
+        description=f"{size} of {BIO_LIMIT} characters",
+        error="Over the limit." if size > BIO_LIMIT else None,
         rows=3,
     )
 
 
 def textarea_grow(s):
-    yield TextArea(
-        "Esta caixa cresce com o texto. Escreva mais linhas.", label="Cresce sozinha", auto_grow=True, rows=2
-    )
+    yield TextArea("This box grows with the text. Write more lines.", label="Grows by itself", auto_grow=True, rows=2)
 
 
 def textarea_disabled(s):
-    yield TextArea("Somente leitura por enquanto.", label="Comentário", disabled=True, rows=2)
+    yield TextArea("Read-only for now.", label="Comment", disabled=True, rows=2)
 
 
 @docs("inputs", "TextArea")
 def textarea(s):
     yield page(
         "TextArea",
-        "Texto de várias linhas. Funciona como o `Input`, com `rows` e `auto_grow`.",
-        demo(textarea_basic, "Padrão", width=26),
-        demo(textarea_limit, "Contador e erro", "Conte os caracteres na view e mostre em `description`.", width=26),
-        demo(textarea_grow, "Cresce com o texto", width=26),
-        demo(textarea_disabled, "Desabilitado", width=26),
+        "Multi-line text. Works like `Input`, with `rows` and `auto_grow`.",
+        demo(textarea_basic, "Default", width=26),
+        demo(
+            textarea_limit,
+            "Counter and error",
+            "Count the characters in the view and show them in `description`.",
+            width=26,
+        ),
+        demo(textarea_grow, "Grows with the text", width=26),
+        demo(textarea_disabled, "Disabled", width=26),
         props={
-            "target": "Um `Field` do estado.",
-            "label": "Rótulo acima do campo.",
-            "placeholder": "Texto de apoio.",
-            "description": "Dica abaixo do campo.",
-            "error": "Mensagem de erro.",
-            "rows": "Linhas visíveis.",
-            "auto_grow": "Cresce junto com o texto.",
-            "debounce": "Milissegundos de espera antes de mandar o texto.",
-            "disabled": "Desliga o campo.",
+            "target": "A `Field` of the state.",
+            "label": "Label above the field.",
+            "placeholder": "Supporting text.",
+            "description": "Hint below the field.",
+            "error": "Error message.",
+            "rows": "Visible rows.",
+            "auto_grow": "Grows with the text.",
+            "debounce": "Milliseconds to wait before sending the text.",
+            "disabled": "Turns the field off.",
         },
     )
 
@@ -314,35 +326,40 @@ def textarea(s):
 
 
 def number_basic(s):
-    yield Number(InputsState.qty, min=1, max=10, label="Quantidade")
-    yield Text(f"Total: R$ {s.inputs.qty * 29:.2f}".replace(".", ","), muted=True, size="sm")
+    yield Number(InputsState.qty, min=1, max=10, label="Quantity")
+    yield Text(f"Total: ${s.inputs.qty * 29:.2f}", muted=True, size="sm")
 
 
 def number_step(s):
-    yield Number(InputsState.price, min=0, step=0.5, label="Preço (R$)", description="Passo de meio real.")
+    yield Number(InputsState.price, min=0, step=0.5, label="Price ($)", description="Half-dollar step.")
 
 
 def number_disabled(s):
-    yield Number(3, label="Vagas", disabled=True)
+    yield Number(3, label="Seats", disabled=True)
 
 
 @docs("inputs", "Number")
 def number(s):
     yield page(
         "Number",
-        "Número com mínimo, máximo e passo. Um passo inteiro devolve `int`, um fracionário devolve `float`.",
-        demo(number_basic, "Padrão", "O valor fora de `min` e `max` é recusado antes de chegar ao estado.", width=18),
-        demo(number_step, "Passo fracionário", width=18),
-        demo(number_disabled, "Desabilitado", width=18),
+        "A number with minimum, maximum and step. An integer step returns `int`, a fractional one returns `float`.",
+        demo(
+            number_basic,
+            "Default",
+            "A value outside `min` and `max` is rejected before it reaches the state.",
+            width=18,
+        ),
+        demo(number_step, "Fractional step", width=18),
+        demo(number_disabled, "Disabled", width=18),
         props={
-            "target": "Um campo numérico do estado.",
-            "min": "Menor valor aceito.",
-            "max": "Maior valor aceito.",
-            "step": "Passo das setas; inteiro devolve `int`.",
-            "label": "Rótulo acima do campo.",
-            "description": "Dica abaixo.",
-            "error": "Mensagem de erro.",
-            "disabled": "Desliga o campo.",
+            "target": "A numeric field of the state.",
+            "min": "Smallest accepted value.",
+            "max": "Largest accepted value.",
+            "step": "Arrow step; an integer returns `int`.",
+            "label": "Label above the field.",
+            "description": "Hint below.",
+            "error": "Error message.",
+            "disabled": "Turns the field off.",
         },
     )
 
@@ -351,19 +368,19 @@ def number(s):
 
 
 def group_url(s):
-    yield InputGroup(s.inputs.site, start="https://", label="Endereço do site")
+    yield InputGroup(s.inputs.site, start="https://", label="Site address")
     yield Text(f"https://{s.inputs.site.value}", muted=True, size="sm", truncate=True)
 
 
 def group_search(s):
-    yield InputGroup(s.inputs.query, icon="search", placeholder="Buscar...", end=Kbd("/"))
+    yield InputGroup(s.inputs.query, icon="search", placeholder="Search...", end=Kbd("/"))
 
 
 def group_copy(s):
     yield InputGroup(
         s.inputs.token,
-        label="Chave de API",
-        end=Button("Copiar", variant="ghost", size="sm", icon="copy", on_click=InputsState.copy_token),
+        label="API key",
+        end=Button("Copy", variant="ghost", size="sm", icon="copy", on_click=InputsState.copy_token),
     )
 
 
@@ -371,11 +388,11 @@ def group_debounce(s):
     yield InputGroup(
         s.inputs.group_typed,
         icon="search",
-        placeholder="Digite rápido",
+        placeholder="Type fast",
         debounce=500,
         on_change=InputsState.group_changed,
     )
-    yield Text(f"O Python recebeu {s.inputs.group_sent} envios.", muted=True, size="sm")
+    yield Text(f"Python received {s.inputs.group_sent} submissions.", muted=True, size="sm")
 
 
 def group_disabled(s):
@@ -386,26 +403,26 @@ def group_disabled(s):
 def input_group(s):
     yield page(
         "InputGroup",
-        "Campo com ícone, texto, botão ou tecla dentro da mesma borda. O foco destaca o grupo inteiro.",
-        demo(group_url, "Prefixo", "`start` aceita texto ou um nó.", width=24),
-        demo(group_search, "Ícone e atalho", width=24),
-        demo(group_copy, "Com botão", "`end` aceita `Button`, `Kbd`, `Icon` ou `Spinner`.", width=24),
-        demo(group_debounce, "Debounce", "Igual ao `Input`: espera 500 ms sem digitar.", width=24),
-        demo(group_disabled, "Desabilitado", width=24),
+        "A field with an icon, text, button or key inside the same border. Focus highlights the whole group.",
+        demo(group_url, "Prefix", "`start` takes text or a node.", width=24),
+        demo(group_search, "Icon and shortcut", width=24),
+        demo(group_copy, "With button", "`end` takes `Button`, `Kbd`, `Icon` or `Spinner`.", width=24),
+        demo(group_debounce, "Debounce", "Same as `Input`: waits 500 ms without typing.", width=24),
+        demo(group_disabled, "Disabled", width=24),
         also=("Kbd",),
         props={
-            "target": "Um `Field` do estado.",
-            "start": "Texto, nó ou lista de nós no começo.",
-            "end": "Texto, nó ou lista de nós no fim.",
-            "icon": "Ícone Lucide no começo.",
-            "label": "Rótulo acima do campo.",
-            "placeholder": "Texto de apoio.",
-            "description": "Dica abaixo.",
-            "error": "Mensagem de erro.",
-            "type": "O mesmo do `Input`.",
-            "on_submit": "Handler chamado com Enter.",
-            "debounce": "Milissegundos de espera antes de mandar o texto.",
-            "disabled": "Desliga o campo.",
+            "target": "A `Field` of the state.",
+            "start": "Text, node or list of nodes at the start.",
+            "end": "Text, node or list of nodes at the end.",
+            "icon": "Lucide icon at the start.",
+            "label": "Label above the field.",
+            "placeholder": "Supporting text.",
+            "description": "Hint below.",
+            "error": "Error message.",
+            "type": "Same as `Input`.",
+            "on_submit": "Handler called on Enter.",
+            "debounce": "Milliseconds to wait before sending the text.",
+            "disabled": "Turns the field off.",
         },
     )
 
@@ -414,47 +431,47 @@ def input_group(s):
 
 
 def check_basic(s):
-    yield Checkbox(InputsState.terms, "Aceito os termos de uso")
-    yield Button("Continuar", disabled=not s.inputs.terms, on_click=InputsState.accept_terms)
+    yield Checkbox(InputsState.terms, "I accept the terms of use")
+    yield Button("Continue", disabled=not s.inputs.terms, on_click=InputsState.accept_terms)
 
 
 def check_description(s):
-    yield Checkbox(InputsState.updates, "Receber novidades", description="Um e-mail por mês, no máximo.")
+    yield Checkbox(InputsState.updates, "Get news", description="One email a month, at most.")
 
 
 def check_all(s):
     i = s.inputs
     marked = sum((i.option_a, i.option_b, i.option_c))
     with Column(gap=2, align="start"):
-        yield Checkbox(marked == 3, "Marcar todos", indeterminate=0 < marked < 3, on_change=InputsState.set_all)
+        yield Checkbox(marked == 3, "Check all", indeterminate=0 < marked < 3, on_change=InputsState.set_all)
         with Column(gap=2, pad=0, css={"padding-left": "1.5rem"}):
-            yield Checkbox(InputsState.option_a, "Notificações")
-            yield Checkbox(InputsState.option_b, "Lembretes")
-            yield Checkbox(InputsState.option_c, "Resumo semanal")
+            yield Checkbox(InputsState.option_a, "Notifications")
+            yield Checkbox(InputsState.option_b, "Reminders")
+            yield Checkbox(InputsState.option_c, "Weekly digest")
 
 
 def check_disabled(s):
     with Column(gap=2):
-        yield Checkbox(False, "Indisponível", disabled=True)
-        yield Checkbox(True, "Sempre ligado", disabled=True)
+        yield Checkbox(False, "Unavailable", disabled=True)
+        yield Checkbox(True, "Always on", disabled=True)
 
 
 @docs("inputs", "Checkbox")
 def checkbox(s):
     yield page(
         "Checkbox",
-        "Caixa de marcar nativa, com rótulo, descrição e o estado misto.",
-        demo(check_basic, "Padrão"),
-        demo(check_description, "Com descrição"),
-        demo(check_all, "Estado misto", "`indeterminate` marca o pai quando só alguns filhos estão ligados."),
-        demo(check_disabled, "Desabilitado"),
+        "A native checkbox, with label, description and the mixed state.",
+        demo(check_basic, "Default"),
+        demo(check_description, "With description"),
+        demo(check_all, "Mixed state", "`indeterminate` marks the parent when only some children are on."),
+        demo(check_disabled, "Disabled"),
         props={
-            "target": "Um campo booleano do estado.",
-            "label": "O texto ao lado da caixa.",
-            "indeterminate": "Mostra o traço do estado misto.",
-            "description": "Texto de apoio embaixo do rótulo.",
-            "on_change": "Handler que recebe o valor; no lugar da gravação automática.",
-            "disabled": "Desliga a caixa.",
+            "target": "A boolean field of the state.",
+            "label": "The text next to the box.",
+            "indeterminate": "Shows the dash of the mixed state.",
+            "description": "Supporting text under the label.",
+            "on_change": "Handler that receives the value; replaces the automatic write.",
+            "disabled": "Turns the box off.",
         },
     )
 
@@ -465,61 +482,59 @@ def checkbox(s):
 def radio_basic(s):
     yield RadioGroup(
         InputsState.plan,
-        [("free", "Grátis"), ("pro", "Pro"), ("team", "Equipe")],
-        label="Plano",
+        [("free", "Free"), ("pro", "Pro"), ("team", "Team")],
+        label="Plan",
     )
-    yield Text(f"Plano escolhido: {s.inputs.plan}", muted=True, size="sm")
+    yield Text(f"Chosen plan: {s.inputs.plan}", muted=True, size="sm")
 
 
 def radio_description(s):
     yield RadioGroup(
         InputsState.shipping,
-        [("standard", "Padrão (5 dias)"), ("express", "Expresso (2 dias)")],
-        label="Entrega",
-        description="O prazo conta a partir do pagamento.",
+        [("standard", "Standard (5 days)"), ("express", "Express (2 days)")],
+        label="Delivery",
+        description="The time counts from payment.",
     )
 
 
 def radio_horizontal(s):
-    yield RadioGroup(
-        InputsState.radio_h, [("p", "P"), ("m", "M"), ("g", "G")], label="Tamanho", orientation="horizontal"
-    )
+    yield RadioGroup(InputsState.radio_h, [("s", "S"), ("m", "M"), ("l", "L")], label="Size", orientation="horizontal")
 
 
 def radio_options_desc(s):
     yield RadioGroup(
         InputsState.plan_desc,
         [
-            ("free", "Grátis", "Para testar, com limites."),
-            ("pro", "Pro", "Para quem usa todo dia."),
-            ("team", "Equipe", "Várias pessoas, uma conta."),
+            ("free", "Free", "To try it out, with limits."),
+            ("pro", "Pro", "For daily use."),
+            ("team", "Team", "Several people, one account."),
         ],
-        label="Plano",
+        label="Plan",
     )
 
 
 def radio_disabled(s):
-    yield RadioGroup("a", [("a", "Opção A"), ("b", "Opção B")], disabled=True)
+    yield RadioGroup("a", [("a", "Option A"), ("b", "Option B")], disabled=True)
 
 
 @docs("inputs", "RadioGroup")
 def radio_group(s):
     yield page(
         "RadioGroup",
-        "Uma opção entre poucas, com as setas do teclado.",
-        demo(radio_basic, "Padrão"),
-        demo(radio_description, "Com descrição"),
-        demo(radio_horizontal, "Horizontal", '`orientation="horizontal"` põe as opções lado a lado.'),
-        demo(radio_options_desc, "Descrição por opção", "O terceiro item da opção é a descrição."),
-        demo(radio_disabled, "Desabilitado"),
+        "One option among a few, with the keyboard arrows.",
+        demo(radio_basic, "Default"),
+        demo(radio_description, "With description"),
+        demo(radio_horizontal, "Horizontal", '`orientation="horizontal"` puts the options side by side.'),
+        demo(radio_options_desc, "Description per option", "The third item of an option is the description."),
+        demo(radio_disabled, "Disabled"),
         props={
-            "target": "O campo com o valor escolhido.",
-            "options": "Lista de `(valor, rótulo)` ou `(valor, rótulo, descrição)`.",
-            "orientation": "`vertical` (padrão) ou `horizontal`.",
-            "label": "Nome do grupo.",
-            "description": "Texto de apoio.",
-            "on_change": "Handler que recebe o valor; no lugar da gravação automática.",
-            "disabled": "Desliga o grupo.",
+            "target": "The field with the chosen value.",
+            "options": "List of `(value, label)` or `(value, label, description)`.",
+            "orientation": "`vertical` (default) or `horizontal`.",
+            "label": "Group name.",
+            "description": "Supporting text.",
+            "on_change": "Handler that receives the value; replaces the automatic write.",
+            "disabled": "Turns the group off.",
         },
     )
 
@@ -528,36 +543,45 @@ def radio_group(s):
 
 
 def switch_basic(s):
-    yield Switch(InputsState.airplane, "Modo avião")
-    yield Text("Sem rede." if s.inputs.airplane else "Conectado.", muted=True, size="sm")
+    yield Switch(InputsState.airplane, "Airplane mode")
+    yield Text("No network." if s.inputs.airplane else "Connected.", muted=True, size="sm")
 
 
 def switch_settings(s):
     with Column(gap=4):
-        yield Switch(InputsState.updates, "Atualizações", description="Instala sozinha, de madrugada com `cron`.")
-        yield Switch(InputsState.marketing, "Ofertas", description="Promoções e novidades por e-mail.")
+        yield Switch(InputsState.updates, "Updates", description="Installs by itself, overnight with `cron`.")
+        yield Switch(InputsState.marketing, "Offers", description="Promotions and news by email.")
+
+
+def switch_icon_only(s):
+    with Row(gap=3):
+        yield Switch(InputsState.updates, aria_label="Updates")
+        yield Switch(InputsState.marketing, aria_label="Offers")
+        yield Text("Updates and offers, with no text next to them.", muted=True, size="sm")
 
 
 def switch_disabled(s):
     with Column(gap=3):
-        yield Switch(False, "Indisponível", disabled=True)
-        yield Switch(True, "Obrigatório", disabled=True)
+        yield Switch(False, "Unavailable", disabled=True)
+        yield Switch(True, "Required", disabled=True)
 
 
 @docs("inputs", "Switch")
 def switch(s):
     yield page(
         "Switch",
-        "Liga e desliga. Com `description`, vira a linha de ajuste: texto à esquerda, chave à direita.",
-        demo(switch_basic, "Padrão"),
-        demo(switch_settings, "Linha de ajuste", width=26),
-        demo(switch_disabled, "Desabilitado"),
+        "Turns on and off. With `description`, it becomes the settings row: text on the left, switch on the right.",
+        demo(switch_basic, "Default"),
+        demo(switch_settings, "Settings row", width=26),
+        demo(switch_icon_only, "Switch only", "No visible text (narrow lists): `aria_label` gives the name."),
+        demo(switch_disabled, "Disabled"),
         props={
-            "target": "Um campo booleano do estado.",
-            "label": "O texto ao lado da chave.",
-            "description": "Texto de apoio, com `código`, **negrito**, *itálico* e links; vira a linha de ajuste.",
-            "on_change": "Handler que recebe o valor; no lugar da gravação automática.",
-            "disabled": "Desliga a chave.",
+            "target": "A boolean field of the state.",
+            "label": "The text next to the switch.",
+            "aria_label": "Name for the screen reader when there is no visible `label`.",
+            "description": "Supporting text, with `code`, **bold**, *italic* and links; becomes the settings row.",
+            "on_change": "Handler that receives the value; replaces the automatic write.",
+            "disabled": "Turns the switch off.",
         },
     )
 
@@ -568,39 +592,39 @@ def switch(s):
 def select_basic(s):
     yield Select(
         InputsState.country,
-        [("br", "Brasil"), ("pt", "Portugal"), ("ar", "Argentina"), ("cl", "Chile")],
-        label="País",
-        placeholder="Escolha um país",
+        [("us", "United States"), ("ca", "Canada"), ("gb", "United Kingdom"), ("au", "Australia")],
+        label="Country",
+        placeholder="Pick a country",
     )
-    yield Text(f"País: {s.inputs.country or 'nenhum'}", muted=True, size="sm")
+    yield Text(f"Country: {s.inputs.country or 'none'}", muted=True, size="sm")
 
 
 def select_dots(s):
     yield Select(
         InputsState.status,
         [
-            ("ok", "Operacional", "dot:success"),
-            ("slow", "Lento", "dot:warning"),
-            ("down", "Fora do ar", "dot:destructive"),
+            ("ok", "Operational", "dot:success"),
+            ("slow", "Slow", "dot:warning"),
+            ("down", "Down", "dot:destructive"),
         ],
         label="Status",
     )
 
 
 def select_groups(s):
-    yield Select(InputsState.food, FOODS, label="Comida", placeholder="Escolha um prato")
-    yield Text("Figo está desabilitado.", muted=True, size="sm")
+    yield Select(InputsState.food, FOODS, label="Food", placeholder="Pick a dish")
+    yield Text("Fig is disabled.", muted=True, size="sm")
 
 
 def select_small(s):
-    yield Select(InputsState.status, [("ok", "Operacional"), ("slow", "Lento")], label="Status", size="sm")
+    yield Select(InputsState.status, [("ok", "Operational"), ("slow", "Slow")], label="Status", size="sm")
 
 
 def select_dynamic(s):
     cities = CITIES if s.inputs.all_cities else CITIES[:3]
-    yield Select(InputsState.city_pick, cities, label="Cidade", placeholder="Escolha", max_height="8rem")
+    yield Select(InputsState.city_pick, cities, label="City", placeholder="Pick", max_height="8rem")
     yield Button(
-        "Só 3 cidades" if s.inputs.all_cities else "Mostrar todas",
+        "Only 3 cities" if s.inputs.all_cities else "Show all",
         variant="outline",
         size="sm",
         on_click=InputsState.toggle_cities,
@@ -608,42 +632,43 @@ def select_dynamic(s):
 
 
 def select_error(s):
-    yield Select(None, [("a", "Opção A")], label="Categoria", placeholder="Escolha", error="Escolha uma categoria.")
+    yield Select(None, [("a", "Option A")], label="Category", placeholder="Pick", error="Pick a category.")
 
 
 def select_disabled(s):
-    yield Select("br", [("br", "Brasil")], label="País", disabled=True)
+    yield Select("us", [("us", "United States")], label="Country", disabled=True)
 
 
 @docs("inputs", "Select")
 def select(s):
     yield page(
         "Select",
-        "Lista suspensa com teclado e leitor de tela. O terceiro item de uma opção é um ícone ou `dot:<tom>`.",
-        demo(select_basic, "Padrão", width=20),
-        demo(select_dots, "Com bolinha de estado", width=20),
-        demo(select_groups, "Grupos e opção desabilitada", '`("Grupo", [opções])` e `{"disabled": True}`.', width=20),
-        demo(select_small, "Tamanho pequeno", width=20),
+        "A dropdown list with keyboard and screen reader support. The third item of an option is an "
+        "icon or `dot:<tone>`.",
+        demo(select_basic, "Default", width=20),
+        demo(select_dots, "With status dot", width=20),
+        demo(select_groups, "Groups and disabled option", '`("Group", [options])` and `{"disabled": True}`.', width=20),
+        demo(select_small, "Small size", width=20),
         demo(
             select_dynamic,
-            "Opções que mudam",
-            "A lista aberta acompanha o Python; `max_height` faz ela rolar.",
+            "Changing options",
+            "The open list follows Python; `max_height` makes it scroll.",
             width=20,
         ),
-        demo(select_error, "Com erro", width=20),
-        demo(select_disabled, "Desabilitado", width=20),
+        demo(select_error, "With error", width=20),
+        demo(select_disabled, "Disabled", width=20),
         props={
-            "target": "O campo com o valor escolhido.",
-            "options": 'Lista de `(valor, rótulo)`, com ícone no terceiro item e `{"disabled": True}` no último; '
-            '`("Grupo", [opções])` agrupa.',
-            "placeholder": "Texto com nada escolhido.",
-            "label": "Rótulo acima.",
-            "description": "Dica abaixo.",
-            "error": "Mensagem de erro.",
-            "size": '`"md"` (padrão) ou `"sm"`.',
-            "max_height": "Altura máxima da lista (CSS, como `12rem`); passando disso, rola.",
-            "on_change": "Handler que recebe o valor; no lugar da gravação automática.",
-            "disabled": "Desliga o seletor.",
+            "target": "The field with the chosen value.",
+            "options": 'List of `(value, label)`, with an icon as the third item and `{"disabled": True}` as the last; '
+            '`("Group", [options])` groups.',
+            "placeholder": "Text when nothing is chosen.",
+            "label": "Label above.",
+            "description": "Hint below.",
+            "error": "Error message.",
+            "size": '`"md"` (default) or `"sm"`.',
+            "max_height": "Maximum height of the list (CSS, like `12rem`); beyond it, it scrolls.",
+            "on_change": "Handler that receives the value; replaces the automatic write.",
+            "disabled": "Turns the selector off.",
         },
     )
 
@@ -657,18 +682,18 @@ def slider_basic(s):
 
 def slider_range(s):
     low, high = s.inputs.span
-    yield Slider(InputsState.span, label="Faixa", description=f"De {low} a {high}")
+    yield Slider(InputsState.span, label="Range", description=f"From {low} to {high}")
 
 
 def slider_step(s):
     yield Slider(
-        InputsState.temperature, min=16, max=30, step=0.5, label="Temperatura", description=f"{s.inputs.temperature} °C"
+        InputsState.temperature, min=16, max=30, step=0.5, label="Temperature", description=f"{s.inputs.temperature} °C"
     )
 
 
 def slider_bubble(s):
-    yield Slider(InputsState.level, label="Nível", show_value=True)
-    yield Slider(InputsState.bubble_span, label="Faixa", show_value=True)
+    yield Slider(InputsState.level, label="Level", show_value=True)
+    yield Slider(InputsState.bubble_span, label="Range", show_value=True)
 
 
 def slider_vertical(s):
@@ -676,31 +701,31 @@ def slider_vertical(s):
 
 
 def slider_disabled(s):
-    yield Slider(30, label="Bloqueado", disabled=True)
+    yield Slider(30, label="Locked", disabled=True)
 
 
 @docs("inputs", "Slider")
 def slider(s):
     yield page(
         "Slider",
-        "Deslizante nativo. Um valor ou uma faixa: com uma tupla `(baixo, alto)` aparecem dois cursores.",
-        demo(slider_basic, "Padrão", width=22),
-        demo(slider_range, "Faixa", width=22),
-        demo(slider_step, "Passo fracionário", width=22),
-        demo(slider_bubble, "Valor sobre o cursor", "Arraste ou foque: o valor aparece numa bolha.", width=22),
-        demo(slider_vertical, "Vertical", "O mínimo fica embaixo.", width=22),
-        demo(slider_disabled, "Desabilitado", width=22),
+        "A native slider. A value or a range: with a `(low, high)` tuple two thumbs appear.",
+        demo(slider_basic, "Default", width=22),
+        demo(slider_range, "Range", width=22),
+        demo(slider_step, "Fractional step", width=22),
+        demo(slider_bubble, "Value over the thumb", "Drag or focus: the value shows in a bubble.", width=22),
+        demo(slider_vertical, "Vertical", "The minimum is at the bottom.", width=22),
+        demo(slider_disabled, "Disabled", width=22),
         props={
-            "target": "O campo com o número, ou a tupla da faixa.",
-            "min": "Menor valor.",
-            "max": "Maior valor.",
-            "step": "Passo; inteiro devolve `int`.",
-            "label": "Rótulo acima.",
-            "description": "Texto de apoio.",
-            "show_value": "Mostra o valor numa bolha sobre o cursor, ao arrastar ou focar.",
-            "orientation": "`horizontal` (padrão) ou `vertical`.",
-            "on_change": "Handler que recebe o valor a cada movimento.",
-            "disabled": "Desliga o slider.",
+            "target": "The field with the number, or the range tuple.",
+            "min": "Smallest value.",
+            "max": "Largest value.",
+            "step": "Step; an integer returns `int`.",
+            "label": "Label above.",
+            "description": "Supporting text.",
+            "show_value": "Shows the value in a bubble over the thumb, while dragging or focused.",
+            "orientation": "`horizontal` (default) or `vertical`.",
+            "on_change": "Handler that receives the value on each move.",
+            "disabled": "Turns the slider off.",
         },
     )
 
@@ -709,39 +734,40 @@ def slider(s):
 
 
 def fieldset_basic(s):
-    with Fieldset(legend="Endereço", description="Onde entregamos o pedido."):
-        yield Input(s.inputs.street, label="Rua", placeholder="Rua das Flores, 100")
+    with Fieldset(legend="Address", description="Where we deliver the order."):
+        yield Input(s.inputs.street, label="Street", placeholder="12 Maple Street")
         with Row(gap=3):
-            yield Input(s.inputs.city, label="Cidade", placeholder="Curitiba")
-            yield Input(s.inputs.zip, label="CEP", placeholder="80000-000")
+            yield Input(s.inputs.city, label="City", placeholder="Springfield")
+            yield Input(s.inputs.zip, label="ZIP", placeholder="62701")
     parts = (s.inputs.street.value, s.inputs.city.value, s.inputs.zip.value)
-    yield Text(", ".join(p for p in parts if p) or "Endereço vazio", muted=True, size="sm")
+    yield Text(", ".join(p for p in parts if p) or "Empty address", muted=True, size="sm")
 
 
 def fieldset_disabled(s):
-    with Fieldset(legend="Cobrança", description="Desligada: os filhos herdam.", disabled=True):
-        yield Input("", label="Cartão", placeholder="0000 0000 0000 0000")
-        yield Checkbox(False, "Salvar para depois")
+    with Fieldset(legend="Billing", description="Turned off: the children inherit it.", disabled=True):
+        yield Input("", label="Card", placeholder="0000 0000 0000 0000")
+        yield Checkbox(False, "Save for later")
 
 
 def fieldset_check(s):
-    with Fieldset(legend="Preferências"):
-        yield Checkbox(InputsState.updates, "Receber novidades")
-        yield Switch(InputsState.airplane, "Modo avião")
+    with Fieldset(legend="Preferences"):
+        yield Checkbox(InputsState.updates, "Get news")
+        yield Switch(InputsState.airplane, "Airplane mode")
 
 
 @docs("inputs", "Fieldset")
 def fieldset(s):
     yield page(
         "Fieldset",
-        "Grupo de campos com legenda e descrição. É um `<fieldset>` de verdade: `disabled` desliga os filhos.",
-        demo(fieldset_basic, "Padrão", width=30),
-        demo(fieldset_disabled, "Desabilitado", width=30),
-        demo(fieldset_check, "Outros controles", "Qualquer controle serve de filho."),
+        "A group of fields with a legend and description. It is a real `<fieldset>`: `disabled` "
+        "turns the children off.",
+        demo(fieldset_basic, "Default", width=30),
+        demo(fieldset_disabled, "Disabled", width=30),
+        demo(fieldset_check, "Other controls", "Any control works as a child."),
         props={
-            "legend": "O título do grupo.",
-            "description": "Texto de apoio embaixo da legenda.",
-            "disabled": "Desliga todos os controles de dentro.",
+            "legend": "The group title.",
+            "description": "Supporting text under the legend.",
+            "disabled": "Turns off all the controls inside.",
         },
     )
 
@@ -752,27 +778,30 @@ def fieldset(s):
 def form_signup(s):
     i = s.inputs
     if i.f_done:
-        yield Text(f"Pronto, {i.f_name.value}. Enviamos o recibo para {i.f_email.value}.")
-        yield Button("Cadastrar outra pessoa", variant="outline", on_click=InputsState.reset_form)
+        yield Text(f"Done, {i.f_name.value}. We sent the receipt to {i.f_email.value}.")
+        yield Button("Sign up someone else", variant="outline", on_click=InputsState.reset_form)
         return
     with Form(on_submit=InputsState.submit_form):
-        yield Input(i.f_name, label="Nome completo", placeholder="Maria Souza", error=i.f_name_error or None)
+        yield Input(i.f_name, label="Full name", placeholder="Mary Smith", error=i.f_name_error or None)
         yield Input(
-            i.f_email, label="E-mail", type="email", placeholder="nome@email.com.br", error=i.f_email_error or None
+            i.f_email, label="Email", type="email", placeholder="name@example.com", error=i.f_email_error or None
         )
         with Row(justify="end"):
-            yield Button("Cadastrar", icon="user-plus", submit=True)
+            yield Button("Sign up", icon="user-plus", submit=True)
 
 
 @docs("inputs", "Form")
 def form(s):
     yield page(
         "Form",
-        "Um `<form>`: Enter num campo ou `Button(submit=True)` manda `on_submit`, sem recarregar a página.",
+        "A `<form>`: Enter in a field or `Button(submit=True)` sends `on_submit`, without reloading the page.",
         demo(
-            form_signup, "Cadastro com validação", "O handler valida no Python e escreve os erros no estado.", width=24
+            form_signup,
+            "Sign-up with validation",
+            "The handler validates in Python and writes the errors to the state.",
+            width=24,
         ),
         props={
-            "on_submit": "Handler chamado ao enviar (Enter ou botão `submit`).",
+            "on_submit": "Handler called on submit (Enter or a `submit` button).",
         },
     )

@@ -1,4 +1,4 @@
-"""Janelas: `open_window`, `close_window`, `window_open` e `TitleBar`. A janela extra mostra o mesmo estado."""
+"""Windows: `open_window`, `close_window`, `window_open` and `TitleBar`. The extra window shows the same state."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from ardor import Badge, Button, Column, Row, State, Text, TitleBar, close_windo
 from ..kit import demo, page
 from ..registry import docs
 
-INSPECTOR = "inspetor"
+INSPECTOR = "inspector"
 
 
 class WindowsState(State):
@@ -20,48 +20,50 @@ class WindowsState(State):
         if window_open(INSPECTOR):
             close_window(INSPECTOR)
         else:
-            open_window(INSPECTOR, title="Inspetor", size=(360, 260), frameless=True)
+            open_window(INSPECTOR, title="Inspector", size=(360, 260), frameless=True)
 
 
 def inspector(s):
-    """A view da janela extra: registrada em `App(windows={"inspetor": inspector})`."""
+    """The extra window view: registered in `App(windows={"inspector": inspector})`."""
     with Column(gap=0, grow=True):
-        yield TitleBar("Inspetor")
+        yield TitleBar("Inspector")
         with Column(gap=3, pad=6, align="center"):
-            yield Text("O mesmo estado, em outra janela", muted=True, size="sm")
-            yield Badge(f"contador: {s.windows.count}", tone="outline")
-            yield Button("Somar daqui", icon="plus", on_click=WindowsState.add)
+            yield Text("The same state, in another window", muted=True, size="sm")
+            yield Badge(f"count: {s.windows.count}", tone="outline")
+            yield Button("Add from here", icon="plus", on_click=WindowsState.add)
 
 
 def window_basic(s):
     with Row(gap=2, align="center", wrap=True, justify="center"):
         opened = window_open(INSPECTOR)
         yield Button(
-            "Fechar o inspetor" if opened else "Abrir o inspetor",
+            "Close the inspector" if opened else "Open the inspector",
             icon="app-window",
             variant="outline",
             on_click=WindowsState.toggle,
         )
-        yield Button("Somar", icon="plus", on_click=WindowsState.add)
-        yield Badge(f"contador: {s.windows.count}", tone="outline")
+        yield Button("Add", icon="plus", on_click=WindowsState.add)
+        yield Badge(f"count: {s.windows.count}", tone="outline")
 
 
 @docs("effects", "open_window")
 def open_window_page(s):
     yield page(
         "open_window",
-        "Abre uma janela extra declarada em `App(windows={...})`. Ela mostra o mesmo estado: uma mudança "
-        "atualiza todas. `close_window(nome)` fecha e `window_open(nome)` diz se está aberta. Só no app nativo.",
+        "Opens an extra window declared in `App(windows={...})`. It shows the same state: a change "
+        "updates every window. `close_window(name)` closes it and `window_open(name)` tells whether it is open. "
+        "Native app only.",
         demo(
             window_basic,
-            "Padrão",
-            "Some aqui e veja o inspetor mudar; some lá e veja aqui. Fechar a janela principal fecha todas.",
+            "Default",
+            "Add here and watch the inspector change; add there and watch this page. Closing the "
+            "main window closes all.",
         ),
         props={
-            "name": "O nome dado em `App(windows=...)`.",
-            "title": "O título da janela.",
-            "size": "`(largura, altura)` em pixels.",
-            "frameless": "Sem a moldura do sistema; use com `TitleBar`.",
+            "name": "The name given in `App(windows=...)`.",
+            "title": "The window title.",
+            "size": "`(width, height)` in pixels.",
+            "frameless": "No system frame; use with `TitleBar`.",
         },
         also=("close_window", "window_open"),
     )
@@ -69,24 +71,24 @@ def open_window_page(s):
 
 def titlebar_basic(s):
     with Column(width="100%", css={"border": "1px solid var(--border)", "border-radius": "var(--radius)"}):
-        with TitleBar("Notas"):
-            yield Badge("rascunho", tone="outline")
+        with TitleBar("Notes"):
+            yield Badge("draft", tone="outline")
         with Column(pad=6):
-            yield Text("Conteúdo da janela.", muted=True, size="sm")
+            yield Text("Window content.", muted=True, size="sm")
 
 
 @docs("chrome", "TitleBar")
 def titlebar_page(s):
     yield page(
         "TitleBar",
-        "A barra de título de uma janela sem moldura (`App(frameless=True)`): arrasta a janela pelo título, "
-        "filhos à direita e os botões minimizar, maximizar e fechar.",
+        "The title bar of a frameless window (`App(frameless=True)`): drags the window by the title, "
+        "children on the right and the minimize, maximize and close buttons.",
         demo(
             titlebar_basic,
-            "Padrão",
-            "Esta vitrine tem moldura, então aqui aparece só a barra com o título. "
-            "Abra o inspetor na página `open_window` para ver os botões.",
+            "Default",
+            "This showcase has a frame, so only the bar with the title shows here. "
+            "Open the inspector on the `open_window` page to see the buttons.",
             width=30,
         ),
-        props={"title": "O texto; sem ele, usa o título da janela."},
+        props={"title": "The text; without it, the window title."},
     )

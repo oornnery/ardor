@@ -1,11 +1,11 @@
-"""Entrada: botões, campos de texto, números, caixas de marcar, sliders e formulário (escolhas em pickers.py).
+"""Input: buttons, text fields, numbers, checkboxes, sliders and form (choices are in pickers.py).
 
-Controles com valor aceitam três formas (ver `bind` em tree.py):
-- um campo da classe (`Slider(Dash.volume)`): lê e grava sozinho;
-- um `Field` do estado (`Input(s.name)`): acha pela identidade, lê e grava sozinho;
-- um valor simples + `on_change=` (`Switch(True, on_change=Dash.set_dark)`).
-`on_change=` também funciona junto com a ligação automática: aí quem grava é o handler. O dado que chega
-do JS é validado antes de gravar no rascunho do estado.
+Controls with a value accept three forms (see `bind` in tree.py):
+- a class field (`Slider(Dash.volume)`): reads and writes on its own;
+- a state `Field` (`Input(s.name)`): found by identity, reads and writes on its own;
+- a plain value + `on_change=` (`Switch(True, on_change=Dash.set_dark)`).
+`on_change=` also works together with the automatic binding: then the handler does the writing. The data that arrives
+from the JS is validated before being written to the state draft.
 """
 
 from __future__ import annotations
@@ -33,7 +33,7 @@ type Handler = Callable[..., Any]
 type ButtonVariant = Literal["default", "primary", "secondary", "outline", "ghost", "destructive", "link"]
 type Size = Literal["sm", "md", "lg"]
 
-# ---------------------------------------------------------------- botões e campos simples
+# ---------------------------------------------------------------- buttons and simple fields
 
 
 _MASKS = {
@@ -52,32 +52,32 @@ _MASK_TESTS: dict[str, Callable[[str], bool]] = {
 
 
 def unmask(text: str) -> str:
-    """Tira a pontuação do texto de um `Input(mask=...)`: `"123.456.789-00"` vira `"12345678900"`."""
+    """Strip the punctuation from the text of an `Input(mask=...)`: `"123.456.789-00"` becomes `"12345678900"`."""
     return "".join(c for c in text if c.isalnum())
 
 
 def _mask_fits(text: str, mask: str) -> bool:
-    """O texto (pode estar incompleto) cabe na máscara, caractere a caractere."""
+    """Whether the text (possibly incomplete) fits the mask, character by character."""
     return len(text) <= len(mask) and all(
         _MASK_TESTS[m](c) if m in _MASK_TESTS else c == m for c, m in zip(text, mask, strict=False)
     )
 
 
 def _mask_cleaner(masks: tuple[str, ...]) -> Callable[[Any], str]:
-    """Limpador do texto de um campo com máscara: o texto precisa caber em alguma das alternativas."""
+    """Cleaner for the text of a masked field: the text must fit one of the alternatives."""
 
     def clean(data: Any) -> str:
         text = _clean_text(data)
         if not any(_mask_fits(text, m) for m in masks):
-            raise ValueError(f"texto fora da máscara {masks[0] if len(masks) == 1 else masks!r}")
+            raise ValueError(f"text outside the mask {masks[0] if len(masks) == 1 else masks!r}")
         return text
 
     return clean
 
 
 def _mask_fit(text: str, masks: tuple[str, ...]) -> str:
-    """Põe na máscara um texto guardado sem ela (`"12345678900"` com a de CPF vira `"123.456.789-00"`).
-    Com alternativas vale a primeira que tem lugar para todos os caracteres."""
+    """Put in the mask a text stored without it (`"12345678900"` with the CPF one becomes `"123.456.789-00"`).
+    With alternatives, the first with room for all the characters applies."""
     chars = [c for c in text if c.isalnum()]
     mask = next((m for m in masks if sum(t in _MASK_TESTS for t in m) >= len(chars)), masks[-1])
     it = iter(chars)
@@ -94,15 +94,15 @@ def _mask_fit(text: str, masks: tuple[str, ...]) -> str:
 
 
 def _debounce(ms: int) -> int | None:
-    """Milissegundos de espera ao digitar; 0 (nada a mandar ao JS) = a cada tecla."""
+    """Milliseconds to wait while typing; 0 (nothing to send to the JS) = on every key."""
     if ms < 0:
-        raise ValueError(f"debounce deve ser >= 0 (milissegundos), recebi {ms}")
+        raise ValueError(f"debounce must be >= 0 (milliseconds), got {ms}")
     return int(ms) or None
 
 
 class Button(Node):
-    """Botão com as variantes do shadcn. `value=` é o que o handler recebe (ações por item, sem lambda).
-    `to="orders"` navega para uma página de `App(pages=...)`; `to=-1` volta."""
+    """Button with the shadcn variants. `value=` is what the handler receives (per-item actions, no lambda).
+    `to="orders"` navigates to an `App(pages=...)` page; `to=-1` goes back."""
 
     kind = "button"
 
@@ -139,19 +139,19 @@ class Button(Node):
 
 
 class Input(Node):
-    """Campo de texto. `Input(s.name)` liga ao `Field`; `on_submit` roda com Enter.
+    """Text field. `Input(s.name)` binds to the `Field`; `on_submit` runs on Enter.
 
-    `debounce=300` espera 300 ms sem digitar antes de mandar o texto (Enter e perder o foco mandam já).
-    `type="password"` ganha um olho que mostra/oculta o texto; `clearable=True` põe um × que limpa o campo
-    (e manda o vazio); `icon_right=` é o ícone à direita; `readonly=True` deixa copiar mas não editar;
-    `max_length=` limita os caracteres; `autocomplete=` é a dica do navegador (`"email"`, `"off"`...).
+    `debounce=300` waits 300 ms without typing before sending the text (Enter and losing focus send at once).
+    `type="password"` gets an eye that shows/hides the text; `clearable=True` adds a × that clears the field
+    (and sends empty); `icon_right=` is the icon on the right; `readonly=True` allows copying but not editing;
+    `max_length=` limits the characters; `autocomplete=` is the browser hint (`"email"`, `"off"`...).
 
-    `mask=` formata ao digitar: `0` é dígito, `A` letra, `*` qualquer caractere e o resto é literal
-    (`mask="000.000.000-00"`); atalhos `"cpf"`, `"cnpj"`, `"phone"` (fixo ou celular), `"cpf_cnpj"`, `"cep"` e
-    `"date"`. `mask` também pode ser uma tupla de máscaras da menor para a maior
-    (`("(00) 0000-0000", "(00) 00000-0000")`): vale a primeira em que o texto cabe e o campo se rearruma ao
-    digitar. O estado recebe o texto já mascarado (`unmask(texto)` tira a pontuação); texto guardado sem
-    pontuação é posto na máscara ao mostrar."""
+    `mask=` formats while typing: `0` is a digit, `A` a letter, `*` any character and the rest is literal
+    (`mask="000.000.000-00"`); shortcuts `"cpf"`, `"cnpj"`, `"phone"` (landline or mobile), `"cpf_cnpj"`, `"cep"` and
+    `"date"`. `mask` can also be a tuple of masks from smallest to largest
+    (`("(00) 0000-0000", "(00) 00000-0000")`): the first the text fits applies and the field rearranges as
+    you type. The state receives the already masked text (`unmask(text)` strips the punctuation); text stored without
+    punctuation is put in the mask when shown."""
 
     kind = "input"
 
@@ -179,7 +179,7 @@ class Input(Node):
         **props: Any,
     ) -> None:
         if max_length is not None and max_length < 1:
-            raise ValueError(f"max_length deve ser >= 1, recebi {max_length}")
+            raise ValueError(f"max_length must be >= 1, got {max_length}")
         masks = _MASKS.get(mask, mask) if isinstance(mask, str) else mask
         masks = (masks,) if isinstance(masks, str) else tuple(masks or ())
         current, setter = bind(target, kind="Input")
@@ -209,7 +209,7 @@ class Input(Node):
 
 
 class TextArea(Node):
-    """Várias linhas, como o `Input` (também `debounce=`). `auto_grow=True` cresce com o texto.
+    """Several lines, like `Input` (also `debounce=`). `auto_grow=True` grows with the text.
 
     `TextArea(s.notes, rows=4)`."""
 
@@ -249,7 +249,7 @@ class TextArea(Node):
 
 
 class Number(Node):
-    """Número com mínimo, máximo e passo. `step` inteiro produz `int`; fracionário produz `float`."""
+    """Number with minimum, maximum and step. An integer `step` produces `int`; a fractional one produces `float`."""
 
     kind = "number"
 
@@ -270,9 +270,9 @@ class Number(Node):
         **props: Any,
     ) -> None:
         if step <= 0:
-            raise ValueError("step precisa ser positivo")
+            raise ValueError("step must be positive")
         if min is not None and max is not None and min > max:
-            raise ValueError("min não pode ser maior que max")
+            raise ValueError("min must not be greater than max")
         integer = (
             isinstance(step, int) and (min is None or isinstance(min, int)) and (max is None or isinstance(max, int))
         )
@@ -300,7 +300,10 @@ class Number(Node):
 
 
 class Switch(Node):
-    """Liga/desliga. `Switch(Dash.dark, "Escuro")` grava sozinho; ou valor + `on_change(state, novo)`."""
+    """On/off. `Switch(Dash.dark, "Dark")` writes on its own; or value + `on_change(state, new)`.
+
+    Without visible text (narrow lists): `Switch(Dash.dark, aria_label="Dark")` gives the name to the screen reader.
+    """
 
     kind = "switch"
 
@@ -313,12 +316,16 @@ class Switch(Node):
         value: Any = UNSET,
         description: str | None = None,
         disabled: bool | None = None,
+        aria_label: str | None = None,
         **props: Any,
     ) -> None:
+        if aria_label is not None and not (isinstance(aria_label, str) and aria_label.strip()):
+            raise ValueError("Switch: aria_label is a non-empty text")
         current, setter = bind(target, kind="Switch")
         super().__init__(
             checked=bool(current),
             label=label,
+            aria_label=aria_label,
             description=description,
             description_html=inline_html(description),
             disabled=disabled,
@@ -328,7 +335,7 @@ class Switch(Node):
 
 
 class Checkbox(Node):
-    """Caixa de marcar nativa, com rótulo e estado misto (`indeterminate`)."""
+    """Native checkbox, with a label and mixed state (`indeterminate`)."""
 
     kind = "checkbox"
 
@@ -358,14 +365,14 @@ class Checkbox(Node):
         self.on("change", on_change or _clean_handler(_clean_bool, setter), value)
 
 
-# ---------------------------------------------------------------- escolha de opções
+# ---------------------------------------------------------------- choosing options
 
 
 class RadioGroup(Node):
-    """Uma opção entre poucas, com setas do teclado. `RadioGroup(Dash.size, options=[("s", "P"), ...])`.
+    """One option among a few, with keyboard arrows. `RadioGroup(Dash.size, options=[("s", "S"), ...])`.
 
-    A opção aceita uma descrição como terceiro item: `("pro", "Pro", "Para times pequenos")`.
-    `orientation="horizontal"` põe as opções lado a lado."""
+    An option accepts a description as the third item: `("pro", "Pro", "For small teams")`.
+    `orientation="horizontal"` puts the options side by side."""
 
     kind = "radiogroup"
 
@@ -383,7 +390,7 @@ class RadioGroup(Node):
         **props: Any,
     ) -> None:
         if orientation not in ("vertical", "horizontal"):
-            raise ValueError(f"RadioGroup: orientation é 'vertical' ou 'horizontal', veio {orientation!r}")
+            raise ValueError(f"RadioGroup: orientation must be 'vertical' or 'horizontal', got {orientation!r}")
         rows = [list(option) for option in options]
         opts = _options([row[:2] for row in rows])
         for opt, row in zip(opts, rows, strict=True):
@@ -406,7 +413,7 @@ class RadioGroup(Node):
 
 
 class Toggle(Node):
-    """Botão que fica pressionado (`aria-pressed`). `Toggle(Dash.bold, icon="bold")`."""
+    """Button that stays pressed (`aria-pressed`). `Toggle(Dash.bold, icon="bold")`."""
 
     kind = "toggle"
 
@@ -433,9 +440,9 @@ class Toggle(Node):
 
 
 class ToggleGroup(Node):
-    """Grupo de toggles (segmented control). `options=[(valor, rótulo[, ícone])]`; `multi=True` → tupla.
+    """Group of toggles (segmented control). `options=[(value, label[, icon])]`; `multi=True` → tuple.
 
-    `required=True` (uma escolha só): clicar na opção ativa não a desmarca, como o `type="single"` do Radix.
+    `required=True` (single choice): clicking the active option does not unselect it, like Radix `type="single"`.
     """
 
     kind = "togglegroup"
@@ -477,14 +484,14 @@ class ToggleGroup(Node):
         self.on("change", on_change or _clean_handler(clean_fn, setter), value)
 
 
-# ---------------------------------------------------------------- valor contínuo e texto estruturado
+# ---------------------------------------------------------------- continuous value and structured text
 
 
 class Slider(Node):
-    """Deslizante nativo (`input` a cada movimento). `(low, high)` vira dois cursores; envia tupla ordenada.
+    """Native slider (`input` on every move). `(low, high)` becomes two thumbs; sends a sorted tuple.
 
-    `show_value=True` mostra o valor numa bolha sobre o cursor enquanto arrasta ou foca (no lugar do número
-    ao lado). `orientation="vertical"` deita o trilho em pé, com o mínimo embaixo."""
+    `show_value=True` shows the value in a bubble over the thumb while dragging or focused (in place of the number
+    beside it). `orientation="vertical"` stands the track up, with the minimum at the bottom."""
 
     kind = "slider"
 
@@ -505,18 +512,18 @@ class Slider(Node):
         **props: Any,
     ) -> None:
         if orientation not in ("horizontal", "vertical"):
-            raise ValueError(f"Slider: orientation é 'horizontal' ou 'vertical', veio {orientation!r}")
+            raise ValueError(f"Slider: orientation must be 'horizontal' or 'vertical', got {orientation!r}")
         if step <= 0:
-            raise ValueError("step precisa ser positivo")
+            raise ValueError("step must be positive")
         if min > max:
-            raise ValueError("min não pode ser maior que max")
+            raise ValueError("min must not be greater than max")
         integer = isinstance(step, int) and isinstance(min, int) and isinstance(max, int)
         current, setter = bind(target, kind="Slider")
         shown: Any
         if isinstance(current, (tuple, list)):
             span = True
             if len(current) != 2:
-                raise ValueError("slider de intervalo espera (low, high)")
+                raise ValueError("range slider expects (low, high)")
             first: Any = current[0]
             second: Any = current[1]
             shown = [first, second] if first <= second else [second, first]
@@ -544,7 +551,7 @@ class Slider(Node):
 
 
 class Form(Node):
-    """`<form>`: Enter num campo ou `Button(submit=True)` emite `submit` sem recarregar a página."""
+    """`<form>`: Enter in a field or `Button(submit=True)` emits `submit` without reloading the page."""
 
     kind = "form"
 

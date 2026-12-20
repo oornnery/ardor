@@ -1,6 +1,6 @@
-// Layout: barras, breadcrumb, aspect, navigation menu e carousel.
+// Layout: bars, breadcrumb, aspect, navigation menu and carousel.
 
-// ---------------------------------------------------------------- barras
+// ---------------------------------------------------------------- bars
 
 UI.kind("header", {
   create(node) {
@@ -97,7 +97,7 @@ UI.kind("breadcrumb", {
   leaf: true,
   create(node) {
     const el = UI.h("nav", "ui-breadcrumb");
-    el.setAttribute("aria-label", node.p.label || "Trilha");
+    el.setAttribute("aria-label", node.p.label || "Breadcrumb");
     const list = UI.h("ol", "ui-breadcrumb-list");
     el.append(list);
     el._list = list;
@@ -105,7 +105,7 @@ UI.kind("breadcrumb", {
     return el;
   },
   update(el, prop, _value, node) {
-    if (prop === "label") el.setAttribute("aria-label", node.p.label || "Trilha");
+    if (prop === "label") el.setAttribute("aria-label", node.p.label || "Breadcrumb");
     if (prop === "items" || prop === "label") {
       renderBreadcrumb(el, node.p);
       return true;
@@ -131,14 +131,14 @@ UI.kind("aspect", {
 
 // ---------------------------------------------------------------- NavigationMenu
 
-const NAVMENU_OPEN_MS = 150; // passar o mouse de raspão não abre
+const NAVMENU_OPEN_MS = 150; // brushing past with the mouse does not open
 const NAVMENU_CLOSE_MS = 300;
 
 UI.kind("navigation-menu", {
   leaf: true,
   create(node) {
     const el = UI.h("nav", "ui-navmenu");
-    el.setAttribute("aria-label", node.p.label || "Navegação");
+    el.setAttribute("aria-label", node.p.label || "Navigation");
     const list = UI.h("ul", "ui-navmenu-list");
     el._triggers = [];
     list.append(...(node.p.items || []).map((item, g) => navmenuItem(el, node, item, g)));
@@ -230,9 +230,9 @@ function navmenuPanelKey(panel, trigger, ev) {
 
 // ---------------------------------------------------------------- Carousel
 
-// O slide muda na hora (sem esperar o Python); o `change` só avisa o estado.
-const DRAG_START = 6; // px até o gesto virar arrasto
-const DRAG_SWIPE = 0.2; // fração da largura que confirma a troca
+// The slide changes right away (without waiting for Python); `change` only reports the state.
+const DRAG_START = 6; // px until the gesture becomes a drag
+const DRAG_SWIPE = 0.2; // fraction of the width that confirms the change
 
 function carouselDrag(el, viewport) {
   let drag = null;
@@ -256,7 +256,7 @@ function carouselDrag(el, viewport) {
     drag = null;
     if (!on) return;
     el.classList.remove("dragging");
-    const swallow = (ev) => ev.stopPropagation(); // arrasto não é clique
+    const swallow = (ev) => ev.stopPropagation(); // a drag is not a click
     viewport.addEventListener("click", swallow, true);
     setTimeout(() => viewport.removeEventListener("click", swallow, true));
     const step = Math.abs(dx) > viewport.clientWidth * DRAG_SWIPE ? (dx < 0 ? 1 : -1) : 0;
@@ -266,7 +266,7 @@ function carouselDrag(el, viewport) {
   viewport.addEventListener("pointercancel", end);
 }
 
-// Troca sozinho a cada `autoplay` segundos; para no hover, no foco e com movimento reduzido.
+// Switches on its own every `autoplay` seconds; stops on hover, on focus and with reduced motion.
 function carouselAutoplay(el) {
   clearTimeout(el._timer);
   const seconds = Number(el._node.p.autoplay) || 0;
@@ -290,7 +290,7 @@ function carouselDots(el) {
       ...Array.from({ length: count }, (_, i) => {
         const dot = UI.h("button", "ui-carousel-dot");
         dot.type = "button";
-        dot.setAttribute("aria-label", `Ir para o slide ${i + 1}`);
+        dot.setAttribute("aria-label", `Go to slide ${i + 1}`);
         dot.addEventListener("click", () => carouselGo(el, i, true));
         return dot;
       }),
@@ -307,8 +307,8 @@ UI.kind("carousel", {
     const el = UI.h("div", "ui-carousel");
     el.tabIndex = 0;
     el.setAttribute("role", "region");
-    el.setAttribute("aria-roledescription", "carrossel");
-    el.setAttribute("aria-label", node.p.label || "Carrossel");
+    el.setAttribute("aria-roledescription", "carousel");
+    el.setAttribute("aria-label", node.p.label || "Carousel");
     const stage = UI.h("div", "ui-carousel-stage");
     const viewport = UI.h("div", "ui-carousel-viewport");
     const track = UI.h("div", "ui-carousel-track");
@@ -316,8 +316,8 @@ UI.kind("carousel", {
     const prev = UI.glyph("button", "ui-carousel-nav prev", "left");
     const next = UI.glyph("button", "ui-carousel-nav next", "right");
     prev.type = next.type = "button";
-    prev.setAttribute("aria-label", "Slide anterior");
-    next.setAttribute("aria-label", "Próximo slide");
+    prev.setAttribute("aria-label", "Previous slide");
+    next.setAttribute("aria-label", "Next slide");
     stage.append(viewport, prev, next);
     const dots = UI.h("div", "ui-carousel-dots");
     el.append(stage, dots);
@@ -365,9 +365,9 @@ function carouselGo(el, target, emit) {
   el._slot.style.transform = `translateX(${-index * 100}%)`;
   slides.forEach((slide, i) => {
     slide.setAttribute("aria-roledescription", "slide");
-    // o rótulo próprio do slide fica; só o "N de M" automático é refeito
+    // the slide's own label stays; only the automatic "N of M" is redone
     if (!slide.hasAttribute("aria-label") || slide.dataset.autolabel) {
-      slide.setAttribute("aria-label", `${i + 1} de ${count}`);
+      slide.setAttribute("aria-label", `${i + 1} of ${count}`);
       slide.dataset.autolabel = "1";
     }
     slide.inert = i !== index;

@@ -1,4 +1,4 @@
-"""Geometria SVG de sparkline, linhas, áreas e barras."""
+"""SVG geometry for sparkline, lines, areas and bars."""
 
 from __future__ import annotations
 
@@ -32,7 +32,7 @@ from ._core import (
 
 
 def _sparkline(values: Sequence[Any], *, label: str, width: int = 120, height: int = 32) -> str:
-    nums = [_number(value, what="valor") for value in values]
+    nums = [_number(value, what="value") for value in values]
     if not nums:
         return _svg(width, height, label, "", stretch=True)
     pad = 3.0
@@ -58,11 +58,12 @@ def _sparkline(values: Sequence[Any], *, label: str, width: int = 120, height: i
     return _svg(width, height, label, body, stretch=True)
 
 
-# ---------------------------------------------------------------- linha e área
+# ---------------------------------------------------------------- line and area
 
 
 def _curve(points: Sequence[tuple[float, float]], smooth: bool) -> str:
-    """Caminho SVG pelos pontos: reto ou curva monotônica (não passa dos valores, como o "monotone" do Recharts)."""
+    """SVG path through the points: straight or monotone curve (never overshoots the values, like Recharts
+    "monotone")."""
     path = f"M{_fmt(points[0][0])},{_fmt(points[0][1])}"
     if not smooth or len(points) < 3:
         return path + "".join(f"L{_fmt(x)},{_fmt(y)}" for x, y in points[1:])
@@ -82,11 +83,11 @@ def _curve(points: Sequence[tuple[float, float]], smooth: bool) -> str:
 def _stack(
     series: list[tuple[str, list[float]]], length: int, stacked: bool
 ) -> tuple[list[list[float]], list[list[float]]]:
-    """Topo e base de cada série em cada ponto; empilhado soma por cima da anterior (faltando = 0)."""
+    """Top and base of each series at each point; stacked adds on top of the previous one (missing = 0)."""
     if not stacked:
         return [values for _, values in series], [[0.0] * len(values) for _, values in series]
     if any(v < 0 for _, values in series for v in values):
-        raise ValueError("gráfico: stacked=True precisa de valores não negativos")
+        raise ValueError("chart: stacked=True needs non-negative values")
     uppers: list[list[float]] = []
     lowers: list[list[float]] = []
     run = [0.0] * length
@@ -139,7 +140,7 @@ def _columns(
     x_at: Any,
     y_at: Any,
 ) -> str:
-    """Uma coluna por ponto: área que recebe o mouse/foco, cursor vertical e uma bolinha por série."""
+    """One column per point: hover/focus area, vertical cursor and a dot per series."""
     count = len(cats)
     step = box.w / (count - 1) if count > 1 else box.w
     parts = []
@@ -204,7 +205,7 @@ def _line_area(
 
 
 def _rect(c0: float, c1: float, p0: float, p1: float, *, horizontal: bool) -> tuple[float, float, float, float]:
-    """x, y, largura, altura: `c` é o intervalo no eixo das categorias, `p` o do eixo dos valores (pixels)."""
+    """x, y, width, height: `c` is the span on the category axis, `p` the one on the value axis (pixels)."""
     near, far = min(p0, p1), max(p0, p1)
     size = max(far - near, 1.0 if far != near else 0.0)
     return (near, c0, size, c1 - c0) if horizontal else (c0, near, c1 - c0, size)
@@ -221,7 +222,7 @@ def _bar_category(
     horizontal: bool,
     stacked: bool,
 ) -> str:
-    """As barras de uma categoria: lado a lado ou empilhadas."""
+    """The bars of one category: side by side or stacked."""
     parts = []
     gap = 4.0
     width = thick if stacked else (thick - gap * (len(series) - 1)) / len(series)

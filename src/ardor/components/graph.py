@@ -1,7 +1,7 @@
-"""Graph: grafo interativo de notas ligadas, com simulação de forças e canvas (no estilo do grafo de um app de notas).
+"""Graph: interactive graph of linked notes, with force simulation and canvas (like a notes app graph view).
 
-Os dados chegam validados no Python (ids únicos, arestas entre ids que existem, limites); a simulação e o
-desenho ficam no JS. Escolher um nó chama `on_select(state, id)`.
+The data arrives validated in Python (unique ids, edges between ids that exist, limits); the simulation and
+drawing stay in the JS. Picking a node calls `on_select(state, id)`.
 """
 
 from __future__ import annotations
@@ -17,14 +17,14 @@ type Handler = Callable[..., Any]
 
 MAX_NODES = 5000
 MAX_EDGES = 20_000
-MAX_ID = 64  # caracteres de um id ou de um grupo
+MAX_ID = 64  # characters of an id or a group
 MAX_LABEL = 200
 MIN_SIZE, MAX_SIZE = 0.25, 8.0
 
 
 @dataclass(frozen=True, slots=True)
 class GraphNode:
-    """Nó do `Graph`: `id` único, `label` (o texto que se vê), `group` (decide a cor) e `size` (1 = normal)."""
+    """`Graph` node: unique `id`, `label` (the visible text), `group` (decides the color) and `size` (1 = normal)."""
 
     id: str
     label: str
@@ -34,47 +34,48 @@ class GraphNode:
     def __post_init__(self) -> None:
         for what, value, limit in (("id", self.id, MAX_ID), ("label", self.label, MAX_LABEL)):
             if not isinstance(value, str) or not 0 < len(value) <= limit:
-                raise ValueError(f"{what} de nó inválido: use um texto de 1 a {limit} caracteres")
+                raise ValueError(f"invalid node {what}: use a text of 1 to {limit} characters")
         if not isinstance(self.group, str) or len(self.group) > MAX_ID:
-            raise ValueError(f"group inválido: use um texto de até {MAX_ID} caracteres")
+            raise ValueError(f"invalid group: use a text of up to {MAX_ID} characters")
         size = self.size
         if isinstance(size, bool) or not isinstance(size, (int, float)) or not math.isfinite(size):
-            raise ValueError("size precisa ser um número finito")
+            raise ValueError("size must be a finite number")
         if not MIN_SIZE <= size <= MAX_SIZE:
-            raise ValueError(f"size fora de {MIN_SIZE}..{MAX_SIZE}")
+            raise ValueError(f"size outside {MIN_SIZE}..{MAX_SIZE}")
 
 
 def _check_graph(nodes: tuple[GraphNode, ...], edges: tuple[Any, ...]) -> tuple[dict[str, int], list[list[int]]]:
     if len(nodes) > MAX_NODES or len(edges) > MAX_EDGES:
-        raise ValueError(f"o grafo tem no máximo {MAX_NODES} nós e {MAX_EDGES} arestas")
+        raise ValueError(f"the graph takes at most {MAX_NODES} nodes and {MAX_EDGES} edges")
     index = {n.id: i for i, n in enumerate(nodes)}
     if len(index) != len(nodes):
-        raise ValueError("ids de nó repetidos")
+        raise ValueError("duplicate node ids")
     links, seen = [], set()
     for edge in edges:
         if not isinstance(edge, (tuple, list)) or len(edge) != 2 or not all(isinstance(e, str) for e in edge):
-            raise ValueError("cada aresta é um par (id, id)")
+            raise ValueError("each edge is an (id, id) pair")
         a, b = edge
         if a not in index or b not in index:
-            raise ValueError(f"aresta {(a, b)!r} liga um id que não existe")
+            raise ValueError(f"edge {(a, b)!r} links an id that does not exist")
         if a == b:
-            raise ValueError(f"aresta {(a, b)!r} liga o nó a si mesmo")
+            raise ValueError(f"edge {(a, b)!r} links the node to itself")
         if (key := frozenset(edge)) in seen:
-            raise ValueError(f"aresta {(a, b)!r} repetida")
+            raise ValueError(f"duplicate edge {(a, b)!r}")
         seen.add(key)
         links.append([index[a], index[b]])
     return index, links
 
 
 class Graph(Node):
-    """Grafo de notas ligadas: os nós se repelem, as arestas puxam e a simulação para sozinha quando esfria.
+    """Graph of linked notes: nodes repel, edges pull and the simulation stops on its own when it cools.
 
-    `Graph(nodes, edges, on_select=Notes.pick, selected=s.note)`; `edges` são pares de ids `("a", "b")`.
-    `on_select(state, id)` recebe o id do nó clicado (ou Enter na lista); `selected` destaca um nó vindo do estado.
-    Passar o ponteiro acende o nó e os vizinhos; arrastar um nó o prende enquanto segura; arrastar o fundo anda,
-    a roda dá zoom no cursor e duplo clique no fundo ajusta à tela. `labels=False` esconde os rótulos (o nó sob o
-    ponteiro e o escolhido continuam com rótulo). Para leitor de tela e teclado há uma lista escondida dos nós
-    (`role="listbox"`, "N ligações"): setas andam, Enter escolhe.
+    `Graph(nodes, edges, on_select=Notes.pick, selected=s.note)`; `edges` are id pairs `("a", "b")`.
+    `on_select(state, id)` receives the id of the clicked node (or Enter on the list); `selected` highlights a node
+    from state. Hovering lights up the node and its neighbors; dragging a node pins it while held; dragging the
+    background pans,
+    the wheel zooms at the cursor and a double click on the background fits to screen. `labels=False` hides labels (the
+    hovered and selected nodes keep theirs). For screen readers and keyboard there is a hidden list of the nodes
+    (`role="listbox"`, "N links"): arrows move, Enter picks.
     """
 
     kind = "graph"
@@ -94,11 +95,11 @@ class Graph(Node):
         items, links = tuple(nodes), tuple(edges)
         index, pairs = _check_graph(items, links)
         if selected is not None and selected not in index:
-            raise ValueError(f"selected {selected!r} não é um nó do grafo")
+            raise ValueError(f"selected {selected!r} is not a node of the graph")
         data = [{"id": n.id, "label": n.label, "group": n.group, "size": n.size} for n in items]
         super().__init__(nodes=data, links=pairs, selected=selected, labels=labels, label=label, height=height, **props)
         self.on("select", on_select, clean=lambda d: d if isinstance(d, str) and d in index else _unknown())
 
 
 def _unknown() -> str:
-    raise ValueError("nó desconhecido")
+    raise ValueError("unknown node")

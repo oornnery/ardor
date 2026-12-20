@@ -97,7 +97,7 @@
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
-  /* linhas: o verde/vermelho do tema a 12% (e 28% nos números), o trecho alterado a 35% */
+  /* lines: the theme green/red at 12% (and 28% on the numbers), the changed span at 35% */
   .ui-diff-code.add,
   .ui-diff-num.add {
     background: color-mix(in oklab, var(--success) 12%, transparent);

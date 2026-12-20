@@ -1,4 +1,4 @@
-// Entrada: botão, campo de texto, switch (e os demais controles de formulário).
+// Input: button, text field, switch (and the other form controls).
 
 function buttonContent(el, p) {
   el.replaceChildren();
@@ -8,7 +8,7 @@ function buttonContent(el, p) {
   if (p.icon_right) el.append(UI.icon(p.icon_right));
   el.disabled = !!(p.disabled || p.loading);
   el.className = `ui-button ${p.variant || "default"} ${p.size || "md"}${p.text ? "" : " icon-only"}`;
-  if (!p.text && !el.getAttribute("aria-label")) el.setAttribute("aria-label", p.tooltip || "botão");
+  if (!p.text && !el.getAttribute("aria-label")) el.setAttribute("aria-label", p.tooltip || "button");
 }
 
 UI.kind("button", {
@@ -29,7 +29,7 @@ UI.kind("button", {
   },
 });
 
-/** Rótulo + controle + descrição/erro, como o Field do shadcn. */
+/** Label + control + description/error, like shadcn's Field. */
 UI.field = (node, control) => {
   const wrap = UI.h("div", "ui-field");
   const id = `ui-control-${node.id}`;
@@ -65,10 +65,10 @@ UI.fieldHelp = (wrap, p) => {
   }
 };
 
-const INPUT_DEBOUNCE_MS = 0; // Number manda a cada tecla
+const INPUT_DEBOUNCE_MS = 0; // Number sends on every key
 
-/** Envio do texto digitado: atrasa `p.debounce` ms; `flush()` manda o pendente na hora. Pendente nunca é sobrescrito. */
-const ECHO_MAX = 64; // valores enviados à espera do eco
+/** Sends the typed text: delays `p.debounce` ms; `flush()` sends the pending one right away. Pending is never overwritten. */
+const ECHO_MAX = 64; // sent values waiting for the echo
 
 function typing(control, node, send) {
   let timer = null;
@@ -81,7 +81,7 @@ function typing(control, node, send) {
     if (echoes.length > ECHO_MAX) echoes.shift();
     send(control.value);
   };
-  // o Python devolve cada valor enviado; um eco que chega depois de o usuário digitar mais não pode voltar o campo
+  // Python returns each sent value; an echo arriving after the user typed more must not roll the field back
   const isEcho = (value) => {
     const at = echoes.indexOf(value);
     if (at < 0) return false;
@@ -90,7 +90,7 @@ function typing(control, node, send) {
   };
   const schedule = () => {
     clearTimeout(timer);
-    control._sent = control.value; // o Python só devolve o valor se for diferente: o cursor não pula
+    control._sent = control.value; // Python only returns the value if it differs: the cursor does not jump
     timer = setTimeout(flush, node.p.debounce || 0);
   };
   control.addEventListener("blur", flush);
@@ -102,7 +102,7 @@ const EYE = {
   off: '<path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/>',
 };
 
-/** Botão pequeno dentro da caixa do campo (olho, ×). */
+/** Small button inside the field box (eye, ×). */
 function inputAction(label, glyph, onClick) {
   const btn = UI.h("button", "ui-input-action");
   btn.type = "button";
@@ -112,10 +112,10 @@ function inputAction(label, glyph, onClick) {
   return btn;
 }
 
-/** Olho (senha), × (clearable) e ícone à direita; devolve o `sync` que mostra/esconde o ×. */
+/** Eye (password), × (clearable) and right icon; returns the `sync` that shows/hides the ×. */
 function inputExtras(box, input, p, out) {
   const clear = p.clearable
-    ? inputAction("Limpar", UI.ICONS.x, () => {
+    ? inputAction("Clear", UI.ICONS.x, () => {
         input.value = "";
         out.schedule();
         out.flush();
@@ -128,10 +128,10 @@ function inputExtras(box, input, p, out) {
   };
   if (clear) box.append(clear);
   if (p.type === "password") {
-    const eye = inputAction("Mostrar senha", EYE.on, () => {
+    const eye = inputAction("Show password", EYE.on, () => {
       const show = input.type === "password";
       input.type = show ? "text" : "password";
-      eye.setAttribute("aria-label", show ? "Ocultar senha" : "Mostrar senha");
+      eye.setAttribute("aria-label", show ? "Hide password" : "Show password");
       eye.setAttribute("aria-pressed", String(show));
       eye.replaceChildren(UI.icon(show ? EYE.off : EYE.on, 14));
     });
@@ -147,9 +147,9 @@ function inputExtras(box, input, p, out) {
 const MASK_TOKENS = { 0: /\d/, A: /\p{L}/u, "*": /./u };
 
 /**
- * Aplica a máscara (`0` dígito, `A` letra, `*` qualquer, o resto literal) a `text`. Devolve o texto formatado e onde
- * fica o cursor: depois do último caractere digitado que estava antes de `caret`. Literais só entram quando vem mais
- * um caractere depois deles. shortcut: com `*` um literal da máscara digitado no meio conta como dado.
+ * Applies the mask (`0` digit, `A` letter, `*` any, the rest literal) to `text`. Returns the formatted text and where
+ * the cursor goes: after the last typed character that was before `caret`. Literals only come in when one more
+ * character follows them. shortcut: with `*` a mask literal typed in the middle counts as data.
  */
 function maskApply(mask, text, caret) {
   let out = "";
@@ -172,14 +172,14 @@ function maskApply(mask, text, caret) {
   return { out, pos: caret >= text.length ? out.length : pos, over: at < text.length };
 }
 
-/** Primeira das máscaras (da menor para a maior) em que cabe todo o texto; a última se nenhuma. */
+/** The first of the masks (smallest to largest) that fits the whole text; the last if none does. */
 function maskPick(masks, text, caret) {
   let res;
   for (const m of masks) if (!(res = maskApply(m, text, caret)).over) break;
   return res;
 }
 
-/** Máscara ao digitar: reformata a cada `input` e devolve o cursor ao lugar certo; Backspace/Delete sobre literal apagam o dado vizinho. */
+/** Mask while typing: reformats on every `input` and returns the cursor to the right place; Backspace/Delete over a literal erase the neighboring data. */
 function maskInput(input, mask) {
   const masks = [].concat(mask);
   let before = input.value;
@@ -236,7 +236,7 @@ UI.kind("input", {
   update(el, prop, value, node) {
     const input = el._control;
     if (prop === "value") {
-      const pending = input._typing.pending(); // digitando: o patch é de um valor antigo
+      const pending = input._typing.pending(); // typing: the patch is of an old value
       if (!pending && !input._typing.isEcho(value ?? "")) {
         if (input.value !== (value ?? "") && value !== input._sent) input.value = value ?? "";
         input._sent = undefined;
@@ -270,15 +270,16 @@ UI.kind("switch", {
     btn.setAttribute("role", "switch");
     btn.setAttribute("aria-checked", String(!!p.checked));
     btn.disabled = !!p.disabled;
+    if (p.aria_label) btn.setAttribute("aria-label", p.aria_label);
     btn.append(UI.h("span", "ui-switch-thumb"));
-    // manda o valor novo, não "inverta": dois cliques rápidos terminam iguais à tela
+    // sends the new value, not "invert": two quick clicks end up equal to the screen
     btn.addEventListener("click", () => {
       const next = btn.getAttribute("aria-checked") !== "true";
       btn.setAttribute("aria-checked", String(next));
       UI.emit(wrap._node.id, "change", next);
     });
     if (p.description) {
-      // linha de ajuste: título e descrição à esquerda, o switch à direita
+      // settings row: title and description on the left, the switch on the right
       wrap.classList.add("setting");
       const text = UI.h("span", "ui-switch-text");
       if (p.label) text.append(UI.h("span", "ui-switch-label", p.label));
@@ -301,11 +302,11 @@ UI.kind("switch", {
   },
 });
 
-// ---------------------------------------------------------------- helpers dos controles novos
+// ---------------------------------------------------------------- helpers of the new controls
 
 const formSame = (a, b) => a === b || (Number.isNaN(a) && Number.isNaN(b));
 
-/** Envolve um input com a caixa `.ui-input` e o rótulo/ajuda do `UI.field`. */
+/** Wraps an input with the `.ui-input` box and the label/help of `UI.field`. */
 function formBox(node, control, extra = "") {
   const box = UI.h("div", `ui-input${extra ? ` ${extra}` : ""}`);
   box.append(control);
@@ -315,7 +316,7 @@ function formBox(node, control, extra = "") {
   return wrap;
 }
 
-/** Caixa para controles que não são um `<input>` (grupos, sliders, botões). */
+/** Box for controls that are not an `<input>` (groups, sliders, buttons). */
 function _formGroup(node, control) {
   const wrap = UI.h("div", "ui-field");
   if (node.p.label) {
@@ -365,7 +366,7 @@ UI.kind("textarea", {
   update(el, prop, value, node) {
     const ta = el._control;
     if (prop === "value") {
-      if (ta._typing.pending()) return true; // digitando: o patch é de um valor antigo
+      if (ta._typing.pending()) return true; // typing: the patch is of an old value
       const text = value ?? "";
       if (ta._typing.isEcho(text)) return true;
       if (ta.value !== text && text !== ta._sent) ta.value = text;
@@ -582,7 +583,7 @@ UI.kind("slider", {
     const span = Array.isArray(p.value);
     if (span) box.classList.add("range");
     if (p.orientation === "vertical") box.classList.add("vertical");
-    const bubbles = []; // show_value: um balão por cursor, visível enquanto arrasta ou foca
+    const bubbles = []; // show_value: one bubble per knob, visible while dragging or focused
     const min = p.min ?? 0;
     const max = p.max ?? 100;
     const step = p.step ?? 1;
@@ -590,7 +591,7 @@ UI.kind("slider", {
     const out = UI.h("span", "ui-slider-value");
     const track = UI.h("div", "ui-slider-track");
     const inputs = [];
-    // a faixa preenchida vai de --lo a --hi, em % do trilho
+    // the filled band goes from --lo to --hi, in % of the track
     const show = () => {
       out.textContent = span ? `${cur[0]} – ${cur[1]}` : String(cur[0]);
       const lo = Number(inputs[0].min);
@@ -612,12 +613,12 @@ UI.kind("slider", {
       input.step = String(step);
       input.value = String(cur[i]);
       input.disabled = !!p.disabled;
-      const side = span ? (i === 0 ? "mínimo" : "máximo") : "";
-      input.setAttribute("aria-label", p.label ? `${p.label}${side ? ` (${side})` : ""}` : side || "valor");
+      const side = span ? (i === 0 ? "minimum" : "maximum") : "";
+      input.setAttribute("aria-label", p.label ? `${p.label}${side ? ` (${side})` : ""}` : side || "value");
       input.addEventListener("input", () => {
         let v = Number(input.value);
         if (span) {
-          // o cursor de baixo não passa do de cima, e vice-versa
+          // the lower knob does not pass the upper one, and vice versa
           v = i === 0 ? Math.min(v, cur[1]) : Math.max(v, cur[0]);
           input.value = String(v);
           cur[i] = v;
@@ -674,7 +675,7 @@ function formToggleContent(el, p) {
   el.replaceChildren();
   if (p.icon) el.append(UI.icon(p.icon));
   if (p.label) el.append(UI.h("span", "", p.label));
-  el.setAttribute("aria-label", p.label || p.tooltip || "alternar");
+  el.setAttribute("aria-label", p.label || p.tooltip || "toggle");
 }
 
 UI.kind("toggle", {
@@ -702,7 +703,7 @@ UI.kind("toggle", {
   },
 });
 
-/** Foco com setas, como o shadcn: Tab entra no grupo numa parada só; ←/→ andam, Home/End vão às pontas. */
+/** Focus with arrows, like shadcn: Tab enters the group in a single stop; ←/→ move, Home/End go to the ends. */
 function rovingFocus(group, buttons) {
   const live = () => buttons.filter((b) => !b.disabled);
   const stop = (btn) => {
@@ -757,7 +758,7 @@ UI.kind("togglegroup", {
       btn.disabled = !!p.disabled;
       if (opt.icon) btn.append(UI.icon(opt.icon));
       if (opt.label) btn.append(UI.h("span", "", opt.label));
-      btn.setAttribute("aria-label", opt.label || "opção");
+      btn.setAttribute("aria-label", opt.label || "option");
       btn.addEventListener("click", () => {
         if (multi) {
           const cur = Array.isArray(st.value) ? [...st.value] : [];
@@ -769,7 +770,7 @@ UI.kind("togglegroup", {
           UI.emit(wrap._node.id, "change", cur.slice());
         } else {
           const same = formSame(st.value, opt.value);
-          if (same && p.required) return; // valor obrigatório: a opção ativa não desmarca
+          if (same && p.required) return; // required value: the active option does not unselect
           st.value = same ? null : opt.value;
           sync();
           UI.emit(wrap._node.id, "change", st.value);

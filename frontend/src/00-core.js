@@ -1,9 +1,9 @@
-// Núcleo do renderizador: recebe a árvore e os patches do Python e aplica no DOM.
-// Não guarda estado de app: quem decide o que mudou é o Python. Os componentes se registram com UI.kind().
+// Renderer core: receives the tree and patches from Python and applies them to the DOM.
+// Keeps no app state: Python decides what changed. Components register with UI.kind().
 
 const UI = {
   kinds: Object.create(null),
-  els: new Map(), // id -> elemento: os patches chegam por id, sem procurar no DOM
+  els: new Map(), // id -> element: patches arrive by id, no DOM lookup
   transport: null,
   keys: new Set(),
   theme: "system",
@@ -11,31 +11,62 @@ const UI = {
 };
 window.UI = UI;
 
-const SPACING_REM = 0.25; // escala do Tailwind: gap=4 → 1rem
+const SPACING_REM = 0.25; // Tailwind scale: gap=4 → 1rem
 
 /**
- * Registra um tipo: { create(node, ui) -> el, update?(el, prop, value, node) -> true, leaf?, leave? (sai animado),
- * removed?(el) (roda antes de o nó sair do DOM: solta ouvintes de document e manda o que ficou pendente) }
+ * Registers a kind: { create(node, ui) -> el, update?(el, prop, value, node) -> true, leaf?, leave? (exits animated),
+ * removed?(el) (runs before the node leaves the DOM: drops document listeners and sends what is pending) }
  */
 UI.kind = (name, spec) => {
   UI.kinds[name] = spec;
 };
 
-/** Manda um evento ao Python, se o nó tiver handler para ele (o que ninguém escuta não atravessa a ponte). */
+/** Sends an event to Python, if the node has a handler for it (what nobody listens to does not cross the bridge). */
 UI.emit = (id, name, data = null) => {
   const el = UI.els.get(id);
   if (el && !(el._node.on || []).includes(name)) return;
   UI.transport.event(id, name, data);
 };
 
-/** Texto com marcação em linha: `html` vem só do `inline` do Python (já escapado); sem ele, texto puro. */
+const SCROLL_THROTTLE_MS = 100; // `on_scroll`: the interval between events while scrolling
+const SCROLL_EDGE_PX = 8; // how far from the edge still counts as "at the start" / "at the end"
+
+/** `on_scroll`: sends {top, at_top, at_bottom} at most every SCROLL_THROTTLE_MS, and right away when the area
+ *  reaches an edge or leaves it. */
+UI.watchScroll = (el, id) => {
+  let last = null;
+  let timer = 0;
+  const read = () => ({
+    top: Math.max(0, Math.round(el.scrollTop)),
+    at_top: el.scrollTop <= SCROLL_EDGE_PX,
+    at_bottom: el.scrollHeight - el.scrollTop - el.clientHeight <= SCROLL_EDGE_PX,
+  });
+  const send = () => {
+    timer = 0;
+    last = read();
+    UI.emit(id, "scroll", last);
+  };
+  el.addEventListener(
+    "scroll",
+    () => {
+      const now = read();
+      if (last && (last.at_top !== now.at_top || last.at_bottom !== now.at_bottom)) {
+        clearTimeout(timer);
+        send();
+      } else if (!timer) timer = setTimeout(send, SCROLL_THROTTLE_MS);
+    },
+    { passive: true },
+  );
+};
+
+/** Text with inline markup: `html` comes only from Python's `inline` (already escaped); without it, plain text. */
 UI.rich = (el, text, html) => {
   el.classList.toggle("ui-rich", html != null);
   if (html != null) el.innerHTML = html;
   else el.textContent = text ?? "";
 };
 
-/** Converte um tamanho: número (ou texto só de dígitos, "18") = escala do Tailwind; outro texto = CSS como veio. */
+/** Converts a size: number (or digit-only text, "18") = Tailwind scale; other text = CSS as given. */
 UI.size = (v) => (typeof v === "number" || /^\d+(\.\d+)?$/.test(v) ? `${Number(v) * SPACING_REM}rem` : v);
 
 UI.h = (tag, cls, text) => {
@@ -47,7 +78,7 @@ UI.h = (tag, cls, text) => {
 
 const KEY_NAMES = { ctrl: "Ctrl", alt: "Alt", shift: "Shift", meta: "⌘", up: "↑", down: "↓", left: "←", right: "→" };
 
-/** Atalho como teclas separadas com "+" entre elas: "ctrl+k" → [Ctrl] + [K]. Uma tecla só vira um chip. */
+/** Shortcut as separate keys with "+" between them: "ctrl+k" → [Ctrl] + [K]. A single key becomes one chip. */
 UI.kbd = (keys) => {
   const names = String(keys)
     .split(/\+(?=.)/)
@@ -68,12 +99,12 @@ UI.kbd = (keys) => {
   return box;
 };
 
-// Libs de terceiros dos extras (ardor[mermaid], ardor[map]), carregadas só quando um componente pede.
-// `UI.vendor[nome]` é a URL da pasta da lib; quem sabe é o transporte (mensagem de montagem).
+// Third-party libs of the extras (ardor[mermaid], ardor[map]), loaded only when a component asks.
+// `UI.vendor[name]` is the lib folder URL; the transport knows it (mount message).
 const VENDOR = { mermaid: ["mermaid.min.js"], leaflet: ["leaflet.css", "leaflet.js"] };
 const vendorLoads = new Map();
 
-/** Injeta os arquivos de `vendor/` de uma lib uma vez só; devolve a Promise (a mesma nas próximas chamadas). */
+/** Injects a lib's `vendor/` files once; returns the Promise (the same on later calls). */
 UI.load = (name) => {
   if (!vendorLoads.has(name)) {
     const load = (file) =>
@@ -83,19 +114,19 @@ UI.load = (name) => {
         if (css) el.rel = "stylesheet";
         el[css ? "href" : "src"] = `${UI.vendor[name]}/${file}`;
         el.onload = resolve;
-        el.onerror = () => reject(new Error(`ardor: ${file} não carregou`));
+        el.onerror = () => reject(new Error(`ardor: ${file} failed to load`));
         document.head.append(el);
       });
     const all = UI.vendor[name]
       ? Promise.all(VENDOR[name].map(load))
-      : Promise.reject(new Error(`ardor: ${name} não instalado`));
-    all.catch(() => vendorLoads.delete(name)); // tenta de novo na próxima vez
+      : Promise.reject(new Error(`ardor: ${name} not installed`));
+    all.catch(() => vendorLoads.delete(name)); // retry next time
     vendorLoads.set(name, all);
   }
   return vendorLoads.get(name);
 };
 
-/** Ícone Lucide: o Python manda o conteúdo interno do SVG (dado da própria lib, não do usuário). */
+/** Lucide icon: Python sends the SVG's inner content (the lib's own data, not the user's). */
 UI.icon = (inner, size = 16) => {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   for (const [k, v] of Object.entries({
@@ -115,7 +146,7 @@ UI.icon = (inner, size = 16) => {
   return svg;
 };
 
-/** Ícones Lucide que o próprio renderizador usa (setas, fechar, marcar). */
+/** Lucide icons the renderer itself uses (arrows, close, check). */
 UI.ICONS = {
   check: '<path d="M20 6 9 17l-5-5"/>',
   copy: '<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
@@ -135,14 +166,14 @@ UI.ICONS = {
   star: '<path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/>',
 };
 
-/** Botão ou span com um ícone de UI.ICONS dentro. */
+/** Button or span with a UI.ICONS icon inside. */
 UI.glyph = (tag, cls, name, size = 16) => {
   const el = UI.h(tag, cls);
   el.append(UI.icon(UI.ICONS[name], size));
   return el;
 };
 
-/** Rótulo de campo; `p.info` põe um ⓘ com a dica numa bolha (hover ou foco). */
+/** Field label; `p.info` adds an ⓘ with the hint in a bubble (hover or focus). */
 UI.label = (p, tag = "span") => {
   const label = UI.h(tag, "ui-label", p.label);
   if (!p.info) return label;
@@ -158,7 +189,7 @@ UI.label = (p, tag = "span") => {
   return label;
 };
 
-// ---------------------------------------------------------------- props comuns a todo componente
+// ---------------------------------------------------------------- props common to every component
 
 const ALIGN = { start: "flex-start", end: "flex-end", center: "center", stretch: "stretch", baseline: "baseline" };
 const JUSTIFY = { ...ALIGN, between: "space-between", around: "space-around", evenly: "space-evenly" };
@@ -211,7 +242,7 @@ function applyCommon(el, name, value, node) {
   return true;
 }
 
-// ---------------------------------------------------------------- montar
+// ---------------------------------------------------------------- mount
 
 UI.slot = (el) => el._slot || el;
 
@@ -229,23 +260,23 @@ UI.build = (node) => {
   return el;
 };
 
-/** Tira do mapa o elemento e os de dentro; só os que o mapa ainda aponta (um nó reinserido com o mesmo id fica). */
+/** Removes the element and its descendants from the map; only those the map still points to (a node reinserted with the same id stays). */
 function forget(el) {
   for (const e of [el, ...el.querySelectorAll("[data-id]")]) {
-    e._spec?.removed?.(e); // ainda no DOM e no mapa: pode mandar o último evento
+    e._spec?.removed?.(e); // still in the DOM and in the map: may send the last event
     const id = Number(e.dataset.id);
     if (UI.els.get(id) === e) UI.els.delete(id);
   }
 }
 
-// ---------------------------------------------------------------- saída animada
+// ---------------------------------------------------------------- animated exit
 
-const EXIT_TIMEOUT_MS = 500; // rede de segurança: uma animação que nunca termina não segura o nó para sempre
+const EXIT_TIMEOUT_MS = 500; // safety net: an animation that never ends does not hold the node forever
 
 /**
- * Saída animada, o mecanismo único: marca `data-state="closed"` (o CSS da saída liga nisso) e chama `done` quando
- * as animações do nó terminarem. Sem animação (desligadas, ou o CSS não tem saída) `done` roda na hora.
- * Animação infinita (spinner) não conta: nunca terminaria.
+ * Animated exit, the single mechanism: sets `data-state="closed"` (the exit CSS hooks into it) and calls `done` when
+ * the node's animations finish. Without animation (turned off, or the CSS has no exit) `done` runs right away.
+ * Infinite animation (spinner) does not count: it would never finish.
  */
 UI.exit = (el, done) => {
   el.dataset.state = "closed";
@@ -257,28 +288,28 @@ UI.exit = (el, done) => {
   Promise.race([Promise.allSettled(running.map((a) => a.finished)), timeout]).then(done);
 };
 
-/** Mostra ou esconde (`hidden`) um elemento com entrada e saída; o CSS anima `data-state="open"` e `"closed"`. */
+/** Shows or hides (`hidden`) an element with enter and exit; the CSS animates `data-state="open"` and `"closed"`. */
 UI.setOpen = (el, open) => {
   el.dataset.state = open ? "open" : "closed";
   if (open) el.hidden = false;
   else
     UI.exit(el, () => {
-      if (el.dataset.state === "closed") el.hidden = true; // reaberto durante a saída: fica
+      if (el.dataset.state === "closed") el.hidden = true; // reopened during the exit: stays
     });
 };
 
-/** Roda de novo a animação de entrada do elemento (a mesma CSS, sem criar outro nó). */
+/** Replays the element's enter animation (the same CSS, without creating another node). */
 UI.replay = (el) => {
   el.style.animation = "none";
-  void el.offsetWidth; // força o recálculo de estilo: sem isso o navegador junta as duas mudanças
+  void el.offsetWidth; // forces a style recalc: without it the browser merges the two changes
   el.style.animation = "";
 };
 
-/** Reconstrói um elemento com as props novas, levando junto os filhos que já existem. */
+/** Rebuilds an element with the new props, carrying over the children that already exist. */
 function rebuild(el) {
   const node = el._node;
   const kids = [...UI.slot(el).children].filter((c) => c.dataset?.id);
-  el._spec.removed?.(el); // só ele: os filhos passam ao novo
+  el._spec.removed?.(el); // only it: the children go to the new one
   const fresh = UI.build({ ...node, c: [] });
   for (const kid of kids) UI.slot(fresh).append(kid);
   el.replaceWith(fresh);
@@ -287,9 +318,9 @@ function rebuild(el) {
 
 // ---------------------------------------------------------------- patches
 
-/** No modo dev, um patch para um nó que não existe avisa (um bug já ficou escondido por esse silêncio). */
+/** In dev mode, a patch for a node that does not exist warns (a bug was once hidden by that silence). */
 function missing(op, id) {
-  if (UI.dev) console.warn(`ardor: patch ${op} para o nó ${id}, que não existe`);
+  if (UI.dev) console.warn(`ardor: patch ${op} for node ${id}, which does not exist`);
 }
 
 const ops = {
@@ -305,7 +336,7 @@ const ops = {
     else node.p[prop] = value;
     if (el._spec.update?.(el, prop, value, node) === true) return;
     if (applyCommon(el, prop, value, node)) return;
-    rebuild(el); // o componente não sabe atualizar essa prop: refaz o elemento, mantendo os filhos
+    rebuild(el); // the component cannot update this prop: rebuild the element, keeping the children
   },
   insert(parentId, index, node) {
     const parent = UI.els.get(parentId);
@@ -319,11 +350,11 @@ const ops = {
     if (!el) return missing("remove", id);
     forget(el);
     if (!el._spec.leave) return el.remove();
-    // sai animado: deixa de ser um nó (sem data-id nem key, ninguém o acha nem o conta no índice) e some no fim
+    // exits animated: stops being a node (no data-id or key, nobody finds or counts it in the index) and vanishes at the end
     el.removeAttribute("data-id");
     el.removeAttribute("data-key");
     if (el instanceof HTMLDialogElement && el.open) {
-      el._syncing = true; // <dialog> aberto: fecha sem avisar o Python (foi ele que mandou remover)
+      el._syncing = true; // open <dialog>: closes without telling Python (it was Python that asked to remove it)
       el.close();
     }
     UI.exit(el, () => el.remove());
@@ -340,7 +371,7 @@ const ops = {
     const slot = UI.slot(parent);
     for (const id of ids) {
       const el = UI.els.get(id);
-      if (el) slot.append(el); // append move o elemento para o fim, na ordem nova
+      if (el) slot.append(el); // append moves the element to the end, in the new order
     }
   },
   theme: (mode) => UI.setTheme(mode),
@@ -364,7 +395,7 @@ function byKey(key) {
   return document.querySelector(`[data-key="${CSS.escape(String(key))}"]`);
 }
 
-// ---------------------------------------------------------------- mensagens do Python
+// ---------------------------------------------------------------- messages from Python
 
 UI.receive = (msg) => {
   if (msg.op === "mount") return mount(msg);
@@ -373,7 +404,7 @@ UI.receive = (msg) => {
       try {
         ops[op]?.(...args);
       } catch (err) {
-        console.error("ardor: patch falhou", op, args, err);
+        console.error("ardor: patch failed", op, args, err);
       }
     }
   }
@@ -388,7 +419,9 @@ function mount(msg) {
   UI.vendor = msg.vendor || {};
   UI.setTheme(msg.theme);
   document.documentElement.classList.toggle("compact", msg.density === "compact");
-  // o JS do usuário roda antes de montar: os tipos que ele registra (UI.kind) já valem na 1ª montagem
+  UI.toastPosition = msg.toast_position || "bottom-right";
+  document.getElementById("ui-toasts")?.setAttribute("data-position", UI.toastPosition);
+  // the user's JS runs before mounting: the kinds it registers (UI.kind) already apply on the 1st mount
   for (const code of msg.js || []) {
     if (UI._loaded?.has(code)) continue;
     const script = document.createElement("script");
@@ -411,7 +444,7 @@ function setStyle(id, css) {
   el.textContent = css || "";
 }
 
-// ---------------------------------------------------------------- tema
+// ---------------------------------------------------------------- theme
 
 const darkQuery = window.matchMedia("(prefers-color-scheme: dark)");
 UI.setTheme = (mode) => {
@@ -422,10 +455,10 @@ UI.setTheme = (mode) => {
 };
 darkQuery.addEventListener("change", () => UI.theme === "system" && UI.setTheme("system"));
 
-// ---------------------------------------------------------------- atalhos da app
+// ---------------------------------------------------------------- app shortcuts
 
-// Link para fora nunca navega dentro da janela da app: lá a página de destino receberia a ponte com o Python.
-// Abre em outra janela, que o pywebview entrega ao navegador do sistema.
+// An outside link never navigates inside the app window: the target page would receive the bridge to Python.
+// Opens in another window, which pywebview hands to the system browser.
 document.addEventListener(
   "click",
   (ev) => {
@@ -436,9 +469,9 @@ document.addEventListener(
   },
   true,
 );
-document.addEventListener("submit", (ev) => ev.target.getAttribute("action") && ev.preventDefault(), true); // idem: <form action>
+document.addEventListener("submit", (ev) => ev.target.getAttribute("action") && ev.preventDefault(), true); // same: <form action>
 
-// botões laterais do mouse: 3 volta, 4 avança no histórico de páginas
+// side mouse buttons: 3 goes back, 4 forward in page history
 document.addEventListener("mouseup", (ev) => {
   if (ev.button !== 3 && ev.button !== 4) return;
   ev.preventDefault();
@@ -451,7 +484,7 @@ document.addEventListener("keydown", (ev) => {
   const key = ev.key.length === 1 ? ev.key.toLowerCase() : ev.key.toLowerCase();
   if (MODS.includes(key)) return;
   const combo = [...MODS.filter((m) => ev[`${m}Key`]), key].join("+");
-  // tecla sem Ctrl/Alt/Meta é do campo, do diálogo ou do popup em foco (Esc fecha a paleta, não limpa a seleção da app)
+  // a key without Ctrl/Alt/Meta belongs to the focused field, dialog or popup (Esc closes the palette, does not clear the app selection)
   const plain = !ev.ctrlKey && !ev.altKey && !ev.metaKey;
   const local =
     ev.target instanceof Element &&

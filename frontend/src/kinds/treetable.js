@@ -1,4 +1,4 @@
-// TreeTable: tabela em árvore (treegrid). Com estado ligado o Python manda só as linhas visíveis; sem, manda todas e abrir/fechar é local.
+// TreeTable: tree table (treegrid). With state bound Python sends only the visible rows; without, it sends all and open/close is local.
 
 function ttRows(el) {
   return [...el._tt.body.children];
@@ -33,7 +33,7 @@ function ttRow(el, row) {
   return tr;
 }
 
-// Modo local: `st.all` tem todas as linhas e `st.open` os ids abertos; as visíveis saem daí.
+// Local mode: `st.all` has all rows and `st.open` the open ids; the visible ones come from there.
 function ttShow(st) {
   if (!st.local) {
     st.rows = st.all;

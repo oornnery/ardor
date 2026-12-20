@@ -1,32 +1,22 @@
-"""Libs JS de fora (mermaid, leaflet) vivem em pacotes extras: `pip install 'pyardor[mermaid]'` / `'pyardor[map]'`.
+"""Third-party JS libs (mermaid, leaflet) ship inside the package, in `libs/`, and load only when they appear.
 
-Cada pacote expõe `PATH`, a pasta com os arquivos. Os transportes dizem à página onde buscar (`urls`).
+The transports tell the page where to fetch them (`urls`).
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable
-from importlib import import_module
 from pathlib import Path
 
-# nome da lib no renderizador -> (módulo do pacote extra, nome do extra)
-LIBS = {"mermaid": ("ardor_mermaid", "mermaid"), "leaflet": ("ardor_leaflet", "map")}
+ROOT = Path(__file__).parent / "libs"
+LIBS = ("mermaid", "leaflet")  # lib name in the renderer = folder name
 
 
-def path(lib: str) -> Path | None:
-    """Pasta da lib, ou None se o extra não está instalado."""
-    try:
-        return Path(import_module(LIBS[lib][0]).PATH)
-    except ImportError:
-        return None
-
-
-def require(lib: str, component: str) -> None:
-    """Falha ao criar o componente, com o comando de instalação, se o extra não está instalado."""
-    if path(lib) is None:
-        raise ImportError(f"{component} precisa do extra: pip install 'pyardor[{LIBS[lib][1]}]'")
+def path(lib: str) -> Path:
+    """The lib's folder."""
+    return ROOT / lib
 
 
 def urls(url_of: Callable[[str, Path], str]) -> dict[str, str]:
-    """URL de cada lib instalada, no formato que o transporte sabe servir."""
-    return {lib: url_of(lib, folder) for lib in LIBS if (folder := path(lib)) is not None}
+    """URL of each lib, in the form the transport can serve."""
+    return {lib: url_of(lib, path(lib)) for lib in LIBS}

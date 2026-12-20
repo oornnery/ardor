@@ -1,5 +1,5 @@
 @layer components {
-  /* Whiteboard: quadro branco infinito em SVG; as barras flutuam sobre ele */
+  /* Whiteboard: infinite SVG whiteboard; the bars float over it */
   .ui-whiteboard {
     position: relative;
     width: 100%;
@@ -51,7 +51,7 @@
     fill: color-mix(in oklab, var(--muted-foreground) 45%, transparent);
   }
 
-  /* formas */
+  /* shapes */
   .ui-wb-shape {
     --wb-c: var(--foreground);
     outline: none;
@@ -173,7 +173,7 @@
     pointer-events: none;
   }
 
-  /* barras flutuantes */
+  /* floating bars */
   .ui-wb-bar {
     position: absolute;
     display: flex;
@@ -270,7 +270,7 @@
     line-height: 1;
   }
 
-  /* editor de texto no lugar */
+  /* in-place text editor */
   .ui-wb-ta {
     position: absolute;
     z-index: 2;

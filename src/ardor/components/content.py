@@ -1,7 +1,7 @@
-"""Conteúdo: títulos, cartões, etiquetas, ícones, avisos, progresso, listas visuais...
+"""Content: headings, cards, tags, icons, notices, progress, visual lists...
 
-Texto vindo do Python vai ao JS como prop e é escrito com `textContent`. Só ícones Lucide e o SVG dos
-gráficos usam `innerHTML` (dados da lib, com rótulos escapados no Python).
+Text coming from Python goes to the JS as a prop and is written with `textContent`. Only Lucide icons and the
+chart SVG use `innerHTML` (lib data, with labels escaped in Python).
 """
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ from ..effects import go
 from ..icons import icon_svg
 from ..tree import UNSET, Node, bind
 from ._validate import _clean_number
-from .markdown import code_block, inline_html, render_markdown
+from .markdown import code_block, highlight_tokens, inline_html, render_markdown
 from .overlay import Tooltip
 
 type Handler = Callable[..., Any]
@@ -25,7 +25,7 @@ type AlertTone = Literal["default", "info", "success", "warning", "destructive"]
 type ImageFit = Literal["cover", "contain", "fill", "none", "scale-down"]
 type AvatarSize = Literal["sm", "md", "lg"] | int | float
 
-# Só esquemas seguros: nada de javascript: ou data: em links.
+# Safe schemes only: no javascript: or data: in links.
 _SAFE_HREF = re.compile(r"^(?:https?:|mailto:|#|/(?!/)|\.\.?/)", re.IGNORECASE)
 
 
@@ -33,7 +33,7 @@ _IMAGE_DATA = re.compile(r"^data:image/(?:png|jpe?g|gif|webp|svg\+xml)[;,]", re.
 
 
 def _inside_host(host: str) -> bool:
-    """`localhost` ou IP de loopback, rede privada ou link-local: a página não deve buscar lá por dado alheio."""
+    """`localhost` or a loopback, private-network or link-local IP: the page must not fetch there for foreign data."""
     if host.lower() == "localhost" or host.lower().endswith(".localhost"):
         return True
     try:
@@ -44,35 +44,35 @@ def _inside_host(host: str) -> bool:
 
 
 def _image_src(src: str, who: str) -> str:
-    """Confere o `src` de uma imagem: `http(s)` para fora, `data:image/…`, `file:` ou caminho.
+    """Check the `src` of an image: outbound `http(s)`, `data:image/…`, `file:` or a path.
 
-    Uma URL vinda de dado não confiável (avatar de perfil, mensagem) não pode fazer a página buscar em
-    `localhost` ou na rede interna, nem usar outro esquema. `trusted=True` no componente pula a checagem.
+    A URL coming from untrusted data (profile avatar, message) must not make the page fetch from
+    `localhost` or the internal network, nor use another scheme. `trusted=True` on the component skips the check.
     """
     url = urlsplit(src.strip())
-    if len(url.scheme) <= 1 and not src.strip().startswith("//"):  # caminho (ou `C:\…` no Windows)
+    if len(url.scheme) <= 1 and not src.strip().startswith("//"):  # a path (or `C:\…` on Windows)
         return src
     if url.scheme == "file" or _IMAGE_DATA.match(src.strip()):
         return src
     if url.scheme in ("http", "https") and url.hostname and not _inside_host(url.hostname):
         return src
-    raise ValueError(f"{who}: src recusado: {src!r} (use trusted=True se o endereço é seu)")
+    raise ValueError(f"{who}: src refused: {src!r} (use trusted=True if the address is yours)")
 
 
 class Heading(Node):
-    """Título `<h1>`–`<h4>`: `Heading("Galeria", level=2)`."""
+    """`<h1>`–`<h4>` heading: `Heading("Gallery", level=2)`."""
 
     kind = "heading"
 
     def __init__(self, text: str, level: int = 1, **props: Any) -> None:
         if level not in (1, 2, 3, 4):
-            raise ValueError(f"Heading: level deve ser 1 a 4, veio {level!r}")
+            raise ValueError(f"Heading: level must be 1 to 4, got {level!r}")
         super().__init__(text=text, level=level, **props)
 
 
 class Card(Node):
-    """Cartão com `title`/`description` opcionais; filhos vão ao corpo, `CardAction` ao lado do título e
-    `CardFooter` ao rodapé. `icon` (Lucide) vem antes do título e `meta` depois, apagado ("20 de 21 prontas")."""
+    """Card with optional `title`/`description`; children go in the body, `CardAction` beside the title and
+    `CardFooter` in the footer. `icon` (Lucide) comes before the title and `meta` after it, muted ("20 of 21 ready")."""
 
     kind = "card"
 
@@ -97,7 +97,7 @@ class Card(Node):
 
 
 class CardAction(Node):
-    """Ações no canto do cabeçalho do `Card` (um link "Logs ›", um botão de ícone)."""
+    """Actions in the `Card` header corner (a "Logs ›" link, an icon button)."""
 
     kind = "card-action"
 
@@ -106,7 +106,7 @@ class CardAction(Node):
 
 
 class CardFooter(Node):
-    """Rodapé de `Card`, com ações alinhadas à direita."""
+    """`Card` footer, with actions aligned right."""
 
     kind = "card-footer"
 
@@ -115,9 +115,9 @@ class CardFooter(Node):
 
 
 class Stat(Node):
-    """Número em destaque com rótulo e variação opcional (`delta="+4%"`, `tone="success"`).
+    """Highlighted number with a label and optional change (`delta="+4%"`, `tone="success"`).
 
-    `size="sm"` vira a caixinha compacta de painel; `dot="destructive"` põe um ponto de estado antes do valor.
+    `size="sm"` becomes the compact panel box; `dot="destructive"` puts a status dot before the value.
     """
 
     kind = "stat"
@@ -137,8 +137,8 @@ class Stat(Node):
 
 
 class Badge(Node):
-    """Etiqueta curta; `tone` muda a cor. `dot=True` põe um ponto da cor do texto; `dot="success"` escolhe a cor
-    (pílula neutra com ponto verde: `Badge("Gravando", tone="outline", dot="success")`)."""
+    """Short label; `tone` changes the color. `dot=True` puts a dot in the text color; `dot="success"` picks the color
+    (neutral pill with a green dot: `Badge("Recording", tone="outline", dot="success")`)."""
 
     kind = "badge"
 
@@ -147,7 +147,7 @@ class Badge(Node):
 
 
 class Icon(Node):
-    """Ícone Lucide pelo nome: `Icon("server", size=18)`."""
+    """Lucide icon by name: `Icon("server", size=18)`."""
 
     kind = "icon"
 
@@ -165,10 +165,10 @@ def _initials(name: str) -> str:
 
 
 class Avatar(Node):
-    """Foto (`src`) ou as iniciais de `name` quando não há imagem.
+    """Photo (`src`) or the initials of `name` when there is no image.
 
-    `size`: "sm", "md" (padrão), "lg" ou um número na escala comum (4 = 1rem), como `width`. `src` segue a
-    regra do `Image` (nada de `localhost` ou rede interna sem `trusted=True`).
+    `size`: "sm", "md" (default), "lg" or a number on the common scale (4 = 1rem), like `width`. `src` follows the
+    rule of `Image` (no `localhost` or internal network without `trusted=True`).
     """
 
     kind = "avatar"
@@ -177,44 +177,46 @@ class Avatar(Node):
         self, *, src: str | None = None, name: str = "", size: AvatarSize = "md", trusted: bool = False, **props: Any
     ) -> None:
         if isinstance(size, bool) or not (size in ("sm", "md", "lg") or isinstance(size, int | float)):
-            raise ValueError(f"Avatar: size é 'sm', 'md', 'lg' ou um número, veio {size!r}")
+            raise ValueError(f"Avatar: size must be 'sm', 'md', 'lg' or a number, got {size!r}")
         if src and not trusted:
             _image_src(src, "Avatar")
         super().__init__(src=src, initials=_initials(name), name=name, size=size, **props)
 
 
 class AvatarGroup(Node):
-    """Avatares sobrepostos: `AvatarGroup(Avatar(...), Avatar(...), max=4, size="sm")`.
+    """Overlapping avatars: `AvatarGroup(Avatar(...), Avatar(...), max=4, size="sm")`.
 
-    Passando de `max`, o resto vira um "+N" com a dica dos nomes. `size` (o do `Avatar`) vale para todos.
+    Past `max`, the rest becomes a "+N" with the names as a hint. `size` (that of `Avatar`) applies to all.
     """
 
     kind = "avatar-group"
 
     def __init__(self, *avatars: Avatar, max: int = 4, size: AvatarSize | None = None, **props: Any) -> None:
         if isinstance(max, bool) or not isinstance(max, int) or max < 1:
-            raise ValueError(f"AvatarGroup: max deve ser um inteiro >= 1, veio {max!r}")
+            raise ValueError(f"AvatarGroup: max must be an integer >= 1, got {max!r}")
         if not all(isinstance(a, Avatar) for a in avatars):
-            raise ValueError("AvatarGroup: os filhos devem ser Avatar")
+            raise ValueError("AvatarGroup: children must be Avatar")
         if size is not None:
-            Avatar(size=size)  # valida o tamanho como o Avatar
+            Avatar(size=size)  # validate the size like Avatar
             for avatar in avatars:
                 avatar.props["size"] = size
         shown, hidden = avatars[:max], avatars[max:]
         children: list[Node] = list(shown)
         if hidden:
             names = ", ".join(a.props["name"] for a in hidden if a.props.get("name"))
-            more = Avatar(name=f"+{len(hidden)}", size=size or "md", focusable=bool(names) or None)  # Tab mostra a dica
+            more = Avatar(
+                name=f"+{len(hidden)}", size=size or "md", focusable=bool(names) or None
+            )  # Tab shows the hint
             children.append(Tooltip(more, names) if names else more)
         super().__init__(*children, **props)
 
 
 class Image(Node):
-    """Imagem local, remota ou `data:`; `fit` é o `object-fit` (cover/contain/...).
+    """Local, remote or `data:` image; `fit` is the `object-fit` (cover/contain/...).
 
-    `src` aceita caminho, `file:`, `data:image/…` e `http(s)` para fora. Endereço em `localhost` ou na rede
-    interna e outros esquemas levantam `ValueError`, para uma URL vinda de dado alheio não fazer a página
-    buscar onde não deve; `trusted=True` libera quando o endereço é seu. A imagem remota vai sem `Referer`.
+    `src` accepts a path, `file:`, `data:image/…` and outbound `http(s)`. An address on `localhost` or the internal
+    network and other schemes raise `ValueError`, so a URL from foreign data does not make the page
+    fetch where it should not; `trusted=True` lifts it when the address is yours. A remote image goes without `Referer`.
     """
 
     kind = "image"
@@ -226,7 +228,7 @@ class Image(Node):
 
 
 class Link(Node):
-    """Link externo (`href`, abre em nova aba) ou interno (`on_click` + `value=`, ou `to="orders"` para uma página)."""
+    """External link (`href`, opens in a new tab) or internal (`on_click` + `value=`, or `to="orders"` for a page)."""
 
     kind = "link"
 
@@ -243,13 +245,13 @@ class Link(Node):
         if to is not None:
             on_click, value = go, to
         if href is not None and not _SAFE_HREF.match(href.strip()):
-            raise ValueError(f"Link: href inseguro: {href!r}")
+            raise ValueError(f"Link: unsafe href: {href!r}")
         super().__init__(text=text, href=href, **props)
         self.on("click", on_click, value)
 
 
 class Kbd(Node):
-    """Tecla ou atalho: `Kbd("Ctrl+K")`."""
+    """Key or shortcut: `Kbd("Ctrl+K")`."""
 
     kind = "kbd"
 
@@ -258,20 +260,41 @@ class Kbd(Node):
 
 
 class Code(Node):
-    """Bloco de código com botão de copiar. `lang` (python, js, json, bash) liga o destaque de sintaxe.
+    """Code block with a copy button. `lang` (python, js, json, bash) turns on syntax highlight.
 
-    `Code("print('oi')", lang="python")`
+    `Code("print('hi')", lang="python")`
+
+    For a language the lib does not know, pass the tokens already split: `Code(tokens=[("SELECT", "keyword"),
+    (" ", "name"), ("1", "number")])`. Classes: name (no color), keyword, string, number, comment, function,
+    builtin, decorator, tag, attribute, punctuation. The text is always escaped; a class outside the list raises
+    `ValueError`. Not valid together with `text`.
     """
 
     kind = "code"
 
-    def __init__(self, text: str = "", *, lang: str = "", **props: Any) -> None:
-        super().__init__(text=text, lang=lang or None, html=code_block(text, lang), **props)
+    def __init__(
+        self,
+        text: str = "",
+        *,
+        lang: str = "",
+        tokens: Iterable[tuple[str, str]] | None = None,
+        **props: Any,
+    ) -> None:
+        if tokens is None:
+            super().__init__(text=text, lang=lang or None, html=code_block(text, lang), **props)
+            return
+        if text:
+            raise ValueError("Code: use text or tokens, not both")
+        tokens = list(tokens)
+        body = highlight_tokens(tokens)
+        super().__init__(
+            text="".join(t[0] for t in tokens), lang=lang or None, html=code_block("", lang, body), **props
+        )
 
 
 class Markdown(Node):
-    """Texto em Markdown: títulos `#`–`####`, parágrafos, **negrito**, *itálico*, `código`, blocos ```lang,
-    listas `-` e `1.`, links (http, https, mailto), citação `>` e `---`. Todo o resto é texto escapado."""
+    """Markdown text: `#`–`####` headings, paragraphs, **bold**, *italic*, `code`, ```lang blocks,
+    `-` and `1.` lists, links (http, https, mailto), `>` quote and `---`. Everything else is escaped text."""
 
     kind = "markdown"
 
@@ -280,7 +303,7 @@ class Markdown(Node):
 
 
 class Empty(Node):
-    """Estado vazio: ícone, título, descrição e ação (filhos)."""
+    """Empty state: icon, title, description and action (children)."""
 
     kind = "empty"
 
@@ -304,7 +327,7 @@ class Empty(Node):
 
 
 class Skeleton(Node):
-    """Bloco pulsante de carregamento; aceita `width`/`height` na escala comum (4 = 1rem) ou CSS."""
+    """Pulsing loading block; accepts `width`/`height` on the common scale (4 = 1rem) or CSS."""
 
     kind = "skeleton"
 
@@ -313,7 +336,7 @@ class Skeleton(Node):
 
 
 class Alert(Node):
-    """Aviso fixo na página, com tom e ícone Lucide opcional. `on_close` mostra o botão de fechar."""
+    """Fixed notice on the page, with tone and optional Lucide icon. `on_close` shows the close button."""
 
     kind = "alert"
 
@@ -325,7 +348,7 @@ class Alert(Node):
         tone: AlertTone = "default",
         icon: str | None = None,
         on_close: Handler | None = None,
-        close_label: str = "Fechar aviso",
+        close_label: str = "Close alert",
         **props: Any,
     ) -> None:
         super().__init__(
@@ -342,9 +365,9 @@ class Alert(Node):
 
 
 class Progress(Node):
-    """Barra de progresso (`<progress>`). `value` de 0 a `max`; `None` = indeterminada.
+    """Progress bar (`<progress>`). `value` from 0 to `max`; `None` = indeterminate.
 
-    `label` é o nome para leitor de tela; `show_value=True` mostra a porcentagem ao lado.
+    `label` is the name for screen readers; `show_value=True` shows the percentage beside it.
     """
 
     kind = "progress"
@@ -359,9 +382,9 @@ class Progress(Node):
         **props: Any,
     ) -> None:
         if max <= 0:
-            raise ValueError("Progress: max precisa ser positivo")
+            raise ValueError("Progress: max must be positive")
         if value is not None and not 0 <= value <= max:
-            raise ValueError(f"Progress: value precisa estar entre 0 e {max}")
+            raise ValueError(f"Progress: value must be between 0 and {max}")
         super().__init__(
             value=value,
             indeterminate=value is None,
@@ -373,11 +396,11 @@ class Progress(Node):
 
 
 class Spinner(Node):
-    """Indicador circular de carregamento (`role=status`)."""
+    """Circular loading indicator (`role=status`)."""
 
     kind = "spinner"
 
-    def __init__(self, *, label: str = "Carregando", **props: Any) -> None:
+    def __init__(self, *, label: str = "Loading", **props: Any) -> None:
         super().__init__(label=label, **props)
 
 
@@ -385,7 +408,7 @@ TIMELINE_TONES = ("success", "warning", "info", "destructive")
 
 
 def _timeline_entry(item: Any) -> list[Any]:
-    """`(título, texto, horário)`, com um 4º item `{"icon":, "tone":}`, ou um dict `{"title":, "text":, "time":,
+    """`(title, text, time)`, with a 4th item `{"icon":, "tone":}`, or a dict `{"title":, "text":, "time":,
     "icon":, "tone":}`."""
     if isinstance(item, Mapping):
         parts, opts = [item.get("title", ""), item.get("text", ""), item.get("time", "")], item
@@ -398,14 +421,14 @@ def _timeline_entry(item: Any) -> list[Any]:
         extra["icon"] = icon_svg(opts["icon"])
     if opts.get("tone"):
         if opts["tone"] not in TIMELINE_TONES:
-            raise ValueError(f"Timeline: tone precisa ser um de {', '.join(TIMELINE_TONES)}")
+            raise ValueError(f"Timeline: tone must be one of {', '.join(TIMELINE_TONES)}")
         extra["tone"] = opts["tone"]
     return [*entry, extra] if extra else entry
 
 
 class Timeline(Node):
-    """Eventos em ordem: `items=[(título, texto, horário)]`. Um 4º item `{"icon": "check", "tone": "success"}`
-    (ou um dict com `title`, `text`, `time`, `icon`, `tone`) põe ícone e cor no evento."""
+    """Events in order: `items=[(title, text, time)]`. A 4th item `{"icon": "check", "tone": "success"}`
+    (or a dict with `title`, `text`, `time`, `icon`, `tone`) puts an icon and color on the event."""
 
     kind = "timeline"
 
@@ -422,10 +445,10 @@ def _step_entry(step: Any) -> list[str]:
 
 
 class Stepper(Node):
-    """Passos de um assistente; `current` é o índice ativo (0-based).
+    """Steps of a wizard; `current` is the active index (0-based).
 
-    Com `on_change=` (ou `current` ligado a um campo) os passos viram botões e emitem o índice. `error=` marca
-    um passo com erro; `orientation="vertical"` empilha os passos.
+    With `on_change=` (or `current` bound to a field) the steps become buttons and emit the index. `error=` marks
+    a step with an error; `orientation="vertical"` stacks the steps.
     """
 
     kind = "stepper"
@@ -441,12 +464,12 @@ class Stepper(Node):
         **props: Any,
     ) -> None:
         if orientation not in ("horizontal", "vertical"):
-            raise ValueError("Stepper: orientation é 'horizontal' ou 'vertical'")
+            raise ValueError("Stepper: orientation must be 'horizontal' or 'vertical'")
         position, setter = bind(current, kind="Stepper")
         structured = [_step_entry(step) for step in steps]
         last = len(structured) - 1
         if error is not None and not 0 <= error <= last:
-            raise ValueError(f"Stepper: error precisa ser um índice de 0 a {last}")
+            raise ValueError(f"Stepper: error must be an index from 0 to {last}")
         handler = on_change or setter
         super().__init__(
             steps=structured,

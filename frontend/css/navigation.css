@@ -3,7 +3,6 @@
   .ui-tabs {
     display: flex;
     flex-direction: column;
-    gap: 1rem;
     min-width: 0;
     min-height: 0;
   }
@@ -58,7 +57,7 @@
   .ui-tab svg {
     flex: none;
   }
-  /* vertical: lista em coluna ao lado do painel */
+  /* vertical: list in a column beside the panel */
   .ui-tabs.vertical {
     flex-direction: row;
   }
@@ -73,7 +72,7 @@
     justify-content: flex-start;
     height: 2rem;
   }
-  /* line: sem fundo, com sublinhado na aba ativa (a linha fica no lado do painel) */
+  /* line: no background, with an underline on the active tab (the line sits on the panel side) */
   .ui-tabs.line > .ui-tablist {
     gap: 0.25rem;
     padding: 0;
@@ -127,8 +126,16 @@
     outline: 2px solid var(--ring);
     outline-offset: 2px;
   }
+  /* the space between list and panel only exists with a panel that has content */
+  .ui-tabpanel:not(:empty) {
+    margin-top: 1rem;
+  }
+  .ui-tabs.vertical > .ui-tabpanel:not(:empty) {
+    margin-top: 0;
+    margin-left: 1rem;
+  }
 
-  /* Collapsible e Accordion */
+  /* Collapsible and Accordion */
   .ui-collapsible {
     border: 1px solid var(--border);
     border-radius: calc(var(--radius) - 2px);
@@ -209,7 +216,7 @@
     height: 1px;
     background: var(--border);
   }
-  /* vertical: a linha ocupa a altura da Row (align-self) em vez de virar um traço de 1px */
+  /* vertical: the line fills the Row height (align-self) instead of becoming a 1px stroke */
   hr.ui-separator.vertical {
     align-self: stretch;
     width: 1px;
@@ -231,7 +238,7 @@
     background: var(--border);
   }
 
-  /* Barras */
+  /* Bars */
   .ui-header {
     display: flex;
     align-items: center;
@@ -243,7 +250,7 @@
     border-bottom: 1px solid var(--border);
     background: var(--background);
   }
-  /* PageHeader: título grande, descrição apagada e ações à direita, alinhadas embaixo */
+  /* PageHeader: large title, muted description and actions on the right, aligned at the bottom */
   .ui-page-header {
     display: flex;
     flex-wrap: wrap;
@@ -301,7 +308,7 @@
     align-items: center;
     gap: 0.5rem;
   }
-  /* sem título, as ações ocupam a linha: Spacer() empurra o resto para a direita */
+  /* without a title, the actions take the line: Spacer() pushes the rest to the right */
   .ui-header-title[hidden] + .ui-header-actions {
     flex: 1;
     min-width: 0;
@@ -322,7 +329,7 @@
     display: flex;
     align-items: center;
     gap: 0.25rem;
-    width: fit-content; /* largura natural sem fixar o lado: o align do pai (centro, fim) vale */
+    width: fit-content; /* natural width without fixing the side: the parent's align (center, end) applies */
     padding: 0.25rem;
     border: 1px solid var(--border);
     border-radius: calc(var(--radius) - 2px);
@@ -486,7 +493,7 @@
     -webkit-box-orient: vertical;
   }
 
-  /* Carousel: botões redondos fora das bordas, como no shadcn */
+  /* Carousel: round buttons outside the borders, as in shadcn */
   .ui-carousel {
     position: relative;
     margin-inline: 3rem;

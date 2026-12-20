@@ -1,4 +1,4 @@
-// Transportes: nativo (pywebview js_api, sem porta) ou navegador (SSE + POST em 127.0.0.1, com token).
+// Transports: native (pywebview js_api, no port) or browser (SSE + POST on 127.0.0.1, with token).
 
 function nativeTransport() {
   const api = () => window.pywebview.api;
@@ -17,14 +17,14 @@ function webTransport() {
       headers: { "Content-Type": "application/json", "X-Ardor-Token": token },
       body: JSON.stringify(body),
     }).then((r) => {
-      if (!r.ok) throw new Error(`ardor: ${path} respondeu ${r.status}`);
+      if (!r.ok) throw new Error(`ardor: ${path} responded ${r.status}`);
       return r.json();
     });
   return {
-    // falhou (ex.: 413 acima de 1 MB): avisa uma vez, sem reenviar
+    // failed (e.g. 413 above 1 MB): warn once, no resend
     event: (id, name, data) =>
       post("/api/event", { id, name, data: data ?? null }).catch(() =>
-        UI.toast({ text: "Não foi possível enviar a alteração", tone: "destructive" }),
+        UI.toast({ text: "Could not send the change", tone: "destructive" }),
       ),
     rows: (id, start, end) => post("/api/rows", { id, start, end }),
     start() {

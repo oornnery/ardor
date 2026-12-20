@@ -1,64 +1,44 @@
-name: Publicar no PyPI
+name: Publish to PyPI
 
-# Uma tag de versão (0.0.31) publica os três pacotes; pelo botão "Run workflow" publica-se um só.
-# Publica por Trusted Publishing (OIDC): sem token guardado. No PyPI, cada projeto tem um publisher com
-# owner oornnery, repositório ardor, workflow publish.yml e um environment só dele: pyardor -> pypi,
-# ardor-mermaid -> pypi-mermaid, ardor-leaflet -> pypi-leaflet. Com o mesmo environment, o token de um
-# publisher pendente cai no projeto que já existe e o PyPI recusa (403).
+# A version tag (0.0.31) builds and publishes pyardor. Trusted Publishing (OIDC): no stored token.
+# PyPI publisher: owner oornnery, repository ardor, workflow publish.yml, environment pypi.
 on:
   push:
     tags: ["[0-9]+.[0-9]+.[0-9]+"]
   workflow_dispatch:
-    inputs:
-      package:
-        description: Pacote a publicar
-        type: choice
-        options: [pyardor, ardor-mermaid, ardor-leaflet]
 
 permissions:
   contents: read
 
 jobs:
   build:
-    name: montar os pacotes
+    name: build
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
-      - name: a tag é a versão do pyproject
+      - name: tag matches the pyproject version
         if: github.event_name == 'push'
         run: test "$(uv version --short)" = "$GITHUB_REF_NAME"
-      - run: uv run python tools/build.py --check  # o renderer do pacote está em dia com frontend/
-      - name: montar
-        env:
-          PACKAGE: ${{ inputs.package }}
-        run: |
-          if [ -n "$PACKAGE" ]; then uv build --package "$PACKAGE"; else uv build --all-packages; fi
+      - run: uv run python tools/build.py --check  # the packaged renderer is up to date with frontend/
+      - run: uv build
       - uses: actions/upload-artifact@v4
         with:
           name: dist
           path: dist/
 
   publish:
-    name: publicar ${{ matrix.package }}
+    name: publish
     needs: build
-    if: inputs.package == '' || inputs.package == matrix.package
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { package: pyardor, files: "pyardor-*", environment: pypi }
-          - { package: ardor-mermaid, files: "ardor_mermaid-*", environment: pypi-mermaid }
-          - { package: ardor-leaflet, files: "ardor_leaflet-*", environment: pypi-leaflet }
-    environment: ${{ matrix.environment }}
+    environment: pypi
     permissions:
-      id-token: write  # o PyPI confia no token OIDC deste job
+      id-token: write  # PyPI trusts this job's OIDC token
     steps:
       - uses: actions/download-artifact@v4
         with:
           name: dist
           path: dist/
       - uses: astral-sh/setup-uv@v6
-      # --check-url: arquivo que já está no PyPI é pulado, não é erro
-      - run: uv publish --trusted-publishing always --check-url https://pypi.org/simple/ dist/${{ matrix.files }}
+      # --check-url: a file already on PyPI is skipped, not an error
+      - run: uv publish --trusted-publishing always --check-url https://pypi.org/simple/

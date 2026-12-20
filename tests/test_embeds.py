@@ -1,14 +1,11 @@
-import sys
 import threading
 import time
 import urllib.error
 import urllib.request
 
-import ardor_leaflet
-import ardor_mermaid
 import pytest
 
-from ardor import App, Button, Map, Markdown, Marker, Mermaid, State
+from ardor import App, Button, Map, Markdown, Marker, Mermaid, State, vendor
 from ardor.testing import Tester
 
 
@@ -37,7 +34,7 @@ def make() -> Tester:
             on_click=Demo.pick,
             on_marker=Demo.pick_marker,
         )
-        yield Button("Mais zoom", on_click=Demo.zoom_in)
+        yield Button("More zoom", on_click=Demo.zoom_in)
 
     return Tester(App(Demo(), view))
 
@@ -48,14 +45,14 @@ def test_map_events_return_point_and_marker():
     assert t.state.point == (-23.55, -46.63)
     t.send("map", "marker", 0)
     assert t.state.picked == "A"
-    t.send("map", "click", ["x", 1])  # dado inválido da página chega como None, nunca como lixo
+    t.send("map", "click", ["x", 1])  # invalid data from the page arrives as None, never as garbage
     assert t.state.point is None
 
 
 def test_map_zoom_updates_by_patch_not_replace():
     t = make()
     t.patches.clear()
-    t.click("Mais zoom")
+    t.click("More zoom")
     assert [p[0] for p in t.patches] == ["set"]
     assert t.patches[0][2:] == ["zoom", 14]
 
@@ -65,7 +62,7 @@ def test_map_rejects_bad_input():
         Map(center=(91, 0))
     with pytest.raises(ValueError, match="zoom"):
         Map(zoom=40)
-    with pytest.raises(ValueError, match="número"):
+    with pytest.raises(ValueError, match="number"):
         Map(markers=[("a", "b")])
 
 
@@ -96,15 +93,15 @@ def web_base(monkeypatch):
     app = App(Demo(), lambda s: iter(()))
     thread = threading.Thread(target=web.run_web, args=(app,), kwargs={"smoke": 3}, daemon=True)
     thread.start()
-    deadline = time.monotonic() + 10  # runner lento demora a subir o servidor
+    deadline = time.monotonic() + 10  # a slow runner takes long to bring the server up
     while not printed and time.monotonic() < deadline:
         time.sleep(0.01)
-    yield printed[0].split(" em ")[1].split("/#")[0]
+    yield printed[0].split(" at ")[1].split("/#")[0]
     thread.join(timeout=5)
 
 
 def get(url: str) -> bytes:
-    with urllib.request.urlopen(url, timeout=3) as r:  # noqa: S310  127.0.0.1 do teste
+    with urllib.request.urlopen(url, timeout=3) as r:  # noqa: S310  127.0.0.1 of the test
         return r.read()
 
 
@@ -135,17 +132,7 @@ def test_mount_tells_the_page_where_each_extra_lives():
     assert sent["vendor"] == {"mermaid": "vendor/mermaid", "leaflet": "vendor/leaflet"}
 
 
-def test_extra_packages_expose_their_files():
-    assert (ardor_mermaid.PATH / "mermaid.min.js").is_file()
+def test_bundled_libs_have_their_files():
+    assert (vendor.path("mermaid") / "mermaid.min.js").is_file()
     for name in ("leaflet.js", "leaflet.css", "images/marker-icon.png"):
-        assert (ardor_leaflet.PATH / name).is_file()
-
-
-@pytest.mark.parametrize(
-    ("module", "make", "extra"),
-    [("ardor_mermaid", lambda: Mermaid("graph TD"), "mermaid"), ("ardor_leaflet", Map, "map")],
-)
-def test_missing_extra_fails_with_the_install_command(monkeypatch, module, make, extra):
-    monkeypatch.setitem(sys.modules, module, None)  # None em sys.modules: o import falha, como sem o pacote
-    with pytest.raises(ImportError, match=rf"pip install 'pyardor\[{extra}\]'"):
-        make()
+        assert (vendor.path("leaflet") / name).is_file()

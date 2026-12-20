@@ -1,4 +1,4 @@
-"""Graph: validação dos dados, evento de escolha e propriedades que vão ao JS."""
+"""Graph: data validation, pick event and the properties that go to the JS."""
 
 import pytest
 
@@ -42,13 +42,13 @@ def test_nodes_and_links_go_to_the_page_as_indexes():
 @pytest.mark.parametrize(
     ("nodes", "edges", "match"),
     [
-        ((GraphNode("a", "A"), GraphNode("a", "B")), (), "repetidos"),
-        (NODES, (("a", "z"),), "não existe"),
-        (NODES, (("a", "a"),), "si mesmo"),
-        (NODES, (("a", "b"), ("b", "a")), "repetida"),
-        (NODES, (("a",),), "par"),
-        (NODES, (("a", 1),), "par"),
-        (NODES, (["a", "b", "c"],), "par"),
+        ((GraphNode("a", "A"), GraphNode("a", "B")), (), "duplicate"),
+        (NODES, (("a", "z"),), "does not exist"),
+        (NODES, (("a", "a"),), "itself"),
+        (NODES, (("a", "b"), ("b", "a")), "duplicate"),
+        (NODES, (("a",),), "pair"),
+        (NODES, (("a", 1),), "pair"),
+        (NODES, (["a", "b", "c"],), "pair"),
     ],
 )
 def test_invalid_graph_is_refused(nodes, edges, match):
@@ -78,12 +78,12 @@ def test_selected_must_be_a_node():
     ],
 )
 def test_node_fields_are_validated(make):
-    with pytest.raises(ValueError, match=r"inválido|finito|fora"):
+    with pytest.raises(ValueError, match=r"invalid|finite|outside"):
         make()
 
 
 def test_graph_size_limits():
     many = tuple(GraphNode(f"n{i}", "x") for i in range(5001))
-    with pytest.raises(ValueError, match="no máximo"):
+    with pytest.raises(ValueError, match="at most"):
         Graph(many)
     assert len(Graph(many[:2000]).props["nodes"]) == 2000

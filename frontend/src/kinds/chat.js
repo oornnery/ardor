@@ -1,12 +1,12 @@
-// Chat: a conversa (rola e gruda no fim), as mensagens, o campo de envio e os blocos de agente.
-// `enableCopy` (content.js), `typing` (form.js) e `DROP_NATIVE` (extras.js) são de topo do mesmo bundle.
+// Chat: the conversation (scrolls and sticks to the end), messages, the send field and agent blocks.
+// `enableCopy` (content.js), `typing` (form.js) and `DROP_NATIVE` (extras.js) are top-level in the same bundle.
 
-const CHAT_STICK_PX = 48; // a que distância do fim ainda conta como "no fim"
-const CHAT_INPUT_MAX_PX = 192; // limite de altura do campo antes de rolar por dentro
-const CHAT_MAX_FILES = 10; // o Python recusa mais que isto por vez
+const CHAT_STICK_PX = 48; // how far from the end still counts as "at the end"
+const CHAT_INPUT_MAX_PX = 192; // field height limit before it scrolls inside
+const CHAT_MAX_FILES = 10; // Python refuses more than this at a time
 const CHAT_COPIED_MS = 1500;
 
-// Lucide: o que os botões do chat usam além de UI.ICONS
+// Lucide: what the chat buttons use besides UI.ICONS
 const CHAT_ICONS = {
   clip: '<path d="m16 6-8.414 8.586a2 2 0 0 0 2.829 2.829l8.414-8.586a4 4 0 1 0-5.657-5.657l-8.379 8.551a6 6 0 1 0 8.485 8.485l8.379-8.551"/>',
   file: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/>',
@@ -19,7 +19,7 @@ const CHAT_ICONS = {
 
 const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-/** Botão pequeno e discreto com ícone (cópia, tentar de novo, polegares, clipe...). */
+/** Small discreet button with an icon (copy, retry, thumbs, paperclip...). */
 function chatButton(label, glyph, onClick, extra = "") {
   const btn = UI.h("button", `ui-button ghost icon-only sm ${extra}`.trim());
   btn.type = "button";
@@ -30,9 +30,9 @@ function chatButton(label, glyph, onClick, extra = "") {
   return btn;
 }
 
-/** O `ev.dataTransfer`/`clipboardData` vira o que o Python aceita: só nome, tamanho e tipo. */
+/** `ev.dataTransfer`/`clipboardData` becomes what Python accepts: only name, size and type. */
 const chatFiles = (list) =>
-  [...list].slice(0, CHAT_MAX_FILES).map((f) => ({ name: f.name || "arquivo", size: f.size, type: f.type }));
+  [...list].slice(0, CHAT_MAX_FILES).map((f) => ({ name: f.name || "file", size: f.size, type: f.type }));
 
 UI.kind("chat", {
   create(node) {
@@ -46,9 +46,9 @@ UI.kind("chat", {
     el._empty = UI.h("p", "ui-chat-empty", node.p.empty || "");
     el._empty.hidden = !node.p.empty;
     el.append(el._empty);
-    // só segue se o usuário estava no fim: rolar para cima solta; voltar ao fim gruda de novo
+    // only follows if the user was at the end: scrolling up lets go; returning to the end sticks again
     let stuck = true;
-    const jump = chatButton("Ir para o fim", UI.ICONS.arrowDown, () => {
+    const jump = chatButton("Go to end", UI.ICONS.arrowDown, () => {
       el.scrollTo({ top: el.scrollHeight, behavior: reducedMotion() ? "auto" : "smooth" });
     });
     jump.classList.add("ui-chat-jump");
@@ -64,7 +64,7 @@ UI.kind("chat", {
     const follow = () => {
       if (stuck) el.scrollTop = el.scrollHeight;
     };
-    // uma mensagem nova do usuário sempre leva ao fim, mesmo com a conversa rolada para cima
+    // a new user message always goes to the end, even with the conversation scrolled up
     new MutationObserver((changes) => {
       const sent = changes.some((c) => [...c.addedNodes].some((n) => n.classList?.contains("user")));
       if (sent) stuck = true;
@@ -109,13 +109,13 @@ function chatPaint(el, p) {
   el._meta.hidden = !el._meta.firstChild;
 }
 
-/** A bolha vira um campo: Enter confirma (emite o texto novo), Esc cancela, Shift+Enter quebra a linha. */
+/** The bubble becomes a field: Enter confirms (emits the new text), Esc cancels, Shift+Enter breaks the line. */
 function chatEdit(el) {
   if (el._editing) return;
   const id = el._node.id;
   const ta = UI.h("textarea", "ui-input-control ui-chat-edit");
   ta.value = el._node.p.text || "";
-  ta.setAttribute("aria-label", "Editar mensagem");
+  ta.setAttribute("aria-label", "Edit message");
   el._editing = ta;
   const close = () => {
     el._editing = null;
@@ -142,25 +142,25 @@ function chatEdit(el) {
   ta.focus();
 }
 
-/** Os botões prontos (copiar, tentar de novo, editar, polegares): só se refaz quando essas props mudam. */
+/** The ready-made buttons (copy, retry, edit, thumbs): only rebuilt when these props change. */
 function chatBar(el, node = el._node) {
   const p = node.p;
   const id = node.id;
   const bar = el._bar;
   bar.replaceChildren();
   if (p.copy) {
-    const btn = chatButton("Copiar", UI.ICONS.copy, () => {
+    const btn = chatButton("Copy", UI.ICONS.copy, () => {
       navigator.clipboard?.writeText(el._node.p.text || "");
       btn.replaceChildren(UI.icon(UI.ICONS.check, 14));
       setTimeout(() => btn.replaceChildren(UI.icon(UI.ICONS.copy, 14)), CHAT_COPIED_MS);
     });
     bar.append(btn);
   }
-  if (p.retry) bar.append(chatButton("Tentar de novo", CHAT_ICONS.retry, () => UI.emit(id, "retry")));
-  if (p.edit) bar.append(chatButton("Editar", CHAT_ICONS.edit, () => chatEdit(el), "ui-chat-edit-btn"));
+  if (p.retry) bar.append(chatButton("Try again", CHAT_ICONS.retry, () => UI.emit(id, "retry")));
+  if (p.edit) bar.append(chatButton("Edit", CHAT_ICONS.edit, () => chatEdit(el), "ui-chat-edit-btn"));
   if (p.rate) {
     for (const way of ["up", "down"]) {
-      const btn = chatButton(way === "up" ? "Gostei" : "Não gostei", CHAT_ICONS[way], () =>
+      const btn = chatButton(way === "up" ? "Good response" : "Bad response", CHAT_ICONS[way], () =>
         UI.emit(id, "feedback", way),
       );
       btn.setAttribute("aria-pressed", String(p.feedback === way));
@@ -170,7 +170,7 @@ function chatBar(el, node = el._node) {
   bar.hidden = !bar.firstChild;
 }
 
-/** Os filhos vão para dois lugares: blocos de agente acima do texto, ações soltas abaixo (a ordem do Python vale em cada um). */
+/** Children go to two places: agent blocks above the text, loose actions below (Python's order holds in each). */
 function chatSlot(blocks, actions) {
   const pick = (el) => (el.classList.contains("ui-chat-block") ? blocks : actions);
   return {
@@ -198,7 +198,7 @@ UI.kind("chat-message", {
     el._text = UI.h("div", "ui-markdown ui-chat-text");
     el._dots = UI.h("span", "ui-chat-dots");
     el._dots.setAttribute("role", "status");
-    el._dots.setAttribute("aria-label", "Respondendo");
+    el._dots.setAttribute("aria-label", "Responding");
     el._dots.append(UI.h("i"), UI.h("i"), UI.h("i"));
     el._bubble.append(el._text, el._dots);
     const actions = UI.h("div", "ui-chat-actions");
@@ -220,13 +220,13 @@ UI.kind("chat-message", {
       chatBar(el);
       return true;
     }
-    return false; // role, avatar: o núcleo refaz o elemento
+    return false; // role, avatar: the core rebuilds the element
   },
 });
 
-// ---------------------------------------------------------------- blocos de agente
+// ---------------------------------------------------------------- agent blocks
 
-/** `<details>` recolhível com título e corpo, o esqueleto de ChatThinking e ChatTool. */
+/** Collapsible `<details>` with title and body, the skeleton of ChatThinking and ChatTool. */
 function chatBlock(kind) {
   const el = UI.h("details", `ui-chat-block ${kind}`);
   const summary = UI.h("summary", "ui-chat-block-summary");
@@ -242,12 +242,12 @@ function paintThinking(el, p) {
   el._body.innerHTML = p.html || "";
   el._body.hidden = !p.html;
   el.classList.toggle("pending", !!p.pending);
-  let label = "Pensamento";
-  if (p.pending) label = "Pensando…";
-  else if (p.duration != null) label = `Pensou por ${Number(p.duration.toFixed(1))}s`;
+  let label = "Thought";
+  if (p.pending) label = "Thinking…";
+  else if (p.duration != null) label = `Thought for ${Number(p.duration.toFixed(1))}s`;
   el._label.textContent = label;
-  const want = !!p.pending || !!p.open; // pensando abre; terminou, volta ao que `open` pede
-  if (el._want !== want) el.open = want; // o texto cresce sem fechar o que a pessoa abriu ou fechou
+  const want = !!p.pending || !!p.open; // thinking opens; once done, goes back to what `open` asks
+  if (el._want !== want) el.open = want; // the text grows without closing what the person opened or closed
   el._want = want;
 }
 
@@ -265,12 +265,12 @@ UI.kind("chat-thinking", {
   },
 });
 
-const TOOL_STATE = { running: "Executando", done: "Concluído", error: "Erro" };
+const TOOL_STATE = { running: "Running", done: "Done", error: "Error" };
 
 function toolSection(title, code) {
   const box = UI.h("div", "ui-chat-tool-section");
   const pre = UI.h("pre", "ui-chat-tool-code");
-  pre.tabIndex = 0; // o bloco rola: precisa de foco para quem usa teclado
+  pre.tabIndex = 0; // the block scrolls: needs focus for keyboard users
   pre.append(UI.h("code", "", code));
   box.append(UI.h("div", "ui-chat-tool-title", title), pre);
   return box;
@@ -290,9 +290,9 @@ function paintTool(el, p) {
     UI.h("span", "ui-chat-tool-status", TOOL_STATE[status]),
   );
   el._body.replaceChildren();
-  if (p.input != null) el._body.append(toolSection("Entrada", p.input));
-  if (p.output != null) el._body.append(toolSection(status === "error" ? "Erro" : "Saída", p.output));
-  el.classList.toggle("static", !el._body.firstChild); // sem entrada nem saída não há o que abrir
+  if (p.input != null) el._body.append(toolSection("Input", p.input));
+  if (p.output != null) el._body.append(toolSection(status === "error" ? "Error" : "Output", p.output));
+  el.classList.toggle("static", !el._body.firstChild); // with no input or output there is nothing to open
   if (!el._body.firstChild) el.open = false;
 }
 
@@ -314,7 +314,7 @@ UI.kind("chat-suggestions", {
   create(node) {
     const el = UI.h("div", "ui-chat-suggestions");
     el.setAttribute("role", "group");
-    el.setAttribute("aria-label", "Sugestões");
+    el.setAttribute("aria-label", "Suggestions");
     paintSuggestions(el, node.p);
     return el;
   },
@@ -341,7 +341,7 @@ function paintChips(el, p) {
     const chip = UI.h("span", "ui-chat-chip");
     const remove = UI.h("button", "ui-chat-chip-remove");
     remove.type = "button";
-    remove.setAttribute("aria-label", `Remover ${file.name}`);
+    remove.setAttribute("aria-label", `Remove ${file.name}`);
     remove.append(UI.icon(UI.ICONS.x, 12));
     remove.addEventListener("click", () => {
       UI.emit(el._node.id, "remove", index);
@@ -357,7 +357,7 @@ function paintChips(el, p) {
   el._clip.disabled = !!p.disabled;
 }
 
-/** Colar imagem e soltar arquivo no campo. No nativo o arrasto chega ao Python com o caminho real (`drop`). */
+/** Paste image and drop file on the field. On native the drag reaches Python with the real path (`drop`). */
 function wireAttach(el) {
   const send = (files) => files.length && UI.emit(el._node.id, "attach", chatFiles(files));
   const carries = (ev) => el._node.p.attachable && [...(ev.dataTransfer?.types || [])].includes("Files");
@@ -391,21 +391,21 @@ UI.kind("chat-input", {
     const p = node.p;
     const el = UI.h("div", "ui-chat-input");
     el._chips = UI.h("div", "ui-chat-chips");
-    el._clip = chatButton("Anexar arquivo", CHAT_ICONS.clip, () => UI.emit(el._node.id, "pick"), "ui-chat-clip");
+    el._clip = chatButton("Attach file", CHAT_ICONS.clip, () => UI.emit(el._node.id, "pick"), "ui-chat-clip");
     const ta = UI.h("textarea", "ui-input-control ui-chat-textarea");
     ta.rows = 1;
     ta.value = p.value ?? "";
     ta.placeholder = p.placeholder || "";
     ta.disabled = !!p.disabled;
-    ta.setAttribute("aria-label", p.placeholder || "Mensagem");
+    ta.setAttribute("aria-label", p.placeholder || "Message");
     const send = UI.h("button", "ui-button default icon-only md ui-chat-send");
     send.type = "button";
     send.append(UI.icon(UI.ICONS.arrowUp, 16));
-    send.setAttribute("aria-label", "Enviar");
+    send.setAttribute("aria-label", "Send");
     const stop = UI.h("button", "ui-button default icon-only md ui-chat-send");
     stop.type = "button";
     stop.append(UI.icon('<rect width="14" height="14" x="5" y="5" rx="2"/>', 16));
-    stop.setAttribute("aria-label", "Parar");
+    stop.setAttribute("aria-label", "Stop");
     el.append(el._chips, el._clip, ta, send, stop);
     Object.assign(el, { _ta: ta, _send: send, _stop: stop });
     paintChips(el, p);
@@ -432,7 +432,7 @@ UI.kind("chat-input", {
       out.flush();
       UI.emit(el._node.id, "submit", text);
       ta.value = "";
-      out.schedule(); // o estado também esvazia (e o eco "" não reescreve o campo)
+      out.schedule(); // the state also empties (and the "" echo does not rewrite the field)
       grow();
       sync();
     };

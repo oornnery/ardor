@@ -1,5 +1,5 @@
-"""Consertos pequenos da lib: Separator vertical, Avatar(size), tamanhos, ToggleGroup(required), Markdown em
-linha nas descrições e a barra lateral que rola até o item ativo (esta última, na janela nativa)."""
+"""Small lib fixes: vertical Separator, Avatar(size), sizes, ToggleGroup(required), inline Markdown in
+descriptions and the sidebar that scrolls to the active item (the last one, in the native window)."""
 
 import json
 import os
@@ -40,7 +40,7 @@ class Demo(State):
 
 
 def mount(build) -> Tester:
-    """Monta a view que `build()` devolve (os nós com estado precisam nascer dentro dela)."""
+    """Mounts the view `build()` returns (nodes with state must be born inside it)."""
 
     def view(s: Demo):
         yield from build()
@@ -109,26 +109,26 @@ def test_toggle_group_required_flag_only_for_single_choice():
     assert "required" not in t.find("m").props
 
 
-# ---------------------------------------------------------------- 5. Markdown em linha
+# ---------------------------------------------------------------- 5. Inline Markdown
 
 
 def test_marked_description_gets_escaped_html_plain_text_stays_plain():
     t = mount(
         lambda: [
             Switch(False, "Som", description="Usa `ffmpeg` e **negrito**", key="sw"),
-            Switch(False, "Mudo", description="Texto puro, sem marcação", key="plain"),
+            Switch(False, "Muted", description="Plain text, no markup", key="plain"),
             Checkbox(False, "Ok", description="veja [docs](https://x.dev)", key="cb"),
-            Input(Demo.name, description="<b>não</b> `código`", key="in"),
-            Card(title="T", description="*itálico*", key="card"),
+            Input(Demo.name, description="<b>no</b> `code`", key="in"),
+            Card(title="T", description="*italic*", key="card"),
             Fieldset(legend="L", description="`x`", key="fs"),
         ]
     )
     assert t.find("sw").props["description_html"] == "Usa <code>ffmpeg</code> e <strong>negrito</strong>"
     assert "description_html" not in t.find("plain").props
-    assert t.find("plain").props["description"] == "Texto puro, sem marcação"
+    assert t.find("plain").props["description"] == "Plain text, no markup"
     assert 'href="https://x.dev"' in t.find("cb").props["description_html"]
-    assert t.find("in").props["description_html"] == "&lt;b&gt;não&lt;/b&gt; <code>código</code>"
-    assert t.find("card").props["description_html"] == "<em>itálico</em>"
+    assert t.find("in").props["description_html"] == "&lt;b&gt;no&lt;/b&gt; <code>code</code>"
+    assert t.find("card").props["description_html"] == "<em>italic</em>"
     assert t.find("fs").props["description_html"] == "<code>x</code>"
 
 
@@ -136,7 +136,7 @@ def test_alert_title_and_text_markup_is_escaped():
     t = mount(
         lambda: [
             Alert("Use `uv`", "<script>alert(1)</script> e **isso**", key="al"),
-            Alert("Simples", "sem marcação", key="plain"),
+            Alert("Simple", "no markup", key="plain"),
             Alert("Link", "[x](javascript:alert(1))", key="bad"),
         ]
     )
@@ -151,11 +151,11 @@ def test_item_empty_pageheader_and_modals_mark_up_title_and_description():
     t = mount(
         lambda: [
             Item(title="Use `uv`", description="<b>x</b> e **y**", key="item"),
-            Item(title="Simples", description="sem marcação", key="plain"),
-            Empty(title="Nada *aqui*", description="Rode `uv sync`", key="empty"),
+            Item(title="Simple", description="no markup", key="plain"),
+            Empty(title="Nothing *here*", description="Run `uv sync`", key="empty"),
             PageHeader("Contas `SIP`", description="**Ramais**", key="ph"),
             Dialog(title="Apagar `x`", description="*certo?*", key="dlg"),
-            Sheet(title="Painel `a`", description="**b**", key="sheet"),
+            Sheet(title="Panel `a`", description="**b**", key="sheet"),
             Drawer(title="Filtro `c`", description="*d*", key="drawer"),
         ]
     )
@@ -166,11 +166,11 @@ def test_item_empty_pageheader_and_modals_mark_up_title_and_description():
     assert t.find("dlg").props["title_html"] == "Apagar <code>x</code>"
     assert t.find("sheet").props["description_html"] == "<strong>b</strong>"
     assert t.find("drawer").props["description_html"] == "<em>d</em>"
-    assert t.find("empty").props["title_html"] == "Nada <em>aqui</em>"
+    assert t.find("empty").props["title_html"] == "Nothing <em>here</em>"
     assert t.find("ph").props["description_html"] == "<strong>Ramais</strong>"
 
 
-# ---------------------------------------------------------------- JS na janela nativa
+# ---------------------------------------------------------------- JS in the native window
 
 NATIVE = textwrap.dedent("""
     import json, os, sys, traceback
@@ -197,7 +197,7 @@ NATIVE = textwrap.dedent("""
                 yield SearchButton(width=18, key="sb")
                 yield ToggleGroup(S.picked, [("a", "A"), ("b", "B")], required=True, key="tg")
                 yield Switch(False, "Som", description="Usa `ffmpeg` e <b>x</b>", key="sw")
-                yield Alert("Use `uv`", "texto", key="al")
+                yield Alert("Use `uv`", "text", key="al")
 
     result = {}
 
@@ -232,7 +232,7 @@ NATIVE = textwrap.dedent("""
             assert js(pressed) == "true"
             js("document.querySelector('.ui-togglegroup .ui-toggle[aria-label=A]').click()")
             time.sleep(0.4)
-            assert js(pressed) == "true", "required: clicar no ativo não desmarca"
+            assert js(pressed) == "true", "required: clicking the active one does not uncheck it"
             desc = "document.querySelector('.ui-switch-desc')"
             assert js(desc + ".innerHTML") == "Usa <code>ffmpeg</code> e &lt;b&gt;x&lt;/b&gt;"
             assert js("document.querySelector('.ui-alert-title code').textContent") == "uv"
@@ -250,14 +250,14 @@ NATIVE = textwrap.dedent("""
 @pytest.mark.native
 @pytest.mark.skipif(
     not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")) and sys.platform == "linux",
-    reason="precisa de uma tela",
+    reason="needs a display",
 )
 def test_renderer_fixes_in_native_window():
-    done = subprocess.run(  # noqa: S603  roda o próprio projeto
+    done = subprocess.run(  # noqa: S603  runs the project itself
         [sys.executable, "-c", NATIVE], capture_output=True, text=True, timeout=120, check=False
     )
     lines = [line for line in done.stdout.splitlines() if line.startswith("{")]
-    assert lines, f"sem resposta:\n{done.stdout[-1500:]}\n{done.stderr[-1500:]}"
+    assert lines, f"no answer:\n{done.stdout[-1500:]}\n{done.stderr[-1500:]}"
     result = json.loads(lines[-1])
     assert result.get("ok"), result.get("error", "") + "\n" + result.get("trace", "")
 
@@ -295,7 +295,7 @@ def test_theme_toggle_on_change_gets_a_validated_mode() -> None:
     t.send("t", "change", "dark")
     assert t.state.mode == "dark"
     t.send("t", "change", "<script>")
-    assert t.state.mode == "dark"  # recusado: o handler nem roda
+    assert t.state.mode == "dark"  # rejected: the handler does not even run
 
 
 def test_appearance_on_change_gets_a_validated_look() -> None:
@@ -314,4 +314,4 @@ def test_appearance_on_change_gets_a_validated_look() -> None:
     t.send("a", "change", {"mode": "dark"})
     assert t.state.look.mode == "dark"
     t.send("a", "change", {"mode": "dark", "radius": "999px"})
-    assert t.state.look == Look(mode="dark")  # fora das opções: recusado
+    assert t.state.look == Look(mode="dark")  # outside the options: rejected

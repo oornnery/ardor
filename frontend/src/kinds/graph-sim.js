@@ -1,15 +1,15 @@
-// Graph, parte 1: simulação de forças (repulsão por grade espacial, mola, centro, amortecimento).
-// Sem DOM: recebe o número de nós e os pares de índices, e mexe em x/y. Usada por graph.js via UI.graph.
+// Graph, part 1: force simulation (repulsion by spatial grid, spring, center, damping).
+// No DOM: takes the node count and the index pairs, and moves x/y. Used by graph.js via UI.graph.
 
-const GRAPH_CUTOFF = 110; // px do mundo: além disto dois nós não se repelem (e a grade usa este lado)
-const GRAPH_REPULSION = 1400; // força de repulsão a 1px de distância (cai com o quadrado)
-const GRAPH_LINK_LEN = 90; // px de repouso da mola de uma aresta
-const GRAPH_LINK_K = 0.08; // rigidez da mola
-const GRAPH_CENTER_K = 0.015; // puxão para o centro
-const GRAPH_DAMPING = 0.78; // fração da velocidade que sobra a cada passo
-const GRAPH_ALPHA_DECAY = 0.985; // o "calor" cai assim a cada passo
-const GRAPH_ALPHA_MIN = 0.01; // abaixo disto a simulação para
-const GRAPH_SPIRAL = 22; // px entre os nós da posição inicial em espiral
+const GRAPH_CUTOFF = 110; // world px: beyond this two nodes do not repel (and the grid uses this side)
+const GRAPH_REPULSION = 1400; // repulsion force at 1px distance (falls with the square)
+const GRAPH_LINK_LEN = 90; // resting px of an edge spring
+const GRAPH_LINK_K = 0.08; // spring stiffness
+const GRAPH_CENTER_K = 0.015; // pull toward the center
+const GRAPH_DAMPING = 0.78; // fraction of velocity left each step
+const GRAPH_ALPHA_DECAY = 0.985; // the "heat" falls like this each step
+const GRAPH_ALPHA_MIN = 0.01; // below this the simulation stops
+const GRAPH_SPIRAL = 22; // px between nodes of the initial spiral position
 const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
 const GRAPH_CELL_KEY = 100003;
 
@@ -33,7 +33,7 @@ function graphCreate(n, links, old) {
   return sim;
 }
 
-/** Repulsão só entre nós de células vizinhas (lado = GRAPH_CUTOFF): custo ~ n em vez de n². */
+/** Repulsion only between nodes of neighboring cells (side = GRAPH_CUTOFF): cost ~ n instead of n². */
 function graphRepel(sim) {
   const { n, x, y, vx, vy, next } = sim;
   const head = new Map();
@@ -50,7 +50,7 @@ function graphRepel(sim) {
     for (let gx = cx - 1; gx <= cx + 1; gx++)
       for (let gy = cy - 1; gy <= cy + 1; gy++)
         for (let j = head.get(gx * GRAPH_CELL_KEY + gy) ?? -1; j >= 0; j = next[j]) {
-          if (j <= i) continue; // cada par uma vez; a força vale para os dois lados
+          if (j <= i) continue; // each pair once; the force applies to both sides
           let dx = x[i] - x[j];
           let dy = y[i] - y[j];
           let d2 = dx * dx + dy * dy;
@@ -100,7 +100,7 @@ function graphStep(sim) {
   return sim.alpha > GRAPH_ALPHA_MIN;
 }
 
-/** Roda passos até esfriar ou acabar o tempo (ms); devolve true se ainda está quente. */
+/** Runs steps until cool or time runs out (ms); returns true if still hot. */
 function graphRun(sim, ms) {
   const end = performance.now() + ms;
   let hot = true;

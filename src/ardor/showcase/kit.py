@@ -1,10 +1,10 @@
-"""Os blocos de uma página da vitrine: `demo` (um exemplo com Preview e Código) e `page` (a página inteira).
+"""The blocks of a showcase page: `demo` (an example with Preview and Code) and `page` (the whole page).
 
     @docs("actions", "Button")
     def button(s):
-        yield page("Button", "Dispara uma ação.", demo(basic, "Padrão"), demo(sizes, "Tamanhos"), props={...})
+        yield page("Button", "Triggers an action.", demo(basic, "Default"), demo(sizes, "Sizes"), props={...})
 
-O código mostrado é o corpo da própria função da demo (`inspect.getsource`), então nunca diverge do que roda.
+The code shown is the body of the demo function itself (`inspect.getsource`), so it never drifts from what runs.
 """
 
 from __future__ import annotations
@@ -41,7 +41,7 @@ from ardor.tree import current_builder
 
 from .registry import Doc, all_slugs, neighbours
 
-READING = {"max-width": "56rem", "width": "100%", "margin": "0 auto"}  # largura de leitura da página
+READING = {"max-width": "56rem", "width": "100%", "margin": "0 auto"}  # reading width of the page
 STAGE = {
     "min-height": "10rem",
     "border": "1px solid var(--border)",
@@ -52,17 +52,17 @@ MODES = ("preview", "code")
 
 
 class DemoUi(State):
-    """O que as demos precisam de estado: a aba aberta de cada uma e as preferências da vitrine."""
+    """The state the demos need: the open tab of each one and the showcase preferences."""
 
     default_tab: str = "preview"
     show_import: bool = True
     show_props: bool = True
-    picked: tuple[str, ...] = ()  # "<demo>:<aba>" das demos em que o usuário mexeu
+    picked: tuple[str, ...] = ()  # "<demo>:<tab>" of the demos the user touched
 
     def set_tab(self, value: str) -> None:
         demo_id, _, mode = value.rpartition(":")
         if mode not in MODES or not demo_id:
-            raise ValueError(f"aba inválida: {value!r}")
+            raise ValueError(f"invalid tab: {value!r}")
         self.picked = (*(p for p in self.picked if not p.startswith(f"{demo_id}:")), value)
 
     def set_default_tab(self, tab: str) -> None:
@@ -81,15 +81,15 @@ class DemoUi(State):
 
 
 def set_app_mode(state: Any, mode: str) -> None:
-    """O único jeito de mudar o tema da vitrine: o `Look` do estado e a janela andam juntos.
+    """The only way to change the showcase theme: the state `Look` and the window move together.
 
-    É um handler solto (roda na raiz), para as demos de `set_theme` e `ThemeToggle` não desencontrarem o app."""
+    It is a loose handler (runs at the root), so the `set_theme` and `ThemeToggle` demos never desync the app."""
     state.look = replace(state.look, mode=mode)
     set_theme(mode)  # ty: ignore[invalid-argument-type]
 
 
 def reset_look(state: Any) -> None:
-    """Volta o `Look` do app ao padrão, mantendo o modo (handler solto: roda na raiz)."""
+    """Resets the app `Look` to the default, keeping the mode (loose handler: runs at the root)."""
     state.look = Look(mode=state.look.mode)
 
 
@@ -102,7 +102,7 @@ def mode_of(ui: DemoUi, demo_id: str) -> str:
 
 
 def prose(text: str, *, muted: bool = True, size: str = "sm", **props: Any) -> Markdown:
-    """Texto corrido com `código` em linha (Markdown), na cor e no tamanho de um parágrafo de documentação."""
+    """Running text with inline `code` (Markdown), in the color and size of a documentation paragraph."""
     color = "var(--muted-foreground)" if muted else "var(--foreground)"
     return Markdown(text, css={"color": color, "font-size": f"var(--text-{size})"}, **props)
 
@@ -115,7 +115,7 @@ class Demo:
     fn: Callable[..., Any]
     title: str | None = None
     description: str | None = None
-    width: int | None = None  # rem; sem isso o preview tem a largura do próprio conteúdo
+    width: int | None = None  # rem; without it the preview is as wide as its own content
 
     @property
     def id(self) -> str:
@@ -125,14 +125,14 @@ class Demo:
 def demo(
     fn: Callable[..., Any], title: str | None = None, description: str | None = None, *, width: int | None = None
 ) -> Demo:
-    """Um exemplo: `fn(s)` é uma view pequena (com `yield`); o preview a desenha e a aba Código mostra o corpo dela.
+    """An example: `fn(s)` is a small view (with `yield`); the preview draws it and the Code tab shows its body.
 
-    `width=` (em rem) dá largura ao palco para campos que ocupam a linha toda."""
+    `width=` (in rem) sets the stage width for fields that fill the row."""
     return Demo(fn, title, description, width)
 
 
 class Dice:
-    """Dados de exemplo sempre iguais: um gerador congruente simples, sem o módulo `random`."""
+    """Sample data that is always the same: a simple congruential generator, without the `random` module."""
 
     def __init__(self, seed: int) -> None:
         self.state = seed
@@ -156,11 +156,11 @@ class Dice:
 
 @cache
 def source_of(fn: Callable[..., Any]) -> str:
-    """O corpo de `fn`: sem o `def`, sem a docstring e sem o recuo."""
+    """The body of `fn`: without the `def`, the docstring and the indent."""
     lines, _ = inspect.getsourcelines(fn)
     func = ast.parse(textwrap.dedent("".join(lines))).body[0]
     if not isinstance(func, ast.FunctionDef | ast.AsyncFunctionDef):
-        raise TypeError(f"{fn!r} não é uma função")
+        raise TypeError(f"{fn!r} is not a function")
     body = func.body
     if (
         isinstance(body[0], ast.Expr)
@@ -191,7 +191,7 @@ def _demo(d: Demo, ui: DemoUi, state: Any):
             yield Heading(d.title, level=3)
         if d.description:
             yield prose(d.description)
-        tabs = [(f"{d.id}:preview", "Preview"), (f"{d.id}:code", "Código")]
+        tabs = [(f"{d.id}:preview", "Preview"), (f"{d.id}:code", "Code")]
         with Tabs(
             value=f"{d.id}:{mode}", tabs=tabs, on_change=DemoUi.set_tab, label=d.title or d.id, key=f"tabs-{d.id}"
         ):
@@ -207,7 +207,7 @@ _NO_DEFAULT = "—"
 
 
 def fmt_type(t: Any) -> str:
-    """O tipo de um parâmetro, legível: `"a" | "b"`, `str | None`, `Handler`."""
+    """The type of a parameter, readable: `"a" | "b"`, `str | None`, `Handler`."""
     if isinstance(t, typing.TypeAliasType):
         return t.__name__ if t.__name__ == "Handler" else fmt_type(t.__value__)
     origin = typing.get_origin(t)
@@ -225,21 +225,21 @@ def fmt_type(t: Any) -> str:
 
 def fmt_default(p: inspect.Parameter) -> str:
     if p.default is inspect.Parameter.empty:
-        return "obrigatório"
+        return "required"
     if isinstance(p.default, float):
-        return f"{p.default:.4g}"  # 16/9 vira 1.778, não 1.7777777777777777
+        return f"{p.default:.4g}"  # 16/9 becomes 1.778, not 1.7777777777777777
     if p.default is None or isinstance(p.default, bool | int):
         return str(p.default)
     if isinstance(p.default, str):
         return f'"{p.default}"' if p.default else '""'
-    return _NO_DEFAULT  # valor interno (UNSET...) ou objeto: nada útil para mostrar
+    return _NO_DEFAULT  # internal value (UNSET...) or object: nothing useful to show
 
 
 def props_rows(name: str, props: Mapping[str, str]) -> list[tuple[str, str, str, str]]:
-    """(nome, tipo, padrão, descrição) de cada parâmetro de `props`, lidos da assinatura do componente."""
+    """(name, type, default, description) of each parameter in `props`, read from the component signature."""
     try:
         params = inspect.signature(getattr(ardor, name), eval_str=True).parameters
-    except ValueError, TypeError:  # sem assinatura legível (`raw` é um tipo embutido): tipo e padrão vêm vazios
+    except ValueError, TypeError:  # no readable signature (`raw` is a builtin type): type and default come out empty
         params = {}
     rows = []
     for pname, text in props.items():
@@ -251,10 +251,10 @@ def props_rows(name: str, props: Mapping[str, str]) -> list[tuple[str, str, str,
 def props_table(name: str, props: Mapping[str, str]):
     columns = "9rem 1.3fr 6rem 2fr"
     with Column(gap=3, key="props"):
-        yield Heading("Propriedades", level=2)
+        yield Heading("Props", level=2)
         with Column(gap=0, css={"border": "1px solid var(--border)", "border-radius": "var(--radius)"}):
             with Grid(cols=columns, gap=4, pad=3, css={"border-bottom": "1px solid var(--border)"}):
-                for head in ("Nome", "Tipo", "Padrão", "O que faz"):
+                for head in ("Name", "Type", "Default", "What it does"):
                     yield Text(head, size="xs", weight="medium", muted=True, key=f"h-{head}")
             for i, (pname, ptype, default, text) in enumerate(props_rows(name, props)):
                 border = {} if i == len(props) - 1 else {"border-bottom": "1px solid var(--border)"}
@@ -265,7 +265,7 @@ def props_table(name: str, props: Mapping[str, str]):
                     yield prose(text, muted=False)
 
 
-# ---------------------------------------------------------------- página
+# ---------------------------------------------------------------- page
 
 
 def _pager(slug: str):
@@ -284,19 +284,19 @@ def _pager_button(doc: Doc | None, icon: str, side: str):
     return Button(doc.name, variant="outline", icon_right=icon, to=doc.slug, key=key)
 
 
-IMPORT_WIDTH = 70  # caracteres de nomes que cabem na linha do import
+IMPORT_WIDTH = 70  # characters of names that fit on the import line
 
 
 def page(name: str, description: str, *demos: Demo, props: Mapping[str, str] | None = None, also: tuple[str, ...] = ()):
-    """A página de um componente: título, descrição, import, as demos, a tabela de props e anterior/próximo.
+    """The page of a component: title, description, import, the demos, the props table and previous/next.
 
-    `also=("ItemGroup",)` junta peças ao import. `props` mapeia o parâmetro à descrição; o tipo e o padrão
-    vêm da assinatura.
+    `also=("ItemGroup",)` adds parts to the import. `props` maps a parameter to its description; the type and
+    default come from the signature.
     """
     state = current_builder().state
     ui: DemoUi = state.ui  # ty: ignore[missing-attribute]
     names = ", ".join((name, *also))
-    if len(names) > IMPORT_WIDTH:  # muitos nomes: um por linha, como o ruff formata
+    if len(names) > IMPORT_WIDTH:  # many names: one per line, as ruff formats
         names = "(\n" + "".join(f"    {n},\n" for n in (name, *also)) + ")"
     with Column(gap=8, css=READING, key=f"page-{current_page()}"):
         with Column(gap=2, key="intro"):

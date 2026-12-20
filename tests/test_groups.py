@@ -1,4 +1,4 @@
-"""ButtonGroup, InputGroup, Item e Resizable pela app inteira."""
+"""ButtonGroup, InputGroup, Item and Resizable through the whole app."""
 
 import pytest
 
@@ -33,10 +33,10 @@ class S(State):
 
 
 def view(s: S):
-    with ButtonGroup(label="Ações", key="group"):
+    with ButtonGroup(label="Actions", key="group"):
         yield Button("Sim", on_click=S.did, value="sim")
         yield Separator()
-        yield Input("", placeholder="Nome")
+        yield Input("", placeholder="Name")
     yield InputGroup(
         s.url,
         start="https://",
@@ -46,7 +46,7 @@ def view(s: S):
     )
     with ItemGroup():
         yield Item(title="Ana", description="ana@x.com", icon="user", on_click=S.did, value="ana", key="ana")
-        yield Item(title="Bia", actions=[Button("Abrir", on_click=S.did, value="abrir")], variant="outline", size="sm")
+        yield Item(title="Bia", actions=[Button("Open", on_click=S.did, value="open")], variant="outline", size="sm")
     yield Resizable(Text("a"), Text("b"), sizes=S.sizes, with_handle=True, key="split")
     yield Text(f"last={s.last} url={s.url.value} sizes={s.sizes}", key="out")
 
@@ -74,9 +74,9 @@ def test_item_click_and_parts():
     t.click("ana")
     assert t.state.last == "ana"
     assert {"Ana", "ana@x.com", "Bia"} <= set(t.texts())
-    assert "click" not in t.find("Bia").events  # sem on_click o item não é clicável
-    t.click("Abrir")
-    assert t.state.last == "abrir"
+    assert "click" not in t.find("Bia").events  # without on_click the item is not clickable
+    t.click("Open")
+    assert t.state.last == "open"
 
 
 def test_resizable_change_updates_state():
@@ -92,9 +92,9 @@ def test_resizable_default_sizes_and_validation():
     assert Resizable(Text("a"), Text("b")).props.get("sizes") is None
     with pytest.raises(TypeError):
         Resizable(Text("a"))
-    with pytest.raises(ValueError, match="somar 100"):
+    with pytest.raises(ValueError, match="sum to 100"):
         Resizable(Text("a"), Text("b"), sizes=[30, 30])
-    with pytest.raises(ValueError, match="tamanhos"):
+    with pytest.raises(ValueError, match="sizes"):
         Resizable(Text("a"), Text("b"), sizes=[30, 30, 40])
     with pytest.raises(ValueError, match="minimum"):
         Resizable(Text("a"), Text("b"), sizes=[5, 95], minimum=10)

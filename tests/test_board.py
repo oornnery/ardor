@@ -1,4 +1,4 @@
-"""Kanban e Tour: movimento validado contra os dados atuais, índice do passo, fechar e teclas de estado."""
+"""Kanban and Tour: move validated against the current data, step index, close and state keys."""
 
 import pytest
 
@@ -7,7 +7,7 @@ from ardor.testing import Tester
 
 COLUMNS = (
     KanbanColumn("a", "A fazer", (KanbanCard("1", "Um"), KanbanCard("2", "Dois", badge="Alta", tone="info"))),
-    KanbanColumn("b", "Feito", (KanbanCard("3", "Três"),)),
+    KanbanColumn("b", "Done", (KanbanCard("3", "Three"),)),
     KanbanColumn("c", "Vazia"),
 )
 STEPS = (TourStep("x", "Primeiro", "Texto"), TourStep("y", "Segundo", side="top"), TourStep("z", "Terceiro"))
@@ -51,16 +51,16 @@ def test_card_moves_inside_a_column_and_across_columns():
     t.send("kb", "move", ["2", "c", 0])
     t.send("kb", "move", ["3", "a", 0])
     assert ids(t.state.columns) == {"a": ["3", "1"], "b": [], "c": ["2"]}
-    assert t.find("kb").props["columns"][0]["cards"][0] == {"id": "3", "title": "Três", "tone": "secondary"}
+    assert t.find("kb").props["columns"][0]["cards"][0] == {"id": "3", "title": "Three", "tone": "secondary"}
 
 
 @pytest.mark.parametrize(
     "bad",
     [
-        ["9", "a", 0],  # cartão que não existe
-        ["1", "z", 0],  # coluna que não existe
-        ["1", "a", 2],  # só cabem 0 e 1 sem o próprio cartão
-        ["1", "b", 2],  # a coluna b tem 1 cartão: 0 e 1
+        ["9", "a", 0],  # card that does not exist
+        ["1", "z", 0],  # column that does not exist
+        ["1", "a", 2],  # only 0 and 1 fit without the card itself
+        ["1", "b", 2],  # column b has 1 card: 0 and 1
         ["1", "a", -1],
         ["1", "a", True],
         ["1", "a", "0"],
@@ -97,9 +97,9 @@ def test_without_on_move_the_board_is_read_only():
 
 
 def test_duplicate_ids_raise():
-    with pytest.raises(ValueError, match="únicos"):
+    with pytest.raises(ValueError, match="unique"):
         Kanban([KanbanColumn("a", "A", (KanbanCard("1", "x"),)), KanbanColumn("b", "B", (KanbanCard("1", "y"),))])
-    with pytest.raises(ValueError, match="únicos"):
+    with pytest.raises(ValueError, match="unique"):
         Kanban([KanbanColumn("a", "A"), KanbanColumn("a", "B")])
 
 
@@ -115,7 +115,7 @@ def test_tour_step_and_close_write_the_field():
     assert t.state.step == 0
     t.send("tour", "step", 2)
     assert t.find("tour").props["step"] == 2
-    t.send("tour", "close", 99)  # o dado da página não importa: fechar grava None
+    t.send("tour", "close", 99)  # the page's data does not matter: closing writes None
     assert t.state.step is None
 
 
@@ -161,13 +161,13 @@ def test_filter_hides_cards_and_keeps_the_index_in_the_whole_column():
 
     t = Tester(App(Spy(), view))
     assert [c["id"] for c in t.find("kb").props["columns"][0]["cards"]] == ["2"]
-    t.send("kb", "move", ["3", "a", 0])  # antes do "2", o único à vista: depois do "1" escondido
+    t.send("kb", "move", ["3", "a", 0])  # before the "2", the only one in view: after the hidden "1"
     t.send("kb", "move", ["3", "a", 1])
-    t.send("kb", "move", ["1", "b", 0])  # cartão escondido não se move
-    t.send("kb", "move", ["3", "a", 2])  # só há um à vista
+    t.send("kb", "move", ["1", "b", 0])  # a hidden card does not move
+    t.send("kb", "move", ["3", "a", 2])  # there is only one in view
     assert got == [("3", "a", 1), ("3", "a", 2)]
 
 
 def test_ids_must_be_text():
-    with pytest.raises(ValueError, match="textos"):
+    with pytest.raises(ValueError, match="text"):
         Kanban([KanbanColumn("a", "A", (KanbanCard(1, "Um"),))])  # ty: ignore[invalid-argument-type]

@@ -1,4 +1,4 @@
-"""Controles de entrada e de dados: ligação ao estado, validação e a tabela virtual."""
+"""Input and data controls: state binding, validation and the virtual table."""
 
 from dataclasses import dataclass
 
@@ -26,7 +26,7 @@ from ardor.components.pickers import (
 from ardor.testing import Tester
 
 COLS = [
-    TableColumn("name", "Nome", sortable=True),
+    TableColumn("name", "Name", sortable=True),
     TableColumn("score", "Nota", width=80, align="right", sortable=True),
 ]
 TUPLE_ROWS = (("a", 1), ("b", 2))
@@ -124,7 +124,7 @@ def view(s: Settings):
         yield InputOTP(Settings.otp, length=6, on_complete=Settings.otp_complete, key="otp")
         yield Rating(Settings.rating, max=5, key="rating")
         with Form(on_submit=Settings.submit, key="form"):
-            yield Button("Enviar", submit=True, key="send")
+            yield Button("Send", submit=True, key="send")
         with Form(on_submit=Settings.submit, key="form2"):
             pass
         yield Pagination(Settings.page, pages=10, key="pages")
@@ -132,9 +132,9 @@ def view(s: Settings):
         yield Table(s.rows, columns=COLS, sort=Settings.sort, on_pick=Settings.pick_row, key="table")
         yield Table(TUPLE_ROWS, columns=COLS, on_sort=Settings.sort_clicked, key="tuple_table")
         yield Table(OBJECT_ROWS, columns=COLS, key="object_table")
-        yield List(["um", "dois", "três"], on_pick=Settings.pick_item, selected=1, key="list")
+        yield List(["one", "two", "three"], on_pick=Settings.pick_item, selected=1, key="list")
         yield List([], render=lambda item: Text(f"@{item}"), empty="vazio", key="list_render")
-        yield Log(["linha 1", "linha 2"], key="log")
+        yield Log(["line 1", "line 2"], key="log")
         yield Tree(TREE, expanded=Settings.expanded, selected=Settings.tree_sel, key="tree")
 
 
@@ -194,8 +194,8 @@ def test_checkbox_number_tags_binding_and_validation():
 
 def test_textarea_is_field_bound():
     t = make()
-    t.type("notes", "linha 1\nlinha 2")
-    assert t.state.notes.value == "linha 1\nlinha 2"
+    t.type("notes", "line 1\nline 2")
+    assert t.state.notes.value == "line 1\nline 2"
 
 
 def test_other_value_controls_and_events():
@@ -241,7 +241,7 @@ def test_pagination_form_and_log():
     t.send("form", "submit")
     t.send("form2", "submit")
     assert t.state.submitted == 2
-    assert t.find("log").props["lines"] == ["linha 1", "linha 2"]
+    assert t.find("log").props["lines"] == ["line 1", "line 2"]
     assert t.find("pages").props["page"] == 10
 
 
@@ -302,9 +302,9 @@ def test_table_version_changes_only_when_rows_change():
 def test_list_pick_tree_and_props():
     t = make()
     t.send("list", "pick", 1)
-    assert t.state.item == "dois"
+    assert t.state.item == "two"
     t.send("list", "pick", 9)
-    assert t.state.item == "dois"
+    assert t.state.item == "two"
     assert "vazio" in t.texts()
     tree = t.find("tree")
     assert tree.props.get("selected") is None

@@ -1,4 +1,4 @@
-// Grupos: ButtonGroup, InputGroup, Item e Resizable.
+// Groups: ButtonGroup, InputGroup, Item and Resizable.
 
 // ---------------------------------------------------------------- ButtonGroup
 
@@ -45,7 +45,7 @@ UI.kind("input-group", {
     const wrap = UI.field(node, input);
     wrap.replaceChild(box, input);
     box.append(input);
-    // complementos: "start" antes do campo, "end" depois
+    // add-ons: "start" before the field, "end" after
     const place = (child) => (child.dataset.align === "end" ? box.append(child) : box.insertBefore(child, input));
     wrap._slot = {
       get children() {
@@ -54,7 +54,7 @@ UI.kind("input-group", {
       append: place,
       insertBefore: place,
     };
-    // clicar no texto ou ícone do complemento leva o foco ao campo
+    // clicking the add-on text or icon moves focus to the field
     box.addEventListener("click", (ev) => {
       if (!ev.target.closest("button, a, input")) input.focus();
     });
@@ -164,14 +164,14 @@ for (const [kind, cls] of [
 
 // ---------------------------------------------------------------- Resizable
 
-const RESIZE_STEP = 2; // % por tecla de seta; Shift anda mais
+const RESIZE_STEP = 2; // % per arrow key; Shift moves more
 const RESIZE_STEP_BIG = 10;
 
 const isHandle = (c) => c.classList.contains("ui-resizable-handle");
 const panelsOf = (el) => [...el.children].filter((c) => !isHandle(c));
 const minimumOf = (p, i) => (Array.isArray(p.minimum) ? p.minimum[i] : p.minimum) ?? 0;
 
-/** Tamanhos em %: os de `sizes` se casam com os painéis; senão, iguais. */
+/** Sizes in %: those of `sizes` match the panels; otherwise, equal. */
 function resetSizes(el) {
   const count = panelsOf(el).length;
   const given = el._node.p.sizes;
@@ -182,8 +182,9 @@ function paintResizable(el) {
   const p = el._node.p;
   const vertical = p.orientation === "vertical";
   el.classList.toggle("vertical", vertical);
+  const stacked = el.classList.contains("stacked");
   panelsOf(el).forEach((panel, i) => {
-    panel.style.flex = `${el._sizes[i]} 1 0%`;
+    panel.style.flex = stacked ? "" : `${el._sizes[i]} 1 0%`;
   });
   for (const h of el._handles) {
     const i = h._i;
@@ -195,7 +196,7 @@ function paintResizable(el) {
   }
 }
 
-/** Move o divisor `i` (entre os painéis i e i+1), a partir dos tamanhos `base`, em `delta` %. */
+/** Moves divider `i` (between panels i and i+1), from the `base` sizes, by `delta` %. */
 function moveHandle(el, i, base, delta) {
   const p = el._node.p;
   const pair = base[i] + base[i + 1];
@@ -213,7 +214,7 @@ const emitSizes = (el) =>
     el._sizes.map((n) => Math.round(n * 100) / 100),
   );
 
-/** Espaço em px que os painéis dividem (o total menos os divisores). */
+/** Space in px that the panels share (the total minus the dividers). */
 function flexSpace(el) {
   const key = el._node.p.orientation === "vertical" ? "height" : "width";
   return el.getBoundingClientRect()[key] - el._handles.reduce((sum, h) => sum + h.getBoundingClientRect()[key], 0);
@@ -238,7 +239,7 @@ function makeHandle(el) {
   const h = UI.h("div", "ui-resizable-handle");
   h.setAttribute("role", "separator");
   h.tabIndex = 0;
-  h.setAttribute("aria-label", "Redimensionar painéis");
+  h.setAttribute("aria-label", "Resize panels");
   if (el._node.p.grip) {
     const grip = UI.h("span", "ui-resizable-grip");
     grip.append(UI.icon(el._node.p.grip, 10));
@@ -274,7 +275,27 @@ function makeHandle(el) {
   return h;
 }
 
-/** Garante painel, divisor, painel, divisor... Idempotente: só mexe no DOM se a ordem estiver errada. */
+/** Width in px of a CSS length (rem, em, vw...): measures a probe element. */
+function cssPx(value) {
+  const probe = UI.h("div");
+  probe.style.cssText = `position:fixed;visibility:hidden;width:${value}`;
+  document.body.append(probe);
+  const px = probe.getBoundingClientRect().width;
+  probe.remove();
+  return px;
+}
+
+/** `stack_below`: narrower than this, the panels stack and the divider goes away (horizontal only). */
+function paintStack(el) {
+  const p = el._node.p;
+  const below = p.stack_below && p.orientation !== "vertical" ? cssPx(p.stack_below) : 0;
+  const stacked = el.getBoundingClientRect().width < below;
+  if (stacked === el.classList.contains("stacked")) return;
+  el.classList.toggle("stacked", stacked);
+  paintResizable(el);
+}
+
+/** Ensures panel, divider, panel, divider... Idempotent: only touches the DOM if the order is wrong. */
 function syncResizable(el) {
   const panels = panelsOf(el);
   el._handles ??= [];
@@ -292,10 +313,11 @@ function syncResizable(el) {
 UI.kind("resizable", {
   create(node) {
     const el = UI.h("div", "ui-resizable");
-    el._node = node; // o núcleo só define _node depois do create; os divisores precisam dele antes
+    el._node = node; // the core only sets _node after create; the dividers need it before
     el._handles = [];
     el._sizes = [];
     new MutationObserver(() => syncResizable(el)).observe(el, { childList: true });
+    if (node.p.stack_below) new ResizeObserver(() => paintStack(el)).observe(el);
     return el;
   },
   mounted: syncResizable,
@@ -303,6 +325,92 @@ UI.kind("resizable", {
     if (!["sizes", "minimum", "orientation"].includes(prop)) return false;
     if (prop === "sizes") resetSizes(el);
     paintResizable(el);
+    if (prop === "orientation") paintStack(el);
+    return true;
+  },
+});
+
+// ---------------------------------------------------------------- SidePanel
+
+const SIDE_STEP = 8; // px per arrow key; Shift moves more
+const SIDE_STEP_BIG = 32;
+
+/** Sets the width (clamped between minimum and maximum); `commit` tells Python. */
+function sideSet(el, width, commit) {
+  const p = el._node.p;
+  const w = Math.round(Math.min(p.maximum, Math.max(p.minimum, width)));
+  el._width = w;
+  el.style.width = `${w}px`;
+  const h = el._handle;
+  h.setAttribute("aria-valuemin", String(p.minimum));
+  h.setAttribute("aria-valuemax", String(p.maximum));
+  h.setAttribute("aria-valuenow", String(w));
+  if (commit) UI.emit(el._node.id, "change", w);
+}
+
+function sideKeys(el, ev) {
+  const p = el._node.p;
+  const grow = p.side === "left" ? "ArrowRight" : "ArrowLeft";
+  const step = ev.shiftKey ? SIDE_STEP_BIG : SIDE_STEP;
+  const width = {
+    [grow]: el._width + step,
+    [grow === "ArrowRight" ? "ArrowLeft" : "ArrowRight"]: el._width - step,
+    Home: p.minimum,
+    End: p.maximum,
+  }[ev.key];
+  if (width === undefined) return;
+  ev.preventDefault();
+  sideSet(el, width, true);
+}
+
+UI.kind("sidepanel", {
+  create(node) {
+    const el = UI.h("aside", `ui-sidepanel ${node.p.side}`);
+    const body = UI.h("div", "ui-sidepanel-body");
+    const h = UI.h("div", "ui-sidepanel-handle");
+    h.setAttribute("role", "separator");
+    h.setAttribute("aria-orientation", "vertical");
+    h.setAttribute("aria-label", "Resize side panel");
+    h.tabIndex = 0;
+    el.append(body, h);
+    el._slot = body;
+    el._handle = h;
+    const sign = () => (el._node.p.side === "left" ? 1 : -1);
+    const end = () => {
+      el._drag = null;
+      el.classList.remove("dragging");
+    };
+    h.addEventListener("pointerdown", (ev) => {
+      if (ev.button !== 0) return;
+      ev.preventDefault();
+      h.setPointerCapture(ev.pointerId);
+      el._drag = { id: ev.pointerId, from: ev.clientX, width: el._width };
+      el.classList.add("dragging");
+    });
+    h.addEventListener("pointermove", (ev) => {
+      if (el._drag?.id === ev.pointerId) sideSet(el, el._drag.width + (ev.clientX - el._drag.from) * sign(), false);
+    });
+    h.addEventListener("pointerup", (ev) => {
+      if (el._drag?.id !== ev.pointerId) return;
+      const moved = el._width !== el._drag.width;
+      end();
+      if (moved) UI.emit(el._node.id, "change", el._width);
+    });
+    h.addEventListener("pointercancel", () => {
+      sideSet(el, el._drag?.width ?? el._width, false);
+      end();
+    });
+    h.addEventListener("keydown", (ev) => sideKeys(el, ev));
+    el._node = node; // the core only sets _node after create; the width needs it
+    sideSet(el, node.p.size, false);
+    return el;
+  },
+  update(el, prop, value) {
+    if (prop === "side") el.className = `ui-sidepanel ${value}${el._drag ? " dragging" : ""}`;
+    else if (prop === "size") {
+      if (!el._drag) sideSet(el, value, false);
+    } else if (prop === "minimum" || prop === "maximum") sideSet(el, el._width, false);
+    else return false;
     return true;
   },
 });

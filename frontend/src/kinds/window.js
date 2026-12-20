@@ -1,10 +1,10 @@
-// TitleBar: a barra de uma janela sem moldura. A área do título arrasta a janela (classe do pywebview);
-// os filhos e os botões de janela ficam fora dela, para o clique não virar arrasto.
+// TitleBar: the bar of a frameless window. The title area drags the window (pywebview class);
+// the children and the window buttons stay outside it, so the click does not become a drag.
 
 const TITLEBAR_BUTTONS = [
-  ["minimize", "Minimizar"],
-  ["maximize", "Maximizar"],
-  ["close", "Fechar"],
+  ["minimize", "Minimize"],
+  ["maximize", "Maximize"],
+  ["close", "Close"],
 ];
 
 UI.kind("titlebar", {
@@ -45,13 +45,13 @@ function titlebarControls(el, p) {
   return box;
 }
 
-// o botão do meio mostra "restaurar" quando a janela ocupa a tela toda (o pywebview não avisa a página)
+// the middle button shows "restore" when the window fills the whole screen (pywebview does not tell the page)
 function syncMaximized() {
   const full = window.outerWidth >= screen.availWidth && window.outerHeight >= screen.availHeight;
   for (const button of document.querySelectorAll(".ui-titlebar-button.maximize")) {
     if (button._full === full) continue;
     button._full = full;
-    const label = full ? "Restaurar" : "Maximizar";
+    const label = full ? "Restore" : "Maximize";
     button.setAttribute("aria-label", label);
     button.title = label;
     button.replaceChildren(UI.icon(button._icons[full ? 1 : 0], 14));

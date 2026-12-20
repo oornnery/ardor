@@ -1,4 +1,4 @@
-"""Regressões da auditoria de segurança (0.0.24)."""
+"""Regressions from the security audit (0.0.24)."""
 
 import time
 
@@ -16,7 +16,7 @@ from ardor.transport.native import bridge
 def test_bridge_exposes_three_plain_functions_and_no_object_to_walk():
     functions = bridge(object())  # ty: ignore[invalid-argument-type]
     assert [f.__name__ for f in functions] == ["ready", "event", "rows"]
-    for function in functions:  # sem `self`: o JS não tem de onde subir até a sessão
+    for function in functions:  # no `self`: the JS has nowhere to climb up to the session
         assert not hasattr(function, "__self__")
 
 
@@ -28,7 +28,7 @@ def test_markdown_does_not_backtrack_on_hostile_text(text):
 
 
 def test_markdown_heading_still_drops_closing_hashes():
-    assert "<h2>Título</h2>" in render_markdown("## Título ##")
+    assert "<h2>Title</h2>" in render_markdown("## Title ##")
 
 
 @pytest.mark.parametrize(
@@ -41,7 +41,7 @@ def test_markdown_heading_still_drops_closing_hashes():
     ],
 )
 def test_html_refuses_value_inside_a_tag_outside_quotes(template):
-    with pytest.raises(ValueError, match="dentro de uma tag"):
+    with pytest.raises(ValueError, match="inside a tag"):
         render(template("x onerror=alert(1)"))
 
 
@@ -78,7 +78,7 @@ def test_highlight_skips_huge_unclosed_lines():
 
 
 def test_choice_list_longer_than_the_options_is_refused():
-    with pytest.raises(ValueError, match="mais itens"):
+    with pytest.raises(ValueError, match="more items"):
         _clean_choices(["a"] * 3, ["a", "b"])
 
 
@@ -95,10 +95,10 @@ def test_forged_drop_path_is_ignored(tmp_path):
 
     on_drop = native.drop_handler(Spy())  # ty: ignore[invalid-argument-type]
     real = str(tmp_path / "real.txt")
-    on_drop(event("/etc/passwd"))  # só a página disse: o sistema nunca entregou esse caminho
+    on_drop(event("/etc/passwd"))  # only the page said so: the system never delivered this path
     native._dnd_state["paths"] += [("real.txt", real)]  # ty: ignore[unsupported-operator]
     on_drop(event(real))
-    on_drop(event(real))  # cada arrasto vale uma vez
+    on_drop(event(real))  # each drag counts once
     assert got == [[real]]
 
 
@@ -117,9 +117,9 @@ def test_forged_drop_path_is_ignored(tmp_path):
     ],
 )
 def test_image_and_avatar_refuse_inside_addresses_and_odd_schemes(src):
-    with pytest.raises(ValueError, match="src recusado"):
+    with pytest.raises(ValueError, match="src refused"):
         Image(src)
-    with pytest.raises(ValueError, match="src recusado"):
+    with pytest.raises(ValueError, match="src refused"):
         Avatar(src=src, name="Ana")
     assert Image(src, trusted=True).props["src"] == src
 

@@ -2,23 +2,6 @@ version = 1
 revision = 5
 requires-python = ">=3.14"
 
-[manifest]
-members = [
-    "ardor-leaflet",
-    "ardor-mermaid",
-    "pyardor",
-]
-
-[[package]]
-name = "ardor-leaflet"
-version = "0.0.31"
-source = { editable = "packages/ardor-leaflet" }
-
-[[package]]
-name = "ardor-mermaid"
-version = "0.0.31"
-source = { editable = "packages/ardor-mermaid" }
-
 [[package]]
 name = "bandit"
 version = "1.9.4"
@@ -470,23 +453,13 @@ wheels = [
 
 [[package]]
 name = "pyardor"
-version = "0.0.31"
+version = "0.0.32"
 source = { editable = "." }
 dependencies = [
     { name = "pywebview" },
 ]
 
 [package.optional-dependencies]
-all = [
-    { name = "ardor-leaflet" },
-    { name = "ardor-mermaid" },
-]
-map = [
-    { name = "ardor-leaflet" },
-]
-mermaid = [
-    { name = "ardor-mermaid" },
-]
 qt = [
     { name = "pyside6" },
     { name = "qtpy" },
@@ -494,8 +467,6 @@ qt = [
 
 [package.dev-dependencies]
 dev = [
-    { name = "ardor-leaflet" },
-    { name = "ardor-mermaid" },
     { name = "bandit" },
     { name = "pip-audit" },
     { name = "pytest" },
@@ -505,20 +476,14 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "ardor-leaflet", marker = "extra == 'all'", editable = "packages/ardor-leaflet" },
-    { name = "ardor-leaflet", marker = "extra == 'map'", editable = "packages/ardor-leaflet" },
-    { name = "ardor-mermaid", marker = "extra == 'all'", editable = "packages/ardor-mermaid" },
-    { name = "ardor-mermaid", marker = "extra == 'mermaid'", editable = "packages/ardor-mermaid" },
     { name = "pyside6", marker = "extra == 'qt'", specifier = "==6.12.0" },
     { name = "pywebview", specifier = ">=6.2" },
     { name = "qtpy", marker = "extra == 'qt'", specifier = ">=2.4" },
 ]
-provides-extras = ["qt", "mermaid", "map", "all"]
+provides-extras = ["qt"]
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "ardor-leaflet", editable = "packages/ardor-leaflet" },
-    { name = "ardor-mermaid", editable = "packages/ardor-mermaid" },
     { name = "bandit", specifier = ">=1.9.4" },
     { name = "pip-audit", specifier = ">=2.10.1" },
     { name = "pytest", specifier = ">=8" },

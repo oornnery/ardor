@@ -1,4 +1,4 @@
-"""TimePicker: campo de hora com popover de colunas rolável (hora, minuto, segundo)."""
+"""TimePicker: time field with a scrollable column popover (hour, minute, second)."""
 
 from __future__ import annotations
 
@@ -17,41 +17,41 @@ _TIME_RE = re.compile(r"^\d{2}:\d{2}(:\d{2})?$")
 
 
 def _time_text(value: time | None, seconds: bool) -> str:
-    """`time` → `HH:MM` (ou `HH:MM:SS`) para o JS; `None` → vazio."""
+    """`time` → `HH:MM` (or `HH:MM:SS`) for the JS; `None` → empty."""
     if value is None:
         return ""
     if not isinstance(value, time):
-        raise TypeError(f"TimePicker guarda um datetime.time ou None, recebi {type(value).__name__}")
+        raise TypeError(f"TimePicker holds a datetime.time or None, got {type(value).__name__}")
     return value.isoformat(timespec="seconds" if seconds else "minutes")
 
 
 def _time_cleaner(seconds: bool, step: int, lo: time | None, hi: time | None) -> Callable[[Any], time | None]:
-    """Limpador do que vem da página: texto `HH:MM[:SS]` (ou vazio) → `time` dentro de min/max e do passo."""
+    """Cleaner for what comes from the page: `HH:MM[:SS]` text (or empty) → `time` within min/max and the step."""
 
     def clean(data: Any) -> time | None:
         if data == "":
             return None
         if not isinstance(data, str) or not _TIME_RE.match(data):
-            raise ValueError("hora HH:MM esperada")
+            raise ValueError("HH:MM time expected")
         value = time.fromisoformat(data)
         if value.second and not seconds:
-            raise ValueError("segundos não habilitados")
+            raise ValueError("seconds not enabled")
         if value.minute % step:
-            raise ValueError(f"minuto fora do passo de {step}")
+            raise ValueError(f"minute not on the step of {step}")
         if (lo and value < lo) or (hi and value > hi):
-            raise ValueError("hora fora de min/max")
+            raise ValueError("hour outside min/max")
         return value
 
     return clean
 
 
 class TimePicker(Node):
-    """Hora (`datetime.time` ou `None`): campo onde se digita `hh:mm` e botão que abre colunas de hora e minuto.
+    """Time (`datetime.time` or `None`): a field where `hh:mm` is typed and a button that opens hour and minute columns.
 
-    `TimePicker(Agenda.start, step=15, min=time(8), max=time(18))`. `seconds=True` acrescenta a coluna de
-    segundos; `hour12=True` mostra 12 h com AM/PM (digitando sem AM/PM vale 24 h); `step=` é o passo dos minutos.
-    Setas mudam o valor da coluna, Tab troca de coluna, Enter confirma e Esc fecha. `clearable=True` põe um ×.
-    Hora fora de `min`/`max` ou do passo é recusada, digitada ou não.
+    `TimePicker(Agenda.start, step=15, min=time(8), max=time(18))`. `seconds=True` adds the seconds column;
+    `hour12=True` shows 12 h with AM/PM (typing without AM/PM means 24 h); `step=` is the minute step.
+    Arrows change the column value, Tab switches column, Enter confirms and Esc closes. `clearable=True` adds a ×.
+    A time outside `min`/`max` or off the step is rejected, typed or not.
     """
 
     kind = "timepicker"
@@ -76,9 +76,9 @@ class TimePicker(Node):
         **props: Any,
     ) -> None:
         if isinstance(step, bool) or not isinstance(step, int) or not 1 <= step <= 30:
-            raise ValueError(f"step deve ser um inteiro de 1 a 30, recebi {step!r}")
+            raise ValueError(f"step must be an integer from 1 to 30, got {step!r}")
         if min and max and min > max:
-            raise ValueError("min não pode ser maior que max")
+            raise ValueError("min must not be greater than max")
         clean = _time_cleaner(seconds, step, min, max)
         current, setter = bind(target, kind="TimePicker")
         super().__init__(
@@ -98,4 +98,4 @@ class TimePicker(Node):
             disabled=disabled,
             **props,
         )
-        self.on("change", on_change or setter, value, clean=clean)  # com on_change também: chega um `time` válido
+        self.on("change", on_change or setter, value, clean=clean)  # with on_change too: a valid `time` arrives

@@ -1,4 +1,4 @@
-"""Diff: diferença entre dois textos."""
+"""Diff: the difference between two texts."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ BEFORE = """import json
 def load(path):
     with open(path) as f:
         data = json.load(f)
-    print("lido", path)
+    print("read", path)
     return data
 
 
@@ -25,7 +25,7 @@ def total(items):
 
 
 def main():
-    items = load("pedidos.json")
+    items = load("orders.json")
     print(total(items))
 
 
@@ -48,7 +48,7 @@ def total(items):
 
 
 def main():
-    items = load(Path("pedidos.json"))
+    items = load(Path("orders.json"))
     print(total(items))
 
 
@@ -60,39 +60,39 @@ if __name__ == "__main__":
 class DiffState(State):
     mode: str = "unified"
     wrap: bool = False
-    text: Field = Field("Primeira linha\nSegunda linha\nTerceira linha\n")
+    text: Field = Field("First line\nSecond line\nThird line\n")
 
 
 def diff_unified(s):
-    yield Diff(BEFORE, AFTER, language="python", filename="pedidos.py")
+    yield Diff(BEFORE, AFTER, language="python", filename="orders.py")
 
 
 def diff_mode(s):
-    yield ToggleGroup(DiffState.mode, [("unified", "Unificado"), ("split", "Lado a lado")], required=True)
-    yield Diff(BEFORE, AFTER, language="python", filename="pedidos.py", mode=s.diff.mode, context=1)
+    yield ToggleGroup(DiffState.mode, [("unified", "Unified"), ("split", "Side by side")], required=True)
+    yield Diff(BEFORE, AFTER, language="python", filename="orders.py", mode=s.diff.mode, context=1)
 
 
 def diff_edit(s):
     with Column(gap=3):
-        yield TextArea(s.diff.text, label="Texto novo", rows=4)
-        yield Diff("Primeira linha\nSegunda linha\nTerceira linha\n", s.diff.text.value, filename="notas.txt")
+        yield TextArea(s.diff.text, label="New text", rows=4)
+        yield Diff("First line\nSecond line\nThird line\n", s.diff.text.value, filename="notes.txt")
 
 
 @docs("content", "Diff")
 def diff_page(s):
     yield page(
         "Diff",
-        "Diferença entre dois textos ou códigos, com números das duas versões e os trechos alterados em destaque.",
-        demo(diff_unified, "Unificado", "Blocos iguais viram `N linhas iguais` e abrem ao clicar.", width=48),
-        demo(diff_mode, "Lado a lado", "`mode='split'` e `context=1`: menos linhas iguais em volta.", width=48),
-        demo(diff_edit, "Ao vivo", "Edite o texto novo: o diff é recalculado a cada tecla.", width=48),
+        "The difference between two texts, with the line numbers of both versions and the changed parts highlighted.",
+        demo(diff_unified, "Unified", "Equal blocks become `N equal lines` and open on click.", width=48),
+        demo(diff_mode, "Side by side", "`mode='split'` and `context=1`: fewer equal lines around.", width=48),
+        demo(diff_edit, "Live", "Edit the new text: the diff is recomputed on every keystroke.", width=48),
         props={
-            "before": "O texto antes.",
-            "after": "O texto depois; é o que o botão de copiar leva.",
-            "language": "Linguagem do destaque (as do `Code`); sem valor, texto puro.",
-            "filename": "Nome mostrado no cabeçalho.",
-            "mode": "`unified` (padrão) ou `split`.",
-            "context": "Linhas iguais mantidas em volta de cada mudança (3); o resto fica recolhido.",
-            "wrap": "Quebra linhas longas em vez de rolar na horizontal.",
+            "before": "The text before.",
+            "after": "The text after; it is what the copy button copies.",
+            "language": "Highlight language (those of `Code`); with no value, plain text.",
+            "filename": "Name shown in the header.",
+            "mode": "`unified` (default) or `split`.",
+            "context": "Equal lines kept around each change (3); the rest is collapsed.",
+            "wrap": "Wraps long lines instead of scrolling horizontally.",
         },
     )

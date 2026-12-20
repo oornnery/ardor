@@ -1,4 +1,4 @@
-"""Whiteboard: formas validadas no Python, campo ligado grava sozinho, on_change recebe a lista já limpa."""
+"""Whiteboard: shapes validated in Python, a bound field writes by itself, on_change receives the already clean list."""
 
 import pytest
 
@@ -44,7 +44,7 @@ def test_on_change_gets_the_clean_list_instead_of_the_setter():
     t.send("manual", "change", [BOX])
     assert t.state.calls == 1
     assert t.state.other == (Shape("a", "rect", 10, 20, 100, 50, text="oi", color="primary"),)
-    assert t.state.shapes[0].w == 10  # o campo ligado não mudou
+    assert t.state.shapes[0].w == 10  # the bound field did not change
 
 
 def test_empty_list_clears_the_board():
@@ -65,10 +65,10 @@ def test_empty_list_clears_the_board():
         [{**BOX, "x": float("nan")}],
         [{**BOX, "w": 10**9}],
         [{**BOX, "x": True}],
-        [{**BOX, "x": 10**400}],  # `math.isfinite` estouraria
+        [{**BOX, "x": 10**400}],  # `math.isfinite` would overflow
         [{**BOX, "x": -(10**400)}],
         [{**BOX, "type": "pen", "points": [[10**400, 0]]}],
-        [{"type": "rect"}],  # sem id: TypeError vira ValueError
+        [{"type": "rect"}],  # no id: TypeError becomes ValueError
         [{"id": "a"}],
         [{**BOX, "x": "10"}],
         [{**BOX, "id": ""}],
@@ -78,11 +78,11 @@ def test_empty_list_clears_the_board():
         [{**BOX, "text": 5}],
         [{**BOX, "fill": "sim"}],
         [{**BOX, "extra": 1}],
-        [{**BOX, "points": [[0, 0]]}],  # ponto fora do traço livre
+        [{**BOX, "points": [[0, 0]]}],  # point outside the free stroke
         [{**BOX, "type": "pen", "points": [[0]]}],
         [{**BOX, "type": "pen", "points": [[0, "a"]]}],
         [{**BOX, "type": "pen", "points": [[0, 0]] * (MAX_POINTS + 1)}],
-        [BOX, BOX],  # id repetido
+        [BOX, BOX],  # repeated id
         [{**BOX, "id": str(i)} for i in range(MAX_SHAPES + 1)],
     ],
 )
@@ -100,8 +100,8 @@ def test_total_points_are_capped_across_the_board():
     t.send("bound", "change", pens)
     assert sum(len(s.points) for s in t.state.shapes) == MAX_TOTAL_POINTS
     t.send("bound", "change", [*pens, {**BOX, "id": "extra", "type": "pen", "points": [[0, 0]]}])
-    assert len(t.state.shapes) == per  # a lista com 1 ponto a mais foi recusada inteira
-    with pytest.raises(ValueError, match="pontos"):
+    assert len(t.state.shapes) == per  # the list with 1 extra point was rejected whole
+    with pytest.raises(ValueError, match="points"):
         Whiteboard(tuple(Shape(f"q{i}", "pen", points=((0, 0),) * MAX_POINTS) for i in range(per + 1)))
 
 
@@ -116,11 +116,11 @@ def test_text_stays_text_and_the_limits_are_inclusive():
 
 
 def test_shape_validates_itself_and_the_tool_and_ids():
-    with pytest.raises(ValueError, match="cor"):
+    with pytest.raises(ValueError, match="color"):
         Shape("a", "rect", color="nenhuma")
-    with pytest.raises(ValueError, match="ferramenta"):
+    with pytest.raises(ValueError, match="tool"):
         Whiteboard((), tool="martelo")  # ty: ignore[invalid-argument-type]
-    with pytest.raises(ValueError, match="únicos"):
+    with pytest.raises(ValueError, match="unique"):
         Whiteboard((Shape("a", "rect"), Shape("a", "ellipse")))
     with pytest.raises(ValueError, match="Shape"):
         Whiteboard(({"id": "a"},))

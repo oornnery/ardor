@@ -1,9 +1,9 @@
-// Calendário (o mês em grade, como o do shadcn) e o DatePicker que o abre num popover.
+// Calendar (the month as a grid, like shadcn's) and the DatePicker that opens it in a popover.
 
-const CAL_WEEKDAYS = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
-const CAL_MONTH = new Intl.DateTimeFormat("pt-BR", { month: "long", year: "numeric" });
-const CAL_MONTH_NAME = new Intl.DateTimeFormat("pt-BR", { month: "long" });
-const CAL_LONG = new Intl.DateTimeFormat("pt-BR", { day: "numeric", month: "long", year: "numeric" });
+const CAL_WEEKDAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+const CAL_MONTH = new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric" });
+const CAL_MONTH_NAME = new Intl.DateTimeFormat("en", { month: "long" });
+const CAL_LONG = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric" });
 
 function calIso(d) {
   const pad = (n) => String(n).padStart(2, "0");
@@ -20,7 +20,7 @@ function calAddDays(d, n) {
 }
 
 function calAddMonths(d, n) {
-  // dia 31 + 1 mês cai no último dia do mês seguinte, não no dia 3 do outro
+  // day 31 + 1 month lands on the last day of the next month, not on the 3rd of the one after
   const last = new Date(d.getFullYear(), d.getMonth() + n + 1, 0).getDate();
   return new Date(d.getFullYear(), d.getMonth() + n, Math.min(d.getDate(), last));
 }
@@ -29,7 +29,7 @@ function calCapital(text) {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-// O valor do calendário: texto ISO ("" sem data) ou, no intervalo, `[início, fim]`.
+// The calendar value: ISO text ("" without a date) or, for a range, `[start, end]`.
 function calValue(v, range) {
   if (!range) return typeof v === "string" ? v : "";
   return Array.isArray(v) && v.length === 2 ? [v[0] || "", v[1] || ""] : ["", ""];
@@ -37,7 +37,7 @@ function calValue(v, range) {
 
 let calSelectSeq = 0;
 
-// Mês e ano usam o Select da lib (lista no tema), não o <select> do sistema.
+// Month and year use the lib's Select (list in the theme), not the system <select>.
 function calSelect(label, options, onChoose) {
   const box = UI.h("div", "ui-select ui-calendar-select");
   const trigger = UI.h("button", "ui-select-trigger sm");
@@ -69,7 +69,7 @@ function calSelectSet(box, value, disabled) {
   box._trigger.disabled = disabled;
 }
 
-// Põe nos seletores o mês e o ano do foco; o ano vai de `min` a `max`, ou de 100 atrás a 20 adiante.
+// Puts the focus month and year in the selectors; the year goes from `min` to `max`, or from 100 back to 20 ahead.
 function calSyncCaption(st, month, year) {
   const y = st.focus.getFullYear();
   const lo = Math.min(y, st.min ? Number(st.min.slice(0, 4)) : y - 100);
@@ -85,7 +85,7 @@ function calSyncCaption(st, month, year) {
   calSelectSet(year, String(y), st.disabled);
 }
 
-/** Monta o calendário. `onPick(valor)` recebe o dia (ou `[início, fim]`); `el._cal` troca valor, opções e foco. */
+/** Builds the calendar. `onPick(value)` receives the day (or `[start, end]`); `el._cal` swaps value, options and focus. */
 function buildCalendar({ value, min, max, disabled, mode, first_day: first, onPick }) {
   const st = {
     min: min || "",
@@ -106,21 +106,21 @@ function buildCalendar({ value, min, max, disabled, mode, first_day: first, onPi
     String(m),
     calCapital(CAL_MONTH_NAME.format(new Date(2000, m, 1))),
   ]);
-  // vai para outro mês mantendo o dia do foco (no último dia, se o mês for menor)
+  // jumps to another month keeping the focus day (the last day, if the month is shorter)
   const jump = (y, m) => {
     st.focus = new Date(y, m, Math.min(st.focus.getDate(), new Date(y, m + 1, 0).getDate()));
     render();
   };
-  const month = calSelect("Mês", months, (m) => jump(st.focus.getFullYear(), Number(m)));
-  const year = calSelect("Ano", [], (y) => jump(Number(y), st.focus.getMonth()));
+  const month = calSelect("Month", months, (m) => jump(st.focus.getFullYear(), Number(m)));
+  const year = calSelect("Year", [], (y) => jump(Number(y), st.focus.getMonth()));
   caption.append(month, year);
   prev.type = next.type = "button";
-  prev.setAttribute("aria-label", "Mês anterior");
-  next.setAttribute("aria-label", "Próximo mês");
+  prev.setAttribute("aria-label", "Previous month");
+  next.setAttribute("aria-label", "Next month");
   head.append(prev, caption, next);
   const grid = UI.h("table", "ui-calendar-grid");
   grid.setAttribute("role", "grid");
-  const today = UI.h("button", "ui-button ghost sm ui-calendar-today", "Hoje");
+  const today = UI.h("button", "ui-button ghost sm ui-calendar-today", "Today");
   today.type = "button";
   el.append(head, grid, today);
 
@@ -195,7 +195,7 @@ function calHead(first) {
   return thead;
 }
 
-// Quantos dias o dia da semana de `date` está depois do primeiro dia da semana.
+// How many days the weekday of `date` is after the first day of the week.
 const calOffset = (date, first) => (date.getDay() - first + 7) % 7;
 
 function calMarks(iso, st) {
@@ -291,7 +291,7 @@ function calBr(iso) {
   return d ? `${iso.slice(8)}/${iso.slice(5, 7)}/${d.getFullYear()}` : "";
 }
 
-// "dd/mm/aaaa" → ISO, ou "" se não for uma data de verdade
+// "dd/mm/yyyy" → ISO, or "" if it is not a real date
 function calFromBr(text) {
   const m = CAL_BR.exec(text.trim());
   if (!m) return "";
@@ -300,7 +300,7 @@ function calFromBr(text) {
   return d && calIso(d) === iso ? iso : "";
 }
 
-// Digitar só números: as barras e o " - " do intervalo entram sozinhos.
+// Typing only digits: the slashes and the " - " of the range come in on their own.
 function calMask(text, range) {
   const digits = text.replace(/\D/g, "").slice(0, range ? 16 : 8);
   const one = (d) => [d.slice(0, 2), d.slice(2, 4), d.slice(4)].filter(Boolean).join("/");
@@ -313,7 +313,7 @@ function datepickerText(p) {
   return range ? (v[0] && v[1] ? `${calBr(v[0])} - ${calBr(v[1])}` : "") : calBr(v);
 }
 
-// O que a pessoa digitou → valor novo (ISO ou `[início, fim]`), ou null se for inválido ou fora de min/max.
+// What the person typed → new value (ISO or `[start, end]`), or null if invalid or outside min/max.
 function datepickerParse(text, p) {
   const range = p.mode === "range";
   const parts = text.split("-").map((t) => t.trim());
@@ -328,7 +328,7 @@ function datepickerSync(dp, p) {
   const text = datepickerText(p);
   dp.input.value = text;
   dp.input.removeAttribute("aria-invalid");
-  dp.input.placeholder = p.placeholder || (p.mode === "range" ? "dd/mm/aaaa - dd/mm/aaaa" : "dd/mm/aaaa");
+  dp.input.placeholder = p.placeholder || (p.mode === "range" ? "dd/mm/yyyy - dd/mm/yyyy" : "dd/mm/yyyy");
 }
 
 function datepickerCommit(wrap) {
@@ -364,7 +364,7 @@ UI.kind("datepicker", {
     const trigger = UI.h("button", "ui-input-action ui-datepicker-trigger");
     trigger.type = "button";
     trigger.disabled = !!p.disabled;
-    trigger.setAttribute("aria-label", "Abrir calendário");
+    trigger.setAttribute("aria-label", "Open calendar");
     trigger.setAttribute("aria-haspopup", "dialog");
     trigger.setAttribute("aria-expanded", "false");
     if (p.calendar_icon) trigger.append(UI.icon(p.calendar_icon, 16));
@@ -372,7 +372,7 @@ UI.kind("datepicker", {
     panel.id = `ui-datepicker-${node.id}`;
     panel.setAttribute("popover", "auto");
     panel.setAttribute("role", "dialog");
-    panel.setAttribute("aria-label", "Escolher data");
+    panel.setAttribute("aria-label", "Pick a date");
     trigger.setAttribute("aria-controls", panel.id);
     trigger.setAttribute("popovertarget", panel.id);
     const cal = buildCalendar({

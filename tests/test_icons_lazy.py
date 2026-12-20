@@ -1,4 +1,4 @@
-"""A página nunca baixa icons.json: o SVG de cada ícone vai nas props do nó que o usa."""
+"""The page never downloads icons.json: each icon's SVG goes in the props of the node that uses it."""
 
 from ardor import Button
 from ardor.transport import native, web

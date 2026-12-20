@@ -1,8 +1,8 @@
-"""Regenera os PNGs de docs/img com `--screenshot` (janela nativa sem tela, só Linux/Qt).
+"""Regenerates the PNGs in docs/img with `--screenshot` (headless native window, Linux/Qt only).
 
-uv run python tools/screenshots.py                 # tudo, em docs/img
-uv run python tools/screenshots.py logs todo       # só alguns
-uv run python tools/screenshots.py --out /tmp/img  # em outra pasta
+uv run python tools/screenshots.py                 # everything, into docs/img
+uv run python tools/screenshots.py logs todo       # only some
+uv run python tools/screenshots.py --out /tmp/img  # into another folder
 """
 
 from __future__ import annotations
@@ -14,13 +14,13 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_SIZE = "1100x720"
-SIZES = {"todo": "720x300", "admin": "1280x800"}  # o resto usa DEFAULT_SIZE
-NAMES = ["admin", "dashboard", "painel", "logs", "datatable", "charts", "gallery_layout", "gallery_inputs", "todo"]
+SIZES = {"todo": "720x300", "admin": "1280x800"}  # the rest use DEFAULT_SIZE
+NAMES = ["admin", "dashboard", "panel", "logs", "datatable", "charts", "gallery_layout", "gallery_inputs", "todo"]
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("names", nargs="*", choices=NAMES, default=[], metavar="exemplo")
+    parser.add_argument("names", nargs="*", choices=NAMES, default=[], metavar="example")
     parser.add_argument("--out", type=Path, default=ROOT / "docs" / "img")
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)

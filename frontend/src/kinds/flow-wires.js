@@ -1,12 +1,12 @@
-// FlowEditor, parte 1: regra de ligação, geometria dos cabos e minimapa. Compartilhado por UI.flow (flow.js).
-// A regra é a mesma do Python (`link_error` em components/flow.py).
+// FlowEditor, part 1: link rule, wire geometry and minimap. Shared by UI.flow (flow.js).
+// The rule is the same as Python's (`link_error` in components/flow.py).
 
-const FLOW_NODE_W = 224; // px de um cartão (o CSS usa a mesma largura via --flow-w)
-const FLOW_ARROW = 8; // px do comprimento da seta
-const FLOW_PORT_R = 6; // px do raio da porta
-const FLOW_BEND_MIN = 40; // px mínimos de curvatura do cabo
-const FLOW_MINI = [132, 84]; // px do minimapa
-const FLOW_MINI_PAD = 80; // px do mundo de folga em volta do minimapa
+const FLOW_NODE_W = 224; // px of a card (the CSS uses the same width via --flow-w)
+const FLOW_ARROW = 8; // px of arrow length
+const FLOW_PORT_R = 6; // px of port radius
+const FLOW_BEND_MIN = 40; // minimum px of wire curvature
+const FLOW_MINI = [132, 84]; // px of the minimap
+const FLOW_MINI_PAD = 80; // px of world slack around the minimap
 const SVG_NS = "http://www.w3.org/2000/svg";
 
 function flowSvg(tag, attrs = {}) {
@@ -15,24 +15,24 @@ function flowSvg(tag, attrs = {}) {
   return el;
 }
 
-/** Por que a ligação `edge` não cabe em `m` ("" se cabe): nó ou porta que não existem, a si mesmo, duplicata, ciclo. */
+/** Why link `edge` does not fit in `m` ("" if it fits): a node or port that does not exist, to itself, duplicate, cycle. */
 function flowLinkError(m, edge) {
   const src = m.nodes.find((n) => n.id === edge.source);
   const dst = m.nodes.find((n) => n.id === edge.target);
-  if (!src || !dst) return "o cabo liga um nó que não existe";
-  if (!src.outputs.includes(edge.source_port) || !dst.inputs.includes(edge.target_port)) return "porta inexistente";
-  if (edge.source === edge.target) return "um nó não liga a si mesmo";
+  if (!src || !dst) return "the wire links a node that does not exist";
+  if (!src.outputs.includes(edge.source_port) || !dst.inputs.includes(edge.target_port)) return "port does not exist";
+  if (edge.source === edge.target) return "a node cannot link to itself";
   const same = (e) =>
     e.source === edge.source &&
     e.source_port === edge.source_port &&
     e.target === edge.target &&
     e.target_port === edge.target_port;
-  if (m.edges.some(same)) return "essa ligação já existe";
+  if (m.edges.some(same)) return "that link already exists";
   const seen = new Set();
   const todo = [edge.target];
   while (todo.length) {
     const here = todo.pop();
-    if (here === edge.source) return "essa ligação fecharia um ciclo";
+    if (here === edge.source) return "that link would close a cycle";
     if (seen.has(here)) continue;
     seen.add(here);
     for (const e of m.edges) if (e.source === here) todo.push(e.target);
@@ -40,13 +40,13 @@ function flowLinkError(m, edge) {
   return "";
 }
 
-/** Posição (no mundo) da porta `i` de `n` do nó, de entrada (`out` falso) ou de saída. */
+/** Position (in the world) of port `i` of `n` of the node, input (`out` false) or output. */
 function flowPortAt(el, node, i, n, out) {
   const size = el._size.get(node.id) || { w: FLOW_NODE_W, h: 64 };
   return { x: node.x + (out ? size.w : 0), y: node.y + (size.h * (i + 1)) / (n + 1) };
 }
 
-/** Curva de Bézier de a até b com a ponta da seta chegando na horizontal; `mid` é o ponto do rótulo. */
+/** Bézier curve from a to b with the arrow tip arriving horizontally; `mid` is the label point. */
 function flowCurve(a, b) {
   const bend = Math.max(FLOW_BEND_MIN, Math.abs(b.x - a.x) / 2);
   const tipX = b.x - FLOW_PORT_R - 1;
@@ -75,7 +75,7 @@ function flowDrawWires(el) {
     wire.classList.toggle("selected", el._selE.has(edge.id));
     const title = `${el._by.get(edge.source).title} → ${el._by.get(edge.target).title}`;
     const hit = flowSvg("path", { d, class: "ui-flow-hit", tabindex: 0, role: "button" });
-    hit.setAttribute("aria-label", `Ligação de ${title}${edge.label ? `: ${edge.label}` : ""}`);
+    hit.setAttribute("aria-label", `Link from ${title}${edge.label ? `: ${edge.label}` : ""}`);
     wire.append(
       flowSvg("path", { d, class: "ui-flow-line" }),
       flowSvg("path", { d: arrow, class: "ui-flow-tip" }),
@@ -90,7 +90,7 @@ function flowDrawWires(el) {
   }
 }
 
-/** Caixa do mundo que cobre todos os nós (ou nada: null). */
+/** World box that covers all the nodes (or nothing: null). */
 function flowBounds(el) {
   const nodes = el._m.nodes;
   if (!nodes.length) return null;
@@ -105,7 +105,7 @@ function flowBounds(el) {
   return box;
 }
 
-/** O que o minimapa mostra: os nós mais a janela atual, com folga. Guarda a escala em `el._mini` para os cliques. */
+/** What the minimap shows: the nodes plus the current window, with slack. Keeps the scale in `el._mini` for clicks. */
 function flowDrawMini(el) {
   const box = flowBounds(el) || { x0: 0, y0: 0, x1: 1, y1: 1 };
   const v = el._v;

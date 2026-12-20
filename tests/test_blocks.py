@@ -1,4 +1,4 @@
-"""BlockEditor: validação do que chega da página, ligação ao estado, realce e markdown de ida e volta."""
+"""BlockEditor: validation of what arrives from the page, state binding, highlighting and markdown round trip."""
 
 import pytest
 
@@ -7,9 +7,9 @@ from ardor.components.blocks import MAX_BLOCKS, MAX_INDENT, MAX_TEXT
 from ardor.testing import Tester
 
 DOC = (
-    Block("a", "h1", "Título"),
-    Block("b", "paragraph", "Com **negrito** e [site](https://example.com)"),
-    Block("c", "todo", "Feito", checked=True),
+    Block("a", "h1", "Title"),
+    Block("b", "paragraph", "With **bold** and [site](https://example.com)"),
+    Block("c", "todo", "Done", checked=True),
     Block("d", "code", "x = 1\ny = 2", language="python"),
 )
 
@@ -62,12 +62,12 @@ def test_handler_receives_validated_tuple():
     [
         "texto",
         [{"id": "a", "type": "inexistente"}],
-        [{"id": "a"}, {"id": "a"}],  # ids repetidos
+        [{"id": "a"}, {"id": "a"}],  # repeated ids
         [{"id": "", "type": "paragraph"}],
         [{"id": "a", "type": "paragraph", "text": "x" * (MAX_TEXT + 1)}],
         [{"id": "a", "type": "paragraph", "text": "duas\nlinhas"}],
         [{"id": "a"}, "x"],
-        [{"type": "paragraph"}],  # sem id: TypeError vira ValueError
+        [{"type": "paragraph"}],  # no id: TypeError becomes ValueError
         [{"id": "a", "type": "paragraph", "indent": 10**400}],
         [{"id": "a", "type": "bullet", "indent": True}],
         [{"id": "a", "type": "paragraph", "checked": True}],
@@ -80,7 +80,7 @@ def test_handler_receives_validated_tuple():
 )
 def test_invalid_blocks_are_refused(bad):
     t = make(handler)
-    t.send("ed", "change", bad)  # o erro fica no log da sessão; o estado não muda
+    t.send("ed", "change", bad)  # the error stays in the session log; the state does not change
     assert (t.state.doc, t.state.seen) == (DOC, 0)
 
 
@@ -99,8 +99,8 @@ def test_code_block_ships_highlight_for_the_same_text():
 
 def test_markdown_round_trip():
     text = blocks_to_markdown(DOC)
-    assert text.splitlines()[0] == "# Título"
-    assert "- [x] Feito" in text
+    assert text.splitlines()[0] == "# Title"
+    assert "- [x] Done" in text
     assert "```python\nx = 1\ny = 2\n```" in text
     back = markdown_to_blocks(text)
     assert [(b.type, b.text, b.checked, b.language) for b in back] == [
@@ -109,11 +109,11 @@ def test_markdown_round_trip():
 
 
 def test_markdown_lists_and_callout():
-    md = "1. um\n2. dois\n  - filho\n> [!NOTE] atenção\n> citação\n---"
+    md = "1. one\n2. two\n  - child\n> [!NOTE] attention\n> quote\n---"
     blocks = markdown_to_blocks(md)
     assert [b.type for b in blocks] == ["number", "number", "bullet", "callout", "quote", "divider"]
     assert blocks[2].indent == 1
-    assert blocks_to_markdown(blocks[:2]) == "1. um\n2. dois"
+    assert blocks_to_markdown(blocks[:2]) == "1. one\n2. two"
 
 
 @pytest.mark.parametrize("text", ["[1](a)", "[docs](README.md)", "[x](javascript:alert)", "[x](ftp://h)"])

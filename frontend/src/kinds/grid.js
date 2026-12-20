@@ -1,17 +1,17 @@
-// DataGrid: grade editável. Montagem, seleção, teclado, colunas e menu da linha.
-// Tipos de célula, edição, seletor de opções e área de transferência: grid-edit.js.
+// DataGrid: editable grid. Mount, selection, keyboard, columns and row menu.
+// Cell types, editing, option picker and clipboard: grid-edit.js.
 
-const GRID_COL_W = 160; // px de uma coluna sem width
-const GRID_MIN_COL = 56; // px mínimos ao redimensionar
-const GRID_CHECK_W = 40; // px da coluna de marcar linhas
-const GRID_SETTLE = 600; // ms até refazer a grade com os dados do Python, se ele não respondeu à edição
-const GRID_DRAG = 5; // px que o ponteiro anda antes de o clique virar arrasto
-const GRID_PAGE = 10; // linhas de PageUp e PageDown
-const GRID_KEY_W = 16; // px de uma Alt+Shift+seta na largura da coluna
+const GRID_COL_W = 160; // px of a column without width
+const GRID_MIN_COL = 56; // minimum px when resizing
+const GRID_CHECK_W = 40; // px of the row checkbox column
+const GRID_SETTLE = 600; // ms until the grid is rebuilt from Python's data, if it did not answer the edit
+const GRID_DRAG = 5; // px the pointer moves before the click becomes a drag
+const GRID_PAGE = 10; // rows of PageUp and PageDown
+const GRID_KEY_W = 16; // px of an Alt+Shift+arrow on the column width
 
 const gridClone = (rows) => rows.map((r) => ({ id: r.id, v: { ...r.v } }));
 const gridClamp = (n, lo, hi) => Math.max(lo, Math.min(n, hi));
-/** Uma posição da grade: índices e também o id da linha e a chave da coluna, que sobrevivem a um novo desenho. */
+/** A grid position: indexes and also the row id and column key, which survive a redraw. */
 const gridAt = (el, r, c) => ({ r, c, id: el._rows[r]?.id, key: el._cols[c]?.key });
 
 function gridSay(el, text) {
@@ -21,7 +21,7 @@ function gridSay(el, text) {
   });
 }
 
-// ---------------------------------------------------------------- colunas
+// ---------------------------------------------------------------- columns
 
 function gridOrdered(el) {
   const cols = el._node.p.columns || [];
@@ -71,7 +71,7 @@ function gridResizeStart(el, col, ev) {
   handle.addEventListener("pointercancel", stop);
 }
 
-// Segurar e arrastar o cabeçalho troca a coluna de lugar (ponteiro, nunca o arrastar nativo do HTML5).
+// Holding and dragging the header swaps the column's place (pointer, never the native HTML5 drag).
 function gridReorderStart(el, cell, ev) {
   if (ev.button !== 0 || ev.target.closest(".ui-grid-resize")) return;
   const cells = [...el._head.querySelectorAll(".ui-grid-head-cell[data-c]")];
@@ -137,7 +137,7 @@ function gridHeadCell(el, col, c) {
 function gridCheckAll(el, on) {
   el._checked = on ? new Set(el._rows.map((r) => r.id)) : new Set();
   gridPaintChecks(el);
-  gridSay(el, on ? "Todas as linhas marcadas." : "Marcação das linhas removida.");
+  gridSay(el, on ? "All rows checked." : "Row checks removed.");
 }
 
 function gridRenderHead(el) {
@@ -149,7 +149,7 @@ function gridRenderHead(el) {
   const all = UI.h("input", "ui-checkbox");
   all.type = "checkbox";
   all.tabIndex = -1;
-  all.setAttribute("aria-label", "Selecionar todas as linhas");
+  all.setAttribute("aria-label", "Select all rows");
   all.addEventListener("change", () => gridCheckAll(el, all.checked));
   el._all = all;
   check.append(all);
@@ -158,7 +158,7 @@ function gridRenderHead(el) {
   el._table.setAttribute("aria-colcount", String(el._cols.length + 1));
 }
 
-// ---------------------------------------------------------------- linhas
+// ---------------------------------------------------------------- rows
 
 function gridPaintChecks(el) {
   for (const [r, row] of el._rowEls.entries()) {
@@ -186,7 +186,7 @@ function gridRowEl(el, row, r) {
   const box = UI.h("input", "ui-checkbox");
   box.type = "checkbox";
   box.tabIndex = -1;
-  box.setAttribute("aria-label", `Selecionar linha ${r + 1}`);
+  box.setAttribute("aria-label", `Select row ${r + 1}`);
   box.addEventListener("change", () => {
     el._checked[box.checked ? "add" : "delete"](row.id);
     gridPaintChecks(el);
@@ -244,8 +244,8 @@ function gridRenderBody(el) {
   gridSetCur(el, r, c, true, focused);
 }
 
-/** Refaz a grade sem perder a edição aberta: o campo (ou seletor) segue a linha pelo id e a coluna pela chave.
- * Se a linha sumiu, fecha sem gravar. */
+/** Rebuilds the grid without losing the open edit: the field (or picker) follows the row by id and the column by key.
+ * If the row vanished, closes without saving. */
 function gridKeepEditing(el, render) {
   const ed = el._editing;
   if (!ed) return render();
@@ -257,7 +257,7 @@ function gridKeepEditing(el, render) {
   const r = el._rows.findIndex((row) => row.id === ed.id);
   const c = el._cols.findIndex((col) => col.key === ed.key);
   if (r < 0 || c < 0) {
-    gridSay(el, "A linha mudou no servidor: a edição foi descartada.");
+    gridSay(el, "The row changed on the server: the edit was discarded.");
     if (ed.pop) return ed.pop.hidePopover();
     el._editing = null;
     return;
@@ -280,7 +280,7 @@ function gridRender(el) {
   });
 }
 
-// Se o Python não respondeu à edição (handler que ignora, ou valor recusado), volta ao que ele mandou por último.
+// If Python did not answer the edit (a handler that ignores it, or a refused value), go back to what it sent last.
 function gridSettle(el) {
   clearTimeout(el._settle);
   el._settle = setTimeout(() => {
@@ -289,11 +289,11 @@ function gridSettle(el) {
     if (JSON.stringify(el._rows) === JSON.stringify(el._node.p.rows)) return;
     el._rows = gridClone(el._node.p.rows);
     gridRenderBody(el);
-    gridSay(el, "Valor recusado: a célula voltou ao anterior.");
+    gridSay(el, "Value refused: the cell went back to the previous one.");
   }, GRID_SETTLE);
 }
 
-// ---------------------------------------------------------------- seleção e foco
+// ---------------------------------------------------------------- selection and focus
 
 function gridRange(el) {
   const { _anchor: a, _cur: b } = el;
@@ -341,7 +341,7 @@ function gridMove(el, dr, dc, extend) {
   if (el._cur) gridSetCur(el, el._cur.r + dr, el._cur.c + dc, extend);
 }
 
-// Tab anda como numa planilha (quebra de linha nas pontas); nas pontas da grade o foco sai.
+// Tab moves like in a spreadsheet (wraps at the line ends); at the grid's ends focus leaves.
 function gridTab(el, back, ev) {
   const { r, c } = el._cur;
   const at = r * el._cols.length + c + (back ? -1 : 1);
@@ -379,13 +379,13 @@ function gridDelete(el, ids) {
   gridPaintChecks(el);
 }
 
-// ---- cabeçalho e coluna de marcar: o teclado chega neles com as setas (WCAG 2.1.1)
+// ---- header and checkbox column: the keyboard reaches them with the arrows (WCAG 2.1.1)
 
 function gridFocusHead(el, c) {
-  el._head.children[c + 1]?.focus(); // c = -1 é a caixa "selecionar todas"
+  el._head.children[c + 1]?.focus(); // c = -1 is the "select all" box
 }
 
-/** Alt+←/→ move a coluna; Alt+Shift+←/→ muda a largura. Os dois emitem `columns` e anunciam o resultado. */
+/** Alt+←/→ moves the column; Alt+Shift+←/→ changes the width. Both emit `columns` and announce the result. */
 function gridHeadAlt(el, c, dir, resize) {
   const col = el._cols[c];
   if (resize) {
@@ -393,17 +393,17 @@ function gridHeadAlt(el, c, dir, resize) {
     el._w[col.key] = w;
     el._table.style.setProperty("--gcols", gridTemplate(el));
     gridEmitColumns(el);
-    return gridSay(el, `Coluna ${col.title}: largura ${w} px`);
+    return gridSay(el, `Column ${col.title}: width ${w} px`);
   }
   const to = c + dir;
   if (to < 0 || to >= el._cols.length)
-    return gridSay(el, `Coluna ${col.title} já é a ${dir < 0 ? "primeira" : "última"}`);
+    return gridSay(el, `Column ${col.title} is already ${dir < 0 ? "first" : "last"}`);
   const [key] = el._order.splice(c, 1);
   el._order.splice(to, 0, key);
   gridRender(el);
   gridEmitColumns(el);
   gridFocusHead(el, to);
-  gridSay(el, `Coluna ${col.title} movida para a posição ${to + 1} de ${el._cols.length}`);
+  gridSay(el, `Column ${col.title} moved to position ${to + 1} of ${el._cols.length}`);
 }
 
 function gridHeadKey(el, ev) {
@@ -431,7 +431,7 @@ function gridCheckKey(el, ev) {
     const on = !el._checked.has(id);
     el._checked[on ? "add" : "delete"](id);
     gridPaintChecks(el);
-    gridSay(el, `Linha ${r + 1} ${on ? "marcada" : "desmarcada"}`);
+    gridSay(el, `Row ${r + 1} ${on ? "checked" : "unchecked"}`);
   } else if (ev.key === "Delete") gridDelete(el, [...el._checked]);
   else return;
   ev.preventDefault();
@@ -520,11 +520,7 @@ function gridMenu(el, ev) {
   const panel = UI.h("div", "ui-menu ui-grid-menu");
   panel.setAttribute("popover", "auto");
   panel.setAttribute("role", "menu");
-  const item = UI.h(
-    "button",
-    "ui-menu-item destructive",
-    ids.length > 1 ? `Excluir ${ids.length} linhas` : "Excluir linha",
-  );
+  const item = UI.h("button", "ui-menu-item destructive", ids.length > 1 ? `Delete ${ids.length} rows` : "Delete row");
   item.type = "button";
   item.setAttribute("role", "menuitem");
   item.addEventListener("click", () => {
@@ -566,7 +562,7 @@ function gridMake(node) {
   if (node.p.addable) {
     const add = UI.h("button", "ui-grid-add");
     add.type = "button";
-    add.append(UI.icon(node.p.add_icon, 14), UI.h("span", "", "Nova"));
+    add.append(UI.icon(node.p.add_icon, 14), UI.h("span", "", "New"));
     add.addEventListener("click", () => {
       el._added = el._rows.length;
       UI.emit(el._node.id, "add");
@@ -603,8 +599,8 @@ function gridMake(node) {
   return el;
 }
 
-// Linhas novas do Python. Mesmas linhas na mesma ordem (uma edição): só repinta as células que mudaram.
-// Senão refaz o corpo; depois de "+ Nova" leva a seleção para a linha criada.
+// New rows from Python. Same rows in the same order (an edit): only repaints the cells that changed.
+// Otherwise rebuilds the body; after "+ New" moves the selection to the created row.
 function gridRows(el) {
   const next = gridClone(el._node.p.rows);
   clearTimeout(el._settle);
@@ -644,5 +640,5 @@ UI.kind("datagrid", {
   },
 });
 
-// usada por grid-edit.js: o Biome olha um arquivo por vez e a daria como sem uso
+// used by grid-edit.js: Biome looks at one file at a time and would flag them as unused
 UI.gridSettle = gridSettle;

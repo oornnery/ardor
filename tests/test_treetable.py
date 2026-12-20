@@ -1,11 +1,11 @@
-"""TreeTable: só as linhas visíveis, abrir/fechar, seleção e validação do que vem da página."""
+"""TreeTable: only the visible rows, open/close, selection and validation of what comes from the page."""
 
 import pytest
 
 from ardor import App, State, TableColumn, TreeRow, TreeTable
 from ardor.testing import Tester
 
-COLS = [TableColumn("name", "Nome"), TableColumn("size", "Tamanho", format="number")]
+COLS = [TableColumn("name", "Name"), TableColumn("size", "Size", format="number")]
 ROWS = (
     TreeRow("src", {"name": "src", "size": 1500}, [TreeRow("app", {"name": "app.py", "size": 12})]),
     TreeRow("readme", {"name": "README", "size": 3}),
@@ -64,7 +64,7 @@ def test_rejects_unknown_pick(data):
 
 
 def test_duplicate_ids_raise():
-    with pytest.raises(ValueError, match="repetido"):
+    with pytest.raises(ValueError, match="duplicate"):
         TreeTable([TreeRow("a"), TreeRow("b", children=[TreeRow("a")])], COLS)
 
 

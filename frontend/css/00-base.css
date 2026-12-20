@@ -1,39 +1,39 @@
-/* Ordem das camadas: o CSS do usuário (user) ganha sem !important. Os tokens vêm do Python (theme.py). */
+/* Layer order: user CSS (user) wins without !important. Tokens come from Python (theme.py). */
 @layer tokens, base, components, user;
 
-/* o gap= de um container vira --gap; sem isto ele seria herdado e um Column(gap=0) lá fora zeraria o espaçamento
-   de toda Page, aba e grade dentro dele */
+/* a container's gap= becomes --gap; without this it would be inherited and an outer Column(gap=0) would zero the spacing
+   of every Page, tab and grid inside it */
 @property --gap {
   syntax: "*";
   inherits: false;
 }
 
 @layer base {
-  /* sombras e anel de foco do shadcn (nomes fora do tema para não colidir com App(tokens=...)) */
+  /* shadcn shadows and focus ring (names outside the theme so they do not clash with App(tokens=...)) */
   :root {
     --shadow-xs: 0 1px 2px 0 rgb(0 0 0 / 0.05);
     --shadow-sm: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
     --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
     --ring-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 50%, transparent);
-    /* movimento do shadcn (tailwindcss-animate): curto, ease-out; o interruptor Animações e prefers-reduced-motion o desligam */
+    /* shadcn motion (tailwindcss-animate): short, ease-out; the Animations switch and prefers-reduced-motion turn it off */
     --duration-fast: 150ms;
     --duration-base: 200ms;
     --duration-slow: 300ms;
     --ease-out: cubic-bezier(0, 0, 0.2, 1);
-    interpolate-size: allow-keywords; /* height: auto animável (Collapsible, Accordion) */
-    /* --scale vem do painel Appearance (90%–125%): o rem e os textos crescem juntos */
+    interpolate-size: allow-keywords; /* animatable height: auto (Collapsible, Accordion) */
+    /* --scale comes from the Appearance panel (90%–125%): rem and text grow together */
     font-size: calc(16px * var(--scale, 1));
     --text-xs: calc(12px * var(--scale, 1));
     --text-sm: calc(13px * var(--scale, 1));
     --text-base: calc(14px * var(--scale, 1));
     color-scheme: light;
   }
-  /* App(density="compact"): o rem encolhe alturas e espaços; o texto base desce para 13px */
+  /* App(density="compact"): rem shrinks heights and spacing; base text drops to 13px */
   :root.compact {
     font-size: calc(14px * var(--scale, 1));
     --text-base: calc(13px * var(--scale, 1));
   }
-  /* controles nativos (data, cor, barras de rolagem) acompanham o tema */
+  /* native controls (date, color, scrollbars) follow the theme */
   :root.dark {
     color-scheme: dark;
   }
@@ -42,7 +42,7 @@
   *::after {
     box-sizing: border-box;
   }
-  /* barra de rolagem fina e na cor do tema, sem as setas do sistema */
+  /* thin scrollbar in the theme color, without system arrows */
   * {
     scrollbar-width: thin;
     scrollbar-color: color-mix(in oklab, var(--foreground) 25%, transparent) transparent;
@@ -68,7 +68,7 @@
     font: inherit;
     color: inherit;
   }
-  /* tudo o que se clica ganha a mãozinha; o desligado, não */
+  /* everything clickable gets the pointer cursor; disabled does not */
   :where(
     button,
     a[href],
@@ -128,13 +128,13 @@
   .ui-fragment {
     display: contents;
   }
-  /* no escuro os campos ganham um fundo leve, como no shadcn (dark:bg-input/30); :where() deixa foco e
-     estado marcado (mais específicos) ganharem */
+  /* in dark mode fields get a light fill, as in shadcn (dark:bg-input/30); :where() lets focus and
+     checked state (more specific) win */
   :where(:root.dark) :is(.ui-input, .ui-select-trigger, .ui-checkbox, .ui-radio, .ui-otp-input) {
     border-color: var(--input);
     background-color: color-mix(in oklab, var(--input) 30%, transparent);
   }
-  /* foco do shadcn: borda na cor do anel + halo de 3px, sem outline */
+  /* shadcn focus: border in the ring color + 3px halo, no outline */
   :is(
     .ui-button,
     .ui-toggle,
@@ -145,15 +145,16 @@
     .ui-tab,
     .ui-otp-input,
     .ui-nav-item,
-    .ui-slider-input
+    .ui-slider-input,
+    .ui-look-option
   ):focus-visible,
   .ui-input:focus-within {
     outline: none;
     border-color: var(--ring);
     box-shadow: var(--ring-shadow);
   }
-  /* Row centraliza itens curtos (botão, texto), mas blocos ocupam a altura toda: sem isso uma coluna menor flutua
-     no meio da linha. Vale só sem align explícito (que vira style inline). */
+  /* Row centers short items (button, text), but blocks fill the full height: without this a shorter column floats
+     in the middle of the row. Only applies without explicit align (which becomes an inline style). */
   .ui-row:not([style*="align-items"])
     > :is(
       .ui-column,
@@ -173,12 +174,12 @@
     ) {
     align-self: stretch;
   }
-  /* numa coluna, controles de largura natural não esticam (como no shadcn com items-start); `width` muda isso */
+  /* in a column, controls of natural width do not stretch (as in shadcn with items-start); `width` changes that */
   .ui-column:not([style*="align-items"])
     > :is(.ui-button, .ui-toggle, .ui-togglegroup, .ui-badge, .ui-rating, .ui-otp, .ui-menubar, .ui-navmenu) {
     align-self: flex-start;
   }
-  /* numa coluna, só quem tem grow encolhe: senão uma tabela com height fixa vira 2px */
+  /* in a column, only grow items shrink: otherwise a table with fixed height collapses to 2px */
   .ui-view > :not(.ui-grow),
   .ui-column > :not(.ui-grow) {
     flex-shrink: 0;

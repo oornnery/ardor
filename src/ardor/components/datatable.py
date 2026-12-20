@@ -1,7 +1,7 @@
-"""DataTable: a tabela de dados do shadcn/ui pronta, em cima da `Table` virtual.
+"""DataTable: the shadcn/ui data table, ready-made, on top of the virtual `Table`.
 
-Filtro, ordenação, colunas visíveis, seleção e página vivem num `TableState` dentro do estado da app;
-as linhas filtradas e ordenadas são calculadas aqui, em Python. O JS só desenha.
+Filter, sort, visible columns, selection and page live in a `TableState` inside the app state;
+the filtered and sorted rows are computed here, in Python. The JS only draws.
 """
 
 from __future__ import annotations
@@ -24,11 +24,11 @@ CACHE_SIZE = 8
 
 @dataclass(frozen=True, slots=True)
 class TableState:
-    """Estado de um `DataTable`: `Orders.table = TableState()` e `DataTable(rows, cols, state=Orders.table)`.
+    """State of a `DataTable`: `Orders.table = TableState()` and `DataTable(rows, cols, state=Orders.table)`.
 
-    `selected` guarda a posição (em `rows`) de cada linha marcada; `sort` é `(coluna, decrescente)`;
-    `order` é a ordem das colunas depois de arrastadas; `filters` tem um `(coluna, texto)` por coluna filtrada
-    e `picks`, um `(coluna, valores marcados)`.
+    `selected` holds the position (in `rows`) of each ticked row; `sort` is `(column, descending)`;
+    `order` is the column order after dragging; `filters` has one `(column, text)` per filtered column
+    and `picks`, one `(column, ticked values)`.
     """
 
     query: str = ""
@@ -43,7 +43,7 @@ class TableState:
 
 @dataclass(frozen=True, slots=True)
 class _View:
-    """Linhas filtradas e ordenadas: `order` tem a posição original de todas; `rows`/`ids`, só as da página."""
+    """Filtered and sorted rows: `order` has the original position of all; `rows`/`ids`, only those of the page."""
 
     rows: tuple[Any, ...]
     ids: tuple[int, ...]
@@ -57,7 +57,7 @@ _cache: dict[tuple[Any, ...], tuple[Any, _View]] = {}
 
 def _order_key(value: Any) -> tuple[int, Any, str]:
     if value is None:
-        return (1, 0, "")  # vazios sempre por último
+        return (1, 0, "")  # empties always last
     if isinstance(value, (int, float)):
         return (0, value, "")
     return (0, 0, str(value).casefold())
@@ -87,7 +87,7 @@ def _order(rows: tuple[Any, ...], cols: tuple[TableColumn, ...], state: TableSta
 
 
 def _view(rows: tuple[Any, ...], cols: tuple[TableColumn, ...], state: TableState, page_size: int | None) -> _View:
-    """Calcula (e guarda) a página atual; o mesmo objeto de linhas mantém a `version` da tabela estável."""
+    """Compute (and keep) the current page; the same rows object keeps the table `version` stable."""
     names = tuple(c.name for c in cols)
     key = (id(rows), state.query, state.sort, state.filters, state.picks, state.page, page_size, names)
     hit = _cache.get(key)
@@ -100,16 +100,16 @@ def _view(rows: tuple[Any, ...], cols: tuple[TableColumn, ...], state: TableStat
     view = _View(tuple(rows[n] for n in chosen), tuple(chosen), tuple(order), pages, page)
     if len(_cache) >= CACHE_SIZE:
         _cache.pop(next(iter(_cache)))
-    _cache[key] = (rows, view)  # guarda `rows` para o id() não ser reaproveitado por outro objeto
+    _cache[key] = (rows, view)  # keep `rows` so id() is not reused by another object
     return view
 
 
 _facet_cache: dict[tuple[Any, ...], tuple[Any, dict[str, list[tuple[str, int]]]]] = {}
-MAX_FACETS = 50  # coluna com mais valores distintos que isto não lista opções no menu (só a busca)
+MAX_FACETS = 50  # a column with more distinct values than this lists no options in the menu (search only)
 
 
 def _facets(rows: tuple[Any, ...], cols: tuple[TableColumn, ...]) -> dict[str, list[tuple[str, int]]]:
-    """Os valores de cada coluna e em quantas linhas aparecem, do mais comum ao mais raro. Guardado por `rows`."""
+    """The values of each column and in how many rows they appear, most common to rarest. Cached by `rows`."""
     key = (id(rows), tuple(c.name for c in cols))
     hit = _facet_cache.get(key)
     if hit is not None:
@@ -121,24 +121,25 @@ def _facets(rows: tuple[Any, ...], cols: tuple[TableColumn, ...]) -> dict[str, l
             found[col.name] = sorted(counts.items(), key=lambda pair: (-pair[1], pair[0].casefold()))
     if len(_facet_cache) >= CACHE_SIZE:
         _facet_cache.pop(next(iter(_facet_cache)))
-    _facet_cache[key] = (rows, found)  # guarda `rows` para o id() não ser reaproveitado por outro objeto
+    _facet_cache[key] = (rows, found)  # keep `rows` so id() is not reused by another object
     return found
 
 
 def _count_text(picked: int, total: int, select: bool) -> str:
-    return f"{picked} de {total} linha(s) selecionada(s)." if select else f"{total} linha(s)."
+    return f"{picked} of {total} row(s) selected." if select else f"{total} row(s)."
 
 
 class DataTable(Column):
-    """Tabela de dados completa: filtro, menu de colunas, ordenação, seleção, rodapé e paginação.
+    """Full data table: filter, column menu, sorting, selection, footer and pagination.
 
-    O cabeçalho de cada coluna abre um menu (crescente, decrescente, busca só naquela coluna, mover, ocultar);
-    segurar e arrastar um cabeçalho troca a coluna de lugar.
+    Each column header opens a menu (ascending, descending, search only in that column, move, hide);
+    press and drag a header to move the column.
 
-    `DataTable(Dash.orders, [TableColumn("name", "Cliente", sortable=True)], state=Dash.table, page_size=10)`
+    `DataTable(Dash.orders, [TableColumn("name", "Customer", sortable=True)], state=Dash.table, page_size=10)`
 
-    `state` é um campo `TableState` do estado. Sem `page_size` a tabela rola (virtual); com ele, pagina.
-    `actions` põe um menu ⋯ por linha (o handler recebe a linha); `on_pick` recebe a linha clicada.
+    `state` is a `TableState` field of the state. Without `page_size` the table scrolls (virtual); with it, it
+    paginates.
+    `actions` adds a ⋯ menu per row (the handler receives the row); `on_pick` receives the clicked row.
     """
 
     def __init__(
@@ -151,14 +152,14 @@ class DataTable(Column):
         select: bool = True,
         actions: Iterable[MenuEntry] = (),
         on_pick: Handler | None = None,
-        placeholder: str = "Filtrar...",
-        label: str = "Tabela de dados",
+        placeholder: str = "Filter...",
+        label: str = "Data table",
         row_height: int = 44,
         **props: Any,
     ) -> None:
         current, setter = bind(state, kind="DataTable")
         if not isinstance(setter, Setter) or not isinstance(current, TableState):
-            raise TypeError("DataTable precisa de um campo TableState do estado: state=Dash.table")
+            raise TypeError("DataTable needs a TableState field of the state: state=Dash.table")
         data = rows if isinstance(rows, tuple) else tuple(rows)
         cols = tuple(columns)
         view = _view(data, cols, current, page_size)
@@ -225,7 +226,7 @@ def _marked(selected: tuple[int, ...], ids: Iterable[int], on: bool) -> tuple[in
 
 
 def _updater(setter: Setter) -> Callable[[Any, Callable[[TableState], dict[str, Any]]], None]:
-    """Lê o `TableState` do rascunho no momento do evento e grava a cópia alterada."""
+    """Read the draft `TableState` at event time and write the changed copy."""
 
     def update(state: Any, changes: Callable[[TableState], dict[str, Any]]) -> None:
         current = read_path(state, setter.path)
@@ -240,7 +241,7 @@ def _arranged(cols: tuple[TableColumn, ...], order: tuple[str, ...]) -> tuple[Ta
 
 
 def _moved(cols: tuple[TableColumn, ...], ts: TableState, name: str, target: str) -> dict[str, Any]:
-    """A coluna `name` toma o lugar de `target`; as outras escorregam."""
+    """Column `name` takes the place of `target`; the others slide over."""
     names = [col.name for col in _arranged(cols, ts.order)]
     if name == target or name not in names or target not in names:
         return {}
@@ -261,7 +262,7 @@ def _picked(ts: TableState, name: str, values: tuple[str, ...]) -> dict[str, Any
 
 
 def _toggled(cols: tuple[TableColumn, ...], ts: TableState, name: str) -> dict[str, Any]:
-    """Mostra ou esconde uma coluna; a última visível não some."""
+    """Show or hide a column; the last visible one does not go."""
     if name in ts.hidden:
         return {"hidden": tuple(h for h in ts.hidden if h != name)}
     visible = [c.name for c in cols if c.name not in ts.hidden]
@@ -274,7 +275,7 @@ def _columns_menu(cols: tuple[TableColumn, ...], hidden: tuple[str, ...], update
             update(state, lambda ts: _toggled(cols, ts, name))
 
     items = [MenuItem(c.label, toggle, value=c.name, icon="check" if c.name not in hidden else None) for c in cols]
-    return DropdownMenu("Colunas", items=items, trigger_icon="columns-3")
+    return DropdownMenu("Columns", items=items, trigger_icon="columns-3")
 
 
 def _footer(picked: int, total: int, select: bool, view: _View, update: Any) -> Row:
@@ -285,11 +286,11 @@ def _footer(picked: int, total: int, select: bool, view: _View, update: Any) -> 
     return Row(
         Text(_count_text(picked, total, select), muted=True),
         Spacer(),
-        Text(f"Página {view.page} de {view.pages}", muted=True) if paged else None,
-        Button("Anterior", on_click=go, value=-1, variant="outline", size="sm", disabled=view.page <= 1)
+        Text(f"Page {view.page} of {view.pages}", muted=True) if paged else None,
+        Button("Previous", on_click=go, value=-1, variant="outline", size="sm", disabled=view.page <= 1)
         if paged
         else None,
-        Button("Próxima", on_click=go, value=1, variant="outline", size="sm", disabled=view.page >= view.pages)
+        Button("Next", on_click=go, value=1, variant="outline", size="sm", disabled=view.page >= view.pages)
         if paged
         else None,
         align="center",

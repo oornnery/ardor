@@ -1,7 +1,7 @@
-"""BlockEditor: editor de texto em blocos (parágrafo, títulos, listas, tarefa, citação, código, aviso, divisor).
+"""BlockEditor: block-based text editor (paragraph, headings, lists, task, quote, code, callout, divider).
 
-O texto de cada bloco vai e volta como markdown restrito de linha (negrito, itálico, código e link): nunca HTML.
-Link só vira link na página com http, https ou mailto; qualquer outro (`javascript:`, relativo) fica como texto.
+The text of each block goes back and forth as restricted inline markdown (bold, italic, code and link): never HTML.
+A link only becomes a link on the page with http, https or mailto; any other (`javascript:`, relative) stays as text.
 """
 
 from __future__ import annotations
@@ -22,19 +22,19 @@ type BlockType = Literal[
 
 BLOCK_TYPES = ("paragraph", "h1", "h2", "h3", "bullet", "number", "todo", "quote", "code", "callout", "divider")
 LISTS = ("bullet", "number", "todo")
-MAX_BLOCKS = 500  # blocos por documento
-MAX_TEXT = 20_000  # caracteres por bloco
-MAX_ID = 64  # caracteres do id
-MAX_INDENT = 2  # níveis de recuo de um item de lista
+MAX_BLOCKS = 500  # blocks per document
+MAX_TEXT = 20_000  # characters per block
+MAX_ID = 64  # characters of the id
+MAX_INDENT = 2  # indent levels of a list item
 _LANGUAGE = re.compile(r"[\w+#.-]{0,32}")
 _MD_PREFIX = {"h1": "# ", "h2": "## ", "h3": "### ", "bullet": "- ", "todo": "- [ ] ", "quote": "> "}
 
 
 @dataclass(frozen=True, slots=True)
 class Block:
-    """Um bloco do `BlockEditor`. `id` é único no documento; `text` é markdown de linha (código aceita várias).
+    """A `BlockEditor` block. `id` is unique in the document; `text` is inline markdown (code accepts several lines).
 
-    `checked` só vale em `todo`, `language` só em `code` e `indent` (0 a `MAX_INDENT`) só em listas.
+    `checked` only applies to `todo`, `language` only to `code` and `indent` (0 to `MAX_INDENT`) only to lists.
     """
 
     id: str
@@ -50,41 +50,41 @@ class Block:
 
 def _check_block(b: Block) -> None:
     if not isinstance(b.id, str) or not 0 < len(b.id) <= MAX_ID:
-        raise ValueError(f"id de bloco inválido: use um texto de 1 a {MAX_ID} caracteres")
+        raise ValueError(f"invalid block id: use a text of 1 to {MAX_ID} characters")
     if b.type not in BLOCK_TYPES:
-        raise ValueError(f"tipo de bloco desconhecido: {b.type!r}")
+        raise ValueError(f"unknown block type: {b.type!r}")
     if not isinstance(b.text, str) or len(b.text) > MAX_TEXT:
-        raise ValueError(f"texto do bloco inválido (no máximo {MAX_TEXT} caracteres)")
+        raise ValueError(f"invalid block text (at most {MAX_TEXT} characters)")
     if b.type != "code" and "\n" in b.text:
-        raise ValueError("só o bloco de código tem várias linhas")
+        raise ValueError("only the code block has several lines")
     if not isinstance(b.checked, bool) or (b.checked and b.type != "todo"):
-        raise ValueError("`checked` só vale em tarefa")
+        raise ValueError("`checked` only applies to a task")
     if not isinstance(b.language, str) or not _LANGUAGE.fullmatch(b.language) or (b.language and b.type != "code"):
-        raise ValueError("`language` inválida (só em código, até 32 letras, números ou + # . -)")
+        raise ValueError("invalid `language` (only on code, up to 32 letters, digits or + # . -)")
     if isinstance(b.indent, bool) or not isinstance(b.indent, int) or not 0 <= b.indent <= MAX_INDENT:
-        raise ValueError(f"recuo fora de 0 a {MAX_INDENT}")
+        raise ValueError(f"indent outside 0 to {MAX_INDENT}")
     if b.indent and b.type not in LISTS:
-        raise ValueError("recuo só em itens de lista")
+        raise ValueError("indent only on list items")
 
 
 def _clean_blocks(data: object) -> tuple[Block, ...]:
-    """Valida a lista que vem da página (dicionários) e devolve os `Block`; qualquer defeito levanta ValueError."""
+    """Validate the list that comes from the page (dicts) and return the `Block`s; any defect raises ValueError."""
     if not isinstance(data, (list, tuple)) or len(data) > MAX_BLOCKS:
-        raise ValueError(f"os blocos são uma lista de até {MAX_BLOCKS}")
+        raise ValueError(f"blocks are a list of up to {MAX_BLOCKS}")
     out = tuple(b if isinstance(b, Block) else _from_dict(b) for b in data)
     if len({b.id for b in out}) != len(out):
-        raise ValueError("ids de bloco repetidos")
+        raise ValueError("duplicate block ids")
     return out
 
 
 def _from_dict(item: object) -> Block:
     keys = {"id", "type", "text", "checked", "language", "indent"}
     if not isinstance(item, dict) or not item.keys() <= keys:
-        raise ValueError("bloco inválido")
+        raise ValueError("invalid block")
     try:
         return Block(**item)
-    except TypeError as exc:  # campo faltando (ex.: sem `id`)
-        raise ValueError("bloco inválido") from exc
+    except TypeError as exc:  # missing field (e.g. no `id`)
+        raise ValueError("invalid block") from exc
 
 
 def _json(b: Block) -> dict[str, Any]:
@@ -97,9 +97,9 @@ def _json(b: Block) -> dict[str, Any]:
 
 
 def blocks_to_markdown(blocks: Iterable[Block]) -> str:
-    """O documento como markdown (tarefa é `- [x]`, aviso é `> [!NOTE]`, itens recuam 2 espaços por nível)."""
+    """The document as markdown (task is `- [x]`, callout is `> [!NOTE]`, items indent 2 spaces per level)."""
     out: list[str] = []
-    runs: dict[int, int] = {}  # numeração por recuo, na sequência de itens numerados
+    runs: dict[int, int] = {}  # numbering per indent, across the sequence of numbered items
     prev = ""
     for b in blocks:
         runs = runs if b.type == "number" else {}
@@ -122,7 +122,7 @@ def blocks_to_markdown(blocks: Iterable[Block]) -> str:
     return "".join(out)
 
 
-_MD_LINE = [  # (regex, tipo): a primeira que casar vence
+_MD_LINE = [  # (regex, type): the first that matches wins
     (re.compile(r"^(?P<i> *)(?:- \[(?P<c>[ xX])\] )(?P<t>.*)$"), "todo"),
     (re.compile(r"^(?P<i> *)[-*] (?P<t>.*)$"), "bullet"),
     (re.compile(r"^(?P<i> *)\d+[.)] (?P<t>.*)$"), "number"),
@@ -133,7 +133,8 @@ _MD_LINE = [  # (regex, tipo): a primeira que casar vence
 
 
 def markdown_to_blocks(text: str) -> tuple[Block, ...]:
-    """Lê o markdown que `blocks_to_markdown` escreve (e o parecido): uma linha, um bloco; cerca ``` vira código."""
+    """Read the markdown that `blocks_to_markdown` writes (and similar): one line, one block; a ``` fence becomes
+    code."""
     lines = text.replace("\r\n", "\n").split("\n")
     out: list[Block] = []
     i = 0
@@ -168,14 +169,14 @@ def _line_block(new: str, line: str) -> Block:
 
 
 class BlockEditor(Node):
-    """Editor de texto em blocos: cada parágrafo é um bloco (título, lista, tarefa, citação, código, aviso, divisor).
+    """Block-based text editor: each paragraph is a block (heading, list, task, quote, code, callout, divider).
 
-    `BlockEditor(Dash.doc)` com `doc: tuple[Block, ...]` no estado grava sozinho; com um valor, `on_change(state,
-    blocks)` recebe a tupla nova, já validada (tipos conhecidos, ids únicos, tamanhos); o que não vale levanta
-    ValueError. Link que não é http, https ou mailto fica como texto. Digite `/` num bloco vazio para escolher o tipo,
-    ou use os atalhos de markdown (`# `, `- `, `1. `, `[] `, `> `, três crases, `---`). A alça à esquerda arrasta o
-    bloco; Alt+setas também o movem. Esc e depois Tab saem do editor. Ctrl+B, Ctrl+I, Ctrl+E (código) e Ctrl+K
-    (link) formatam o trecho selecionado. `readonly=True` só mostra.
+    `BlockEditor(Dash.doc)` with `doc: tuple[Block, ...]` in state writes on its own; with a value, `on_change(state,
+    blocks)` receives the new tuple, already validated (known types, unique ids, sizes); anything invalid raises
+    ValueError. A link that is not http, https or mailto stays as text. Type `/` in an empty block to pick the type,
+    or use the markdown shortcuts (`# `, `- `, `1. `, `[] `, `> `, three backticks, `---`). The handle on the left
+    drags the block; Alt+arrows also move it. Esc then Tab leave the editor. Ctrl+B, Ctrl+I, Ctrl+E (code) and Ctrl+K
+    (link) format the selected span. `readonly=True` only displays.
     """
 
     kind = "block_editor"
@@ -185,7 +186,7 @@ class BlockEditor(Node):
         blocks: Any,
         *,
         on_change: Handler | None = None,
-        placeholder: str = "Digite “/” para ver os blocos",
+        placeholder: str = "Type “/” to see the blocks",
         readonly: bool = False,
         **props: Any,
     ) -> None:

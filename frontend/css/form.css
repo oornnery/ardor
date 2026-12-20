@@ -16,7 +16,6 @@
       box-shadow var(--duration-fast);
     background: var(--primary);
     color: var(--primary-foreground);
-    box-shadow: var(--shadow-xs);
   }
   .ui-button.sm {
     height: 2rem;
@@ -60,17 +59,15 @@
   .ui-button.outline {
     background: var(--background);
     color: var(--foreground);
-    border-color: var(--border);
-  }
-  /* no escuro, como os campos (dark:bg-input/30); depois da regra acima, que ganharia na ordem */
-  :where(:root.dark) .ui-button.outline {
     border-color: var(--input);
+  }
+  /* in dark mode, like the fields (dark:bg-input/30); after the rule above, which would win by order */
+  :where(:root.dark) .ui-button.outline {
     background: color-mix(in oklab, var(--input) 30%, transparent);
   }
   .ui-button.ghost {
     background: transparent;
     color: var(--foreground);
-    box-shadow: none;
   }
   .ui-button.outline:hover,
   .ui-button.ghost:hover {
@@ -87,7 +84,6 @@
   .ui-button.link {
     background: none;
     color: var(--primary);
-    box-shadow: none;
     text-underline-offset: 4px;
   }
   .ui-button.link:hover {
@@ -148,7 +144,7 @@
   .ui-field-help.error {
     color: var(--destructive);
   }
-  /* sob a caixa de marcar, a descrição alinha com o texto do rótulo: caixa (1rem) + gap (0.5rem) */
+  /* under the checkbox, the description aligns with the label text: box (1rem) + gap (0.5rem) */
   .ui-field:has(> .ui-checkbox-row) > .ui-field-help {
     padding-left: 1.5rem;
   }
@@ -162,7 +158,6 @@
     border-radius: calc(var(--radius) - 2px);
     background: transparent;
     color: var(--muted-foreground);
-    box-shadow: var(--shadow-xs);
     transition:
       border-color var(--duration-fast),
       box-shadow var(--duration-fast);
@@ -183,7 +178,7 @@
   .ui-input:has([aria-invalid="true"]) {
     border-color: var(--destructive);
   }
-  /* botões dentro do campo: olho da senha e × de limpar */
+  /* buttons inside the field: password eye and clear × */
   .ui-input-action {
     display: inline-flex;
     flex: none;
@@ -218,7 +213,7 @@
     gap: 0.5rem;
     cursor: pointer;
   }
-  /* Switch(description=): linha de ajuste, texto à esquerda e o switch na ponta direita */
+  /* Switch(description=): settings row, text on the left and the switch at the right end */
   .ui-switch-row.setting {
     display: flex;
     justify-content: space-between;
@@ -295,7 +290,7 @@
     gap: 0.5rem;
     cursor: pointer;
   }
-  /* checkbox e radio desenhados (o nativo muda por sistema); o ✓ é uma máscara pintada com primary-foreground */
+  /* drawn checkbox and radio (the native look changes per system); the ✓ is a mask painted with primary-foreground */
   .ui-checkbox,
   .ui-radio {
     appearance: none;
@@ -309,7 +304,6 @@
     border: 1px solid var(--input);
     border-radius: 4px;
     background: transparent;
-    box-shadow: var(--shadow-xs);
     cursor: pointer;
     transition:
       border-color var(--duration-fast),
@@ -349,7 +343,7 @@
   :where(:root:not(.dark)) :is(.ui-checkbox, .ui-radio):not(:checked, :indeterminate) {
     border-color: color-mix(in oklab, var(--input) 60%, var(--muted-foreground));
   }
-  /* desabilitado tem opacidade 0.5: sem borda mais forte ele some no branco */
+  /* disabled has opacity 0.5: without a stronger border it disappears on white */
   :where(:root:not(.dark)) :is(.ui-checkbox, .ui-radio):disabled:not(:checked, :indeterminate) {
     border-color: var(--muted-foreground);
   }
@@ -421,15 +415,15 @@
   .ui-slider-input:disabled {
     cursor: not-allowed;
   }
-  /* o trilho é outro elemento: esmaece o conjunto, não só o input */
+  /* the track is another element: fade the whole set, not just the input */
   .ui-slider:has(.ui-slider-input:disabled) {
     opacity: 0.5;
   }
-  /* o anel de foco vai no polegar, não na caixa do input */
+  /* the focus ring goes on the thumb, not on the input box */
   .ui-slider-input:focus-visible {
     outline: none;
   }
-  /* no intervalo os dois inputs se sobrepõem: só os polegares recebem o ponteiro */
+  /* in a range the two inputs overlap: only the thumbs receive the pointer */
   .ui-slider.range .ui-slider-input {
     pointer-events: none;
   }
@@ -457,7 +451,7 @@
   .ui-slider-input:focus-visible::-webkit-slider-thumb {
     box-shadow: 0 0 0 4px color-mix(in oklab, var(--ring) 50%, transparent);
   }
-  /* show_value: balão com o valor sobre o cursor, só enquanto arrasta ou foca */
+  /* show_value: bubble with the value over the knob, only while dragging or focused */
   .ui-slider-bubble {
     position: absolute;
     bottom: calc(100% + 0.25rem);
@@ -478,7 +472,7 @@
   .ui-slider-input:is(:focus, :active) + .ui-slider-bubble {
     opacity: 1;
   }
-  /* vertical: mínimo embaixo; o trilho em pé usa writing-mode e inverte a direção do input */
+  /* vertical: minimum at the bottom; the upright track uses writing-mode and reverses the input direction */
   .ui-slider.vertical {
     flex-direction: column;
     width: fit-content;
@@ -542,7 +536,6 @@
     color: var(--foreground);
     font-size: var(--text-base);
     text-align: left;
-    box-shadow: var(--shadow-xs);
     cursor: pointer;
     transition:
       border-color var(--duration-fast),
@@ -677,7 +670,6 @@
     display: inline-flex;
     width: fit-content;
     border-radius: calc(var(--radius) - 2px);
-    box-shadow: var(--shadow-xs);
   }
   .ui-togglegroup > .ui-toggle {
     border-color: var(--input);
@@ -742,7 +734,7 @@
   .ui-tag-remove:hover {
     color: var(--foreground);
   }
-  /* campo desligado: a caixa esmaece e as etiquetas perdem o × */
+  /* disabled field: the box fades and the tags lose the × */
   .ui-tag-remove:disabled {
     display: none;
   }
@@ -787,7 +779,6 @@
     display: flex;
     width: fit-content;
     border-radius: calc(var(--radius) - 2px);
-    box-shadow: var(--shadow-xs);
   }
   .ui-otp-input {
     width: 2.25rem;

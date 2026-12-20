@@ -1,10 +1,13 @@
-"""Efeitos, parte 2: páginas, tema, janela e sistema.
+"""Effects, part 2: pages, theme, window and system.
 
-navigate, current_page, Outlet, set_theme, set_title, window, copy, focus, scroll_to, open_file, save_file,
-pick_folder, quit_app e lazy. O estado dessas demos é `SysState`, aninhado em `EffectsState.sys`.
+navigate, current_page, Outlet, set_theme, set_title, window, copy, focus, scroll_to, open_file,
+save_file, pick_folder, open_path, reveal_path, quit_app and lazy. The state of these demos is `SysState`, nested in
+`EffectsState.sys`.
 """
 
 from __future__ import annotations
+
+from pathlib import Path
 
 from ardor import (
     Alert,
@@ -25,8 +28,10 @@ from ardor import (
     lazy,
     navigate,
     open_file,
+    open_path,
     pick_folder,
     quit_app,
+    reveal_path,
     save_file,
     scroll_to,
     set_title,
@@ -37,27 +42,27 @@ from ardor import (
 from ..kit import demo, page, set_app_mode
 from ..registry import docs
 
-MODES = (("light", "Claro", "sun"), ("dark", "Escuro", "moon"), ("system", "Sistema", "monitor"))
-ROWS = tuple(f"Pedido #{1000 + n}" for n in range(1, 13))
-RENDERS = {"report": 0}  # quantas vezes `report_card` rodou: a prova de que o `lazy` pulou o resto
+MODES = (("light", "Light", "sun"), ("dark", "Dark", "moon"), ("system", "System", "monitor"))
+ROWS = tuple(f"Order #{1000 + n}" for n in range(1, 13))
+RENDERS = {"report": 0}  # how many times `report_card` ran: proof that `lazy` skipped the rest
 OUTLET_SNIPPET = """def layout(s):
     with Row():
         yield Sidebar(...)
         with Column():
             yield Header(...)
-            yield Outlet()   # aqui entra a página atual
+            yield Outlet()   # the current page goes here
 
 
 App(State(), pages={"home": home, "orders": orders}, layout=layout)"""
 
 
 class SysState(State):
-    name: Field = Field("Maria")
-    window_title: Field = Field("Vitrine do ardor")
+    name: Field = Field("Mary")
+    window_title: Field = Field("ardor showcase")
     link: Field = Field("https://ardor.dev/docs")
-    picked: str = "Nenhum arquivo escolhido."
-    saved: str = "Nenhum destino escolhido."
-    folder: str = "Nenhuma pasta escolhida."
+    picked: str = "No file chosen."
+    saved: str = "No destination chosen."
+    folder: str = "No folder chosen."
     total: int = 1280
     note: Field = Field()
     focus_hint: str = ""
@@ -68,49 +73,55 @@ class SysState(State):
 
     def apply_title(self) -> None:
         set_title(self.window_title.value.strip() or "ardor")
-        toast("Título da janela trocado", description=self.window_title.value)
+        toast("Window title changed", description=self.window_title.value)
 
     def do_window(self, action: str) -> None:
         window(action)  # ty: ignore[invalid-argument-type]
 
     def copy_link(self) -> None:
         copy(self.link.value)
-        toast("Link copiado", description=self.link.value)
+        toast("Link copied", description=self.link.value)
 
     def focus_name(self) -> None:
-        self.focus_hint = "O foco foi para o campo."
+        self.focus_hint = "Focus moved to the field."
         focus("fx-name")
 
     def jump(self, key: str) -> None:
         scroll_to(key)
 
     def choose_files(self) -> None:
-        open_file(SysState.files_picked, types=("Imagens (*.png;*.jpg)", "Todos (*.*)"), multiple=True)
+        open_file(SysState.files_picked, types=("Images (*.png;*.jpg)", "All (*.*)"), multiple=True)
 
     def files_picked(self, paths: tuple[str, ...]) -> None:
         self.picked = (
-            f"{len(paths)} arquivo(s): {', '.join(p.rsplit('/', 1)[-1] for p in paths)}" if paths else "Cancelado."
+            f"{len(paths)} file(s): {', '.join(p.rsplit('/', 1)[-1] for p in paths)}" if paths else "Cancelled."
         )
 
     def choose_destination(self) -> None:
-        save_file(SysState.destination_picked, name="relatorio.csv", types=("CSV (*.csv)",))
+        save_file(SysState.destination_picked, name="report.csv", types=("CSV (*.csv)",))
 
     def destination_picked(self, path: str) -> None:
-        self.saved = f"Salvaria em {path}" if path else "Cancelado."
+        self.saved = f"Would save to {path}" if path else "Cancelled."
 
     def choose_folder(self) -> None:
         pick_folder(SysState.folder_picked)
 
     def folder_picked(self, path: str) -> None:
-        self.folder = path or "Cancelado."
+        self.folder = path or "Cancelled."
+
+    def open_here(self) -> None:
+        open_path(Path.home())
+
+    def reveal_here(self) -> None:
+        reveal_path(Path(__file__))
 
     def ask_quit(self) -> None:
         self.quit_asked += 1
         confirm(
-            "A vitrine fecha agora e o que não foi salvo se perde.",
+            "The showcase closes now and anything unsaved is lost.",
             SysState.quit_now,
-            title="Fechar a vitrine?",
-            yes="Fechar",
+            title="Close the showcase?",
+            yes="Close",
             destructive=True,
         )
 
@@ -127,23 +138,23 @@ class SysState(State):
 def navigate_basic(s):
     with Row(gap=2, wrap=True, justify="center"):
         yield Button(
-            "Ir para Button", icon="mouse-pointer-click", variant="outline", on_click=SysState.go, value="button"
+            "Go to Button", icon="mouse-pointer-click", variant="outline", on_click=SysState.go, value="button"
         )
-        yield Button("Ir para Input", icon="text-cursor-input", variant="outline", on_click=SysState.go, value="input")
-        yield Button("Voltar ao Início", icon="house", variant="ghost", on_click=SysState.go, value="inicio")
+        yield Button("Go to Input", icon="text-cursor-input", variant="outline", on_click=SysState.go, value="input")
+        yield Button("Back to Home", icon="house", variant="ghost", on_click=SysState.go, value="home")
 
 
 @docs("effects", "navigate")
 def navigate_page(s):
     yield page(
         "navigate",
-        'Troca de página numa app com `App(pages=...)`: `navigate("orders")`, ou `navigate(-1)` para voltar.',
+        'Switches page in an app with `App(pages=...)`: `navigate("orders")`, or `navigate(-1)` to go back.',
         demo(
             navigate_basic,
-            "Padrão",
-            "Nome desconhecido dá erro na hora.",
+            "Default",
+            "An unknown name raises an error right away.",
         ),
-        props={"page": "O nome da página, ou `-1` para a anterior."},
+        props={"page": "The page name, or `-1` for the previous one."},
     )
 
 
@@ -152,7 +163,7 @@ def navigate_page(s):
 
 def current_basic(s):
     with Row(gap=2, align="center"):
-        yield Text("Você está em", muted=True)
+        yield Text("You are on", muted=True)
         yield Badge(current_page(), tone="outline")
 
 
@@ -160,8 +171,8 @@ def current_basic(s):
 def current_page_page(s):
     yield page(
         "current_page",
-        "O nome da página atual, para marcar o item ativo de um menu. Só dentro de uma view de `App(pages=...)`.",
-        demo(current_basic, "Padrão", "Os itens com `to=` (`NavItem`, `NavLink`) já usam isso sozinhos."),
+        "The name of the current page, to mark the active item of a menu. Only inside a view of `App(pages=...)`.",
+        demo(current_basic, "Default", "Items with `to=` (`NavItem`, `NavLink`) already use this by themselves."),
         props={},
     )
 
@@ -171,8 +182,8 @@ def current_page_page(s):
 
 def outlet_layout(s):
     yield Alert(
-        "Esta página está dentro de um Outlet",
-        "O layout da vitrine desenha a barra e o cabeçalho. O `Outlet()` põe aqui a página atual.",
+        "This page is inside an Outlet",
+        "The showcase layout draws the sidebar and the header. `Outlet()` puts the current page here.",
         icon="layout-panel-left",
     )
     yield Code(OUTLET_SNIPPET, lang="python")
@@ -182,11 +193,11 @@ def outlet_layout(s):
 def outlet_page(s):
     yield page(
         "Outlet",
-        "O lugar da página atual dentro do `layout` de `App(pages=..., layout=...)`.",
+        "The place of the current page inside the `layout` of `App(pages=..., layout=...)`.",
         demo(
             outlet_layout,
-            "Padrão",
-            "Só funciona no layout; fora dele, `Outlet()` dá erro. Veja `shell.py` desta vitrine.",
+            "Default",
+            "Works only in the layout; outside it, `Outlet()` raises an error. See `shell.py` of this showcase.",
             width=34,
         ),
         props={},
@@ -206,9 +217,9 @@ def theme_modes(s):
 def set_theme_page(s):
     yield page(
         "set_theme",
-        "Claro, escuro, ou o do sistema, que muda junto quando o sistema troca.",
-        demo(theme_modes, "Padrão", "Muda a vitrine inteira na hora."),
-        props={"mode": "`light`, `dark` ou `system`."},
+        "Light, dark, or the system one, which follows when the system changes.",
+        demo(theme_modes, "Default", "Changes the whole showcase at once."),
+        props={"mode": "`light`, `dark` or `system`."},
     )
 
 
@@ -216,17 +227,17 @@ def set_theme_page(s):
 
 
 def title_basic(s):
-    yield Input(s.effects.sys.window_title, label="Título da janela", on_submit=SysState.apply_title)
-    yield Button("Aplicar", icon="app-window", variant="outline", on_click=SysState.apply_title)
+    yield Input(s.effects.sys.window_title, label="Window title", on_submit=SysState.apply_title)
+    yield Button("Apply", icon="app-window", variant="outline", on_click=SysState.apply_title)
 
 
 @docs("effects", "set_title")
 def set_title_page(s):
     yield page(
         "set_title",
-        "Troca o título da janela. No navegador (`--web`), troca o da aba.",
-        demo(title_basic, "Padrão", width=22),
-        props={"title": "O novo título."},
+        "Changes the window title. In the browser (`--web`), changes the tab title.",
+        demo(title_basic, "Default", width=22),
+        props={"title": "The new title."},
     )
 
 
@@ -235,22 +246,30 @@ def set_title_page(s):
 
 def window_basic(s):
     with Row(gap=2, wrap=True, justify="center"):
-        yield Button("Maximizar", icon="maximize", variant="outline", on_click=SysState.do_window, value="maximize")
-        yield Button("Restaurar", icon="minimize", variant="outline", on_click=SysState.do_window, value="restore")
-        yield Button("Tela cheia", icon="expand", variant="outline", on_click=SysState.do_window, value="fullscreen")
-        yield Button("Sempre no topo", icon="pin", variant="outline", on_click=SysState.do_window, value="on_top")
-        yield Button("Soltar do topo", icon="pin-off", variant="outline", on_click=SysState.do_window, value="off_top")
+        yield Button("Maximize", icon="maximize", variant="outline", on_click=SysState.do_window, value="maximize")
+        yield Button("Restore", icon="minimize", variant="outline", on_click=SysState.do_window, value="restore")
+        yield Button("Bring to front", icon="app-window", variant="outline", on_click=SysState.do_window, value="focus")
+        yield Button("Full screen", icon="expand", variant="outline", on_click=SysState.do_window, value="fullscreen")
+        yield Button("Always on top", icon="pin", variant="outline", on_click=SysState.do_window, value="on_top")
+        yield Button(
+            "Release from top", icon="pin-off", variant="outline", on_click=SysState.do_window, value="off_top"
+        )
 
 
 @docs("effects", "window")
 def window_page(s):
     yield page(
         "window",
-        "Controla a janela nativa. No `--web` não faz nada.",
+        "Controls the native window. Does nothing in `--web`.",
         demo(
-            window_basic, "Padrão", 'Existe também `"minimize"`; ele ficou fora da demo para você não perder a janela.'
+            window_basic,
+            "Default",
+            'There is also `"minimize"`; it is left out of the demo so you do not lose the window.',
         ),
-        props={"action": "`minimize`, `maximize`, `restore`, `fullscreen`, `on_top` ou `off_top`."},
+        props={
+            "action": "`minimize`, `maximize`, `restore`, `focus`, `fullscreen`, `on_top` or `off_top`. "
+            '`focus_window()` is the same as `window("focus")`.'
+        },
     )
 
 
@@ -258,17 +277,17 @@ def window_page(s):
 
 
 def copy_basic(s):
-    yield Input(s.effects.sys.link, label="Link para compartilhar")
-    yield Button("Copiar link", icon="copy", variant="outline", on_click=SysState.copy_link)
+    yield Input(s.effects.sys.link, label="Link to share")
+    yield Button("Copy link", icon="copy", variant="outline", on_click=SysState.copy_link)
 
 
 @docs("effects", "copy")
 def copy_page(s):
     yield page(
         "copy",
-        "Copia um texto para a área de transferência.",
-        demo(copy_basic, "Padrão", "Cole em outro lugar para conferir.", width=22),
-        props={"text": "O texto a copiar."},
+        "Copies a text to the clipboard.",
+        demo(copy_basic, "Default", "Paste somewhere else to check.", width=22),
+        props={"text": "The text to copy."},
     )
 
 
@@ -276,18 +295,20 @@ def copy_page(s):
 
 
 def focus_basic(s):
-    yield Input(s.effects.sys.name, label="Nome", key="fx-name", placeholder="Maria")
-    yield Button("Focar o campo", icon="text-cursor", variant="outline", on_click=SysState.focus_name)
-    yield Text(s.effects.sys.focus_hint or "Clique no botão e digite sem tocar no campo.", muted=True, size="sm")
+    yield Input(s.effects.sys.name, label="Name", key="fx-name", placeholder="Mary")
+    yield Button("Focus the field", icon="text-cursor", variant="outline", on_click=SysState.focus_name)
+    yield Text(
+        s.effects.sys.focus_hint or "Click the button and type without touching the field.", muted=True, size="sm"
+    )
 
 
 @docs("effects", "focus")
 def focus_page(s):
     yield page(
         "focus",
-        "Põe o foco no componente que tem essa `key=`. Útil depois de um erro de formulário.",
-        demo(focus_basic, "Padrão", 'O campo tem `key="fx-name"`; o handler chama `focus("fx-name")`.', width=22),
-        props={"key": "A `key=` do componente."},
+        "Puts the focus on the component with that `key=`. Useful after a form error.",
+        demo(focus_basic, "Default", 'The field has `key="fx-name"`; the handler calls `focus("fx-name")`.', width=22),
+        props={"key": "The component `key=`."},
     )
 
 
@@ -296,8 +317,8 @@ def focus_page(s):
 
 def scroll_basic(s):
     with Row(gap=2):
-        yield Button("Ir ao último", icon="arrow-down", variant="outline", on_click=SysState.jump, value="fx-last")
-        yield Button("Voltar ao primeiro", icon="arrow-up", variant="outline", on_click=SysState.jump, value="fx-first")
+        yield Button("Go to the last", icon="arrow-down", variant="outline", on_click=SysState.jump, value="fx-last")
+        yield Button("Back to the first", icon="arrow-up", variant="outline", on_click=SysState.jump, value="fx-first")
     with Scroll(
         css={"height": "9rem", "width": "100%", "border": "1px solid var(--border)", "border-radius": "var(--radius)"}
     ):
@@ -310,9 +331,9 @@ def scroll_basic(s):
 def scroll_to_page(s):
     yield page(
         "scroll_to",
-        "Rola até o componente que tem essa `key=`.",
-        demo(scroll_basic, "Padrão", "Dois botões, duas `key=`.", width=22),
-        props={"key": "A `key=` do componente."},
+        "Scrolls to the component with that `key=`.",
+        demo(scroll_basic, "Default", "Two buttons, two `key=`s.", width=22),
+        props={"key": "The component `key=`."},
     )
 
 
@@ -320,7 +341,7 @@ def scroll_to_page(s):
 
 
 def open_basic(s):
-    yield Button("Escolher imagens", icon="image", variant="outline", on_click=SysState.choose_files)
+    yield Button("Pick images", icon="image", variant="outline", on_click=SysState.choose_files)
     yield Text(s.effects.sys.picked, muted=True, size="sm")
 
 
@@ -328,12 +349,12 @@ def open_basic(s):
 def open_file_page(s):
     yield page(
         "open_file",
-        "Diálogo nativo de abrir arquivos. O handler recebe a tupla de caminhos. Só no modo nativo.",
-        demo(open_basic, "Padrão", "Só abre quando você clica; cancelar manda uma tupla vazia.", width=24),
+        "Native open-file dialog. The handler receives the tuple of paths. Native mode only.",
+        demo(open_basic, "Default", "It opens only on click; cancelling sends an empty tuple.", width=24),
         props={
-            "on_pick": "Handler que recebe a tupla de caminhos.",
-            "types": "Filtros, como `Imagens (*.png;*.jpg)`.",
-            "multiple": "Permite escolher vários.",
+            "on_pick": "Handler that receives the tuple of paths.",
+            "types": "Filters, such as `Images (*.png;*.jpg)`.",
+            "multiple": "Allows picking several.",
         },
     )
 
@@ -342,7 +363,7 @@ def open_file_page(s):
 
 
 def save_basic(s):
-    yield Button("Escolher destino", icon="save", variant="outline", on_click=SysState.choose_destination)
+    yield Button("Pick destination", icon="save", variant="outline", on_click=SysState.choose_destination)
     yield Text(s.effects.sys.saved, muted=True, size="sm")
 
 
@@ -350,12 +371,12 @@ def save_basic(s):
 def save_file_page(s):
     yield page(
         "save_file",
-        "Diálogo nativo de salvar. O handler recebe o caminho; gravar é com você. Só no modo nativo.",
-        demo(save_basic, "Padrão", "A demo só mostra o caminho: nada é gravado.", width=24),
+        "Native save dialog. The handler receives the path; writing is up to you. Native mode only.",
+        demo(save_basic, "Default", "The demo only shows the path: nothing is written.", width=24),
         props={
-            "on_pick": "Handler que recebe o caminho.",
-            "name": "Nome sugerido.",
-            "types": "Filtros do diálogo.",
+            "on_pick": "Handler that receives the path.",
+            "name": "Suggested name.",
+            "types": "Dialog filters.",
         },
     )
 
@@ -364,7 +385,7 @@ def save_file_page(s):
 
 
 def folder_basic(s):
-    yield Button("Escolher pasta", icon="folder-open", variant="outline", on_click=SysState.choose_folder)
+    yield Button("Pick folder", icon="folder-open", variant="outline", on_click=SysState.choose_folder)
     yield Text(s.effects.sys.folder, muted=True, size="sm", truncate=True)
 
 
@@ -372,9 +393,30 @@ def folder_basic(s):
 def pick_folder_page(s):
     yield page(
         "pick_folder",
-        "Diálogo nativo de escolher uma pasta. O handler recebe o caminho. Só no modo nativo.",
-        demo(folder_basic, "Padrão", width=24),
-        props={"on_pick": "Handler que recebe o caminho."},
+        "Native pick-folder dialog. The handler receives the path. Native mode only.",
+        demo(folder_basic, "Default", width=24),
+        props={"on_pick": "Handler that receives the path."},
+    )
+
+
+# ---------------------------------------------------------------- open_path
+
+
+def open_path_basic(s):
+    with Row(gap=2, wrap=True, justify="center"):
+        yield Button("Open the home folder", icon="folder-open", variant="outline", on_click=SysState.open_here)
+        yield Button("Show this file", icon="folder-search", variant="outline", on_click=SysState.reveal_here)
+
+
+@docs("effects", "open_path")
+def open_path_page(s):
+    yield page(
+        "open_path",
+        "Opens a file or a folder in the system default app; `reveal_path` shows the file in the file "
+        "manager. The path must exist and a URL does not count. Nothing is opened in `--web`.",
+        demo(open_path_basic, "Default", "Really opens in native mode; the `Tester` only records the request."),
+        also=("reveal_path",),
+        props={"path": "The path of an existing file or folder."},
     )
 
 
@@ -382,16 +424,20 @@ def pick_folder_page(s):
 
 
 def quit_basic(s):
-    yield Button("Fechar a vitrine", icon="power", variant="destructive", on_click=SysState.ask_quit)
+    yield Button("Close the showcase", icon="power", variant="destructive", on_click=SysState.ask_quit)
 
 
 @docs("effects", "quit_app")
 def quit_app_page(s):
     yield page(
         "quit_app",
-        "Fecha a app. Peça uma confirmação antes: quem clica sem querer perde o trabalho.",
+        "Closes the app. Ask for confirmation first: a stray click loses the work. "
+        "In an `on_close`, `keep_open()` cancels the window close (to minimize instead of closing); "
+        "`quit_app()` really closes.",
         demo(
-            quit_basic, "Com confirmação", 'O botão só abre um `confirm`; o `quit_app()` está no handler do "Fechar".'
+            quit_basic,
+            "With confirmation",
+            'The button only opens a `confirm`; `quit_app()` is in the "Close" handler.',
         ),
         props={},
     )
@@ -402,30 +448,30 @@ def quit_app_page(s):
 
 def report_card(total: int):
     RENDERS["report"] += 1
-    yield Stat("Vendas do mês", f"R$ {total:,}".replace(",", "."), delta="+12%", tone="success")
+    yield Stat("Monthly sales", f"${total:,}", delta="+12%", tone="success")
 
 
 def lazy_basic(s):
-    yield Input(s.effects.sys.note, label="Anotação (muda o estado, não o cartão)")
+    yield Input(s.effects.sys.note, label="Note (changes the state, not the card)")
     yield lazy(report_card, s.effects.sys.total)
-    yield Button("Vender mais", icon="plus", variant="outline", on_click=SysState.grow)
-    yield Text(f"report_card rodou {RENDERS['report']} vez(es).", muted=True, size="sm")
+    yield Button("Sell more", icon="plus", variant="outline", on_click=SysState.grow)
+    yield Text(f"report_card ran {RENDERS['report']} time(s).", muted=True, size="sm")
 
 
 @docs("effects", "lazy")
 def lazy_page(s):
     yield page(
         "lazy",
-        "Reaproveita a subárvore de uma função enquanto os argumentos não mudam: o diff pula tudo isso.",
+        "Reuses the subtree of a function while the arguments do not change: the diff skips all of it.",
         demo(
             lazy_basic,
-            "Padrão",
-            "Digite na anotação: o contador não sobe. Clique em Vender mais: sobe uma vez.",
+            "Default",
+            "Type in the note: the counter does not go up. Click Sell more: it goes up once.",
             width=22,
         ),
         props={
-            "fn": "A função que desenha (um gerador).",
-            "args": "Os argumentos; precisam ser comparáveis por hash.",
-            "key": "Identidade opcional.",
+            "fn": "The function that draws (a generator).",
+            "args": "The arguments; they must be comparable by hash.",
+            "key": "Optional identity.",
         },
     )

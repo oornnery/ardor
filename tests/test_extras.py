@@ -1,4 +1,4 @@
-"""Fieldset, Banner, DescriptionList, RelativeTime e FileDrop pela app inteira."""
+"""Fieldset, Banner, DescriptionList, RelativeTime and FileDrop through the whole app."""
 
 from datetime import datetime, timedelta
 
@@ -36,10 +36,10 @@ class S(State):
 
 def view(s: S):
     if s.shown:
-        yield Banner("Nova versão.", tone="info", icon="info", on_close=S.dismiss, key="banner")
-    with Fieldset(legend="Endereço", description="Onde entregar.", disabled=s.locked, key="fs"):
+        yield Banner("New version.", tone="info", icon="info", on_close=S.dismiss, key="banner")
+    with Fieldset(legend="Address", description="Where to deliver.", disabled=s.locked, key="fs"):
         yield Input("", label="Rua")
-    yield DescriptionList({"Nome": "Ana", "Plano": "Pro"}, key="dl")
+    yield DescriptionList({"Name": "Ana", "Plan": "Pro"}, key="dl")
     yield FileDrop(on_pick=S.got, title="Soltar", multiple=True, key="drop")
 
 
@@ -47,11 +47,11 @@ def test_banner_close_runs_handler_and_removes_it():
     t = Tester(App(S(), view))
     t.send("banner", "close")
     assert not t.state.shown
-    assert "Nova versão." not in t.texts()
+    assert "New version." not in t.texts()
 
 
 def test_banner_without_on_close_has_no_close_event():
-    assert "close" not in Banner("Aviso").events
+    assert "close" not in Banner("Notice").events
 
 
 def test_fieldset_disabled_follows_state():
@@ -72,13 +72,13 @@ def test_description_list_rejects_bad_orientation():
 @pytest.mark.parametrize(
     ("delta", "text"),
     [
-        (timedelta(seconds=10), "agora"),
-        (timedelta(minutes=3), "há 3 min"),
-        (timedelta(hours=2), "há 2 h"),
-        (timedelta(days=1), "há 1 dia"),
-        (timedelta(days=65), "há 2 meses"),
-        (timedelta(days=800), "há 2 anos"),
-        (-timedelta(days=3), "em 3 dias"),
+        (timedelta(seconds=10), "now"),
+        (timedelta(minutes=3), "3 min ago"),
+        (timedelta(hours=2), "2 h ago"),
+        (timedelta(days=1), "1 day ago"),
+        (timedelta(days=65), "2 months ago"),
+        (timedelta(days=800), "2 years ago"),
+        (-timedelta(days=3), "in 3 days"),
     ],
 )
 def test_relative_time_text(delta, text):
@@ -100,8 +100,8 @@ def test_file_drop_click_opens_dialog_and_delivers_paths():
 
 
 def test_alert_close_event_only_with_on_close():
-    assert "close" in Alert("Oi", on_close=S.dismiss).events
-    assert "close" not in Alert("Oi").events
+    assert "close" in Alert("Hi", on_close=S.dismiss).events
+    assert "close" not in Alert("Hi").events
 
 
 def test_accordion_single_is_a_prop_only_when_set():

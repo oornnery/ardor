@@ -1,4 +1,4 @@
-"""Chat: Chat, ChatMessage, ChatInput e os blocos de agente (ChatThinking, ChatTool, ChatSuggestions)."""
+"""Chat: Chat, ChatMessage, ChatInput and the agent blocks (ChatThinking, ChatTool, ChatSuggestions)."""
 
 from __future__ import annotations
 
@@ -26,30 +26,30 @@ from ..kit import demo, page
 from ..registry import docs
 from ._media import portrait
 
-BOT = "Assistente"
+BOT = "Assistant"
 REPLY = (
-    "Claro! Aqui vai um exemplo em **Python**:\n\n"
+    "Sure! Here is an example in **Python**:\n\n"
     "```python\nfrom ardor import Chat, ChatMessage\n\n"
-    'with Chat():\n    yield ChatMessage("Oi", role="user")\n```\n\n'
-    "O texto chega aos poucos e o chat acompanha o fim, a menos que você role para cima."
+    'with Chat():\n    yield ChatMessage("Hi", role="user")\n```\n\n'
+    "The text arrives bit by bit and the chat follows the end, unless you scroll up."
 )
 WORDS_PER_CHUNK = 2
 CHUNK_DELAY_S = 0.06
 THINK_DELAY_S = 0.8
 
-SUGGESTIONS = ("O que você sabe fazer?", "Resuma os arquivos anexados", "Explique o Chat do Ardor")
-FOLLOW_UPS = ("Mostre um exemplo", "Resuma em uma frase")
-THOUGHT = "Vou consultar a documentação do Ardor e depois montar a resposta com um exemplo curto."
-THOUGHT_S = 2  # o tempo mostrado em "Pensou por Ns"
+SUGGESTIONS = ("What can you do?", "Summarize the attached files", "Explain the ardor Chat")
+FOLLOW_UPS = ("Show an example", "Summarize in one sentence")
+THOUGHT = "I will check the ardor docs and then build the answer with a short example."
+THOUGHT_S = 2  # the time shown in "Thought for Ns"
 TOOL_DELAY_S = 1.2
 MAX_ATTACHED = 5
 
-type Msg = tuple[str, str, bool]  # (papel, texto, pensando)
-type Turn = tuple[str, str, str, str]  # (papel, texto, raciocínio, fase: think | tool | write | done)
+type Msg = tuple[str, str, bool]  # (role, text, thinking)
+type Turn = tuple[str, str, str, str]  # (role, text, reasoning, phase: think | tool | write | done)
 
 
 def agent(prompt: str):
-    """O agente simulado: pensa (raciocínio aos poucos), chama uma ferramenta e responde em streaming."""
+    """The simulated agent: thinks (reasoning bit by bit), calls a tool and answers by streaming."""
     for word in THOUGHT.split(" "):
         time.sleep(CHUNK_DELAY_S)
         yield "thought", word + " "
@@ -63,7 +63,7 @@ def agent(prompt: str):
 
 
 def stream(prompt: str):
-    """Uma resposta simulada: primeiro "pensa", depois entrega o texto em pedaços."""
+    """A simulated answer: first it "thinks", then it delivers the text in chunks."""
     time.sleep(THINK_DELAY_S)
     words = REPLY.split(" ")
     for i in range(0, len(words), WORDS_PER_CHUNK):
@@ -77,7 +77,7 @@ def wait(seconds: float) -> None:
 
 class ChatState(State):
     composer: Field = Field()
-    messages: tuple[Msg, ...] = (("assistant", "Olá! Pergunte qualquer coisa. Eu respondo com **Markdown**.", False),)
+    messages: tuple[Msg, ...] = (("assistant", "Hello! Ask anything. I answer with **Markdown**.", False),)
     busy: bool = False
     note: Field = Field()
     last: str = ""
@@ -114,17 +114,17 @@ class ChatState(State):
         cancel("chat-reply")
         self.busy = False
         *rest, (role, text, _) = self.messages
-        self.messages = (*rest, (role, text or "_Resposta interrompida._", False))
+        self.messages = (*rest, (role, text or "_Answer interrupted._", False))
 
     def reset(self) -> None:
         self.messages = self.messages[:1]
 
-    # ---- agente
+    # ---- agent
 
     def ask(self, text: str) -> None:
         names = ", ".join(name for name, _ in self.files)
-        shown = f"{text}\n\n_Anexos: {names}_" if self.files else text
-        self.turns = (*self.turns, ("user", shown or "(sem texto)", "", "done"))
+        shown = f"{text}\n\n_Attachments: {names}_" if self.files else text
+        self.turns = (*self.turns, ("user", shown or "(no text)", "", "done"))
         self.agent_input, self.files, self.rating = Field(), (), None
         self._run(text)
 
@@ -148,7 +148,7 @@ class ChatState(State):
         cancel("agent")
         self.working = False
         *rest, (role, text, thought, _) = self.turns
-        self.turns = (*rest, (role, text or "_Resposta interrompida._", thought, "done"))
+        self.turns = (*rest, (role, text or "_Answer interrupted._", thought, "done"))
 
     def retry(self) -> None:
         *rest, (_, _, _, _) = self.turns
@@ -184,7 +184,7 @@ class ChatState(State):
 
     def copy_text(self, text: str) -> None:
         copy(text)
-        toast("Copiado")
+        toast("Copied")
 
     def note_send(self, text: str) -> None:
         self.last, self.loading, self.note, self.files = text, True, Field(), ()
@@ -204,7 +204,7 @@ class ChatState(State):
 def chat_agent(s):
     a = s.chat
     with Column(gap=3, width="100%"):
-        with Chat(height=104, width="100%", empty="Pergunte algo ao agente"):
+        with Chat(height=104, width="100%", empty="Ask the agent something"):
             if not a.turns:
                 yield ChatSuggestions(*SUGGESTIONS, on_pick=ChatState.ask)
             last = len(a.turns) - 1
@@ -227,10 +227,10 @@ def chat_agent(s):
                     )
                     if phase != "think":
                         yield ChatTool(
-                            "buscar_docs",
+                            "search_docs",
                             status="running" if phase == "tool" else "done",
-                            input={"consulta": "Chat do Ardor"},
-                            output={"resultados": 3} if phase != "tool" else None,
+                            input={"query": "ardor Chat"},
+                            output={"results": 3} if phase != "tool" else None,
                         )
         if a.turns and not a.working:
             yield ChatSuggestions(*FOLLOW_UPS, on_pick=ChatState.ask)
@@ -242,13 +242,13 @@ def chat_agent(s):
             attachments=a.files,
             on_attach=ChatState.attach,
             on_remove=ChatState.unattach,
-            placeholder="Escreva, anexe um arquivo ou cole uma imagem",
+            placeholder="Write, attach a file or paste an image",
         )
 
 
 def chat_basic(s):
     with Column(gap=3, width="100%"):
-        with Chat(height=80, width="100%", empty="Nenhuma mensagem ainda"):
+        with Chat(height=80, width="100%", empty="No messages yet"):
             for i, (role, text, pending) in enumerate(s.chat.messages):
                 yield ChatMessage(
                     text,
@@ -263,43 +263,43 @@ def chat_basic(s):
             on_submit=ChatState.send,
             loading=s.chat.busy,
             on_stop=ChatState.stop,
-            placeholder="Escreva uma mensagem (Enter envia, Shift+Enter quebra a linha)",
+            placeholder="Write a message (Enter sends, Shift+Enter breaks the line)",
         )
-        yield Button("Recomeçar", variant="ghost", size="sm", on_click=ChatState.reset)
+        yield Button("Start over", variant="ghost", size="sm", on_click=ChatState.reset)
 
 
 def chat_empty(s):
-    with Chat(height=56, width="100%", empty="Como posso ajudar?"):
-        yield ChatSuggestions("Resumir um texto", "Explicar um erro", "Escrever um e-mail", on_pick=ChatState.pick)
-    yield Text(f"Escolhida: {s.chat.picked}" if s.chat.picked else "Nenhuma sugestão escolhida", tone="muted")
+    with Chat(height=56, width="100%", empty="How can I help?"):
+        yield ChatSuggestions("Summarize a text", "Explain an error", "Write an email", on_pick=ChatState.pick)
+    yield Text(f"Picked: {s.chat.picked}" if s.chat.picked else "No suggestion picked", tone="muted")
 
 
 @docs("chat", "Chat")
 def chat_page(s):
     yield page(
         "Chat",
-        "A conversa: uma área rolável que acompanha o fim quando chega mensagem ou o texto da última cresce. "
-        "Se você rolar para cima, ela para de seguir e mostra um botão para voltar ao fim; uma mensagem sua "
-        "sempre leva ao fim.",
+        "The conversation: a scrollable area that follows the end when a message arrives or the last one grows. "
+        "If you scroll up, it stops following and shows a button to jump back to the end; a message of yours "
+        "always goes to the end.",
         demo(
             chat_agent,
-            "Agente",
-            "Pensa, chama uma ferramenta e responde em streaming. Anexe (clipe, colar imagem ou arrastar), "
-            "use as sugestões, copie, dê 👍/👎, tente de novo ou edite sua última mensagem.",
+            "Agent",
+            "Thinks, calls a tool and answers by streaming. Attach (clip, paste an image or drag), "
+            "use the suggestions, copy, give 👍/👎, retry or edit your last message.",
             width=48,
         ),
         demo(
             chat_basic,
-            "Conversa",
-            "Envie algo: a resposta simulada chega em pedaços, com os três pontos antes, e o botão vira Parar.",
+            "Conversation",
+            "Send something: the simulated answer arrives in chunks, after three dots; the button becomes Stop.",
             width=44,
         ),
-        demo(chat_empty, "Vazio e sugestões", "`empty=` e um `ChatSuggestions` aparecem sem mensagens.", width=36),
+        demo(chat_empty, "Empty and suggestions", "`empty=` and a `ChatSuggestions` show with no messages.", width=36),
         props={
-            "empty": "Texto mostrado enquanto não há mensagens.",
-            "height": "Altura da área: número na escala ou CSS.",
-            "ChatSuggestions(*textos)": "Chips de sugestão: cada texto vira um botão.",
-            "ChatSuggestions on_pick": "Handler que recebe o texto clicado (um dos oferecidos).",
+            "empty": "Text shown while there are no messages.",
+            "height": "Height of the area: a scale number or CSS.",
+            "ChatSuggestions(*texts)": "Suggestion chips: each text becomes a button.",
+            "ChatSuggestions on_pick": "Handler that receives the clicked text (one of those offered).",
         },
         also=("ChatMessage", "ChatInput", "ChatThinking", "ChatTool", "ChatSuggestions"),
     )
@@ -310,25 +310,25 @@ def chat_page(s):
 
 def message_roles(s):
     with Chat(height=96, width="100%"):
-        yield ChatMessage("Como faço uma lista em Python?", role="user", name="Você", time="10:02")
+        yield ChatMessage("How do I make a list in Python?", role="user", name="You", time="10:02")
         yield ChatMessage(
-            'Com colchetes: `nomes = ["Ana", "Bia"]`.\n\n- `append` acrescenta\n- `pop` remove o último',
+            'With brackets: `names = ["Ann", "Bea"]`.\n\n- `append` adds\n- `pop` removes the last',
             role="assistant",
             name=BOT,
             avatar=portrait("#6366f1"),
             time="10:02",
         )
-        yield ChatMessage("A conversa foi arquivada", role="system")
-        yield ChatMessage("Obrigado!", role="user")
+        yield ChatMessage("The conversation was archived", role="system")
+        yield ChatMessage("Thanks!", role="user")
 
 
 def message_ready(s):
     a = s.chat
     with Column(gap=2, width="100%"):
         with Chat(height=64, width="100%"):
-            yield ChatMessage("Qual a capital da França?", role="user", on_edit=ChatState.edited_to)
+            yield ChatMessage("What is the capital of France?", role="user", on_edit=ChatState.edited_to)
             yield ChatMessage(
-                "A capital da França é **Paris**.",
+                "The capital of France is **Paris**.",
                 name=BOT,
                 avatar=True,
                 on_copy=True,
@@ -336,27 +336,27 @@ def message_ready(s):
                 on_feedback=ChatState.rate,
                 feedback=a.rating,
             )
-        yield Text(f"Tentativas: {a.retries} · Feedback: {a.rating or '-'} · Editado: {a.edited or '-'}", tone="muted")
+        yield Text(f"Retries: {a.retries} · Feedback: {a.rating or '-'} · Edited: {a.edited or '-'}", tone="muted")
 
 
 def message_actions(s):
-    text = "Use `copy(texto)` num handler para levar o texto à área de transferência."
+    text = "Use `copy(text)` in a handler to put the text on the clipboard."
     with Chat(height=48, width="100%"):
         yield ChatMessage(
             text,
-            Button(icon="copy", variant="ghost", size="sm", tooltip="Copiar", on_click=ChatState.copy_text, value=text),
-            Button(icon="thumbs-up", variant="ghost", size="sm", tooltip="Gostei"),
+            Button(icon="copy", variant="ghost", size="sm", tooltip="Copy", on_click=ChatState.copy_text, value=text),
+            Button(icon="thumbs-up", variant="ghost", size="sm", tooltip="Like"),
             name=BOT,
             avatar=True,
         )
 
 
 def message_blocks():
-    with Chat(height=96, width="100%"), ChatMessage("Achei três resultados.", name=BOT, avatar=True):
-        yield ChatThinking("Preciso **buscar** na documentação antes de responder.", duration=2.4, open=True)
-        yield ChatTool("buscar_docs", status="done", input={"consulta": "chat"}, output={"resultados": 3})
-        yield ChatTool("abrir_arquivo", status="error", input="README.md", output="Arquivo não encontrado")
-        yield ChatTool("resumir", status="running", input={"itens": 3})
+    with Chat(height=96, width="100%"), ChatMessage("Found three results.", name=BOT, avatar=True):
+        yield ChatThinking("I need to **search** the docs before answering.", duration=2.4, open=True)
+        yield ChatTool("search_docs", status="done", input={"query": "chat"}, output={"results": 3})
+        yield ChatTool("open_file", status="error", input="README.md", output="File not found")
+        yield ChatTool("summarize", status="running", input={"items": 3})
 
 
 def message_pending():
@@ -368,37 +368,37 @@ def message_pending():
 def chat_message_page(s):
     yield page(
         "ChatMessage",
-        "Uma mensagem em Markdown. O usuário fica à direita, numa bolha discreta; o assistente à esquerda, sem bolha.",
-        demo(message_roles, "Papéis", "`user`, `assistant` e `system`, com nome, avatar e hora.", width=44),
+        "A Markdown message. The user is on the right, in a subtle bubble; the assistant on the left, with none.",
+        demo(message_roles, "Roles", "`user`, `assistant` and `system`, with name, avatar and time.", width=44),
         demo(
             message_ready,
-            "Ações prontas",
-            "Passe o mouse (ou foque) na mensagem: copiar não passa pelo Python; tentar de novo, 👍/👎 e editar "
-            "(só `user`: Enter confirma, Esc cancela) chamam o handler. Na última, ficam sempre visíveis.",
+            "Ready actions",
+            "Hover (or focus) the message: copy does not go through Python; retry, 👍/👎 and edit "
+            "(`user` only: Enter confirms, Esc cancels) call the handler. On the last one they are always visible.",
             width=44,
         ),
-        demo(message_actions, "Ações soltas", "Os filhos que não são blocos ficam abaixo da mensagem.", width=44),
+        demo(message_actions, "Loose actions", "Children that are not blocks go below the message.", width=44),
         demo(
             message_blocks,
-            "Raciocínio e ferramentas",
-            "`ChatThinking` e `ChatTool` ficam acima do texto; clique para abrir a entrada e a saída.",
+            "Reasoning and tools",
+            "`ChatThinking` and `ChatTool` sit above the text; click to open the input and output.",
             width=44,
         ),
-        demo(message_pending, "Pensando", "`pending=True` mostra três pontos animados.", width=30),
+        demo(message_pending, "Thinking", "`pending=True` shows three animated dots.", width=30),
         props={
-            "text": "O conteúdo, em Markdown (blocos de código têm botão de copiar).",
-            "role": "'user', 'assistant' (padrão) ou 'system'.",
-            "name": "Nome mostrado acima da mensagem.",
-            "avatar": "Uma imagem, ou `True` para as iniciais de `name`.",
-            "time": "Hora ou data mostrada ao lado do nome.",
-            "pending": "Mostra três pontos animados: a resposta está a caminho.",
-            "on_copy": "`True` mostra o botão de copiar o texto (feito na página, sem handler).",
-            "on_retry": "Handler (sem dado) do botão de tentar de novo.",
-            "on_edit": "Só `role='user'`: handler que recebe o texto novo.",
-            "on_feedback": "Handler que recebe 'up' ou 'down'.",
-            "feedback": "'up' ou 'down': o polegar marcado agora.",
-            "ChatThinking(text)": "Raciocínio recolhível, em Markdown. `open`, `duration` (segundos) e `pending`.",
-            "ChatTool(name)": "Chamada de ferramenta. `status` ('running', 'done', 'error'), `input` e `output`.",
+            "text": "The content, in Markdown (code blocks have a copy button).",
+            "role": "'user', 'assistant' (default) or 'system'.",
+            "name": "Name shown above the message.",
+            "avatar": "An image, or `True` for the initials of `name`.",
+            "time": "Time or date shown beside the name.",
+            "pending": "Shows three animated dots: the answer is on its way.",
+            "on_copy": "`True` shows the copy-text button (done in the page, no handler).",
+            "on_retry": "Handler (no data) of the retry button.",
+            "on_edit": "`role='user'` only: handler that receives the new text.",
+            "on_feedback": "Handler that receives 'up' or 'down'.",
+            "feedback": "'up' or 'down': the thumb marked now.",
+            "ChatThinking(text)": "Collapsible reasoning, in Markdown. `open`, `duration` (seconds) and `pending`.",
+            "ChatTool(name)": "Tool call. `status` ('running', 'done', 'error'), `input` and `output`.",
         },
     )
 
@@ -413,9 +413,9 @@ def input_basic(s):
             on_submit=ChatState.note_send,
             loading=s.chat.loading,
             on_stop=ChatState.note_stop,
-            placeholder="Escreva e tecle Enter",
+            placeholder="Write and press Enter",
         )
-        yield Text(f"Enviado: {s.chat.last}" if s.chat.last else "Nada enviado ainda", tone="muted")
+        yield Text(f"Sent: {s.chat.last}" if s.chat.last else "Nothing sent yet", tone="muted")
 
 
 def input_attach(s):
@@ -426,40 +426,40 @@ def input_attach(s):
             attachments=s.chat.files,
             on_attach=ChatState.attach,
             on_remove=ChatState.unattach,
-            placeholder="Anexe com o clipe, cole uma imagem ou arraste um arquivo",
+            placeholder="Attach with the clip, paste an image or drag a file",
         )
-        yield Text(f"Enviado: {s.chat.last}" if s.chat.last else "Nada enviado ainda", tone="muted")
+        yield Text(f"Sent: {s.chat.last}" if s.chat.last else "Nothing sent yet", tone="muted")
 
 
 @docs("chat", "ChatInput")
 def chat_input_page(s):
     yield page(
         "ChatInput",
-        "O campo de envio: cresce até um limite, Enter envia, Shift+Enter quebra a linha. "
-        "Com `loading=True` o botão de enviar vira Parar.",
+        "The send field: grows up to a limit, Enter sends, Shift+Enter breaks the line. "
+        "With `loading=True` the send button becomes Stop.",
         demo(
             input_basic,
-            "Enviar e parar",
-            "Enviar leva 3 segundos; nesse tempo o botão vira Parar. Texto vazio não envia.",
+            "Send and stop",
+            "Sending takes 3 seconds; meanwhile the button becomes Stop. Empty text does not send.",
             width=36,
         ),
         demo(
             input_attach,
-            "Anexos",
-            "Os anexos viram chips removíveis; enviar vale com o texto vazio. Arrastar arquivo traz o caminho "
-            "real só no app nativo.",
+            "Attachments",
+            "Attachments become removable chips; sending works with empty text. Dragging a file brings the real "
+            "path only in the native app.",
             width=36,
         ),
         props={
-            "target": "O rascunho: um `Field` do estado (`s.chat.composer`) ou um texto fixo.",
-            "on_submit": "Handler que recebe o texto enviado. Guardar e limpar o rascunho é com ele.",
-            "placeholder": "Texto de apoio do campo.",
-            "disabled": "Desliga o campo e o envio.",
-            "loading": "Troca o botão de enviar pelo de parar.",
-            "on_stop": "Handler do botão de parar.",
-            "attachments": "Lista de nomes ou `(nome, tamanho em bytes)`, mostrada como chips removíveis (até 10).",
-            "on_attach": "Handler que recebe os arquivos (nome, tamanho, tipo e, no nativo, caminho). Liga o clipe, "
-            "o colar imagem e o soltar arquivo.",
-            "on_remove": "Handler que recebe o índice do anexo removido.",
+            "target": "The draft: a state `Field` (`s.chat.composer`) or a fixed text.",
+            "on_submit": "Handler that receives the sent text. Storing and clearing the draft is up to it.",
+            "placeholder": "Hint text of the field.",
+            "disabled": "Turns off the field and sending.",
+            "loading": "Swaps the send button for the stop one.",
+            "on_stop": "Handler of the stop button.",
+            "attachments": "List of names or `(name, size in bytes)`, shown as removable chips (up to 10).",
+            "on_attach": "Handler that receives the files (name, size, type and, in native, path). Wires the clip, "
+            "image paste and file drop.",
+            "on_remove": "Handler that receives the index of the removed attachment.",
         },
     )

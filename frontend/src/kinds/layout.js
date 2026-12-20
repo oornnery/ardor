@@ -1,4 +1,4 @@
-// Layout: linha, coluna, grade, estrutura, sidebar, scroll e fit.
+// Layout: row, column, grid, structure, sidebar, scroll and fit.
 
 UI.kind("row", {
   create(node) {
@@ -45,7 +45,7 @@ UI.kind("span", {
   },
 });
 
-// ---------------------------------------------------------------- estrutura
+// ---------------------------------------------------------------- structure
 
 UI.kind("stack", { create: () => UI.h("div", "ui-stack") });
 UI.kind("center", { create: () => UI.h("div", "ui-center") });
@@ -54,8 +54,8 @@ UI.kind("page", {
   create: () => UI.h("main", "ui-page"),
   update(el, prop) {
     if (prop !== "route") return false;
-    el.scrollTop = 0; // página nova começa no topo
-    UI.replay(el); // e entra com o fade, como se fosse outro nó
+    el.scrollTop = 0; // a new page starts at the top
+    UI.replay(el); // and enters with the fade, as if it were another node
     return true;
   },
 });
@@ -64,7 +64,7 @@ UI.kind("sidebar", {
   create(node) {
     const p = node.p;
     const el = UI.h("aside", "ui-sidebar");
-    el.setAttribute("aria-label", p.title || "Barra lateral");
+    el.setAttribute("aria-label", p.title || "Sidebar");
     el.id = `ui-sidebar-${node.id}`;
     el.classList.toggle("collapsed", !!p.collapsed);
     const head = UI.h("div", "ui-sidebar-header");
@@ -91,7 +91,7 @@ UI.kind("sidebar", {
   },
 });
 
-// O gatilho fica fora da barra (no cabeçalho): acha a barra da página para o aria-controls.
+// The trigger sits outside the bar (in the header): finds the page's bar for aria-controls.
 UI.kind("sidebar-trigger", {
   leaf: true,
   create(node) {
@@ -132,14 +132,14 @@ UI.kind("sidebar-group", {
 
 UI.kind("sidebar-footer", { create: () => UI.h("div", "ui-sidebar-footer") });
 
-/** Rola a barra lateral o mínimo para mostrar o item ativo. Só o corpo da barra rola: a página e o foco ficam. */
+/** Scrolls the sidebar the minimum to show the active item. Only the sidebar body scrolls: the page and focus stay. */
 function revealNav(el) {
   const body = el.closest(".ui-sidebar-body");
   if (!body) return;
   const box = body.getBoundingClientRect();
   const r = el.getBoundingClientRect();
-  if (r.height === 0) return; // escondido (barra recolhida em outra aba etc.)
-  // o rodapé fica preso por cima do fim da lista: o item não pode parar atrás dele
+  if (r.height === 0) return; // hidden (collapsed bar in another tab etc.)
+  // the footer is pinned over the end of the list: the item must not end up behind it
   const bottom = box.bottom - (body.querySelector(":scope > .ui-sidebar-footer")?.offsetHeight || 0);
   if (r.top < box.top) body.scrollTop += r.top - box.top;
   else if (r.bottom > bottom) body.scrollTop += r.bottom - bottom;
@@ -152,10 +152,10 @@ function navContent(el, p) {
   el.classList.toggle("active", !!p.active);
   if (p.active) el.setAttribute("aria-current", "page");
   else el.removeAttribute("aria-current");
-  // a barra recolhida esconde o texto: o nome acessível e a dica (data-label) continuam
+  // the collapsed bar hides the text: the accessible name and the tip (data-label) remain
   el.setAttribute("aria-label", p.text || p.tooltip || "item");
   el.dataset.label = p.text || p.tooltip || "";
-  // só quando passa a ser o ativo; no primeiro desenho o item ainda não está na página, então espera o quadro
+  // only when it becomes active; on the first draw the item is not in the page yet, so it waits for the frame
   if (p.active && !el._wasActive) requestAnimationFrame(() => el.isConnected && revealNav(el));
   el._wasActive = !!p.active;
 }
@@ -188,6 +188,7 @@ UI.kind("scroll", {
     };
     new MutationObserver(el._followNow).observe(el, { childList: true, subtree: true, characterData: true });
     queueMicrotask(el._followNow);
+    UI.watchScroll(el, node.id);
     return el;
   },
   update(el, prop, value) {
@@ -200,7 +201,7 @@ UI.kind("scroll", {
 
 // ---------------------------------------------------------------- Fit
 
-// Mostra só o filho cujo limite (`at`, em px) é o maior que cabe na largura do próprio contêiner.
+// Shows only the child whose limit (`at`, in px) is the largest that fits the container's own width.
 function paintFit(el) {
   const at = el._node?.p.at || [];
   const width = el.clientWidth;

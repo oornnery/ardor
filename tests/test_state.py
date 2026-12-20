@@ -1,4 +1,4 @@
-"""Estado congelado, rascunho por evento e caminhos dentro do estado."""
+"""Frozen state, per-event draft and paths inside the state."""
 
 import pytest
 
@@ -34,7 +34,7 @@ def test_set_returns_a_changed_copy():
 def test_draft_is_mutable_and_freeze_freezes_nested():
     draft = Dash().draft()
     draft.dark = True
-    draft.selected.name = "srv"  # ler um State aninhado no rascunho devolve um rascunho dele
+    draft.selected.name = "srv"  # reading a nested State in the draft returns a draft of it
     frozen = draft.freeze()
     assert frozen.selected.name == "srv"
     with pytest.raises(FrozenStateError):
@@ -63,7 +63,7 @@ def test_write_path_rebuilds_tuples_below_the_root_draft():
     draft = s.draft()
     write_path(draft, ("hosts", 1, "up"), False)
     assert draft.freeze().hosts[1].up is False
-    assert s.hosts[1].up is True  # o original não muda
+    assert s.hosts[1].up is True  # the original does not change
 
 
 def test_field_named_like_a_state_method_is_refused():

@@ -1,10 +1,10 @@
-// Seletor de hora: campo digitável + popover com colunas rolantes (hora, minuto, segundo, AM/PM).
+// Time picker: typeable field + popover with scrolling columns (hour, minute, second, AM/PM).
 
 const tpPad = (n) => String(n).padStart(2, "0");
-const TP_SETTLE = 600; // ms até repintar com o valor do Python, se ele não respondeu à mudança
+const TP_SETTLE = 600; // ms until repaint with Python's value, if it did not answer the change
 const TP_TYPED = /^(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([ap])?m?$/i;
 
-/** "HH:MM[:SS]" → segundos do dia, ou null. */
+/** "HH:MM[:SS]" → seconds of the day, or null. */
 function tpSecs(text) {
   const m = /^(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(text || "");
   return m ? Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3] || 0) : null;
@@ -15,7 +15,7 @@ function tpIso(t, c) {
   return c.seconds ? `${part}:${tpPad(t % 60)}` : part;
 }
 
-// O que as colunas e o campo precisam saber, tirado das props.
+// What the columns and the field need to know, taken from the props.
 function tpConfig(p) {
   return {
     lo: tpSecs(p.min) ?? 0,
@@ -33,7 +33,7 @@ function tpText(t, c) {
   return `${tpPad(h % 12 || 12)}${rest} ${h >= 12 ? "PM" : "AM"}`;
 }
 
-// shortcut: o ajuste só alinha minuto e segundo; se min/max não casam com o passo, a hora fica no limite mais próximo.
+// shortcut: the adjustment only aligns minute and second; if min/max do not match the step, the hour lands on the nearest limit.
 function tpFit(t, c) {
   let x = Math.min(Math.max(t, c.lo), c.hi);
   if (!c.seconds) x -= x % 60;
@@ -42,7 +42,7 @@ function tpFit(t, c) {
   return x;
 }
 
-/** O que foi digitado → segundos do dia, `null` se for inválido ou fora de min/max e do passo. */
+/** What was typed → seconds of the day, `null` if invalid or outside min/max and the step. */
 function tpParse(text, c) {
   const m = TP_TYPED.exec(text.trim());
   if (!m) return null;
@@ -60,20 +60,20 @@ function tpParse(text, c) {
 const tpHour = (t) => (t / 3600) | 0;
 const tpMinute = (t) => ((t / 60) | 0) % 60;
 
-// Cada coluna: o que mostra, como lê o valor atual, como o escreve num horário e que unidade compara ao validar.
+// Each column: what it shows, how it reads the current value, how it writes it into a time and which unit it compares when validating.
 function tpColumns(c) {
   const range = (n, step = 1) => Array.from({ length: Math.ceil(n / step) }, (_, i) => i * step);
   const hours = c.h12 ? [12, ...range(11).map((i) => i + 1)] : range(24);
   const cols = [
     {
-      label: "Horas",
+      label: "Hours",
       items: hours.map((v) => [v, tpPad(v)]),
       read: (t) => (c.h12 ? tpHour(t) % 12 || 12 : tpHour(t)),
       write: (t, v) => (c.h12 ? (v % 12) + (tpHour(t) >= 12 ? 12 : 0) : v) * 3600 + (t % 3600),
       unit: tpHour,
     },
     {
-      label: "Minutos",
+      label: "Minutes",
       items: range(60, c.step).map((v) => [v, tpPad(v)]),
       read: tpMinute,
       write: (t, v) => tpHour(t) * 3600 + v * 60 + (t % 60),
@@ -82,7 +82,7 @@ function tpColumns(c) {
   ];
   if (c.seconds) {
     cols.push({
-      label: "Segundos",
+      label: "Seconds",
       items: range(60).map((v) => [v, tpPad(v)]),
       read: (t) => t % 60,
       write: (t, v) => t - (t % 60) + v,
@@ -91,7 +91,7 @@ function tpColumns(c) {
   }
   if (c.h12) {
     cols.push({
-      label: "Período",
+      label: "Period",
       items: [
         [0, "AM"],
         [1, "PM"],
@@ -104,7 +104,7 @@ function tpColumns(c) {
   return cols;
 }
 
-// Uma coluna rolável (listbox): `items` são os botões na ordem; a seta pula os desabilitados.
+// A scrollable column (listbox): `items` are the buttons in order; the arrow skips the disabled.
 function tpBuildColumn(col, pick) {
   const el = UI.h("div", "ui-timepicker-col");
   el.setAttribute("role", "listbox");
@@ -130,7 +130,7 @@ function tpBuildColumn(col, pick) {
   return el;
 }
 
-/** Monta o painel. `st.v` é o horário em segundos (null sem valor); `onPick(t)` recebe o horário escolhido. */
+/** Builds the panel. `st.v` is the time in seconds (null without a value); `onPick(t)` receives the chosen time. */
 function tpBuildPanel(c, st, onPick) {
   const panel = UI.h("div", "ui-timepicker-cols");
   const base = () => st.v ?? tpFit(0, c);
@@ -174,14 +174,14 @@ function tpSync(wrap, p = wrap._node.p) {
   tp.panel.refresh();
 }
 
-// Muda o horário (null limpa), atualiza a tela e avisa o Python.
+// Changes the time (null clears), updates the screen and tells Python.
 function tpCommit(wrap, t) {
   const tp = wrap._tp;
   if (t === tp.st.v) return tpSync(wrap);
   tp.st.v = t;
   tpSync(wrap);
   UI.emit(wrap._node.id, "change", t === null ? "" : tpIso(t, tp.cfg));
-  // o Python recusou (nenhum `update` chegou): volta ao valor dele
+  // Python refused (no `update` arrived): goes back to its value
   clearTimeout(wrap._settle);
   wrap._settle = setTimeout(() => {
     tp.st.v = tpSecs(wrap._node.p.value);
@@ -201,7 +201,7 @@ function tpTrigger(p) {
   const trigger = UI.h("button", "ui-input-action ui-timepicker-trigger");
   trigger.type = "button";
   trigger.disabled = !!p.disabled;
-  trigger.setAttribute("aria-label", "Abrir seletor de hora");
+  trigger.setAttribute("aria-label", "Open time picker");
   trigger.setAttribute("aria-haspopup", "dialog");
   trigger.setAttribute("aria-expanded", "false");
   if (p.clock_icon) trigger.append(UI.icon(p.clock_icon, 16));
@@ -224,7 +224,7 @@ UI.kind("timepicker", {
     popup.id = `ui-timepicker-${node.id}`;
     popup.setAttribute("popover", "auto");
     popup.setAttribute("role", "dialog");
-    popup.setAttribute("aria-label", "Escolher hora");
+    popup.setAttribute("aria-label", "Pick a time");
     trigger.setAttribute("aria-controls", popup.id);
     trigger.setAttribute("popovertarget", popup.id);
     const st = { v: tpSecs(p.value) };
@@ -232,7 +232,7 @@ UI.kind("timepicker", {
     popup.append(panel);
     const clear = UI.h("button", "ui-input-action");
     clear.type = "button";
-    clear.setAttribute("aria-label", "Limpar");
+    clear.setAttribute("aria-label", "Clear");
     clear.append(UI.icon(UI.ICONS.x, 14));
     clear.addEventListener("click", () => {
       tpCommit(wrap, null);

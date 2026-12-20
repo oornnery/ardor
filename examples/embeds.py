@@ -1,9 +1,9 @@
-"""Diagrama mermaid e mapa Leaflet: libs embutidas no pacote, carregadas só quando aparecem.
+"""Mermaid diagram and Leaflet map: libraries bundled in the package, loaded only when they appear.
 
     uv run python examples/embeds.py [--web]
     uv run python examples/embeds.py --screenshot embeds.png --size 1100x800
 
-O mapa precisa de rede para os tiles do OpenStreetMap; sem ela ficam os controles e os marcadores.
+The map needs a network connection for the OpenStreetMap tiles; without it the controls and markers still show.
 """
 
 from ardor import (
@@ -24,25 +24,25 @@ from ardor import (
 )
 
 FLOW = """graph TD
-  A[Evento] --> B{Handler}
-  B -->|muda estado| C[Diff]
-  B -->|nada mudou| D[Fim]
-  C --> E[Patch no WebView]
+  A[Event] --> B{Handler}
+  B -->|state changed| C[Diff]
+  B -->|nothing changed| D[End]
+  C --> E[Patch to WebView]
 """
-DOC = """Um bloco `mermaid` no Markdown vira diagrama:
+DOC = """A `mermaid` block in Markdown becomes a diagram:
 
 ```mermaid
 sequenceDiagram
   Python->>WebView: patch
-  WebView-->>Python: clique
+  WebView-->>Python: click
 ```
 """
-PLACES = [Marker(-23.5614, -46.6559, "Avenida Paulista"), Marker(-23.5874, -46.6576, "Parque Ibirapuera")]
+PLACES = [Marker(-23.5614, -46.6559, "Paulista Avenue"), Marker(-23.5874, -46.6576, "Ibirapuera Park")]
 
 
 class Demo(State):
-    picked: str = "Clique no mapa"
-    marker: str = "Nenhum marcador"
+    picked: str = "Click on the map"
+    marker: str = "No marker"
 
     def pick(self, point: tuple[float, float]) -> None:
         self.picked = f"{point[0]:.4f}, {point[1]:.4f}"
@@ -56,10 +56,10 @@ def view(s: Demo):
         yield Spacer()
         yield ThemeToggle()
     with Column(gap=6, pad=6, grow=True, css={"overflow_y": "auto"}):
-        yield Heading("Diagrama e mapa", level=2)
+        yield Heading("Diagram and map", level=2)
         with Grid(cols=2, gap=6):
-            with Card(title="Fluxo de um evento", key="flow"):
-                yield Mermaid(FLOW, label="Fluxo de um evento")
+            with Card(title="Event flow", key="flow"):
+                yield Mermaid(FLOW, label="Event flow")
             with Card(title="Markdown", key="doc"):
                 yield Markdown(DOC)
         with Card(title="São Paulo", description=f"{s.picked} · {s.marker}", key="map"):
@@ -68,11 +68,11 @@ def view(s: Demo):
                 zoom=13,
                 markers=PLACES,
                 height="22rem",
-                label="Mapa de São Paulo",
+                label="Map of São Paulo",
                 on_click=Demo.pick,
                 on_marker=Demo.pick_marker,
             )
-            yield Text("Dados do mapa: OpenStreetMap.", muted=True)
+            yield Text("Map data: OpenStreetMap.", muted=True)
 
 
 if __name__ == "__main__":

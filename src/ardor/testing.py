@@ -1,13 +1,13 @@
-"""`Tester`: roda a app inteira sem janela, clica, digita e confere o estado e o que iria para a tela.
+"""`Tester`: runs the whole app without a window, clicks, types and checks the state and what would go to the screen.
 
 ```python
 t = Tester(App(Dash(), view))
-t.click("Adicionar")              # pelo texto ou pela key=
-t.type("name", "srv-01")          # muda o valor de um Input com key="name"
+t.click("Add")                    # by text or by key=
+t.type("name", "srv-01")          # changes the value of an Input with key="name"
 assert t.state.hosts[-1].name == "srv-01"
-assert t.toasts == ["Salvo"]
-t.click("Inspetor")               # um handler que chama open_window("inspector")
-t.window("inspector").texts()     # a mesma app vista pela outra janela
+assert t.toasts == ["Saved"]
+t.click("Inspector")             # a handler that calls open_window("inspector")
+t.window("inspector").texts()     # the same app seen through the other window
 ```
 """
 
@@ -29,7 +29,7 @@ SETTLE_LIMIT_S = 5.0
 
 
 class FakeTransport:
-    """Guarda as mensagens em vez de mandar a um navegador. Faz de conta que é a janela nativa (`native`)."""
+    """Keeps the messages instead of sending them to a browser. Pretends to be the native window (`native`)."""
 
     native = True
 
@@ -37,7 +37,7 @@ class FakeTransport:
         self.messages: list[dict[str, Any]] = []
         self.closed = False
         self.file_answers: list[Any] = []
-        self.on_close = on_close  # janela extra: avisa a sessão, como o evento `closed` do pywebview
+        self.on_close = on_close  # extra window: tells the session, like pywebview's `closed` event
 
     def send(self, message: dict[str, Any]) -> None:
         self.messages.append(message)
@@ -48,8 +48,11 @@ class FakeTransport:
     def file_dialog(self, kind: str, options: dict[str, Any]) -> Any:
         return self.file_answers.pop(0) if self.file_answers else None
 
+    def open_path(self, path: str, *, reveal: bool) -> None:
+        self.messages.append({"op": "open_path", "path": path, "reveal": reveal})
+
     def open_window(self, session: Session, name: str, options: dict[str, Any]) -> FakeTransport:
-        """Outra janela falsa; a "página" dela fica pronta na hora, como a da janela nativa faria."""
+        """Another fake window; its "page" is ready at once, as a native window's would be."""
         self.messages.append({"op": "open_window", "name": name, **options})
         session.ready(name)
         return FakeTransport(on_close=lambda: session.window_closed(name))
@@ -61,31 +64,31 @@ class FakeTransport:
 
 
 class Tester[S: State]:
-    __test__ = False  # o nome começa com "Test", mas não é uma classe de teste do pytest
+    __test__ = False  # the name starts with "Test", but this is not a pytest test class
 
     def __init__(self, app: App[S]) -> None:
         self.transport = FakeTransport()
         self.session = Session(app, self.transport)
-        self.name = MAIN  # a janela que este Tester lê e onde dispara os eventos
+        self.name = MAIN  # the window this Tester reads and fires events on
         self.session.ready()
         self.settle()
 
     def window(self, name: str) -> Tester[S]:
-        """A mesma app vista por outra janela aberta (`open_window`): `find`, `click`, `texts`, `toasts` dela.
-        `close()` nele fecha a janela como o X da moldura."""
+        """The same app seen through another open window (`open_window`): its `find`, `click`, `texts`, `toasts`.
+        `close()` on it closes the window like the frame's X."""
         screen = self.session.screens.get(name)
         if screen is None:
-            raise LookupError(f"a janela {name!r} não está aberta (abertas: {', '.join(self.session.screens)})")
+            raise LookupError(f"window {name!r} is not open (open: {', '.join(self.session.screens)})")
         other = copy.copy(self)
         other.name, other.transport = name, cast("FakeTransport", screen.transport)
         return other
 
     @property
     def windows(self) -> list[str]:
-        """As janelas abertas, a principal primeiro."""
+        """The open windows, the main one first."""
         return list(self.session.screens)
 
-    # ------------------------------------------------------------ leitura
+    # ------------------------------------------------------------ reading
 
     @property
     def state(self) -> S:
@@ -93,14 +96,14 @@ class Tester[S: State]:
 
     @property
     def page(self) -> str | None:
-        """A página atual (`App(pages=...)`); `None` numa app com `view=`."""
+        """The current page (`App(pages=...)`); `None` in an app with `view=`."""
         return self.session.page
 
     @property
     def tree(self) -> Node:
         screen = self.session.screens.get(self.name)
         if screen is None or screen.tree is None:
-            raise RuntimeError(f"a view da janela {self.name!r} não montou (ou a janela fechou); veja o log")
+            raise RuntimeError(f"the view of window {self.name!r} did not mount (or the window closed); check the log")
         return screen.tree
 
     @property
@@ -112,30 +115,36 @@ class Tester[S: State]:
         return [p[1]["text"] for p in self.patches if p[0] == "toast"]
 
     @property
+    def opened(self) -> list[tuple[str, str]]:
+        """What `open_path`/`reveal_path` asked for, as `("open" | "reveal", path)`; nothing is really opened."""
+        asked = [m for m in self.transport.messages if m["op"] == "open_path"]
+        return [("reveal" if m["reveal"] else "open", m["path"]) for m in asked]
+
+    @property
     def dialogs(self) -> list[dict[str, Any]]:
         return [p[1] for p in self.patches if p[0] == "dialog"]
 
     def find(self, target: str | int) -> Node:
-        """O nó com essa `key=`, ou o primeiro cujo texto (ou rótulo) é exatamente esse."""
+        """The node with this `key=`, or the first whose text (or label) is exactly this."""
         nodes = list(iter_nodes(self.tree))
-        for node in reversed(nodes):  # iter_nodes vai do fim para o começo; reversed dá a ordem da tela
+        for node in reversed(nodes):  # iter_nodes goes from the end to the start; reversed gives screen order
             if node.key == target:
                 return node
         for node in reversed(nodes):
             if target in (node.props.get("text"), node.props.get("label"), node.props.get("title")):
                 return node
-        raise LookupError(f"nenhum componente com key ou texto {target!r}")
+        raise LookupError(f"no component with key or text {target!r}")
 
     def texts(self) -> list[str]:
-        """Todos os textos da tela, na ordem."""
+        """All the texts on screen, in order."""
         return [n.props["text"] for n in reversed(list(iter_nodes(self.tree))) if isinstance(n.props.get("text"), str)]
 
-    # ------------------------------------------------------------ ações
+    # ------------------------------------------------------------ actions
 
     def send(self, target: str | int | Node, name: str, data: Any = None) -> None:
         node = target if isinstance(target, Node) else self.find(target)
         if name not in node.events:
-            raise LookupError(f"{node!r} não tem o evento {name!r} (tem: {sorted(node.events)})")
+            raise LookupError(f"{node!r} has no event {name!r} (has: {sorted(node.events)})")
         self.session.event(node.id, name, data, self.name)
         self.settle()
 
@@ -149,18 +158,18 @@ class Tester[S: State]:
         self.send(target, "change", value)
 
     def drop(self, target: str | int, paths: list[str]) -> None:
-        """Solta arquivos numa área `FileDrop` (o que o transporte nativo faz com o caminho real)."""
+        """Drop files on a `FileDrop` area (what the native transport does with the real path)."""
         node = self.find(target)
         self.session.drop(node.id, paths, self.name)
         self.settle()
 
     def navigate(self, page: str | int) -> None:
-        """Vai para uma página (`-1` volta); página desconhecida dá erro, como no `navigate` do handler."""
+        """Go to a page (`-1` goes back); an unknown page raises, like the handler's `navigate`."""
         self.session.submit(self.session.go, page).result()
         self.settle()
 
     def answer(self, reply: str = "yes", data: Any = None) -> None:
-        """Responde o último diálogo (`confirm`, `prompt`, `choose`): "yes" ou "no"; `data` é o texto ou a opção."""
+        """Answer the last dialog (`confirm`, `prompt`, `choose`): "yes" or "no"; `data` is the text or the option."""
         dialog = self.dialogs[-1]
         self.session.event(dialog["id"], reply, data, self.name)
         self.settle()
@@ -170,17 +179,23 @@ class Tester[S: State]:
         self.settle()
 
     def settle(self) -> None:
-        """Espera a fila de eventos e as tarefas em segundo plano (background, async) terminarem."""
+        """Wait for the event queue and the background tasks (background, async) to finish."""
         deadline = time.monotonic() + SETTLE_LIMIT_S
         while time.monotonic() < deadline:
             self.session.drain()
             if not self.session.pending and self.session.jobs.empty():
                 return
             time.sleep(SETTLE_STEP_S)
-        raise TimeoutError(f"a app não sossegou em {SETTLE_LIMIT_S:.0f} s (tarefas pendentes: {self.session.pending})")
+        raise TimeoutError(f"the app did not settle in {SETTLE_LIMIT_S:.0f} s (pending tasks: {self.session.pending})")
+
+    def try_close(self) -> bool:
+        """Ask to close the window like the X: `False` if `on_close` called `keep_open()` (the app stays open)."""
+        kept = self.session.close()
+        self.settle()
+        return kept
 
     def close(self) -> None:
-        """Encerra a app; num Tester de outra janela (`window(nome)`), fecha só ela, como o X da moldura."""
+        """Stop the app; on a Tester of another window (`window(name)`), close only that window, like the frame's X."""
         if self.name != MAIN:
             self.transport.close()
             self.settle()

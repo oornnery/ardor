@@ -1,4 +1,4 @@
-"""A app inteira sem janela: eventos, diff, efeitos, async e erros."""
+"""The whole app without a window: events, diff, effects, async and errors."""
 
 import asyncio
 import time
@@ -48,7 +48,7 @@ class Todo(State):
         toast("Apagado")
 
     def rename(self) -> None:
-        prompt("Novo nome", Todo.set_result)
+        prompt("New name", Todo.set_result)
 
     def set_result(self, text: str) -> None:
         self.result = text
@@ -121,7 +121,7 @@ def test_value_is_passed_to_item_actions_and_diff_is_small():
     t.click("rm-b")
     assert [i.title for i in t.state.items] == ["a", "c"]
     ops = {p[0] for p in t.patches[before:]}
-    assert ops <= {"remove", "set", "$on"}  # remover uma linha não reconstrói a lista
+    assert ops <= {"remove", "set", "$on"}  # removing a row does not rebuild the list
 
 
 def test_bound_item_handler_changes_only_that_item():

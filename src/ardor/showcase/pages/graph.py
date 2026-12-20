@@ -1,4 +1,4 @@
-"""Graph: grafo interativo de notas ligadas."""
+"""Graph: an interactive graph of linked notes."""
 
 from __future__ import annotations
 
@@ -7,12 +7,12 @@ from ardor import Badge, Button, Graph, GraphNode, Row, State, Text
 from ..kit import Dice, demo, page
 from ..registry import docs
 
-TOPICS = ("Ideias", "Projetos", "Leituras", "Pessoas")
+TOPICS = ("Ideas", "Projects", "Reading", "People")
 BIG = 500
 
 
 def make_notes(count: int, seed: int) -> tuple[tuple[GraphNode, ...], tuple[tuple[str, str], ...]]:
-    """Notas em grupos: cada uma liga a uma anterior do mesmo grupo e, às vezes, a uma de fora."""
+    """Notes in groups: each links to an earlier one in its group and, sometimes, to one outside."""
     rng = Dice(seed)
     nodes, edges = [], []
     for i in range(count):
@@ -22,7 +22,7 @@ def make_notes(count: int, seed: int) -> tuple[tuple[GraphNode, ...], tuple[tupl
             edges.append((f"n{i}", f"n{i - len(TOPICS) * rng.randint(1, max(1, i // len(TOPICS)))}"))
         if i > 8 and rng.random() < 0.15:
             edges.append((f"n{i}", f"n{rng.randrange(i)}"))
-    unique = {frozenset(e): e for e in edges if e[0] != e[1]}  # sem laço nem aresta repetida
+    unique = {frozenset(e): e for e in edges if e[0] != e[1]}  # no loops or repeated edges
     return tuple(nodes), tuple(unique.values())
 
 
@@ -46,9 +46,9 @@ def graph_basic(s):
     nodes, edges = LARGE if s.graph.big else SMALL
     names = {n.id: n.label for n in nodes}
     yield Row(
-        Button(f"{BIG} notas" if not s.graph.big else "40 notas", variant="outline", on_click=GraphState.toggle_big),
-        Badge(names.get(s.graph.picked, "Nenhuma nota escolhida"), tone="secondary"),
-        Text(f"{len(nodes)} notas, {len(edges)} ligações", muted=True, size="sm"),
+        Button(f"{BIG} notes" if not s.graph.big else "40 notes", variant="outline", on_click=GraphState.toggle_big),
+        Badge(names.get(s.graph.picked, "No note chosen"), tone="secondary"),
+        Text(f"{len(nodes)} notes, {len(edges)} links", muted=True, size="sm"),
         gap=2,
         align="center",
     )
@@ -66,23 +66,27 @@ def graph_plain(s):
 def graph(s):
     yield page(
         "Graph",
-        "Grafo de notas ligadas, no estilo do grafo de um app de notas: os nós se repelem, as ligações puxam e a "
-        "simulação para sozinha quando esfria. Desenhado em canvas, com as cores do tema.",
+        "A graph of linked notes, in the style of a notes app graph: nodes repel each other, links pull and the "
+        "simulation stops by itself when it cools. Drawn on a canvas, with the theme colors.",
         demo(
             graph_basic,
-            "Notas",
-            "Passe o ponteiro: o nó e os vizinhos acendem. Arraste um nó (ele fica preso enquanto segura), arraste o "
-            "fundo para andar, use a roda para o zoom e dê duplo clique no fundo para ajustar à tela. Tab chega à "
-            "lista escondida de nós: setas andam e Enter escolhe. O botão troca por 500 notas.",
+            "Notes",
+            "Hover: the node and its neighbors light up. Drag a node (it stays pinned while held), drag the "
+            "background to pan, use the wheel to zoom and double-click the background to fit the screen. Tab reaches "
+            "the hidden node list: arrows move and Enter picks. The button switches to 500 notes.",
         ),
-        demo(graph_plain, "Sem rótulos", "Com `labels=False` só o nó sob o ponteiro e o escolhido têm rótulo."),
+        demo(
+            graph_plain,
+            "No labels",
+            "With `labels=False` only the node under the pointer and the chosen one have a label.",
+        ),
         props={
-            "nodes": "Tupla de `GraphNode(id, label, group, size)`; `group` dá a cor.",
-            "edges": "Pares de ids `(a, b)`; só entre nós que existem.",
-            "on_select": "Handler `(state, id)` do nó clicado (ou Enter na lista).",
-            "selected": "Id do nó destacado, vindo do estado.",
-            "labels": "`False` esconde os rótulos (o nó sob o ponteiro e o escolhido ficam).",
-            "height": "Altura (escala de espaçamento ou CSS).",
+            "nodes": "Tuple of `GraphNode(id, label, group, size)`; `group` sets the color.",
+            "edges": "Pairs of ids `(a, b)`; only between existing nodes.",
+            "on_select": "Handler `(state, id)` for the clicked node (or Enter in the list).",
+            "selected": "Id of the highlighted node, from the state.",
+            "labels": "`False` hides the labels (the node under the pointer and the chosen one stay).",
+            "height": "Height (spacing scale or CSS).",
         },
         also=("GraphNode",),
     )

@@ -1,4 +1,4 @@
-// Layout: tabs, collapsible, accordion e separator.
+// Layout: tabs, collapsible, accordion and separator.
 
 // ---------------------------------------------------------------- Tabs
 
@@ -6,7 +6,7 @@ function renderTabButtons(el, node) {
   const p = node.p;
   const tabs = p.tabs || [];
   el._tablist.replaceChildren();
-  el._tablist.setAttribute("aria-label", p.label || "Abas");
+  el._tablist.setAttribute("aria-label", p.label || "Tabs");
   tabs.forEach(([id, label, opts], index) => {
     const btn = UI.h("button", "ui-tab");
     if (opts?.icon) btn.append(UI.icon(opts.icon, 16));
@@ -27,7 +27,7 @@ function renderTabButtons(el, node) {
 
 function syncTabs(el, node) {
   const value = String(node.p.value ?? "");
-  if (el._value !== undefined && el._value !== value) UI.replay(el._panel); // troca de aba: o conteúdo entra em fade
+  if (el._value !== undefined && el._value !== value) UI.replay(el._panel); // tab switch: the content fades in
   el._value = value;
   const buttons = [...el._tablist.querySelectorAll('[role="tab"]')];
   let active = null;
@@ -46,7 +46,7 @@ function syncTabs(el, node) {
   else el._panel.removeAttribute("aria-labelledby");
 }
 
-// A aba habilitada mais próxima de `from` na direção `step` (dá a volta); -1 se não houver.
+// The enabled tab closest to `from` in direction `step` (wraps around); -1 if there is none.
 function nextEnabledTab(buttons, from, step) {
   for (let i = 1; i <= buttons.length; i++) {
     const at = (from + step * i + buttons.length * i) % buttons.length;
@@ -159,7 +159,7 @@ UI.kind("collapsible", {
 UI.kind("accordion", {
   create() {
     const el = UI.h("div", "ui-accordion");
-    // `single`: ao abrir uma seção, fecha as outras (toggle não borbulha: captura)
+    // `single`: opening a section closes the others (toggle does not bubble: capture)
     el.addEventListener(
       "toggle",
       (ev) => {
@@ -194,7 +194,7 @@ UI.kind("separator", {
   update(el, prop, value) {
     if (prop !== "label") return false;
     const labeled = el.classList.contains("with-label");
-    if (!!value !== labeled) return false; // troca <hr> por <div> (ou vice-versa)
+    if (!!value !== labeled) return false; // swaps <hr> for <div> (or vice versa)
     const span = el.querySelector(".ui-separator-label");
     if (span) span.textContent = value ?? "";
     return true;

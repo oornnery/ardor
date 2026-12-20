@@ -1,4 +1,4 @@
-// Componente próprio: um medidor em SVG. Registra o tipo "gauge" no renderizador do ardor.
+// Custom component: an SVG gauge. Registers the "gauge" type in the ardor renderer.
 "use strict";
 
 UI.kind("gauge", {

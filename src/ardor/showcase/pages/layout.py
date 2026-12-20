@@ -1,4 +1,4 @@
-"""Layout, parte 1: Row, Column, Grid, Stack, Center, Spacer, Page, PageHeader, Sidebar, NavItem e Resizable."""
+"""Layout, part 1: Row, Column, Grid, Stack, Center, Spacer, Page, PageHeader, Sidebar, NavItem and Resizable."""
 
 from __future__ import annotations
 
@@ -21,11 +21,14 @@ from ardor import (
     PageHeader,
     Resizable,
     Row,
+    ScrollEvent,
     Separator,
     Sidebar,
     SidebarFooter,
     SidebarGroup,
     SidebarTrigger,
+    SidePanel,
+    Slider,
     Spacer,
     Span,
     Stack,
@@ -43,13 +46,15 @@ from ._media import PHOTO
 class LayoutState(State):
     sizes: tuple[float, ...] = (22.0, 56.0, 22.0)
     vsizes: tuple[float, ...] = (65.0, 35.0)
+    stack_at: float = 30
+    side_w: int = 220
     collapsed: bool = False
-    nav: str = "Entrada"
+    nav: str = "Inbox"
     back_clicks: int = 0
     tab: str = "overview"
-    tab_inner: str = "perfil"
-    tab_line: str = "conta"
-    tab_vert: str = "geral"
+    tab_inner: str = "profile"
+    tab_line: str = "account"
+    tab_vert: str = "general"
     slide_auto: int = 0
     open_a: bool = True
     open_b: bool = False
@@ -57,11 +62,12 @@ class LayoutState(State):
     section: bool = True
     slide: int = 0
     slide_loop: int = 0
-    crumb: str = "Projetos"
+    crumb: str = "Projects"
     bold: bool = False
     italic: bool = False
     align: str | None = "left"
-    lines: tuple[str, ...] = ("Servidor iniciado na porta 8000", "Conectado ao banco")
+    lines: tuple[str, ...] = ("Server started on port 8000", "Connected to the database")
+    following: bool = True
     status_clicks: int = 0
     menu_pick: str = ""
     email: Field = Field()
@@ -71,22 +77,25 @@ class LayoutState(State):
 
     def go_back(self) -> None:
         self.back_clicks += 1
-        toast("Voltando para Contas")
+        toast("Going back to Accounts")
 
     def pick_crumb(self, value: str) -> None:
         self.crumb = value
 
     def add_line(self) -> None:
-        self.lines = (*self.lines, f"Requisição {len(self.lines) - 1} atendida em {12 + len(self.lines) * 3} ms")
+        self.lines = (*self.lines, f"Request {len(self.lines) - 1} served in {12 + len(self.lines) * 3} ms")
 
     def clear_lines(self) -> None:
         self.lines = ()
+
+    def watch_scroll(self, pos: ScrollEvent) -> None:
+        self.following = pos.at_bottom
 
     def notify(self, text: str) -> None:
         toast(text)
 
     def sign_in(self) -> None:
-        toast("Entrou", description=self.email.value or "sem e-mail", tone="success")
+        toast("Signed in", description=self.email.value or "no email", tone="success")
 
     def pick_menu(self, value: str) -> None:
         self.menu_pick = value
@@ -97,28 +106,28 @@ class LayoutState(State):
 
 def row_basic():
     with Row(gap=3):
-        yield Avatar(name="Ana Souza")
-        yield Text("Ana Souza", weight="medium")
+        yield Avatar(name="Ann Smith")
+        yield Text("Ann Smith", weight="medium")
         yield Badge("Admin", tone="secondary")
 
 
 def row_between(s):
     with Row(justify="between", width="100%"):
-        yield Text("Plano Pro", weight="medium")
-        yield Button("Alterar plano", size="sm", variant="outline", on_click=LayoutState.notify, value="Plano alterado")
+        yield Text("Pro plan", weight="medium")
+        yield Button("Change plan", size="sm", variant="outline", on_click=LayoutState.notify, value="Plan changed")
 
 
 def row_align():
     with Row(gap=3, align="start"):
-        yield Avatar(name="Bruno Lima")
+        yield Avatar(name="Ben Lee")
         with Column(gap=0):
-            yield Text("Bruno Lima", weight="medium")
-            yield Text("bruno@empresa.com.br", muted=True, size="sm")
+            yield Text("Ben Lee", weight="medium")
+            yield Text("ben@example.com", muted=True, size="sm")
 
 
 def row_wrap():
     with Row(wrap=True, gap=2):
-        for tag in ("python", "desktop", "shadcn", "webview", "estado", "componentes", "temas", "atalhos"):
+        for tag in ("python", "desktop", "shadcn", "webview", "state", "components", "themes", "shortcuts"):
             yield Badge(tag, tone="secondary")
 
 
@@ -126,23 +135,23 @@ def row_wrap():
 def row_page(s):
     yield page(
         "Row",
-        "Filhos lado a lado. Quando não cabem, quebram de linha com `wrap`.",
-        demo(row_basic, "Padrão", "`gap` usa a escala de 4 = 1rem; os filhos ficam centrados na vertical."),
+        "Children side by side. When they do not fit, they wrap to a new line with `wrap`.",
+        demo(row_basic, "Default", "`gap` uses the scale where 4 = 1rem; children are centered vertically."),
         demo(
             row_between,
-            "Distribuir",
-            '`justify="between"` empurra o primeiro filho para um lado e o último para o outro.',
+            "Distribute",
+            '`justify="between"` pushes the first child to one side and the last to the other.',
             width=26,
         ),
-        demo(row_align, "Alinhar ao topo", '`align="start"` prende os filhos ao topo, em vez de centrá-los.'),
-        demo(row_wrap, "Quebra de linha", "Com `wrap=True` o que não cabe desce para a linha de baixo.", width=20),
+        demo(row_align, "Align to the top", '`align="start"` pins the children to the top instead of centering them.'),
+        demo(row_wrap, "Line wrap", "With `wrap=True` what does not fit moves to the next line.", width=20),
         props={
-            "gap": 'Espaço entre os filhos: número na escala (4 = 1rem) ou CSS (`"12px"`).',
-            "wrap": "Quebra de linha quando os filhos não cabem.",
-            "align": "Alinhamento no eixo cruzado: `start`, `center`, `end`, `stretch`, `baseline`.",
-            "justify": "Distribuição no eixo principal: `start`, `center`, `end`, `between`, `around`, `evenly`.",
-            "grow": "Ocupa o espaço livre do pai.",
-            "pad": "Respiro interno, na mesma escala do `gap`.",
+            "gap": 'Space between children: a number on the scale (4 = 1rem) or CSS (`"12px"`).',
+            "wrap": "Wraps to a new line when the children do not fit.",
+            "align": "Alignment on the cross axis: `start`, `center`, `end`, `stretch`, `baseline`.",
+            "justify": "Distribution on the main axis: `start`, `center`, `end`, `between`, `around`, `evenly`.",
+            "grow": "Takes the free space of the parent.",
+            "pad": "Inner padding, on the same scale as `gap`.",
         },
     )
 
@@ -152,46 +161,46 @@ def row_page(s):
 
 def column_basic(s):
     with Column(gap=2):
-        yield Text("Entrar", weight="semibold", size="lg")
-        yield Input(s.layout.email, placeholder="E-mail", on_submit=LayoutState.sign_in)
-        yield Input("", placeholder="Senha", type="password", on_submit=LayoutState.sign_in)
-        yield Button("Continuar", variant="primary", on_click=LayoutState.sign_in)
+        yield Text("Sign in", weight="semibold", size="lg")
+        yield Input(s.layout.email, placeholder="Email", on_submit=LayoutState.sign_in)
+        yield Input("", placeholder="Password", type="password", on_submit=LayoutState.sign_in)
+        yield Button("Continue", variant="primary", on_click=LayoutState.sign_in)
 
 
 def column_align():
     with Column(gap=1, align="center"):
-        yield Avatar(name="Carla Dias")
-        yield Text("Carla Dias", weight="medium")
-        yield Text("Engenheira de dados", muted=True, size="sm")
+        yield Avatar(name="Cara Dunn")
+        yield Text("Cara Dunn", weight="medium")
+        yield Text("Data engineer", muted=True, size="sm")
 
 
 def column_gap():
     with Row(gap=8, align="start"):
         with Column(gap=1):
             yield Badge("gap=1", tone="outline")
-            yield Badge("Rascunho", tone="secondary")
-            yield Badge("Revisão", tone="secondary")
+            yield Badge("Draft", tone="secondary")
+            yield Badge("Review", tone="secondary")
         with Column(gap=4):
             yield Badge("gap=4", tone="outline")
-            yield Badge("Rascunho", tone="secondary")
-            yield Badge("Revisão", tone="secondary")
+            yield Badge("Draft", tone="secondary")
+            yield Badge("Review", tone="secondary")
 
 
 @docs("layout", "Column")
 def column_page(s):
     yield page(
         "Column",
-        "Filhos empilhados, um por linha. É o contêiner mais usado da lib.",
-        demo(column_basic, "Padrão", width=18),
-        demo(column_align, "Centralizar", '`align="center"` centra os filhos na horizontal.'),
-        demo(column_gap, "Espaçamento", "`gap` controla a distância entre os filhos."),
+        "Children stacked, one per line. The most used container in the lib.",
+        demo(column_basic, "Default", width=18),
+        demo(column_align, "Center", '`align="center"` centers the children horizontally.'),
+        demo(column_gap, "Spacing", "`gap` controls the distance between children."),
         props={
-            "gap": "Espaço entre os filhos: número na escala (4 = 1rem) ou CSS.",
-            "align": "Alinhamento horizontal dos filhos: `start`, `center`, `end`, `stretch`.",
-            "justify": "Distribuição na vertical, quando a coluna tem altura própria.",
-            "grow": "Ocupa o espaço livre do pai.",
-            "pad": "Respiro interno, na mesma escala do `gap`.",
-            "width": 'Largura: número na escala ou CSS (`"100%"`).',
+            "gap": "Space between children: a number on the scale (4 = 1rem) or CSS.",
+            "align": "Horizontal alignment of the children: `start`, `center`, `end`, `stretch`.",
+            "justify": "Vertical distribution, when the column has its own height.",
+            "grow": "Takes the free space of the parent.",
+            "pad": "Inner padding, on the same scale as `gap`.",
+            "width": 'Width: a number on the scale or CSS (`"100%"`).',
         },
     )
 
@@ -201,60 +210,60 @@ def column_page(s):
 
 def grid_cols():
     with Grid(cols=3, gap=3):
-        yield Stat("Receita", "R$ 48,2 mil", delta="+12%", tone="success")
-        yield Stat("Pedidos", "1.284", delta="+4%", tone="success")
-        yield Stat("Devoluções", "37", delta="-8%", tone="destructive")
+        yield Stat("Revenue", "$48.2k", delta="+12%", tone="success")
+        yield Stat("Orders", "1,284", delta="+4%", tone="success")
+        yield Stat("Returns", "37", delta="-8%", tone="destructive")
 
 
 def grid_template():
     with Grid(cols="7rem 1fr", gap=3, align="center"):
-        yield Text("Nome", muted=True, size="sm")
-        yield Input("Ana Souza")
-        yield Text("E-mail", muted=True, size="sm")
-        yield Input("ana@empresa.com.br")
-        yield Text("Cargo", muted=True, size="sm")
-        yield Input("Engenheira")
+        yield Text("Name", muted=True, size="sm")
+        yield Input("Ann Smith")
+        yield Text("Email", muted=True, size="sm")
+        yield Input("ann@example.com")
+        yield Text("Role", muted=True, size="sm")
+        yield Input("Engineer")
 
 
 def grid_min_cell():
     with Grid(min_cell=44, gap=3):
-        for name, role in (("Ana", "Design"), ("Bruno", "Backend"), ("Carla", "Dados"), ("Diego", "Mobile")):
+        for name, role in (("Ann", "Design"), ("Ben", "Backend"), ("Cara", "Data"), ("Dan", "Mobile")):
             with Card(title=name, description=role):
-                yield Badge("ativo", tone="success", dot=True)
+                yield Badge("active", tone="success", dot=True)
 
 
 def grid_span():
     with Grid(cols=3, gap=3):
-        yield Span(Card(Text("Visitas por dia", muted=True), title="Tráfego"), cols=2)
-        yield Card(Text("12 abertos", muted=True), title="Chamados")
-        yield Card(Text("98,7%", muted=True), title="Uptime")
-        yield Span(Card(Text("Atualizado há 3 min", muted=True), title="Resumo"), cols=2)
+        yield Span(Card(Text("Visits per day", muted=True), title="Traffic"), cols=2)
+        yield Card(Text("12 open", muted=True), title="Tickets")
+        yield Card(Text("98.7%", muted=True), title="Uptime")
+        yield Span(Card(Text("Updated 3 min ago", muted=True), title="Summary"), cols=2)
 
 
 @docs("layout", "Grid")
 def grid_page(s):
     yield page(
         "Grid",
-        "Grade de células. Colunas iguais, um modelo CSS ou quantas couberem na largura.",
-        demo(grid_cols, "Colunas iguais", "`cols=3` divide a largura em três partes iguais.", width=44),
+        "A grid of cells. Equal columns, a CSS template or as many as fit the width.",
+        demo(grid_cols, "Equal columns", "`cols=3` splits the width into three equal parts.", width=44),
         demo(
             grid_template,
-            "Modelo CSS",
-            '`cols="7rem 1fr"` fixa a primeira coluna: o jeito de alinhar rótulos e campos.',
+            "CSS template",
+            '`cols="7rem 1fr"` fixes the first column: the way to align labels and fields.',
             width=30,
         ),
         demo(
             grid_min_cell,
-            "Quantas couberem",
-            "`min_cell=44` (11rem) cria colunas enquanto couberem; a grade se ajusta à largura.",
+            "As many as fit",
+            "`min_cell=44` (11rem) creates columns while they fit; the grid adapts to the width.",
             width=44,
         ),
-        demo(grid_span, "Célula maior", "`Span(filho, cols=2)` ocupa duas colunas.", width=44),
+        demo(grid_span, "Larger cell", "`Span(child, cols=2)` takes two columns.", width=44),
         props={
-            "cols": 'Número de colunas iguais, ou um modelo CSS (`"240px 1fr"`).',
-            "min_cell": "Largura mínima de cada célula; cria quantas colunas couberem.",
-            "gap": "Espaço entre as células (padrão 4 = 1rem).",
-            "align": "Alinhamento vertical das células.",
+            "cols": 'Number of equal columns, or a CSS template (`"240px 1fr"`).',
+            "min_cell": "Minimum width of each cell; creates as many columns as fit.",
+            "gap": "Space between cells (default 4 = 1rem).",
+            "align": "Vertical alignment of the cells.",
         },
         also=("Span",),
     )
@@ -265,7 +274,7 @@ def grid_page(s):
 
 def stack_avatar():
     with Stack(width=12, height=12):
-        yield Avatar(name="Ana Souza", css={"width": "3rem", "height": "3rem"})
+        yield Avatar(name="Ann Smith", css={"width": "3rem", "height": "3rem"})
         yield Badge(
             dot="success", tone="outline", css={"align-self": "end", "justify-self": "end", "padding": "0.15rem"}
         )
@@ -273,24 +282,22 @@ def stack_avatar():
 
 def stack_overlay():
     with Stack(width=64, css={"border-radius": "0.5rem", "overflow": "hidden"}):
-        yield Image(PHOTO, alt="Montanhas ao fim da tarde", height=40)
-        yield Badge("Novo", css={"align-self": "start", "justify-self": "start", "margin": "0.5rem"})
-        yield Text(
-            "Serra da Mantiqueira", weight="medium", css={"align-self": "end", "padding": "0.75rem", "color": "white"}
-        )
+        yield Image(PHOTO, alt="Mountains at dusk", height=40)
+        yield Badge("New", css={"align-self": "start", "justify-self": "start", "margin": "0.5rem"})
+        yield Text("Rocky Ridge", weight="medium", css={"align-self": "end", "padding": "0.75rem", "color": "white"})
 
 
 @docs("layout", "Stack")
 def stack_page(s):
     yield page(
         "Stack",
-        "Filhos empilhados no mesmo lugar, um sobre o outro: selos, legendas e sobreposições.",
-        demo(stack_avatar, "Selo no canto", "Cada filho se posiciona sozinho com `align-self` e `justify-self`."),
-        demo(stack_overlay, "Legenda sobre imagem", "O último filho fica por cima."),
+        "Children stacked in the same place, one over another: badges, captions and overlays.",
+        demo(stack_avatar, "Corner badge", "Each child positions itself with `align-self` and `justify-self`."),
+        demo(stack_overlay, "Caption over image", "The last child stays on top."),
         props={
-            "width": "Largura da pilha: número na escala ou CSS.",
-            "height": "Altura da pilha: número na escala ou CSS.",
-            "css": "Estilos extras, como `border-radius` e `overflow`.",
+            "width": "Stack width: a number on the scale or CSS.",
+            "height": "Stack height: a number on the scale or CSS.",
+            "css": "Extra styles, such as `border-radius` and `overflow`.",
         },
     )
 
@@ -300,27 +307,31 @@ def stack_page(s):
 
 def center_basic():
     with Center(width=80, height=32, css={"border": "1px dashed var(--border)", "border-radius": "0.5rem"}):
-        yield Text("Centralizado nos dois eixos", muted=True)
+        yield Text("Centered on both axes", muted=True)
 
 
 def center_loading():
     with Center(width=80, height=32, gap=3):
         yield Icon("cloud-off", size=28)
-        yield Text("Sem conexão", weight="medium")
+        yield Text("No connection", weight="medium")
 
 
 @docs("layout", "Center")
 def center_page(s):
     yield page(
         "Center",
-        "Centraliza os filhos na horizontal e na vertical dentro do espaço que tiver.",
-        demo(center_basic, "Padrão", "Dê `width` e `height` (ou deixe o pai dar) para ele ter o que centralizar."),
-        demo(center_loading, "Estado de tela", "Vários filhos ficam lado a lado, todos centrados."),
+        "Centers the children horizontally and vertically inside the space it has.",
+        demo(
+            center_basic,
+            "Default",
+            "Give it `width` and `height` (or let the parent do it) so it has something to center in.",
+        ),
+        demo(center_loading, "Screen state", "Several children stay together, all centered."),
         props={
-            "gap": "Espaço entre os filhos.",
-            "width": "Largura: número na escala ou CSS.",
-            "height": "Altura: número na escala ou CSS.",
-            "grow": "Ocupa o espaço livre do pai.",
+            "gap": "Space between children.",
+            "width": "Width: a number on the scale or CSS.",
+            "height": "Height: a number on the scale or CSS.",
+            "grow": "Takes the free space of the parent.",
         },
     )
 
@@ -332,63 +343,68 @@ def spacer_basic(s):
     with Row(width="100%"):
         yield Text("ardor", weight="semibold")
         yield Spacer()
-        yield Button("Entrar", variant="ghost", size="sm", on_click=LayoutState.notify, value="Entrando")
-        yield Button("Criar conta", size="sm", on_click=LayoutState.notify, value="Conta criada")
+        yield Button("Sign in", variant="ghost", size="sm", on_click=LayoutState.notify, value="Signing in")
+        yield Button("Create account", size="sm", on_click=LayoutState.notify, value="Account created")
 
 
 def spacer_column():
     with Column(height=40, width="100%"):
-        yield Text("Resumo do pedido", weight="medium")
-        yield Text("3 itens · frete grátis", muted=True, size="sm")
+        yield Text("Order summary", weight="medium")
+        yield Text("3 items · free shipping", muted=True, size="sm")
         yield Spacer()
-        yield Button("Finalizar compra", variant="primary")
+        yield Button("Check out", variant="primary")
 
 
 @docs("layout", "Spacer")
 def spacer_page(s):
     yield page(
         "Spacer",
-        "Ocupa todo o espaço livre e empurra o que vem depois para o fim da linha ou da coluna.",
+        "Takes all the free space and pushes what comes after to the end of the row or column.",
         demo(
             spacer_basic,
-            "Na linha",
-            "O que está antes do `Spacer` fica à esquerda; o que vem depois, à direita.",
+            "In a row",
+            "What comes before the `Spacer` stays on the left; what comes after, on the right.",
             width=30,
         ),
-        demo(spacer_column, "Na coluna", "Numa coluna com altura, o botão vai para o fundo.", width=22),
-        props={"grow": "Spacer já cresce sozinho; `grow` vale para os outros componentes."},
+        demo(spacer_column, "In a column", "In a column with a height, the button goes to the bottom.", width=22),
+        props={"grow": "Spacer already grows by itself; `grow` applies to the other components."},
     )
 
 
 # ---------------------------------------------------------------- Page
 
 FRAME = {"border": "1px solid var(--border)", "border-radius": "0.5rem", "overflow": "hidden"}
-PAGE_FRAME = {**FRAME, "overflow": "auto"}  # a Page rola sozinha
+PAGE_FRAME = {**FRAME, "overflow": "auto"}  # the Page scrolls by itself
 
 
 def page_basic():
     with Page(height=56, width="100%", css=PAGE_FRAME):
-        yield Heading("Relatório mensal", level=3)
+        yield Heading("Monthly report", level=3)
         for week in range(1, 7):
-            yield Card(Text(f"{week * 38} pedidos fechados", muted=True), title=f"Semana {week}")
+            yield Card(Text(f"{week * 38} orders closed", muted=True), title=f"Week {week}")
 
 
 def page_pad():
     with Page(height=28, width="100%", css=PAGE_FRAME, pad=2, gap=2):
-        yield Text("Pouco respiro: pad=2", weight="medium")
-        yield Text("Útil em painéis estreitos ou listas densas.", muted=True, size="sm")
+        yield Text("Tight padding: pad=2", weight="medium")
+        yield Text("Useful in narrow panels or dense lists.", muted=True, size="sm")
 
 
 @docs("layout", "Page")
 def page_page(s):
     yield page(
         "Page",
-        "A área principal da app: ocupa o espaço que sobra e rola sozinha quando o conteúdo é maior.",
-        demo(page_basic, "Com rolagem", "Role o conteúdo: só a `Page` rola, o resto da janela fica parado.", width=34),
-        demo(page_pad, "Respiro", "`pad` (padrão 6 = 1,5rem) e `gap` ajustam o espaçamento.", width=34),
+        "The main area of the app: takes the remaining space and scrolls by itself when the content is larger.",
+        demo(
+            page_basic,
+            "With scrolling",
+            "Scroll the content: only the `Page` scrolls, the rest of the window stays still.",
+            width=34,
+        ),
+        demo(page_pad, "Padding", "`pad` (default 6 = 1.5rem) and `gap` adjust the spacing.", width=34),
         props={
-            "pad": "Respiro interno (padrão 6 = 1,5rem).",
-            "gap": "Espaço entre os filhos (padrão 4 = 1rem).",
+            "pad": "Inner padding (default 6 = 1.5rem).",
+            "gap": "Space between children (default 4 = 1rem).",
         },
     )
 
@@ -398,47 +414,50 @@ def page_page(s):
 
 def pageheader_basic(s):
     yield PageHeader(
-        "Contas",
-        Button("Nova conta", icon="plus", on_click=LayoutState.notify, value="Conta criada"),
-        description="Ramais, troncos e filas da sua central.",
+        "Accounts",
+        Button("New account", icon="plus", on_click=LayoutState.notify, value="Account created"),
+        description="Extensions, trunks and queues of your exchange.",
     )
 
 
 def pageheader_actions():
     yield PageHeader(
-        "Relatório de vendas",
-        Button("Exportar", variant="outline", icon="download"),
-        Button("Compartilhar", icon="share-2"),
-        description="Janeiro a março de 2026.",
+        "Sales report",
+        Button("Export", variant="outline", icon="download"),
+        Button("Share", icon="share-2"),
+        description="January to March 2026.",
     )
 
 
 def pageheader_back(s):
     yield PageHeader(
-        "Conta 4021",
-        Badge("Ativa", tone="success"),
-        description="Aberta em 12/03/2025, plano Pro.",
-        back="Contas",
+        "Account 4021",
+        Badge("Active", tone="success"),
+        description="Opened on 03/12/2025, Pro plan.",
+        back="Accounts",
         on_back=LayoutState.go_back,
     )
-    yield Text(f"Cliques em voltar: {s.layout.back_clicks}", muted=True, size="sm")
+    yield Text(f"Back clicks: {s.layout.back_clicks}", muted=True, size="sm")
 
 
 @docs("layout", "PageHeader")
 def page_header_page(s):
     yield page(
         "PageHeader",
-        "Cabeçalho de página: título, descrição e as ações da tela à direita.",
-        demo(pageheader_basic, "Padrão", width=44),
-        demo(pageheader_actions, "Várias ações", "Os filhos vão para a direita, na ordem em que aparecem.", width=44),
+        "A page header: title, description and the screen actions on the right.",
+        demo(pageheader_basic, "Default", width=44),
+        demo(pageheader_actions, "Several actions", "Children go to the right, in the order they appear.", width=44),
         demo(
-            pageheader_back, "Com voltar", "`back` mostra o link acima do título e `on_back` trata o clique.", width=44
+            pageheader_back,
+            "With back",
+            "`back` shows the link above the title and `on_back` handles the click.",
+            width=44,
         ),
         props={
-            "title": "O título da página.",
-            "description": "Uma linha de apoio embaixo do título.",
-            "back": "Rótulo do link de voltar, acima do título.",
-            "on_back": "Handler chamado ao clicar em voltar.",
+            "title": "The page title.",
+            "description": "A supporting line under the title.",
+            "back": "Label of the back link, above the title.",
+            "on_back": "Handler called when back is clicked.",
         },
     )
 
@@ -449,38 +468,38 @@ def page_header_page(s):
 def sidebar_basic(s):
     with Row(height=72, width="100%", css=FRAME):
         with Sidebar(
-            title="Ardor", subtitle="Plano Pro", icon="layers",
+            title="Ardor", subtitle="Pro plan", icon="layers",
             collapsed=s.layout.collapsed,
         ):  # fmt: skip
-            with SidebarGroup("Plataforma"):
+            with SidebarGroup("Platform"):
                 yield NavItem(
-                    "Entrada",
+                    "Inbox",
                     icon="inbox",
-                    active=s.layout.nav == "Entrada",
+                    active=s.layout.nav == "Inbox",
                     on_click=LayoutState.pick_nav,
-                    value="Entrada",
+                    value="Inbox",
                 )
                 yield NavItem(
-                    "Enviados",
+                    "Sent",
                     icon="send",
-                    active=s.layout.nav == "Enviados",
+                    active=s.layout.nav == "Sent",
                     on_click=LayoutState.pick_nav,
-                    value="Enviados",
+                    value="Sent",
                 )
                 yield NavItem(
-                    "Rascunhos",
+                    "Drafts",
                     icon="file-pen",
-                    active=s.layout.nav == "Rascunhos",
+                    active=s.layout.nav == "Drafts",
                     on_click=LayoutState.pick_nav,
-                    value="Rascunhos",
+                    value="Drafts",
                 )
             with SidebarFooter():
                 yield NavItem(
-                    "Ajustes",
+                    "Settings",
                     icon="settings",
-                    active=s.layout.nav == "Ajustes",
+                    active=s.layout.nav == "Settings",
                     on_click=LayoutState.pick_nav,
-                    value="Ajustes",
+                    value="Settings",
                 )
         with Column(gap=0, grow=True):
             with Header():
@@ -488,51 +507,51 @@ def sidebar_basic(s):
                 yield Separator(orientation="vertical", height=4)
                 yield Text(s.layout.nav, weight="medium")
             with Page():
-                yield Text("O conteúdo da página ao lado da barra.", muted=True)
+                yield Text("The page content next to the sidebar.", muted=True)
 
 
 def sidebar_trigger_demo(s):
     with Row(height=60, width="100%", css=FRAME):
         with Sidebar(title="Ardor", icon="layers", collapsed=s.layout.collapsed):
-            yield NavItem("Entrada", icon="inbox", active=True)
-            yield NavItem("Enviados", icon="send")
+            yield NavItem("Inbox", icon="inbox", active=True)
+            yield NavItem("Sent", icon="send")
         with Column(gap=0, grow=True):
             with Header():
                 yield SidebarTrigger(LayoutState.collapsed)
                 yield Separator(orientation="vertical", height=4)
-                yield Text("Entrada", weight="medium")
+                yield Text("Inbox", weight="medium")
             with Page():
-                yield Text("Clique no botão do cabeçalho.", muted=True)
+                yield Text("Click the button in the header.", muted=True)
 
 
 def sidebar_plain():
     with Row(height=52, width="100%", css=FRAME):
-        with Sidebar(title="Notas"):
-            yield NavItem("Hoje", icon="calendar", active=True)
-            yield NavItem("Favoritas", icon="star")
-            yield NavItem("Arquivadas", icon="archive")
+        with Sidebar(title="Notes"):
+            yield NavItem("Today", icon="calendar", active=True)
+            yield NavItem("Starred", icon="star")
+            yield NavItem("Archived", icon="archive")
         with Page():
-            yield Text("Sem grupos nem rodapé: só os itens.", muted=True)
+            yield Text("No groups or footer: just the items.", muted=True)
 
 
 @docs("layout", "Sidebar")
 def sidebar_doc(s):
     yield page(
         "Sidebar",
-        "Barra lateral recolhível, com logo, grupos de itens e rodapé.",
+        "A collapsible sidebar, with logo, item groups and footer.",
         demo(
             sidebar_basic,
-            "Completa",
-            "O `SidebarTrigger` fica no cabeçalho da página; recolhida, a barra mostra o logo e só ícones. "
-            "O `SidebarFooter` prende Ajustes no fim.",
+            "Full",
+            "The `SidebarTrigger` sits in the page header; collapsed, the sidebar shows the logo and only icons. "
+            "The `SidebarFooter` pins Settings to the bottom.",
             width=44,
         ),
-        demo(sidebar_plain, "Simples", "Só `title` e os itens.", width=44),
+        demo(sidebar_plain, "Simple", "Only `title` and the items.", width=44),
         props={
-            "title": "O nome ao lado do logo.",
-            "subtitle": "Uma linha pequena embaixo do título (versão, plano).",
-            "icon": "Ícone Lucide do logo, num quadrado da cor primária.",
-            "collapsed": "Mostra só os ícones.",
+            "title": "The name next to the logo.",
+            "subtitle": "A small line under the title (version, plan).",
+            "icon": "Lucide icon of the logo, in a square of the primary color.",
+            "collapsed": "Shows only the icons.",
         },
         also=("SidebarGroup", "SidebarFooter", "SidebarTrigger"),
     )
@@ -542,17 +561,17 @@ def sidebar_doc(s):
 def sidebar_trigger_doc(s):
     yield page(
         "SidebarTrigger",
-        "Botão do cabeçalho que recolhe e expande a `Sidebar`, como o do shadcn.",
+        "A header button that collapses and expands the `Sidebar`, like the shadcn one.",
         demo(
             sidebar_trigger_demo,
-            "No cabeçalho",
-            "`SidebarTrigger(S.collapsed)` liga ao mesmo campo de `Sidebar(collapsed=...)`.",
+            "In the header",
+            "`SidebarTrigger(S.collapsed)` binds to the same field as `Sidebar(collapsed=...)`.",
             width=44,
         ),
         props={
-            "collapsed": "O campo (ou valor) que diz se a barra está recolhida.",
-            "on_change": "Handler que recebe o valor novo; no lugar da gravação no campo.",
-            "label": "Nome acessível e dica do botão.",
+            "collapsed": "The field (or value) that says whether the sidebar is collapsed.",
+            "on_change": "Handler that receives the new value; replaces the write to the field.",
+            "label": "Accessible name and tooltip of the button.",
         },
     )
 
@@ -562,32 +581,32 @@ def sidebar_trigger_doc(s):
 
 def navitem_active(s):
     with Column(gap=1, width=48):
-        for label, icon in (("Entrada", "inbox"), ("Enviados", "send"), ("Rascunhos", "file-pen")):
+        for label, icon in (("Inbox", "inbox"), ("Sent", "send"), ("Drafts", "file-pen")):
             yield NavItem(label, icon=icon, active=s.layout.nav == label, on_click=LayoutState.pick_nav, value=label)
-    yield Text(f"Item ativo: {s.layout.nav}", muted=True, size="sm")
+    yield Text(f"Active item: {s.layout.nav}", muted=True, size="sm")
 
 
 def navitem_plain():
     with Column(gap=1, width=48):
-        yield NavItem("Visão geral", active=True)
-        yield NavItem("Relatórios")
-        yield NavItem("Integrações")
+        yield NavItem("Overview", active=True)
+        yield NavItem("Reports")
+        yield NavItem("Integrations")
 
 
 @docs("layout", "NavItem")
 def nav_item_page(s):
     yield page(
         "NavItem",
-        "Um item de navegação da barra lateral. `active` marca onde a pessoa está.",
-        demo(navitem_active, "Com ícone e clique", "`on_click` recebe o `value` do item.", width=22),
-        demo(navitem_plain, "Só texto", width=22),
+        "A navigation item of the sidebar. `active` marks where the user is.",
+        demo(navitem_active, "With icon and click", "`on_click` receives the `value` of the item.", width=22),
+        demo(navitem_plain, "Text only", width=22),
         props={
-            "text": "O rótulo do item.",
-            "icon": "Ícone Lucide antes do texto.",
-            "active": "Marca o item como a página atual.",
-            "on_click": "Handler chamado no clique.",
-            "value": "O que o handler recebe.",
-            "to": "Página de `App(pages=...)`: navega e marca o item ativo sozinho.",
+            "text": "The item label.",
+            "icon": "Lucide icon before the text.",
+            "active": "Marks the item as the current page.",
+            "on_click": "Handler called on click.",
+            "value": "What the handler receives.",
+            "to": "A page of `App(pages=...)`: navigates and marks the active item by itself.",
         },
     )
 
@@ -598,12 +617,12 @@ def nav_item_page(s):
 def resizable_basic(s):
     with Resizable(sizes=LayoutState.sizes, minimum=15, with_handle=True, height=36, width="100%", css=FRAME):
         with Page():
-            yield Text("Arquivos", weight="medium")
+            yield Text("Files", weight="medium")
         with Page():
             yield Text("Editor", weight="medium")
         with Page():
-            yield Text("Estrutura", weight="medium")
-    yield Text("Tamanhos: " + " · ".join(f"{n:.0f}%" for n in s.layout.sizes), muted=True, size="sm")
+            yield Text("Outline", weight="medium")
+    yield Text("Sizes: " + " · ".join(f"{n:.0f}%" for n in s.layout.sizes), muted=True, size="sm")
 
 
 def resizable_vertical(s):
@@ -611,9 +630,9 @@ def resizable_vertical(s):
         sizes=LayoutState.vsizes, orientation="vertical", with_handle=True, height=44, width="100%", css=FRAME
     ):
         with Page():
-            yield Text("Código", weight="medium")
+            yield Text("Code", weight="medium")
         with Page():
-            yield Text("Saída", weight="medium")
+            yield Text("Output", weight="medium")
 
 
 def resizable_plain():
@@ -621,22 +640,90 @@ def resizable_plain():
         with Page():
             yield Text("Menu", weight="medium")
         with Page():
-            yield Text("Conteúdo", weight="medium")
+            yield Text("Content", weight="medium")
+
+
+def resizable_stack(s):
+    yield Slider(LayoutState.stack_at, min=20, max=60, label=f"Stacks below {s.layout.stack_at:g}rem")
+    with Resizable(
+        sizes=(30, 70), minimum=20, stack_below=f"{s.layout.stack_at:g}rem", height=40, width="100%", css=FRAME
+    ):
+        with Page():
+            yield Text("Menu", weight="medium")
+        with Page():
+            yield Text("Content", weight="medium")
+    yield Text("The stage is 44rem wide: above the limit side by side, below it stacked.", muted=True, size="sm")
 
 
 @docs("layout", "Resizable")
 def resizable_doc(s):
     yield page(
         "Resizable",
-        "Dois ou mais painéis com divisores arrastáveis. As setas movem o divisor em foco; Shift anda mais.",
-        demo(resizable_basic, "Três painéis", "`sizes` são porcentagens que somam 100 e ligam ao estado.", width=44),
-        demo(resizable_vertical, "Vertical", '`orientation="vertical"` empilha os painéis.', width=44),
-        demo(resizable_plain, "Sem alça", "Sem `with_handle` o divisor é só uma linha fina.", width=44),
+        "Two or more panels with draggable dividers. Arrows move the focused divider; Shift moves it more.",
+        demo(
+            resizable_basic,
+            "Three panels",
+            "`sizes` are percentages that add up to 100 and bind to the state.",
+            width=44,
+        ),
+        demo(resizable_vertical, "Vertical", '`orientation="vertical"` stacks the panels.', width=44),
+        demo(resizable_plain, "No handle", "Without `with_handle` the divider is just a thin line.", width=44),
+        demo(
+            resizable_stack,
+            "Stacks on a narrow screen",
+            "`stack_below` removes the divider and stacks the panels.",
+            width=44,
+        ),
         props={
-            "sizes": "Porcentagens dos painéis (somam 100). Aceita campo do estado.",
-            "minimum": "Porcentagem mínima de cada painel: um número ou uma lista.",
-            "orientation": "`horizontal` (padrão) ou `vertical`.",
-            "with_handle": "Mostra uma alça no divisor.",
-            "on_change": "Handler que recebe os tamanhos ao soltar o divisor.",
+            "sizes": "Panel percentages (add up to 100). Accepts a state field.",
+            "minimum": "Minimum percentage of each panel: a number or a list.",
+            "orientation": "`horizontal` (default) or `vertical`.",
+            "with_handle": "Shows a handle on the divider.",
+            "on_change": "Handler that receives the sizes when the divider is released.",
+            "stack_below": (
+                'Width (px, or CSS like `"40rem"`) below which the panels stack and the divider disappears; '
+                "horizontal only."
+            ),
+        },
+    )
+
+
+# ---------------------------------------------------------------- SidePanel
+
+
+def sidepanel_basic(s):
+    with Row(height=28, width="100%", css=FRAME):
+        yield SidePanel(Page(Text("Menu", weight="medium")), size=LayoutState.side_w, minimum=140, maximum=360)
+        with Page():
+            yield Text("Content: does not resize along with the panel.", muted=True, size="sm")
+    yield Text(f"Width: {s.layout.side_w}px", muted=True, size="sm")
+
+
+def sidepanel_right(s):
+    with Row(height=24, width="100%", css=FRAME):
+        with Page():
+            yield Text("Content", muted=True, size="sm")
+        yield SidePanel(Page(Text("Details", weight="medium")), size=200, minimum=120, maximum=320, side="right")
+
+
+@docs("layout", "SidePanel")
+def sidepanel_doc(s):
+    yield page(
+        "SidePanel",
+        "A side panel with a drag handle: only it changes width, without wrapping the page in a `Resizable`.",
+        demo(
+            sidepanel_basic,
+            "Default",
+            "`size` binds to a field in px; it writes when the handle is released or the keyboard is used.",
+            width=44,
+        ),
+        demo(sidepanel_right, "On the right", '`side="right"` puts the handle on the left edge.', width=44),
+        props={
+            "size": "Width in px (default 280). Accepts a state field.",
+            "minimum": "Minimum width in px (default 160).",
+            "maximum": "Maximum width in px (default 480).",
+            "side": "`left` (default) or `right`: the side of the page the panel sits on.",
+            "on_change": "Handler that receives the width (px) when the handle is released; "
+            "replaces the automatic write.",
         },
     )

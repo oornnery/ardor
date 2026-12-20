@@ -1,6 +1,6 @@
-"""Diff: diferença entre dois textos, calculada com `difflib`; o JS só desenha.
+"""Diff: difference between two texts, computed with `difflib`; the JS only draws.
 
-O código de cada linha vai ao JS já escapado e com o destaque de sintaxe (`highlight`), como no `Code`.
+The code of each line goes to the JS already escaped and syntax-highlighted (`highlight`), as in `Code`.
 """
 
 from __future__ import annotations
@@ -14,21 +14,21 @@ from .markdown import highlight
 
 type DiffMode = Literal["unified", "split"]
 
-# Acima disto (caracteres nas duas versões) não se marca o trecho alterado dentro da linha: o custo cresce rápido.
+# Above this (characters across both versions) the changed span inside a line is not marked: the cost grows fast.
 MAX_INTRALINE_CHARS = 10_000
-_MAX_INTRALINE_LINE = 200  # e linhas maiores que isto também ficam sem a marca (12 de 2 mil levavam 4,5 s)
-_AUTOJUNK_LINES = 2_000  # acima disto o difflib descarta linhas muito repetidas: sem isso o custo é quadrático
+_MAX_INTRALINE_LINE = 200  # lines longer than this also go unmarked (12 of 2 thousand took 4.5 s)
+_AUTOJUNK_LINES = 2_000  # above this difflib drops highly repeated lines: without it the cost is quadratic
 _HTML_PART = re.compile(r"<[^>]*>|&[#\w]+;|.", re.DOTALL)
 
 
 def _mark(html: str, spans: list[tuple[int, int]]) -> str:
-    """Envolve em `<mark>` os caracteres (do texto, não das tags) dentro de `spans`, fechando em volta de cada tag."""
+    """Wrap in `<mark>` the characters (of the text, not the tags) inside `spans`, closing around each tag."""
     out: list[str] = []
     pos = 0
     on = False
     for part in _HTML_PART.findall(html):
         if part.startswith("<"):
-            out.append("</mark>" * on + part + "<mark>" * on)  # a tag não pode ficar cortada ao meio da marca
+            out.append("</mark>" * on + part + "<mark>" * on)  # a tag cannot be cut in the middle of the mark
             continue
         want = any(a <= pos < b for a, b in spans)
         if want != on:
@@ -41,7 +41,7 @@ def _mark(html: str, spans: list[tuple[int, int]]) -> str:
 
 
 def _changed(old: str, new: str) -> tuple[list[tuple[int, int]], list[tuple[int, int]]]:
-    """Os trechos que diferem entre duas linhas, em posições do texto de cada uma."""
+    """The spans that differ between two lines, as positions in each one's text."""
     matcher = difflib.SequenceMatcher(None, old, new, autojunk=False)
     left, right = [], []
     for tag, i1, i2, j1, j2 in matcher.get_opcodes():
@@ -57,7 +57,7 @@ def _line(kind: str, text: str, lang: str, a: int | None, b: int | None, spans=N
 
 
 def _replace(old: list[str], new: list[str], i: int, j: int, lang: str, intra: bool) -> list[dict[str, Any]]:
-    """Bloco trocado: remoções e depois adições; as linhas pareadas (1ª com 1ª...) ganham a marca de trecho."""
+    """Replaced block: removals then additions; paired lines (1st with 1st...) get the span mark."""
     dels, adds = [], []
     for n in range(max(len(old), len(new))):
         spans = ([], [])
@@ -75,7 +75,7 @@ def _fold(rows: list[dict[str, Any]], start: int, stop: int) -> dict[str, Any]:
 
 
 def _collapse(rows: list[dict[str, Any]], context: int) -> list[dict[str, Any]]:
-    """Troca por uma dobra (`fold`) cada sequência de linhas iguais além do `context` junto às mudanças."""
+    """Replace with a fold (`fold`) each run of equal lines beyond `context` next to the changes."""
     out: list[dict[str, Any]] = []
     n = len(rows)
     i = 0
@@ -87,7 +87,7 @@ def _collapse(rows: list[dict[str, Any]], context: int) -> list[dict[str, Any]]:
         j = i
         while j < n and rows[j]["k"] == "ctx":
             j += 1
-        head = 0 if i == 0 else context  # o que fica visível antes da mudança anterior e depois dela
+        head = 0 if i == 0 else context  # what stays visible before the previous change and after it
         tail = 0 if j == n else context
         if j - i > head + tail:
             out += [*rows[i : i + head], _fold(rows, i + head, j - tail), *rows[j - tail : j]]
@@ -98,16 +98,16 @@ def _collapse(rows: list[dict[str, Any]], context: int) -> list[dict[str, Any]]:
 
 
 def _hidden_change(before: str, after: str) -> str | None:
-    """O que mudou quando as linhas são iguais mas o texto não: `splitlines` não vê o fim de linha."""
+    """What changed when the lines are equal but the text is not: `splitlines` does not see the line ending."""
     if before == after or before.splitlines() != after.splitlines():
         return None
     if before.replace("\r\n", "\n") != after.replace("\r\n", "\n"):
-        return "Só a quebra no fim do arquivo mudou"
-    return "Só o fim das linhas mudou (CRLF e LF)"
+        return "Only the line break at the end of the file changed"
+    return "Only the line endings changed (CRLF and LF)"
 
 
 def diff_rows(before: str, after: str, lang: str = "", context: int = 3) -> list[dict[str, Any]]:
-    """As linhas do diff: `ctx`, `del`, `add` e `fold` (com as linhas iguais escondidas em `rows`)."""
+    """The diff lines: `ctx`, `del`, `add` and `fold` (with the equal lines hidden in `rows`)."""
     old, new = before.splitlines(), after.splitlines()
     intra = len(before) + len(after) <= MAX_INTRALINE_CHARS
     rows: list[dict[str, Any]] = []
@@ -121,16 +121,16 @@ def diff_rows(before: str, after: str, lang: str = "", context: int = 3) -> list
 
 
 class Diff(Node):
-    """Diferença entre `before` e `after` (texto ou código), com números das duas versões.
+    """Difference between `before` and `after` (text or code), with line numbers of both versions.
 
-    - `language`: linguagem do destaque de sintaxe (as do `Code`).
-    - `filename`: nome mostrado no cabeçalho, ao lado de `+n −m` e do botão de copiar o texto novo.
-    - `mode`: "unified" (padrão, uma coluna) ou "split" (antes e depois lado a lado).
-    - `context`: linhas iguais mantidas em volta de cada mudança; o resto vira "N linhas iguais" e abre ao clicar.
-    - `wrap`: quebra linhas longas em vez de rolar na horizontal.
+    - `language`: syntax highlight language (those of `Code`).
+    - `filename`: name shown in the header, next to `+n −m` and the button that copies the new text.
+    - `mode`: "unified" (default, one column) or "split" (before and after side by side).
+    - `context`: equal lines kept around each change; the rest becomes "N equal lines" and opens on click.
+    - `wrap`: wrap long lines instead of scrolling horizontally.
 
-    Textos acima de `MAX_INTRALINE_CHARS` não ganham a marca do trecho alterado dentro da linha. Quando só o
-    fim das linhas mudou (CRLF e LF, ou a quebra no fim do arquivo), o cabeçalho diz isso.
+    Texts above `MAX_INTRALINE_CHARS` do not get the changed-span mark inside the line. When only the line
+    endings changed (CRLF and LF, or the break at end of file), the header says so.
     """
 
     kind = "diff"
@@ -148,9 +148,9 @@ class Diff(Node):
         **props: Any,
     ) -> None:
         if mode not in ("unified", "split"):
-            raise ValueError(f"Diff: mode é 'unified' ou 'split', veio {mode!r}")
+            raise ValueError(f"Diff: mode must be 'unified' or 'split', got {mode!r}")
         if isinstance(context, bool) or not isinstance(context, int) or context < 0:
-            raise ValueError(f"Diff: context deve ser um inteiro >= 0, veio {context!r}")
+            raise ValueError(f"Diff: context must be an integer >= 0, got {context!r}")
         rows = diff_rows(before, after, language, context)
         flat = [r for row in rows for r in (row["rows"] if row["k"] == "fold" else [row])]
         super().__init__(

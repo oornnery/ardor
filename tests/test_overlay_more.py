@@ -1,4 +1,5 @@
-"""Menus com submenu, marcar e escolha única; Tooltip com align e delay; Dialog e Sheet com size e dismissable."""
+"""Menus with submenu, check and single choice; Tooltip with align and delay; Dialog and Sheet with size and
+dismissable."""
 
 import pytest
 
@@ -36,14 +37,14 @@ def view(s: Prefs):
         key="menu",
         items=[
             MenuCheck("Grade", Prefs.grid),
-            MenuRadio(Prefs.layout, [("list", "Lista"), ("cards", "Cartões")]),
+            MenuRadio(Prefs.layout, [("list", "List"), ("cards", "Cards")]),
             MenuSub(
                 "Compartilhar",
-                [MenuItem("E-mail", Prefs.pick, "email"), MenuSub("Mais", [MenuItem("Slack", Prefs.pick, "slack")])],
+                [MenuItem("E-mail", Prefs.pick, "email"), MenuSub("More", [MenuItem("Slack", Prefs.pick, "slack")])],
             ),
         ],
     )
-    yield Menubar(MenubarMenu("Arquivo", [MenuSub("Abrir", [MenuItem("Recente", Prefs.pick, "recente")])]), key="bar")
+    yield Menubar(MenubarMenu("File", [MenuSub("Open", [MenuItem("Recent", Prefs.pick, "recent")])]), key="bar")
 
 
 def test_menu_data_carries_checked_radio_and_sub_paths():
@@ -62,7 +63,7 @@ def test_check_writes_the_bool_and_ignores_garbage():
     t.send("menu", "item:0", True)
     assert t.state.grid is True
     assert t.find("menu").props["items"][0]["checked"] is True
-    t.send("menu", "item:0", "sim")  # não é bool: o handler não roda
+    t.send("menu", "item:0", "yes")  # not a bool: the handler does not run
     assert t.state.grid is True
 
 
@@ -85,7 +86,7 @@ def test_menubar_submenu_path_includes_the_menu():
     t = Tester(App(Prefs(), view))
     assert t.find("bar").props["menus"][0]["items"][0]["sub"][0]["i"] == "0:0:0"
     t.send("bar", "item:0:0:0")
-    assert t.state.picked == "recente"
+    assert t.state.picked == "recent"
 
 
 def test_palette_rejects_nested_entries():
