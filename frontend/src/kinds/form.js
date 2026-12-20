@@ -169,25 +169,33 @@ function maskApply(mask, text, caret) {
     pending = "";
     if (at++ < caret) pos = out.length;
   }
-  return { out, pos: caret >= text.length ? out.length : pos };
+  return { out, pos: caret >= text.length ? out.length : pos, over: at < text.length };
+}
+
+/** Primeira das máscaras (da menor para a maior) em que cabe todo o texto; a última se nenhuma. */
+function maskPick(masks, text, caret) {
+  let res;
+  for (const m of masks) if (!(res = maskApply(m, text, caret)).over) break;
+  return res;
 }
 
 /** Máscara ao digitar: reformata a cada `input` e devolve o cursor ao lugar certo; Backspace/Delete sobre literal apagam o dado vizinho. */
 function maskInput(input, mask) {
+  const masks = [].concat(mask);
   let before = input.value;
   input.addEventListener("beforeinput", () => {
     before = input.value;
   });
   input.addEventListener("input", (ev) => {
     let [text, caret] = [input.value, input.selectionStart ?? input.value.length];
-    let res = maskApply(mask, text, caret);
+    let res = maskPick(masks, text, caret);
     if (ev.inputType === "deleteContentBackward" && res.out === before && caret > 0) {
       text = text.slice(0, caret - 1) + text.slice(caret);
-      res = maskApply(mask, text, caret - 1);
+      res = maskPick(masks, text, caret - 1);
     }
     if (ev.inputType === "deleteContentForward" && res.out === before && caret < text.length) {
       text = text.slice(0, caret) + text.slice(caret + 1);
-      res = maskApply(mask, text, caret);
+      res = maskPick(masks, text, caret);
     }
     if (res.out === input.value) return;
     input.value = res.out;
