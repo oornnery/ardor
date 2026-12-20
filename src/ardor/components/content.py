@@ -167,7 +167,7 @@ class AvatarGroup(Node):
         children: list[Node] = list(shown)
         if hidden:
             names = ", ".join(a.props["name"] for a in hidden if a.props.get("name"))
-            more = Avatar(name=f"+{len(hidden)}", size=size or "md")
+            more = Avatar(name=f"+{len(hidden)}", size=size or "md", focusable=bool(names) or None)  # Tab mostra a dica
             children.append(Tooltip(more, names) if names else more)
         super().__init__(*children, **props)
 

@@ -26,6 +26,7 @@ from .pages.layout import LayoutState
 from .pages.overlay import OverlayState
 from .pages.timepicker import TimeState
 from .pages.transfer import TransferState
+from .pages.treetable import TreeTableState
 from .pages.windows import WindowsState
 
 type Handler = Callable[..., Any]
@@ -57,6 +58,7 @@ class Showcase(State):
     board: BoardState = BoardState()
     transfer: TransferState = TransferState()
     timepicker: TimeState = TimeState()
+    treetable: TreeTableState = TreeTableState()
 
     def toggle_sidebar(self) -> None:
         self.collapsed = not self.collapsed

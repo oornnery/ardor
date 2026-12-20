@@ -134,6 +134,7 @@
   /* DatePicker: botão outline + popover com o calendário */
   .ui-datepicker {
     width: 15rem;
+    max-width: 100%; /* numa célula estreita de Grid não invade a vizinha */
   }
   .ui-datepicker.range {
     width: 18.5rem;

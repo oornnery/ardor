@@ -72,11 +72,11 @@ def _file_info(path: str) -> dict[str, Any]:
 
 
 def _size_text(size: int) -> str:
-    for unit in ("B", "KB"):
-        if size < _KILOBYTE:
-            return f"{size} {unit}"
-        size //= _KILOBYTE
-    return f"{size} MB"
+    if size < _KILOBYTE:
+        return f"{size} B"
+    if size < _KILOBYTE**2:
+        return f"{size // _KILOBYTE} KB"
+    return f"{size / _KILOBYTE**2:.1f} MB".replace(".0 ", " ").replace(".", ",")
 
 
 def _chips(attachments: tuple[Any, ...]) -> list[dict[str, Any]]:

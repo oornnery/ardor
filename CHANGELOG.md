@@ -2,6 +2,22 @@
 
 Versões marcadas com tags no git. Até a 0.0.4 o pacote se chamava `leve` (nome provisório).
 
+## 0.0.28 (2026-12-20)
+
+Novo:
+
+- `TreeTable` (`TreeRow`): tabela com linhas em árvore, com as colunas da `Table` e o teclado do tree grid.
+- Exemplo `examples/projects.py`: gestor de projetos com `Kanban`, `TransferList`, `Diff`, `FileUpload`,
+  `TimePicker`, máscara e `Tour`.
+
+Corrigido (achado ao montar o exemplo):
+
+- `Kanban`: as colunas encolhem antes de o quadro rolar para o lado (quatro colunas cabem em 1280 px).
+- `AvatarGroup`: as iniciais não ficam mais cobertas pelo vizinho; o "+N" recebe foco e mostra a dica.
+- `TransferList`: os dois painéis ficam com a mesma altura e o título longo não quebra a linha.
+- `DatePicker` e `TimePicker` não passam mais da célula numa `Grid` estreita.
+- Tamanho de arquivo em MB com uma casa ("1,4 MB" em vez de "1 MB").
+
 ## 0.0.27 (2026-12-19)
 
 Novo:

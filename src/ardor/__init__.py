@@ -121,6 +121,7 @@ from .components.pickers import (
 )
 from .components.timepicker import TimePicker
 from .components.transfer import FileUpload, TransferList
+from .components.treetable import TreeRow, TreeTable
 from .components.window import TitleBar
 from .effects import (
     Outlet,
@@ -306,6 +307,8 @@ __all__ = [
     "TransferList",
     "Tree",
     "TreeItem",
+    "TreeRow",
+    "TreeTable",
     "alert",
     "background",
     "cancel",

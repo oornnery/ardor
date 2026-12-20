@@ -137,7 +137,7 @@ GROUPS: dict[str, Group] = {
             "Dados",
             "table",
             "Tabelas, listas, paginação, logs e árvores.",
-            ("DataTable", "Table", "List", "Pagination", "Log", "Tree"),
+            ("DataTable", "Table", "List", "Pagination", "Log", "Tree", "TreeTable"),
         ),
         Group(
             "board",
@@ -236,7 +236,7 @@ COVERED: dict[str, str] = {
     "MenuSub": "DropdownMenu", "MenuCheck": "DropdownMenu", "MenuRadio": "DropdownMenu",
     "MenubarMenu": "Menubar", "NavGroup": "NavigationMenu", "NavLink": "NavigationMenu", "TableColumn": "Table",
     "TableState": "DataTable", "ChatThinking": "ChatMessage", "ChatTool": "ChatMessage",
-    "ChatSuggestions": "Chat", "TreeItem": "Tree", "Marker": "Map", "Look": "Appearance",
+    "ChatSuggestions": "Chat", "TreeItem": "Tree", "TreeRow": "TreeTable", "Marker": "Map", "Look": "Appearance",
     "close_window": "open_window", "window_open": "open_window",
     "AvatarGroup": "Avatar",
     "unmask": "Input",
