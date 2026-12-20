@@ -2,6 +2,27 @@
 
 Versões marcadas com tags no git. Até a 0.0.4 o pacote se chamava `leve` (nome provisório).
 
+## 0.0.30 (2026-12-20)
+
+Fecha o que a auditoria da 0.0.29 tinha deixado de fora.
+
+Novo:
+
+- Handler `async` em item de lista (`on_click=item.save`): grava a cada `await` e reencontra o item pela
+  identidade se a lista mudar no meio; se o item sair da lista, o handler para com erro.
+- `Input(mask=)` aceita uma tupla de máscaras, da menor para a maior; `phone` passa a aceitar fixo e celular,
+  e há o atalho `cpf_cnpj`.
+- `Drawer(content=)`: largura da coluna do conteúdo (`sm`, `md`, `lg`, `xl`, `full`).
+- `TreeTable` sem `expanded` ligado a um campo abre e fecha sozinha na página.
+- `Diff` diz no cabeçalho quando só o fim das linhas mudou (CRLF e LF, ou a quebra no fim do arquivo).
+
+Segurança:
+
+- Arquivo solto: o transporte nativo só entrega caminho que o sistema passou num arrasto de verdade; um
+  `drop` forjado por script na página, com o caminho que quisesse, é ignorado.
+- `Image` e `Avatar` recusam `src` em `localhost`, na rede interna ou com esquema que não seja `http(s)`,
+  `file:` ou `data:image/…` (`trusted=True` libera); a imagem remota vai sem `Referer`.
+
 ## 0.0.29 (2026-12-20)
 
 Revisão e auditoria independentes do que entrou desde a 0.0.25.
