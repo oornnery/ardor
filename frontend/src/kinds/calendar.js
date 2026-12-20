@@ -35,11 +35,38 @@ function calValue(v, range) {
   return Array.isArray(v) && v.length === 2 ? [v[0] || "", v[1] || ""] : ["", ""];
 }
 
-function calSelect(label, options) {
-  const sel = UI.h("select", "ui-calendar-select");
-  sel.setAttribute("aria-label", label);
-  for (const [value, text] of options) sel.append(new Option(text, value));
-  return sel;
+let calSelectSeq = 0;
+
+// Mês e ano usam o Select da lib (lista no tema), não o <select> do sistema.
+function calSelect(label, options, onChoose) {
+  const box = UI.h("div", "ui-select ui-calendar-select");
+  const trigger = UI.h("button", "ui-select-trigger sm");
+  trigger.type = "button";
+  trigger.setAttribute("role", "combobox");
+  trigger.setAttribute("aria-haspopup", "listbox");
+  trigger.setAttribute("aria-expanded", "false");
+  trigger.setAttribute("aria-label", label);
+  const text = UI.h("span", "ui-select-label");
+  const caret = UI.glyph("span", "ui-select-caret", "down");
+  caret.setAttribute("aria-hidden", "true");
+  trigger.append(text, caret);
+  const popup = UI.h("div", "ui-select-popup");
+  popup.id = `ui-calendar-list-${++calSelectSeq}`;
+  popup.setAttribute("role", "listbox");
+  popup.setAttribute("aria-label", label);
+  popup.hidden = true;
+  trigger.setAttribute("aria-controls", popup.id);
+  box.append(trigger, popup);
+  const p = { value: "", options: options.map(([value, label]) => ({ value, label })), onChoose };
+  box._select = formSelectController(box, trigger, popup, p, text);
+  box._trigger = trigger;
+  return box;
+}
+
+function calSelectSet(box, value, disabled) {
+  box._select.state.value = value;
+  box._select.sync();
+  box._trigger.disabled = disabled;
 }
 
 // Põe nos seletores o mês e o ano do foco; o ano vai de `min` a `max`, ou de 100 atrás a 20 adiante.
@@ -49,11 +76,13 @@ function calSyncCaption(st, month, year) {
   const hi = Math.max(y, st.max ? Number(st.max.slice(0, 4)) : y + 20);
   if (year.dataset.span !== `${lo}-${hi}`) {
     year.dataset.span = `${lo}-${hi}`;
-    year.replaceChildren(...Array.from({ length: hi - lo + 1 }, (_, k) => new Option(String(lo + k), String(lo + k))));
+    year._select.state.options = Array.from({ length: hi - lo + 1 }, (_, k) => {
+      const value = String(lo + k);
+      return { value, label: value };
+    });
   }
-  month.value = String(st.focus.getMonth());
-  year.value = String(y);
-  month.disabled = year.disabled = st.disabled;
+  calSelectSet(month, String(st.focus.getMonth()), st.disabled);
+  calSelectSet(year, String(y), st.disabled);
 }
 
 /** Monta o calendário. `onPick(valor)` recebe o dia (ou `[início, fim]`); `el._cal` troca valor, opções e foco. */
@@ -77,8 +106,13 @@ function buildCalendar({ value, min, max, disabled, mode, first_day: first, onPi
     String(m),
     calCapital(CAL_MONTH_NAME.format(new Date(2000, m, 1))),
   ]);
-  const month = calSelect("Mês", months);
-  const year = calSelect("Ano", []);
+  // vai para outro mês mantendo o dia do foco (no último dia, se o mês for menor)
+  const jump = (y, m) => {
+    st.focus = new Date(y, m, Math.min(st.focus.getDate(), new Date(y, m + 1, 0).getDate()));
+    render();
+  };
+  const month = calSelect("Mês", months, (m) => jump(st.focus.getFullYear(), Number(m)));
+  const year = calSelect("Ano", [], (y) => jump(Number(y), st.focus.getMonth()));
   caption.append(month, year);
   prev.type = next.type = "button";
   prev.setAttribute("aria-label", "Mês anterior");
@@ -99,14 +133,6 @@ function buildCalendar({ value, min, max, disabled, mode, first_day: first, onPi
     grid.replaceChildren(calHead(st.first), calBody(first, st, outOfRange, pick));
     today.disabled = st.disabled;
   };
-  // vai para outro mês mantendo o dia do foco (no último dia, se o mês for menor)
-  const jump = () => {
-    const [y, m] = [Number(year.value), Number(month.value)];
-    st.focus = new Date(y, m, Math.min(st.focus.getDate(), new Date(y, m + 1, 0).getDate()));
-    render();
-  };
-  month.addEventListener("change", jump);
-  year.addEventListener("change", jump);
   const move = (date) => {
     st.focus = date;
     render();

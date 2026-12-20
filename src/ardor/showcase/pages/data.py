@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import random
 from dataclasses import dataclass
 from datetime import date, timedelta
 
@@ -27,7 +26,7 @@ from ardor import (
     toast,
 )
 
-from ..kit import demo, page
+from ..kit import Dice, demo, page
 from ..registry import docs
 
 CUSTOMERS = (
@@ -53,7 +52,7 @@ class Order:
 
 
 def make_orders(count: int = 40) -> tuple[Order, ...]:
-    rng = random.Random(7)
+    rng = Dice(7)
     start = date(2026, 1, 1)
     return tuple(
         Order(

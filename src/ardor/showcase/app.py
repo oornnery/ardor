@@ -25,7 +25,8 @@ def build_app() -> App[Showcase]:
     theme = cast("Literal['light', 'dark']", os.environ.get("SHOWCASE_THEME", "light"))
     tab = os.environ.get("SHOWCASE_TAB", "preview")
     views = {**FIXED_VIEWS, **{d.slug: d.view for d in DOCS.values()}}
-    assert set(FIXED) <= set(views)  # noqa: S101
+    if missing := set(FIXED) - set(views):
+        raise LookupError(f"páginas fixas sem view: {sorted(missing)}")
     opened: dict[str, Any] = {OPEN_FIELDS[o]: True} if (o := os.environ.get("SHOWCASE_OPEN")) in OPEN_FIELDS else {}
     state = Showcase(
         look=Look(mode=theme),

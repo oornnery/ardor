@@ -1,0 +1,297 @@
+@layer components {
+  /* Whiteboard: quadro branco infinito em SVG; as barras flutuam sobre ele */
+  .ui-whiteboard {
+    position: relative;
+    width: 100%;
+    min-width: 0;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--background);
+    color: var(--foreground);
+    font-size: var(--text-base);
+  }
+  .ui-wb-svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    touch-action: none;
+    user-select: none;
+    outline: none;
+    cursor: default;
+  }
+  .ui-wb-svg:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: -2px;
+  }
+  .ui-wb-svg[data-tool="hand"],
+  .ui-wb-svg.panning-ready {
+    cursor: grab;
+  }
+  .ui-wb-svg.panning {
+    cursor: grabbing;
+  }
+  .ui-wb-svg:is(
+    [data-tool="rect"],
+    [data-tool="ellipse"],
+    [data-tool="diamond"],
+    [data-tool="line"],
+    [data-tool="arrow"],
+    [data-tool="pen"],
+    [data-tool="text"],
+    [data-tool="note"],
+    [data-tool="eraser"]
+  ) {
+    cursor: crosshair;
+  }
+  .ui-wb-readonly .ui-wb-svg {
+    cursor: grab;
+  }
+  .ui-wb-dot-grid {
+    fill: color-mix(in oklab, var(--muted-foreground) 45%, transparent);
+  }
+
+  /* formas */
+  .ui-wb-shape {
+    --wb-c: var(--foreground);
+    outline: none;
+    fill: none;
+    stroke: var(--wb-c);
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .ui-wb-c-primary {
+    --wb-c: var(--primary);
+  }
+  .ui-wb-c-destructive {
+    --wb-c: var(--destructive);
+  }
+  .ui-wb-c-success {
+    --wb-c: var(--success);
+  }
+  .ui-wb-c-warning {
+    --wb-c: var(--warning);
+  }
+  .ui-wb-c-info {
+    --wb-c: var(--info);
+  }
+  .ui-wb-shape.ui-wb-c-default {
+    --wb-c: var(--foreground);
+  }
+  .ui-wb-filled :is(rect, ellipse, polygon) {
+    fill: color-mix(in oklab, var(--wb-c) 16%, var(--background));
+  }
+  .ui-wb-rect rect,
+  .ui-wb-ellipse ellipse,
+  .ui-wb-diamond polygon {
+    pointer-events: all;
+  }
+  .ui-wb-note.ui-wb-c-default {
+    --wb-c: var(--warning);
+  }
+  .ui-wb-note rect {
+    fill: color-mix(in oklab, var(--wb-c) 28%, var(--background));
+    stroke: color-mix(in oklab, var(--wb-c) 55%, transparent);
+    stroke-width: 1;
+    filter: drop-shadow(0 2px 3px rgb(0 0 0 / 0.15));
+  }
+  .ui-wb-text rect.ui-wb-hit,
+  .ui-wb-hit {
+    fill: none;
+    stroke: transparent;
+    stroke-width: 14;
+    pointer-events: stroke;
+  }
+  .ui-wb-text rect.ui-wb-hit {
+    fill: transparent;
+    stroke-width: 0;
+    pointer-events: all;
+  }
+  .ui-wb-text foreignObject,
+  .ui-wb-shape foreignObject {
+    overflow: visible;
+    pointer-events: none;
+  }
+  .ui-wb-label {
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+    padding: 6px 8px;
+    overflow: hidden;
+    color: var(--foreground);
+    font-size: 14px;
+    line-height: 21px;
+    text-align: center;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .ui-wb-text .ui-wb-label {
+    display: block;
+    height: auto;
+    padding: 0;
+    overflow: visible;
+    text-align: left;
+    align-items: flex-start;
+    justify-content: flex-start;
+  }
+  .ui-wb-selbox {
+    fill: none;
+    stroke: var(--ring);
+    stroke-width: 1.5;
+    stroke-dasharray: 5 3;
+    pointer-events: none;
+  }
+  .ui-wb-handle {
+    fill: var(--background);
+    stroke: var(--ring);
+    stroke-width: 1.5;
+  }
+  .ui-wb-h-nw,
+  .ui-wb-h-se {
+    cursor: nwse-resize;
+  }
+  .ui-wb-h-ne,
+  .ui-wb-h-sw {
+    cursor: nesw-resize;
+  }
+  .ui-wb-h-n,
+  .ui-wb-h-s {
+    cursor: ns-resize;
+  }
+  .ui-wb-h-e,
+  .ui-wb-h-w {
+    cursor: ew-resize;
+  }
+  .ui-wb-marquee {
+    fill: color-mix(in oklab, var(--ring) 12%, transparent);
+    stroke: var(--ring);
+    stroke-width: 1;
+    pointer-events: none;
+  }
+
+  /* barras flutuantes */
+  .ui-wb-bar {
+    position: absolute;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    padding: 4px;
+    border: 1px solid var(--border);
+    border-radius: calc(var(--radius) + 2px);
+    background: var(--popover);
+    color: var(--popover-foreground);
+    box-shadow: var(--shadow-md);
+  }
+  .ui-wb-tools {
+    top: 0.75rem;
+    left: 50%;
+    max-width: calc(100% - 1.5rem);
+    transform: translateX(-50%);
+    overflow-x: auto;
+  }
+  .ui-wb-colors {
+    top: 4rem;
+    left: 0.75rem;
+    flex-direction: column;
+  }
+  .ui-wb-zoom {
+    bottom: 0.75rem;
+    left: 0.75rem;
+  }
+  .ui-wb-readonly .ui-wb-tools,
+  .ui-wb-readonly .ui-wb-colors {
+    display: none;
+  }
+  .ui-wb-sep {
+    flex: none;
+    align-self: stretch;
+    width: 1px;
+    margin: 2px 3px;
+    background: var(--border);
+  }
+  .ui-wb-colors .ui-wb-sep {
+    width: auto;
+    height: 1px;
+    margin: 3px 2px;
+  }
+  .ui-wb-btn {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    min-width: 2rem;
+    height: 2rem;
+    padding: 0 0.4rem;
+    border: 0;
+    border-radius: calc(var(--radius) - 2px);
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+  }
+  .ui-wb-btn:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 1px;
+  }
+  .ui-wb-btn:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+  .ui-wb-btn:hover:not(:disabled) {
+    background: var(--accent);
+    color: var(--accent-foreground);
+  }
+  .ui-wb-btn[aria-pressed="true"] {
+    background: var(--primary);
+    color: var(--primary-foreground);
+  }
+  .ui-wb-swatch[aria-pressed="true"] {
+    background: var(--accent);
+    box-shadow: inset 0 0 0 2px var(--ring);
+  }
+  .ui-wb-dot {
+    width: 1rem;
+    height: 1rem;
+    border: 2px solid var(--wb-c, var(--foreground));
+    border-radius: 50%;
+    background: color-mix(in oklab, var(--wb-c, var(--foreground)) 30%, transparent);
+  }
+  .ui-wb-pct {
+    min-width: 3.25rem;
+    font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
+  }
+  .ui-wb-glyph {
+    font-size: 1.1rem;
+    line-height: 1;
+  }
+
+  /* editor de texto no lugar */
+  .ui-wb-ta {
+    position: absolute;
+    z-index: 2;
+    box-sizing: border-box;
+    padding: 6px 8px;
+    border: 1px solid var(--ring);
+    border-radius: 4px;
+    outline: none;
+    resize: none;
+    background: var(--background);
+    color: var(--foreground);
+    font: inherit;
+    line-height: 1.5;
+    text-align: center;
+    overflow: hidden;
+  }
+  .ui-wb-ta[hidden] {
+    display: none;
+  }
+  .ui-wb-ta.ui-wb-ta-plain {
+    padding: 0;
+    text-align: left;
+  }
+}

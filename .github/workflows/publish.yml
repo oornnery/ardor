@@ -1,0 +1,43 @@
+name: Publicar no PyPI
+
+# Roda quando uma tag de versão (0.0.31) chega. Publica por Trusted Publishing (OIDC): sem token guardado.
+# No PyPI, o projeto pyardor precisa de um publisher com:
+# owner oornnery, repositório ardor, workflow publish.yml, environment pypi.
+on:
+  push:
+    tags: ["[0-9]+.[0-9]+.[0-9]+"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: montar os pacotes
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: a tag é a versão do pyproject
+        run: test "$(uv version --short)" = "$GITHUB_REF_NAME"
+      - run: uv run python tools/build.py --check  # o renderer do pacote está em dia com frontend/
+      # shortcut: só o pyardor; os extras entram (`--all-packages`) quando tiverem publisher no PyPI
+      - run: uv build --package pyardor
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+  publish:
+    name: publicar
+    needs: build
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write  # o PyPI confia no token OIDC deste job
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - uses: astral-sh/setup-uv@v6
+      - run: uv publish --trusted-publishing always

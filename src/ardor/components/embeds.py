@@ -1,5 +1,5 @@
 """Componentes que usam uma lib JS de um pacote extra, carregada só quando aparecem na tela:
-`Mermaid` (extra `ardor[mermaid]`) e `Map` (extra `ardor[map]`, com tiles do OpenStreetMap, que precisam de rede).
+`Mermaid` (extra `pyardor[mermaid]`) e `Map` (extra `pyardor[map]`, com tiles do OpenStreetMap, que precisam de rede).
 """
 
 from __future__ import annotations

@@ -31,7 +31,7 @@ Fotografar (nunca abre janela):
 
 ```bash
 SHOWCASE_PAGE=button SHOWCASE_THEME=dark SHOWCASE_TAB=code \
-  uv run python examples/showcase --screenshot /tmp/button.png --size 1280x900
+  uv run ardor-demo --screenshot /tmp/button.png --size 1280x900
 ```
 
 `SHOWCASE_COLLAPSED=1` começa com a barra recolhida e `SHOWCASE_OPEN=temas|atalhos|paleta` abre o flutuante.

@@ -21,26 +21,21 @@
     font-size: var(--text-sm);
     font-weight: 500;
   }
-  .ui-calendar-select {
-    height: 1.75rem;
-    padding: 0 0.25rem;
-    border: 0;
-    border-radius: calc(var(--radius) - 2px);
+  .ui-calendar-select .ui-select-trigger {
+    width: auto;
+    gap: 0.25rem;
+    padding: 0 0.375rem;
+    border-color: transparent;
     background: transparent;
-    color: var(--foreground);
-    font: inherit;
-    cursor: pointer;
+    box-shadow: none;
+    font-weight: 500;
   }
-  .ui-calendar-select:hover {
+  .ui-calendar-select .ui-select-trigger:hover:not(:disabled) {
     background: var(--accent);
   }
-  .ui-calendar-select:focus-visible {
-    outline: none;
-    box-shadow: var(--ring-shadow);
-  }
-  .ui-calendar-select option {
-    background: var(--popover);
-    color: var(--popover-foreground);
+  .ui-calendar-select .ui-select-popup {
+    min-width: 7rem;
+    max-height: 13rem;
   }
   .ui-calendar-today {
     align-self: center;

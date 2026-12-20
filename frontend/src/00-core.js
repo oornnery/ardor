@@ -13,7 +13,10 @@ window.UI = UI;
 
 const SPACING_REM = 0.25; // escala do Tailwind: gap=4 → 1rem
 
-/** Registra um tipo: { create(node, ui) -> el, update?(el, prop, value, node) -> true, leaf?, leave? (sai animado) } */
+/**
+ * Registra um tipo: { create(node, ui) -> el, update?(el, prop, value, node) -> true, leaf?, leave? (sai animado),
+ * removed?(el) (roda antes de o nó sair do DOM: solta ouvintes de document e manda o que ficou pendente) }
+ */
 UI.kind = (name, spec) => {
   UI.kinds[name] = spec;
 };
@@ -229,6 +232,7 @@ UI.build = (node) => {
 /** Tira do mapa o elemento e os de dentro; só os que o mapa ainda aponta (um nó reinserido com o mesmo id fica). */
 function forget(el) {
   for (const e of [el, ...el.querySelectorAll("[data-id]")]) {
+    e._spec?.removed?.(e); // ainda no DOM e no mapa: pode mandar o último evento
     const id = Number(e.dataset.id);
     if (UI.els.get(id) === e) UI.els.delete(id);
   }
@@ -274,6 +278,7 @@ UI.replay = (el) => {
 function rebuild(el) {
   const node = el._node;
   const kids = [...UI.slot(el).children].filter((c) => c.dataset?.id);
+  el._spec.removed?.(el); // só ele: os filhos passam ao novo
   const fresh = UI.build({ ...node, c: [] });
   for (const kid of kids) UI.slot(fresh).append(kid);
   el.replaceWith(fresh);
@@ -391,6 +396,7 @@ function mount(msg) {
     document.head.append(script);
     UI._loaded = (UI._loaded || new Set()).add(code);
   }
+  for (const el of UI.els.values()) el._spec?.removed?.(el);
   UI.els.clear();
   document.getElementById("root").replaceChildren(UI.build(msg.tree));
 }

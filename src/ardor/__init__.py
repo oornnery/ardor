@@ -4,6 +4,7 @@
 """
 
 from .app import App, JsComponent, Menu
+from .components.blocks import Block, BlockEditor, blocks_to_markdown, markdown_to_blocks
 from .components.board import Kanban, KanbanCard, KanbanColumn, KanbanMove, Tour, TourStep
 from .components.charts import AreaChart, BarChart, LineChart, PieChart, RadialChart, Sparkline
 from .components.chat import Chat, ChatInput, ChatMessage, ChatSuggestions, ChatThinking, ChatTool
@@ -36,6 +37,7 @@ from .components.datatable import DataTable, TableState
 from .components.diff import Diff
 from .components.embeds import Map, Marker, Mermaid
 from .components.extras import Banner, DescriptionList, Fieldset, FileDrop, RelativeTime
+from .components.flow import FlowChange, FlowEdge, FlowEditor, FlowNode, auto_layout
 from .components.form import (
     Button,
     Checkbox,
@@ -50,6 +52,8 @@ from .components.form import (
     ToggleGroup,
     unmask,
 )
+from .components.graph import Graph, GraphNode
+from .components.grid import DataGrid, GridColumn, GridEdit
 from .components.groups import (
     ButtonGroup,
     InputGroup,
@@ -122,6 +126,7 @@ from .components.pickers import (
 from .components.timepicker import TimePicker
 from .components.transfer import FileUpload, TransferList
 from .components.treetable import TreeRow, TreeTable
+from .components.whiteboard import Shape, Whiteboard
 from .components.window import TitleBar
 from .effects import (
     Outlet,
@@ -167,6 +172,8 @@ __all__ = [
     "Badge",
     "Banner",
     "BarChart",
+    "Block",
+    "BlockEditor",
     "Breadcrumb",
     "Button",
     "ButtonGroup",
@@ -190,6 +197,7 @@ __all__ = [
     "Combobox",
     "CommandPalette",
     "ContextMenu",
+    "DataGrid",
     "DataTable",
     "DatePicker",
     "DescriptionList",
@@ -206,9 +214,17 @@ __all__ = [
     "FileDrop",
     "FileUpload",
     "Fit",
+    "FlowChange",
+    "FlowEdge",
+    "FlowEditor",
+    "FlowNode",
     "Form",
     "FrozenStateError",
+    "Graph",
+    "GraphNode",
     "Grid",
+    "GridColumn",
+    "GridEdit",
     "Header",
     "Heading",
     "HoverCard",
@@ -268,6 +284,7 @@ __all__ = [
     "SearchButton",
     "Select",
     "Separator",
+    "Shape",
     "Sheet",
     "Shortcuts",
     "Sidebar",
@@ -309,8 +326,11 @@ __all__ = [
     "TreeItem",
     "TreeRow",
     "TreeTable",
+    "Whiteboard",
     "alert",
+    "auto_layout",
     "background",
+    "blocks_to_markdown",
     "cancel",
     "choose",
     "close_window",
@@ -320,6 +340,7 @@ __all__ = [
     "every",
     "focus",
     "lazy",
+    "markdown_to_blocks",
     "navigate",
     "open_file",
     "open_window",

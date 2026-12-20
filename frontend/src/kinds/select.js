@@ -47,6 +47,7 @@ function formPaintList(popup, options, isSelected, active) {
     const cls = `ui-option${isSelected(opt) ? " selected" : ""}${i === active ? " active" : ""}${opt.disabled ? " disabled" : ""}`;
     const item = UI.h("div", cls);
     item.append(...optionContent(opt));
+    if (isSelected(opt)) item.append(UI.glyph("span", "ui-option-check", "check", 14));
     item.id = `${popup.id}-opt-${i}`;
     item.setAttribute("role", "option");
     item.setAttribute("aria-selected", String(!!isSelected(opt)));
@@ -111,7 +112,9 @@ function formSelectController(wrap, trigger, popup, p, labelSpan) {
     st.value = opt.value;
     syncLabel();
     close(true);
-    UI.emit(wrap._node.id, "change", opt.value);
+    if (p.onChoose)
+      p.onChoose(opt.value); // select interno de outro componente (calendário)
+    else UI.emit(wrap._node.id, "change", opt.value);
   };
   const typeahead = (char) => {
     typed += char.toLowerCase();
@@ -294,6 +297,7 @@ function formComboboxController(wrap, input, popup, chips, p) {
     chips.replaceChildren();
     chips.hidden = st.values.length === 0;
     if (!multi) return;
+    input.placeholder = st.values.length ? "" : p.placeholder || ""; // com chips, o placeholder só rouba espaço
     for (const v of st.values) {
       const label = formComboLabel(st.options, v) || String(v);
       const chip = UI.h("span", "ui-tag");

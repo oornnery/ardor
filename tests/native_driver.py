@@ -185,8 +185,7 @@ def windows_app() -> App[Any]:
 
 
 def showcase_app() -> App[Any]:
-    sys.path.insert(0, str(EXAMPLES))
-    return importlib.import_module("showcase.app").build_app()  # pelo nome: o ty não enxerga examples/
+    return importlib.import_module("ardor.showcase.app").build_app()
 
 
 LOCAL_APPS: dict[str, Callable[[], App[Any]]] = {

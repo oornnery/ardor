@@ -147,5 +147,5 @@ def test_extra_packages_expose_their_files():
 )
 def test_missing_extra_fails_with_the_install_command(monkeypatch, module, make, extra):
     monkeypatch.setitem(sys.modules, module, None)  # None em sys.modules: o import falha, como sem o pacote
-    with pytest.raises(ImportError, match=rf"pip install 'ardor\[{extra}\]'"):
+    with pytest.raises(ImportError, match=rf"pip install 'pyardor\[{extra}\]'"):
         make()

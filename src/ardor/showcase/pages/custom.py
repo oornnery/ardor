@@ -11,11 +11,11 @@ from ..registry import docs
 
 
 class Gauge(JsComponent):
-    """Medidor desenhado pelo JS de `examples/custom/gauge.js`."""
+    """Medidor desenhado pelo JS de `gauge.js`, ao lado da vitrine."""
 
     kind = "gauge"
-    script = "../../custom/gauge.js"
-    style = "../../custom/gauge.css"
+    script = "../gauge.js"
+    style = "../gauge.css"
 
     def __init__(self, value: float, label: str, *, on_click: Any = None, **props: Any) -> None:
         super().__init__(value=value, label=label, **props)

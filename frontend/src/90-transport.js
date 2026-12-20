@@ -16,9 +16,16 @@ function webTransport() {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Ardor-Token": token },
       body: JSON.stringify(body),
-    }).then((r) => r.json());
+    }).then((r) => {
+      if (!r.ok) throw new Error(`ardor: ${path} respondeu ${r.status}`);
+      return r.json();
+    });
   return {
-    event: (id, name, data) => post("/api/event", { id, name, data: data ?? null }),
+    // falhou (ex.: 413 acima de 1 MB): avisa uma vez, sem reenviar
+    event: (id, name, data) =>
+      post("/api/event", { id, name, data: data ?? null }).catch(() =>
+        UI.toast({ text: "Não foi possível enviar a alteração", tone: "destructive" }),
+      ),
     rows: (id, start, end) => post("/api/rows", { id, start, end }),
     start() {
       const stream = new EventSource(`/api/stream?token=${encodeURIComponent(token)}`);

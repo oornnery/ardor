@@ -1,4 +1,4 @@
-"""Externos: Mermaid e Map, dois extras opcionais (`ardor[mermaid]` e `ardor[map]`)."""
+"""Externos: Mermaid e Map, dois extras opcionais (`pyardor[mermaid]` e `pyardor[map]`)."""
 
 from __future__ import annotations
 
@@ -71,7 +71,7 @@ def missing(lib: str, extra: str, name: str):
     yield Alert(
         f"{name} precisa do extra `{extra}`", "Instale e abra a vitrine de novo.", tone="warning", icon="package"
     )
-    yield Code(f"pip install 'ardor[{extra}]'", lang="bash")
+    yield Code(f"pip install 'pyardor[{extra}]'", lang="bash")
 
 
 def missing_mermaid():
@@ -113,7 +113,7 @@ def mermaid(s):
     )
     yield page(
         "Mermaid",
-        "Diagramas escritos em texto (extra opcional `ardor[mermaid]`, carregado só quando aparece).",
+        "Diagramas escritos em texto (extra opcional `pyardor[mermaid]`, carregado só quando aparece).",
         *shown,
         props={
             "code": "O texto do diagrama, na sintaxe do mermaid.",
@@ -163,7 +163,7 @@ def map_page(s):
     )
     yield page(
         "Map",
-        "Mapa Leaflet com marcadores (extra opcional `ardor[map]`, carregado só quando aparece).",
+        "Mapa Leaflet com marcadores (extra opcional `pyardor[map]`, carregado só quando aparece).",
         *shown,
         also=("Marker",),
         props={

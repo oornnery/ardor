@@ -1,21 +1,13 @@
 """A vitrine: todas as páginas montam, as abas das demos trocam e as demos interativas gravam o estado."""
 
-import sys
-from importlib import import_module
-from pathlib import Path
-
 import pytest
 
 import ardor
-
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "examples"))
-
+from ardor.showcase import registry
+from ardor.showcase.app import build_app
+from ardor.showcase.kit import fmt_type
 from ardor.testing import Tester
 
-# importado pelo nome: o pacote mora em examples/, que o ty não enxerga
-build_app = import_module("showcase.app").build_app
-fmt_type = import_module("showcase.kit").fmt_type
-registry = import_module("showcase.registry")
 COVERED, DOCS, FIXED, GROUPS, INFRA = registry.COVERED, registry.DOCS, registry.FIXED, registry.GROUPS, registry.INFRA
 
 
