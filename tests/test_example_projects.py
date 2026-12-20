@@ -1,4 +1,4 @@
-"""O exemplo projects: mover cartão, filtrar, criar tarefa, mudar a equipe, aprovar e anexar."""
+"""The projects example: move a card, filter, create a task, change the team, approve and attach."""
 
 import importlib.util
 import sys
@@ -35,8 +35,8 @@ def test_move_card_changes_column_and_toasts():
     t = open_app()
     t.send("board", "move", ["t1", "doing", 0])
     assert column_of(t, "t1") == "doing"
-    assert next(x.id for x in t.state.tasks if x.column == "doing") == "t1"  # topo da coluna
-    assert t.toasts[-1] == "“Corrigir cálculo de frete com CEP rural” foi para Em andamento"
+    assert next(x.id for x in t.state.tasks if x.column == "doing") == "t1"  # top of the column
+    assert t.toasts[-1] == "“Fix shipping cost for rural zip codes” moved to In progress"
     t.close()
 
 
@@ -55,42 +55,42 @@ def test_new_task_validates_then_creates():
     t.click("new-task")
     assert t.state.drawer
     t.send("task-form", "submit")
-    assert t.state.drawer  # vazio: continua aberto, com os dois erros
-    assert t.find("task-title").props["error"] == "Dê um título à tarefa."
-    assert t.find("task-due").props["error"] == "Escolha o prazo."
-    t.type("task-title", "Ajustar o carrinho")
+    assert t.state.drawer  # empty: stays open, with both errors
+    assert t.find("task-title").props["error"] == "Give the task a title."
+    assert t.find("task-due").props["error"] == "Pick a due date."
+    t.type("task-title", "Fix the cart")
     t.change("task-due", "2026-12-24")
     t.send("task-form", "submit")
     assert not t.state.drawer
     task = t.state.tasks[-1]
-    assert (task.title, task.column, task.due.isoformat()) == ("Ajustar o carrinho", "todo", "2026-12-24")
-    assert t.toasts[-1] == "Tarefa criada"
+    assert (task.title, task.column, task.due.isoformat()) == ("Fix the cart", "todo", "2026-12-24")
+    assert t.toasts[-1] == "Task created"
     t.close()
 
 
 def test_team_change_and_new_person():
     t = open_app()
-    t.click("Equipe")
+    t.click("Team")
     assert t.page == "team"
     t.change("members-transfer", ["Marina Costa"])
     assert t.state.members == ("Marina Costa",)
     t.type("person-name", "Maria Souza")
-    t.type("person-phone", "(11) 91234-5678")
-    t.type("person-cpf", "111.222.333-44")
+    t.type("person-phone", "(212) 555-0147")
+    t.type("person-id", "111-22-3333")
     t.send("person-form", "submit")
     assert t.state.people[-1].name == "Maria Souza"
-    assert t.toasts[-1] == "Maria Souza foi cadastrada"
+    assert t.toasts[-1] == "Maria Souza was added"
     t.close()
 
 
 def test_review_verdict_and_files():
     t = open_app()
-    t.click("Revisão")
+    t.click("Review")
     t.click("approve")
     assert t.state.verdict == "approved"
     t.change("diff-mode", "split")
     assert t.find("diff").props["mode"] == "split"
-    t.click("Anexos")
+    t.click("Attachments")
     t.send("uploads", "files", [{"name": "plano.pdf", "size": 2048, "type": "application/pdf"}])
     assert [f["name"] for f in t.state.files][-1] == "plano.pdf"
     t.send("uploads", "remove", 0)

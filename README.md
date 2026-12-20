@@ -223,8 +223,8 @@ uv run python examples/todo.py --web
 |---|---|
 | `ardor.showcase` (in `src/ardor/showcase/`) | the lib showcase, in the style of the shadcn site: one page per component, demos with Preview and Code tabs, properties table, search with Ctrl+K, live theme customization, Themes, Shortcuts and Settings pages. `uv run ardor-demo` |
 | `admin.py` | Aurora, a complete store dashboard to use as a starting point: overview with metrics and charts, orders in a `DataTable`, customers with a validated form, Markdown report with a diagram, appearance settings, Ctrl+K |
-| `projects.py` | Pilar, a project manager: `Kanban` board with filter and new task in a `Drawer`, team with `TransferList` and masked fields, code review with `Diff`, attachments with `FileUpload` and a welcome `Tour` |
-| `dashboard.py` | Pinga: collapsible sidebar, cards, charts, table, dialog, native menu, Ctrl+K, periodic check |
+| `projects.py` | Pillar, a project manager: `Kanban` board with filter and new task in a `Drawer`, team with `TransferList` and masked fields, code review with `Diff`, attachments with `FileUpload` and a welcome `Tour` |
+| `dashboard.py` | Pinger: collapsible sidebar, cards, charts, table, dialog, native menu, Ctrl+K, periodic check |
 | `windows.py` | frameless window with `TitleBar` and a second window (inspector) on the same state |
 | `logs.py` | log reader: opens a file, filters by level and text, follows the growing file, Ctrl+K (no JS or Html) |
 | `counter.py` | the minimum: buttons, text, `ThemeToggle` |
@@ -236,11 +236,11 @@ uv run python examples/todo.py --web
 | `datatable.py` | `DataTable` with 5k orders: filter, columns, selection, pagination, Badge per status and actions menu |
 | `embeds.py` | Mermaid diagram, Markdown with a mermaid block and a map with markers |
 | `charts.py` | charts-only dashboard: area, line, bars, pie, donut and radial |
-| `painel.py` | dense dashboard in compact mode: cards with action, mini stats, status pills, form with ⓘ hints, sidebar with group and footer, search, grouped palette, appearance panel, shortcuts (Ctrl+/), sortable list |
+| `panel.py` | dense dashboard in compact mode: cards with action, mini stats, status pills, form with ⓘ hints, sidebar with group and footer, search, grouped palette, appearance panel, shortcuts (Ctrl+/), sortable list |
 
 | | |
 |---|---|
-| ![Dense dashboard in the dark theme and compact mode, with stats and a server list](docs/img/painel.png) `painel.py` | ![Log reader with search, level filter and a table of lines](docs/img/logs.png) `logs.py` |
+| ![Dense dashboard in the dark theme and compact mode, with stats and a server list](docs/img/panel.png) `panel.py` | ![Log reader with search, level filter and a table of lines](docs/img/logs.png) `logs.py` |
 | ![Layout gallery with tabs, alert, stats, badges and cards](docs/img/gallery_layout.png) `gallery_layout.py` | ![Input gallery with fields, select, slider, calendar and pagination](docs/img/gallery_inputs.png) `gallery_inputs.py` |
 | ![Task list with checkbox and an All, Pending and Done filter](docs/img/todo.png) `todo.py` | ![Store dashboard with sidebar, four metric cards, area chart and recent activity](docs/img/admin.png) `admin.py` |
 | ![Orders table with filter, selection, status in Badge and pagination](docs/img/datatable.png) `datatable.py` | ![Chart dashboard: area, line, bars, pie, donut and radial](docs/img/charts.png) `charts.py` |

@@ -1,8 +1,8 @@
-"""Pedidos: o DataTable do shadcn/ui com 5 mil linhas (filtro, colunas, ordenação, seleção e página).
+"""Orders: the shadcn/ui DataTable with 5,000 rows (filter, columns, sorting, selection and paging).
 
     uv run python examples/datatable.py [--web]
 
-Os pedidos são gerados com semente fixa (sem rede nem arquivo).
+The orders are generated with a fixed seed (no network or file).
 """
 
 import random
@@ -24,12 +24,12 @@ from ardor import (
 from ardor.components.content import Tone
 
 STATUS: dict[str, Tone] = {
-    "Pago": "success",
-    "Pendente": "warning",
-    "Cancelado": "destructive",
-    "Reembolsado": "secondary",
+    "Paid": "success",
+    "Pending": "warning",
+    "Cancelled": "destructive",
+    "Refunded": "secondary",
 }
-NAMES = ("Ana", "Bruno", "Carla", "Diego", "Elisa", "Fábio", "Gabi", "Hugo", "Irene", "João")
+NAMES = ("Ana", "Bruno", "Carla", "Diego", "Elisa", "Fabio", "Gabi", "Hugo", "Irene", "John")
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,11 +57,11 @@ def make_orders(count: int = 5000) -> tuple[Order, ...]:
 
 
 COLUMNS = (
-    TableColumn("number", "Pedido", width="6rem", sortable=True),
-    TableColumn("customer", "Cliente", sortable=True, searchable=True),
+    TableColumn("number", "Order", width="6rem", sortable=True),
+    TableColumn("customer", "Customer", sortable=True, searchable=True),
     TableColumn("status", "Status", width="9rem", sortable=True, badge=STATUS),
     TableColumn("total", "Total", width="9rem", sortable=True, format="money"),
-    TableColumn("day", "Data", width="8rem", sortable=True, format="date"),
+    TableColumn("day", "Date", width="8rem", sortable=True, format="date"),
 )
 
 
@@ -71,22 +71,22 @@ class Orders(State):
     dark: bool = False
 
     def copy_number(self, row: Order) -> None:
-        toast(f"Pedido {row.number} copiado")
+        toast(f"Order {row.number} copied")
 
 
 def view(s: Orders):
     with Page(gap=4):
-        with Header("Pedidos"):
+        with Header("Orders"):
             yield ThemeToggle(Orders.dark)
         yield DataTable(
             s.rows,
             COLUMNS,
             state=Orders.table,
             page_size=10,
-            actions=[MenuItem("Copiar número", Orders.copy_number)],
+            actions=[MenuItem("Copy number", Orders.copy_number)],
             key="orders",
         )
 
 
 if __name__ == "__main__":
-    App(Orders(), view, title="Pedidos").run()
+    App(Orders(), view, title="Orders").run()

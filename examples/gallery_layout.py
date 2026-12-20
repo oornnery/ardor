@@ -1,7 +1,7 @@
-"""Galeria de layout, conteúdo, sobreposição e gráficos: todos os componentes novos numa app só.
+"""Layout, content, overlay and chart gallery: all the newer components in one app.
 
-uv run python examples/gallery_layout.py          # janela nativa
-uv run python examples/gallery_layout.py --web    # no navegador
+uv run python examples/gallery_layout.py          # native window
+uv run python examples/gallery_layout.py --web    # in the browser
 """
 
 from datetime import datetime, timedelta
@@ -100,28 +100,28 @@ IMAGE_SRC = (
     "%3Crect width='320' height='160' fill='%23999'/%3E%3C/svg%3E"
 )
 TABS = [
-    ("overview", "Visão geral"),
+    ("overview", "Overview"),
     ("layout", "Layout"),
-    ("groups", "Grupos"),
-    ("content", "Conteúdo"),
-    ("overlay", "Sobreposição"),
-    ("charts", "Gráficos"),
+    ("groups", "Groups"),
+    ("content", "Content"),
+    ("overlay", "Overlay"),
+    ("charts", "Charts"),
     ("extras", "Extras"),
 ]
 
 NAV_TAB = {"content": "content", "overlay": "overlay"}
 
-MARKDOWN_DEMO = """## Notas da versão
+MARKDOWN_DEMO = """## Release notes
 
-Texto com **negrito**, *itálico*, `código` e um [link](https://example.com).
+Text with **bold**, *italic*, `code` and a [link](https://example.com).
 
-- Primeiro item
-- Segundo item
+- First item
+- Second item
 
-> Citação curta.
+> A short quote.
 
 ```json
-{"nome": "ardor", "ok": true, "versao": 1}
+{"name": "ardor", "ok": true, "version": 1}
 ```
 """
 
@@ -137,15 +137,15 @@ class Gallery(State):
     section_open: bool = True
     nav: str = "overview"
     route: str = "home"
-    action: str = "nenhuma"
+    action: str = "none"
     step: int = 1
     slide: int = 0
     url: Field = Field("")
     sizes: tuple[float, ...] = (25.0, 50.0, 25.0)
-    view_mode: str = "lista"
+    view_mode: str = "list"
 
     def picked(self, paths: tuple[str, ...]) -> None:
-        self.action = f"{len(paths)} arquivo(s)"
+        self.action = f"{len(paths)} file(s)"
 
     def set_view(self, value: str) -> None:
         self.view_mode = value
@@ -197,10 +197,10 @@ class Gallery(State):
 
 def menu_items() -> list[MenuItem | MenuSeparator]:
     return [
-        MenuItem("Copiar", Gallery.set_action, value="copiou", icon="copy", shortcut="ctrl+c"),
-        MenuItem("Renomear", Gallery.set_action, value="renomeou", icon="edit", shortcut="F2"),
+        MenuItem("Copy", Gallery.set_action, value="copied", icon="copy", shortcut="ctrl+c"),
+        MenuItem("Rename", Gallery.set_action, value="renamed", icon="edit", shortcut="F2"),
         MenuSeparator(),
-        MenuItem("Excluir", Gallery.set_action, value="excluiu", icon="trash-2", destructive=True),
+        MenuItem("Delete", Gallery.set_action, value="deleted", icon="trash-2", destructive=True),
     ]
 
 
@@ -208,11 +208,11 @@ def header() -> Header:
     return Header(
         SidebarTrigger(Gallery.collapsed),
         Separator(orientation="vertical", height=4),
-        Text("Galeria", weight="semibold"),
+        Text("Gallery", weight="semibold"),
         Spacer(),
-        SearchButton("Buscar...", on_click=Gallery.open_palette),
-        Button(icon="maximize", on_click=Gallery.open_dialog, variant="ghost", tooltip="Diálogo"),
-        Button(icon="panel-right", on_click=Gallery.open_sheet, variant="ghost", tooltip="Painel"),
+        SearchButton("Search...", on_click=Gallery.open_palette),
+        Button(icon="maximize", on_click=Gallery.open_dialog, variant="ghost", tooltip="Dialog"),
+        Button(icon="panel-right", on_click=Gallery.open_sheet, variant="ghost", tooltip="Panel"),
         ThemeToggle(),
     )
 
@@ -220,21 +220,21 @@ def header() -> Header:
 def sidebar(s: Gallery):
     with Sidebar(title="ardor", collapsed=s.collapsed):
         yield NavItem(
-            "Visão geral",
+            "Overview",
             icon="layout-dashboard",
             active=s.nav == "overview",
             on_click=Gallery.pick_nav,
             value="overview",
         )
         yield NavItem(
-            "Conteúdo",
+            "Content",
             icon="file-text",
             active=s.nav == "content",
             on_click=Gallery.pick_nav,
             value="content",
         )
         yield NavItem(
-            "Sobreposição",
+            "Overlay",
             icon="layers",
             active=s.nav == "overlay",
             on_click=Gallery.pick_nav,
@@ -242,7 +242,7 @@ def sidebar(s: Gallery):
         )
         yield Spacer()
         yield NavItem(
-            "Ajustes",
+            "Settings",
             icon="settings",
             active=s.nav == "settings",
             on_click=Gallery.pick_nav,
@@ -252,56 +252,56 @@ def sidebar(s: Gallery):
 
 def overview(s: Gallery):
     yield Breadcrumb(
-        [("Início", "home"), ("Galeria", "gallery"), ("Visão geral", "overview")],
+        [("Home", "home"), ("Gallery", "gallery"), ("Overview", "overview")],
         on_click=Gallery.go,
     )
-    yield Heading("Visão geral", level=2)
-    yield Alert("Tudo certo", "Layout, conteúdo e sobreposição no mesmo lugar.", tone="success", icon="circle-check")
+    yield Heading("Overview", level=2)
+    yield Alert("All good", "Layout, content and overlay in one place.", tone="success", icon="circle-check")
     with Row(gap=4, wrap=True):
-        yield Stat("Usuários", 128, delta="+4%", tone="success")
-        yield Stat("Latência", "42 ms", delta="-8%", tone="success")
-        yield Stat("Erros", 3, delta="+2", tone="destructive")
+        yield Stat("Users", 128, delta="+4%", tone="success")
+        yield Stat("Latency", "42 ms", delta="-8%", tone="success")
+        yield Stat("Errors", 3, delta="+2", tone="destructive")
     with Row(gap=2, wrap=True):
         for tone in ("default", "secondary", "outline", "success", "warning", "destructive", "info"):
             yield Badge(tone, tone=tone)
     with Row(gap=3, align="center", wrap=True):
         yield Avatar(name="Ana Souza")
-        yield Avatar(src=AVATAR_SRC, name="Foto")
+        yield Avatar(src=AVATAR_SRC, name="Photo")
         yield Icon("star", size=20)
         yield Kbd("Ctrl+K")
         yield Spinner()
-        yield Link("Documentação", href="https://example.com")
-        yield Link("Trocar rota", on_click=Gallery.go, value="conteudo")
-        yield Text(f"rota: {s.route}", muted=True, size="sm")
+        yield Link("Documentation", href="https://example.com")
+        yield Link("Change route", on_click=Gallery.go, value="content")
+        yield Text(f"route: {s.route}", muted=True, size="sm")
     with Grid(cols=2, gap=4):
-        with Card(title="Cartão", description="Título, descrição e rodapé com ações."):
-            yield Text("Corpo do cartão.")
+        with Card(title="Card", description="Title, description and a footer with actions."):
+            yield Text("Card body.")
             with CardFooter():
-                yield Button("Cancelar", variant="ghost")
-                yield Button("Salvar", on_click=Gallery.set_action, value="salvou")
-        with Card(title="Imagem"):
-            yield Image(IMAGE_SRC, alt="Imagem de exemplo", height=24)
-            yield Text("Imagem com object-fit cover.", muted=True, size="sm")
+                yield Button("Cancel", variant="ghost")
+                yield Button("Save", on_click=Gallery.set_action, value="saved")
+        with Card(title="Image"):
+            yield Image(IMAGE_SRC, alt="Example image", height=24)
+            yield Text("Image with object-fit cover.", muted=True, size="sm")
 
 
 def layout_section(s: Gallery):
-    yield Heading("Layout e conteúdo", level=2)
+    yield Heading("Layout and content", level=2)
     yield Toolbar(
-        Button("Novo", icon="plus", size="sm", variant="outline"),
+        Button("New", icon="plus", size="sm", variant="outline"),
         Separator(),
-        Button("Editar", icon="edit", size="sm", variant="ghost"),
-        label="Ferramentas",
+        Button("Edit", icon="edit", size="sm", variant="ghost"),
+        label="Tools",
     )
     with Row(gap=4, align="center"):
         with Carousel(index=Gallery.slide, width=80, key="carousel"):
             for n in range(1, 6):
                 with Card(pad=6), Center(height=32):
                     yield Text(str(n), size="4xl", weight="semibold")
-        yield Text(f"Slide {s.slide + 1} de 5", muted=True, size="sm")
+        yield Text(f"Slide {s.slide + 1} of 5", muted=True, size="sm")
     frame = {"border": "1px solid var(--border)", "border_radius": "var(--radius)"}
     yield Resizable(
-        Column(Text("Painel esquerdo"), Text(f"{s.split[0]:.0f}%", muted=True, size="sm"), pad=4),
-        Column(Text("Painel direito"), Text("Arraste o divisor ou use as setas.", muted=True, size="sm"), pad=4),
+        Column(Text("Left panel"), Text(f"{s.split[0]:.0f}%", muted=True, size="sm"), pad=4),
+        Column(Text("Right panel"), Text("Drag the divider or use the arrow keys.", muted=True, size="sm"), pad=4),
         sizes=Gallery.split,
         minimum=20,
         height=40,
@@ -309,48 +309,48 @@ def layout_section(s: Gallery):
     )
     with Scroll(height=24, follow=True, pad=3, css=frame):
         for index in range(1, 13):
-            yield Text(f"Linha de log {index}", size="sm")
+            yield Text(f"Log line {index}", size="sm")
     with Row(gap=3, align="center", wrap=True):
-        yield Center(Text("Centralizado"), height=12, width=24)
+        yield Center(Text("Centered"), height=12, width=24)
         yield AspectRatio(Center(Text("16:9")), ratio=16 / 9, width=40)
         yield Stack(
             Avatar(name="Ana"),
             Badge("1", tone="destructive", css={"place_self": "start end", "translate": "40% -40%"}),
         )
-        yield Row(Text("esq"), Spacer(), Text("dir"), width=40)
+        yield Row(Text("left"), Spacer(), Text("right"), width=40)
     with Accordion():
-        yield Collapsible(Text("Conteúdo da primeira seção."), title="Primeira seção", open=Gallery.section_open)
-        yield Collapsible(Text("Conteúdo da segunda seção."), title="Segunda seção")
+        yield Collapsible(Text("First section content."), title="First section", open=Gallery.section_open)
+        yield Collapsible(Text("Second section content."), title="Second section")
 
 
 def content_section(s: Gallery):
-    yield Heading("Conteúdo e feedback", level=2)
+    yield Heading("Content and feedback", level=2)
     with Grid(cols=2, gap=4):
         yield Empty(
-            Button("Criar item", on_click=Gallery.set_action, value="criou"),
+            Button("Create item", on_click=Gallery.set_action, value="created"),
             icon="inbox",
-            title="Nada por aqui",
-            description="Crie o primeiro item.",
+            title="Nothing here",
+            description="Create the first item.",
         )
-        yield Empty(icon="folder", title="Pasta vazia", description="Sem arquivos.")
-    yield Alert("Atenção", "Disco quase cheio.", tone="warning", icon="alert-triangle")
+        yield Empty(icon="folder", title="Empty folder", description="No files.")
+    yield Alert("Warning", "Disk almost full.", tone="warning", icon="alert-triangle")
     yield Progress(62)
     yield Skeleton(height=6)
-    yield Timeline([("Checagem", "Servidor respondeu em 42 ms", "10:00"), ("Deploy", "Versão 1.2", "10:05")])
-    yield Stepper(["Conta", ("Projeto", "Nome e pasta"), "Pronto"], current=s.step)
+    yield Timeline([("Check", "Server responded in 42 ms", "10:00"), ("Deploy", "Version 1.2", "10:05")])
+    yield Stepper(["Account", ("Project", "Name and folder"), "Done"], current=s.step)
     with Row(gap=2):
-        yield Button("Anterior", on_click=Gallery.prev_step, variant="outline")
-        yield Button("Próximo", on_click=Gallery.next_step)
-    yield Code("def ola():\n    # diz oi\n    return 'mundo', 42", lang="python")
+        yield Button("Previous", on_click=Gallery.prev_step, variant="outline")
+        yield Button("Next", on_click=Gallery.next_step)
+    yield Code("def hello():\n    # say hi\n    return 'world', 42", lang="python")
     yield Markdown(MARKDOWN_DEMO)
 
 
 def groups_section(s: Gallery):
     frame = {"border": "1px solid var(--border)", "border_radius": "var(--radius)"}
-    yield Heading("Grupos", level=2)
+    yield Heading("Groups", level=2)
     with Row(gap=4, wrap=True, align="center"):
-        with ButtonGroup(label="Visualização"):
-            for mode in ("lista", "grade", "tabela"):
+        with ButtonGroup(label="View"):
+            for mode in ("list", "grid", "table"):
                 yield Button(
                     mode.capitalize(),
                     variant="default" if s.view_mode == mode else "outline",
@@ -359,31 +359,31 @@ def groups_section(s: Gallery):
                     value=mode,
                 )
         with ButtonGroup(orientation="vertical"):
-            yield Button("Acima", variant="outline", size="sm")
-            yield Button("Abaixo", variant="outline", size="sm")
-    yield InputGroup(s.url, start="https://", end=Button("Copiar", variant="ghost"), placeholder="ardor.dev", width=80)
-    yield InputGroup(Field(""), icon="search", end=Kbd("/"), placeholder="Buscar", label="Busca", width=80)
+            yield Button("Above", variant="outline", size="sm")
+            yield Button("Below", variant="outline", size="sm")
+    yield InputGroup(s.url, start="https://", end=Button("Copy", variant="ghost"), placeholder="ardor.dev", width=80)
+    yield InputGroup(Field(""), icon="search", end=Kbd("/"), placeholder="Search", label="Search", width=80)
     with ItemGroup(width=96):
         yield Item(
             title="Ana Souza",
-            description="Administradora",
+            description="Administrator",
             icon="user",
             variant="outline",
-            actions=Button("Abrir", variant="outline", size="sm"),
+            actions=Button("Open", variant="outline", size="sm"),
         )
         yield Item(
             title="Bia Lima",
-            description="Clique na linha.",
+            description="Click the row.",
             media=Avatar(name="Bia Lima"),
             variant="muted",
             on_click=Gallery.set_action,
             value="Bia",
         )
-        yield Item(title="Item compacto", size="sm", variant="outline")
+        yield Item(title="Compact item", size="sm", variant="outline")
     yield Resizable(
-        Column(Text("Navegação"), pad=4),
-        Column(Text("Conteúdo"), Text(f"tamanhos {[round(n) for n in s.sizes]}", muted=True, size="sm"), pad=4),
-        Column(Text("Detalhes"), pad=4),
+        Column(Text("Navigation"), pad=4),
+        Column(Text("Content"), Text(f"sizes {[round(n) for n in s.sizes]}", muted=True, size="sm"), pad=4),
+        Column(Text("Details"), pad=4),
         sizes=Gallery.sizes,
         with_handle=True,
         height=32,
@@ -392,72 +392,72 @@ def groups_section(s: Gallery):
 
 
 def overlay_section(s: Gallery):
-    yield Heading("Sobreposição", level=2)
-    yield Text("Botões e gatilhos abrem diálogo, painel, popover, menus e paleta.")
+    yield Heading("Overlay", level=2)
+    yield Text("Buttons and triggers open a dialog, panel, popover, menus and palette.")
     yield NavigationMenu(
         [
             NavGroup(
-                "Começar",
+                "Getting started",
                 [
-                    NavLink("Instalação", Gallery.set_action, "instalação", "uv add ardor e uma janela em 5 linhas."),
-                    NavLink("Estado", Gallery.set_action, "estado", "State congelado, um rascunho por evento."),
-                    NavLink("View", Gallery.set_action, "view", "Geradores com with: Row, Column, Card."),
-                    NavLink("Testes", Gallery.set_action, "testes", "Tester roda a app sem janela."),
+                    NavLink("Install", Gallery.set_action, "install", "uv add ardor and a window in 5 lines."),
+                    NavLink("State", Gallery.set_action, "state", "Frozen State, one draft per event."),
+                    NavLink("View", Gallery.set_action, "view", "Generators with with: Row, Column, Card."),
+                    NavLink("Tests", Gallery.set_action, "tests", "Tester runs the app without a window."),
                 ],
             ),
             NavGroup(
-                "Componentes",
+                "Components",
                 [
-                    NavLink("Formulários", Gallery.set_action, "forms", "Input, Select, Slider...", icon="text-cursor"),
-                    NavLink("Dados", Gallery.set_action, "dados", "Table virtual, List, Tree, Log.", icon="table"),
+                    NavLink("Forms", Gallery.set_action, "forms", "Input, Select, Slider...", icon="text-cursor"),
+                    NavLink("Data", Gallery.set_action, "data", "Virtual Table, List, Tree, Log.", icon="table"),
                 ],
             ),
             NavLink("Docs", Gallery.set_action, "docs"),
         ]
     )
     yield Menubar(
-        MenubarMenu("Arquivo", menu_items()),
+        MenubarMenu("File", menu_items()),
         MenubarMenu(
-            "Editar",
+            "Edit",
             [
-                MenuItem("Desfazer", Gallery.set_action, value="desfez", shortcut="Ctrl+Z"),
-                MenuItem("Refazer", Gallery.set_action, value="refez", shortcut="Ctrl+Shift+Z"),
+                MenuItem("Undo", Gallery.set_action, value="undid", shortcut="Ctrl+Z"),
+                MenuItem("Redo", Gallery.set_action, value="redid", shortcut="Ctrl+Shift+Z"),
             ],
         ),
-        MenubarMenu("Ver", [MenuItem("Tela cheia", Gallery.set_action, value="tela cheia", icon="maximize")]),
+        MenubarMenu("View", [MenuItem("Full screen", Gallery.set_action, value="full screen", icon="maximize")]),
     )
     with Row(gap=2, wrap=True, align="center"):
-        yield Button("Abrir diálogo", icon="maximize", on_click=Gallery.open_dialog)
-        yield Button("Abrir painel", icon="panel-right", on_click=Gallery.open_sheet)
-        yield Button("Abrir gaveta", icon="panel-bottom", on_click=Gallery.open_drawer)
-        yield Button("Abrir paleta", icon="search", on_click=Gallery.open_palette)
-        yield Popover(Text("Conteúdo do popover."), trigger_text="Popover", trigger_icon="info")
-        yield DropdownMenu("Ações", trigger_icon="settings", items=menu_items())
-        yield Tooltip(Button("Passe o mouse", variant="outline"), "Esta é uma dica")
+        yield Button("Open dialog", icon="maximize", on_click=Gallery.open_dialog)
+        yield Button("Open panel", icon="panel-right", on_click=Gallery.open_sheet)
+        yield Button("Open drawer", icon="panel-bottom", on_click=Gallery.open_drawer)
+        yield Button("Open palette", icon="search", on_click=Gallery.open_palette)
+        yield Popover(Text("Popover content."), trigger_text="Popover", trigger_icon="info")
+        yield DropdownMenu("Actions", trigger_icon="settings", items=menu_items())
+        yield Tooltip(Button("Hover me", variant="outline"), "This is a hint")
         with HoverCard(Button("@ardor", variant="link")), Row(gap=3, align="start"):
             yield Avatar(src=AVATAR_SRC, name="ardor")
             with Column(gap=1):
                 yield Text("@ardor", weight="semibold", size="sm")
-                yield Text("UI desktop em Python com o visual do shadcn.", size="sm")
-                yield Text("Desde dezembro de 2026", muted=True, size="xs")
+                yield Text("Desktop UI in Python with the shadcn look.", size="sm")
+                yield Text("Since December 2026", muted=True, size="xs")
     yield ContextMenu(
-        Card(title="Botão direito", description="Abra o menu de contexto nesta área."),
+        Card(title="Right click", description="Open the context menu in this area."),
         items=menu_items(),
     )
-    yield Text(f"Última ação: {s.action}", muted=True, size="sm")
+    yield Text(f"Last action: {s.action}", muted=True, size="sm")
 
 
 def charts_section(s: Gallery):
-    yield Heading("Gráficos", level=2)
+    yield Heading("Charts", level=2)
     with Grid(cols=2, gap=4):
-        with Card(title="Sparkline", description="Tendência compacta."):
-            yield Sparkline([3, 5, 4, 7, 6, 9, 8, 11], label="Tendência")
-        with Card(title="Linhas", description="Séries com rótulos no eixo X."):
+        with Card(title="Sparkline", description="Compact trend."):
+            yield Sparkline([3, 5, 4, 7, 6, 9, 8, 11], label="Trend")
+        with Card(title="Lines", description="Series with X axis labels."):
             yield LineChart(
-                {"Receita": (12, 18, 15, 22, 26), "Custo": (8, 10, 11, 12, 14)},
-                labels=("Jan", "Fev", "Mar", "Abr", "Mai"),
+                {"Revenue": (12, 18, 15, 22, 26), "Cost": (8, 10, 11, 12, 14)},
+                labels=("Jan", "Feb", "Mar", "Apr", "May"),
             )
-    with Card(title="Barras", description="Valores por categoria."):
+    with Card(title="Bars", description="Values per category."):
         yield BarChart([("A", 4), ("B", 7), ("C", 5), ("D", 9), ("E", 6)])
 
 
@@ -465,24 +465,22 @@ def extras_section(s: Gallery):
     yield Heading("Extras", level=2)
     for tone in ("info", "warning", "destructive"):
         yield Banner(
-            f"Banner {tone}: manutenção às 22h.", tone=tone, icon="info", on_close=Gallery.set_action, value=tone
+            f"Banner {tone}: maintenance at 10 pm.", tone=tone, icon="info", on_close=Gallery.set_action, value=tone
         )
     with Grid(cols=2, gap=6):
-        with Fieldset(legend="Endereço", description="Onde entregar o pedido."):
-            yield Input("", label="Rua", placeholder="Av. Brasil, 100")
-            yield Input("", label="Cidade", placeholder="São Paulo")
-        with Fieldset(legend="Cobrança", description="Desligado enquanto o pedido não fecha.", disabled=True):
-            yield Input("", label="Cartão", placeholder="0000 0000 0000 0000")
-        yield DescriptionList({"Nome": "Ana Souza", "Plano": "Pro", "Desde": "12/03/2024"})
-        yield DescriptionList({"Nome": "Ana Souza", "Plano": "Pro", "Desde": "12/03/2024"}, orientation="vertical")
+        with Fieldset(legend="Address", description="Where to deliver the order."):
+            yield Input("", label="Street", placeholder="100 Main St")
+            yield Input("", label="City", placeholder="Springfield")
+        with Fieldset(legend="Billing", description="Disabled until the order is placed.", disabled=True):
+            yield Input("", label="Card", placeholder="0000 0000 0000 0000")
+        yield DescriptionList({"Name": "Ana Souza", "Plan": "Pro", "Since": "03/12/2024"})
+        yield DescriptionList({"Name": "Ana Souza", "Plan": "Pro", "Since": "03/12/2024"}, orientation="vertical")
     now = datetime.now()
     with Row(gap=4):
         for ago in (timedelta(seconds=5), timedelta(minutes=3), timedelta(hours=5), timedelta(days=9)):
             yield RelativeTime(now - ago)
         yield RelativeTime(now + timedelta(days=2))
-    yield FileDrop(
-        on_pick=Gallery.picked, title="Escolher arquivos", description="PNG ou JPG, até 5 MB.", multiple=True
-    )
+    yield FileDrop(on_pick=Gallery.picked, title="Choose files", description="PNG or JPG, up to 5 MB.", multiple=True)
 
 
 def tab_body(s: Gallery):
@@ -504,37 +502,37 @@ def tab_body(s: Gallery):
 
 def modals(s: Gallery):
     yield Drawer(
-        Text("Puxe para baixo, aperte Esc ou clique fora para fechar."),
-        Button("Fechar", variant="outline", on_click=Gallery.close_drawer),
+        Text("Pull down, press Esc or click outside to close."),
+        Button("Close", variant="outline", on_click=Gallery.close_drawer),
         open=Gallery.drawer_open,
-        title="Gaveta",
-        description="Sobe de baixo, como o Drawer do shadcn.",
+        title="Drawer",
+        description="Slides up from the bottom, like the shadcn Drawer.",
     )
     yield Dialog(
-        Text("Conteúdo do diálogo. Feche por Esc, pelo fundo ou pelo botão."),
+        Text("Dialog content. Close it with Esc, the backdrop or the button."),
         Row(
-            Button("Cancelar", variant="outline", on_click=Gallery.close_dialog),
-            Button("Fechar", on_click=Gallery.close_dialog),
+            Button("Cancel", variant="outline", on_click=Gallery.close_dialog),
+            Button("Close", on_click=Gallery.close_dialog),
         ),
         open=Gallery.dialog_open,
-        title="Diálogo",
-        description="Janela modal nativa.",
+        title="Dialog",
+        description="Native modal window.",
     )
     yield Sheet(
-        Text("Conteúdo do painel lateral."),
-        Button("Fechar painel", on_click=Gallery.close_sheet),
+        Text("Side panel content."),
+        Button("Close panel", on_click=Gallery.close_sheet),
         open=Gallery.sheet_open,
-        title="Painel",
+        title="Panel",
         side="right",
     )
     yield CommandPalette(
         open=Gallery.palette_open,
-        placeholder="Buscar comandos...",
+        placeholder="Search commands...",
         items=[
-            MenuItem("Abrir diálogo", Gallery.open_dialog, icon="maximize"),
-            MenuItem("Abrir painel", Gallery.open_sheet, icon="panel-right"),
-            MenuItem("Ir para início", Gallery.go, value="home", icon="layout-dashboard"),
-            MenuItem("Fechar", Gallery.close_palette, icon="x"),
+            MenuItem("Open dialog", Gallery.open_dialog, icon="maximize"),
+            MenuItem("Open panel", Gallery.open_sheet, icon="panel-right"),
+            MenuItem("Go to home", Gallery.go, value="home", icon="layout-dashboard"),
+            MenuItem("Close", Gallery.close_palette, icon="x"),
         ],
     )
 
@@ -547,9 +545,9 @@ def view(s: Gallery):
                 yield header()
                 with Tabs(value=Gallery.tab, tabs=TABS):
                     yield from tab_body(s)
-        yield StatusBar(Text("Pronto", size="sm"), Spacer(), Text(f"Ação: {s.action}", size="sm"))
+        yield StatusBar(Text("Ready", size="sm"), Spacer(), Text(f"Action: {s.action}", size="sm"))
     yield from modals(s)
 
 
 if __name__ == "__main__":
-    App(Gallery(), view, title="Galeria", theme="light").run()
+    App(Gallery(), view, title="Gallery", theme="light").run()

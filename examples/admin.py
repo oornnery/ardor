@@ -1,14 +1,14 @@
-"""Aurora: painel de administração de uma loja, no estilo dos blocos de dashboard do shadcn/ui.
+"""Aurora: a store admin panel, in the style of the shadcn/ui dashboard blocks.
 
     uv run python examples/admin.py [--web]
     ADMIN_PAGE=orders uv run python examples/admin.py --screenshot admin.png --size 1280x800
 
-Cinco páginas em `App(pages=...)` com a moldura em `shell`: visão geral, pedidos, clientes, relatório e
-ajustes. Só componentes da lib, sem Html nem JS. Os dados são fixos (semente) e em reais, para rodar em
-qualquer lugar.
+Five pages in `App(pages=...)` with the frame in `shell`: overview, orders, customers, report and
+settings. Only lib components, no Html or JS. The data is fixed (seeded) and in dollars, so it runs
+anywhere.
 
-Variáveis de ambiente (para fotografar): ADMIN_PAGE (overview, orders, customers, report, settings),
-ADMIN_THEME (light, dark) e ADMIN_OPEN (order, customer) abre o painel lateral ou o diálogo.
+Environment variables (for screenshots): ADMIN_PAGE (overview, orders, customers, report, settings),
+ADMIN_THEME (light, dark) and ADMIN_OPEN (order, customer) opens the side panel or the dialog.
 """
 
 from __future__ import annotations
@@ -94,20 +94,20 @@ ORDER_COUNT = 2000
 FIRST_ORDER = 1000
 PERIODS = {"7d": 7, "30d": 30, "90d": 90}
 STATUS: dict[str, Tone] = {
-    "Pago": "success",
-    "Pendente": "warning",
-    "Cancelado": "destructive",
-    "Reembolsado": "secondary",
+    "Paid": "success",
+    "Pending": "warning",
+    "Cancelled": "destructive",
+    "Refunded": "secondary",
 }
 STATUS_WEIGHTS = (66, 18, 9, 7)
-METHODS = ("Pix", "Cartão", "Boleto")
-CHANNELS = ("Loja online", "Aplicativo")
-CATEGORIES = ("Moda", "Casa", "Eletrônicos", "Beleza", "Esportes")
-FIRST_NAMES = ("Ana", "Bruno", "Carla", "Diego", "Elisa", "Fábio", "Gabriela", "Henrique", "Isabela", "João")
-LAST_NAMES = ("Almeida", "Barbosa", "Cardoso", "Duarte", "Ferreira", "Gomes", "Lima", "Moreira", "Nogueira", "Rocha")
-CITIES = ("São Paulo", "Rio de Janeiro", "Belo Horizonte", "Curitiba", "Porto Alegre", "Recife", "Salvador")
+METHODS = ("Card", "Transfer", "PayPal")
+CHANNELS = ("Online store", "App")
+CATEGORIES = ("Fashion", "Home", "Electronics", "Beauty", "Sports")
+FIRST_NAMES = ("Ana", "Ben", "Carla", "Dan", "Elena", "Frank", "Grace", "Henry", "Isabel", "John")
+LAST_NAMES = ("Adams", "Baker", "Clark", "Davis", "Evans", "Foster", "Green", "Hall", "King", "Moore")
+CITIES = ("New York", "Los Angeles", "Chicago", "Austin", "Seattle", "Boston", "Denver")
 EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
-USER = ("Marina Costa", "Administradora")
+USER = ("Marina Costa", "Administrator")
 
 
 @dataclass(frozen=True, slots=True)
@@ -137,22 +137,21 @@ class Screen:
 
 
 SCREENS = {
-    "overview": Screen("Visão geral", "layout-dashboard", "Como a loja foi nos últimos dias."),
-    "orders": Screen("Pedidos", "shopping-bag", "Todos os pedidos, com filtro, ordenação e ações por linha."),
-    "customers": Screen("Clientes", "users", "Quem compra na Aurora."),
-    "report": Screen("Relatório", "file-text", "Resumo mensal para a diretoria."),
-    "settings": Screen("Ajustes", "settings", "Aparência, avisos e região."),
+    "overview": Screen("Overview", "layout-dashboard", "How the store did in recent days."),
+    "orders": Screen("Orders", "shopping-bag", "All orders, with filter, sorting and row actions."),
+    "customers": Screen("Customers", "users", "Who buys from Aurora."),
+    "report": Screen("Report", "file-text", "Monthly summary for the board."),
+    "settings": Screen("Settings", "settings", "Appearance, notifications and region."),
 }
-NAV = (("Principal", ("overview", "orders", "customers")), ("Análises", ("report",)), ("Sistema", ("settings",)))
+NAV = (("Main", ("overview", "orders", "customers")), ("Analytics", ("report",)), ("System", ("settings",)))
 
 
-def brl(value: float, cents: bool = True) -> str:
-    text = f"{value:,.2f}" if cents else f"{value:,.0f}"
-    return "R$ " + text.replace(",", "_").replace(".", ",").replace("_", ".")
+def money(value: float, cents: bool = True) -> str:
+    return f"${value:,.2f}" if cents else f"${value:,.0f}"
 
 
 def percent(value: float, signed: bool = True) -> str:
-    return f"{value:+.1f}%".replace(".", ",") if signed else f"{value:.1f}%".replace(".", ",")
+    return f"{value:+.1f}%" if signed else f"{value:.1f}%"
 
 
 def _ascii(text: str) -> str:
@@ -166,7 +165,7 @@ def make_customers(count: int = 18) -> tuple[Customer, ...]:
     while len(names) < count:
         names.add(f"{rng.choice(FIRST_NAMES)} {rng.choice(LAST_NAMES)}")
     return tuple(
-        Customer(name, f"{_ascii(name).replace(' ', '.')}@email.com.br", rng.choice(CITIES)) for name in sorted(names)
+        Customer(name, f"{_ascii(name).replace(' ', '.')}@example.com", rng.choice(CITIES)) for name in sorted(names)
     )
 
 
@@ -174,7 +173,7 @@ def make_customers(count: int = 18) -> tuple[Customer, ...]:
 def make_orders() -> tuple[Order, ...]:
     rng = random.Random(SEED + 1)
     names = [c.name for c in make_customers()]
-    days = sorted(int(90 * (1 - rng.random() ** 1.3)) for _ in range(ORDER_COUNT))  # mais pedidos nos dias recentes
+    days = sorted(int(90 * (1 - rng.random() ** 1.3)) for _ in range(ORDER_COUNT))  # more orders on recent days
     return tuple(
         Order(
             FIRST_ORDER + n,
@@ -190,21 +189,21 @@ def make_orders() -> tuple[Order, ...]:
     )
 
 
-# ---------------------------------------------------------------- números derivados dos pedidos
+# ---------------------------------------------------------------- numbers derived from the orders
 
 
 def window(orders: Iterable[Order], days: int, offset: int = 0) -> list[Order]:
-    """Pedidos dos `days` dias que terminam `offset` dias antes de hoje."""
+    """Orders from the `days` days ending `offset` days before today."""
     end = TODAY - timedelta(days=offset)
     return [o for o in orders if end - timedelta(days=days) < o.day <= end]
 
 
 def paid(orders: Iterable[Order]) -> list[Order]:
-    return [o for o in orders if o.status == "Pago"]
+    return [o for o in orders if o.status == "Paid"]
 
 
 def metrics(orders: tuple[Order, ...]) -> list[tuple[str, str, float, bool, str]]:
-    """(rótulo, valor, variação %, subir é bom, dica) dos últimos 30 dias contra os 30 anteriores."""
+    """(label, value, change %, up is good, hint) for the last 30 days against the 30 before."""
     now, before = window(orders, 30), window(orders, 30, 30)
 
     def revenue(rows: list[Order]) -> float:
@@ -214,27 +213,33 @@ def metrics(orders: tuple[Order, ...]) -> list[tuple[str, str, float, bool, str]
         return revenue(rows) / max(1, len(paid(rows)))
 
     def cancelled(rows: list[Order]) -> float:
-        return 100 * sum(o.status == "Cancelado" for o in rows) / max(1, len(rows))
+        return 100 * sum(o.status == "Cancelled" for o in rows) / max(1, len(rows))
 
     def change(a: float, b: float) -> float:
         return 100 * (a - b) / b if b else 0.0
 
     return [
-        ("Receita", brl(revenue(now), cents=False), change(revenue(now), revenue(before)), True, "nos últimos 30 dias"),
-        ("Pedidos", f"{len(now):,}".replace(",", "."), change(len(now), len(before)), True, "últimos 30 dias"),
-        ("Ticket médio", brl(ticket(now)), change(ticket(now), ticket(before)), True, "por pedido pago"),
         (
-            "Cancelamentos",
+            "Revenue",
+            money(revenue(now), cents=False),
+            change(revenue(now), revenue(before)),
+            True,
+            "in the last 30 days",
+        ),
+        ("Orders", f"{len(now):,}", change(len(now), len(before)), True, "last 30 days"),
+        ("Average order", money(ticket(now)), change(ticket(now), ticket(before)), True, "per paid order"),
+        (
+            "Cancellations",
             percent(cancelled(now), False),
             cancelled(now) - cancelled(before),
             False,
-            "pontos vs. 30 dias antes",
+            "points vs. the 30 days before",
         ),
     ]
 
 
 def revenue_series(orders: tuple[Order, ...], period: str) -> tuple[dict[str, list[int]], list[str]]:
-    """Receita paga por canal: um ponto por dia (7d, 30d) ou por semana (90d)."""
+    """Paid revenue per channel: one point per day (7d, 30d) or per week (90d)."""
     days = PERIODS[period]
     step = 1 if days <= 30 else 7
     count = -(-days // step)
@@ -252,7 +257,7 @@ def share(orders: tuple[Order, ...], attr: str, names: tuple[str, ...]) -> list[
     return [(name, round(total)) for name, total in totals.items()]
 
 
-# ---------------------------------------------------------------- estado
+# ---------------------------------------------------------------- state
 
 
 class Admin(State):
@@ -264,7 +269,7 @@ class Admin(State):
     period: str = "30d"
     detail: int = (
         FIRST_ORDER + ORDER_COUNT - 1 if os.environ.get("ADMIN_OPEN") == "order" else 0
-    )  # número do pedido aberto no painel lateral; 0 = fechado
+    )  # number of the order open in the side panel; 0 = closed
     customers: tuple[Customer, ...] = field(default_factory=make_customers)
     query: Field = Field()
     adding: bool = os.environ.get("ADMIN_OPEN") == "customer"
@@ -277,8 +282,8 @@ class Admin(State):
     notify_orders: bool = True
     notify_stock: bool = False
     weekly_report: bool = True
-    language: str = "pt-BR"
-    timezone: str = "America/Sao_Paulo"
+    language: str = "en"
+    timezone: str = "America/New_York"
 
     def toggle_sidebar(self) -> None:
         self.collapsed = not self.collapsed
@@ -291,12 +296,12 @@ class Admin(State):
         set_theme("dark" if dark else "light")
 
     def ask_quit(self) -> None:
-        confirm("O painel fecha e você precisa entrar de novo.", Admin.quit, title="Sair?", yes="Sair")
+        confirm("The panel closes and you have to sign in again.", Admin.quit, title="Quit?", yes="Quit")
 
     def quit(self) -> None:
         quit_app()
 
-    # pedidos
+    # orders
 
     def show_order(self, row: Order) -> None:
         self.detail = row.number
@@ -307,28 +312,28 @@ class Admin(State):
 
     def copy_number(self, row: Order) -> None:
         copy(str(row.number))
-        toast(f"Pedido #{row.number} copiado")
+        toast(f"Order #{row.number} copied")
 
     def ask_cancel(self, row: Order) -> None:
-        if row.status == "Cancelado":
-            toast(f"O pedido #{row.number} já está cancelado", tone="warning")
+        if row.status == "Cancelled":
+            toast(f"Order #{row.number} is already cancelled", tone="warning")
             return
         confirm(
-            f"O pedido #{row.number} de {row.customer} passa a Cancelado.",
+            f"Order #{row.number} from {row.customer} will be set to Cancelled.",
             Admin.cancel,
             value=row.number,
-            title="Cancelar pedido?",
-            yes="Cancelar pedido",
-            no="Voltar",
+            title="Cancel order?",
+            yes="Cancel order",
+            no="Back",
             destructive=True,
         )
 
     def cancel(self, number: int) -> None:
         i = number - FIRST_ORDER
-        self.orders = (*self.orders[:i], replace(self.orders[i], status="Cancelado"), *self.orders[i + 1 :])
-        toast(f"Pedido #{number} cancelado", tone="success")
+        self.orders = (*self.orders[:i], replace(self.orders[i], status="Cancelled"), *self.orders[i + 1 :])
+        toast(f"Order #{number} cancelled", tone="success")
 
-    # clientes
+    # customers
 
     def open_new(self) -> None:
         self.adding = True
@@ -345,24 +350,24 @@ class Admin(State):
 
     def save_customer(self) -> None:
         name, email = self.new_name.value.strip(), self.new_email.value.strip().lower()
-        self.name_error = "" if len(name.split()) >= 2 else "Informe nome e sobrenome."
-        self.email_error = "" if EMAIL.match(email) else "Informe um e-mail válido, como nome@email.com.br."
+        self.name_error = "" if len(name.split()) >= 2 else "Enter a first and last name."
+        self.email_error = "" if EMAIL.match(email) else "Enter a valid email, like name@example.com."
         if not self.email_error and any(c.email == email for c in self.customers):
-            self.email_error = "Já existe um cliente com este e-mail."
+            self.email_error = "A customer with this email already exists."
         if self.name_error or self.email_error:
             return
         self.customers = (Customer(name, email, self.new_city), *self.customers)
         self.adding, self.query = False, Field()
         self.new_name, self.new_email = Field(), Field()
-        toast(f"{name} foi cadastrado", tone="success")
+        toast(f"{name} was added", tone="success")
 
-    # ajustes
+    # settings
 
     def save_settings(self) -> None:
-        toast("Ajustes salvos", tone="success", description="Valem a partir de agora.")
+        toast("Settings saved", tone="success", description="They apply from now on.")
 
 
-# ---------------------------------------------------------------- visão geral
+# ---------------------------------------------------------------- overview
 
 
 def metric_card(label: str, value: str, change: float, good_when_up: bool, hint: str):
@@ -376,34 +381,34 @@ def metric_card(label: str, value: str, change: float, good_when_up: bool, hint:
 
 def revenue_card(s: Admin):
     series, labels = revenue_series(s.orders, s.period)
-    with Card(title="Receita por canal", description="Pedidos pagos, em reais", key="revenue"):
+    with Card(title="Revenue by channel", description="Paid orders, in dollars", key="revenue"):
         yield CardAction(
-            ToggleGroup(Admin.period, [("7d", "7 dias"), ("30d", "30 dias"), ("90d", "90 dias")], key="period")
+            ToggleGroup(Admin.period, [("7d", "7 days"), ("30d", "30 days"), ("90d", "90 days")], key="period")
         )
         yield AreaChart(
-            series, labels, stacked=True, legend=True, aspect=2.5, label="Receita por canal", key="revenue-chart"
+            series, labels, stacked=True, legend=True, aspect=2.5, label="Revenue by channel", key="revenue-chart"
         )
 
 
 def breakdown_row(s: Admin):
     with Grid(cols=2, gap=4):
-        with Card(title="Receita por categoria", description="Pedidos pagos, em reais", key="categories"):
-            yield BarChart(share(s.orders, "category", CATEGORIES), label="Receita por categoria")
-        with Card(title="Forma de pagamento", description="Participação na receita", key="methods"):
+        with Card(title="Revenue by category", description="Paid orders, in dollars", key="categories"):
+            yield BarChart(share(s.orders, "category", CATEGORIES), label="Revenue by category")
+        with Card(title="Payment method", description="Share of revenue", key="methods"):
             data = share(s.orders, "method", METHODS)
-            center = (f"{sum(v for _, v in data) / 1000:,.0f} mil".replace(",", "."), "R$ pagos")
-            yield PieChart(data, donut=True, center=center, legend=True, label="Receita por forma de pagamento")
+            center = (f"{sum(v for _, v in data) / 1000:,.0f}k", "$ paid")
+            yield PieChart(data, donut=True, center=center, legend=True, label="Revenue by payment method")
 
 
 def activity_card(s: Admin):
-    with Card(title="Atividade recente", description="Os últimos pedidos que entraram", key="activity"), ItemGroup():
+    with Card(title="Recent activity", description="The latest orders that came in", key="activity"), ItemGroup():
         for order in reversed(s.orders[-5:]):
             yield Item(
                 title=order.customer,
                 description=f"#{order.number} · {order.status}",
                 media=Avatar(name=order.customer),
                 size="sm",
-                actions=[Text(brl(order.total), size="sm", weight="medium")],
+                actions=[Text(money(order.total), size="sm", weight="medium")],
                 on_click=Admin.show_order,
                 value=order,
                 key=f"activity-{order.number}",
@@ -420,22 +425,22 @@ def overview(s: Admin):
     yield breakdown_row(s)
 
 
-# ---------------------------------------------------------------- pedidos
+# ---------------------------------------------------------------- orders
 
 
 COLUMNS = (
-    TableColumn("number", "Pedido", width="6rem", sortable=True, format=lambda n: f"#{n}"),
-    TableColumn("customer", "Cliente", sortable=True, searchable=True),
+    TableColumn("number", "Order", width="6rem", sortable=True, format=lambda n: f"#{n}"),
+    TableColumn("customer", "Customer", sortable=True, searchable=True),
     TableColumn("status", "Status", width="9rem", sortable=True, badge=STATUS),
-    TableColumn("method", "Pagamento", width="8rem", sortable=True),
+    TableColumn("method", "Payment", width="8rem", sortable=True),
     TableColumn("total", "Total", width="9rem", sortable=True, format="money"),
-    TableColumn("day", "Data", width="8rem", sortable=True, format="date"),
+    TableColumn("day", "Date", width="8rem", sortable=True, format="date"),
 )
 ORDER_ACTIONS = (
-    MenuItem("Ver detalhes", Admin.show_order, icon="eye"),
-    MenuItem("Copiar número", Admin.copy_number, icon="copy"),
+    MenuItem("View details", Admin.show_order, icon="eye"),
+    MenuItem("Copy number", Admin.copy_number, icon="copy"),
     MenuSeparator(),
-    MenuItem("Cancelar pedido", Admin.ask_cancel, icon="ban", destructive=True),
+    MenuItem("Cancel order", Admin.ask_cancel, icon="ban", destructive=True),
 )
 
 
@@ -447,7 +452,7 @@ def orders_page(s: Admin):
         page_size=8,
         actions=ORDER_ACTIONS,
         on_pick=Admin.show_order,
-        placeholder="Filtrar por cliente...",
+        placeholder="Filter by customer...",
         key="orders",
     )
 
@@ -457,7 +462,7 @@ def order_sheet(s: Admin):
     with Sheet(
         open=order is not None,
         on_change=Admin.set_detail_open,
-        title=f"Pedido #{order.number}" if order else "Pedido",
+        title=f"Order #{order.number}" if order else "Order",
         description=order.customer if order else None,
         key="order-sheet",
     ):
@@ -465,41 +470,41 @@ def order_sheet(s: Admin):
             return
         yield Badge(order.status, tone=STATUS[order.status], dot=True)
         for label, value in (
-            ("Total", brl(order.total)),
-            ("Pagamento", order.method),
-            ("Categoria", order.category),
-            ("Canal", order.channel),
-            ("Data", order.day.strftime("%d/%m/%Y")),
+            ("Total", money(order.total)),
+            ("Payment", order.method),
+            ("Category", order.category),
+            ("Channel", order.channel),
+            ("Date", order.day.strftime("%m/%d/%Y")),
         ):
             with Row(justify="between", key=f"detail-{label}"):
                 yield Text(label, muted=True, size="sm")
                 yield Text(value, size="sm", weight="medium")
         yield Separator()
         with Row(justify="end", gap=2):
-            yield Button("Copiar número", icon="copy", variant="outline", on_click=Admin.copy_number, value=order)
+            yield Button("Copy number", icon="copy", variant="outline", on_click=Admin.copy_number, value=order)
             yield Button(
-                "Cancelar pedido",
+                "Cancel order",
                 icon="ban",
                 variant="destructive",
                 on_click=Admin.ask_cancel,
                 value=order,
-                disabled=order.status == "Cancelado",
+                disabled=order.status == "Cancelled",
             )
 
 
-# ---------------------------------------------------------------- clientes
+# ---------------------------------------------------------------- customers
 
 
 def customers_page(s: Admin):
     needle = s.query.value.strip().casefold()
     found = [c for c in s.customers if needle in c.name.casefold() or needle in c.email]
     yield InputGroup(
-        s.query, icon="search", placeholder="Buscar por nome ou e-mail...", end=Kbd("/"), key="customer-search"
+        s.query, icon="search", placeholder="Search by name or email...", end=Kbd("/"), key="customer-search"
     )
     if not found:
-        yield Empty(icon="user-search", title="Nenhum cliente encontrado", description=f"Nada para “{needle}”.")
+        yield Empty(icon="user-search", title="No customers found", description=f"Nothing for “{needle}”.")
         return
-    with Card(title=f"{len(found)} clientes", key="customer-list"), ItemGroup():
+    with Card(title=f"{len(found)} customers", key="customer-list"), ItemGroup():
         for i, c in enumerate(found):
             if i:
                 yield Separator(key=f"sep-{c.email}")
@@ -509,7 +514,7 @@ def customers_page(s: Admin):
                 media=Avatar(name=c.name),
                 actions=[
                     Badge(c.city, tone="outline"),
-                    Button("Ver pedidos", size="sm", variant="outline", on_click=Admin.customer_orders, value=c.name),
+                    Button("View orders", size="sm", variant="outline", on_click=Admin.customer_orders, value=c.name),
                 ],
                 key=c.email,
             )
@@ -520,51 +525,51 @@ def customer_dialog(s: Admin):
         Dialog(
             open=s.adding,
             on_change=Admin.set_adding,
-            title="Novo cliente",
-            description="O cliente aparece na lista na hora.",
+            title="New customer",
+            description="The customer shows up in the list right away.",
             key="customer-dialog",
         ),
         Form(on_submit=Admin.save_customer, key="customer-form"),
     ):
         yield Input(
-            s.new_name, label="Nome completo", placeholder="Maria Souza", error=s.name_error or None, key="new-name"
+            s.new_name, label="Full name", placeholder="Maria Souza", error=s.name_error or None, key="new-name"
         )
         yield Input(
             s.new_email,
-            label="E-mail",
-            placeholder="maria@email.com.br",
+            label="Email",
+            placeholder="maria@example.com",
             type="email",
             error=s.email_error or None,
             key="new-email",
         )
-        yield Select(Admin.new_city, [(c, c) for c in CITIES], label="Cidade")
+        yield Select(Admin.new_city, [(c, c) for c in CITIES], label="City")
         with Row(justify="end", gap=2):
-            yield Button("Cancelar", variant="outline", on_click=Admin.set_adding, value=False)
-            yield Button("Cadastrar", icon="user-plus", submit=True, key="save-customer")
+            yield Button("Cancel", variant="outline", on_click=Admin.set_adding, value=False)
+            yield Button("Add customer", icon="user-plus", submit=True, key="save-customer")
 
 
-# ---------------------------------------------------------------- relatório
+# ---------------------------------------------------------------- report
 
 FLOW = """
 ```mermaid
 graph LR
-  A[Pendente] --> B[Pago]
-  A --> C[Cancelado]
-  B --> D[Reembolsado]
+  A[Pending] --> B[Paid]
+  A --> C[Cancelled]
+  B --> D[Refunded]
   B --> C
 ```
 """
-REPORT = """## Relatório de dezembro
+REPORT = """## December report
 
-A receita dos últimos 30 dias foi de **{revenue}**, em {count} pedidos. O ticket médio ficou em {ticket}.
+Revenue in the last 30 days was **{revenue}**, from {count} orders. The average order was {ticket}.
 
-- {pix} da receita veio do Pix
-- {cancelled} pedidos foram cancelados
-- a categoria que mais vendeu foi **{best}**
+- {card} of revenue came from cards
+- {cancelled} orders were cancelled
+- the best-selling category was **{best}**
 
-### Ciclo de um pedido
+### Life of an order
 
-Todo pedido nasce Pendente e só conta na receita depois de Pago.
+Every order starts as Pending and only counts as revenue once it is Paid.
 {flow}"""
 
 
@@ -572,14 +577,14 @@ def report_text(s: Admin) -> str:
     rows = window(s.orders, 30)
     done = paid(rows)
     revenue = sum(o.total for o in done)
-    pix = sum(o.total for o in done if o.method == "Pix")
+    card = sum(o.total for o in done if o.method == "Card")
     best = max(share(tuple(done), "category", CATEGORIES), key=lambda pair: pair[1])[0]
     return REPORT.format(
-        revenue=brl(revenue),
+        revenue=money(revenue),
         count=len(rows),
-        ticket=brl(revenue / max(1, len(done))),
-        pix=percent(100 * pix / max(1, revenue), False),
-        cancelled=sum(o.status == "Cancelado" for o in rows),
+        ticket=money(revenue / max(1, len(done))),
+        card=percent(100 * card / max(1, revenue), False),
+        cancelled=sum(o.status == "Cancelled" for o in rows),
         best=best,
         flow=FLOW,
     )
@@ -589,46 +594,42 @@ def report_page(s: Admin):
     with Grid(cols="3fr 2fr", gap=4):
         with Card(key="report"):
             yield Markdown(report_text(s))
-        with Card(
-            title="Resumo em JSON", description="O mesmo que o relatório, para outra ferramenta ler.", key="data"
-        ):
+        with Card(title="Summary as JSON", description="The same as the report, for another tool to read.", key="data"):
             now = metrics(s.orders)
             body = ",\n".join(f'  "{label.lower()}": "{value}"' for label, value, *_ in now)
             yield Code("{\n" + body + "\n}", lang="json")
 
 
-# ---------------------------------------------------------------- ajustes
+# ---------------------------------------------------------------- settings
 
 
 def settings_page(s: Admin):
     with Grid(cols=2, gap=4):
-        with Card(title="Aparência", description="Aplica na hora.", key="look"):
+        with Card(title="Appearance", description="Applies right away.", key="look"):
             yield Appearance(Admin.look, heading=False)
         with Column(gap=4):
-            with Card(title="Avisos", description="O que chega até você.", key="notify"):
-                yield Switch(Admin.notify_orders, "Novos pedidos", description="Um aviso a cada pedido pago.")
-                yield Switch(
-                    Admin.notify_stock, "Estoque baixo", description="Quando um produto passa a ter menos de 5."
-                )
-                yield Switch(Admin.weekly_report, "Resumo semanal", description="Toda segunda, por e-mail.")
-            with Card(title="Região", key="region"):
-                yield Select(Admin.language, [("pt-BR", "Português (Brasil)"), ("en", "English")], label="Idioma")
+            with Card(title="Notifications", description="What reaches you.", key="notify"):
+                yield Switch(Admin.notify_orders, "New orders", description="An alert for every paid order.")
+                yield Switch(Admin.notify_stock, "Low stock", description="When a product drops below 5.")
+                yield Switch(Admin.weekly_report, "Weekly summary", description="Every Monday, by email.")
+            with Card(title="Region", key="region"):
+                yield Select(Admin.language, [("en", "English"), ("es", "Spanish")], label="Language")
                 yield Select(
                     Admin.timezone,
-                    [("America/Sao_Paulo", "Brasília (UTC−3)"), ("America/Manaus", "Manaus (UTC−4)")],
-                    label="Fuso horário",
+                    [("America/New_York", "New York (UTC−5)"), ("Europe/London", "London (UTC+0)")],
+                    label="Time zone",
                 )
             with Row(justify="end"):
-                yield Button("Salvar alterações", icon="save", on_click=Admin.save_settings, key="save-settings")
+                yield Button("Save changes", icon="save", on_click=Admin.save_settings, key="save-settings")
 
 
-# ---------------------------------------------------------------- moldura
+# ---------------------------------------------------------------- frame
 
 
 def sidebar(s: Admin):
     with Sidebar(
         title="Aurora",
-        subtitle="Painel da loja",
+        subtitle="Store admin",
         icon="store",
         collapsed=s.collapsed,
     ):
@@ -642,22 +643,22 @@ def sidebar(s: Admin):
                 description=USER[1],
                 media=Avatar(name=USER[0]),
                 size="sm",
-                actions=[Button(icon="log-out", variant="ghost", size="sm", tooltip="Sair", on_click=Admin.ask_quit)],
+                actions=[Button(icon="log-out", variant="ghost", size="sm", tooltip="Quit", on_click=Admin.ask_quit)],
             )
 
 
 def palette(s: Admin):
     yield CommandPalette(
         open=Admin.palette,
-        placeholder="Buscar páginas e ações...",
+        placeholder="Search pages and actions...",
         items=[
-            MenuLabel("Ir para"),
+            MenuLabel("Go to"),
             *(MenuItem(v.title, to=k, icon=v.icon) for k, v in SCREENS.items()),
-            MenuLabel("Ações"),
-            MenuItem("Novo cliente", Admin.open_new, icon="user-plus", shortcut="Ctrl+N"),
-            MenuItem("Tema claro" if s.dark else "Tema escuro", Admin.toggle_dark, icon="sun-moon", shortcut="Ctrl+D"),
-            MenuItem("Recolher a barra lateral", Admin.toggle_sidebar, icon="panel-left", shortcut="Ctrl+B"),
-            MenuItem("Sair", Admin.ask_quit, icon="log-out", destructive=True),
+            MenuLabel("Actions"),
+            MenuItem("New customer", Admin.open_new, icon="user-plus", shortcut="Ctrl+N"),
+            MenuItem("Light theme" if s.dark else "Dark theme", Admin.toggle_dark, icon="sun-moon", shortcut="Ctrl+D"),
+            MenuItem("Collapse the sidebar", Admin.toggle_sidebar, icon="panel-left", shortcut="Ctrl+B"),
+            MenuItem("Quit", Admin.ask_quit, icon="log-out", destructive=True),
         ],
     )
 
@@ -674,16 +675,16 @@ def shell(s: Admin):
                     yield Separator(orientation="vertical", height=4)
                     yield Breadcrumb([("Aurora", "overview"), (screen.title, page)], to=True)
                     yield Spacer()
-                    yield SearchButton("Buscar...")
+                    yield SearchButton("Search...")
                     yield ThemeToggle(Admin.dark)
                 with PageHeader(screen.title, description=screen.description, key=f"head-{page}"):
                     if page == "customers":
-                        yield Button("Novo cliente", icon="user-plus", variant="primary", on_click=Admin.open_new)
+                        yield Button("New customer", icon="user-plus", variant="primary", on_click=Admin.open_new)
                 yield Outlet()
         with StatusBar():
-            yield Text(f"{len(s.orders):,} pedidos".replace(",", "."), size="xs", muted=True)
+            yield Text(f"{len(s.orders):,} orders", size="xs", muted=True)
             yield Spacer()
-            yield Badge("Loja no ar", tone="outline", dot="success")
+            yield Badge("Store online", tone="outline", dot="success")
     yield order_sheet(s)
     yield customer_dialog(s)
     yield palette(s)

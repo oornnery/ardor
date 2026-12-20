@@ -216,10 +216,10 @@ def todo(page: Page) -> dict[str, Any]:
     assert page.js("document.querySelector('input').value") == "", "o campo deveria limpar"
     page.click(".ui-checkbox")  # marca a 1ª tarefa como concluída
     page.until("document.querySelector('.ui-checkbox').checked")
-    page.click_text(".ui-button", "Limpar concluídas")
+    page.click_text(".ui-button", "Clear completed")
     page.until("document.querySelector('dialog[open]')")
-    page.click_text("dialog[open] button", "Apagar")
-    page.until("[...document.querySelectorAll('.ui-toast')].some(t => t.textContent.includes('apagadas'))")
+    page.click_text("dialog[open] button", "Delete")
+    page.until("[...document.querySelectorAll('.ui-toast')].some(t => t.textContent.includes('deleted'))")
     return {"tasks": page.texts(".ui-checkbox-label")}
 
 
@@ -244,19 +244,19 @@ def debounce(page: Page) -> dict[str, Any]:
 
 def dashboard(page: Page) -> dict[str, Any]:
     page.until("document.querySelectorAll('.ui-card').length >= 7")
-    page.click('button[title="Novo servidor"]')
+    page.click('button[title="New server"]')
     page.until("document.querySelector('dialog[open] input')")
     page.type("dialog[open] input", "backup", 0)
     page.type("dialog[open] input", "10.0.0.99", 1)
-    page.click_text("dialog[open] .ui-button", "Adicionar")
+    page.click_text("dialog[open] .ui-button", "Add")
     page.until("!document.querySelector('dialog[open]')")
     page.until("[...document.querySelectorAll('.ui-card-title')].some(e => e.textContent === 'backup')")
-    page.click_text("[role=tab]", "Tabela")
+    page.click_text("[role=tab]", "Table")
     page.until("document.querySelectorAll('.ui-table-body [role=row]').length === 5")
-    page.js("[...document.querySelectorAll('.ui-table-sort')].find(b => b.textContent.startsWith('Nome')).click()")
+    page.js("[...document.querySelectorAll('.ui-table-sort')].find(b => b.textContent.startsWith('Name')).click()")
     page.until("document.querySelector('.ui-table-body [role=row]').textContent.startsWith('api')")
     page.js("document.querySelectorAll('.ui-table-body [role=row]')[1].click()")
-    page.until("[...document.querySelectorAll('.ui-text')].some(e => e.textContent === 'Selecionado: backup')")
+    page.until("[...document.querySelectorAll('.ui-text')].some(e => e.textContent === 'Selected: backup')")
     return {"rows": page.texts(".ui-table-body [role=row]")}
 
 
@@ -274,7 +274,7 @@ def gallery_layout(page: Page) -> dict[str, Any]:
         f"document.querySelector('[role=separator][aria-valuenow]').getAttribute('aria-valuenow') !== '{before}'"
     )
     for _ in range(2):  # abrir, fechar com Esc e abrir de novo: o campo ligado voltou a False no Python
-        page.click('button[title="Diálogo"]')
+        page.click('button[title="Dialog"]')
         page.until("document.querySelector('dialog.ui-modal[open]')")
         page.js("document.querySelector('dialog.ui-modal[open]').close()")
         page.until("!document.querySelector('dialog.ui-modal[open]')")
@@ -290,7 +290,7 @@ def gallery_inputs(page: Page) -> dict[str, Any]:
     page.key("[aria-haspopup=listbox]", "ArrowDown")
     page.key("[aria-haspopup=listbox]", "Enter")
     page.until(f"document.querySelector('[aria-haspopup=listbox]').textContent !== {json.dumps(first)}")
-    page.click_text("[role=tab]", "Dados")  # a tabela vive na segunda aba
+    page.click_text("[role=tab]", "Data")  # a tabela vive na segunda aba
     page.until("document.querySelector('.ui-table')")
     page.js(
         "document.querySelector('.ui-table').scrollIntoView();"
@@ -300,13 +300,13 @@ def gallery_inputs(page: Page) -> dict[str, Any]:
     page.js(
         "[...document.querySelectorAll('.ui-table-body [role=row]')].find(r => r.textContent.includes('30001')).click()"
     )
-    page.until("[...document.querySelectorAll('.ui-text')].some(e => e.textContent.includes('Servidor 30001'))")
+    page.until("[...document.querySelectorAll('.ui-text')].some(e => e.textContent.includes('Server 30001'))")
     return {"select_before": first}
 
 
 def bench_counter(page: Page) -> dict[str, Any]:
-    page.until("document.querySelector('button[title=Aumentar]')")
-    result = page.bench("() => document.querySelector('button[title=Aumentar]').click()")
+    page.until("document.querySelector('button[title=Increase]')")
+    result = page.bench("() => document.querySelector('button[title=Increase]').click()")
     nodes = page.js("document.querySelectorAll('[data-id]').length")
     return {**result, "dom_nodes": nodes}
 
@@ -316,7 +316,7 @@ def bench_dashboard(page: Page) -> dict[str, Any]:
     # alterna as abas: cada clique remonta a grade de cartões ou a tabela inteira
     tab = (
         "i => [...document.querySelectorAll('[role=tab]')]"
-        ".find(t => t.textContent === (i % 2 ? 'Cartões' : 'Tabela')).click()"
+        ".find(t => t.textContent === (i % 2 ? 'Cards' : 'Table')).click()"
     )
     result = page.bench(tab)
     nodes = page.js("document.querySelectorAll('[data-id]').length")
@@ -449,8 +449,8 @@ def _memory(page: Page, click_js: str, total: int) -> dict[str, Any]:
 
 
 def mem_counter(page: Page) -> dict[str, Any]:
-    page.until("document.querySelector('button[title=Aumentar]')")
-    return _memory(page, "() => document.querySelector('button[title=Aumentar]').click()", 2000)
+    page.until("document.querySelector('button[title=Increase]')")
+    return _memory(page, "() => document.querySelector('button[title=Increase]').click()", 2000)
 
 
 def mem_list(page: Page) -> dict[str, Any]:
@@ -513,17 +513,17 @@ def windows(page: Page) -> dict[str, Any]:
     labels = page.js("[...document.querySelectorAll('.ui-titlebar-button')].map(b => b.getAttribute('aria-label'))")
     assert labels == ["Minimizar", "Maximizar", "Fechar"], labels
     assert page.js("!!document.querySelector('.ui-titlebar-drag.pywebview-drag-region')")
-    page.click_text("button", "Abrir inspetor")
+    page.click_text("button", "Open inspector")
     inspector = _other_window(page)
     platform = QGuiApplication.platformName()
     assert os.environ.get("ARDOR_SHOW") or platform == "offscreen", f"a 2ª janela apareceu na tela ({platform})"
-    assert inspector.js("document.querySelector('.ui-titlebar-title').textContent") == "Inspetor"
-    page.click("button[aria-label=Aumentar]")
+    assert inspector.js("document.querySelector('.ui-titlebar-title').textContent") == "Inspector"
+    page.click("button[aria-label=Increase]")
     inspector.until("document.querySelector('.ui-code').textContent.includes('\"count\": 1')")
-    inspector.click_text("button", "Zerar daqui")
+    inspector.click_text("button", "Reset from here")
     page.until("document.querySelector('[data-key=value]').textContent === '0'")
     inspector.click(".ui-titlebar-button.close")
-    page.until("[...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'Abrir inspetor')")
+    page.until("[...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'Open inspector')")
     return {"platform": platform}
 
 

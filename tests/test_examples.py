@@ -1,4 +1,4 @@
-"""Os exemplos montam e respondem a cliques sem janela (pega exemplo quebrado por mudança na lib)."""
+"""The examples mount and respond to clicks without a window (catches an example broken by a lib change)."""
 
 import importlib.util
 import sys
@@ -25,7 +25,7 @@ def load(name: str) -> ModuleType:
 
 
 def state_class(module: ModuleType) -> type[State]:
-    """A classe de estado raiz do exemplo: a última State definida nele."""
+    """The example's root state class: the last State defined in it."""
     classes = [v for v in vars(module).values() if isinstance(v, type) and issubclass(v, State) and v is not State]
     return [c for c in classes if c.__module__ == module.__name__][-1]
 
@@ -38,20 +38,20 @@ def test_example_mounts(name):
         App(state, module.view) if hasattr(module, "view") else App(state, pages=module.PAGES, layout=module.shell)
     )
     assert t.texts()
-    assert not t.toasts, t.toasts  # nenhum erro na montagem
+    assert not t.toasts, t.toasts  # no error on mount
     t.close()
 
 
 def test_todo_flow():
     todo = load("todo")
     t = Tester(App(todo.Todo(), todo.view))
-    t.type("entry", "Pão")
-    t.click("Adicionar")
-    assert t.state.tasks[-1].title == "Pão"
-    t.send(t.find("Pão"), "change", True)  # a checkbox do item usa o handler do próprio item
+    t.type("entry", "Bread")
+    t.click("Add")
+    assert t.state.tasks[-1].title == "Bread"
+    t.send(t.find("Bread"), "change", True)  # the item's checkbox uses the item's own handler
     assert t.state.tasks[-1].done is True
-    t.change("filter", "todo")  # só pendentes: "Pão" e "Responder e-mails" (feitas) somem
-    assert [n.props["label"] for n in iter_nodes(t.tree) if n.kind == "checkbox"] == ["Comprar café"]
+    t.change("filter", "todo")  # only active: "Bread" and "Answer emails" (done) disappear
+    assert [n.props["label"] for n in iter_nodes(t.tree) if n.kind == "checkbox"] == ["Buy coffee"]
     t.close()
 
 
@@ -61,7 +61,7 @@ def test_counter_flow():
     t.session.submit(t.session.apply_handler, counter.Counter.inc)
     t.settle()
     assert t.find("value").props["text"] == "1"
-    t.change("theme", "dark")  # a lua manda o modo novo; o campo ligado acompanha
+    t.change("theme", "dark")  # the moon sends the new mode; the bound field follows
     assert t.state.dark is True
     assert t.session.theme == "dark"
     t.close()
@@ -70,18 +70,18 @@ def test_counter_flow():
 def test_logs_reads_only_new_lines_and_rereads_after_truncate(tmp_path):
     logs = load("logs")
     path = tmp_path / "app.log"
-    path.write_text("2026-01-01 10:00:00 INFO api: subiu\nstack trace solto\n", encoding="utf-8")
+    path.write_text("2026-01-01 10:00:00 INFO api: came up\nloose stack trace\n", encoding="utf-8")
     t = Tester(App(logs.LogView(path=str(path), follow=False), logs.view, on_start=logs.LogView.start))
-    assert [(e.level, e.message) for e in t.state.entries] == [("INFO", "subiu"), ("INFO", "stack trace solto")]
+    assert [(e.level, e.message) for e in t.state.entries] == [("INFO", "came up"), ("INFO", "loose stack trace")]
 
     with path.open("a", encoding="utf-8") as fh:
-        fh.write("2026-01-01 10:00:01 ERROR db: caiu\n")
+        fh.write("2026-01-01 10:00:01 ERROR db: went down\n")
     t.session.submit(t.session.apply_handler, logs.LogView.tail)
     t.settle()
     assert [e.n for e in t.state.entries] == [1, 2, 3]
     assert t.state.counts == {"INFO": 2, "ERROR": 1}
 
-    path.write_text("2026-01-01 11:00:00 WARN api: rodou\n", encoding="utf-8")  # menor que o lido: relê
+    path.write_text("2026-01-01 11:00:00 WARN api: ran\n", encoding="utf-8")  # smaller than what was read: reread
     t.session.submit(t.session.apply_handler, logs.LogView.tail)
     t.settle()
     assert [(e.n, e.level) for e in t.state.entries] == [(1, "WARN")]

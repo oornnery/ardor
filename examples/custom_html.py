@@ -1,4 +1,4 @@
-"""Seu próprio HTML, CSS e JS: t-strings com escape, um componente JS (`JsComponent`) e CSS da app.
+"""Your own HTML, CSS and JS: escaped t-strings, a JS component (`JsComponent`) and app CSS.
 
 uv run python examples/custom_html.py [--web]
 """
@@ -9,7 +9,7 @@ from ardor import App, Button, Column, Field, Header, Html, Input, JsComponent, 
 
 
 class Gauge(JsComponent):
-    """Medidor desenhado pelo JS de `gauge.js`, que mora com a vitrine."""
+    """Gauge drawn by the JS in `gauge.js`, which lives with the showcase."""
 
     kind = "gauge"
     script = "../src/ardor/showcase/gauge.js"
@@ -22,7 +22,7 @@ class Gauge(JsComponent):
 
 class Lab(State):
     cpu: float = 42.0
-    name: Field = Field('<script>alert("oi")</script>')
+    name: Field = Field('<script>alert("hi")</script>')
     likes: int = 0
 
     def more(self) -> None:
@@ -35,26 +35,26 @@ class Lab(State):
         self.likes += 1
 
     def clicked_gauge(self, value: float) -> None:
-        toast(f"O medidor marca {value:.0f}%")
+        toast(f"The gauge reads {value:.0f}%")
 
 
 def view(s: Lab):
     name = s.name.value
-    with Header("HTML, CSS e JS próprios"):
+    with Header("Custom HTML, CSS and JS"):
         yield ThemeToggle()
     with Column(gap=5, pad=6):
-        yield Input(s.name, label="Digite HTML: ele aparece como texto, nunca roda")
-        # tudo que vem de {...} é escapado; onclick= só aceita uma função Python
+        yield Input(s.name, label="Type HTML: it shows as text and never runs")
+        # everything from {...} is escaped; onclick= only accepts a Python function
         yield Html(t"""
             <div class="hello">
-              <p>Olá, <strong>{name}</strong>!</p>
-              <button class="like" onclick={Lab.like}>Curtir ({s.likes})</button>
+              <p>Hello, <strong>{name}</strong>!</p>
+              <button class="like" onclick={Lab.like}>Like ({s.likes})</button>
             </div>
         """)
         with Row(gap=4, align="center"):
             yield Gauge(s.cpu, "CPU", on_click=Lab.clicked_gauge)
-            yield Button(icon="minus", on_click=Lab.less, variant="outline", tooltip="Menos")
-            yield Button(icon="plus", on_click=Lab.more, variant="outline", tooltip="Mais")
+            yield Button(icon="minus", on_click=Lab.less, variant="outline", tooltip="Less")
+            yield Button(icon="plus", on_click=Lab.more, variant="outline", tooltip="More")
 
 
 CSS = """
@@ -66,4 +66,4 @@ CSS = """
 """
 
 if __name__ == "__main__":
-    App(Lab(), view, title="HTML próprio", css=[CSS]).run()
+    App(Lab(), view, title="Custom HTML", css=[CSS]).run()

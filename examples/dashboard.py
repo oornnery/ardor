@@ -1,8 +1,8 @@
-"""Pinga em ardor: monitor de servidores com barra lateral, cartões, gráfico, tabela, diálogo e checagem periódica.
+"""Pinger: a server monitor with a sidebar, cards, chart, table, dialog and periodic check.
 
     uv run python examples/dashboard.py [--web]
 
-As latências são simuladas (sem rede), para o exemplo rodar em qualquer lugar.
+Latencies are simulated (no network), so the example runs anywhere.
 """
 
 import random
@@ -50,7 +50,7 @@ from ardor import (
     toast,
 )
 
-HISTORY = 24  # pontos no gráfico de cada servidor
+HISTORY = 24  # points in each server's chart
 SLOW_MS = 150
 
 
@@ -67,7 +67,7 @@ class Host(State):
 
 
 def _fake_ping(hosts: tuple[Host, ...]) -> dict[str, float | None]:
-    """Roda numa thread (background): aqui entraria o ping de verdade."""
+    """Runs in a thread (background): the real ping would go here."""
     return {
         h.name: None if random.random() < 0.04 else random.gauss(60 if h.region == "sa" else 140, 25) for h in hosts
     }
@@ -86,7 +86,7 @@ def _seed() -> tuple[Host, ...]:
     )
 
 
-class Pinga(State):
+class Pinger(State):
     hosts: tuple[Host, ...] = ()
     page: str = "overview"
     tab: str = "cards"
@@ -119,36 +119,36 @@ class Pinga(State):
     def add(self) -> None:
         name, address = self.new_name.value.strip(), self.new_address.value.strip()
         if not name or not address:
-            toast("Preencha nome e endereço", tone="warning")
+            toast("Fill in the name and address", tone="warning")
             return
         if any(h.name == name for h in self.hosts):
-            toast(f"Já existe um servidor {name}", tone="destructive")
+            toast(f"A server named {name} already exists", tone="destructive")
             return
         self.hosts += (Host(name, address, self.new_region),)
         self.adding, self.new_name, self.new_address = False, Field(), Field()
-        toast(f"{name} adicionado", tone="success")
+        toast(f"{name} added", tone="success")
 
     def ask_remove(self, host: Host) -> None:
-        confirm(f"Remover {host.name}?", Pinga.remove, value=host.name, destructive=True, yes="Remover")
+        confirm(f"Remove {host.name}?", Pinger.remove, value=host.name, destructive=True, yes="Remove")
 
     def remove(self, name: str) -> None:
         self.hosts = tuple(h for h in self.hosts if h.name != name)
 
     def check(self) -> None:
-        background(_fake_ping, self.hosts, on_done=Pinga.got_results)
+        background(_fake_ping, self.hosts, on_done=Pinger.got_results)
 
     def got_results(self, results: dict[str, float | None]) -> None:
         self.hosts = tuple(_with_sample(h, results.get(h.name, h.last)) for h in self.hosts)
         down = [h.name for h in self.hosts if not h.up]
         if down:
-            toast(f"Fora do ar: {', '.join(down)}", tone="destructive")
+            toast(f"Down: {', '.join(down)}", tone="destructive")
 
     def set_auto(self, auto: bool) -> None:
         self.auto = auto
         if auto:
-            every(3, Pinga.check)
+            every(3, Pinger.check)
         else:
-            stop_every(Pinga.check)
+            stop_every(Pinger.check)
 
     def set_dark(self, dark: bool) -> None:
         self.dark = dark
@@ -169,33 +169,31 @@ def _with_sample(host: Host, value: float | None) -> Host:
 
 def host_card(host: Host):
     tone = "destructive" if not host.up else "warning" if (host.last or 0) > SLOW_MS else "success"
-    status = "fora" if not host.up else "lento" if tone == "warning" else "ok"
+    status = "down" if not host.up else "slow" if tone == "warning" else "ok"
     with Card(title=host.name, description=f"{host.address} · {host.region}", key=host.name):
         with Row(justify="between"):
             yield Text(f"{host.last:.0f} ms" if host.last else "--", size="xl", weight="semibold")
             yield Badge(status, tone=tone)
         if host.latency:
-            yield Sparkline(host.latency, label=f"Latência de {host.name}")
+            yield Sparkline(host.latency, label=f"Latency of {host.name}")
         with Row(justify="end"):
             yield Button(
-                icon="trash-2", on_click=Pinga.ask_remove, value=host, variant="ghost", size="sm", tooltip="Remover"
+                icon="trash-2", on_click=Pinger.ask_remove, value=host, variant="ghost", size="sm", tooltip="Remove"
             )
 
 
-def overview(s: Pinga):
+def overview(s: Pinger):
     up = [h for h in s.hosts if h.up]
     lat = [h.last for h in up if h.last]
     with Grid(cols=3, gap=4):
-        yield Card(Stat("Servidores", len(s.hosts)))
+        yield Card(Stat("Servers", len(s.hosts)))
         yield Card(
-            Stat("No ar", f"{len(up)}/{len(s.hosts)}", tone="success" if len(up) == len(s.hosts) else "destructive")
+            Stat("Up", f"{len(up)}/{len(s.hosts)}", tone="success" if len(up) == len(s.hosts) else "destructive")
         )
-        yield Card(Stat("Latência média", f"{sum(lat) / len(lat):.0f} ms" if lat else "--"))
-    yield Tabs(value=Pinga.tab, tabs=[("cards", "Cartões"), ("table", "Tabela")])
+        yield Card(Stat("Average latency", f"{sum(lat) / len(lat):.0f} ms" if lat else "--"))
+    yield Tabs(value=Pinger.tab, tabs=[("cards", "Cards"), ("table", "Table")])
     if not s.hosts:
-        yield Empty(
-            Button("Adicionar servidor", icon="plus", on_click=Pinga.open_add), icon="server", title="Nenhum servidor"
-        )
+        yield Empty(Button("Add server", icon="plus", on_click=Pinger.open_add), icon="server", title="No servers")
     elif s.tab == "cards":
         with Grid(min_cell=60, gap=4):
             for host in s.hosts:
@@ -204,14 +202,14 @@ def overview(s: Pinga):
         yield host_table(s)
 
 
-def host_table(s: Pinga):
+def host_table(s: Pinger):
     rows = [
         {
             "name": h.name,
             "address": h.address,
             "region": h.region,
             "latency": round(h.last or 0),
-            "up": "sim" if h.up else "não",
+            "up": "yes" if h.up else "no",
         }
         for h in s.hosts
     ]
@@ -221,105 +219,105 @@ def host_table(s: Pinga):
     yield Table(
         tuple(rows),
         columns=[
-            TableColumn("name", "Nome", sortable=True),
-            TableColumn("address", "Endereço"),
-            TableColumn("region", "Região", width="90px", sortable=True),
+            TableColumn("name", "Name", sortable=True),
+            TableColumn("address", "Address"),
+            TableColumn("region", "Region", width="90px", sortable=True),
             TableColumn("latency", "ms", width="80px", align="right", sortable=True),
-            TableColumn("up", "No ar", width="80px"),
+            TableColumn("up", "Up", width="80px"),
         ],
-        sort=Pinga.sort,
-        on_pick=Pinga.pick,
+        sort=Pinger.sort,
+        on_pick=Pinger.pick,
     )
     if s.selected:
-        yield Text(f"Selecionado: {s.selected}", muted=True, size="sm")
+        yield Text(f"Selected: {s.selected}", muted=True, size="sm")
 
 
-def settings(s: Pinga):
-    with Card(title="Preferências"):
-        yield Switch(s.auto, "Checar a cada 3 segundos", on_change=Pinga.set_auto)
+def settings(s: Pinger):
+    with Card(title="Preferences"):
+        yield Switch(s.auto, "Check every 3 seconds", on_change=Pinger.set_auto)
 
 
-def add_dialog(s: Pinga):
-    with Dialog(open=Pinga.adding, title="Novo servidor", description="Nome curto e endereço IP ou host."):
-        yield Input(s.new_name, label="Nome", placeholder="api", key="new-name")
-        yield Input(s.new_address, label="Endereço", placeholder="10.0.0.10", on_submit=Pinga.add)
-        yield Select(Pinga.new_region, [("sa", "América do Sul"), ("us", "EUA"), ("eu", "Europa")], label="Região")
+def add_dialog(s: Pinger):
+    with Dialog(open=Pinger.adding, title="New server", description="A short name and an IP address or host."):
+        yield Input(s.new_name, label="Name", placeholder="api", key="new-name")
+        yield Input(s.new_address, label="Address", placeholder="10.0.0.10", on_submit=Pinger.add)
+        yield Select(Pinger.new_region, [("sa", "South America"), ("us", "USA"), ("eu", "Europe")], label="Region")
         with Row(justify="end"):
-            yield Button("Adicionar", icon="plus", on_click=Pinga.add, variant="primary")
+            yield Button("Add", icon="plus", on_click=Pinger.add, variant="primary")
 
 
-def view(s: Pinga):
+def view(s: Pinger):
     with Column(gap=0, grow=True):
         with Row(gap=0, grow=True, align="stretch"):
-            with Sidebar(title="Pinga", collapsed=s.collapsed):
+            with Sidebar(title="Pinger", collapsed=s.collapsed):
                 yield NavItem(
-                    "Visão geral",
+                    "Overview",
                     icon="layout-dashboard",
                     active=s.page == "overview",
-                    on_click=Pinga.go,
+                    on_click=Pinger.go,
                     value="overview",
                 )
                 yield Spacer()
                 yield NavItem(
-                    "Ajustes", icon="settings", active=s.page == "settings", on_click=Pinga.go, value="settings"
+                    "Settings", icon="settings", active=s.page == "settings", on_click=Pinger.go, value="settings"
                 )
             with Page():
                 with Header():
-                    yield SidebarTrigger(Pinga.collapsed)
+                    yield SidebarTrigger(Pinger.collapsed)
                     yield Separator(orientation="vertical", height=4)
-                    yield Text("Visão geral" if s.page == "overview" else "Ajustes", weight="semibold")
+                    yield Text("Overview" if s.page == "overview" else "Settings", weight="semibold")
                     yield Spacer()
                     yield Button(
-                        icon="search", on_click=Pinga.open_palette, variant="ghost", tooltip="Comandos (Ctrl+K)"
+                        icon="search", on_click=Pinger.open_palette, variant="ghost", tooltip="Commands (Ctrl+K)"
                     )
-                    yield ThemeToggle(Pinga.dark)
-                    yield Button(icon="refresh-cw", on_click=Pinga.check, variant="outline", tooltip="Checar agora")
-                    yield Button(icon="plus", on_click=Pinga.open_add, variant="primary", tooltip="Novo servidor")
+                    yield ThemeToggle(Pinger.dark)
+                    yield Button(icon="refresh-cw", on_click=Pinger.check, variant="outline", tooltip="Check now")
+                    yield Button(icon="plus", on_click=Pinger.open_add, variant="primary", tooltip="New server")
                 if s.page == "overview":
                     yield overview(s)
                 else:
                     yield settings(s)
         with StatusBar():
-            yield Text(f"{len(s.hosts)} servidores", size="xs", muted=True)
-            yield Text("checagem automática ligada" if s.auto else "checagem manual", size="xs", muted=True)
+            yield Text(f"{len(s.hosts)} servers", size="xs", muted=True)
+            yield Text("auto check on" if s.auto else "manual check", size="xs", muted=True)
     yield add_dialog(s)
     yield palette(s)
 
 
-def palette(s: Pinga):
+def palette(s: Pinger):
     yield CommandPalette(
-        open=Pinga.palette,
-        placeholder="Buscar comandos...",
+        open=Pinger.palette,
+        placeholder="Search commands...",
         items=[
-            MenuItem("Visão geral", Pinga.go, value="overview", icon="layout-dashboard"),
-            MenuItem("Ajustes", Pinga.go, value="settings", icon="settings"),
+            MenuItem("Overview", Pinger.go, value="overview", icon="layout-dashboard"),
+            MenuItem("Settings", Pinger.go, value="settings", icon="settings"),
             MenuSeparator(),
-            MenuItem("Novo servidor", Pinga.open_add, icon="plus", shortcut="Ctrl+N"),
-            MenuItem("Checar agora", Pinga.check, icon="refresh-cw", shortcut="Ctrl+R"),
-            MenuItem("Tema claro" if s.dark else "Tema escuro", Pinga.toggle_dark, icon="sun-moon", shortcut="Ctrl+D"),
-            MenuItem("Recolher barra lateral", Pinga.toggle_sidebar, icon="panel-left", shortcut="Ctrl+B"),
+            MenuItem("New server", Pinger.open_add, icon="plus", shortcut="Ctrl+N"),
+            MenuItem("Check now", Pinger.check, icon="refresh-cw", shortcut="Ctrl+R"),
+            MenuItem("Light theme" if s.dark else "Dark theme", Pinger.toggle_dark, icon="sun-moon", shortcut="Ctrl+D"),
+            MenuItem("Collapse sidebar", Pinger.toggle_sidebar, icon="panel-left", shortcut="Ctrl+B"),
         ],
     )
 
 
 MENU = [
     Menu(
-        "Arquivo",
+        "File",
         [
-            MenuItem("Novo servidor", Pinga.open_add, shortcut="ctrl+n"),
-            MenuItem("Checar agora", Pinga.check, shortcut="ctrl+r"),
+            MenuItem("New server", Pinger.open_add, shortcut="ctrl+n"),
+            MenuItem("Check now", Pinger.check, shortcut="ctrl+r"),
             MenuSeparator(),
-            MenuItem("Ajustes", Pinga.go, value="settings"),
+            MenuItem("Settings", Pinger.go, value="settings"),
         ],
     )
 ]
 
 if __name__ == "__main__":
     App(
-        Pinga(hosts=_seed()),
+        Pinger(hosts=_seed()),
         view,
-        title="Pinga",
+        title="Pinger",
         theme="light",
         menu=MENU,
-        keys={"ctrl+b": Pinga.toggle_sidebar, "ctrl+d": Pinga.toggle_dark},
+        keys={"ctrl+b": Pinger.toggle_sidebar, "ctrl+d": Pinger.toggle_dark},
     ).run()
