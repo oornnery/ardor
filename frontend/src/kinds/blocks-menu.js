@@ -1,7 +1,10 @@
-// BlockEditor, part 2: the "/" type menu (listbox, keyboard and search) and the floating format bar.
-// Both panels are `popover="manual"` (focus stays in the text) and use popover.js positioning.
+// BlockEditor, the lists that open at the caret: "/" picks a block type, "[[" a page and "@" a person or item.
+// One listbox (`popover="manual"`, focus stays in the text, popover.js positioning) serves the three.
 
 const BLOCKS_MENU_MAX_QUERY = 30; // characters after the "/" for which the menu still follows the search
+const BLOCKS_QUERY_MS = 150; // typing pause before `on_page_query` and `on_mention_query`, like the chat composer
+const BLOCKS_PAGE_TOKEN = /\[\[([^\][]{0,60})$/;
+const BLOCKS_MENTION_TOKEN = /(?:^|\s)@([^\s@]{0,60})$/;
 // [type, markdown shortcut shown on the right, glyph, extra search words]
 const BLOCKS_MENU = [
   ["paragraph", "", "Aa", "text paragraph plain"],
@@ -11,47 +14,102 @@ const BLOCKS_MENU = [
   ["bullet", "-", "•", "list bullets bullet"],
   ["number", "1.", "1.", "list numbered ordered"],
   ["todo", "[]", "☐", "task checkbox todo"],
+  ["toggle", ">>", "▸", "toggle collapsible details fold"],
   ["quote", ">", "❝", "quote blockquote"],
   ["code", "```", "</>", "code snippet"],
   ["callout", "", "i", "notice callout highlight"],
+  ["table", "", "▦", "table grid rows columns cells"],
+  ["image", "", "▣", "image picture photo"],
+  ["columns", "", "▥", "columns side by side layout"],
   ["divider", "---", "—", "divider line separator"],
-];
-const BLOCKS_BAR_GAP = 8; // px between the bar and the selection
-const BLOCKS_BAR_ACTIONS = [
-  ["bold", "B", "Bold (Ctrl+B)"],
-  ["italic", "I", "Italic (Ctrl+I)"],
-  ["code", "</>", "Code (Ctrl+E)"],
-  ["link", "Link", "Link (Ctrl+K)"],
 ];
 
 const blocksPlain = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
-// ---------------------------------------------------------------- menu "/"
+// ---------------------------------------------------------------- what the lists hold
 
 function blocksMenuItems(query) {
   const q = blocksPlain(query.trim());
-  return BLOCKS_MENU.filter(([type, , , words]) => blocksPlain(`${BLOCK_LABELS[type]} ${words}`).includes(q));
+  return BLOCKS_MENU.filter(([type, , , words]) => blocksPlain(`${BLOCK_LABELS[type]} ${words}`).includes(q)).map(
+    ([type, hint, glyph]) => ({ key: type, label: BLOCK_LABELS[type], hint, glyph }),
+  );
 }
 
-/** Opens, updates or closes the menu from the text before the cursor: "/" at the start of the block and the search after it. */
+/** The pages (`[[`) or people and items (`@`) that match `query`; the app's own search is trusted as it is. */
+function blocksPickItems(p, kind, query) {
+  const all = (kind === "page" ? p.pages : p.mentions) || [];
+  const q = blocksPlain(query);
+  const shown = p[`search_${kind}s`]
+    ? all
+    : all.filter((i) => blocksPlain(`${i.name} ${i.description || ""}`).includes(q));
+  return shown.map((i) => ({
+    key: i.name,
+    label: kind === "page" ? i.description || i.name : `@${i.name}`,
+    hint: kind === "page" ? (i.description ? i.name : "") : i.description || "",
+    icon: i.icon,
+    glyph: kind === "page" ? "↗" : "@",
+  }));
+}
+
+/** What the caret is after: `{ kind, query, start }` for "/", "[[" or "@" (`start` = text offset of the trigger). */
+function blocksTrigger(el, t, b) {
+  const [head] = blocksSplit(t, b.type);
+  if (head.startsWith("/") && head.length <= BLOCKS_MENU_MAX_QUERY + 1) return { kind: "type", query: head.slice(1) };
+  const r = getSelection().getRangeAt(0);
+  const before = document.createRange();
+  before.selectNodeContents(t);
+  before.setEnd(r.startContainer, r.startOffset);
+  const plain = before.toString();
+  const p = el._node.p;
+  const page = p.pages || p.search_pages ? BLOCKS_PAGE_TOKEN.exec(plain) : null;
+  const who = p.mentions || p.search_mentions ? BLOCKS_MENTION_TOKEN.exec(plain) : null;
+  const hit = page || who;
+  if (!hit) return null;
+  return { kind: page ? "page" : "mention", query: hit[1], start: plain.length - hit[1].length - (page ? 2 : 1) };
+}
+
+/** `on_page_query` and `on_mention_query`: the text after the trigger, sent after a pause ("" when the list closes). */
+function blocksPickSearch(el, kind, text) {
+  const q = el._query;
+  clearTimeout(q.timer);
+  if (!el._node.p[`search_${kind}s`] || text === q.sent[kind]) return;
+  const send = () => {
+    q.sent[kind] = text;
+    UI.emit(el._node.id, `${kind}_query`, text);
+  };
+  if (text === "") send();
+  else q.timer = setTimeout(send, BLOCKS_QUERY_MS);
+}
+
+// ---------------------------------------------------------------- the listbox
+
+/** Opens, updates or closes the list from the text before the cursor. */
 function blocksMenuCheck(el, t, b) {
   const sel = getSelection();
-  if (b.type === "code" || !sel.rangeCount || !t.contains(sel.anchorNode)) return blocksMenuClose(el);
-  const [head] = blocksSplit(t, b.type);
-  if (el._quiet === b.id && head.startsWith("/")) return blocksMenuClose(el);
+  if (b.type === "code" || b.type === "image" || !sel.rangeCount || !t.contains(sel.anchorNode))
+    return blocksMenuClose(el);
+  const hit = blocksTrigger(el, t, b);
+  const sig = hit && `${hit.kind}|${hit.start}`;
+  if (el._quiet === `${b.id}|${sig}`) return;
   el._quiet = null;
-  const items = head.startsWith("/") && head.length <= BLOCKS_MENU_MAX_QUERY + 1 ? blocksMenuItems(head.slice(1)) : [];
-  if (!items.length) return blocksMenuClose(el);
+  if (hit && hit.kind !== "type") blocksPickSearch(el, hit.kind, hit.query);
+  const items = !hit
+    ? []
+    : hit.kind === "type"
+      ? blocksMenuItems(hit.query)
+      : blocksPickItems(el._node.p, hit.kind, hit.query);
+  if (!items.length) return blocksMenuClose(el, !!hit);
   if (!el._panel) {
     const panel = UI.h("div", "ui-menu ui-blocks-menu");
     panel.setAttribute("popover", "manual");
     panel.setAttribute("role", "listbox");
-    panel.setAttribute("aria-label", "Block types");
     panel.id = `ui-blocks-menu-${el._node.id}`;
     el.append(panel);
     el._panel = panel;
   }
-  el._menu = { id: b.id, t, items, active: 0 };
+  const keep = el._menu?.id === b.id && el._menu.sig === sig ? el._menu.active : 0;
+  el._menu = { id: b.id, t, items, hit, sig, active: Math.min(keep, items.length - 1) };
+  el._panel.setAttribute("aria-label", { type: "Block types", page: "Pages", mention: "People and items" }[hit.kind]);
   blocksMenuDraw(el);
   if (!el._panel.matches(":popover-open")) el._panel.showPopover();
   positionPanel(el._panel, t, { side: "bottom", align: "start" });
@@ -63,20 +121,22 @@ function blocksMenuCheck(el, t, b) {
 function blocksMenuDraw(el) {
   const m = el._menu;
   el._panel.replaceChildren(
-    ...m.items.map(([type, hint, glyph], k) => {
+    ...m.items.map((it, k) => {
       const item = UI.h("button", "ui-menu-item");
       item.type = "button";
-      item.id = `${el._panel.id}-${type}`;
+      item.id = `${el._panel.id}-${k}`;
       item.tabIndex = -1;
       item.setAttribute("role", "option");
-      item.append(UI.h("span", "ui-blocks-glyph", glyph), UI.h("span", "ui-menu-text", BLOCK_LABELS[type]));
-      if (hint) item.append(UI.h("span", "ui-menu-shortcut", hint));
+      const glyph = UI.h("span", "ui-blocks-glyph", it.icon ? "" : it.glyph);
+      if (it.icon) glyph.append(UI.icon(it.icon, 16));
+      item.append(glyph, UI.h("span", "ui-menu-text", it.label));
+      if (it.hint) item.append(UI.h("span", "ui-menu-shortcut", it.hint));
       item.addEventListener("pointerdown", (ev) => ev.preventDefault()); // focus stays in the text
       item.addEventListener("pointerenter", () => {
         m.active = k;
         blocksMenuPaint(el);
       });
-      item.addEventListener("click", () => blocksMenuPick(el, type));
+      item.addEventListener("click", () => blocksMenuPick(el, it));
       return item;
     }),
   );
@@ -94,20 +154,25 @@ function blocksMenuPaint(el) {
   });
 }
 
-function blocksMenuPick(el, type) {
+function blocksMenuPick(el, item) {
   const m = el._menu;
   const b = el._blocks[blocksFind(el, m.id)];
+  if (m.hit.kind !== "type") {
+    blocksMenuClose(el);
+    return blocksInsertRef(el, m.t, m.hit, item);
+  }
   const [, tail] = blocksSplit(m.t, b.type); // what comes after the cursor stays in the block; the "/search" goes away
   blocksMenuClose(el);
-  blocksRetype(el, b, type, tail);
+  blocksRetype(el, b, item.key, tail);
 }
 
-function blocksMenuClose(el) {
+function blocksMenuClose(el, searching = false) {
   if (!el._menu) return;
-  const t = el._menu.t;
+  const { t, hit } = el._menu;
   el._menu = null;
   if (el._panel.matches(":popover-open")) el._panel.hidePopover();
   for (const a of ["aria-haspopup", "aria-expanded", "aria-controls", "aria-activedescendant"]) t.removeAttribute(a);
+  if (hit.kind !== "type" && !searching) blocksPickSearch(el, hit.kind, "");
 }
 
 function blocksMenuKey(el, ev) {
@@ -116,9 +181,9 @@ function blocksMenuKey(el, ev) {
   if (step) {
     m.active = (m.active + step + m.items.length) % m.items.length;
     blocksMenuPaint(el);
-  } else if (ev.key === "Enter" || ev.key === "Tab") blocksMenuPick(el, m.items[m.active][0]);
+  } else if (ev.key === "Enter" || ev.key === "Tab") blocksMenuPick(el, m.items[m.active]);
   else if (ev.key === "Escape") {
-    el._quiet = m.id;
+    el._quiet = `${m.id}|${m.sig}`; // stays closed until the trigger changes
     blocksMenuClose(el);
     ev.stopPropagation(); // does not close the surrounding dialog
   } else return false;
@@ -126,113 +191,29 @@ function blocksMenuKey(el, ev) {
   return true;
 }
 
-// Arrows and Home/End move the cursor without typing: check again that it is still after the "/".
+// Arrows and Home/End move the cursor without typing: check again that it is still after the trigger.
 function blocksMenuKeyup(el, t, ev) {
   if (!el._menu || !["ArrowLeft", "ArrowRight", "Home", "End"].includes(ev.key)) return;
   blocksMenuCheck(el, t, el._blocks[blocksFind(el, t.closest(".ui-block").dataset.id)]);
 }
 
-// ---------------------------------------------------------------- floating bar
-
-function blocksBarInit(el) {
-  const panel = UI.h("div", "ui-menu ui-blocks-bar");
-  panel.setAttribute("popover", "manual");
-  panel.setAttribute("role", "toolbar");
-  panel.setAttribute("aria-label", "Text formatting");
-  const buttons = BLOCKS_BAR_ACTIONS.map(([name, label, tip]) => {
-    const btn = UI.h("button", `ui-button ghost sm ui-blocks-bar-${name}`, label);
-    btn.type = "button";
-    btn.title = tip;
-    btn.setAttribute("aria-label", tip);
-    btn.addEventListener("pointerdown", (ev) => ev.preventDefault()); // does not clear the text selection
-    btn.addEventListener("click", () => blocksBarAct(el, name));
-    return btn;
-  });
-  const input = UI.h("input", "ui-blocks-bar-url");
-  input.placeholder = "https://";
-  input.setAttribute("aria-label", "Link address");
-  input.addEventListener("keydown", (ev) => blocksLinkKey(el, ev));
-  panel.append(...buttons, input);
-  el._bar = { panel, buttons, input, t: null, range: null, linking: false };
-  el.append(panel);
-  el._onSel = () => el.isConnected && blocksBarSync(el); // the kind's `removed` drops the listener
-  document.addEventListener("selectionchange", el._onSel);
+/** Replaces the trigger and what was typed after it with a page link or a mention (a mark Python checks), then a space. */
+function blocksInsertRef(el, t, hit, item) {
+  const kind = hit.kind;
+  const label = item.label.replace(/[\][]/g, "").slice(0, 500);
+  if (!BLOCKS_REF.test(item.key)) return blocksSay(el, "This item cannot be linked.");
+  const node = blocksMark(kind, item.key);
+  node.append(label);
+  const end = getSelection().getRangeAt(0);
+  const r = blocksRangeAt(t, hit.start);
+  r.setEnd(end.startContainer, end.startOffset);
+  r.deleteContents();
+  r.insertNode(node);
+  const gap = document.createTextNode(" ");
+  node.after(gap);
+  getSelection().collapse(gap, 1);
+  blocksInput(el, t);
 }
 
-function blocksBarText(el) {
-  const sel = getSelection();
-  const node = sel.anchorNode?.nodeType === Node.ELEMENT_NODE ? sel.anchorNode : sel.anchorNode?.parentElement;
-  const t = node?.closest(".ui-block-text");
-  const ok = t && el.contains(t) && t.contentEditable === "true" && !sel.isCollapsed && t.contains(sel.focusNode);
-  return ok ? t : null;
-}
-
-/** Shows the bar over the selected text (text blocks only) and marks what is already applied. */
-function blocksBarSync(el) {
-  const bar = el._bar;
-  if (bar.linking) return;
-  const t = blocksBarText(el);
-  if (!t) return bar.panel.matches(":popover-open") && bar.panel.hidePopover();
-  bar.t = t;
-  bar.panel.classList.remove("linking");
-  if (!bar.panel.matches(":popover-open")) bar.panel.showPopover();
-  const rect = getSelection().getRangeAt(0).getBoundingClientRect();
-  positionPanel(bar.panel, null, { point: { x: rect.left, y: rect.top - bar.panel.offsetHeight - BLOCKS_BAR_GAP } });
-  const anchor = getSelection().anchorNode;
-  const within = (tag) => (anchor.nodeType === Node.ELEMENT_NODE ? anchor : anchor.parentElement).closest(tag);
-  const on = {
-    bold: document.queryCommandState("bold"),
-    italic: document.queryCommandState("italic"),
-    code: !!within("code"),
-    link: !!within("a"),
-  };
-  for (const [k, [name]] of BLOCKS_BAR_ACTIONS.entries()) bar.buttons[k].setAttribute("aria-pressed", String(on[name]));
-}
-
-function blocksBarAct(el, name) {
-  const t = el._bar.t;
-  if (!t) return;
-  if (name === "link") blocksLinkOpen(el, t);
-  else blocksApply(el, t, { bold: "b", italic: "i", code: "e" }[name]);
-}
-
-function blocksLinkOpen(el, t) {
-  const sel = getSelection();
-  const bar = el._bar;
-  if (!sel.rangeCount || sel.isCollapsed || !t.contains(sel.anchorNode)) return;
-  blocksBarSync(el);
-  const node = sel.anchorNode.nodeType === Node.ELEMENT_NODE ? sel.anchorNode : sel.anchorNode.parentElement;
-  bar.range = sel.getRangeAt(0).cloneRange();
-  bar.linking = true;
-  bar.panel.classList.add("linking");
-  bar.input.value = node.closest("a")?.getAttribute("href") || "";
-  bar.input.removeAttribute("aria-invalid");
-  bar.input.focus();
-}
-
-function blocksLinkKey(el, ev) {
-  const bar = el._bar;
-  if (ev.key !== "Enter" && ev.key !== "Escape") return;
-  ev.preventDefault();
-  ev.stopPropagation();
-  let url = bar.input.value.trim();
-  if (ev.key === "Enter" && url && !/^[a-z][a-z0-9+.-]*:/i.test(url)) url = `https://${url}`;
-  if (ev.key === "Enter" && url && (!BLOCKS_SAFE_LINK.test(url) || /[\s()]/.test(url))) {
-    bar.input.setAttribute("aria-invalid", "true"); // only http, https and mailto, no spaces or parentheses
-    return;
-  }
-  bar.linking = false;
-  bar.t.focus();
-  const sel = getSelection();
-  sel.removeAllRanges();
-  sel.addRange(bar.range);
-  if (ev.key === "Enter") {
-    if (url) document.execCommand("createLink", false, url);
-    else document.execCommand("unlink");
-    blocksInput(el, bar.t);
-  }
-  blocksBarSync(el);
-}
-
-// used by blocks.js: Biome looks at one file at a time and would flag them as unused
-UI.blocksMenu = { blocksMenuKey, blocksMenuKeyup, blocksBarInit };
+// used by other files: Biome looks at one file at a time and would flag them as unused
+UI.blocksMenu = { blocksMenuKey, blocksMenuKeyup };

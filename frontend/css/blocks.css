@@ -1,10 +1,12 @@
-/* BlockEditor: block text editor (paragraph, headings, lists, task, quote, code, callout, divider). */
+/* BlockEditor: block text editor (paragraph, headings, lists, task, quote, code, callout, divider). Toggle and columns:
+   blocks-tree.css, table: blocks-table.css, image: blocks-media.css, marks and the bar: blocks-inline.css. */
 @layer components {
   .ui-blocks {
     position: relative;
     width: 100%;
     min-width: 0;
     padding-left: 3.25rem; /* the gutter for the handles (+ and drag) */
+    container-type: inline-size; /* columns stack when the editor is narrow */
   }
   .ui-blocks-list {
     display: flex;
@@ -227,15 +229,15 @@
     cursor: grab;
     touch-action: none;
   }
-  .ui-block:is(:hover, :focus-within) :is(.ui-block-add, .ui-block-grip),
-  .ui-block :is(.ui-block-add, .ui-block-grip):focus-visible {
+  .ui-block:is(:hover, :focus-within) > :is(.ui-block-add, .ui-block-grip),
+  .ui-block > :is(.ui-block-add, .ui-block-grip):focus-visible {
     opacity: 1;
   }
-  .ui-block :is(.ui-block-add, .ui-block-grip):hover {
+  .ui-block > :is(.ui-block-add, .ui-block-grip):hover {
     background: var(--accent);
     color: var(--accent-foreground);
   }
-  .ui-block :is(.ui-block-add, .ui-block-grip):focus-visible {
+  .ui-block > :is(.ui-block-add, .ui-block-grip):focus-visible {
     outline: none;
     box-shadow: var(--ring-shadow);
   }

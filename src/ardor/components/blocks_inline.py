@@ -1,0 +1,83 @@
+"""Inline marks of a `BlockEditor` text: what `text` may hold, checked here and drawn by the page with DOM nodes.
+
+The text is restricted inline markdown: `**bold**`, `*italic*`, `~~strike~~`, `` `code` `` and `[label](target)`. The
+target is an http(s) or mailto link, or one of three marks of the editor: `color:<tone>`, `page:<id>` and
+`mention:<id>`. Any other target is left as plain text by the page. Nothing here is HTML.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Iterator
+
+TONES = ("muted", "destructive", "success", "warning", "info")  # theme tones a text may take
+REF = re.compile(r"[\w.~:/@+-]{1,128}")  # an id: no spaces, brackets or parentheses
+_INLINE = re.compile(
+    r"`(?P<code>[^`]+)`|\*\*(?P<bold>.+?)\*\*|~~(?P<strike>.+?)~~|\*(?P<italic>[^*\s](?:[^*]*[^*\s])?)\*"
+    r"|\[(?P<label>[^\][]{1,500})\]\((?P<url>[^)\s(]{1,2048})\)"
+)
+_IMPORT = re.compile(  # code and links pass through; `[[id|label]]` and `@name` become marks
+    r"`[^`]+`|\[[^\][]*\]\([^)\s(]*\)|\[\[(?P<page>[^\][|]{1,128})(?:\|(?P<alias>[^\][]{1,500}))?\]\]"
+    r"|(?<![\w@])@(?P<who>\w(?:[\w.-]{0,62}\w)?)"
+)
+
+
+def _marks(text: str) -> Iterator[tuple[str, str, str]]:
+    """`(kind, value, label)` of each mark in `text`, inside bold and italic too; code spans are skipped."""
+    for m in _INLINE.finditer(text):
+        if inner := m["bold"] or m["strike"] or m["italic"]:
+            yield from _marks(inner)
+        elif m["label"]:
+            kind, _, value = m["url"].partition(":")
+            if kind in ("color", "page", "mention"):
+                yield kind, value, m["label"]
+            yield from _marks(m["label"])
+
+
+def check_inline(text: str) -> None:
+    """Raise ValueError for a `color:`, `page:` or `mention:` target that is not valid."""
+    for kind, value, _ in _marks(text):
+        if kind == "color" and value not in TONES:
+            raise ValueError(f"unknown text colour: {value!r} (use one of {', '.join(TONES)})")
+        if kind != "color" and not REF.fullmatch(value):
+            raise ValueError(f"invalid {kind} id: {value!r}")
+
+
+def inline_links(text: str) -> tuple[str, ...]:
+    """The page ids `text` links to, in order."""
+    return tuple(value for kind, value, _ in _marks(text) if kind == "page")
+
+
+def inline_plain(text: str) -> str:
+    """`text` without marks: what a reader sees."""
+    return _INLINE.sub(lambda m: m["code"] or inline_plain(m["bold"] or m["strike"] or m["italic"] or m["label"]), text)
+
+
+def inline_to_markdown(text: str) -> str:
+    """`text` for plain markdown: a page link is `[[id]]` (`[[id|label]]`), a mention `@id`, a colour only its label."""
+
+    def one(m: re.Match[str]) -> str:
+        for name, wrap in (("bold", "**"), ("strike", "~~"), ("italic", "*")):
+            if m[name]:
+                return f"{wrap}{inline_to_markdown(m[name])}{wrap}"
+        if not m["label"]:
+            return m[0]
+        label, (kind, _, value) = inline_to_markdown(m["label"]), m["url"].partition(":")
+        if kind == "page":
+            return f"[[{value}]]" if label == value else f"[[{value}|{label}]]"
+        return {"mention": f"@{value}", "color": label}.get(kind, f"[{label}]({m['url']})")
+
+    return _INLINE.sub(one, text)
+
+
+def inline_from_markdown(text: str) -> str:
+    """The reverse: `[[id|label]]` and `@name` (not in code or a link) become marks."""
+
+    def one(m: re.Match[str]) -> str:
+        if m["page"] and REF.fullmatch(m["page"]):
+            return f"[{m['alias'] or m['page']}](page:{m['page']})"
+        if m["who"]:
+            return f"[@{m['who']}](mention:{m['who']})"
+        return m[0]
+
+    return _IMPORT.sub(one, text)

@@ -1,0 +1,106 @@
+/* BlockEditor: toggle and columns, the blocks that hold other blocks. */
+@layer components {
+  .ui-block-kids {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
+    min-width: 0;
+  }
+  .ui-block-kids[hidden] {
+    display: none;
+  }
+  .ui-block-chev {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 1.5rem;
+    height: 1.6em;
+    padding: 0;
+    border: 0;
+    border-radius: calc(var(--radius) - 4px);
+    background: transparent;
+    color: var(--muted-foreground);
+    cursor: pointer;
+  }
+  .ui-block-chev svg {
+    transition: transform var(--duration-fast) var(--ease-out);
+  }
+  .ui-block.t-toggle.open > .ui-block-body > .ui-block-chev svg {
+    transform: rotate(90deg);
+  }
+  .ui-block-chev:hover {
+    background: var(--accent);
+    color: var(--accent-foreground);
+  }
+  .ui-block-chev:focus-visible {
+    outline: none;
+    box-shadow: var(--ring-shadow);
+  }
+  .ui-block-kidadd {
+    display: inline-flex;
+    align-items: center;
+    align-self: flex-start;
+    gap: 0.25rem;
+    padding: 0.125rem 0.375rem;
+    border: 0;
+    border-radius: calc(var(--radius) - 4px);
+    background: transparent;
+    color: var(--muted-foreground);
+    opacity: 0;
+    cursor: pointer;
+    transition: opacity var(--duration-fast);
+  }
+  .ui-block-kidadd:hover {
+    background: var(--accent);
+    color: var(--accent-foreground);
+  }
+  .ui-block-kidadd:focus-visible {
+    outline: none;
+    box-shadow: var(--ring-shadow);
+  }
+  .ui-block-kids:not(:has(> .ui-block)) > .ui-block-kidadd,
+  .ui-block-kids:is(:hover, :focus-within) > .ui-block-kidadd {
+    opacity: 1;
+  }
+  .ui-block-cols {
+    display: grid;
+    grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr));
+    gap: 0.5rem 3.25rem; /* the gap holds the handles of the next column */
+    padding: 0.25rem 0;
+  }
+  .ui-block-cols > .ui-block-kids {
+    padding: 0.25rem;
+    border-radius: calc(var(--radius) - 2px);
+    outline: 1px dashed transparent;
+    transition: outline-color var(--duration-fast);
+  }
+  .ui-block.t-toggle > .ui-block-kids {
+    margin-left: 1.75rem;
+  }
+  .ui-block.t-columns:is(:hover, :focus-within) > .ui-block-cols > .ui-block-kids {
+    outline-color: var(--border);
+  }
+  .ui-block-colcount {
+    position: absolute;
+    top: -1.75rem;
+    right: 0;
+    display: flex;
+    gap: 0.125rem;
+    opacity: 0;
+    transition: opacity var(--duration-fast);
+  }
+  .ui-block.t-columns:is(:hover, :focus-within) > .ui-block-colcount {
+    opacity: 1;
+  }
+  .ui-block-colcount [aria-pressed="true"] {
+    background: var(--accent);
+    color: var(--accent-foreground);
+  }
+  @container (max-width: 34rem) {
+    .ui-block-cols {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+}

@@ -1,0 +1,83 @@
+/* BlockEditor: marks inside the text (colour, page link, mention) and the colour swatches of the format bar. */
+@layer components {
+  .ui-block-text s {
+    text-decoration-thickness: 1px;
+  }
+  .ui-block-tone.t-muted {
+    color: var(--muted-foreground);
+  }
+  .ui-block-tone.t-destructive {
+    color: var(--destructive);
+  }
+  .ui-block-tone.t-success {
+    color: var(--success);
+  }
+  .ui-block-tone.t-warning {
+    color: var(--warning);
+  }
+  .ui-block-tone.t-info {
+    color: var(--info);
+  }
+  .ui-block-text .ui-block-ref {
+    padding: 0 0.25rem;
+    border-radius: calc(var(--radius) - 6px);
+    background: var(--muted);
+    color: var(--foreground);
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .ui-block-text a.ui-block-ref.page {
+    text-decoration: underline dotted;
+    text-underline-offset: 3px;
+  }
+  .ui-block-text .ui-block-ref.mention {
+    background: var(--accent);
+    color: var(--accent-foreground);
+    cursor: default;
+  }
+  .ui-block-text a.ui-block-ref:focus-visible {
+    outline: none;
+    box-shadow: var(--ring-shadow);
+  }
+  .ui-blocks-bar > .ui-blocks-swatch {
+    display: none;
+    width: 1.75rem;
+    height: 1.75rem;
+    padding: 0;
+    place-content: center;
+    border: 1px solid var(--border);
+    border-radius: calc(var(--radius) - 4px);
+    background: var(--background);
+    color: var(--foreground);
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .ui-blocks-bar > .ui-blocks-swatch:focus-visible {
+    outline: none;
+    box-shadow: var(--ring-shadow);
+  }
+  .ui-blocks-bar.coloring > .ui-blocks-swatch {
+    display: inline-grid;
+  }
+  .ui-blocks-bar.coloring > button:not(.ui-blocks-swatch) {
+    display: none;
+  }
+  .ui-blocks-swatch.t-muted {
+    color: var(--muted-foreground);
+  }
+  .ui-blocks-swatch.t-destructive {
+    color: var(--destructive);
+  }
+  .ui-blocks-swatch.t-success {
+    color: var(--success);
+  }
+  .ui-blocks-swatch.t-warning {
+    color: var(--warning);
+  }
+  .ui-blocks-swatch.t-info {
+    color: var(--info);
+  }
+  .ui-blocks-bar-strike {
+    text-decoration: line-through;
+  }
+}
