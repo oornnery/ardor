@@ -140,12 +140,13 @@ def test_open_path_refuses_missing_paths_and_urls():
     t.close()
 
 
-@pytest.mark.parametrize(("reveal", "expected"), [(False, "file:///srv/a/b.txt"), (True, "file:///srv/a")])
-def test_native_open_path_hands_a_file_uri_to_the_system(monkeypatch, reveal, expected):
+@pytest.mark.parametrize("reveal", [False, True])
+def test_native_open_path_hands_a_file_uri_to_the_system(monkeypatch, reveal):
     calls: list[str] = []
     monkeypatch.setattr(native.webbrowser, "open", lambda uri: calls.append(uri) or True)
+    target = Path("/srv/a/b.txt").resolve()  # Windows adds the drive
     native.NativeTransport().open_path("/srv/a/b.txt", reveal=reveal)
-    assert calls == [expected]
+    assert calls == [(target.parent if reveal else target).as_uri()]
 
 
 def test_native_open_path_fails_clearly_when_the_system_refuses(monkeypatch):
