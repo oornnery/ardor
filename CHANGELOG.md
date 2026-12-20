@@ -2,6 +2,37 @@
 
 Versões marcadas com tags no git. Até a 0.0.4 o pacote se chamava `leve` (nome provisório).
 
+## 0.0.29 (2026-12-20)
+
+Revisão e auditoria independentes do que entrou desde a 0.0.25.
+
+Novo:
+
+- `Kanban(filter=)`: esconde cartões sem tirá-los dos dados; o `index` do movimento vale na coluna inteira.
+
+Segurança:
+
+- `highlight` (usado por `Code`, `Diff` e blocos de código do `Markdown`) sai sem destaque em linha acima de
+  2 mil caracteres: uma linha enorme com aspas sem fechar travava a sessão por segundos.
+- `Diff`: `difflib` com `autojunk` acima de 2 mil linhas e marca dentro da linha só até 200 caracteres por linha
+  (8 mil linhas repetidas levavam 17 s; agora 0,03 s).
+- `--dev` não liga mais as DevTools sozinho (abrem uma porta de depuração em localhost): use `ARDOR_DEVTOOLS=1`.
+- Lista de escolhas vinda da página maior que as opções é recusada.
+
+Corrigido:
+
+- `FileUpload` e `ChatInput`: arquivo do sistema com `\` ou caractere invisível no nome travava a tela no
+  desenho seguinte; lista do estado com mais de 10 arquivos também. `accept` não diferencia maiúsculas.
+- `TimePicker`: `on_change` recebe um `time` já validado (antes, o texto cru); `step` que não divide 60
+  desabilitava horas; valor recusado pelo Python volta ao anterior na tela.
+- `Input(mask=)`: valor guardado sem pontuação é posto na máscara ao mostrar (antes levantava `ValueError`);
+  Delete diante de um literal apaga o próximo dígito.
+- `Tour`: Esc e setas funcionam depois de clicar no fundo; removido da árvore aberto, solta os ouvintes.
+- `TreeTable`: com a seleção numa linha recolhida a tabela continua alcançável por Tab.
+- `TransferList`: movimento recusado pelo Python volta atrás na tela; `value` repetido não duplica item.
+- `Diff`: abrir uma dobra não perde o foco. `Kanban`: id que não é texto levanta `ValueError`; palavra longa
+  quebra dentro do cartão. Submenu: o temporizador é cancelado quando o menu fecha.
+
 ## 0.0.28 (2026-12-20)
 
 Novo:

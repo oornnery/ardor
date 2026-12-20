@@ -1,6 +1,6 @@
 [project]
 name = "ardor-mermaid"
-version = "0.0.28"
+version = "0.0.29"
 description = "Mermaid embutido para o ardor (mermaid.min.js). Instale com: pip install 'ardor[mermaid]'."
 readme = "README.md"
 requires-python = ">=3.14"
