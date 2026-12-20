@@ -1,39 +1,42 @@
-"""The page groups. Each module registers its own with `@docs(group, Component)`.
+"""The page groups: one package per registry group, one module per component page (`@docs(group, Name)`).
 
-To add a group: create `pages/<group>.py`, import it here and put its sub-state in `state.py`.
+Home and Settings are fixed pages (`home.py`, `settings.py`), wired in `app.py`.
 """
 
-# ruff: noqa: F401 - importing already registers the pages; the modules need not be in __all__
 from . import (
     actions,
     blocks,
     board,
     charts,
     chat,
-    chat_assistant,
-    chat_llm,
     choice,
     chrome,
     content,
-    content_b,
     custom,
     data,
-    diff,
     effects,
-    effects_sys,
-    external,
+    embeds,
     flow,
-    graph,
-    grid,
     inputs,
     layout,
-    layout_b,
     overlay,
-    timepicker,
-    transfer,
-    treetable,
-    whiteboard,
-    windows,
 )
 
-__all__ = ["actions", "inputs"]
+__all__ = [
+    "actions",
+    "blocks",
+    "board",
+    "charts",
+    "chat",
+    "choice",
+    "chrome",
+    "content",
+    "custom",
+    "data",
+    "effects",
+    "embeds",
+    "flow",
+    "inputs",
+    "layout",
+    "overlay",
+]

@@ -5,7 +5,7 @@ import pytest
 import ardor
 from ardor.showcase import registry
 from ardor.showcase.app import build_app
-from ardor.showcase.kit import fmt_type
+from ardor.showcase.components import fmt_type
 from ardor.testing import Tester
 
 COVERED, DOCS, FIXED, GROUPS, INFRA = registry.COVERED, registry.DOCS, registry.FIXED, registry.GROUPS, registry.INFRA

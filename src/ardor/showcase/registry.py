@@ -1,6 +1,6 @@
 """The showcase registry: the groups, which components each one covers and the pages already written.
 
-A page registers with `@docs("actions", "Button")` (see `kit.py`). What has no page yet shows in the Home
+A page registers with `@docs("actions", "Button")` (see `components/page.py`). What has no page yet shows in the Home
 cards as missing; the sidebar, the search (Ctrl+K) and previous/next only list what exists.
 """
 
