@@ -2,6 +2,23 @@
 
 Versões marcadas com tags no git. Até a 0.0.4 o pacote se chamava `leve` (nome provisório).
 
+## 0.0.26 (2026-12-19)
+
+Novo:
+
+- `FileUpload`: área tracejada de soltar ou escolher arquivos, com a lista dos escolhidos; `accept=`,
+  `max_size=` e `multiple=` conferidos no Python.
+- `TransferList`: duas listas com marcar, buscar em cada lado e mover entre elas; teclado completo.
+- `Kanban` (`KanbanColumn`, `KanbanCard`, `KanbanMove`): cartões arrastados dentro da coluna e entre colunas,
+  por mouse ou teclado, com anúncio para leitor de tela.
+- `Tour` (`TourStep`): passo a passo guiado que recorta o elemento do passo e põe um balão ao lado.
+- `Drawer` ganhou `size=` (altura máxima) e `dismissable=False`, como `Dialog` e `Sheet`.
+
+Corrigido:
+
+- Submenu não fecha mais quando o mouse vai na diagonal até ele cruzando outros itens.
+- Nome de anexo do `ChatInput` com `/`, `\`, `..` ou caractere de controle é recusado.
+
 ## 0.0.25 (2026-12-19)
 
 Novo:
