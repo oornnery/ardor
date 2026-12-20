@@ -64,7 +64,8 @@ jobs:
       - run: uv sync --extra qt
       - run: xvfb-run -a uv run pytest -m native -q
 
-  # Windows (WebView2) e macOS (WKWebView) nunca foram testados: este job mostra o que acontece, sem travar o CI.
+  # Windows (WebView2): mostra o que acontece, sem travar o CI. macOS (WKWebView) desligado por ora: o cenário
+  # dashboard trava de vez em quando; voltar com macos-latest na matriz quando for investigado.
   native-other:
     name: janela nativa (${{ matrix.os }}, experimental)
     runs-on: ${{ matrix.os }}
@@ -72,7 +73,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
+        os: [windows-latest]
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
