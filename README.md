@@ -2,19 +2,19 @@
 
 [![CI](https://github.com/oornnery/ardor/actions/workflows/ci.yml/badge.svg)](https://github.com/oornnery/ardor/actions/workflows/ci.yml)
 
-UI desktop em Python com o visual do shadcn/ui. A janela é do pywebview, sem servidor e sem porta, e a mesma
-app também abre no navegador com `--web`. Você escreve o estado e a view em Python, e a lib cuida do resto: os
-eventos chegam como handlers, a tela muda por diff.
+Desktop UI in Python with the shadcn look. The window is pywebview's, with no server and no port, and the same
+app also opens in the browser with `--web`. You write the state and the view in Python and the lib does the rest:
+events arrive as handlers, the screen changes by diff.
 
-![Vitrine de componentes do ardor no tema escuro: barra lateral com todos os componentes, busca e a página do Kanban com preview e código](docs/img/showcase.png)
+![Ardor component showcase in the dark theme: sidebar with all components, search and the Kanban page with preview and code](docs/img/showcase.png)
 
-A vitrine mostra cada componente com preview, variações e código. Para abrir sem clonar o repositório:
+The showcase shows each component with preview, variations and code. To open it without cloning the repository:
 
 ```bash
-uvx --from "pyardor[qt] @ git+https://github.com/oornnery/ardor" ardor-demo
+uvx --from "pyardor[qt]" ardor-demo
 ```
 
-No repositório: `uv run ardor-demo` (`--web` abre no navegador).
+In the repository: `uv run ardor-demo` (`--web` opens in the browser).
 
 ```python
 from ardor import App, Button, Column, Row, State, Switch, Text, toast
@@ -25,399 +25,387 @@ class Counter(State):
     dark: bool = False
 
     def inc(self) -> None:
-        self.count += 1  # dentro de um handler o estado aceita atribuição
+        self.count += 1  # inside a handler the state accepts assignment
 
     def reset(self) -> None:
         self.count = 0
-        toast("Zerado")  # efeitos são funções soltas
+        toast("Reset")  # effects are plain functions
 
 
 def view(s: Counter):
     with Column(align="center", gap=4):
         yield Text(str(s.count), size="xl")
         with Row():
-            yield Button("Zerar", on_click=Counter.reset, variant="ghost")
-            yield Button(icon="plus", on_click=Counter.inc, tooltip="Aumentar")
-        yield Switch(Counter.dark, "Escuro")  # ligado ao campo: lê e grava sozinho
+            yield Button("Reset", on_click=Counter.reset, variant="ghost")
+            yield Button(icon="plus", on_click=Counter.inc, tooltip="Increase")
+        yield Switch(Counter.dark, "Dark")  # bound to the field: reads and writes by itself
 
 
-App(Counter(), view, title="Contador").run()  # --web abre no navegador
+App(Counter(), view, title="Counter").run()  # --web opens in the browser
 ```
 
-Precisa de Python 3.14+ (t-strings, PEP 750). No Linux a janela usa Qt:
-`uv sync --extra qt`.
+Needs Python 3.14+ (t-strings, PEP 750). On Linux the window uses Qt: `pip install 'pyardor[qt]'`
+(`uv sync --extra qt` in the repository). The import is `import ardor`.
 
-## Como funciona
+## How it works
 
-- **Estado**: uma `State` é um dataclass congelado. Cada evento recebe um rascunho, roda o handler e congela de
-  novo. Fora de um handler, `s.set(campo=valor)` devolve uma cópia. Erro no handler descarta o rascunho.
-- **View**: uma função que recebe o estado e dá `yield` nos componentes; `with Row():` abre um contêiner.
-  `yield sub_view(x)` também vale. A view roda inteira a cada mudança e um diff com `key=` manda só o que mudou.
-  `lazy(fn, *args)` reaproveita uma subárvore cara.
-- **Handlers**: `on_click=Dash.save` (método da classe). Para itens de lista, `on_click=Dash.remove, value=item`
-  ou o método do próprio item, `on_change=item.toggle`. Handler `async def` grava o estado a cada `await`.
-- **Controles com valor**: `Switch(Dash.dark)` liga a um campo da classe, `Input(s.name)` a um `Field`, ou
+- **State**: a `State` is a frozen dataclass. Each event gets a draft, runs the handler and freezes it again.
+  Outside a handler, `s.set(field=value)` returns a copy. An error in the handler discards the draft.
+- **View**: a function that takes the state and `yield`s components; `with Row():` opens a container.
+  `yield sub_view(x)` also works. The whole view runs on every change and a diff by `key=` sends only what
+  changed. `lazy(fn, *args)` reuses an expensive subtree.
+- **Handlers**: `on_click=Dash.save` (a method of the class). For list items, `on_click=Dash.remove, value=item`
+  or the item's own method, `on_change=item.toggle`. An `async def` handler writes the state at each `await`.
+- **Controls with a value**: `Switch(Dash.dark)` binds to a class field, `Input(s.name)` to a `Field`, or
   `Slider(50, on_change=Dash.set_volume)`.
-- **Efeitos** (dentro de handlers): `toast`, `confirm`, `prompt`, `choose`, `alert`, `background`, `cancel`, `every`, `stop_every`,
+- **Effects** (inside handlers): `toast`, `confirm`, `prompt`, `choose`, `alert`, `background`, `cancel`, `every`, `stop_every`,
   `set_theme`, `copy`, `focus`, `scroll_to`, `open_file`, `save_file`, `pick_folder`, `set_title`, `window`, `open_window`, `close_window`, `window_open`,
   `quit_app`.
-- **Seu HTML/CSS/JS**: `Html(t"<p>{nome}</p>")` escapa tudo que vem de `{...}` e só aceita função Python em
-  `onclick=`; `App(css=[...], js=[...])`; `JsComponent` registra um tipo novo no renderizador
-  (`examples/custom_html.py`). O CSS do usuário fica em `@layer user` e ganha do da lib sem `!important`.
-- **Tema**: tokens do shadcn (`theme.py`), `theme="light" | "dark" | "system"`, `tokens={...}` para trocar
-  cores; contraste abaixo de AA vira aviso no log.
+- **Your HTML/CSS/JS**: `Html(t"<p>{name}</p>")` escapes everything that comes from `{...}` and only accepts a
+  Python function in `onclick=`; `App(css=[...], js=[...])`; `JsComponent` registers a new type in the renderer
+  (`examples/custom_html.py`). User CSS lives in `@layer user` and beats the lib's without `!important`.
+- **Theme**: shadcn tokens (`theme.py`), `theme="light" | "dark" | "system"`, `tokens={...}` to change
+  colors; contrast below AA becomes a warning in the log.
 
-## Arquitetura
+## Architecture
 
-O estado, a lógica e o diff ficam no Python. A WebView só desenha: recebe a árvore uma vez, depois só os
-patches, e devolve os eventos. Entre os dois passa só JSON, e trocar de modo (janela nativa ou navegador) é
-trocar o transporte.
+State, logic and diff stay in Python. The WebView only draws: it gets the tree once, then only the
+patches, and sends events back. Only JSON passes between the two, and switching mode (native window or browser)
+means switching the transport.
 
 ```mermaid
 flowchart TB
-  subgraph py["Processo Python"]
+  subgraph py["Python process"]
     direction LR
-    session["Session<br/>fila, um evento por vez"] --> handler["handler<br/>no rascunho do State"]
-    handler --> state["novo State<br/>congelado"] --> view["view(state)<br/>yield e with"]
-    view --> diff["diff por key<br/>tree.py"]
+    session["Session<br/>queue, one event at a time"] --> handler["handler<br/>on the State draft"]
+    handler --> state["new State<br/>frozen"] --> view["view(state)<br/>yield and with"]
+    view --> diff["diff by key<br/>tree.py"]
   end
-  subgraph tr["Transporte: só JSON"]
+  subgraph tr["Transport: JSON only"]
     direction LR
-    native["nativo: pywebview<br/>js_api + evaluate_js, sem porta"]
-    web["--web: só stdlib<br/>SSE + POST, 127.0.0.1 + token"]
+    native["native: pywebview<br/>js_api + evaluate_js, no port"]
+    web["--web: stdlib only<br/>SSE + POST, 127.0.0.1 + token"]
   end
   subgraph wv["WebView"]
     direction LR
-    core["renderer.js<br/>monta e aplica patches"] --> kinds["kinds/*.js<br/>um arquivo por grupo"]
-    kinds -.-> css["ardor.css<br/>variáveis do tema"]
+    core["renderer.js<br/>mounts and applies patches"] --> kinds["kinds/*.js<br/>one file per group"]
+    kinds -.-> css["ardor.css<br/>theme variables"]
   end
-  py -- "mount e patch" --> tr
-  tr -- "mount e patch" --> wv
+  py -- "mount and patch" --> tr
+  tr -- "mount and patch" --> wv
   wv -- "ready, event, rows" --> tr
   tr -- "ready, event, rows" --> py
 ```
 
-O ciclo de um evento, do clique até o DOM mudar:
+The life of an event, from the click to the DOM change:
 
 ```mermaid
 sequenceDiagram
   autonumber
-  participant U as Usuário
+  participant U as User
   participant JS as renderer.js
-  participant T as Transporte
+  participant T as Transport
   participant S as Session
   participant H as Handler
-  U->>JS: clique
-  JS->>T: event(id, click, dado)
-  T->>S: entra na fila, um evento por vez
-  S->>H: chama o handler num rascunho do State
-  H-->>S: termina, ou dá erro e o rascunho é descartado
-  S->>S: congela o State, roda a view, diff com a árvore anterior
-  S->>T: um lote de patches e efeitos
-  T->>JS: UI.receive(lote)
-  JS->>U: DOM atualizado
+  U->>JS: click
+  JS->>T: event(id, click, data)
+  T->>S: enters the queue, one event at a time
+  S->>H: calls the handler on a State draft
+  H-->>S: finishes, or raises and the draft is discarded
+  S->>S: freezes the State, runs the view, diffs against the previous tree
+  S->>T: one batch of patches and effects
+  T->>JS: UI.receive(batch)
+  JS->>U: DOM updated
 ```
 
-| Peça | Onde | O que faz |
+| Part | Where | What it does |
 |---|---|---|
-| Estado | `state.py` | `State` congelado, rascunho por evento, `Field`, ligação `Switch(Dash.dark)` |
-| Árvore | `tree.py` | `Node`, montagem com `yield`/`with`, `lazy()`, diff por key que gera os patches |
-| Sessão | `session.py` | fila de eventos, handlers (síncronos e `async`), timers, `background()` |
-| Efeitos | `effects.py` | `toast`, `confirm`, `open_file`... achados pelo evento atual num `ContextVar` |
-| App | `app.py` | `App`, `Menu`, `JsComponent`, `run()` e as flags `--web`, `--dev`, `--smoke`, `--headless`, `--screenshot` |
-| Transportes | `transport/` | `native.py` (pywebview, sem porta) e `web.py` (stdlib, SSE + POST) |
-| Componentes | `components/` | um arquivo Python por grupo; cada componente tem par em `frontend/src/kinds/` e `frontend/css/` |
-| Renderizador | `frontend/` → `static/` | JS e CSS sem framework; `tools/build.py` junta os arquivos, sem Node |
-| Testes | `testing.py` | `Tester`: a app inteira sem janela, com um transporte falso |
+| State | `state.py` | frozen `State`, draft per event, `Field`, `Switch(Dash.dark)` binding |
+| Tree | `tree.py` | `Node`, building with `yield`/`with`, `lazy()`, diff by key that produces the patches |
+| Session | `session.py` | event queue, handlers (sync and `async`), timers, `background()` |
+| Effects | `effects.py` | `toast`, `confirm`, `open_file`... found through the current event in a `ContextVar` |
+| App | `app.py` | `App`, `Menu`, `JsComponent`, `run()` and the flags `--web`, `--dev`, `--smoke`, `--headless`, `--screenshot` |
+| Transports | `transport/` | `native.py` (pywebview, no port) and `web.py` (stdlib, SSE + POST) |
+| Components | `components/` | one Python file per group; each component has a pair in `frontend/src/kinds/` and `frontend/css/` |
+| Renderer | `frontend/` → `static/` | JS and CSS without a framework; `tools/build.py` joins the files, no Node |
+| Tests | `testing.py` | `Tester`: the whole app without a window, with a fake transport |
 
-**Protocolo.** A primeira mensagem é `mount`, com a árvore inteira; depois vêm só lotes `patch`. Os patches da
-árvore são `set` (troca uma prop), `insert`, `remove`, `order` (reordena filhos com key) e `replace` (o tipo
-mudou). No mesmo lote vão os efeitos: `toast`, `dialog`, `theme`, `focus`, `scroll`, `copy`. Do JS para o
-Python há três chamadas: `ready`, `event` (sem resposta, a mudança volta como patch) e `rows`, a única que
-responde, com uma fatia de uma tabela virtual.
+**Protocol.** The first message is `mount`, with the whole tree; after that only `patch` batches. The tree
+patches are `set` (changes a prop), `insert`, `remove`, `order` (reorders keyed children) and `replace` (the type
+changed). Effects go in the same batch: `toast`, `dialog`, `theme`, `focus`, `scroll`, `copy`. From JS to
+Python there are three calls: `ready`, `event` (no reply, the change comes back as a patch) and `rows`, the only
+one that replies, with a slice of a virtual table.
 
-**Threads.** Os eventos são tratados um por vez numa thread própria (`ardor-worker`), na ordem em que
-chegam. Handlers `async def` rodam num loop `asyncio` separado e gravam o estado a cada `await`.
-`background()` e os diálogos de arquivo usam um pool de 4 threads. O resultado de qualquer um deles volta
-pela mesma fila, então o estado nunca é gravado por duas threads ao mesmo tempo.
+**Threads.** Events are handled one at a time on a thread of their own (`ardor-worker`), in the order they
+arrive. `async def` handlers run on a separate `asyncio` loop and write the state at each `await`.
+`background()` and the file dialogs use a pool of 4 threads. The result of any of them comes back through the
+same queue, so the state is never written by two threads at once.
 
-## Componentes
+## Components
 
-Todos saem de `from ardor import ...` (196 nomes).
+All of them come from `from ardor import ...` (196 names).
 
-| Grupo | Componentes |
+| Group | Components |
 |---|---|
-| Layout | `Row`, `Column`, `Grid`, `Span`, `Stack`, `Center`, `Spacer`, `Page`, `PageHeader` (título, descrição, ações e "‹ voltar"), `Sidebar` (`icon=`, `subtitle=`; recolhida mostra só o logo) + `SidebarGroup`/`SidebarFooter` (preso no fim), `SidebarTrigger` (o botão de recolher, no cabeçalho), `NavItem`, `Fit` (`Fit({0: estreito, 720: largo})` troca o arranjo pela largura do contêiner), `Scroll`, `Tabs`, `Accordion`, `Collapsible`, `Separator`, `Header`, `StatusBar`, `Toolbar`, `Breadcrumb`, `AspectRatio`, `Carousel`, `NavigationMenu` + `NavGroup`/`NavLink` |
-| Conteúdo | `Text` (`mono=`), `Heading`, `Card` (`icon=`, `meta=`) + `CardAction`/`CardFooter`, `Stat` (`size="sm"`, `dot=`), `Badge` (`dot=`), `Icon` (1951 ícones Lucide), `Avatar`, `Image`, `Link`, `Kbd`, `Code` (`lang=` destaca python, js, json e bash; botão de copiar), `Markdown` (subconjunto seguro, feito no Python), `Empty`, `Skeleton`, `Alert`, `Progress`, `Spinner`, `Timeline`, `Stepper` |
-| Entrada | `Button`, `Input`, `TextArea`, `Number`, `Switch`, `Checkbox`, `RadioGroup`, `Slider` (valor ou faixa), `Toggle`, `ToggleGroup`, `Form` |
-| Escolha | `Select`, `Combobox` (com busca, `multi=`), `Tags`, `Calendar`, `DatePicker` (popover com o calendário), `ColorPicker`, `InputOTP`, `Rating`, `SortableList` (arrastar ou ↑/↓ ordena; "+" põe o que ficou de fora) |
-| Dados | `DataTable` + `TableState` (a tabela pronta do shadcn: filtro, menu por coluna com ordem e busca, colunas que se arrastam, ordenação, seleção com checkbox, paginação e ações por linha, numa chamada), `Table` + `TableColumn` (virtual, ordenação, seleção; `format=`, `align=`, `badge=`, colunas redimensionáveis), `List`, `Pagination`, `Log`, `Tree` + `TreeItem` |
-| Chat | `Chat` (conversa que rola e acompanha o fim), `ChatMessage` (papéis `user`, `assistant` e `system`, texto em Markdown, avatar, hora, `pending=` com os três pontos, ações abaixo), `ChatInput` (Enter envia, Shift+Enter quebra a linha, `loading=` troca enviar por parar) |
-| Sobreposição | `Dialog`, `Sheet`, `Drawer` (arrastar fecha), `Popover`, `Tooltip`, `HoverCard`, `DropdownMenu`, `ContextMenu`, `Menubar` + `MenubarMenu`, `CommandPalette` (abre com Ctrl+K, grupos e rodapé de teclas), `MenuItem`, `MenuSeparator`, `MenuLabel` (título de grupo) |
-| Moldura | `TitleBar` (barra de título de janela sem moldura: arrasta pelo título, minimizar, maximizar e fechar), `ThemeToggle` (a lua/sol do canto; `ThemeToggle(S.dark)` também grava o campo), `SearchButton` (campo do cabeçalho que abre a paleta), `Fab` (botão redondo no canto), `Shortcuts` (lista de atalhos por grupo), `Appearance` (modo, cor base, destaque, raio, escala e animações, ligado a um `Look`) |
-| Editores e quadros | `BlockEditor` (texto em blocos: menu `/`, atalhos de markdown, arrastar, `blocks_to_markdown`), `DataGrid` (grade editável com tipo por coluna, teclado de planilha, copiar e colar TSV), `Whiteboard` (quadro infinito: formas, setas, lápis, texto, zoom, desfazer), `FlowEditor` (nós ligados por cabos, minimapa, `auto_layout`, `palette=`), `Graph` (grafo de forças em canvas, até milhares de nós) |
-| Extras | `Banner` (faixa de aviso com fechar), `Fieldset` (grupo de campos com legenda; `disabled=` desliga os filhos), `DescriptionList` (pares rótulo e valor), `RelativeTime` ("há 3 min", calculado no Python), `FileDrop` (área que abre o diálogo de arquivo no clique e aceita arquivo solto; só no nativo), `FileUpload` (área tracejada de soltar ou escolher, lista dos arquivos, `accept=`, `max_size=`, `multiple=`), `TransferList` (duas listas com marcar, buscar e mover), `Kanban` + `KanbanColumn`/`KanbanCard`/`KanbanMove` (cartões arrastados entre colunas, por mouse ou teclado), `Tour` + `TourStep` (passo a passo que recorta o elemento e põe um balão ao lado), `TimePicker` (hora digitada ou em colunas roláveis; `step=`, `min=`/`max=`, `hour12=`, `seconds=`; guarda `datetime.time`), `Input(mask=)` (`"000.000.000-00"` ou `cpf`, `cnpj`, `phone`, `cep`, `date`) com `unmask()`, `Diff` (diferença de código unificada ou lado a lado, calculada com `difflib`), `AvatarGroup` (avatares sobrepostos com "+N"), `TreeTable` + `TreeRow` (tabela com linhas em árvore: recuo e seta na primeira coluna, teclado de tree grid) |
-| Grupos | `ButtonGroup` (botões colados), `InputGroup` (campo com ícone, texto, botão ou `Kbd` na mesma borda), `Item` + `ItemGroup` (linha com mídia, título, descrição e ações), `Resizable` (N painéis com divisores arrastáveis) |
-| Gráficos | `Sparkline`, `LineChart`, `AreaChart`, `BarChart` (`horizontal=`, `stacked=`), `PieChart` (`donut=`), `RadialChart`: SVG gerado no Python, cores `--chart-1..5`, `legend=`, tooltip no mouse e no teclado |
-| Com lib externa (extras) | `Mermaid` (diagramas; o bloco ` ```mermaid ` do `Markdown` também), `Map` + `Marker` (Leaflet com OpenStreetMap, clique no mapa e nos marcadores) |
-| Próprios | `Html` (t-strings), `Element`, `JsComponent` |
+| Layout | `Row`, `Column`, `Grid`, `Span`, `Stack`, `Center`, `Spacer`, `Page`, `PageHeader` (title, description, actions and "‹ back"), `Sidebar` (`icon=`, `subtitle=`; collapsed shows only the logo) + `SidebarGroup`/`SidebarFooter` (pinned to the bottom), `SidebarTrigger` (the collapse button, in the header), `NavItem`, `Fit` (`Fit({0: narrow, 720: wide})` switches the arrangement by container width), `Scroll`, `Tabs`, `Accordion`, `Collapsible`, `Separator`, `Header`, `StatusBar`, `Toolbar`, `Breadcrumb`, `AspectRatio`, `Carousel`, `NavigationMenu` + `NavGroup`/`NavLink` |
+| Content | `Text` (`mono=`), `Heading`, `Card` (`icon=`, `meta=`) + `CardAction`/`CardFooter`, `Stat` (`size="sm"`, `dot=`), `Badge` (`dot=`), `Icon` (1951 Lucide icons), `Avatar`, `Image`, `Link`, `Kbd`, `Code` (`lang=` highlights python, js, json and bash; copy button), `Markdown` (safe subset, done in Python), `Empty`, `Skeleton`, `Alert`, `Progress`, `Spinner`, `Timeline`, `Stepper` |
+| Input | `Button`, `Input`, `TextArea`, `Number`, `Switch`, `Checkbox`, `RadioGroup`, `Slider` (value or range), `Toggle`, `ToggleGroup`, `Form` |
+| Choice | `Select`, `Combobox` (with search, `multi=`), `Tags`, `Calendar`, `DatePicker` (popover with the calendar), `ColorPicker`, `InputOTP`, `Rating`, `SortableList` (drag or ↑/↓ to sort; "+" adds what was left out) |
+| Data | `DataTable` + `TableState` (shadcn's ready-made table: filter, per-column menu with sort and search, draggable columns, sorting, checkbox selection, pagination and row actions, in one call), `Table` + `TableColumn` (virtual, sorting, selection; `format=`, `align=`, `badge=`, resizable columns), `List`, `Pagination`, `Log`, `Tree` + `TreeItem` |
+| Chat | `Chat` (scrolling conversation that follows the end), `ChatMessage` (roles `user`, `assistant` and `system`, Markdown text, avatar, time, `pending=` with the three dots, actions below), `ChatInput` (Enter sends, Shift+Enter breaks the line, `loading=` swaps send for stop) |
+| Overlay | `Dialog`, `Sheet`, `Drawer` (drag to close), `Popover`, `Tooltip`, `HoverCard`, `DropdownMenu`, `ContextMenu`, `Menubar` + `MenubarMenu`, `CommandPalette` (opens with Ctrl+K, groups and key footer), `MenuItem`, `MenuSeparator`, `MenuLabel` (group title) |
+| Frame | `TitleBar` (title bar for a frameless window: drag by the title, minimize, maximize and close), `ThemeToggle` (the moon/sun in the corner; `ThemeToggle(S.dark)` also writes the field), `SearchButton` (header field that opens the palette), `Fab` (round button in the corner), `Shortcuts` (list of shortcuts by group), `Appearance` (mode, base color, accent, radius, scale and animations, bound to a `Look`) |
+| Editors and boards | `BlockEditor` (block text: `/` menu, markdown shortcuts, drag, `blocks_to_markdown`), `DataGrid` (editable grid with a type per column, spreadsheet keyboard, TSV copy and paste), `Whiteboard` (infinite board: shapes, arrows, pencil, text, zoom, undo), `FlowEditor` (nodes joined by cables, minimap, `auto_layout`, `palette=`), `Graph` (force graph on canvas, up to thousands of nodes) |
+| Extras | `Banner` (notice strip with close), `Fieldset` (group of fields with a legend; `disabled=` turns the children off), `DescriptionList` (label and value pairs), `RelativeTime` ("3 min ago", computed in Python), `FileDrop` (area that opens the file dialog on click and accepts a dropped file; native only), `FileUpload` (dashed drop-or-choose area, file list, `accept=`, `max_size=`, `multiple=`), `TransferList` (two lists with check, search and move), `Kanban` + `KanbanColumn`/`KanbanCard`/`KanbanMove` (cards dragged between columns, by mouse or keyboard), `Tour` + `TourStep` (step by step that cuts out the element and puts a bubble beside it), `TimePicker` (time typed or in scrollable columns; `step=`, `min=`/`max=`, `hour12=`, `seconds=`; stores `datetime.time`), `Input(mask=)` (`"000.000.000-00"` or `cpf`, `cnpj`, `phone`, `cep`, `date`) with `unmask()`, `Diff` (unified or side-by-side code diff, computed with `difflib`), `AvatarGroup` (overlapping avatars with "+N"), `TreeTable` + `TreeRow` (table with tree rows: indent and arrow in the first column, tree grid keyboard) |
+| Groups | `ButtonGroup` (joined buttons), `InputGroup` (field with icon, text, button or `Kbd` on the same border), `Item` + `ItemGroup` (row with media, title, description and actions), `Resizable` (N panels with draggable dividers) |
+| Charts | `Sparkline`, `LineChart`, `AreaChart`, `BarChart` (`horizontal=`, `stacked=`), `PieChart` (`donut=`), `RadialChart`: SVG generated in Python, colors `--chart-1..5`, `legend=`, tooltip on mouse and keyboard |
+| Bundled JS libs | `Mermaid` (diagrams; the ` ```mermaid ` block of `Markdown` too), `Map` + `Marker` (Leaflet with OpenStreetMap, click on the map and on markers) |
+| Your own | `Html` (t-strings), `Element`, `JsComponent` |
 
-Todo campo aceita `info="..."`, que põe um ⓘ com a dica ao lado do rótulo; `Switch(..., description=)` vira a
-linha de ajuste (texto à esquerda, switch à direita). `App(density="compact")` encolhe alturas, espaços e o
-texto base (14 → 13px) para telas densas.
+Every field accepts `info="..."`, which puts an ⓘ with the hint beside the label; `Switch(..., description=)` becomes
+the settings row (text on the left, switch on the right). `App(density="compact")` shrinks heights, gaps and the
+base text (14 → 13px) for dense screens.
 
-Opções de `Select`/`Combobox` aceitam um terceiro item: um ícone ou `"dot:<tom>"` (bolinha de estado). O
-AlertDialog do shadcn é o efeito `confirm(texto, handler, title=, yes=, destructive=True)`. `Appearance(S.look)`
-aplica na hora enquanto estiver na tela; guardar a escolha entre execuções fica com a app. As cores base são o
-tema neutral com o matiz de cada uma (aproximação), e a escala não mexe em tamanhos fixos em px.
+`Select`/`Combobox` options accept a third item: an icon or `"dot:<tone>"` (status dot). shadcn's
+AlertDialog is the effect `confirm(text, handler, title=, yes=, destructive=True)`. `Appearance(S.look)`
+applies instantly while it is on screen; keeping the choice between runs is up to the app. The base colors are the
+neutral theme with each one's hue (an approximation), and the scale does not touch fixed px sizes.
 
-O menu nativo da janela usa os mesmos itens: `App(menu=[Menu("Arquivo", [MenuItem("Abrir", Dash.open,
-shortcut="ctrl+o"), MenuSeparator()])])`; o `shortcut` vira atalho da app.
+The native window menu uses the same items: `App(menu=[Menu("File", [MenuItem("Open", Dash.open,
+shortcut="ctrl+o"), MenuSeparator()])])`; the `shortcut` becomes an app shortcut.
 
-As libs JS de fora não vêm no pacote base. Cada uma é um pacote extra, carregado só quando o componente
-aparece na tela:
+Mermaid and Leaflet ship inside the package (`src/ardor/libs/`) and load only when a `Mermaid` or `Map` appears
+on screen. There is nothing extra to install. The map fetches its images from OpenStreetMap over the network.
 
-```bash
-pip install 'pyardor[mermaid]'   # Mermaid (2,6 MB)
-pip install 'pyardor[map]'       # Map, com Leaflet (o mapa busca as imagens do OpenStreetMap pela rede)
-pip install 'pyardor[all]'
-```
+## Pages
 
-Sem o extra, criar o componente dá erro com o comando de instalação.
-
-## Páginas
-
-Uma app com várias telas declara as páginas e a moldura; a página atual fica na sessão, sem campo no `State`:
+An app with several screens declares the pages and the frame; the current page lives in the session, with no field in the `State`:
 
 ```python
 def shell(s):
     with Row():
-        with Sidebar(title="Loja"):
-            yield NavItem("Início", to="home")  # ativo sozinho, sem handler
-            yield NavItem("Pedidos", to="orders")
-        yield Outlet()  # o lugar da página
+        with Sidebar(title="Shop"):
+            yield NavItem("Home", to="home")  # active by itself, no handler
+            yield NavItem("Orders", to="orders")
+        yield Outlet()  # where the page goes
 
 
 App(Shop(), pages={"home": home, "orders": orders}, layout=shell).run()
 ```
 
-Num handler, `navigate("orders")` troca de página, `navigate(-1)` volta e `navigate(1)` refaz (os botões
-laterais do mouse fazem o mesmo). Na view, `current_page()` diz
-onde está. `to=` vale em `NavItem`, `Button`, `Link`, `MenuItem` e `NavLink`; no `Breadcrumb`, `to=True`.
-`App(state, view)` continua igual.
+In a handler, `navigate("orders")` switches page, `navigate(-1)` goes back and `navigate(1)` redoes (the mouse side
+buttons do the same). In the view, `current_page()` tells where you are. `to=` works on `NavItem`, `Button`, `Link`,
+`MenuItem` and `NavLink`; on `Breadcrumb`, `to=True`. `App(state, view)` stays the same.
 
-## Várias janelas
+## Multiple windows
 
 ```python
 App(Notes(), view, windows={"inspector": inspector_view}, frameless=True).run()
 
 
-def toggle(self):  # num handler
-    close_window("inspector") if window_open("inspector") else open_window("inspector", title="Inspetor")
+def toggle(self):  # in a handler
+    close_window("inspector") if window_open("inspector") else open_window("inspector", title="Inspector")
 ```
 
-As janelas mostram o mesmo `State`: uma mudança atualiza todas. Toast, diálogo, foco e cópia vão para a janela
-de onde veio o evento; o tema vai para todas; timer, `background` e menu falam com a principal. Fechar a
-principal fecha todas. Com `frameless=True`, ponha uma `TitleBar` no topo. No `--web` há uma janela só e a
-`TitleBar` vira uma barra com o título. Arrastar a janela de verdade ainda não tem teste automático.
+The windows show the same `State`: a change updates all of them. Toast, dialog, focus and copy go to the window
+the event came from; the theme goes to all; timer, `background` and menu talk to the main one. Closing the main
+one closes all. With `frameless=True`, put a `TitleBar` at the top. With `--web` there is one window only and the
+`TitleBar` becomes a bar with the title. Dragging the real window has no automated test yet.
 
-## Exemplos
+## Examples
 
 ```bash
 uv run python examples/counter.py
 uv run python examples/todo.py --web
 ```
 
-| Exemplo | Mostra |
+| Example | Shows |
 |---|---|
-| `ardor.showcase` (em `src/ardor/showcase/`) | a vitrine da lib, no estilo do site do shadcn: uma página por componente, demos com abas Preview e Código, tabela de propriedades, busca com Ctrl+K, personalização do tema ao vivo, páginas de Temas, Atalhos e Ajustes. `uv run ardor-demo` |
-| `admin.py` | a Aurora, painel de loja completo para servir de ponto de partida: visão geral com métricas e gráficos, pedidos em `DataTable`, clientes com formulário validado, relatório em Markdown com diagrama, ajustes de aparência, Ctrl+K |
-| `projects.py` | o Pilar, gestor de projetos: quadro `Kanban` com filtro e nova tarefa em `Drawer`, equipe com `TransferList` e campos com máscara, revisão de código com `Diff`, anexos com `FileUpload` e `Tour` de boas-vindas |
-| `dashboard.py` | o Pinga: barra lateral recolhível, cartões, gráficos, tabela, diálogo, menu nativo, Ctrl+K, checagem periódica |
-| `windows.py` | janela sem moldura com `TitleBar` e uma segunda janela (inspetor) no mesmo estado |
-| `logs.py` | leitor de logs: abre arquivo, filtra por nível e texto, acompanha o arquivo crescendo, Ctrl+K (sem JS nem Html) |
-| `counter.py` | o mínimo: botões, texto, `ThemeToggle` |
-| `todo.py` | `Field`, `Checkbox` com o handler do item, filtro em `ToggleGroup`, `confirm`, atalho de teclado |
-| `background.py` | `background` com progresso, handler `async`, `every` |
-| `custom_html.py` | t-strings, `JsComponent`, CSS próprio |
-| `gallery_layout.py` | todos os componentes de layout, conteúdo, sobreposição e gráficos |
-| `gallery_inputs.py` | todos os de entrada e dados, com uma tabela de 50 mil linhas |
-| `datatable.py` | `DataTable` com 5 mil pedidos: filtro, colunas, seleção, paginação, Badge por status e menu de ações |
-| `embeds.py` | diagrama Mermaid, Markdown com bloco mermaid e mapa com marcadores |
-| `charts.py` | painel só de gráficos: área, linha, barras, pizza, donut e radial |
-| `painel.py` | painel denso no modo compacto: cartões com ação, mini estatísticas, pílulas de estado, formulário com dicas ⓘ, barra lateral com grupo e rodapé, busca, paleta agrupada, painel de aparência, atalhos (Ctrl+/), lista ordenável |
+| `ardor.showcase` (in `src/ardor/showcase/`) | the lib showcase, in the style of the shadcn site: one page per component, demos with Preview and Code tabs, properties table, search with Ctrl+K, live theme customization, Themes, Shortcuts and Settings pages. `uv run ardor-demo` |
+| `admin.py` | Aurora, a complete store dashboard to use as a starting point: overview with metrics and charts, orders in a `DataTable`, customers with a validated form, Markdown report with a diagram, appearance settings, Ctrl+K |
+| `projects.py` | Pilar, a project manager: `Kanban` board with filter and new task in a `Drawer`, team with `TransferList` and masked fields, code review with `Diff`, attachments with `FileUpload` and a welcome `Tour` |
+| `dashboard.py` | Pinga: collapsible sidebar, cards, charts, table, dialog, native menu, Ctrl+K, periodic check |
+| `windows.py` | frameless window with `TitleBar` and a second window (inspector) on the same state |
+| `logs.py` | log reader: opens a file, filters by level and text, follows the growing file, Ctrl+K (no JS or Html) |
+| `counter.py` | the minimum: buttons, text, `ThemeToggle` |
+| `todo.py` | `Field`, `Checkbox` with the item handler, filter in `ToggleGroup`, `confirm`, keyboard shortcut |
+| `background.py` | `background` with progress, `async` handler, `every` |
+| `custom_html.py` | t-strings, `JsComponent`, own CSS |
+| `gallery_layout.py` | all the layout, content, overlay and chart components |
+| `gallery_inputs.py` | all the input and data ones, with a 50k-row table |
+| `datatable.py` | `DataTable` with 5k orders: filter, columns, selection, pagination, Badge per status and actions menu |
+| `embeds.py` | Mermaid diagram, Markdown with a mermaid block and a map with markers |
+| `charts.py` | charts-only dashboard: area, line, bars, pie, donut and radial |
+| `painel.py` | dense dashboard in compact mode: cards with action, mini stats, status pills, form with ⓘ hints, sidebar with group and footer, search, grouped palette, appearance panel, shortcuts (Ctrl+/), sortable list |
 
 | | |
 |---|---|
-| ![Painel denso no tema escuro e modo compacto, com estatísticas e lista de servidores](docs/img/painel.png) `painel.py` | ![Leitor de logs com busca, filtro por nível e tabela de linhas](docs/img/logs.png) `logs.py` |
-| ![Galeria de layout com abas, alerta, estatísticas, badges e cartões](docs/img/gallery_layout.png) `gallery_layout.py` | ![Galeria de entrada com campos, seleção, slider, calendário e paginação](docs/img/gallery_inputs.png) `gallery_inputs.py` |
-| ![Lista de tarefas com checkbox e filtro Todas, Pendentes e Feitas](docs/img/todo.png) `todo.py` | ![Painel de loja com barra lateral, quatro cartões de métrica, gráfico de área e atividade recente](docs/img/admin.png) `admin.py` |
-| ![Tabela de pedidos com filtro, seleção, status em Badge e paginação](docs/img/datatable.png) `datatable.py` | ![Painel de gráficos: área, linha, barras, pizza, donut e radial](docs/img/charts.png) `charts.py` |
-| ![Gestor de projetos no tema escuro: quadro Kanban de quatro colunas com cartões, responsável e prazo](docs/img/projects.png) `projects.py` | ![Dashboard de servidores: barra lateral, cartões de estatística e cartões com gráfico de latência](docs/img/dashboard.png) `dashboard.py` |
+| ![Dense dashboard in the dark theme and compact mode, with stats and a server list](docs/img/painel.png) `painel.py` | ![Log reader with search, level filter and a table of lines](docs/img/logs.png) `logs.py` |
+| ![Layout gallery with tabs, alert, stats, badges and cards](docs/img/gallery_layout.png) `gallery_layout.py` | ![Input gallery with fields, select, slider, calendar and pagination](docs/img/gallery_inputs.png) `gallery_inputs.py` |
+| ![Task list with checkbox and an All, Pending and Done filter](docs/img/todo.png) `todo.py` | ![Store dashboard with sidebar, four metric cards, area chart and recent activity](docs/img/admin.png) `admin.py` |
+| ![Orders table with filter, selection, status in Badge and pagination](docs/img/datatable.png) `datatable.py` | ![Chart dashboard: area, line, bars, pie, donut and radial](docs/img/charts.png) `charts.py` |
+| ![Project manager in the dark theme: four-column Kanban board with cards, assignee and due date](docs/img/projects.png) `projects.py` | ![Server dashboard: sidebar, stat cards and cards with a latency chart](docs/img/dashboard.png) `dashboard.py` |
 
-Flags de linha de comando em qualquer app: `--web`, `--port N`, `--dev` (erros completos na tela e recarregar ao salvar: vigia os `.py` do projeto, mantém o estado quando
-os campos do `State` não mudaram, recomeça com aviso quando mudaram, e segue na versão anterior se o arquivo
-salvo tiver erro; as DevTools da janela só abrem com `ARDOR_DEVTOOLS=1`, porque ligam uma porta de depuração em localhost),
-`--smoke SEGUNDOS` (abre, confere que montou e fecha), `--headless` (janela nativa sem aparecer na tela; com
-`--web`, não abre o navegador), `--screenshot ARQUIVO.png` (abre sem aparecer, salva um print e fecha) e
-`--size LxA`. Headless e print só no Linux com Qt. Os prints deste README saem de
+Command-line flags on any app: `--web`, `--port N`, `--dev` (full errors on screen and reload on save: watches the project's `.py` files, keeps the state when
+the `State` fields did not change, restarts with a notice when they did, and stays on the previous version if the saved
+file has an error; the window DevTools only open with `ARDOR_DEVTOOLS=1`, because they open a debug port on localhost),
+`--smoke SECONDS` (opens, checks that it mounted and closes), `--headless` (native window that does not appear on screen; with
+`--web`, does not open the browser), `--screenshot FILE.png` (opens without showing, saves a screenshot and closes) and
+`--size WxH`. Headless and screenshots only on Linux with Qt. The screenshots in this README come from
 `uv run python tools/screenshots.py`.
 
-## Testar uma app
+## Testing an app
 
 ```python
 from ardor.testing import Tester
 
 t = Tester(App(Todo(), view))
-t.type("entry", "Pão")  # pela key= ou pelo texto
-t.click("Adicionar")
-assert t.state.tasks[-1].title == "Pão"
+t.type("entry", "Bread")  # by key= or by text
+t.click("Add")
+assert t.state.tasks[-1].title == "Bread"
 ```
 
-## Empacotar (Linux)
+## Packaging (Linux)
 
-Com PyInstaller, num venv com `pyardor[qt]` instalado. `--collect-data ardor` leva o renderizador junto:
+With PyInstaller, in a venv with `pyardor[qt]` installed. `--collect-data ardor` brings the renderer along:
 
 ```bash
-pyinstaller --onedir --name minha-app --collect-data ardor minha_app.py
+pyinstaller --onedir --name my-app --collect-data ardor my_app.py
 ```
 
-Testado com o `counter.py` (PyInstaller 6.22, PySide6 6.12): a pasta `dist/minha-app` roda sem Python
-nem venv e abre a janela. O peso vem do Qt WebEngine (o Chromium embutido): 639 MB na pasta, 249 MB
-em `tar.gz`. Empacotar no Windows e no macOS não foi testado.
+Tested with `counter.py` (PyInstaller 6.22, PySide6 6.12): the `dist/my-app` folder runs without Python
+or a venv and opens the window. The weight comes from Qt WebEngine (the embedded Chromium): 639 MB in the folder, 249 MB
+as `tar.gz`. Packaging on Windows and macOS was not tested.
 
-## Fonte
+## Font
 
-A pilha padrão começa por Geist, a fonte do shadcn, e cai na do sistema quando ela não está instalada.
-Para levar a fonte junto com a app, use `@font-face` em `css=` e, se quiser outra, troque o token:
-`App(..., tokens={"font_sans": "Inter, system-ui, sans-serif"})` (há também `font_mono`).
+The default stack starts with Geist, shadcn's font, and falls back to the system font when it is not installed.
+To ship the font with the app, use `@font-face` in `css=` and, if you want another one, change the token:
+`App(..., tokens={"font_sans": "Inter, system-ui, sans-serif"})` (there is also `font_mono`).
 
-## Desenvolvimento
+## Development
 
 ```bash
 uv sync --extra qt && npm install
-uv run python tools/build.py      # junta frontend/ em src/ardor/static/
+uv run python tools/build.py      # joins frontend/ into src/ardor/static/
 uv run ruff check && uv run ruff format --check && uv run ty check && uv run pytest -q && npm run lint
-uv run pytest -m native -s        # janela nativa sem aparecer na tela; ARDOR_SHOW=1 mostra as janelas
+uv run pytest -m native -s        # native window that does not appear on screen; ARDOR_SHOW=1 shows the windows
 ```
 
-## Desempenho
+## Performance
 
-Medido na janela nativa (pywebview 6.2 + Qt WebEngine, Linux), do clique até o DOM mudar, 150 cliques
+Measured in the native window (pywebview 6.2 + Qt WebEngine, Linux), from the click to the DOM change, 150 clicks
 (`tests/native_driver.py`):
 
-| Cenário | p50 | p95 |
+| Scenario | p50 | p95 |
 |---|---|---|
-| contador (troca um texto) | 3 ms | 5 ms |
-| dashboard trocando de aba (remonta cartões ou tabela) | 11 ms | 12–15 ms |
+| counter (swaps a text) | 3 ms | 5 ms |
+| dashboard switching tabs (remounts cards or table) | 11 ms | 12–15 ms |
 
-Memória (RSS do processo e dos filhos do Qt WebEngine) e abertura com 500 servidores, comparando com
-as variantes do Pinga medidas na mesma máquina (`pinga/tools/measure.py`, 2 rodadas cada):
+Memory (RSS of the process and of the Qt WebEngine children) and startup with 500 servers, compared with
+the Pinga variants measured on the same machine (`pinga/tools/measure.py`, 2 rounds each):
 
-| App | RSS | abrir e fechar |
+| App | RSS | open and close |
 |---|---|---|
-| ardor, aba Tabela (32 nós; a tabela é virtual) | 571 MB | 0,5 s |
-| ardor, aba Cartões (3.532 nós, 500 sparklines) | 616 MB | 0,6 s |
-| Pinga V1 (pywebview + HTML à mão) | 737–750 MB | 0,9–1,9 s |
-| Pinga V4 (FastAPI + navegador embutido) | 828–833 MB | 3,2 s |
+| ardor, Table tab (32 nodes; the table is virtual) | 571 MB | 0.5 s |
+| ardor, Cards tab (3,532 nodes, 500 sparklines) | 616 MB | 0.6 s |
+| Pinga V1 (pywebview + hand-written HTML) | 737–750 MB | 0.9–1.9 s |
+| Pinga V4 (FastAPI + embedded browser) | 828–833 MB | 3.2 s |
 
-O Pinga lê os 500 servidores de um SQLite e o ardor os gera na memória, então a diferença de abertura
-é em parte isso; a de memória não.
+Pinga reads the 500 servers from a SQLite and ardor generates them in memory, so the startup difference
+is partly that; the memory one is not.
 
-Renderizador com o catálogo inteiro: `renderer.js` 158 KB (36 KB gzip) e `ardor.css` 77 KB (13 KB gzip).
+Renderer with the whole catalog: `renderer.js` 158 KB (36 KB gzip) and `ardor.css` 77 KB (13 KB gzip).
 
-## Decisões
+## Decisions
 
-O desenho completo, com as alternativas pesadas e as medições dos protótipos, está em
-[`docs/design.md`](docs/design.md). As que moldam a lib:
+The full design, with the heavy alternatives and the prototype measurements, is in
+[`docs/design.md`](docs/design.md). The ones that shape the lib:
 
-| Decisão | Por quê |
+| Decision | Why |
 |---|---|
-| Estado e lógica só no Python: `State` congelado, rascunho por evento, view que faz `yield` | `if` e `for` comuns na view, sem `cond`/`foreach`; mexer no estado fora de um handler dá erro; dá para testar sem janela |
-| A view roda inteira a cada mudança e o Python faz o diff por key | é mais simples que reatividade por campo e mediu 0,6 ms para ~300 nós e 7 ms para ~3000; `lazy()` corta subárvores caras |
-| Renderizador em JS puro, sem React, Preact ou Solid | o diff já foi feito no Python; um VDOM ou sinais no JS refariam o mesmo trabalho |
-| Janela nativa sem porta: `js_api` e `evaluate_js` do pywebview | nada escuta na rede; o NiceGUI, por exemplo, mantém um servidor mesmo no modo nativo |
-| Modo web só com a stdlib (SSE + POST), em 127.0.0.1 com token por execução | o desenho previa WebSocket com Starlette num extra `pyardor[web]`; para um usuário local a stdlib basta e não há dependência a mais |
-| `Select`, `Combobox`, menus e a paleta em JS próprio, sobre `<dialog>` e `popover` nativos | o desenho previa Zag.js e Floating UI; ficaram de fora por ser uma dependência a menos, e o MVP não precisava das máquinas de estado inteiras |
-| Frontend sem etapa de Node: `tools/build.py` só junta `frontend/` em `static/` | quem usa a lib não precisa de Node (o desenho previa TypeScript com esbuild); o Node só serve ao Biome e para atualizar os ícones |
-| Tema em variáveis CSS com os nomes do shadcn, geradas no Python, com checagem de contraste AA | componentes da lib e CSS do usuário leem as mesmas variáveis |
-| HTML próprio com t-strings (PEP 750), com escape conforme o lugar | texto, atributo, `on*=` e URL escapados sem o usuário lembrar; é por isso que a lib pede Python 3.14 |
-| Tabelas grandes fora da árvore: o JS pede fatias ao Python | 50 mil linhas com ~130 nós no DOM; fatia em 3,1 ms p50 no protótipo |
-| Efeitos como funções soltas (`toast()`, `confirm()`), sem `self` nem `return` | funcionam igual num método do `State` ou numa função comum |
-| Um evento por vez; `async def` grava o estado a cada `await`; erro descarta o rascunho | ordem garantida e estado nunca pela metade; se dois handlers `async` gravam o mesmo campo, vale o último |
-| Handler de item de lista pelo próprio item: `on_change=item.toggle`, além de `value=item` | o item é achado pela identidade, sem lambda nem índice |
+| State and logic only in Python: frozen `State`, draft per event, view that `yield`s | plain `if` and `for` in the view, no `cond`/`foreach`; touching the state outside a handler raises an error; it can be tested without a window |
+| The whole view runs on every change and Python diffs by key | simpler than per-field reactivity and measured 0.6 ms for ~300 nodes and 7 ms for ~3000; `lazy()` cuts expensive subtrees |
+| Renderer in plain JS, no React, Preact or Solid | the diff is already done in Python; a VDOM or signals in JS would redo the same work |
+| Native window with no port: pywebview's `js_api` and `evaluate_js` | nothing listens on the network; NiceGUI, for example, keeps a server even in native mode |
+| Web mode with the stdlib only (SSE + POST), on 127.0.0.1 with a per-run token | the design planned a WebSocket with Starlette in a `pyardor[web]` extra; for a local user the stdlib is enough and there is one less dependency |
+| `Select`, `Combobox`, menus and the palette in own JS, on native `<dialog>` and `popover` | the design planned Zag.js and Floating UI; they were left out to have one less dependency, and the MVP did not need the full state machines |
+| Frontend with no Node step: `tools/build.py` only joins `frontend/` into `static/` | users of the lib do not need Node (the design planned TypeScript with esbuild); Node only serves Biome and the icon updates |
+| Theme in CSS variables with shadcn's names, generated in Python, with an AA contrast check | the lib's components and the user's CSS read the same variables |
+| Own HTML with t-strings (PEP 750), escaped by context | text, attribute, `on*=` and URL escaped without the user having to remember; this is why the lib needs Python 3.14 |
+| Big tables outside the tree: JS asks Python for slices | 50k rows with ~130 nodes in the DOM; slice in 3.1 ms p50 in the prototype |
+| Effects as plain functions (`toast()`, `confirm()`), no `self` and no `return` | they work the same in a `State` method or in a plain function |
+| One event at a time; `async def` writes the state at each `await`; an error discards the draft | guaranteed order and a state never half-written; if two `async` handlers write the same field, the last one wins |
+| List item handler through the item itself: `on_change=item.toggle`, besides `value=item` | the item is found by identity, with no lambda or index |
 
-## Estado do projeto
+## Project status
 
-Versão 0.0.31. No PyPI o pacote se chama `pyardor` (`pip install 'pyardor[qt]'`); o import é `ardor`. Histórico por versão no [`CHANGELOG.md`](CHANGELOG.md).
+Version 0.0.31. On PyPI the package is called `pyardor` (`pip install 'pyardor[qt]'`); the import is `ardor`. History by version in [`CHANGELOG.md`](CHANGELOG.md).
 
-### O que já tem
+### What exists
 
-- **Núcleo**: `State` com rascunho, view com `yield`/`with`, diff por key, `lazy()`, handlers síncronos e
-  `async`, `background()`, `every()` e os efeitos listados em [Como funciona](#como-funciona).
-- **196 nomes públicos**: todos os componentes das fases MVP e v1 do desenho e boa parte da fase "depois"
-  (Calendar, DatePicker, Drawer, HoverCard, Menubar, Carousel, Tree, Log, gráficos), além de peças que o
-  desenho deixava para o futuro, como a `SortableList`.
-- **Dois modos**: janela nativa (pywebview, sem porta) e navegador (`--web`), com o mesmo código da app.
-- **Desktop**: várias janelas no mesmo estado (`App(windows=...)`, `open_window`), janela sem moldura
-  (`App(frameless=True)` + `TitleBar`), menu nativo com atalhos, diálogos de arquivo, controle da janela (`window()`), confirmar ao fechar, atalhos de
-  teclado da app (`keys=`).
-- **Animações**: entrada e saída no estilo do shadcn em diálogos, painéis, menus, dicas, listas e avisos;
-  altura animada em `Accordion` e `Collapsible`; desligam no `Appearance` e com `prefers-reduced-motion`.
-- **Realce de sintaxe** em `Code` e `Markdown`: python, js, json, bash, html, css, toml, yaml e sql.
-- **Tema**: claro, escuro e sistema; tokens próprios; `Appearance` em tempo real; modo compacto; Geist.
-- **Saídas de emergência**: `Html`, `Element`, `JsComponent`, `css=`/`js=` com o CSS do usuário em
+- **Core**: `State` with draft, view with `yield`/`with`, diff by key, `lazy()`, sync and
+  `async` handlers, `background()`, `every()` and the effects listed in [How it works](#how-it-works).
+- **196 public names**: all the components of the design's MVP and v1 phases and much of the "later" phase
+  (Calendar, DatePicker, Drawer, HoverCard, Menubar, Carousel, Tree, Log, charts), plus pieces the
+  design left for the future, such as `SortableList`.
+- **Two modes**: native window (pywebview, no port) and browser (`--web`), with the same app code.
+- **Desktop**: several windows on the same state (`App(windows=...)`, `open_window`), frameless window
+  (`App(frameless=True)` + `TitleBar`), native menu with shortcuts, file dialogs, window control (`window()`), confirm on close, app
+  keyboard shortcuts (`keys=`).
+- **Animations**: shadcn-style enter and exit on dialogs, panels, menus, tooltips, lists and notices;
+  animated height on `Accordion` and `Collapsible`; they turn off in `Appearance` and with `prefers-reduced-motion`.
+- **Syntax highlighting** in `Code` and `Markdown`: python, js, json, bash, html, css, toml, yaml and sql.
+- **Theme**: light, dark and system; own tokens; live `Appearance`; compact mode; Geist.
+- **Escape hatches**: `Html`, `Element`, `JsComponent`, `css=`/`js=` with the user CSS in
   `@layer user`.
-- **Testes**: `Tester` sem janela, 697 testes na rodada padrão e 16 na janela nativa (headless por padrão), que também medem digitação rápida
-  (30 teclas seguidas, texto e cursor certos, nenhum eco atrasado), memória (2000 cliques: +94 KB no Python,
-  DOM estável) e a
-  latência.
-- **Empacotamento** com PyInstaller testado no Linux, e 15 exemplos, cinco deles apps reais (`showcase/`, `admin.py`, `projects.py`, `dashboard.py` e
+- **Tests**: `Tester` without a window, 697 tests in the default run and 16 in the native window (headless by default), which also measure fast typing
+  (30 keys in a row, correct text and cursor, no late echo), memory (2000 clicks: +94 KB in Python,
+  stable DOM) and
+  latency.
+- **Packaging** with PyInstaller tested on Linux, and 15 examples, five of them real apps (`showcase/`, `admin.py`, `projects.py`, `dashboard.py` and
   `logs.py`).
 
-### O que falta
+### What is missing
 
-- **Plataformas**: no CI a janela abre e os testes de clique passam no Linux (Qt WebEngine), no Windows (WebView2)
-  e no macOS (WKWebView), e `--headless` e `--screenshot` funcionam nos três. Fora do Linux ficam sem teste: soltar
-  arquivo com caminho real, segunda janela e empacotar. No Linux só o Qt WebEngine foi usado (WebKitGTK não).
-  O modo celular do desenho (WebView dentro de um app Briefcase) não começou.
-- **Publicação**: pacote no PyPI e CI.
-- **Desktop**: bandeja e notificação do
-  sistema (o pywebview não tem as duas últimas). Soltar arquivo na `FileDrop` está pronto e testado com eventos
-  sintéticos, mas falta um teste com arrasto real do gerenciador de arquivos.
-- **Limites conhecidos no código**: o
-  `Input` manda cada tecla ao Python, a menos que receba `debounce=`; tabela virtual só com linhas de altura fixa; o modo web
-  atende um usuário por processo, sem login.
-- **Medição que o desenho pedia e ainda não foi feita**: teste com leitor de tela.
+- **Platforms**: in CI the window opens and the click tests pass on Linux (Qt WebEngine), Windows (WebView2)
+  and macOS (WKWebView), and `--headless` and `--screenshot` work on all three. Outside Linux these are untested: dropping a
+  file with a real path, the second window and packaging. On Linux only Qt WebEngine was used (not WebKitGTK).
+  The design's phone mode (WebView inside a Briefcase app) has not started.
+- **Desktop**: system tray and notification
+  (pywebview has neither of the last two). Dropping a file on `FileDrop` is ready and tested with synthetic events,
+  but there is no test with a real drag from the file manager.
+- **Known limits in the code**: `Input` sends every key to Python unless it gets `debounce=`; the virtual table only has fixed-height rows; web mode
+  serves one user per process, with no login.
+- **Measurement the design asked for and not yet done**: a test with a screen reader.
 
-### Planos para o futuro
+### Future plans
 
-Nada disto está implementado. Fica registrado com o que cada item precisa.
+None of this is implemented. It is recorded with what each item needs.
 
-- **Sites públicos, renderização no servidor e SEO.** A árvore já existe no Python antes de ir ao JS. Falta
-  gerar o HTML dela no servidor (cada componente com a sua saída em HTML), o renderizador assumir essa
-  página em vez de montar do zero, rotas com URL própria e as tags de SEO por página (título, descrição,
+- **Public sites, server-side rendering and SEO.** The tree already exists in Python before it goes to JS. Missing:
+  generating its HTML on the server (each component with its own HTML output), the renderer taking over that
+  page instead of mounting from scratch, routes with their own URL and the SEO tags per page (title, description,
   Open Graph).
-- **Servidor web para muitos usuários.** Hoje o `--web` atende um usuário por processo, em 127.0.0.1 e sem
-  login. Falta uma `Session` por aba ou usuário, um gancho para a app plugar a autenticação, CSRF, limite de
-  requisições e um jeito de fazer deploy (vários processos atrás de um proxy).
-- **Celular com widgets nativos**, como o React Native. O protocolo é só JSON, então outra interface pode
-  desenhar a mesma árvore com os widgets do sistema no lugar da WebView: um renderizador por plataforma, com
-  um exemplo funcionando no celular. O visual shadcn teria que ser refeito com esses widgets. O caminho mais
-  curto até o celular continua sendo a WebView dentro de um app (em [O que falta](#o-que-falta)).
-- **Libs externas de JS e CSS.** Continua sem exigir JS, CSS ou Node de quem usa, mas quem quiser deve
-  conseguir usar uma lib pronta (gráficos, editor de código, mapas). Hoje `js=`, `css=` e `JsComponent`
-  aceitam só arquivo local ou código, que vão embutidos na página: não há `import` de pacote npm nem URL.
-  Mermaid e Leaflet já funcionam assim, como pacotes extras (`pyardor[mermaid]`, `pyardor[map]`). Falta o
-  mesmo caminho para uma lib qualquer escolhida por quem usa (módulos ES com import map, ou o bundle do
-  pacote).
+- **Web server for many users.** Today `--web` serves one user per process, on 127.0.0.1 and with no
+  login. Missing: a `Session` per tab or user, a hook for the app to plug in authentication, CSRF, rate
+  limiting and a way to deploy (several processes behind a proxy).
+- **Phone with native widgets**, like React Native. The protocol is only JSON, so another interface can
+  draw the same tree with the system widgets in place of the WebView: one renderer per platform, with
+  a working example on the phone. The shadcn look would have to be redone with those widgets. The shortest
+  path to the phone is still the WebView inside an app (in [What is missing](#what-is-missing)).
+- **External JS and CSS libs.** Still no JS, CSS or Node required from the user, but whoever wants to should be
+  able to use a ready-made lib (charts, code editor, maps). Today `js=`, `css=` and `JsComponent`
+  accept only a local file or code, which is embedded in the page: there is no `import` of an npm package or URL.
+  Mermaid and Leaflet already work this way, bundled in the package (`src/ardor/libs/`). Missing: the
+  same path for any lib chosen by the user (ES modules with an import map, or the package's bundle).
 
-- **Criador de interfaces com agente**, dentro da vitrine. Um projeto é uma pasta de verdade, com
-  `pyproject.toml` e `uv`. Três partes: um gerenciador de arquivos do projeto, um construtor que monta e
-  edita telas e componentes com a lib e roda a app, e um chat com um agente de LLM que usa o mesmo
-  construtor (criar, editar, rodar). Tudo o que o agente faz a pessoa também faz à mão, sem ele.
+- **Interface builder with an agent**, inside the showcase. A project is a real folder, with
+  `pyproject.toml` and `uv`. Three parts: a project file manager, a builder that assembles and
+  edits screens and components with the lib and runs the app, and a chat with an LLM agent that uses the same
+  builder (create, edit, run). Everything the agent does, a person can also do by hand, without it.
 
-A lista longa de ideias para depois (DataGrid, Kanban, Chat, editor de código, geradores de formulário...)
-está no apêndice B do [desenho](docs/design.md#apêndice-b-catálogo-completo-mapa).
+The long list of ideas for later (DataGrid, Kanban, Chat, code editor, form generators...)
+is in appendix B of the [design](docs/design.md#appendix-b-full-catalog-map).
 
-Como escrever um componente: [`CONTRIBUTING.md`](CONTRIBUTING.md).
+How to write a component: [`CONTRIBUTING.md`](src/ardor/showcase/CONTRIBUTING.md).
