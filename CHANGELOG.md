@@ -2,6 +2,37 @@
 
 Versions are tagged in git. Up to 0.0.4 the package was called `leve` (a provisional name).
 
+## 0.0.32 (2026-12-20)
+
+New:
+
+- `CommandPalette(on_query=, on_submit=, submit_label=)`: the typed text reaches Python, and Enter with no match
+  can submit it.
+- `MenuItem(key=)`: a stable event key instead of the position.
+- `open_path` and `reveal_path` effects: open a file or its folder with the system.
+- `focus_window()` effect and `keep_open()` inside `App(on_close=)` to cancel closing.
+- `Scroll(on_scroll=)` and `Log(on_scroll=)` receive a `ScrollEvent(top, at_top, at_bottom)`.
+- `App(toast_position=)`.
+- `SidePanel`: one panel resized by its inner edge, in pixels.
+- `Resizable(stack_below=)`: panels stack below a width.
+- `Appearance(labels=)`, `Switch(aria_label=)`, `Code(tokens=)`.
+
+Changed:
+
+- Everything is in English: docs, examples, showcase, built-in labels, error messages and comments.
+  Month and weekday names are English; date order (day/month/year), `format="money"` and the `cpf`, `cnpj`
+  and `cep` masks did not change.
+- Mermaid and Leaflet ship inside `pyardor`. The `mermaid`, `map` and `all` extras and the `ardor-mermaid` and
+  `ardor-leaflet` packages are gone; `vendor.require` too.
+- Buttons, inputs and selects have no shadow; the outline button uses the input border color.
+- `Tabs` leaves no gap under the list when the panel is empty.
+- Showcase: the fixed pages are `home` and `settings`; `SHOWCASE_OPEN` takes `themes`, `shortcuts` or `palette`.
+- Examples: `painel.py` is now `panel.py`.
+
+Fixed:
+
+- `Appearance`: the checked option showed two focus rings.
+
 ## 0.0.31 (2026-12-20)
 
 New:
