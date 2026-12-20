@@ -137,14 +137,28 @@ GROUPS: dict[str, Group] = {
             "Dados",
             "table",
             "Tabelas, listas, paginação, logs e árvores.",
-            ("DataTable", "Table", "List", "Pagination", "Log", "Tree", "TreeTable"),
+            ("DataTable", "DataGrid", "Table", "List", "Pagination", "Log", "Tree", "TreeTable"),
         ),
         Group(
             "board",
             "Quadros",
             "kanban",
             "Quadro de cartões que se arrastam e passo a passo guiado sobre a página.",
-            ("Kanban", "Tour"),
+            ("Kanban", "Tour", "Whiteboard"),
+        ),
+        Group(
+            "blocks",
+            "Editor",
+            "file-text",
+            "Editor de texto em blocos: títulos, listas, tarefas, citação, código e aviso.",
+            ("BlockEditor",),
+        ),
+        Group(
+            "flow",
+            "Fluxo e grafo",
+            "git-branch",
+            "Editor de fluxo de nós ligados por cabos e grafo interativo de notas.",
+            ("FlowEditor", "Graph"),
         ),
         Group(
             "chat",
@@ -240,7 +254,12 @@ COVERED: dict[str, str] = {
     "close_window": "open_window", "window_open": "open_window",
     "AvatarGroup": "Avatar",
     "unmask": "Input",
+    "FlowNode": "FlowEditor", "FlowEdge": "FlowEditor", "FlowChange": "FlowEditor", "auto_layout": "FlowEditor",
+    "GraphNode": "Graph",
+    "GridColumn": "DataGrid", "GridEdit": "DataGrid",
+    "Block": "BlockEditor", "blocks_to_markdown": "BlockEditor", "markdown_to_blocks": "BlockEditor",
     "KanbanCard": "Kanban", "KanbanColumn": "Kanban", "KanbanMove": "Kanban", "TourStep": "Tour",
+    "Shape": "Whiteboard",
 }  # fmt: skip
 # Nomes públicos que não são componentes (a base da lib).
 INFRA = frozenset({"App", "Menu", "State", "Field", "FieldRef", "FrozenStateError", "Node"})

@@ -10,6 +10,7 @@ from ardor import Look, State, copy, toast
 
 from .kit import DemoUi, reset_look, set_app_mode
 from .pages.actions import ActionsState
+from .pages.blocks import BlocksState
 from .pages.board import BoardState
 from .pages.charts import ChartsState
 from .pages.chat import ChatState
@@ -21,12 +22,16 @@ from .pages.data import DataState
 from .pages.diff import DiffState
 from .pages.effects import EffectsState
 from .pages.external import EmbedsState
+from .pages.flow import FlowState
+from .pages.graph import GraphState
+from .pages.grid import GridState
 from .pages.inputs import InputsState
 from .pages.layout import LayoutState
 from .pages.overlay import OverlayState
 from .pages.timepicker import TimeState
 from .pages.transfer import TransferState
 from .pages.treetable import TreeTableState
+from .pages.whiteboard import WhiteboardState
 from .pages.windows import WindowsState
 
 type Handler = Callable[..., Any]
@@ -55,10 +60,15 @@ class Showcase(State):
     content: ContentState = ContentState()
     data: DataState = DataState()
     diff: DiffState = DiffState()
+    blocks: BlocksState = BlocksState()
     board: BoardState = BoardState()
+    flow: FlowState = FlowState()
+    graph: GraphState = GraphState()
+    grid: GridState = GridState()
     transfer: TransferState = TransferState()
     timepicker: TimeState = TimeState()
     treetable: TreeTableState = TreeTableState()
+    whiteboard: WhiteboardState = WhiteboardState()
 
     def toggle_sidebar(self) -> None:
         self.collapsed = not self.collapsed

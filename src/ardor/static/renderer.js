@@ -15,7 +15,10 @@ window.UI = UI;
 
 const SPACING_REM = 0.25; // escala do Tailwind: gap=4 → 1rem
 
-/** Registra um tipo: { create(node, ui) -> el, update?(el, prop, value, node) -> true, leaf?, leave? (sai animado) } */
+/**
+ * Registra um tipo: { create(node, ui) -> el, update?(el, prop, value, node) -> true, leaf?, leave? (sai animado),
+ * removed?(el) (roda antes de o nó sair do DOM: solta ouvintes de document e manda o que ficou pendente) }
+ */
 UI.kind = (name, spec) => {
   UI.kinds[name] = spec;
 };
@@ -231,6 +234,7 @@ UI.build = (node) => {
 /** Tira do mapa o elemento e os de dentro; só os que o mapa ainda aponta (um nó reinserido com o mesmo id fica). */
 function forget(el) {
   for (const e of [el, ...el.querySelectorAll("[data-id]")]) {
+    e._spec?.removed?.(e); // ainda no DOM e no mapa: pode mandar o último evento
     const id = Number(e.dataset.id);
     if (UI.els.get(id) === e) UI.els.delete(id);
   }
@@ -276,6 +280,7 @@ UI.replay = (el) => {
 function rebuild(el) {
   const node = el._node;
   const kids = [...UI.slot(el).children].filter((c) => c.dataset?.id);
+  el._spec.removed?.(el); // só ele: os filhos passam ao novo
   const fresh = UI.build({ ...node, c: [] });
   for (const kid of kids) UI.slot(fresh).append(kid);
   el.replaceWith(fresh);
@@ -393,6 +398,7 @@ function mount(msg) {
     document.head.append(script);
     UI._loaded = (UI._loaded || new Set()).add(code);
   }
+  for (const el of UI.els.values()) el._spec?.removed?.(el);
   UI.els.clear();
   document.getElementById("root").replaceChildren(UI.build(msg.tree));
 }
@@ -613,6 +619,1048 @@ UI.kind("element", {
     return el;
   },
 });
+
+// ---- src/kinds/blocks-menu.js
+// BlockEditor, parte 2: o menu "/" de tipos (listbox, teclado e busca) e a barra flutuante de formatação.
+// Os dois painéis são `popover="manual"` (o foco fica no texto) e usam o posicionamento de popover.js.
+
+const BLOCKS_MENU_MAX_QUERY = 30; // caracteres depois da "/" em que o menu ainda acompanha a busca
+// [tipo, atalho de markdown mostrado à direita, glifo, palavras extras da busca]
+const BLOCKS_MENU = [
+  ["paragraph", "", "Aa", "texto paragrafo normal"],
+  ["h1", "#", "H1", "titulo heading grande"],
+  ["h2", "##", "H2", "titulo heading medio"],
+  ["h3", "###", "H3", "titulo heading pequeno"],
+  ["bullet", "-", "•", "lista marcadores bullet"],
+  ["number", "1.", "1.", "lista numerada ordenada"],
+  ["todo", "[]", "☐", "tarefa checkbox todo"],
+  ["quote", ">", "❝", "citacao quote"],
+  ["code", "```", "</>", "codigo code"],
+  ["callout", "", "i", "aviso callout destaque"],
+  ["divider", "---", "—", "divisor linha separador"],
+];
+const BLOCKS_BAR_GAP = 8; // px entre a barra e a seleção
+const BLOCKS_BAR_ACTIONS = [
+  ["bold", "B", "Negrito (Ctrl+B)"],
+  ["italic", "I", "Itálico (Ctrl+I)"],
+  ["code", "</>", "Código (Ctrl+E)"],
+  ["link", "Link", "Link (Ctrl+K)"],
+];
+
+const blocksPlain = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+
+// ---------------------------------------------------------------- menu "/"
+
+function blocksMenuItems(query) {
+  const q = blocksPlain(query.trim());
+  return BLOCKS_MENU.filter(([type, , , words]) => blocksPlain(`${BLOCK_LABELS[type]} ${words}`).includes(q));
+}
+
+/** Abre, atualiza ou fecha o menu conforme o texto antes do cursor: "/" no começo do bloco e a busca depois dela. */
+function blocksMenuCheck(el, t, b) {
+  const sel = getSelection();
+  if (b.type === "code" || !sel.rangeCount || !t.contains(sel.anchorNode)) return blocksMenuClose(el);
+  const [head] = blocksSplit(t, b.type);
+  if (el._quiet === b.id && head.startsWith("/")) return blocksMenuClose(el);
+  el._quiet = null;
+  const items = head.startsWith("/") && head.length <= BLOCKS_MENU_MAX_QUERY + 1 ? blocksMenuItems(head.slice(1)) : [];
+  if (!items.length) return blocksMenuClose(el);
+  if (!el._panel) {
+    const panel = UI.h("div", "ui-menu ui-blocks-menu");
+    panel.setAttribute("popover", "manual");
+    panel.setAttribute("role", "listbox");
+    panel.setAttribute("aria-label", "Tipos de bloco");
+    panel.id = `ui-blocks-menu-${el._node.id}`;
+    el.append(panel);
+    el._panel = panel;
+  }
+  el._menu = { id: b.id, t, items, active: 0 };
+  blocksMenuDraw(el);
+  if (!el._panel.matches(":popover-open")) el._panel.showPopover();
+  positionPanel(el._panel, t, { side: "bottom", align: "start" });
+  t.setAttribute("aria-haspopup", "listbox");
+  t.setAttribute("aria-expanded", "true");
+  t.setAttribute("aria-controls", el._panel.id);
+}
+
+function blocksMenuDraw(el) {
+  const m = el._menu;
+  el._panel.replaceChildren(
+    ...m.items.map(([type, hint, glyph], k) => {
+      const item = UI.h("button", "ui-menu-item");
+      item.type = "button";
+      item.id = `${el._panel.id}-${type}`;
+      item.tabIndex = -1;
+      item.setAttribute("role", "option");
+      item.append(UI.h("span", "ui-blocks-glyph", glyph), UI.h("span", "ui-menu-text", BLOCK_LABELS[type]));
+      if (hint) item.append(UI.h("span", "ui-menu-shortcut", hint));
+      item.addEventListener("pointerdown", (ev) => ev.preventDefault()); // o foco fica no texto
+      item.addEventListener("pointerenter", () => {
+        m.active = k;
+        blocksMenuPaint(el);
+      });
+      item.addEventListener("click", () => blocksMenuPick(el, type));
+      return item;
+    }),
+  );
+  blocksMenuPaint(el);
+}
+
+function blocksMenuPaint(el) {
+  const m = el._menu;
+  [...el._panel.children].forEach((item, k) => {
+    item.setAttribute("aria-selected", String(k === m.active));
+    if (k === m.active) {
+      m.t.setAttribute("aria-activedescendant", item.id);
+      item.scrollIntoView({ block: "nearest" });
+    }
+  });
+}
+
+function blocksMenuPick(el, type) {
+  const m = el._menu;
+  const b = el._blocks[blocksFind(el, m.id)];
+  const [, tail] = blocksSplit(m.t, b.type); // o que vem depois do cursor fica no bloco; a "/busca" some
+  blocksMenuClose(el);
+  blocksRetype(el, b, type, tail);
+}
+
+function blocksMenuClose(el) {
+  if (!el._menu) return;
+  const t = el._menu.t;
+  el._menu = null;
+  if (el._panel.matches(":popover-open")) el._panel.hidePopover();
+  for (const a of ["aria-haspopup", "aria-expanded", "aria-controls", "aria-activedescendant"]) t.removeAttribute(a);
+}
+
+function blocksMenuKey(el, ev) {
+  const m = el._menu;
+  const step = { ArrowDown: 1, ArrowUp: -1 }[ev.key];
+  if (step) {
+    m.active = (m.active + step + m.items.length) % m.items.length;
+    blocksMenuPaint(el);
+  } else if (ev.key === "Enter" || ev.key === "Tab") blocksMenuPick(el, m.items[m.active][0]);
+  else if (ev.key === "Escape") {
+    el._quiet = m.id;
+    blocksMenuClose(el);
+    ev.stopPropagation(); // não fecha o diálogo em volta
+  } else return false;
+  ev.preventDefault();
+  return true;
+}
+
+// Setas e Home/End mexem no cursor sem digitar: confere de novo se ele ainda está depois da "/".
+function blocksMenuKeyup(el, t, ev) {
+  if (!el._menu || !["ArrowLeft", "ArrowRight", "Home", "End"].includes(ev.key)) return;
+  blocksMenuCheck(el, t, el._blocks[blocksFind(el, t.closest(".ui-block").dataset.id)]);
+}
+
+// ---------------------------------------------------------------- barra flutuante
+
+function blocksBarInit(el) {
+  const panel = UI.h("div", "ui-menu ui-blocks-bar");
+  panel.setAttribute("popover", "manual");
+  panel.setAttribute("role", "toolbar");
+  panel.setAttribute("aria-label", "Formatação do texto");
+  const buttons = BLOCKS_BAR_ACTIONS.map(([name, label, tip]) => {
+    const btn = UI.h("button", `ui-button ghost sm ui-blocks-bar-${name}`, label);
+    btn.type = "button";
+    btn.title = tip;
+    btn.setAttribute("aria-label", tip);
+    btn.addEventListener("pointerdown", (ev) => ev.preventDefault()); // não tira a seleção do texto
+    btn.addEventListener("click", () => blocksBarAct(el, name));
+    return btn;
+  });
+  const input = UI.h("input", "ui-blocks-bar-url");
+  input.placeholder = "https://";
+  input.setAttribute("aria-label", "Endereço do link");
+  input.addEventListener("keydown", (ev) => blocksLinkKey(el, ev));
+  panel.append(...buttons, input);
+  el._bar = { panel, buttons, input, t: null, range: null, linking: false };
+  el.append(panel);
+  el._onSel = () => el.isConnected && blocksBarSync(el); // `removed` do kind solta o ouvinte
+  document.addEventListener("selectionchange", el._onSel);
+}
+
+function blocksBarText(el) {
+  const sel = getSelection();
+  const node = sel.anchorNode?.nodeType === Node.ELEMENT_NODE ? sel.anchorNode : sel.anchorNode?.parentElement;
+  const t = node?.closest(".ui-block-text");
+  const ok = t && el.contains(t) && t.contentEditable === "true" && !sel.isCollapsed && t.contains(sel.focusNode);
+  return ok ? t : null;
+}
+
+/** Mostra a barra sobre o texto selecionado (só em bloco de texto) e marca o que já está aplicado. */
+function blocksBarSync(el) {
+  const bar = el._bar;
+  if (bar.linking) return;
+  const t = blocksBarText(el);
+  if (!t) return bar.panel.matches(":popover-open") && bar.panel.hidePopover();
+  bar.t = t;
+  bar.panel.classList.remove("linking");
+  if (!bar.panel.matches(":popover-open")) bar.panel.showPopover();
+  const rect = getSelection().getRangeAt(0).getBoundingClientRect();
+  positionPanel(bar.panel, null, { point: { x: rect.left, y: rect.top - bar.panel.offsetHeight - BLOCKS_BAR_GAP } });
+  const anchor = getSelection().anchorNode;
+  const within = (tag) => (anchor.nodeType === Node.ELEMENT_NODE ? anchor : anchor.parentElement).closest(tag);
+  const on = {
+    bold: document.queryCommandState("bold"),
+    italic: document.queryCommandState("italic"),
+    code: !!within("code"),
+    link: !!within("a"),
+  };
+  for (const [k, [name]] of BLOCKS_BAR_ACTIONS.entries()) bar.buttons[k].setAttribute("aria-pressed", String(on[name]));
+}
+
+function blocksBarAct(el, name) {
+  const t = el._bar.t;
+  if (!t) return;
+  if (name === "link") blocksLinkOpen(el, t);
+  else blocksApply(el, t, { bold: "b", italic: "i", code: "e" }[name]);
+}
+
+function blocksLinkOpen(el, t) {
+  const sel = getSelection();
+  const bar = el._bar;
+  if (!sel.rangeCount || sel.isCollapsed || !t.contains(sel.anchorNode)) return;
+  blocksBarSync(el);
+  const node = sel.anchorNode.nodeType === Node.ELEMENT_NODE ? sel.anchorNode : sel.anchorNode.parentElement;
+  bar.range = sel.getRangeAt(0).cloneRange();
+  bar.linking = true;
+  bar.panel.classList.add("linking");
+  bar.input.value = node.closest("a")?.getAttribute("href") || "";
+  bar.input.removeAttribute("aria-invalid");
+  bar.input.focus();
+}
+
+function blocksLinkKey(el, ev) {
+  const bar = el._bar;
+  if (ev.key !== "Enter" && ev.key !== "Escape") return;
+  ev.preventDefault();
+  ev.stopPropagation();
+  let url = bar.input.value.trim();
+  if (ev.key === "Enter" && url && !/^[a-z][a-z0-9+.-]*:/i.test(url)) url = `https://${url}`;
+  if (ev.key === "Enter" && url && (!BLOCKS_SAFE_LINK.test(url) || /[\s()]/.test(url))) {
+    bar.input.setAttribute("aria-invalid", "true"); // só http, https e mailto, sem espaço nem parêntese
+    return;
+  }
+  bar.linking = false;
+  bar.t.focus();
+  const sel = getSelection();
+  sel.removeAllRanges();
+  sel.addRange(bar.range);
+  if (ev.key === "Enter") {
+    if (url) document.execCommand("createLink", false, url);
+    else document.execCommand("unlink");
+    blocksInput(el, bar.t);
+  }
+  blocksBarSync(el);
+}
+
+// usadas por blocks.js: o Biome olha um arquivo por vez e as daria como sem uso
+UI.blocksMenu = { blocksMenuKey, blocksMenuKeyup, blocksBarInit };
+
+// ---- src/kinds/blocks.js
+// BlockEditor: editor de texto em blocos. Cada bloco é um `contenteditable`; o texto vai e volta ao Python como
+// markdown de linha (negrito, itálico, código e link), nunca HTML. O menu "/" e a barra de formatação ficam em blocks-menu.js.
+
+const BLOCKS_DEBOUNCE_MS = 300; // ms de pausa na digitação antes de mandar os blocos ao Python
+const BLOCKS_DRAG_START = 4; // px de arrasto antes de o bloco sair do lugar
+const BLOCKS_INFLIGHT_MAX = 20; // envios sem eco guardados (o Python recusando não faz a lista crescer sem fim)
+const BLOCKS_FOCUSABLE = 'a[href],button,input,select,textarea,[tabindex],[contenteditable="true"]';
+const BLOCK_LABELS = {
+  paragraph: "Texto",
+  h1: "Título 1",
+  h2: "Título 2",
+  h3: "Título 3",
+  bullet: "Lista com marcadores",
+  number: "Lista numerada",
+  todo: "Tarefa",
+  quote: "Citação",
+  code: "Código",
+  callout: "Aviso",
+  divider: "Divisor",
+};
+const BLOCK_LISTS = ["bullet", "number", "todo"];
+// atalhos de markdown: o que está no bloco (e só isso) vira o tipo
+const BLOCKS_SHORTCUTS = {
+  "# ": "h1",
+  "## ": "h2",
+  "### ": "h3",
+  "- ": "bullet",
+  "* ": "bullet",
+  "1. ": "number",
+  "[] ": "todo",
+  "[ ] ": "todo",
+  "> ": "quote",
+  "```": "code",
+  "---": "divider",
+};
+const BLOCKS_INLINE = /`([^`]+)`|\*\*(.+?)\*\*|\*([^*\s](?:[^*]*[^*\s])?)\*|\[([^\][]{1,500})\]\(([^)\s(]{1,2048})\)/g;
+const BLOCKS_SAFE_LINK = /^(?:https?:|mailto:)/i;
+
+// ---------------------------------------------------------------- markdown de linha <-> DOM
+
+function blocksInline(parent, text) {
+  let last = 0;
+  for (const m of text.matchAll(BLOCKS_INLINE)) {
+    parent.append(text.slice(last, m.index));
+    const [all, code, bold, italic, label, url] = m;
+    if (code) parent.append(UI.h("code", "", code));
+    else if (bold || italic) {
+      const tag = UI.h(bold ? "strong" : "em");
+      blocksInline(tag, bold || italic);
+      parent.append(tag);
+    } else if (BLOCKS_SAFE_LINK.test(url)) {
+      const a = UI.h("a");
+      a.href = url;
+      a.rel = "noopener noreferrer";
+      blocksInline(a, label);
+      parent.append(a);
+    } else parent.append(all);
+    last = m.index + all.length;
+  }
+  parent.append(text.slice(last));
+}
+
+const BLOCKS_WRAP = { B: "**", STRONG: "**", I: "*", EM: "*", CODE: "`" };
+
+/** O markdown de linha do que está dentro de `node` (texto puro, negrito, itálico, código e link seguro). */
+function blocksMd(node) {
+  let out = "";
+  for (const n of node.childNodes) {
+    if (n.nodeType === Node.TEXT_NODE) out += n.nodeValue.replaceAll(" ", " ");
+    else if (n.nodeType === Node.ELEMENT_NODE) {
+      const inner = blocksMd(n);
+      const mark = BLOCKS_WRAP[n.tagName];
+      const href = n.tagName === "A" ? n.getAttribute("href") || "" : "";
+      if (!inner || n.tagName === "BR") continue;
+      if (mark) out += mark + inner + mark;
+      else if (BLOCKS_SAFE_LINK.test(href) && !/[\s()]/.test(href)) out += `[${inner}](${href})`;
+      else out += inner;
+    }
+  }
+  return out;
+}
+
+// Em código o navegador põe um "\n" a mais no fim, para a última linha vazia aparecer: não é do texto.
+const blocksRead = (t, type) => (type === "code" ? t.textContent.replace(/\n$/, "") : blocksMd(t));
+
+function blocksFill(t, b) {
+  t.replaceChildren();
+  if (b.type === "code") t.textContent = b.text.endsWith("\n") ? `${b.text}\n` : b.text;
+  else blocksInline(t, b.text);
+}
+
+// ---------------------------------------------------------------- cursor
+
+function blocksRangeAt(t, offset) {
+  const r = document.createRange();
+  let left = offset ?? Number.POSITIVE_INFINITY;
+  const walk = document.createTreeWalker(t, NodeFilter.SHOW_TEXT);
+  let last = null;
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+    last = n;
+    if (left <= n.length) {
+      r.setStart(n, left);
+      r.collapse(true);
+      return r;
+    }
+    left -= n.length;
+  }
+  r.setStart(last || t, last ? last.length : 0);
+  r.collapse(true);
+  return r;
+}
+
+function blocksPlace(t, offset) {
+  const sel = getSelection();
+  sel.removeAllRanges();
+  sel.addRange(blocksRangeAt(t, offset));
+}
+
+function blocksCaret(t) {
+  const sel = getSelection();
+  if (!sel.rangeCount || !t.contains(sel.anchorNode)) return null;
+  const r = document.createRange();
+  r.selectNodeContents(t);
+  r.setEnd(sel.anchorNode, sel.anchorOffset);
+  return r.toString().length;
+}
+
+function blocksRect(range, t) {
+  return range.getClientRects()[0] || t.getBoundingClientRect();
+}
+
+/** O texto do bloco antes e depois da seleção, como markdown (a seleção em si some, como ao digitar). */
+function blocksSplit(t, type) {
+  const r = getSelection().getRangeAt(0);
+  const head = document.createRange();
+  head.selectNodeContents(t);
+  head.setEnd(r.startContainer, r.startOffset);
+  const tail = document.createRange();
+  tail.selectNodeContents(t);
+  tail.setStart(r.endContainer, r.endOffset);
+  const read = (range) => {
+    const box = document.createElement("div");
+    box.append(range.cloneContents());
+    return blocksRead(box, type);
+  };
+  return [read(head), read(tail)];
+}
+
+// ---------------------------------------------------------------- estado local
+
+const blocksFind = (el, id) => el._blocks.findIndex((b) => b.id === id);
+const blocksFocusable = (dom) => dom?.querySelector(".ui-block-text, .ui-block-divider");
+const blocksKey = (list) => JSON.stringify(list.map((b) => [b.id, b.type, b.text, b.checked, b.language, b.indent]));
+const blocksFrom = (list) =>
+  list.map((b) => ({
+    id: b.id,
+    type: b.type,
+    text: b.text || "",
+    checked: !!b.checked,
+    language: b.language || "",
+    indent: b.indent || 0,
+  }));
+const blocksSig = (b) => `${b.type}|${b.indent}`;
+
+function blocksNewId(el) {
+  let id;
+  do id = `b${Math.random().toString(36).slice(2, 9)}`;
+  while (blocksFind(el, id) >= 0);
+  return id;
+}
+
+function blocksNew(el, type = "paragraph", text = "", indent = 0) {
+  return { id: blocksNewId(el), type, text, checked: false, language: "", indent };
+}
+
+function blocksSay(el, text) {
+  el._live.textContent = "";
+  requestAnimationFrame(() => {
+    el._live.textContent = text;
+  });
+}
+
+/** Chegou ao `max_blocks`? Avisa pela região aria-live (quem insere bloco confere antes de mexer em qualquer coisa). */
+function blocksFull(el) {
+  const full = el._blocks.length >= el._node.p.max_blocks;
+  if (full) blocksSay(el, `Limite de ${el._node.p.max_blocks} blocos atingido.`);
+  return full;
+}
+
+/** Manda a lista inteira ao Python; `now` ignora a pausa (mudança de estrutura, sair do foco). */
+function blocksCommit(el, now = false) {
+  clearTimeout(el._timer);
+  const send = () => {
+    el._timer = 0;
+    const key = blocksKey(el._blocks);
+    if (key === el._sent) return; // o mesmo conteúdo que já foi (e talvez recusado): não manda de novo
+    el._sent = key;
+    if (el._inflight.at(-1) !== key) el._inflight.push(key);
+    if (el._inflight.length > BLOCKS_INFLIGHT_MAX) el._inflight.shift();
+    UI.emit(
+      el._node.id,
+      "change",
+      el._blocks.map((b) => ({ ...b })),
+    );
+  };
+  if (now) send();
+  else el._timer = setTimeout(send, BLOCKS_DEBOUNCE_MS);
+}
+
+// ---------------------------------------------------------------- desenho
+
+function blocksMarker(el, b) {
+  if (b.type === "bullet") return UI.h("span", "ui-block-marker", "•");
+  if (b.type === "number") return UI.h("span", "ui-block-marker");
+  if (b.type === "callout") return UI.glyph("span", "ui-block-marker", "info", 16);
+  if (b.type !== "todo") return null;
+  const box = UI.h("button", "ui-block-check");
+  box.type = "button";
+  box.setAttribute("role", "checkbox");
+  box.setAttribute("aria-label", "Concluída");
+  box.append(UI.icon(UI.ICONS.check, 12));
+  box.disabled = !!el._node.p.readonly;
+  box.addEventListener("click", () => {
+    const cur = el._blocks[blocksFind(el, box.closest(".ui-block").dataset.id)];
+    cur.checked = !cur.checked;
+    blocksRefresh(el, box.closest(".ui-block"), cur);
+    blocksCommit(el, true);
+  });
+  return box;
+}
+
+function blocksTextEl(el, b) {
+  const p = el._node.p;
+  const t = UI.h("div", `ui-block-text${b.type === "code" ? " ui-code" : ""}`);
+  t.contentEditable = p.readonly ? "false" : b.type === "code" ? "plaintext-only" : "true";
+  t.setAttribute("role", "textbox");
+  t.setAttribute("aria-label", BLOCK_LABELS[b.type]);
+  if (b.type === "code") t.setAttribute("aria-multiline", "true");
+  if (p.readonly) t.setAttribute("aria-readonly", "true");
+  t.spellcheck = b.type !== "code";
+  t.dataset.ph = b.type === "paragraph" ? p.placeholder : BLOCK_LABELS[b.type];
+  blocksFill(t, b);
+  t.addEventListener("input", () => blocksInput(el, t));
+  t.addEventListener("keydown", (ev) => blocksKeydown(el, t, ev));
+  t.addEventListener("keyup", (ev) => blocksMenuKeyup(el, t, ev));
+  t.addEventListener("paste", (ev) => blocksPaste(el, t, ev));
+  t.addEventListener("blur", () => {
+    const cur = el._blocks[blocksFind(el, b.id)];
+    if (cur && t.isConnected) blocksHighlight(el, t.closest(".ui-block"), cur);
+  });
+  return t;
+}
+
+function blocksHandles(el, root) {
+  const add = UI.h("button", "ui-block-add");
+  add.type = "button";
+  add.setAttribute("aria-label", "Inserir bloco abaixo");
+  add.append(UI.icon(el._node.p.plus_icon, 16));
+  add.addEventListener("click", () => {
+    if (blocksFull(el)) return;
+    const i = blocksFind(el, root.dataset.id);
+    const nb = blocksNew(el, "paragraph", "/");
+    el._blocks.splice(i + 1, 0, nb);
+    blocksSync(el);
+    blocksFocus(el, nb.id);
+    blocksMenuCheck(el, blocksFocusable(el._doms.get(nb.id)), nb);
+  });
+  const grip = UI.h("button", "ui-block-grip");
+  grip.type = "button";
+  grip.setAttribute("aria-label", "Mover bloco (arraste, ou use as setas)");
+  grip.append(UI.icon(el._node.p.grip_icon, 16));
+  grip.addEventListener("pointerdown", (ev) => blocksDrag(el, root, ev));
+  grip.addEventListener("keydown", (ev) => {
+    const to = blocksFind(el, root.dataset.id) + (ev.key === "ArrowUp" ? -1 : ev.key === "ArrowDown" ? 1 : 0);
+    if (to === blocksFind(el, root.dataset.id) || !el._blocks[to]) return;
+    ev.preventDefault();
+    blocksMove(el, blocksFind(el, root.dataset.id), to);
+    el._doms.get(root.dataset.id).querySelector(".ui-block-grip").focus();
+  });
+  return [add, grip];
+}
+
+function blocksBuild(el, b) {
+  const ro = !!el._node.p.readonly;
+  const root = UI.h("div", `ui-block t-${b.type}`);
+  root.dataset.id = b.id;
+  root.dataset.type = b.type;
+  root.style.setProperty("--indent", b.indent);
+  root.setAttribute("role", "group");
+  root.setAttribute("aria-label", BLOCK_LABELS[b.type]);
+  root._sig = blocksSig(b);
+  if (!ro) root.append(...blocksHandles(el, root));
+  const body = UI.h("div", "ui-block-body");
+  const mark = blocksMarker(el, b);
+  if (mark) body.append(mark);
+  if (b.type === "divider") {
+    const hr = UI.h("div", "ui-block-divider");
+    hr.tabIndex = 0;
+    hr.setAttribute("role", "separator");
+    hr.addEventListener("keydown", (ev) => blocksDividerKey(el, root, ev));
+    body.append(hr);
+  } else {
+    body.append(blocksTextEl(el, b));
+    if (b.type === "code") body.append(blocksLangInput(el, root, b));
+  }
+  root.append(body);
+  blocksRefresh(el, root, b);
+  return root;
+}
+
+function blocksLangInput(el, root, b) {
+  const input = UI.h("input", "ui-block-lang");
+  input.placeholder = "linguagem";
+  input.maxLength = 32;
+  input.setAttribute("aria-label", "Linguagem do código");
+  input.readOnly = !!el._node.p.readonly;
+  input.value = b.language;
+  input.addEventListener("input", () => {
+    el._blocks[blocksFind(el, root.dataset.id)].language = input.value.replace(/[^\w+#.-]/g, "");
+    blocksCommit(el);
+  });
+  return input;
+}
+
+/** Põe no DOM de um bloco que já existe o que mudou nos dados: marcação de tarefa, texto, realce. */
+function blocksRefresh(el, dom, b) {
+  const t = dom.querySelector(".ui-block-text");
+  dom.classList.toggle("checked", b.checked);
+  dom.querySelector(".ui-block-check")?.setAttribute("aria-checked", String(b.checked));
+  const lang = dom.querySelector(".ui-block-lang");
+  if (lang && lang.value !== b.language) lang.value = b.language;
+  if (t && blocksRead(t, b.type) !== b.text) blocksFill(t, b);
+  blocksHighlight(el, dom, b);
+}
+
+// O realce vem do Python (`hl`: id -> [texto, html]); só vale se o texto ainda for o mesmo e o bloco não estiver em foco.
+function blocksHighlight(el, dom, b) {
+  const t = dom.querySelector(".ui-block-text");
+  const hl = el._hl[b.id];
+  if (b.type !== "code" || !hl || hl[0] !== b.text || t === document.activeElement || t.dataset.hl === hl[1]) return;
+  t.innerHTML = hl[1]; // html de `highlight` (já escapado pelo Python)
+  t.dataset.hl = hl[1];
+}
+
+function blocksNumbers(el) {
+  const counts = [];
+  for (const b of el._blocks) {
+    if (b.type !== "number") {
+      counts.length = 0;
+      continue;
+    }
+    counts.length = b.indent + 1;
+    counts[b.indent] = (counts[b.indent] || 0) + 1;
+    const mark = el._doms.get(b.id).querySelector(".ui-block-marker");
+    mark.textContent = `${counts[b.indent]}.`;
+  }
+}
+
+/** Acerta o DOM com `_blocks`: cria, troca, move e tira blocos; o foco volta ao mesmo bloco e posição. */
+function blocksSync(el) {
+  if (!el._blocks.length && !el._node.p.readonly) el._blocks.push(blocksNew(el));
+  const active = document.activeElement;
+  const own = el.contains(active) ? active.closest(".ui-block") : null;
+  const at = own?.contains(active) && active.classList.contains("ui-block-text") ? blocksCaret(active) : null;
+  const keep = new Map();
+  for (const b of el._blocks) {
+    let dom = el._doms.get(b.id);
+    if (!dom || dom._sig !== blocksSig(b)) dom = blocksBuild(el, b);
+    else blocksRefresh(el, dom, b);
+    keep.set(b.id, dom);
+  }
+  el._doms = keep;
+  let ref = el._list.firstChild;
+  for (const dom of keep.values()) {
+    if (dom === ref) ref = ref.nextSibling;
+    else el._list.insertBefore(dom, ref);
+  }
+  for (const dom of [...el._list.children]) if (!new Set(keep.values()).has(dom)) dom.remove();
+  blocksNumbers(el);
+  if (own && !el.contains(document.activeElement) && keep.has(own.dataset.id)) blocksFocus(el, own.dataset.id, at);
+}
+
+/** Foco no bloco `id`; em bloco de texto, o cursor vai para `offset` (`null` = fim). */
+function blocksFocus(el, id, offset = null) {
+  const f = blocksFocusable(el._doms.get(id));
+  if (!f) return;
+  f.focus();
+  if (f.classList.contains("ui-block-text")) blocksPlace(f, offset);
+}
+
+function blocksRetype(el, b, type, text = b.text) {
+  if (type === "divider" && blocksFull(el)) return;
+  b.type = type;
+  b.text = type === "divider" ? "" : text;
+  if (type !== "todo") b.checked = false;
+  if (type !== "code") b.language = "";
+  if (!BLOCK_LISTS.includes(type)) b.indent = 0;
+  const i = blocksFind(el, b.id);
+  if (type === "divider") {
+    const nb = blocksNew(el);
+    el._blocks.splice(i + 1, 0, nb);
+    blocksSync(el);
+    blocksFocus(el, nb.id);
+  } else {
+    blocksSync(el);
+    blocksFocus(el, b.id, type === "code" || !text ? 0 : null);
+  }
+  blocksSay(el, BLOCK_LABELS[type]);
+  blocksCommit(el, true);
+}
+
+// ---------------------------------------------------------------- edição
+
+function blocksInput(el, t) {
+  const b = el._blocks[blocksFind(el, t.closest(".ui-block").dataset.id)];
+  if (!t.textContent) t.replaceChildren(); // tira o <br> que o navegador deixa
+  const shortcut = b.type === "paragraph" && BLOCKS_SHORTCUTS[t.textContent.replaceAll(" ", " ")];
+  if (shortcut) {
+    blocksRetype(el, b, shortcut, "");
+    return;
+  }
+  const text = blocksRead(t, b.type);
+  if (text.length > el._node.p.max_text) {
+    blocksFill(t, b); // passou do limite: fica o que já valia
+    blocksPlace(t, null);
+    return blocksSay(el, `Limite de ${el._node.p.max_text} caracteres por bloco atingido.`);
+  }
+  b.text = text;
+  blocksMenuCheck(el, t, b);
+  blocksCommit(el);
+}
+
+function blocksPaste(el, t, ev) {
+  ev.preventDefault();
+  const code = t.classList.contains("ui-code");
+  const raw = ev.clipboardData.getData("text/plain");
+  const text = code ? raw : raw.replace(/\s*\n\s*/g, " ");
+  const room =
+    el._node.p.max_text - blocksRead(t, code ? "code" : "paragraph").length + getSelection().toString().length;
+  if (text.length > room) blocksSay(el, `Colagem cortada no limite de ${el._node.p.max_text} caracteres por bloco.`);
+  document.execCommand("insertText", false, text.slice(0, Math.max(room, 0)));
+}
+
+function blocksEnter(el, t, b) {
+  if (b.type === "code") return blocksCodeEnter(el, t, b);
+  if (!b.text && b.type !== "paragraph") {
+    if (b.indent) b.indent -= 1;
+    else b.type = "paragraph";
+    b.checked = false;
+    blocksSync(el);
+    blocksFocus(el, b.id);
+    return blocksCommit(el, true);
+  }
+  if (blocksFull(el)) return;
+  const [head, tail] = blocksSplit(t, b.type);
+  const list = BLOCK_LISTS.includes(b.type);
+  b.text = head;
+  const nb = blocksNew(el, list ? b.type : "paragraph", tail, list ? b.indent : 0);
+  el._blocks.splice(blocksFind(el, b.id) + 1, 0, nb);
+  blocksSync(el);
+  blocksFocus(el, nb.id, 0);
+  blocksCommit(el, true);
+}
+
+// Em código, Enter quebra a linha; Enter numa linha final vazia sai do bloco, para um parágrafo novo.
+function blocksCodeEnter(el, t, b) {
+  const text = blocksRead(t, "code");
+  if (text.endsWith("\n") && blocksCaret(t) === text.length) {
+    if (blocksFull(el)) return;
+    b.text = text.slice(0, -1);
+    const nb = blocksNew(el);
+    el._blocks.splice(blocksFind(el, b.id) + 1, 0, nb);
+    blocksSync(el);
+    blocksFocus(el, nb.id);
+    return blocksCommit(el, true);
+  }
+  document.execCommand("insertLineBreak");
+}
+
+function blocksBackspace(el, b) {
+  if (b.type !== "paragraph") {
+    if (b.indent) b.indent -= 1;
+    else {
+      b.type = "paragraph";
+      b.language = "";
+    }
+    b.checked = false;
+    blocksSync(el);
+    blocksFocus(el, b.id, 0);
+    return blocksCommit(el, true);
+  }
+  const i = blocksFind(el, b.id);
+  const prev = el._blocks[i - 1];
+  if (!prev) return;
+  if (prev.type === "divider") el._blocks.splice(i - 1, 1);
+  else {
+    const at = blocksFocusable(el._doms.get(prev.id)).textContent.length;
+    prev.text += b.text;
+    el._blocks.splice(i, 1);
+    blocksSync(el);
+    blocksFocus(el, prev.id, at);
+    return blocksCommit(el, true);
+  }
+  blocksSync(el);
+  blocksFocus(el, b.id, 0);
+  blocksCommit(el, true);
+}
+
+/** Tira até dois espaços do começo da linha do cursor, em código; `false` se não havia o que tirar. */
+function blocksOutdent(t) {
+  const at = blocksCaret(t);
+  const text = blocksRead(t, "code");
+  if (at === null) return false;
+  const start = at ? text.lastIndexOf("\n", at - 1) + 1 : 0;
+  const n = /^ {1,2}/.exec(text.slice(start))?.[0].length;
+  if (!n) return false;
+  const r = blocksRangeAt(t, start);
+  const end = blocksRangeAt(t, start + n);
+  r.setEnd(end.startContainer, end.startOffset);
+  const sel = getSelection();
+  sel.removeAllRanges();
+  sel.addRange(r);
+  document.execCommand("delete");
+  return true;
+}
+
+/** Tab no bloco: recua em lista e em código; só devolve `true` (e o navegador não move o foco) se mudou algo. */
+function blocksTab(el, t, b, ev) {
+  if (b.type === "code") {
+    if (!ev.shiftKey) return document.execCommand("insertText", false, "  ");
+    return blocksOutdent(t);
+  }
+  if (!BLOCK_LISTS.includes(b.type)) return false;
+  const indent = Math.max(0, Math.min(el._node.p.max_indent, b.indent + (ev.shiftKey ? -1 : 1)));
+  if (indent === b.indent) return false;
+  b.indent = indent;
+  blocksSync(el);
+  blocksCommit(el, true);
+  return true;
+}
+
+/** Depois de Esc, Tab sai do editor: foco no próximo (ou anterior, com Shift) elemento focável fora dele. */
+function blocksLeave(el, ev) {
+  const pos = ev.shiftKey ? Node.DOCUMENT_POSITION_PRECEDING : Node.DOCUMENT_POSITION_FOLLOWING;
+  const out = [...document.querySelectorAll(BLOCKS_FOCUSABLE)].filter(
+    (x) => !el.contains(x) && !x.closest("[inert],[hidden]") && x.tabIndex >= 0 && el.compareDocumentPosition(x) & pos,
+  );
+  const target = ev.shiftKey ? out.at(-1) : out[0];
+  if (target) target.focus();
+  else document.activeElement.blur();
+}
+
+/** Ctrl+B, Ctrl+I, Ctrl+E (código) e Ctrl+K (link): só em bloco de texto, sobre a seleção. */
+function blocksFormat(el, t, b, ev) {
+  const key = ev.key.toLowerCase();
+  if (!(ev.ctrlKey || ev.metaKey) || ev.altKey || !["b", "i", "e", "k"].includes(key)) return false;
+  ev.preventDefault();
+  if (b.type === "code") return true;
+  if (key === "k") blocksLinkOpen(el, t);
+  else blocksApply(el, t, key);
+  return true;
+}
+
+function blocksApply(el, t, key) {
+  if (key === "e") blocksToggleCode(t);
+  else document.execCommand(key === "b" ? "bold" : "italic");
+  blocksInput(el, t);
+  blocksBarSync(el);
+}
+
+function blocksToggleCode(t) {
+  const sel = getSelection();
+  if (!sel.rangeCount || sel.isCollapsed || !t.contains(sel.anchorNode)) return;
+  const r = sel.getRangeAt(0);
+  const node = r.commonAncestorContainer;
+  const open = (node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement).closest("code");
+  if (open && t.contains(open)) {
+    open.replaceWith(...open.childNodes);
+    t.normalize();
+    return;
+  }
+  const code = document.createElement("code");
+  code.append(r.extractContents());
+  r.insertNode(code);
+  sel.selectAllChildren(code);
+}
+
+function blocksKeydown(el, t, ev) {
+  const b = el._blocks[blocksFind(el, t.closest(".ui-block").dataset.id)];
+  if (el._menu && blocksMenuKey(el, ev)) return;
+  if (blocksFormat(el, t, b, ev)) return;
+  const sel = getSelection();
+  const edge = sel.isCollapsed && !ev.shiftKey;
+  const plain = !ev.ctrlKey && !ev.metaKey && !ev.altKey;
+  const leaving = el._leave;
+  if (ev.key !== "Tab" && ev.key !== "Shift") el._leave = false;
+  if (ev.key === "Escape" && plain) {
+    el._leave = true;
+    return blocksSay(el, "Editor em pausa: Tab ou Shift+Tab saem dele.");
+  }
+  if (ev.key === "Tab" && plain && leaving) {
+    ev.preventDefault();
+    el._leave = false;
+    return blocksLeave(el, ev);
+  }
+  let handled = true;
+  if (ev.key === "Enter" && plain && !ev.isComposing) blocksEnter(el, t, b);
+  else if (ev.key === "Backspace" && plain && edge && blocksCaret(t) === 0) blocksBackspace(el, b);
+  else if (ev.key === "Tab" && plain) handled = blocksTab(el, t, b, ev);
+  else if (ev.altKey && (ev.key === "ArrowUp" || ev.key === "ArrowDown")) blocksAltMove(el, b, ev.key);
+  else if ((ev.key === "ArrowUp" || ev.key === "ArrowDown") && plain && edge) handled = blocksArrow(el, t, b, ev.key);
+  else handled = false;
+  if (handled) ev.preventDefault();
+}
+
+// ---------------------------------------------------------------- setas entre blocos
+
+/** O cursor está na primeira (`up`) ou na última linha visual do bloco? */
+function blocksAtEdge(t, up) {
+  const r = getSelection().getRangeAt(0).cloneRange();
+  r.collapse(true);
+  return Math.abs(blocksRect(r, t).top - blocksRect(blocksRangeAt(t, up ? 0 : null), t).top) < 2;
+}
+
+function blocksArrow(el, t, b, key) {
+  const up = key === "ArrowUp";
+  if (!blocksAtEdge(t, up)) return false;
+  const next = el._blocks[blocksFind(el, b.id) + (up ? -1 : 1)];
+  if (!next) return false;
+  const r = getSelection().getRangeAt(0).cloneRange();
+  r.collapse(true);
+  blocksGoto(el, next.id, up, blocksRect(r, t).left);
+  return true;
+}
+
+// Foco no bloco vizinho, na linha de entrada (a última subindo, a primeira descendo) e perto da coluna `x`.
+function blocksGoto(el, id, up, x) {
+  const f = blocksFocusable(el._doms.get(id));
+  f.focus();
+  if (!f.classList.contains("ui-block-text")) return;
+  const edge = blocksRect(blocksRangeAt(f, up ? null : 0), f);
+  const at = document.caretRangeFromPoint?.(x, edge.top + edge.height / 2);
+  const sel = getSelection();
+  sel.removeAllRanges();
+  sel.addRange(at && f.contains(at.startContainer) ? at : blocksRangeAt(f, up ? null : 0));
+}
+
+function blocksDividerKey(el, root, ev) {
+  const i = blocksFind(el, root.dataset.id);
+  if (ev.key === "ArrowUp" || ev.key === "ArrowDown") {
+    const next = el._blocks[i + (ev.key === "ArrowUp" ? -1 : 1)];
+    if (next) blocksFocus(el, next.id, ev.key === "ArrowUp" ? null : 0);
+  } else if (ev.key === "Enter") {
+    if (blocksFull(el)) return ev.preventDefault();
+    const nb = blocksNew(el);
+    el._blocks.splice(i + 1, 0, nb);
+    blocksSync(el);
+    blocksFocus(el, nb.id);
+    blocksCommit(el, true);
+  } else if (ev.key === "Backspace" || ev.key === "Delete") {
+    const near = el._blocks[i - 1] || el._blocks[i + 1];
+    el._blocks.splice(i, 1);
+    blocksSync(el);
+    if (near) blocksFocus(el, near.id);
+    blocksCommit(el, true);
+  } else return;
+  ev.preventDefault();
+}
+
+// ---------------------------------------------------------------- mover e arrastar
+
+function blocksMove(el, from, to) {
+  const [b] = el._blocks.splice(from, 1);
+  el._blocks.splice(to, 0, b);
+  blocksSync(el);
+  blocksSay(el, `${BLOCK_LABELS[b.type]} movido para a posição ${to + 1} de ${el._blocks.length}.`);
+  blocksCommit(el, true);
+}
+
+function blocksAltMove(el, b, key) {
+  const i = blocksFind(el, b.id);
+  const to = i + (key === "ArrowUp" ? -1 : 1);
+  if (el._blocks[to]) blocksMove(el, i, to);
+}
+
+// Arrasto por ponteiro (sem o arrastar nativo, que trava o Qt): o bloco segue o mouse e os vizinhos abrem espaço.
+function blocksDrag(el, dom, ev) {
+  if (ev.button !== 0) return;
+  ev.preventDefault();
+  const doms = [...el._list.children];
+  const rects = doms.map((d) => d.getBoundingClientRect());
+  const from = doms.indexOf(dom);
+  const step = rects[from].height + (Number.parseFloat(getComputedStyle(el._list).rowGap) || 0);
+  let to = from;
+  let moving = false;
+  const move = (e) => {
+    const dy = e.clientY - ev.clientY;
+    if (!moving && Math.abs(dy) < BLOCKS_DRAG_START) return;
+    moving = true;
+    el.classList.add("reordering");
+    dom.classList.add("dragging");
+    dom.style.transform = `translateY(${dy}px)`;
+    const mid = rects[from].top + rects[from].height / 2 + dy;
+    to = rects.filter((r, k) => k !== from && r.top + r.height / 2 < mid).length;
+    doms.forEach((d, k) => {
+      if (k === from) return;
+      const at = k < from ? k : k - 1; // posição entre os outros
+      const shift = k < from ? (at >= to ? step : 0) : at < to ? -step : 0;
+      d.style.transform = shift ? `translateY(${shift}px)` : "";
+    });
+  };
+  const stop = (e) => {
+    for (const type of ["pointermove", "pointerup", "pointercancel"])
+      document.removeEventListener(type, type === "pointermove" ? move : stop);
+    for (const d of doms) d.style.transform = "";
+    dom.classList.remove("dragging");
+    el.classList.remove("reordering");
+    if (moving && e.type === "pointerup" && to !== from) blocksMove(el, from, to);
+  };
+  document.addEventListener("pointermove", move);
+  document.addEventListener("pointerup", stop);
+  document.addEventListener("pointercancel", stop);
+}
+
+// ---------------------------------------------------------------- o componente
+
+UI.kind("block_editor", {
+  leaf: true,
+  create(node) {
+    const el = UI.h("div", "ui-blocks");
+    const list = UI.h("div", "ui-blocks-list");
+    list.setAttribute("role", "group");
+    list.setAttribute("aria-label", "Documento (Esc e depois Tab saem do editor)");
+    const tail = UI.h("div", "ui-blocks-tail");
+    const live = UI.h("div", "ui-blocks-live");
+    live.setAttribute("aria-live", "polite");
+    el.append(list, tail, live);
+    Object.assign(el, {
+      _list: list,
+      _live: live,
+      _doms: new Map(),
+      _hl: node.p.hl,
+      _inflight: [],
+      _sent: null,
+      _leave: false,
+      _timer: 0,
+      _menu: null,
+    });
+    el._node = node; // o primeiro desenho já precisa do nó (o núcleo o repõe depois)
+    el._blocks = blocksFrom(node.p.blocks);
+    blocksSync(el);
+    tail.addEventListener("click", () => blocksTailClick(el));
+    el.addEventListener("focusout", (ev) => blocksFocusOut(el, ev));
+    blocksBarInit(el);
+    return el;
+  },
+  removed(el) {
+    document.removeEventListener("selectionchange", el._onSel);
+    if (el._timer) blocksCommit(el, true); // a última mudança não se perde com o nó saindo
+  },
+  update(el, prop, value) {
+    if (prop === "hl") {
+      el._hl = value;
+      for (const b of el._blocks) blocksHighlight(el, el._doms.get(b.id), b);
+      return true;
+    }
+    if (prop !== "blocks") return false;
+    const key = blocksKey(blocksFrom(value));
+    const at = el._inflight.indexOf(key);
+    if (at >= 0)
+      el._inflight.splice(0, at + 1); // o eco do que a página mandou: nada a repintar
+    else if (key !== blocksKey(el._blocks)) {
+      el._inflight = [];
+      el._sent = null;
+      el._blocks = blocksFrom(value);
+      blocksSync(el);
+    }
+    return true;
+  },
+});
+
+function blocksTailClick(el) {
+  if (el._node.p.readonly) return;
+  const last = el._blocks[el._blocks.length - 1];
+  if (last?.type !== "paragraph" || last.text) {
+    if (blocksFull(el)) return;
+    el._blocks.push(blocksNew(el));
+    blocksSync(el);
+    blocksCommit(el, true);
+  }
+  blocksFocus(el, el._blocks[el._blocks.length - 1].id);
+}
+
+function blocksFocusOut(el, ev) {
+  if (!el.contains(ev.relatedTarget)) {
+    blocksMenuClose(el);
+    el._leave = false;
+    if (el._timer) blocksCommit(el, true);
+  }
+}
 
 // ---- src/kinds/board.js
 // Quadros: Kanban (cartões arrastáveis) e Tour (passo a passo sobre a página).
@@ -1082,11 +2130,38 @@ function calValue(v, range) {
   return Array.isArray(v) && v.length === 2 ? [v[0] || "", v[1] || ""] : ["", ""];
 }
 
-function calSelect(label, options) {
-  const sel = UI.h("select", "ui-calendar-select");
-  sel.setAttribute("aria-label", label);
-  for (const [value, text] of options) sel.append(new Option(text, value));
-  return sel;
+let calSelectSeq = 0;
+
+// Mês e ano usam o Select da lib (lista no tema), não o <select> do sistema.
+function calSelect(label, options, onChoose) {
+  const box = UI.h("div", "ui-select ui-calendar-select");
+  const trigger = UI.h("button", "ui-select-trigger sm");
+  trigger.type = "button";
+  trigger.setAttribute("role", "combobox");
+  trigger.setAttribute("aria-haspopup", "listbox");
+  trigger.setAttribute("aria-expanded", "false");
+  trigger.setAttribute("aria-label", label);
+  const text = UI.h("span", "ui-select-label");
+  const caret = UI.glyph("span", "ui-select-caret", "down");
+  caret.setAttribute("aria-hidden", "true");
+  trigger.append(text, caret);
+  const popup = UI.h("div", "ui-select-popup");
+  popup.id = `ui-calendar-list-${++calSelectSeq}`;
+  popup.setAttribute("role", "listbox");
+  popup.setAttribute("aria-label", label);
+  popup.hidden = true;
+  trigger.setAttribute("aria-controls", popup.id);
+  box.append(trigger, popup);
+  const p = { value: "", options: options.map(([value, label]) => ({ value, label })), onChoose };
+  box._select = formSelectController(box, trigger, popup, p, text);
+  box._trigger = trigger;
+  return box;
+}
+
+function calSelectSet(box, value, disabled) {
+  box._select.state.value = value;
+  box._select.sync();
+  box._trigger.disabled = disabled;
 }
 
 // Põe nos seletores o mês e o ano do foco; o ano vai de `min` a `max`, ou de 100 atrás a 20 adiante.
@@ -1096,11 +2171,13 @@ function calSyncCaption(st, month, year) {
   const hi = Math.max(y, st.max ? Number(st.max.slice(0, 4)) : y + 20);
   if (year.dataset.span !== `${lo}-${hi}`) {
     year.dataset.span = `${lo}-${hi}`;
-    year.replaceChildren(...Array.from({ length: hi - lo + 1 }, (_, k) => new Option(String(lo + k), String(lo + k))));
+    year._select.state.options = Array.from({ length: hi - lo + 1 }, (_, k) => {
+      const value = String(lo + k);
+      return { value, label: value };
+    });
   }
-  month.value = String(st.focus.getMonth());
-  year.value = String(y);
-  month.disabled = year.disabled = st.disabled;
+  calSelectSet(month, String(st.focus.getMonth()), st.disabled);
+  calSelectSet(year, String(y), st.disabled);
 }
 
 /** Monta o calendário. `onPick(valor)` recebe o dia (ou `[início, fim]`); `el._cal` troca valor, opções e foco. */
@@ -1124,8 +2201,13 @@ function buildCalendar({ value, min, max, disabled, mode, first_day: first, onPi
     String(m),
     calCapital(CAL_MONTH_NAME.format(new Date(2000, m, 1))),
   ]);
-  const month = calSelect("Mês", months);
-  const year = calSelect("Ano", []);
+  // vai para outro mês mantendo o dia do foco (no último dia, se o mês for menor)
+  const jump = (y, m) => {
+    st.focus = new Date(y, m, Math.min(st.focus.getDate(), new Date(y, m + 1, 0).getDate()));
+    render();
+  };
+  const month = calSelect("Mês", months, (m) => jump(st.focus.getFullYear(), Number(m)));
+  const year = calSelect("Ano", [], (y) => jump(Number(y), st.focus.getMonth()));
   caption.append(month, year);
   prev.type = next.type = "button";
   prev.setAttribute("aria-label", "Mês anterior");
@@ -1146,14 +2228,6 @@ function buildCalendar({ value, min, max, disabled, mode, first_day: first, onPi
     grid.replaceChildren(calHead(st.first), calBody(first, st, outOfRange, pick));
     today.disabled = st.disabled;
   };
-  // vai para outro mês mantendo o dia do foco (no último dia, se o mês for menor)
-  const jump = () => {
-    const [y, m] = [Number(year.value), Number(month.value)];
-    st.focus = new Date(y, m, Math.min(st.focus.getDate(), new Date(y, m + 1, 0).getDate()));
-    render();
-  };
-  month.addEventListener("change", jump);
-  year.addEventListener("change", jump);
   const move = (date) => {
     st.focus = date;
     render();
@@ -1450,6 +2524,72 @@ UI.kind("datepicker", {
     return true;
   },
 });
+
+// ---- src/kinds/canvas-view.js
+// Tela com pan e zoom, em comum entre FlowEditor e Graph: a vista é { x, y, k } (translação em px e escala).
+// Funções puras e o rastreio do ponteiro; cada componente decide o que desenhar.
+
+const VIEW_MIN_K = 0.2;
+const VIEW_MAX_K = 2.5;
+const VIEW_WHEEL_STEP = 1.0015; // fator por unidade de deltaY da roda
+const VIEW_FIT_PAD = 64; // px de folga ao ajustar à tela
+
+UI.viewport = {
+  make: () => ({ x: 0, y: 0, k: 1 }),
+
+  clamp: (k) => Math.max(VIEW_MIN_K, Math.min(VIEW_MAX_K, k)),
+
+  /** Muda a escala mantendo parado o ponto (px, py) da tela (coordenadas locais à caixa). */
+  zoomAt(v, px, py, factor) {
+    const k = UI.viewport.clamp(v.k * factor);
+    const f = k / v.k;
+    v.x = px - (px - v.x) * f;
+    v.y = py - (py - v.y) * f;
+    v.k = k;
+  },
+
+  /** Roda: com Ctrl (ou `always`) dá zoom no cursor; sem, anda com a vista. Devolve true se mexeu. */
+  wheel(ev, v, rect, always = false) {
+    if (!ev.deltaY && !ev.deltaX) return false;
+    if (ev.ctrlKey || always) {
+      UI.viewport.zoomAt(v, ev.clientX - rect.left, ev.clientY - rect.top, VIEW_WHEEL_STEP ** -ev.deltaY);
+    } else {
+      v.x -= ev.deltaX;
+      v.y -= ev.deltaY;
+    }
+    return true;
+  },
+
+  /** Ajusta a vista para a caixa do mundo { x0, y0, x1, y1 } caber numa tela de w × h (sem passar de `maxK`). */
+  fit(v, box, w, h, maxK = 1) {
+    const bw = Math.max(box.x1 - box.x0, 1);
+    const bh = Math.max(box.y1 - box.y0, 1);
+    const k = UI.viewport.clamp(Math.min((w - 2 * VIEW_FIT_PAD) / bw, (h - 2 * VIEW_FIT_PAD) / bh, maxK));
+    v.k = k;
+    v.x = (w - bw * k) / 2 - box.x0 * k;
+    v.y = (h - bh * k) / 2 - box.y0 * k;
+  },
+
+  /** Rastreia o ponteiro no documento (não precisa de captura): move(e, dx, dy) e end(e, cancelado). */
+  track(ev, move, end) {
+    const id = ev.pointerId;
+    const x0 = ev.clientX;
+    const y0 = ev.clientY;
+    const onMove = (e) => e.pointerId === id && move(e, e.clientX - x0, e.clientY - y0);
+    const stop = (cancelled) => (e) => {
+      if (e.pointerId !== id) return;
+      document.removeEventListener("pointermove", onMove);
+      document.removeEventListener("pointerup", up);
+      document.removeEventListener("pointercancel", cancel);
+      end?.(e, cancelled);
+    };
+    const up = stop(false);
+    const cancel = stop(true);
+    document.addEventListener("pointermove", onMove);
+    document.addEventListener("pointerup", up);
+    document.addEventListener("pointercancel", cancel);
+  },
+};
 
 // ---- src/kinds/charts.js
 // O Python manda o SVG pronto; só o SVG gerado pela lib usa innerHTML aqui (rótulos já escapados).
@@ -4351,6 +5491,977 @@ UI.kind("file-drop", {
   },
 });
 
+// ---- src/kinds/flow-edit.js
+// FlowEditor, parte 3: criar nó (menu "Adicionar"), renomear nó, editar o rótulo do cabo e voltar ao que o Python
+// tem quando ele recusa a mudança. O resto do editor está em flow.js.
+
+const FLOW_SETTLE = 600; // ms até refazer o fluxo com os dados do Python, se ele não confirmou a mudança
+const FLOW_MAX_TEXT = 200; // caracteres de título e de rótulo; o Python recusa mais (MAX_TEXT em components/flow.py)
+const FLOW_NEW_H = 64; // px de altura contada para centrar o nó novo antes de ele ser medido
+
+/** O JSON com as chaves em ordem fixa: nó criado pela página e o mesmo nó vindo do Python comparam iguais. */
+function flowCanon(m) {
+  const sort = (_k, v) =>
+    v && typeof v === "object" && !Array.isArray(v)
+      ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1)))
+      : v;
+  return JSON.stringify(m, sort);
+}
+
+/** O fluxo como o Python mandou por último. Os patches chegam um prop por vez: cabo para nó que saiu fica de fora. */
+function flowServer(el) {
+  const p = el._node.p;
+  const ids = new Set(p.nodes.map((n) => n.id));
+  const edges = p.edges.filter((e) => ids.has(e.source) && ids.has(e.target));
+  return { nodes: structuredClone(p.nodes), edges: structuredClone(edges) };
+}
+
+// Se o Python não confirmou a mudança (handler que ignora, ou `ValueError`), volta ao que ele tem e avisa.
+function flowSettle(el) {
+  clearTimeout(el._settle);
+  el._settle = setTimeout(() => {
+    const kept = el._pend;
+    el._pend = null;
+    if (!el.isConnected || flowCanon(el._m) === flowCanon(flowServer(el))) return;
+    el._m = flowServer(el);
+    if (kept != null) el._undo.length = Math.min(el._undo.length, kept);
+    el._selN = new Set([...el._selN].filter((id) => el._m.nodes.some((n) => n.id === id)));
+    el._selE = new Set([...el._selE].filter((id) => el._m.edges.some((e) => e.id === id)));
+    flowRender(el);
+    flowSay(el, "Mudança recusada: o fluxo voltou ao que o Python tem.");
+  }, FLOW_SETTLE);
+}
+
+// ---------------------------------------------------------------- criar nó
+
+function flowNewId(el) {
+  const used = new Set([...el._m.nodes, ...el._node.p.nodes].map((n) => n.id));
+  let n = el._m.nodes.length + 1;
+  while (used.has(`n${n}`)) n++;
+  return `n${n}`;
+}
+
+/** Cria um nó do modelo `model` com o canto em `at` (mundo); entra no desfazer e é validado no Python. */
+function flowAddNode(el, model, at) {
+  const before = flowSnapshot(el);
+  const id = flowNewId(el);
+  const { title, kind, icon, icon_name, description, inputs, outputs } = model;
+  const x = flowSnapTo(at.x);
+  const y = flowSnapTo(at.y);
+  el._m.nodes.push({ id, title, x, y, kind, icon, icon_name, description, inputs: [...inputs], outputs: [...outputs] });
+  flowRender(el);
+  flowCommit(el, before);
+  flowSelect(el, [id]);
+  el._cards.get(id)?.focus({ preventScroll: true });
+  flowSay(el, `Nó adicionado: ${title}`);
+}
+
+/** O centro da vista, no mundo, menos meio cartão: onde nasce o nó do botão "Adicionar". */
+function flowCenterAt(el) {
+  const v = el._v;
+  return {
+    x: (el._box.width / 2 - v.x) / v.k - UI.flow.width / 2,
+    y: (el._box.height / 2 - v.y) / v.k - FLOW_NEW_H / 2,
+  };
+}
+
+/** Menu de modelos. `at` é o ponto do mundo do nó novo; `point` (tela) abre o menu no clique, senão sob o botão. */
+function flowAddMenu(el, at, point) {
+  const models = el._node.p.palette;
+  if (!models?.length || !el._node.p.editable) return;
+  const panel = UI.h("div", "ui-menu ui-flow-menu");
+  panel.setAttribute("popover", "auto");
+  panel.setAttribute("role", "menu");
+  panel.setAttribute("aria-label", "Adicionar nó");
+  panel._trigger = el._addBtn;
+  panel._items = models.map((model) => {
+    const item = UI.h("button", "ui-menu-item");
+    item.type = "button";
+    item.setAttribute("role", "menuitem");
+    item.append(UI.icon(model.icon, 14), UI.h("span", "ui-menu-text", model.title));
+    item.addEventListener("click", () => {
+      panel.hidePopover();
+      flowAddNode(el, model, at || flowCenterAt(el));
+    });
+    return item;
+  });
+  panel.append(...panel._items);
+  panel.addEventListener("keydown", (ev) => menuKeydown(panel, ev));
+  panel.addEventListener("toggle", (ev) => ev.newState === "closed" && panel.remove());
+  el.append(panel);
+  panel.showPopover();
+  positionPanel(panel, el._addBtn, point ? { point } : { side: "bottom", align: "start" });
+  focusFirstItem(panel);
+}
+
+// ---------------------------------------------------------------- renomear
+
+/** Campo de texto que Enter confirma e Esc cancela; `done(valor)` recebe o texto (ou `null` se cancelou). */
+function flowField(label, value, done) {
+  const input = UI.h("input", "ui-flow-input");
+  input.type = "text";
+  input.value = value;
+  input.maxLength = FLOW_MAX_TEXT;
+  input.setAttribute("aria-label", label);
+  let over = false;
+  const end = (save, keys) => {
+    if (over) return;
+    over = true;
+    done(save ? input.value.trim() : null, keys);
+  };
+  input.addEventListener("keydown", (ev) => {
+    ev.stopPropagation();
+    if (ev.key === "Enter") end(true, true);
+    else if (ev.key === "Escape") end(false, true);
+    else return;
+    ev.preventDefault();
+  });
+  input.addEventListener("blur", () => end(true, false));
+  return input;
+}
+
+function flowRename(el, id) {
+  const title = el._cards.get(id)?.querySelector(".ui-flow-title");
+  const node = el._by.get(id);
+  if (!el._node.p.editable || !title) return;
+  const input = flowField(`Título de ${node.title}`, node.title, (value, keys) => {
+    const before = flowSnapshot(el);
+    if (value) node.title = value;
+    flowRender(el);
+    if (value && flowCommit(el, before)) flowSay(el, `Nó renomeado: ${value}`);
+    if (keys) el._cards.get(id)?.focus({ preventScroll: true });
+  });
+  title.replaceWith(input);
+  input.focus();
+  input.select();
+}
+
+function flowEditLabel(el, edgeId) {
+  const edge = el._m.edges.find((e) => e.id === edgeId);
+  if (!el._node.p.editable || !edge) return;
+  const [a, b] = flowEdgePoints(el, edge);
+  const { mid } = flowCurve(a, b);
+  const input = flowField("Rótulo do cabo", edge.label, (value, keys) => {
+    const before = flowSnapshot(el);
+    input.remove();
+    if (value !== null) edge.label = value;
+    flowPaint(el, keys && edgeId);
+    if (value !== null && flowCommit(el, before)) flowSay(el, value ? `Rótulo do cabo: ${value}` : "Rótulo removido");
+  });
+  input.classList.add("ui-flow-label-input");
+  input.style.left = `${mid.x}px`;
+  input.style.top = `${mid.y}px`;
+  el._stage.append(input);
+  input.focus();
+  input.select();
+}
+
+function flowDblClick(el, ev) {
+  if (!el._node.p.editable || ev.target.closest("button, input")) return;
+  const card = ev.target.closest(".ui-flow-node");
+  const hit = ev.target.closest(".ui-flow-hit");
+  if (ev.target.closest(".ui-flow-title")) return flowRename(el, card.dataset.node);
+  if (hit) return flowEditLabel(el, hit.closest(".ui-flow-wire").dataset.edge);
+  if (card) return;
+  const p = flowPoint(el, ev);
+  flowAddMenu(el, { x: p.wx, y: p.wy }, { x: ev.clientX, y: ev.clientY });
+}
+
+UI.flow = Object.assign(UI.flow || {}, {
+  settle: flowSettle,
+  canon: flowCanon,
+  server: flowServer,
+  addMenu: flowAddMenu,
+  rename: flowRename,
+  editLabel: flowEditLabel,
+  dblclick: flowDblClick,
+});
+
+// ---- src/kinds/flow-keys.js
+// FlowEditor, parte 2: teclado (Tab entre nós, setas movem, Delete, desfazer) e ligar por teclado (tecla C).
+
+const FLOW_BIG_STEP = 5; // quantas casas da grade uma seta com Shift anda
+const FLOW_ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+
+function flowPortEl(el, id, port) {
+  return el._stage.querySelector(`.ui-flow-port.in[data-node="${CSS.escape(id)}"][data-port="${CSS.escape(port)}"]`);
+}
+
+function flowNudge(el, card, ev) {
+  if (!el._node.p.editable) return;
+  const [dx, dy] = FLOW_ARROWS[ev.key];
+  const id = card.dataset.node;
+  const ids = el._selN.has(id) ? [...el._selN] : [id];
+  const step = UI.flow.snap * (ev.shiftKey ? FLOW_BIG_STEP : 1);
+  const before = UI.flow.snapshot(el);
+  for (const i of ids) {
+    const n = el._by.get(i);
+    n.x += dx * step;
+    n.y += dy * step;
+    el._cards.get(i).style.transform = `translate(${n.x}px, ${n.y}px)`;
+  }
+  UI.flow.paint(el);
+  UI.flow.commit(el, before);
+}
+
+// ---------------------------------------------------------------- ligar por teclado
+
+function flowLinkShow(el) {
+  const { id, sp, cands, i } = el._link;
+  for (const p of el._stage.querySelectorAll(".ui-flow-port.hot")) p.classList.remove("hot");
+  const to = cands[i];
+  const src = el._by.get(id);
+  const dst = el._by.get(to.id);
+  flowPortEl(el, to.id, to.port)?.classList.add("hot");
+  const from = UI.flow.portAt(el, src, src.outputs.indexOf(sp), src.outputs.length, true);
+  UI.flow.ghost(el, from, UI.flow.portAt(el, dst, dst.inputs.indexOf(to.port), dst.inputs.length, false));
+  UI.flow.say(el, `Destino ${i + 1} de ${cands.length}: ${dst.title}. Enter liga, Tab troca, Esc cancela`);
+}
+
+function flowLinkStart(el, id) {
+  if (!el._node.p.editable) return;
+  const src = el._by.get(id);
+  const sp = src.outputs[0];
+  const cands = [];
+  for (const n of el._m.nodes)
+    for (const port of n.inputs) {
+      const edge = { source: id, source_port: sp, target: n.id, target_port: port };
+      if (sp && !UI.flow.linkError(el._m, edge)) cands.push({ id: n.id, port });
+    }
+  if (!cands.length) return UI.flow.say(el, `${src.title} não tem destino possível`);
+  el._link = { id, sp, cands, i: 0 };
+  flowLinkShow(el);
+}
+
+function flowLinkEnd(el, confirm) {
+  const { id, sp, cands, i } = el._link;
+  el._link = null;
+  for (const p of el._stage.querySelectorAll(".ui-flow-port.hot")) p.classList.remove("hot");
+  UI.flow.ghost(el);
+  if (confirm) UI.flow.addEdge(el, id, sp, cands[i].id, cands[i].port);
+  else UI.flow.say(el, "Ligação cancelada");
+  el._cards.get(id)?.focus({ preventScroll: true });
+}
+
+function flowLinkKey(el, ev) {
+  const link = el._link;
+  if (ev.key === "Tab") {
+    link.i = (link.i + (ev.shiftKey ? -1 : 1) + link.cands.length) % link.cands.length;
+    flowLinkShow(el);
+  } else if (ev.key === "Enter") flowLinkEnd(el, true);
+  else if (ev.key === "Escape") flowLinkEnd(el, false);
+  else return;
+  ev.preventDefault();
+}
+
+// ---------------------------------------------------------------- teclas
+
+function flowCardKey(el, card, ev) {
+  const id = card.dataset.node;
+  if (ev.key === "Enter") UI.flow.select(el, [id]);
+  else if (ev.key === "F2") UI.flow.rename(el, id);
+  else if (ev.key in FLOW_ARROWS) flowNudge(el, card, ev);
+  else if (ev.key.toLowerCase() === "c" && !ev.ctrlKey && !ev.metaKey) flowLinkStart(el, id);
+  else return;
+  ev.preventDefault();
+}
+
+function flowKey(el, ev) {
+  if (el._link) return flowLinkKey(el, ev);
+  const mod = ev.ctrlKey || ev.metaKey;
+  const key = ev.key.toLowerCase();
+  const card = ev.target.closest?.(".ui-flow-node");
+  const hit = ev.target.closest?.(".ui-flow-hit");
+  if (ev.target.closest?.("input")) return;
+  if (ev.target.closest?.("button") && key !== "delete") return;
+  if (key === " ") el._space = true;
+  else if (mod && (key === "z" || key === "y")) {
+    const redo = key === "y" || ev.shiftKey;
+    UI.flow.restore(el, redo ? el._redo : el._undo, redo ? el._undo : el._redo);
+  } else if (key === "delete" || key === "backspace") {
+    if (card && !el._selN.has(card.dataset.node)) UI.flow.select(el, [card.dataset.node]);
+    if (hit) UI.flow.select(el, [], [hit.closest(".ui-flow-wire").dataset.edge]);
+    UI.flow.remove(el);
+  } else if (key === "+" || key === "=") UI.flow.zoomBy(el, 1.2);
+  else if (key === "-") UI.flow.zoomBy(el, 1 / 1.2);
+  else if (key === "0") UI.flow.fit(el);
+  else if (hit && key === "enter") UI.flow.select(el, [], [hit.closest(".ui-flow-wire").dataset.edge]);
+  else if (hit && key === "f2") UI.flow.editLabel(el, hit.closest(".ui-flow-wire").dataset.edge);
+  else if (card) return flowCardKey(el, card, ev);
+  else return;
+  ev.preventDefault();
+}
+
+UI.flow = Object.assign(UI.flow || {}, { key: flowKey });
+
+// ---- src/kinds/flow-wires.js
+// FlowEditor, parte 1: regra de ligação, geometria dos cabos e minimapa. Compartilhado por UI.flow (flow.js).
+// A regra é a mesma do Python (`link_error` em components/flow.py).
+
+const FLOW_NODE_W = 224; // px de um cartão (o CSS usa a mesma largura via --flow-w)
+const FLOW_ARROW = 8; // px do comprimento da seta
+const FLOW_PORT_R = 6; // px do raio da porta
+const FLOW_BEND_MIN = 40; // px mínimos de curvatura do cabo
+const FLOW_MINI = [132, 84]; // px do minimapa
+const FLOW_MINI_PAD = 80; // px do mundo de folga em volta do minimapa
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+function flowSvg(tag, attrs = {}) {
+  const el = document.createElementNS(SVG_NS, tag);
+  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+  return el;
+}
+
+/** Por que a ligação `edge` não cabe em `m` ("" se cabe): nó ou porta que não existem, a si mesmo, duplicata, ciclo. */
+function flowLinkError(m, edge) {
+  const src = m.nodes.find((n) => n.id === edge.source);
+  const dst = m.nodes.find((n) => n.id === edge.target);
+  if (!src || !dst) return "o cabo liga um nó que não existe";
+  if (!src.outputs.includes(edge.source_port) || !dst.inputs.includes(edge.target_port)) return "porta inexistente";
+  if (edge.source === edge.target) return "um nó não liga a si mesmo";
+  const same = (e) =>
+    e.source === edge.source &&
+    e.source_port === edge.source_port &&
+    e.target === edge.target &&
+    e.target_port === edge.target_port;
+  if (m.edges.some(same)) return "essa ligação já existe";
+  const seen = new Set();
+  const todo = [edge.target];
+  while (todo.length) {
+    const here = todo.pop();
+    if (here === edge.source) return "essa ligação fecharia um ciclo";
+    if (seen.has(here)) continue;
+    seen.add(here);
+    for (const e of m.edges) if (e.source === here) todo.push(e.target);
+  }
+  return "";
+}
+
+/** Posição (no mundo) da porta `i` de `n` do nó, de entrada (`out` falso) ou de saída. */
+function flowPortAt(el, node, i, n, out) {
+  const size = el._size.get(node.id) || { w: FLOW_NODE_W, h: 64 };
+  return { x: node.x + (out ? size.w : 0), y: node.y + (size.h * (i + 1)) / (n + 1) };
+}
+
+/** Curva de Bézier de a até b com a ponta da seta chegando na horizontal; `mid` é o ponto do rótulo. */
+function flowCurve(a, b) {
+  const bend = Math.max(FLOW_BEND_MIN, Math.abs(b.x - a.x) / 2);
+  const tipX = b.x - FLOW_PORT_R - 1;
+  const endX = tipX - FLOW_ARROW;
+  const d = `M${a.x} ${a.y}C${a.x + bend} ${a.y} ${endX - bend} ${b.y} ${endX} ${b.y}`;
+  const arrow = `M${endX} ${b.y - 4}L${tipX} ${b.y}L${endX} ${b.y + 4}z`;
+  return { d, arrow, mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } };
+}
+
+function flowEdgePoints(el, edge) {
+  const by = el._by;
+  const src = by.get(edge.source);
+  const dst = by.get(edge.target);
+  const oi = src.outputs.indexOf(edge.source_port);
+  const ii = dst.inputs.indexOf(edge.target_port);
+  return [flowPortAt(el, src, oi, src.outputs.length, true), flowPortAt(el, dst, ii, dst.inputs.length, false)];
+}
+
+function flowDrawWires(el) {
+  const g = el._wires;
+  g.replaceChildren();
+  for (const edge of el._m.edges) {
+    const [a, b] = flowEdgePoints(el, edge);
+    const { d, arrow, mid } = flowCurve(a, b);
+    const wire = flowSvg("g", { class: "ui-flow-wire", "data-edge": edge.id });
+    wire.classList.toggle("selected", el._selE.has(edge.id));
+    const title = `${el._by.get(edge.source).title} → ${el._by.get(edge.target).title}`;
+    const hit = flowSvg("path", { d, class: "ui-flow-hit", tabindex: 0, role: "button" });
+    hit.setAttribute("aria-label", `Ligação de ${title}${edge.label ? `: ${edge.label}` : ""}`);
+    wire.append(
+      flowSvg("path", { d, class: "ui-flow-line" }),
+      flowSvg("path", { d: arrow, class: "ui-flow-tip" }),
+      hit,
+    );
+    if (edge.label) {
+      const text = flowSvg("text", { x: mid.x, y: mid.y, class: "ui-flow-label" });
+      text.textContent = edge.label;
+      wire.append(text);
+    }
+    g.append(wire);
+  }
+}
+
+/** Caixa do mundo que cobre todos os nós (ou nada: null). */
+function flowBounds(el) {
+  const nodes = el._m.nodes;
+  if (!nodes.length) return null;
+  const box = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+  for (const n of nodes) {
+    const size = el._size.get(n.id) || { w: FLOW_NODE_W, h: 64 };
+    box.x0 = Math.min(box.x0, n.x);
+    box.y0 = Math.min(box.y0, n.y);
+    box.x1 = Math.max(box.x1, n.x + size.w);
+    box.y1 = Math.max(box.y1, n.y + size.h);
+  }
+  return box;
+}
+
+/** O que o minimapa mostra: os nós mais a janela atual, com folga. Guarda a escala em `el._mini` para os cliques. */
+function flowDrawMini(el) {
+  const box = flowBounds(el) || { x0: 0, y0: 0, x1: 1, y1: 1 };
+  const v = el._v;
+  const view = { x0: -v.x / v.k, y0: -v.y / v.k, x1: (el._box.width - v.x) / v.k, y1: (el._box.height - v.y) / v.k };
+  const x0 = Math.min(box.x0, view.x0) - FLOW_MINI_PAD;
+  const y0 = Math.min(box.y0, view.y0) - FLOW_MINI_PAD;
+  const w = Math.max(box.x1, view.x1) + FLOW_MINI_PAD - x0;
+  const h = Math.max(box.y1, view.y1) + FLOW_MINI_PAD - y0;
+  const s = Math.min(FLOW_MINI[0] / w, FLOW_MINI[1] / h);
+  el._mini = { x0, y0, s, ox: (FLOW_MINI[0] - w * s) / 2, oy: (FLOW_MINI[1] - h * s) / 2 };
+  const g = el._miniSvg;
+  g.replaceChildren();
+  for (const n of el._m.nodes) {
+    const size = el._size.get(n.id) || { w: FLOW_NODE_W, h: 64 };
+    const r = flowSvg("rect", { class: `ui-flow-mini-node ${n.kind}`, rx: 2 });
+    flowPlace(r, el._mini, n.x, n.y, size.w, size.h);
+    g.append(r);
+  }
+  const win = flowSvg("rect", { class: "ui-flow-mini-view", rx: 2 });
+  flowPlace(win, el._mini, view.x0, view.y0, view.x1 - view.x0, view.y1 - view.y0);
+  g.append(win);
+}
+
+function flowPlace(rect, mini, x, y, w, h) {
+  rect.setAttribute("x", mini.ox + (x - mini.x0) * mini.s);
+  rect.setAttribute("y", mini.oy + (y - mini.y0) * mini.s);
+  rect.setAttribute("width", Math.max(w * mini.s, 1));
+  rect.setAttribute("height", Math.max(h * mini.s, 1));
+}
+
+UI.flow = Object.assign(UI.flow || {}, {
+  svg: flowSvg,
+  linkError: flowLinkError,
+  portAt: flowPortAt,
+  curve: flowCurve,
+  drawWires: flowDrawWires,
+  drawMini: flowDrawMini,
+  bounds: flowBounds,
+  width: FLOW_NODE_W,
+  mini: FLOW_MINI,
+});
+
+// ---- src/kinds/flow.js
+// FlowEditor: tela com pan e zoom, cartões de nós, cabos, seleção, arrasto, ligação e desfazer.
+// Regra de ligação, geometria e minimapa: flow-wires.js. Teclado: flow-keys.js. Pan e zoom: canvas-view.js.
+
+const FLOW_SNAP = 20; // px da grade de encaixe ao mover nós
+const FLOW_DRAG_MIN = 3; // px que o ponteiro anda antes de um clique virar arrasto
+const FLOW_HISTORY = 50; // quantos passos o Ctrl+Z guarda
+const FLOW_ZOOM_STEP = 1.2;
+const FLOW_STATUS_ICON = { success: "success", error: "destructive" };
+const flowSnapTo = (n) => Math.round(n / FLOW_SNAP) * FLOW_SNAP;
+const flowSnapshot = (el) => JSON.stringify(el._m);
+
+function flowSay(el, text) {
+  el._live.textContent = "";
+  requestAnimationFrame(() => {
+    el._live.textContent = text;
+  });
+}
+
+/** O ponto do ponteiro na tela do editor e no mundo. */
+function flowPoint(el, ev) {
+  const r = el._view.getBoundingClientRect();
+  const x = ev.clientX - r.left;
+  const y = ev.clientY - r.top;
+  return { x, y, wx: (x - el._v.x) / el._v.k, wy: (y - el._v.y) / el._v.k };
+}
+
+// ---------------------------------------------------------------- vista
+
+function flowApplyView(el) {
+  const v = el._v;
+  el._stage.style.transform = `translate(${v.x}px, ${v.y}px) scale(${v.k})`;
+  el._view.style.backgroundSize = `${FLOW_SNAP * v.k}px ${FLOW_SNAP * v.k}px`;
+  el._view.style.backgroundPosition = `${v.x}px ${v.y}px`;
+  el._pct.textContent = `${Math.round(v.k * 100)}%`;
+  UI.flow.drawMini(el);
+}
+
+function flowFit(el) {
+  el._touched = false;
+  const box = UI.flow.bounds(el);
+  if (box) UI.viewport.fit(el._v, box, el._box.width, el._box.height);
+  flowApplyView(el);
+}
+
+function flowZoomBy(el, factor) {
+  el._touched = true;
+  UI.viewport.zoomAt(el._v, el._box.width / 2, el._box.height / 2, factor);
+  flowApplyView(el);
+}
+
+// ---------------------------------------------------------------- cartões
+
+function flowStatusIcon(el, n) {
+  const icons = el._node.p.icons;
+  if (n.status === "running") {
+    const spin = UI.icon(icons["loader-circle"], 14);
+    spin.classList.add("ui-flow-spin");
+    return spin;
+  }
+  return UI.icon(UI.ICONS[FLOW_STATUS_ICON[n.status]], 14);
+}
+
+function flowPorts(card, n) {
+  for (const [dir, names] of [
+    ["in", n.inputs],
+    ["out", n.outputs],
+  ]) {
+    names.forEach((name, i) => {
+      const port = UI.h("span", `ui-flow-port ${dir}`);
+      port.dataset.port = name;
+      port.dataset.node = n.id;
+      port.style.top = `${((i + 1) / (names.length + 1)) * 100}%`;
+      port.title = name;
+      card.append(port);
+    });
+  }
+}
+
+function flowCard(el, n) {
+  const card = UI.h("div", `ui-flow-node ${n.kind}`);
+  card.dataset.node = n.id;
+  card.tabIndex = 0;
+  card.setAttribute("role", "group");
+  card.setAttribute("aria-label", `${n.title}${n.status ? `, ${n.status}` : ""}`);
+  card.style.transform = `translate(${n.x}px, ${n.y}px)`;
+  if (n.status) card.dataset.status = n.status;
+  const head = UI.h("div", "ui-flow-head");
+  const icon = UI.h("span", "ui-flow-icon");
+  icon.append(UI.icon(n.icon, 14));
+  head.append(icon, UI.h("span", "ui-flow-title", n.title));
+  if (n.status) head.append(flowStatusIcon(el, n));
+  if (el._node.p.runnable) {
+    const run = UI.h("button", "ui-flow-run");
+    run.type = "button";
+    run.setAttribute("aria-label", `Executar ${n.title}`);
+    run.append(UI.icon(el._node.p.icons.play, 12));
+    run.addEventListener("click", () => UI.emit(el._node.id, "run", n.id));
+    head.append(run);
+  }
+  card.append(head);
+  if (n.description) card.append(UI.h("p", "ui-flow-desc", n.description));
+  flowPorts(card, n);
+  return card;
+}
+
+/** Tamanho real dos cartões (só existe depois de o editor entrar na página); os cabos dependem dele. */
+function flowMeasure(el) {
+  for (const [id, card] of el._cards) el._size.set(id, { w: card.offsetWidth, h: card.offsetHeight });
+}
+
+function flowRender(el) {
+  const focus = document.activeElement?.closest?.(".ui-flow-node")?.dataset.node;
+  el._by = new Map(el._m.nodes.map((n) => [n.id, n]));
+  for (const old of el._stage.querySelectorAll(".ui-flow-node")) old.remove();
+  el._cards = new Map();
+  for (const n of el._m.nodes) {
+    const card = flowCard(el, n);
+    el._cards.set(n.id, card);
+    el._stage.append(card);
+  }
+  flowMeasure(el);
+  if (focus) el._cards.get(focus)?.focus({ preventScroll: true });
+  flowPaint(el);
+}
+
+/** Cabos, classes de seleção e minimapa (o que muda quando um nó anda ou a seleção troca). */
+function flowPaint(el, focusEdge) {
+  const edge = focusEdge ?? document.activeElement?.closest?.(".ui-flow-wire")?.dataset.edge;
+  for (const [id, card] of el._cards) card.classList.toggle("selected", el._selN.has(id));
+  UI.flow.drawWires(el);
+  UI.flow.drawMini(el);
+  // os cabos são redesenhados: o foco que estava num deles volta para o novo
+  if (edge) el._wires.querySelector(`[data-edge="${CSS.escape(edge)}"] .ui-flow-hit`)?.focus({ preventScroll: true });
+}
+
+// ---------------------------------------------------------------- seleção e histórico
+
+function flowSelect(el, nodes, edges = [], focusEdge) {
+  el._selN = new Set(nodes);
+  el._selE = new Set(edges);
+  flowPaint(el, focusEdge);
+  const one = el._selN.size === 1 && !el._selE.size ? [...el._selN][0] : null;
+  if (one !== el._lastSel) {
+    el._lastSel = one;
+    UI.emit(el._node.id, "select", one);
+  }
+}
+
+function flowEmit(el) {
+  const known = new Map(el._node.p.nodes.map((n) => [n.id, n]));
+  const nodes = el._m.nodes.map((n) => {
+    if (known.has(n.id))
+      return known.get(n.id).title === n.title ? [n.id, n.x, n.y] : [n.id, n.x, n.y, { title: n.title }];
+    const { title, kind, icon_name, description, inputs, outputs } = n;
+    return [n.id, n.x, n.y, { title, kind, icon_name, description, inputs, outputs }];
+  });
+  const edges = el._m.edges.map((e) => [e.id, e.source, e.target, e.source_port, e.target_port, e.label]);
+  UI.emit(el._node.id, "change", { nodes, edges });
+  flowSettle(el);
+}
+
+/** Registra `before` no histórico e avisa o Python, se o modelo mudou desde então. */
+function flowCommit(el, before) {
+  if (flowSnapshot(el) === before) return false;
+  el._pend ??= el._undo.length;
+  el._undo.push(before);
+  if (el._undo.length > FLOW_HISTORY) el._undo.shift();
+  el._redo = [];
+  flowEmit(el);
+  return true;
+}
+
+function flowRestore(el, from, to) {
+  const snap = from.pop();
+  if (snap === undefined) return;
+  to.push(flowSnapshot(el));
+  el._m = JSON.parse(snap);
+  const ids = new Set(el._m.nodes.map((n) => n.id));
+  const edges = new Set(el._m.edges.map((e) => e.id));
+  el._selN = new Set([...el._selN].filter((id) => ids.has(id)));
+  el._selE = new Set([...el._selE].filter((id) => edges.has(id)));
+  flowRender(el);
+  flowEmit(el);
+}
+
+function flowDelete(el) {
+  if (!el._node.p.editable || !(el._selN.size || el._selE.size)) return;
+  const before = flowSnapshot(el);
+  const m = el._m;
+  m.nodes = m.nodes.filter((n) => !el._selN.has(n.id));
+  m.edges = m.edges.filter((e) => !el._selE.has(e.id) && !el._selN.has(e.source) && !el._selN.has(e.target));
+  el._selN = new Set();
+  el._selE = new Set();
+  flowRender(el);
+  flowCommit(el, before);
+  flowSelect(el, []);
+}
+
+function flowAddEdge(el, source, sp, target, tp) {
+  const edge = { id: "", source, target, source_port: sp, target_port: tp, label: "" };
+  const why = UI.flow.linkError(el._m, edge);
+  if (why) return flowSay(el, `Ligação recusada: ${why}`);
+  const used = new Set(el._m.edges.map((e) => e.id));
+  let n = el._m.edges.length + 1;
+  while (used.has(`e${n}`)) n++;
+  edge.id = `e${n}`;
+  const before = flowSnapshot(el);
+  el._m.edges.push(edge);
+  flowPaint(el);
+  flowCommit(el, before);
+  flowSay(el, `Ligado: ${el._by.get(source).title} a ${el._by.get(target).title}`);
+}
+
+// ---------------------------------------------------------------- ponteiro
+
+function flowMoveNodes(el, ids, dx, dy, from) {
+  for (const id of ids) {
+    const n = el._by.get(id);
+    n.x = flowSnapTo(from.get(id).x + dx);
+    n.y = flowSnapTo(from.get(id).y + dy);
+    el._cards.get(id).style.transform = `translate(${n.x}px, ${n.y}px)`;
+  }
+  flowPaint(el);
+}
+
+function flowDragNodes(el, ev) {
+  const ids = [...el._selN];
+  const from = new Map(ids.map((id) => [id, { x: el._by.get(id).x, y: el._by.get(id).y }]));
+  const before = flowSnapshot(el);
+  let moved = false;
+  UI.viewport.track(
+    ev,
+    (_e, dx, dy) => {
+      moved ||= Math.hypot(dx, dy) > FLOW_DRAG_MIN;
+      if (moved) flowMoveNodes(el, ids, dx / el._v.k, dy / el._v.k, from);
+    },
+    () => moved && flowCommit(el, before),
+  );
+}
+
+function flowPickNode(el, card, ev, onHead) {
+  const id = card.dataset.node;
+  if (ev.shiftKey) {
+    const next = new Set(el._selN);
+    if (!next.delete(id)) next.add(id);
+    flowSelect(el, next, el._selE);
+    return;
+  }
+  if (!el._selN.has(id) || el._selE.size) flowSelect(el, [id]);
+  if (onHead && el._node.p.editable) flowDragNodes(el, ev);
+}
+
+function flowPickEdge(el, hit, ev) {
+  const id = hit.closest(".ui-flow-wire").dataset.edge;
+  const edges = new Set(ev.shiftKey ? el._selE : []);
+  if (!edges.delete(id)) edges.add(id);
+  flowSelect(el, ev.shiftKey ? el._selN : [], edges, id);
+}
+
+function flowPan(el, ev, clearOnClick) {
+  ev.preventDefault();
+  const v0 = { ...el._v };
+  let moved = false;
+  el._touched = true;
+  el.classList.add("panning");
+  UI.viewport.track(
+    ev,
+    (_e, dx, dy) => {
+      moved ||= Math.hypot(dx, dy) > FLOW_DRAG_MIN;
+      el._v.x = v0.x + dx;
+      el._v.y = v0.y + dy;
+      flowApplyView(el);
+    },
+    () => {
+      el.classList.remove("panning");
+      if (!moved && clearOnClick) flowSelect(el, []);
+    },
+  );
+}
+
+function flowMarquee(el, ev) {
+  const start = flowPoint(el, ev);
+  const base = new Set(el._selN);
+  const box = el._marquee;
+  box.hidden = false;
+  UI.viewport.track(
+    ev,
+    (e) => {
+      const p = flowPoint(el, e);
+      const [x0, x1] = [Math.min(start.wx, p.wx), Math.max(start.wx, p.wx)];
+      const [y0, y1] = [Math.min(start.wy, p.wy), Math.max(start.wy, p.wy)];
+      Object.assign(box.style, {
+        left: `${Math.min(start.x, p.x)}px`,
+        top: `${Math.min(start.y, p.y)}px`,
+        width: `${Math.abs(p.x - start.x)}px`,
+        height: `${Math.abs(p.y - start.y)}px`,
+      });
+      const hit = el._m.nodes.filter((n) => {
+        const s = el._size.get(n.id);
+        return n.x < x1 && n.x + s.w > x0 && n.y < y1 && n.y + s.h > y0;
+      });
+      flowSelect(el, new Set([...base, ...hit.map((n) => n.id)]));
+    },
+    () => {
+      box.hidden = true;
+    },
+  );
+}
+
+function flowGhost(el, from, to) {
+  el._ghost.setAttribute("d", from && to ? UI.flow.curve(from, { x: to.x + 7, y: to.y }).d : "");
+}
+
+function flowConnect(el, port, ev) {
+  ev.preventDefault();
+  const sid = port.dataset.node;
+  const src = el._by.get(sid);
+  const sp = port.dataset.port;
+  const from = UI.flow.portAt(el, src, src.outputs.indexOf(sp), src.outputs.length, true);
+  const ports = [...el._stage.querySelectorAll(".ui-flow-port.in")];
+  const test = (p) =>
+    !UI.flow.linkError(el._m, {
+      source: sid,
+      source_port: sp,
+      target: p.dataset.node,
+      target_port: p.dataset.port,
+    });
+  for (const p of ports) p.classList.toggle("ok", test(p));
+  el.classList.add("linking");
+  let over = null;
+  UI.viewport.track(
+    ev,
+    (e) => {
+      const p = flowPoint(el, e);
+      flowGhost(el, from, { x: p.wx, y: p.wy });
+      over = document.elementFromPoint(e.clientX, e.clientY)?.closest(".ui-flow-port.in") || null;
+      for (const q of ports) q.classList.toggle("hot", q === over && q.classList.contains("ok"));
+    },
+    () => {
+      el.classList.remove("linking");
+      for (const q of ports) q.classList.remove("ok", "hot");
+      flowGhost(el);
+      if (over) flowAddEdge(el, sid, sp, over.dataset.node, over.dataset.port);
+    },
+  );
+}
+
+function flowDown(el, ev) {
+  if (ev.target.closest("button, input")) return;
+  if (ev.button === 1 || (ev.button === 0 && el._space)) return flowPan(el, ev, false);
+  if (ev.button !== 0) return;
+  const port = ev.target.closest(".ui-flow-port.out");
+  const hit = ev.target.closest(".ui-flow-hit");
+  const card = ev.target.closest(".ui-flow-node");
+  if (port && el._node.p.editable) return flowConnect(el, port, ev);
+  if (hit) return flowPickEdge(el, hit, ev);
+  if (card) return flowPickNode(el, card, ev, !!ev.target.closest(".ui-flow-head"));
+  if (ev.shiftKey) return flowMarquee(el, ev);
+  flowPan(el, ev, true);
+}
+
+// ---------------------------------------------------------------- montagem
+
+function flowButton(label, child, onClick) {
+  const b = UI.h("button", "ui-flow-btn");
+  b.type = "button";
+  b.setAttribute("aria-label", label);
+  if (child instanceof Node) b.append(child);
+  else b.textContent = child;
+  b.addEventListener("click", onClick);
+  return b;
+}
+
+function flowChrome(el, icons) {
+  const bar = UI.h("div", "ui-flow-controls");
+  el._pct = flowButton("Zoom 100%", "100%", () => {
+    el._touched = true;
+    UI.viewport.zoomAt(el._v, el._box.width / 2, el._box.height / 2, 1 / el._v.k);
+    flowApplyView(el);
+  });
+  bar.append(
+    flowButton("Diminuir o zoom", UI.icon(icons.minus, 14), () => flowZoomBy(el, 1 / FLOW_ZOOM_STEP)),
+    el._pct,
+    flowButton("Aumentar o zoom", UI.icon(icons.plus, 14), () => flowZoomBy(el, FLOW_ZOOM_STEP)),
+    flowButton("Ajustar à tela", UI.icon(icons.maximize, 14), () => flowFit(el)),
+  );
+  const mini = UI.h("div", "ui-flow-mini");
+  el._miniSvg = UI.flow.svg("svg", { width: UI.flow.mini[0], height: UI.flow.mini[1], "aria-hidden": "true" });
+  mini.append(el._miniSvg);
+  mini.addEventListener("pointerdown", (ev) => {
+    const move = (e) => {
+      el._touched = true;
+      const r = mini.getBoundingClientRect();
+      const m = el._mini;
+      const wx = (e.clientX - r.left - m.ox) / m.s + m.x0;
+      const wy = (e.clientY - r.top - m.oy) / m.s + m.y0;
+      el._v.x = el._box.width / 2 - wx * el._v.k;
+      el._v.y = el._box.height / 2 - wy * el._v.k;
+      flowApplyView(el);
+    };
+    move(ev);
+    UI.viewport.track(ev, move);
+  });
+  return [bar, mini];
+}
+
+/** Botão "Adicionar" (só com `palette`): abre o menu de modelos; o nó nasce no centro da vista. */
+function flowAddBar(el) {
+  const bar = UI.h("div", "ui-flow-addbar");
+  const btn = UI.h("button", "ui-flow-btn");
+  btn.type = "button";
+  btn.setAttribute("aria-haspopup", "menu");
+  btn.append(UI.icon(el._node.p.icons.plus, 14), UI.h("span", "", "Adicionar"));
+  btn.addEventListener("click", () => flowAddMenu(el));
+  el._addBtn = btn;
+  bar.hidden = !el._node.p.editable;
+  bar.append(btn);
+  return bar;
+}
+
+function flowBuild(el, node) {
+  const view = UI.h("div", "ui-flow-view");
+  const stage = UI.h("div", "ui-flow-stage");
+  const svg = UI.flow.svg("svg", { class: "ui-flow-svg", "aria-hidden": "true" });
+  el._wires = UI.flow.svg("g");
+  el._ghost = UI.flow.svg("path", { class: "ui-flow-ghost" });
+  svg.append(el._wires, el._ghost);
+  stage.append(svg);
+  el._marquee = UI.h("div", "ui-flow-marquee");
+  el._marquee.hidden = true;
+  el._live = UI.h("div", "ui-flow-live");
+  el._live.setAttribute("aria-live", "polite");
+  view.append(stage, el._marquee);
+  Object.assign(el, { _view: view, _stage: stage, _node: node });
+  el.append(view, el._live, ...flowChrome(el, node.p.icons));
+  if (node.p.palette?.length) el.append(flowAddBar(el));
+}
+
+function flowWatch(el) {
+  let first = true;
+  const watcher = new ResizeObserver(() => {
+    if (!el.isConnected) return watcher.disconnect(); // o editor saiu da página: o observador sai junto
+    el._box = { width: el._view.clientWidth, height: el._view.clientHeight };
+    if (first) {
+      flowMeasure(el);
+      flowPaint(el);
+    }
+    if (el._box.width && (first || !el._touched)) {
+      first = false;
+      flowFit(el);
+    } else flowApplyView(el);
+  });
+  watcher.observe(el._view);
+}
+
+UI.kind("flow", {
+  leaf: true,
+  create(node) {
+    const el = UI.h("div", "ui-flow");
+    const p = node.p;
+    el.setAttribute("aria-label", p.label || "Editor de fluxo");
+    Object.assign(el, { _m: { nodes: structuredClone(p.nodes), edges: structuredClone(p.edges) } });
+    Object.assign(el, { _v: UI.viewport.make(), _size: new Map(), _box: { width: 0, height: 0 } });
+    Object.assign(el, { _selN: new Set(), _selE: new Set(), _undo: [], _redo: [], _lastSel: null });
+    flowBuild(el, node);
+    el._view.addEventListener("pointerdown", (ev) => flowDown(el, ev));
+    el._view.addEventListener("dblclick", (ev) => flowDblClick(el, ev));
+    el._view.addEventListener(
+      "wheel",
+      (ev) => {
+        ev.preventDefault();
+        el._touched = true;
+        if (UI.viewport.wheel(ev, el._v, el._view.getBoundingClientRect())) flowApplyView(el);
+      },
+      { passive: false },
+    );
+    el.addEventListener("keydown", (ev) => UI.flow.key(el, ev));
+    el.addEventListener("keyup", (ev) => ev.key === " " && (el._space = false));
+    return el;
+  },
+  mounted(el) {
+    el._box = { width: el._view.clientWidth, height: el._view.clientHeight };
+    flowRender(el);
+    flowWatch(el);
+  },
+  update(el, prop) {
+    if (!["nodes", "edges", "editable", "runnable"].includes(prop)) return false;
+    const server = flowServer(el);
+    const same = flowCanon(el._m) === flowCanon(server);
+    if (same && prop !== "editable" && prop !== "runnable") return true;
+    if (!same) el._m = server;
+    if (el._addBtn) el._addBtn.parentElement.hidden = !el._node.p.editable;
+    el._selN = new Set([...el._selN].filter((id) => el._m.nodes.some((n) => n.id === id)));
+    el._selE = new Set([...el._selE].filter((id) => el._m.edges.some((e) => e.id === id)));
+    flowRender(el);
+    return true;
+  },
+});
+
+UI.flow = Object.assign(UI.flow || {}, {
+  select: flowSelect,
+  commit: flowCommit,
+  snapshot: flowSnapshot,
+  render: flowRender,
+  paint: flowPaint,
+  remove: flowDelete,
+  addEdge: flowAddEdge,
+  restore: flowRestore,
+  zoomBy: flowZoomBy,
+  fit: flowFit,
+  say: flowSay,
+  applyView: flowApplyView,
+  ghost: flowGhost,
+  snap: FLOW_SNAP,
+});
+
 // ---- src/kinds/form.js
 // Entrada: botão, campo de texto, switch (e os demais controles de formulário).
 
@@ -5162,6 +7273,1583 @@ UI.kind("form", {
     return el;
   },
 });
+
+// ---- src/kinds/graph-sim.js
+// Graph, parte 1: simulação de forças (repulsão por grade espacial, mola, centro, amortecimento).
+// Sem DOM: recebe o número de nós e os pares de índices, e mexe em x/y. Usada por graph.js via UI.graph.
+
+const GRAPH_CUTOFF = 110; // px do mundo: além disto dois nós não se repelem (e a grade usa este lado)
+const GRAPH_REPULSION = 1400; // força de repulsão a 1px de distância (cai com o quadrado)
+const GRAPH_LINK_LEN = 90; // px de repouso da mola de uma aresta
+const GRAPH_LINK_K = 0.08; // rigidez da mola
+const GRAPH_CENTER_K = 0.015; // puxão para o centro
+const GRAPH_DAMPING = 0.78; // fração da velocidade que sobra a cada passo
+const GRAPH_ALPHA_DECAY = 0.985; // o "calor" cai assim a cada passo
+const GRAPH_ALPHA_MIN = 0.01; // abaixo disto a simulação para
+const GRAPH_SPIRAL = 22; // px entre os nós da posição inicial em espiral
+const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
+const GRAPH_CELL_KEY = 100003;
+
+function graphCreate(n, links, old) {
+  const sim = {
+    n,
+    links,
+    x: new Float64Array(n),
+    y: new Float64Array(n),
+    vx: new Float64Array(n),
+    vy: new Float64Array(n),
+    fixed: new Uint8Array(n),
+    next: new Int32Array(n),
+    alpha: 1,
+  };
+  for (let i = 0; i < n; i++) {
+    const r = GRAPH_SPIRAL * Math.sqrt(i + 0.5);
+    sim.x[i] = old?.[i]?.x ?? r * Math.cos(i * GOLDEN_ANGLE);
+    sim.y[i] = old?.[i]?.y ?? r * Math.sin(i * GOLDEN_ANGLE);
+  }
+  return sim;
+}
+
+/** Repulsão só entre nós de células vizinhas (lado = GRAPH_CUTOFF): custo ~ n em vez de n². */
+function graphRepel(sim) {
+  const { n, x, y, vx, vy, next } = sim;
+  const head = new Map();
+  const cell = (v) => Math.floor(v / GRAPH_CUTOFF);
+  for (let i = 0; i < n; i++) {
+    const key = cell(x[i]) * GRAPH_CELL_KEY + cell(y[i]);
+    next[i] = head.get(key) ?? -1;
+    head.set(key, i);
+  }
+  const cut2 = GRAPH_CUTOFF * GRAPH_CUTOFF;
+  for (let i = 0; i < n; i++) {
+    const cx = cell(x[i]);
+    const cy = cell(y[i]);
+    for (let gx = cx - 1; gx <= cx + 1; gx++)
+      for (let gy = cy - 1; gy <= cy + 1; gy++)
+        for (let j = head.get(gx * GRAPH_CELL_KEY + gy) ?? -1; j >= 0; j = next[j]) {
+          if (j <= i) continue; // cada par uma vez; a força vale para os dois lados
+          let dx = x[i] - x[j];
+          let dy = y[i] - y[j];
+          let d2 = dx * dx + dy * dy;
+          if (d2 >= cut2) continue;
+          if (d2 < 0.01) {
+            dx = (i - j) * 0.01;
+            dy = 0.01;
+            d2 = dx * dx + dy * dy;
+          }
+          const f = (GRAPH_REPULSION * sim.alpha) / (d2 * Math.sqrt(d2));
+          vx[i] += dx * f;
+          vy[i] += dy * f;
+          vx[j] -= dx * f;
+          vy[j] -= dy * f;
+        }
+  }
+}
+
+function graphStep(sim) {
+  const { n, x, y, vx, vy, fixed, links, alpha } = sim;
+  graphRepel(sim);
+  for (let l = 0; l < links.length; l++) {
+    const [a, b] = links[l];
+    const dx = x[b] - x[a];
+    const dy = y[b] - y[a];
+    const d = Math.hypot(dx, dy) || 0.01;
+    const f = ((d - GRAPH_LINK_LEN) * GRAPH_LINK_K * alpha) / d;
+    vx[a] += dx * f;
+    vy[a] += dy * f;
+    vx[b] -= dx * f;
+    vy[b] -= dy * f;
+  }
+  for (let i = 0; i < n; i++) {
+    vx[i] -= x[i] * GRAPH_CENTER_K * alpha;
+    vy[i] -= y[i] * GRAPH_CENTER_K * alpha;
+    if (fixed[i]) {
+      vx[i] = 0;
+      vy[i] = 0;
+      continue;
+    }
+    vx[i] *= GRAPH_DAMPING;
+    vy[i] *= GRAPH_DAMPING;
+    x[i] += vx[i];
+    y[i] += vy[i];
+  }
+  sim.alpha *= GRAPH_ALPHA_DECAY;
+  return sim.alpha > GRAPH_ALPHA_MIN;
+}
+
+/** Roda passos até esfriar ou acabar o tempo (ms); devolve true se ainda está quente. */
+function graphRun(sim, ms) {
+  const end = performance.now() + ms;
+  let hot = true;
+  while (hot && performance.now() < end) hot = graphStep(sim);
+  return hot;
+}
+
+UI.graph = Object.assign(UI.graph || {}, {
+  create: graphCreate,
+  step: graphStep,
+  run: graphRun,
+  min: GRAPH_ALPHA_MIN,
+});
+
+// ---- src/kinds/graph.js
+// Graph: grafo de notas ligadas em <canvas>. Simulação de forças em graph-sim.js (UI.graph); pan e zoom em canvas-view.js.
+
+const GRAPH_RADIUS = 5; // px do mundo de um nó de size 1
+const GRAPH_LABEL_K = 0.8; // abaixo deste zoom os rótulos somem
+const GRAPH_FONT_PX = 12;
+const GRAPH_HIT_PAD = 4; // px da tela de folga ao acertar um nó
+const GRAPH_DRAG_MIN = 3; // px antes de um clique virar arrasto
+const GRAPH_REHEAT = 0.3; // calor ao arrastar um nó
+const GRAPH_SETTLE_MS = 250; // tempo máximo dos passos de uma vez (montagem e movimento reduzido)
+const GRAPH_FIT_MAX_K = 1.6; // zoom máximo ao ajustar à tela
+const GRAPH_DIM = 0.14; // opacidade do que não é vizinho do nó sob o ponteiro
+const GRAPH_REFIT_EVERY = 12; // quadros entre reajustes enquanto o usuário não mexeu na vista
+const GRAPH_PALETTE = ["--chart-1", "--chart-2", "--chart-3", "--chart-4", "--chart-5"];
+const GRAPH_TOKENS = ["--foreground", "--muted-foreground", "--background", "--primary", "--ring"];
+const graphCalm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+function graphReadColors(el) {
+  const css = getComputedStyle(el);
+  const read = (name) => css.getPropertyValue(name).trim() || "gray";
+  el._c = Object.fromEntries(GRAPH_TOKENS.map((t) => [t, read(t)]));
+  el._palette = GRAPH_PALETTE.map(read);
+  el._font = `${GRAPH_FONT_PX}px ${css.fontFamily}`;
+}
+
+// ---------------------------------------------------------------- dados
+
+function graphLoad(el) {
+  const p = el._node.p;
+  const old = el._ids && new Map(el._ids.map((id, i) => [id, { x: el._sim.x[i], y: el._sim.y[i] }]));
+  el._data = p.nodes;
+  el._ids = p.nodes.map((n) => n.id);
+  el._idx = new Map(el._ids.map((id, i) => [id, i]));
+  el._adj = p.nodes.map(() => []);
+  for (const [a, b] of p.links) {
+    el._adj[a].push(b);
+    el._adj[b].push(a);
+  }
+  const groups = [...new Set(p.nodes.map((n) => n.group).filter(Boolean))];
+  el._color = p.nodes.map((n) => (n.group ? groups.indexOf(n.group) % GRAPH_PALETTE.length : -1));
+  el._r = p.nodes.map((n) => GRAPH_RADIUS * Math.sqrt(n.size));
+  el._sim = UI.graph.create(p.nodes.length, p.links, old && p.nodes.map((n) => old.get(n.id)));
+  el._hover = -1;
+  el._sel = p.selected == null ? -1 : (el._idx.get(p.selected) ?? -1);
+  el._focus = Math.min(el._focus ?? -1, p.nodes.length - 1);
+  graphList(el);
+}
+
+function graphList(el) {
+  const items = el._data.map((n, i) => {
+    const li = UI.h("li", "ui-graph-item", `${n.label}, ${el._adj[i].length} ligações`);
+    li.id = `${el._uid}-${i}`;
+    li.setAttribute("role", "option");
+    li.setAttribute("aria-selected", String(i === el._sel));
+    return li;
+  });
+  el._list.replaceChildren(...items);
+  graphActive(el);
+}
+
+function graphActive(el) {
+  if (el._focus >= 0) el._list.setAttribute("aria-activedescendant", `${el._uid}-${el._focus}`);
+  else el._list.removeAttribute("aria-activedescendant");
+}
+
+// ---------------------------------------------------------------- desenho
+
+const graphWorld = (el, ev) => {
+  const r = el._canvas.getBoundingClientRect();
+  return { x: (ev.clientX - r.left - el._v.x) / el._v.k, y: (ev.clientY - r.top - el._v.y) / el._v.k };
+};
+
+function graphNodeAt(el, ev) {
+  const w = graphWorld(el, ev);
+  const { x, y } = el._sim;
+  for (let i = el._sim.n - 1; i >= 0; i--) {
+    const reach = el._r[i] + GRAPH_HIT_PAD / el._v.k;
+    if ((x[i] - w.x) ** 2 + (y[i] - w.y) ** 2 <= reach * reach) return i;
+  }
+  return -1;
+}
+
+function graphLit(el) {
+  const listFocused = document.activeElement === el._list;
+  const at = el._hover >= 0 ? el._hover : listFocused ? el._focus : -1;
+  return at >= 0 ? new Set([at, ...el._adj[at]]) : null;
+}
+
+function graphEdges(el, lit, at) {
+  const { ctx, _c: c, _sim: sim } = el;
+  ctx.lineWidth = 1 / el._v.k;
+  for (const strong of [false, true]) {
+    ctx.beginPath();
+    for (const [a, b] of sim.links) {
+      if (lit && (a === at || b === at) !== strong) continue;
+      if (!lit && strong) continue;
+      ctx.moveTo(sim.x[a], sim.y[a]);
+      ctx.lineTo(sim.x[b], sim.y[b]);
+    }
+    ctx.strokeStyle = strong ? c["--foreground"] : c["--muted-foreground"];
+    ctx.globalAlpha = strong ? 0.85 : lit ? GRAPH_DIM * 0.6 : 0.4;
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+}
+
+function graphNodes(el, lit) {
+  const { ctx, _c: c, _sim: sim, _v: v } = el;
+  const listFocused = document.activeElement === el._list;
+  for (let i = 0; i < sim.n; i++) {
+    const r = Math.max(el._r[i], 2 / v.k);
+    ctx.globalAlpha = lit && !lit.has(i) ? GRAPH_DIM : 1;
+    ctx.beginPath();
+    ctx.arc(sim.x[i], sim.y[i], r, 0, 2 * Math.PI);
+    ctx.fillStyle = el._color[i] < 0 ? c["--muted-foreground"] : el._palette[el._color[i]];
+    ctx.fill();
+    const ring = i === el._sel ? c["--primary"] : listFocused && i === el._focus ? c["--ring"] : null;
+    if (ring || i === el._hover) {
+      ctx.lineWidth = 2 / v.k;
+      ctx.strokeStyle = ring || c["--foreground"];
+      ctx.beginPath();
+      ctx.arc(sim.x[i], sim.y[i], r + 3 / v.k, 0, 2 * Math.PI);
+      ctx.stroke();
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+
+function graphLabels(el, lit) {
+  const { ctx, _c: c, _sim: sim, _v: v } = el;
+  const always = new Set([el._hover, el._sel, document.activeElement === el._list ? el._focus : -1]);
+  const crowd = el._node.p.labels && v.k >= GRAPH_LABEL_K;
+  ctx.font = el._font;
+  ctx.textAlign = "center";
+  ctx.lineWidth = 3;
+  ctx.lineJoin = "round";
+  for (let i = 0; i < sim.n; i++) {
+    if (!(always.has(i) || (crowd && (!lit || lit.has(i))))) continue;
+    const sx = sim.x[i] * v.k + v.x;
+    const sy = sim.y[i] * v.k + v.y + el._r[i] * v.k + GRAPH_FONT_PX;
+    if (sx < 0 || sy < 0 || sx > el._w || sy > el._h + GRAPH_FONT_PX) continue;
+    ctx.globalAlpha = lit && !lit.has(i) ? GRAPH_DIM : 1;
+    ctx.strokeStyle = c["--background"];
+    ctx.strokeText(el._data[i].label, sx, sy);
+    ctx.fillStyle = c["--foreground"];
+    ctx.fillText(el._data[i].label, sx, sy);
+  }
+  ctx.globalAlpha = 1;
+}
+
+function graphDraw(el) {
+  const { ctx, _v: v, _dpr: dpr } = el;
+  const lit = graphLit(el);
+  const at = el._hover >= 0 ? el._hover : document.activeElement === el._list ? el._focus : -1;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, el._w, el._h);
+  ctx.setTransform(dpr * v.k, 0, 0, dpr * v.k, dpr * v.x, dpr * v.y);
+  graphEdges(el, lit, at);
+  graphNodes(el, lit);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  graphLabels(el, lit);
+}
+
+// ---------------------------------------------------------------- laço
+
+function graphFit(el) {
+  const { x, y, n } = el._sim;
+  if (!n || !el._w) return;
+  const box = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+  for (let i = 0; i < n; i++) {
+    box.x0 = Math.min(box.x0, x[i]);
+    box.y0 = Math.min(box.y0, y[i]);
+    box.x1 = Math.max(box.x1, x[i]);
+    box.y1 = Math.max(box.y1, y[i]);
+  }
+  UI.viewport.fit(el._v, box, el._w, el._h, GRAPH_FIT_MAX_K);
+}
+
+function graphFrame(el) {
+  el._raf = 0;
+  if (!el.isConnected) return;
+  if (el._visible && el._sim.alpha > UI.graph.min) {
+    el._hot = UI.graph.step(el._sim); // um passo por quadro: esfria em ~5 s
+    el._frames = (el._frames || 0) + 1;
+    if (!el._touched && (!el._hot || el._frames % GRAPH_REFIT_EVERY === 0)) graphFit(el);
+  }
+  graphDraw(el);
+  if (el._visible && el._sim.alpha > UI.graph.min) graphSchedule(el);
+}
+
+function graphSchedule(el) {
+  if (!el._raf) el._raf = requestAnimationFrame(() => graphFrame(el));
+}
+
+/** Esquenta a simulação (com movimento reduzido, resolve tudo de uma vez e desenha só o resultado). */
+function graphKick(el, alpha = 1) {
+  el._sim.alpha = Math.max(el._sim.alpha, alpha);
+  if (graphCalm()) {
+    UI.graph.run(el._sim, GRAPH_SETTLE_MS);
+    if (!el._touched) graphFit(el);
+  }
+  graphSchedule(el);
+}
+
+function graphResize(el) {
+  const r = el._canvas.getBoundingClientRect();
+  el._dpr = window.devicePixelRatio || 1;
+  el._w = Math.round(r.width);
+  el._h = Math.round(r.height);
+  el._canvas.width = Math.round(el._w * el._dpr);
+  el._canvas.height = Math.round(el._h * el._dpr);
+  if (!el._touched) graphFit(el);
+  graphSchedule(el);
+}
+
+// ---------------------------------------------------------------- ponteiro
+
+function graphSelect(el, i) {
+  el._sel = i;
+  el._focus = i;
+  graphActive(el);
+  for (const [k, li] of [...el._list.children].entries()) li.setAttribute("aria-selected", String(k === i));
+  graphSchedule(el);
+  if (i >= 0) UI.emit(el._node.id, "select", el._ids[i]);
+}
+
+function graphDragNode(el, i, ev) {
+  const start = graphWorld(el, ev);
+  const sim = el._sim;
+  const from = { x: sim.x[i], y: sim.y[i] };
+  let moved = false;
+  sim.fixed[i] = 1;
+  UI.viewport.track(
+    ev,
+    (e, dx, dy) => {
+      moved ||= Math.hypot(dx, dy) > GRAPH_DRAG_MIN;
+      if (!moved) return;
+      const w = graphWorld(el, e);
+      sim.x[i] = from.x + w.x - start.x;
+      sim.y[i] = from.y + w.y - start.y;
+      graphKick(el, GRAPH_REHEAT);
+    },
+    () => {
+      sim.fixed[i] = 0;
+      if (!moved) graphSelect(el, i);
+      else graphKick(el, GRAPH_REHEAT);
+    },
+  );
+}
+
+function graphPan(el, ev) {
+  const v0 = { ...el._v };
+  el._canvas.classList.add("panning");
+  UI.viewport.track(
+    ev,
+    (_e, dx, dy) => {
+      el._touched = true;
+      el._v.x = v0.x + dx;
+      el._v.y = v0.y + dy;
+      graphDraw(el);
+    },
+    () => el._canvas.classList.remove("panning"),
+  );
+}
+
+function graphHover(el, ev) {
+  const i = ev.type === "pointerleave" ? -1 : graphNodeAt(el, ev);
+  if (i === el._hover) return;
+  el._hover = i;
+  el._canvas.classList.toggle("over", i >= 0);
+  graphSchedule(el);
+}
+
+// ---------------------------------------------------------------- teclado
+
+function graphKey(el, ev) {
+  const n = el._sim.n;
+  const move = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[ev.key];
+  if (move !== undefined && n) el._focus = Math.max(0, Math.min(n - 1, el._focus < 0 ? 0 : el._focus + move));
+  else if (ev.key === "Home") el._focus = 0;
+  else if (ev.key === "End") el._focus = n - 1;
+  else if (ev.key === "Enter" && el._focus >= 0) graphSelect(el, el._focus);
+  else return;
+  ev.preventDefault();
+  graphActive(el);
+  graphReveal(el);
+  graphSchedule(el);
+}
+
+/** Anda com a vista se o nó focado saiu da tela. */
+function graphReveal(el) {
+  const i = el._focus;
+  if (i < 0) return;
+  const sx = el._sim.x[i] * el._v.k + el._v.x;
+  const sy = el._sim.y[i] * el._v.k + el._v.y;
+  if (sx >= 0 && sy >= 0 && sx <= el._w && sy <= el._h) return;
+  el._touched = true;
+  el._v.x = el._w / 2 - el._sim.x[i] * el._v.k;
+  el._v.y = el._h / 2 - el._sim.y[i] * el._v.k;
+}
+
+// ---------------------------------------------------------------- montagem
+
+function graphWatch(el) {
+  // os observadores só começam depois de o elemento entrar na página (antes, o primeiro aviso vem errado)
+  new ResizeObserver(() => {
+    if (!el._watching) {
+      el._watching = true;
+      new IntersectionObserver(([entry]) => {
+        el._visible = entry.isIntersecting;
+        graphSchedule(el);
+      }).observe(el);
+    }
+    graphReadColors(el);
+    graphResize(el);
+  }).observe(el);
+  const theme = new MutationObserver(() => {
+    if (!el.isConnected) return theme.disconnect();
+    graphReadColors(el);
+    graphSchedule(el);
+  });
+  theme.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "style"] });
+}
+
+let graphSeq = 0;
+
+UI.kind("graph", {
+  leaf: true,
+  create(node) {
+    const el = UI.h("div", "ui-graph");
+    el._uid = `ui-graph-${++graphSeq}`;
+    el._canvas = UI.h("canvas", "ui-graph-canvas");
+    el._canvas.setAttribute("role", "img");
+    el._canvas.setAttribute("aria-label", `${node.p.label || "Grafo de notas"}: ${node.p.nodes.length} nós`);
+    el._list = UI.h("ul", "ui-graph-list");
+    el._list.setAttribute("role", "listbox");
+    el._list.setAttribute("aria-label", node.p.label || "Notas ligadas");
+    el._list.tabIndex = 0;
+    el.append(el._canvas, el._list);
+    Object.assign(el, { _v: UI.viewport.make(), _w: 0, _h: 0, _dpr: 1, _visible: true, _touched: false });
+    el.ctx = el._canvas.getContext("2d");
+    return el;
+  },
+  mounted(el, node) {
+    el._node = node;
+    graphReadColors(el);
+    graphLoad(el);
+    el._canvas.addEventListener("pointerdown", (ev) => {
+      if (ev.button !== 0) return;
+      const i = graphNodeAt(el, ev);
+      if (i >= 0) graphDragNode(el, i, ev);
+      else graphPan(el, ev);
+    });
+    for (const type of ["pointermove", "pointerleave"]) el._canvas.addEventListener(type, (ev) => graphHover(el, ev));
+    el._canvas.addEventListener("dblclick", (ev) => {
+      if (graphNodeAt(el, ev) >= 0) return;
+      el._touched = false;
+      graphFit(el);
+      graphDraw(el);
+    });
+    el._canvas.addEventListener(
+      "wheel",
+      (ev) => {
+        ev.preventDefault();
+        el._touched = true;
+        UI.viewport.wheel(ev, el._v, el._canvas.getBoundingClientRect(), true);
+        graphDraw(el);
+      },
+      { passive: false },
+    );
+    el._list.addEventListener("keydown", (ev) => graphKey(el, ev));
+    for (const type of ["focus", "blur"]) el._list.addEventListener(type, () => graphSchedule(el));
+    graphResize(el);
+    graphKick(el);
+    graphWatch(el);
+  },
+  update(el, prop) {
+    if (prop === "selected") {
+      el._sel = el._node.p.selected == null ? -1 : (el._idx.get(el._node.p.selected) ?? -1);
+      for (const [k, li] of [...el._list.children].entries()) li.setAttribute("aria-selected", String(k === el._sel));
+    } else if (prop === "nodes" || prop === "links") {
+      const p = el._node.p;
+      const same =
+        JSON.stringify(p.nodes) === JSON.stringify(el._data) &&
+        JSON.stringify(p.links) === JSON.stringify(el._sim.links);
+      if (same) return true;
+      graphLoad(el);
+      graphKick(el, GRAPH_REHEAT);
+    } else if (prop !== "labels") return false;
+    graphSchedule(el);
+    return true;
+  },
+});
+
+// ---- src/kinds/grid-edit.js
+// DataGrid, parte 1: tipos de célula, edição no lugar, seletor de opções e área de transferência.
+// A grade em si (montagem, seleção, teclado, colunas) está em grid.js.
+
+const GRID_TONES = ["info", "success", "warning", "destructive", "secondary", "outline"];
+const GRID_MAX_PASTE = 2000; // células de uma colagem; o Python recusa mais
+const GRID_URL = /^(https?:\/\/\S+|mailto:\S+)$/i;
+const GRID_YES = new Set(["true", "sim", "1", "x", "s", "yes"]);
+const GRID_NO = new Set(["false", "não", "nao", "0", "", "n", "no"]);
+const GRID_EMPTY = { text: "", url: "", checkbox: false, multi: [] };
+
+const gridPad = (n) => String(n).padStart(2, "0");
+const gridNorm = (v) => (v === "" || (Array.isArray(v) && !v.length) ? null : (v ?? null));
+const gridSame = (a, b) => JSON.stringify(gridNorm(a)) === JSON.stringify(gridNorm(b));
+const gridEmpty = (col) => GRID_EMPTY[col.type] ?? null;
+const gridCanEdit = (el, col) => !!el._node.p.editable && col.editable !== false;
+
+function gridDateText(iso) {
+  const hit = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || "");
+  return hit ? `${hit[3]}/${hit[2]}/${hit[1]}` : "";
+}
+
+function gridDateIso(text) {
+  const t = text.trim();
+  let y;
+  let m;
+  let d;
+  const br = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(t);
+  const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(t);
+  if (br) [, d, m, y] = br;
+  else if (iso) [, y, m, d] = iso;
+  else return null;
+  const when = new Date(Date.UTC(+y, +m - 1, +d));
+  const real = when.getUTCFullYear() === +y && when.getUTCMonth() === +m - 1 && when.getUTCDate() === +d;
+  return real ? `${y}-${gridPad(m)}-${gridPad(d)}` : null;
+}
+
+/** O valor como texto: o que o campo de edição mostra e o que vai para a área de transferência. */
+function gridText(col, v) {
+  if (v == null) return "";
+  if (col.type === "number") return String(v).replace(".", ",");
+  if (col.type === "checkbox") return v ? "true" : "false";
+  if (col.type === "multi") return v.join(", ");
+  if (col.type === "date") return gridDateText(v);
+  return String(v);
+}
+
+function gridNumber(text) {
+  const t = text.trim().replace(/\s/g, "");
+  if (!t) return null;
+  const plain = t.includes(",") ? t.replace(/\./g, "").replace(",", ".") : t;
+  return /^[+-]?(\d+\.?\d*|\.\d+)$/.test(plain) ? Number(plain) : Number.NaN;
+}
+
+function gridOption(col, text) {
+  const t = text.trim().toLowerCase();
+  return col.options.find((o) => o.toLowerCase() === t);
+}
+
+function gridParseMulti(col, text) {
+  const out = [];
+  for (const part of text.split(/[,;]/)) {
+    if (!part.trim()) continue;
+    const opt = gridOption(col, part);
+    if (opt === undefined) return null;
+    if (!out.includes(opt)) out.push(opt);
+  }
+  return { value: out };
+}
+
+/** Texto -> `{value}` do tipo da coluna, ou `null` se não serve (o campo marca erro; a colagem pula a célula). */
+function gridParse(col, text) {
+  let hit;
+  switch (col.type) {
+    case "number": {
+      const n = gridNumber(text);
+      hit = Number.isNaN(n) ? null : { value: n };
+      break;
+    }
+    case "checkbox": {
+      const t = text.trim().toLowerCase();
+      hit = GRID_YES.has(t) ? { value: true } : GRID_NO.has(t) ? { value: false } : null;
+      break;
+    }
+    case "select": {
+      const opt = text.trim() ? gridOption(col, text) : null;
+      hit = opt === undefined ? null : { value: opt };
+      break;
+    }
+    case "multi":
+      hit = gridParseMulti(col, text);
+      break;
+    case "date": {
+      const iso = text.trim() ? gridDateIso(text) : null;
+      hit = iso === null && text.trim() ? null : { value: iso };
+      break;
+    }
+    case "url":
+      hit = !text.trim() || GRID_URL.test(text.trim()) ? { value: text.trim() } : null;
+      break;
+    default:
+      hit = { value: text };
+  }
+  return hit && col.required && gridNorm(hit.value) === null ? null : hit;
+}
+
+function gridBadge(col, opt) {
+  return UI.h("span", `ui-badge ${GRID_TONES[col.options.indexOf(opt) % GRID_TONES.length]}`, opt);
+}
+
+/** Desenha o valor dentro da célula, conforme o tipo. */
+function gridPaint(cell, col, v) {
+  const kids = [];
+  if (col.type === "checkbox") {
+    const wrap = UI.h("span", "ui-grid-box");
+    const box = UI.h("input", "ui-checkbox");
+    box.type = "checkbox";
+    box.checked = !!v;
+    box.tabIndex = -1;
+    box.disabled = cell.hasAttribute("aria-readonly");
+    box.setAttribute("aria-label", col.title);
+    wrap.append(box);
+    kids.push(wrap);
+  } else if (col.type === "select" && v) kids.push(gridBadge(col, v));
+  else if (col.type === "multi" && v?.length) kids.push(...v.map((o) => gridBadge(col, o)));
+  else if (col.type === "number" && v != null) {
+    kids.push(UI.h("span", "ui-grid-text", v.toLocaleString("pt-BR", { maximumFractionDigits: 10 })));
+  } else if (v != null && v !== "" && col.type !== "select" && col.type !== "multi") {
+    kids.push(UI.h("span", col.type === "url" ? "ui-grid-text ui-grid-link" : "ui-grid-text", gridText(col, v)));
+  }
+  cell.replaceChildren(...kids);
+}
+
+/** Aplica as edições `[linha, coluna, valor]` na hora e manda o Python validar; se ele não grava, `gridSettle` desfaz. */
+function gridCommit(el, edits) {
+  const out = [];
+  for (const [r, c, value] of edits) {
+    const col = el._cols[c];
+    const row = el._rows[r];
+    if (!gridCanEdit(el, col) || gridSame(row.v[col.key], value)) continue;
+    row.v[col.key] = value;
+    gridPaint(el._cells[r][c], col, value);
+    out.push([row.id, col.key, value]);
+  }
+  if (!out.length) return;
+  // o Python recusa mais de GRID_MAX_PASTE células por evento: um intervalo grande vai em lotes
+  const lots = Math.ceil(out.length / GRID_MAX_PASTE);
+  for (let i = 0; i < out.length; i += GRID_MAX_PASTE) UI.emit(el._node.id, "edit", out.slice(i, i + GRID_MAX_PASTE));
+  if (lots > 1) gridSay(el, `${out.length} células alteradas em ${lots} lotes.`);
+  gridSettle(el);
+}
+
+/** Abre o link de uma célula `url` pelo caminho dos links externos da lib (o clique em <a> que `00-core.js` trata). */
+function gridOpenLink(el, r, c) {
+  const href = el._rows[r].v[el._cols[c].key];
+  if (typeof href !== "string" || !GRID_URL.test(href)) return;
+  const a = UI.h("a");
+  a.href = href;
+  a.rel = "noopener";
+  a.hidden = true;
+  el.append(a);
+  a.click();
+  a.remove();
+}
+
+// ---------------------------------------------------------------- campo de edição
+
+function gridEdit(el, r, c, seed) {
+  const col = el._cols[c];
+  if (el._editing || !gridCanEdit(el, col) || col.type === "checkbox") return;
+  if (col.type === "select" || col.type === "multi") return gridPicker(el, r, c, seed);
+  const cell = el._cells[r][c];
+  const input = UI.h("input", "ui-grid-input");
+  input.type = "text";
+  input.value = seed ?? gridText(col, el._rows[r].v[col.key]);
+  input.setAttribute("aria-label", col.title);
+  if (col.type === "number") input.inputMode = "decimal";
+  if (col.type === "date") input.placeholder = "dd/mm/aaaa";
+  const ed = { id: el._rows[r].id, key: col.key, r, c, input };
+  el._editing = ed;
+  cell.classList.add("editing");
+  cell.replaceChildren(input);
+  if (col.type === "date" && el._node.p.calendar_icon) cell.append(gridCalButton(el, ed));
+  input.focus();
+  input.setSelectionRange(input.value.length, input.value.length);
+  input.addEventListener("keydown", (ev) => gridEditKey(el, ed, ev));
+  input.addEventListener("input", () => input.removeAttribute("aria-invalid"));
+  input.addEventListener("blur", () => {
+    if (el._editing === ed && !ed.moving && !ed.pop && !gridFinish(el, true)) gridFinish(el, false);
+  });
+}
+
+/** Fecha o campo; `save` grava o texto (devolve false e marca erro se ele não serve). */
+function gridFinish(el, save) {
+  const ed = el._editing;
+  const col = el._cols[ed.c];
+  const parsed = save ? gridParse(col, ed.input.value) : null;
+  if (save && !parsed) {
+    ed.input.setAttribute("aria-invalid", "true");
+    return false;
+  }
+  el._editing = null;
+  const cell = el._cells[ed.r][ed.c];
+  cell.classList.remove("editing");
+  gridPaint(cell, col, el._rows[ed.r].v[col.key]);
+  if (parsed) gridCommit(el, [[ed.r, ed.c, parsed.value]]);
+  return true;
+}
+
+function gridEditKey(el, ed, ev) {
+  ev.stopPropagation();
+  if (ev.key === "ArrowDown" && ed.openCal) {
+    ev.preventDefault();
+    return ed.openCal();
+  }
+  const move = { Enter: [ev.shiftKey ? -1 : 1, 0], Tab: [0, ev.shiftKey ? -1 : 1] }[ev.key];
+  if (ev.key !== "Escape" && !move) return;
+  ev.preventDefault();
+  if (!gridFinish(el, ev.key !== "Escape")) return;
+  if (move) gridMove(el, move[0], move[1], false);
+  else gridFocusCur(el);
+}
+
+// ---------------------------------------------------------------- calendário da célula `date`
+
+function gridCalButton(el, ed) {
+  const b = UI.h("button", "ui-grid-cal");
+  b.type = "button";
+  b.tabIndex = -1;
+  b.setAttribute("aria-label", "Abrir calendário");
+  b.setAttribute("aria-haspopup", "dialog");
+  b.append(UI.icon(el._node.p.calendar_icon, 14));
+  b.addEventListener("pointerdown", (ev) => ev.preventDefault()); // o campo mantém o foco
+  ed.openCal = () => gridCalendar(el, ed);
+  b.addEventListener("click", ed.openCal);
+  return b;
+}
+
+function gridCalendar(el, ed) {
+  if (ed.pop) return ed.pop.hidePopover();
+  const pop = UI.h("div", "ui-grid-picker ui-grid-calendar");
+  pop.setAttribute("popover", "auto");
+  pop.setAttribute("role", "dialog");
+  pop.setAttribute("aria-label", "Escolher data");
+  const cal = buildCalendar({
+    value: gridDateIso(ed.input.value) || "",
+    onPick: (iso) => {
+      ed.input.value = gridDateText(iso);
+      ed.pop = null;
+      pop.hidePopover();
+      if (el._editing === ed && !gridFinish(el, true)) gridFinish(el, false);
+      gridFocusCur(el);
+    },
+  });
+  pop.append(cal);
+  pop.addEventListener("toggle", (ev) => {
+    if (ev.newState !== "closed") return;
+    pop.remove();
+    if (ed.pop !== pop) return;
+    ed.pop = null;
+    if (el._editing === ed) ed.input.focus();
+  });
+  ed.pop = pop;
+  el.append(pop);
+  pop.showPopover();
+  positionPanel(pop, el._cells[ed.r][ed.c], { side: "bottom", align: "start", gap: 2 });
+  cal._cal.focus();
+}
+
+// ---------------------------------------------------------------- seletor de opções (select e multi)
+
+function gridPicker(el, r, c, seed) {
+  const col = el._cols[c];
+  const multi = col.type === "multi";
+  const pop = UI.h("div", "ui-grid-picker");
+  pop.setAttribute("popover", "auto");
+  const input = UI.h("input", "ui-grid-search");
+  input.placeholder = multi ? "Buscar ou marcar…" : "Buscar…";
+  input.setAttribute("aria-label", `Opções de ${col.title}`);
+  input.setAttribute("role", "combobox");
+  input.setAttribute("aria-expanded", "true");
+  const list = UI.h("div", "ui-grid-options");
+  list.setAttribute("role", "listbox");
+  list.id = `ui-grid-list-${el._node.id}`;
+  input.setAttribute("aria-controls", list.id);
+  if (multi) list.setAttribute("aria-multiselectable", "true");
+  input.value = seed ?? "";
+  pop.append(input, list);
+  const ed = { id: el._rows[r].id, key: col.key, r, c, picker: true, pop };
+  el._editing = ed;
+  let items = [];
+  let active = 0;
+  const current = () => el._rows[ed.r].v[col.key];
+  const picked = (opt) => (multi ? (current() || []).includes(opt) : current() === opt);
+  const choose = (opt) => {
+    if (opt === null) gridCommit(el, [[ed.r, ed.c, gridEmpty(col)]]);
+    else if (multi) {
+      const now = current() || [];
+      gridCommit(el, [[ed.r, ed.c, now.includes(opt) ? now.filter((o) => o !== opt) : [...now, opt]]]);
+    } else gridCommit(el, [[ed.r, ed.c, opt]]);
+    if (multi && opt !== null) paint();
+    else pop.hidePopover();
+  };
+  const paint = () => {
+    const q = input.value.trim().toLowerCase();
+    items = col.options.filter((o) => o.toLowerCase().includes(q));
+    if (!col.required && !q && gridNorm(current()) !== null) items.push(null);
+    active = Math.max(0, Math.min(active, items.length - 1));
+    list.replaceChildren(
+      ...items.map((opt, i) => {
+        const row = UI.h(
+          "div",
+          `ui-option${opt !== null && picked(opt) ? " selected" : ""}${i === active ? " active" : ""}`,
+        );
+        row.id = `${list.id}-${i}`;
+        row.setAttribute("role", "option");
+        row.setAttribute("aria-selected", String(opt !== null && picked(opt)));
+        row.append(opt === null ? UI.h("span", "ui-grid-clear", "Limpar") : gridBadge(col, opt));
+        if (opt !== null && picked(opt)) {
+          const mark = UI.h("span", "ui-option-check");
+          mark.append(UI.icon(UI.ICONS.check, 14));
+          row.append(mark);
+        }
+        row.addEventListener("pointerdown", (ev) => {
+          ev.preventDefault(); // o campo de busca mantém o foco
+          choose(opt);
+        });
+        return row;
+      }),
+    );
+    if (!items.length) list.append(UI.h("div", "ui-option-empty", "Nenhuma opção"));
+    input.setAttribute("aria-activedescendant", items.length ? `${list.id}-${active}` : "");
+    list.children[active]?.scrollIntoView?.({ block: "nearest" });
+  };
+  input.addEventListener("input", () => {
+    active = 0;
+    paint();
+  });
+  input.addEventListener("keydown", (ev) => {
+    const step = { ArrowDown: 1, ArrowUp: -1 }[ev.key];
+    if (step) {
+      active = (active + step + items.length) % Math.max(items.length, 1);
+      paint();
+    } else if (ev.key === "Enter" && items.length) choose(items[active]);
+    else if (ev.key === "Tab" || ev.key === "Escape") pop.hidePopover();
+    else return;
+    ev.preventDefault();
+  });
+  pop.addEventListener("toggle", (ev) => {
+    if (ev.newState !== "closed") return;
+    pop.remove();
+    el._editing = null;
+    gridFocusCur(el);
+  });
+  // a linha pode mudar de índice (ou a coluna de lugar) enquanto o seletor está aberto: reposiciona na célula nova
+  ed.place = () => {
+    const cell = el._cells[ed.r][ed.c];
+    pop.style.minWidth = `${Math.max(cell.offsetWidth, 208)}px`;
+    positionPanel(pop, cell, { side: "bottom", align: "start", gap: 2 });
+    paint();
+  };
+  el.append(pop);
+  pop.showPopover();
+  ed.place();
+  input.focus();
+}
+
+// ---------------------------------------------------------------- área de transferência (TSV)
+
+function gridCopy(el, ev) {
+  if (el._editing || !el._cur) return;
+  const [r0, c0, r1, c1] = gridRange(el);
+  const lines = [];
+  for (let r = r0; r <= r1; r++) {
+    const cells = [];
+    for (let c = c0; c <= c1; c++) {
+      cells.push(gridText(el._cols[c], el._rows[r].v[el._cols[c].key]).replace(/[\t\r\n]+/g, " "));
+    }
+    lines.push(cells.join("\t"));
+  }
+  ev.clipboardData.setData("text/plain", lines.join("\n"));
+  ev.preventDefault();
+}
+
+function gridPaste(el, ev) {
+  if (el._editing || !el._cur) return;
+  ev.preventDefault();
+  const text = ev.clipboardData.getData("text/plain").replace(/\r\n?/g, "\n").replace(/\n$/, "");
+  const edits = [];
+  let rows = 0;
+  let cols = 0;
+  text.split("\n").forEach((line, i) => {
+    const r = el._cur.r + i;
+    if (r >= el._rows.length) return;
+    rows = i + 1;
+    line.split("\t").forEach((part, j) => {
+      const c = el._cur.c + j;
+      if (c >= el._cols.length) return;
+      cols = Math.max(cols, j + 1);
+      const hit = gridCanEdit(el, el._cols[c]) ? gridParse(el._cols[c], part) : null;
+      if (hit) edits.push([r, c, hit.value]);
+    });
+  });
+  gridCommit(el, edits.slice(0, GRID_MAX_PASTE));
+  if (edits.length > GRID_MAX_PASTE)
+    gridSay(el, `Colagem cortada: só as primeiras ${GRID_MAX_PASTE} de ${edits.length} células.`);
+  if (rows && cols) {
+    el._anchor = { ...el._cur };
+    gridSetCur(el, el._cur.r + rows - 1, el._cur.c + cols - 1, true);
+  }
+}
+
+// usadas por grid.js: o Biome olha um arquivo por vez e as daria como sem uso
+UI.gridEdit = { gridOpenLink, gridEdit, gridCopy, gridPaste };
+
+// ---- src/kinds/grid.js
+// DataGrid: grade editável. Montagem, seleção, teclado, colunas e menu da linha.
+// Tipos de célula, edição, seletor de opções e área de transferência: grid-edit.js.
+
+const GRID_COL_W = 160; // px de uma coluna sem width
+const GRID_MIN_COL = 56; // px mínimos ao redimensionar
+const GRID_CHECK_W = 40; // px da coluna de marcar linhas
+const GRID_SETTLE = 600; // ms até refazer a grade com os dados do Python, se ele não respondeu à edição
+const GRID_DRAG = 5; // px que o ponteiro anda antes de o clique virar arrasto
+const GRID_PAGE = 10; // linhas de PageUp e PageDown
+const GRID_KEY_W = 16; // px de uma Alt+Shift+seta na largura da coluna
+
+const gridClone = (rows) => rows.map((r) => ({ id: r.id, v: { ...r.v } }));
+const gridClamp = (n, lo, hi) => Math.max(lo, Math.min(n, hi));
+/** Uma posição da grade: índices e também o id da linha e a chave da coluna, que sobrevivem a um novo desenho. */
+const gridAt = (el, r, c) => ({ r, c, id: el._rows[r]?.id, key: el._cols[c]?.key });
+
+function gridSay(el, text) {
+  el._live.textContent = "";
+  requestAnimationFrame(() => {
+    el._live.textContent = text;
+  });
+}
+
+// ---------------------------------------------------------------- colunas
+
+function gridOrdered(el) {
+  const cols = el._node.p.columns || [];
+  const by = new Map(cols.map((c) => [c.key, c]));
+  const keys = (el._order || []).filter((k) => by.has(k));
+  for (const c of cols) if (!keys.includes(c.key)) keys.push(c.key);
+  el._order = keys;
+  return keys.map((k) => by.get(k));
+}
+
+const gridWidth = (el, col) => el._w[col.key] ?? col.width ?? GRID_COL_W;
+
+function gridTemplate(el) {
+  const widths = el._cols.map((c) => gridWidth(el, c));
+  const last = widths.pop();
+  const lastCol = last === undefined ? [] : [`minmax(${last}px, 1fr)`];
+  return [`${GRID_CHECK_W}px`, ...widths.map((w) => `${w}px`), ...lastCol].join(" ");
+}
+
+function gridEmitColumns(el) {
+  UI.emit(
+    el._node.id,
+    "columns",
+    el._cols.map((c) => [c.key, el._w[c.key] != null ? Math.round(el._w[c.key]) : (c.width ?? null)]),
+  );
+}
+
+function gridResizeStart(el, col, ev) {
+  ev.preventDefault();
+  ev.stopPropagation();
+  const x0 = ev.clientX;
+  const w0 = gridWidth(el, col);
+  const handle = ev.currentTarget;
+  handle.setPointerCapture(ev.pointerId);
+  const move = (e) => {
+    el._w[col.key] = Math.max(GRID_MIN_COL, w0 + e.clientX - x0);
+    el._table.style.setProperty("--gcols", gridTemplate(el));
+  };
+  const stop = () => {
+    handle.removeEventListener("pointermove", move);
+    handle.removeEventListener("pointerup", stop);
+    handle.removeEventListener("pointercancel", stop);
+    if (el._w[col.key] !== undefined && el._w[col.key] !== w0) gridEmitColumns(el);
+  };
+  handle.addEventListener("pointermove", move);
+  handle.addEventListener("pointerup", stop);
+  handle.addEventListener("pointercancel", stop);
+}
+
+// Segurar e arrastar o cabeçalho troca a coluna de lugar (ponteiro, nunca o arrastar nativo do HTML5).
+function gridReorderStart(el, cell, ev) {
+  if (ev.button !== 0 || ev.target.closest(".ui-grid-resize")) return;
+  const cells = [...el._head.querySelectorAll(".ui-grid-head-cell[data-c]")];
+  const boxes = cells.map((c) => c.getBoundingClientRect());
+  const from = cells.indexOf(cell);
+  const x0 = ev.clientX;
+  let to = from;
+  let moving = false;
+  const move = (e) => {
+    const dx = e.clientX - x0;
+    if (!moving && Math.abs(dx) < GRID_DRAG) return;
+    moving = true;
+    cell.classList.add("dragging");
+    el._head.classList.add("reordering");
+    cell.style.transform = `translateX(${dx}px)`;
+    const mid = boxes[from].left + boxes[from].width / 2 + dx;
+    const over = boxes.findIndex((b) => mid >= b.left && mid < b.right);
+    to = over < 0 ? (mid < boxes[0].left ? 0 : cells.length - 1) : over;
+    cells.forEach((other, i) => {
+      if (other === cell) return;
+      const shift = from < to && i > from && i <= to ? -1 : to < from && i >= to && i < from ? 1 : 0;
+      other.style.transform = shift ? `translateX(${shift * boxes[from].width}px)` : "";
+    });
+  };
+  const stop = (e) => {
+    document.removeEventListener("pointermove", move);
+    document.removeEventListener("pointerup", stop);
+    document.removeEventListener("pointercancel", stop);
+    if (!moving) return;
+    el._head.classList.remove("reordering");
+    if (e.type !== "pointerup" || to === from) {
+      for (const c of cells) c.style.transform = "";
+      cell.classList.remove("dragging");
+      return;
+    }
+    const [col] = el._order.splice(from, 1);
+    el._order.splice(to, 0, col);
+    gridRender(el);
+    gridEmitColumns(el);
+  };
+  document.addEventListener("pointermove", move);
+  document.addEventListener("pointerup", stop);
+  document.addEventListener("pointercancel", stop);
+}
+
+function gridHeadCell(el, col, c) {
+  const cell = UI.h("div", "ui-grid-head-cell");
+  cell.setAttribute("role", "columnheader");
+  cell.setAttribute("aria-colindex", String(c + 2));
+  cell.dataset.c = String(c);
+  cell.tabIndex = -1;
+  cell._h = c;
+  cell.append(UI.h("span", "ui-grid-head-title", col.title));
+  if (col.required) cell.append(UI.h("span", "ui-grid-req", "*"));
+  cell.addEventListener("pointerdown", (ev) => gridReorderStart(el, cell, ev));
+  const grip = UI.h("span", "ui-grid-resize");
+  grip.setAttribute("aria-hidden", "true");
+  grip.addEventListener("pointerdown", (ev) => gridResizeStart(el, col, ev));
+  cell.append(grip);
+  return cell;
+}
+
+function gridCheckAll(el, on) {
+  el._checked = on ? new Set(el._rows.map((r) => r.id)) : new Set();
+  gridPaintChecks(el);
+  gridSay(el, on ? "Todas as linhas marcadas." : "Marcação das linhas removida.");
+}
+
+function gridRenderHead(el) {
+  const check = UI.h("div", "ui-grid-head-cell ui-grid-checkcell");
+  check.setAttribute("role", "columnheader");
+  check.setAttribute("aria-colindex", "1");
+  check.tabIndex = -1;
+  check._h = -1;
+  const all = UI.h("input", "ui-checkbox");
+  all.type = "checkbox";
+  all.tabIndex = -1;
+  all.setAttribute("aria-label", "Selecionar todas as linhas");
+  all.addEventListener("change", () => gridCheckAll(el, all.checked));
+  el._all = all;
+  check.append(all);
+  el._head.replaceChildren(check, ...el._cols.map((col, c) => gridHeadCell(el, col, c)));
+  el._table.style.setProperty("--gcols", gridTemplate(el));
+  el._table.setAttribute("aria-colcount", String(el._cols.length + 1));
+}
+
+// ---------------------------------------------------------------- linhas
+
+function gridPaintChecks(el) {
+  for (const [r, row] of el._rowEls.entries()) {
+    const on = el._checked.has(el._rows[r].id);
+    row.classList.toggle("checked", on);
+    row.firstChild.firstChild.checked = on;
+  }
+  const n = el._checked.size;
+  el._all.checked = n > 0 && n === el._rows.length;
+  el._all.indeterminate = n > 0 && n < el._rows.length;
+}
+
+function gridRowEl(el, row, r) {
+  const rowEl = UI.h("div", "ui-grid-row");
+  rowEl.setAttribute("role", "row");
+  rowEl.setAttribute("aria-rowindex", String(r + 2));
+  rowEl._r = r;
+  const check = UI.h("div", "ui-grid-cell ui-grid-checkcell");
+  check.setAttribute("role", "gridcell");
+  check.setAttribute("aria-colindex", "1");
+  check.tabIndex = -1;
+  check._r = r;
+  check._chk = true;
+  el._checks[r] = check;
+  const box = UI.h("input", "ui-checkbox");
+  box.type = "checkbox";
+  box.tabIndex = -1;
+  box.setAttribute("aria-label", `Selecionar linha ${r + 1}`);
+  box.addEventListener("change", () => {
+    el._checked[box.checked ? "add" : "delete"](row.id);
+    gridPaintChecks(el);
+  });
+  check.append(box);
+  rowEl.append(check);
+  const cells = el._cols.map((col, c) => {
+    const cell = UI.h("div", `ui-grid-cell type-${col.type}`);
+    cell.setAttribute("role", "gridcell");
+    cell.setAttribute("aria-colindex", String(c + 2));
+    cell.setAttribute("aria-selected", "false");
+    if (!gridCanEdit(el, col)) cell.setAttribute("aria-readonly", "true");
+    cell.tabIndex = -1;
+    cell._r = r;
+    cell._c = c;
+    gridPaint(cell, col, row.v[col.key]);
+    return cell;
+  });
+  rowEl.append(...cells);
+  el._cells[r] = cells;
+  return rowEl;
+}
+
+function gridRenderBody(el) {
+  const had = el._cur;
+  const hadAnchor = el._anchor;
+  const focused = el._table.contains(document.activeElement) && !el._editing;
+  el._cells = [];
+  el._checks = [];
+  el._lit = [];
+  el._tab = null;
+  el._rowEls = el._rows.map((row, r) => gridRowEl(el, row, r));
+  el._body.replaceChildren(...el._rowEls);
+  el._table.setAttribute("aria-rowcount", String(el._rows.length + 1));
+  const ids = new Set(el._rows.map((r) => r.id));
+  el._checked = new Set([...el._checked].filter((id) => ids.has(id)));
+  gridPaintChecks(el);
+  if (!el._rows.length || !el._cols.length) {
+    el._cur = null;
+    return;
+  }
+  const find = (at) => {
+    const r = Math.max(
+      0,
+      el._rows.findIndex((row) => row.id === at?.id),
+    );
+    const c = Math.max(
+      0,
+      el._cols.findIndex((col) => col.key === at?.key),
+    );
+    return gridAt(el, r, c);
+  };
+  el._anchor = find(hadAnchor);
+  const { r, c } = find(had);
+  gridSetCur(el, r, c, true, focused);
+}
+
+/** Refaz a grade sem perder a edição aberta: o campo (ou seletor) segue a linha pelo id e a coluna pela chave.
+ * Se a linha sumiu, fecha sem gravar. */
+function gridKeepEditing(el, render) {
+  const ed = el._editing;
+  if (!ed) return render();
+  ed.moving = true;
+  ed.sel = ed.input ? [ed.input.selectionStart, ed.input.selectionEnd] : null;
+  ed.kids = ed.input ? [...el._cells[ed.r][ed.c].children] : null;
+  render();
+  ed.moving = false;
+  const r = el._rows.findIndex((row) => row.id === ed.id);
+  const c = el._cols.findIndex((col) => col.key === ed.key);
+  if (r < 0 || c < 0) {
+    gridSay(el, "A linha mudou no servidor: a edição foi descartada.");
+    if (ed.pop) return ed.pop.hidePopover();
+    el._editing = null;
+    return;
+  }
+  ed.r = r;
+  ed.c = c;
+  if (ed.place) return ed.place();
+  const cell = el._cells[r][c];
+  cell.classList.add("editing");
+  cell.replaceChildren(...ed.kids);
+  ed.input.focus();
+  ed.input.setSelectionRange(...ed.sel);
+}
+
+function gridRender(el) {
+  gridKeepEditing(el, () => {
+    el._cols = gridOrdered(el);
+    gridRenderHead(el);
+    gridRenderBody(el);
+  });
+}
+
+// Se o Python não respondeu à edição (handler que ignora, ou valor recusado), volta ao que ele mandou por último.
+function gridSettle(el) {
+  clearTimeout(el._settle);
+  el._settle = setTimeout(() => {
+    if (!el.isConnected) return;
+    if (el._editing) return gridSettle(el);
+    if (JSON.stringify(el._rows) === JSON.stringify(el._node.p.rows)) return;
+    el._rows = gridClone(el._node.p.rows);
+    gridRenderBody(el);
+    gridSay(el, "Valor recusado: a célula voltou ao anterior.");
+  }, GRID_SETTLE);
+}
+
+// ---------------------------------------------------------------- seleção e foco
+
+function gridRange(el) {
+  const { _anchor: a, _cur: b } = el;
+  return [Math.min(a.r, b.r), Math.min(a.c, b.c), Math.max(a.r, b.r), Math.max(a.c, b.c)];
+}
+
+function gridPaintSel(el) {
+  for (const cell of el._lit) {
+    cell.classList.remove("in-range", "active");
+    cell.setAttribute("aria-selected", "false");
+  }
+  el._lit = [];
+  if (!el._cur) return;
+  const [r0, c0, r1, c1] = gridRange(el);
+  const multi = r0 !== r1 || c0 !== c1;
+  for (let r = r0; r <= r1; r++) {
+    for (let c = c0; c <= c1; c++) {
+      const cell = el._cells[r][c];
+      cell.classList.add("in-range");
+      cell.setAttribute("aria-selected", "true");
+      el._lit.push(cell);
+    }
+  }
+  el._table.classList.toggle("ranged", multi);
+  const cur = el._cells[el._cur.r][el._cur.c];
+  cur.classList.add("active");
+  if (el._tab && el._tab !== cur) el._tab.tabIndex = -1;
+  cur.tabIndex = 0;
+  el._tab = cur;
+}
+
+function gridFocusCur(el) {
+  if (el._cur) el._cells[el._cur.r][el._cur.c].focus();
+}
+
+function gridSetCur(el, r, c, extend, focus = true) {
+  if (!el._rows.length || !el._cols.length) return;
+  el._cur = gridAt(el, gridClamp(r, 0, el._rows.length - 1), gridClamp(c, 0, el._cols.length - 1));
+  if (!extend) el._anchor = { ...el._cur };
+  gridPaintSel(el);
+  if (focus) gridFocusCur(el);
+}
+
+function gridMove(el, dr, dc, extend) {
+  if (el._cur) gridSetCur(el, el._cur.r + dr, el._cur.c + dc, extend);
+}
+
+// Tab anda como numa planilha (quebra de linha nas pontas); nas pontas da grade o foco sai.
+function gridTab(el, back, ev) {
+  const { r, c } = el._cur;
+  const at = r * el._cols.length + c + (back ? -1 : 1);
+  if (at < 0 || at >= el._rows.length * el._cols.length) return;
+  ev.preventDefault();
+  gridSetCur(el, Math.floor(at / el._cols.length), at % el._cols.length, false);
+}
+
+function gridEachInRange(el, fn) {
+  const [r0, c0, r1, c1] = gridRange(el);
+  for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) fn(r, c);
+}
+
+function gridClear(el) {
+  const edits = [];
+  gridEachInRange(el, (r, c) => {
+    if (!el._cols[c].required) edits.push([r, c, gridEmpty(el._cols[c])]);
+  });
+  gridCommit(el, edits);
+}
+
+function gridToggle(el) {
+  const edits = [];
+  const first = el._rows[el._cur.r].v[el._cols[el._cur.c].key];
+  gridEachInRange(el, (r, c) => {
+    if (el._cols[c].type === "checkbox") edits.push([r, c, !first]);
+  });
+  gridCommit(el, edits);
+}
+
+function gridDelete(el, ids) {
+  if (!el._node.p.deletable || !ids.length) return;
+  UI.emit(el._node.id, "delete", ids);
+  el._checked = new Set();
+  gridPaintChecks(el);
+}
+
+// ---- cabeçalho e coluna de marcar: o teclado chega neles com as setas (WCAG 2.1.1)
+
+function gridFocusHead(el, c) {
+  el._head.children[c + 1]?.focus(); // c = -1 é a caixa "selecionar todas"
+}
+
+/** Alt+←/→ move a coluna; Alt+Shift+←/→ muda a largura. Os dois emitem `columns` e anunciam o resultado. */
+function gridHeadAlt(el, c, dir, resize) {
+  const col = el._cols[c];
+  if (resize) {
+    const w = Math.max(GRID_MIN_COL, gridWidth(el, col) + dir * GRID_KEY_W);
+    el._w[col.key] = w;
+    el._table.style.setProperty("--gcols", gridTemplate(el));
+    gridEmitColumns(el);
+    return gridSay(el, `Coluna ${col.title}: largura ${w} px`);
+  }
+  const to = c + dir;
+  if (to < 0 || to >= el._cols.length)
+    return gridSay(el, `Coluna ${col.title} já é a ${dir < 0 ? "primeira" : "última"}`);
+  const [key] = el._order.splice(c, 1);
+  el._order.splice(to, 0, key);
+  gridRender(el);
+  gridEmitColumns(el);
+  gridFocusHead(el, to);
+  gridSay(el, `Coluna ${col.title} movida para a posição ${to + 1} de ${el._cols.length}`);
+}
+
+function gridHeadKey(el, ev) {
+  const c = ev.target._h;
+  const dir = { ArrowLeft: -1, ArrowRight: 1 }[ev.key];
+  if (dir && ev.altKey && c >= 0) gridHeadAlt(el, c, dir, ev.shiftKey);
+  else if (dir) gridFocusHead(el, gridClamp(c + dir, -1, el._cols.length - 1));
+  else if (ev.key === "ArrowDown" && el._rows.length) {
+    if (c < 0) el._checks[0].focus();
+    else gridSetCur(el, 0, c, false);
+  } else if (ev.key === " " && c < 0) gridCheckAll(el, !el._all.checked);
+  else return;
+  ev.preventDefault();
+}
+
+function gridCheckKey(el, ev) {
+  const r = ev.target._r;
+  if (ev.key === "ArrowUp") {
+    if (r > 0) el._checks[r - 1].focus();
+    else gridFocusHead(el, -1);
+  } else if (ev.key === "ArrowDown") el._checks[r + 1]?.focus();
+  else if (ev.key === "ArrowRight") gridSetCur(el, r, 0, false);
+  else if (ev.key === " ") {
+    const id = el._rows[r].id;
+    const on = !el._checked.has(id);
+    el._checked[on ? "add" : "delete"](id);
+    gridPaintChecks(el);
+    gridSay(el, `Linha ${r + 1} ${on ? "marcada" : "desmarcada"}`);
+  } else if (ev.key === "Delete") gridDelete(el, [...el._checked]);
+  else return;
+  ev.preventDefault();
+}
+
+function gridKey(el, ev) {
+  if (ev.target._h !== undefined) return gridHeadKey(el, ev);
+  if (ev.target._chk) return gridCheckKey(el, ev);
+  if (!el._cur || ev.target._r === undefined) return;
+  const mod = ev.ctrlKey || ev.metaKey;
+  const { r, c } = el._cur;
+  const col = el._cols[c];
+  const far = mod ? Number.POSITIVE_INFINITY : 1;
+  const arrows = { ArrowUp: [-far, 0], ArrowDown: [far, 0], ArrowLeft: [0, -far], ArrowRight: [0, far] };
+  const page = { PageUp: -GRID_PAGE, PageDown: GRID_PAGE }[ev.key];
+  const plain = !mod && !ev.shiftKey && !ev.altKey;
+  if (plain && ev.key === "ArrowUp" && r === 0) gridFocusHead(el, c);
+  else if (plain && ev.key === "ArrowLeft" && c === 0) el._checks[r].focus();
+  else if (arrows[ev.key]) gridMove(el, ...arrows[ev.key], ev.shiftKey);
+  else if (page) gridMove(el, page, 0, ev.shiftKey);
+  else if (ev.key === "Home") gridSetCur(el, mod ? 0 : r, 0, ev.shiftKey);
+  else if (ev.key === "End") gridSetCur(el, mod ? el._rows.length : r, el._cols.length, ev.shiftKey);
+  else if (ev.key === "Tab") return gridTab(el, ev.shiftKey, ev);
+  else if (ev.key === "Enter") {
+    if (col.type === "checkbox" || ev.shiftKey) gridMove(el, ev.shiftKey ? -1 : 1, 0, false);
+    else if (col.type === "url" && (mod || !gridCanEdit(el, col))) gridOpenLink(el, r, c);
+    else gridEdit(el, r, c);
+  } else if (ev.key === "F2") gridEdit(el, r, c);
+  else if (ev.key === " " && col.type === "checkbox") gridToggle(el);
+  else if (ev.key === "Backspace" || (ev.key === "Delete" && !el._checked.size)) gridClear(el);
+  else if (ev.key === "Delete") gridDelete(el, [...el._checked]);
+  else if (ev.key === "Escape") gridSetCur(el, r, c, false);
+  else if (mod && ev.key.toLowerCase() === "a") {
+    el._anchor = gridAt(el, 0, 0);
+    gridSetCur(el, el._rows.length, el._cols.length, true);
+  } else if (ev.key.length === 1 && !mod && !ev.altKey && ev.key !== " ") gridEdit(el, r, c, ev.key);
+  else if (ev.key !== " ") return;
+  ev.preventDefault();
+}
+
+// ---------------------------------------------------------------- mouse
+
+function gridCellAt(x, y) {
+  const cell = document.elementFromPoint(x, y)?.closest(".ui-grid-cell");
+  return cell && cell._c !== undefined ? cell : null;
+}
+
+function gridPointer(el, ev) {
+  const cell = ev.target.closest?.(".ui-grid-cell");
+  if (ev.button !== 0 || !cell || cell._c === undefined || ev.target.closest(".ui-grid-input")) return;
+  const already = el._cur?.r === cell._r && el._cur?.c === cell._c && !ev.shiftKey;
+  gridSetCur(el, cell._r, cell._c, ev.shiftKey, false);
+  const move = (e) => {
+    const over = gridCellAt(e.clientX, e.clientY);
+    if (over) gridSetCur(el, over._r, over._c, true, false);
+  };
+  const stop = () => {
+    document.removeEventListener("pointermove", move);
+    document.removeEventListener("pointerup", stop);
+    document.removeEventListener("pointercancel", stop);
+    gridFocusCur(el);
+  };
+  document.addEventListener("pointermove", move);
+  document.addEventListener("pointerup", stop);
+  document.addEventListener("pointercancel", stop);
+  cell._again = already;
+}
+
+function gridClick(el, ev) {
+  const cell = ev.target.closest(".ui-grid-cell");
+  if (!cell || cell._c === undefined) return;
+  const col = el._cols[cell._c];
+  if (col.type === "url" && (ev.ctrlKey || ev.metaKey)) gridOpenLink(el, cell._r, cell._c);
+  else if (col.type === "checkbox" && ev.target.closest(".ui-grid-box")) gridToggle(el);
+  else if ((col.type === "select" || col.type === "multi") && cell._again) gridEdit(el, cell._r, cell._c);
+  cell._again = false;
+}
+
+function gridMenu(el, ev) {
+  const cell = ev.target.closest(".ui-grid-cell");
+  const rowEl = ev.target.closest(".ui-grid-row");
+  if (!rowEl || !el._node.p.deletable) return;
+  ev.preventDefault();
+  const ids = el._checked.has(el._rows[rowEl._r].id) ? [...el._checked] : [el._rows[rowEl._r].id];
+  if (cell?._c !== undefined) gridSetCur(el, cell._r, cell._c, false, false);
+  const panel = UI.h("div", "ui-menu ui-grid-menu");
+  panel.setAttribute("popover", "auto");
+  panel.setAttribute("role", "menu");
+  const item = UI.h(
+    "button",
+    "ui-menu-item destructive",
+    ids.length > 1 ? `Excluir ${ids.length} linhas` : "Excluir linha",
+  );
+  item.type = "button";
+  item.setAttribute("role", "menuitem");
+  item.addEventListener("click", () => {
+    panel.hidePopover();
+    gridDelete(el, ids);
+  });
+  panel.append(item);
+  panel.addEventListener("toggle", (e) => {
+    if (e.newState !== "closed") return;
+    panel.remove();
+    gridFocusCur(el);
+  });
+  el.append(panel);
+  panel.showPopover();
+  positionPanel(panel, null, { point: { x: ev.clientX, y: ev.clientY } });
+  item.focus();
+}
+
+// ---------------------------------------------------------------- o componente
+
+function gridMake(node) {
+  const el = UI.h("div", "ui-datagrid");
+  const scroll = UI.h("div", "ui-grid-scroll");
+  const table = UI.h("div", "ui-grid-table");
+  table.setAttribute("role", "grid");
+  table.setAttribute("aria-multiselectable", "true");
+  if (node.p.label) table.setAttribute("aria-label", node.p.label);
+  if (!node.p.editable) table.setAttribute("aria-readonly", "true");
+  const head = UI.h("div", "ui-grid-head");
+  head.setAttribute("role", "row");
+  head.setAttribute("aria-rowindex", "1");
+  const body = UI.h("div", "ui-grid-body");
+  body.setAttribute("role", "rowgroup");
+  table.append(head, body);
+  scroll.append(table);
+  const live = UI.h("div", "ui-grid-live");
+  live.setAttribute("aria-live", "polite");
+  el.append(scroll, live);
+  if (node.p.addable) {
+    const add = UI.h("button", "ui-grid-add");
+    add.type = "button";
+    add.append(UI.icon(node.p.add_icon, 14), UI.h("span", "", "Nova"));
+    add.addEventListener("click", () => {
+      el._added = el._rows.length;
+      UI.emit(el._node.id, "add");
+    });
+    scroll.append(add);
+  }
+  Object.assign(el, {
+    _scroll: scroll,
+    _table: table,
+    _head: head,
+    _body: body,
+    _live: live,
+    _rows: gridClone(node.p.rows),
+    _checked: new Set(),
+    _w: {},
+    _order: null,
+    _editing: null,
+    _cur: null,
+    _anchor: null,
+    _lit: [],
+  });
+  el._node = node;
+  table.addEventListener("keydown", (ev) => gridKey(el, ev));
+  table.addEventListener("pointerdown", (ev) => gridPointer(el, ev));
+  table.addEventListener("click", (ev) => gridClick(el, ev));
+  table.addEventListener("dblclick", (ev) => {
+    const cell = ev.target.closest(".ui-grid-cell");
+    if (cell?._c !== undefined) gridEdit(el, cell._r, cell._c);
+  });
+  table.addEventListener("contextmenu", (ev) => gridMenu(el, ev));
+  el.addEventListener("copy", (ev) => gridCopy(el, ev));
+  el.addEventListener("paste", (ev) => gridPaste(el, ev));
+  gridRender(el);
+  return el;
+}
+
+// Linhas novas do Python. Mesmas linhas na mesma ordem (uma edição): só repinta as células que mudaram.
+// Senão refaz o corpo; depois de "+ Nova" leva a seleção para a linha criada.
+function gridRows(el) {
+  const next = gridClone(el._node.p.rows);
+  clearTimeout(el._settle);
+  if (next.length === el._rows.length && next.every((row, r) => row.id === el._rows[r].id)) {
+    next.forEach((row, r) => {
+      el._cols.forEach((col, c) => {
+        const cell = el._cells[r][c];
+        if (!cell.classList.contains("editing") && !gridSame(row.v[col.key], el._rows[r].v[col.key])) {
+          gridPaint(cell, col, row.v[col.key]);
+        }
+      });
+    });
+    el._rows = next;
+    return;
+  }
+  el._rows = next;
+  gridKeepEditing(el, () => gridRenderBody(el));
+  if (el._added != null && el._rows.length > el._added) {
+    gridSetCur(el, el._added, 0, false);
+    el._added = null;
+  }
+}
+
+UI.kind("datagrid", {
+  leaf: true,
+  create: gridMake,
+  update(el, prop) {
+    if (prop === "rows") gridRows(el);
+    else if (prop === "columns") {
+      if ((el._node.on || []).includes("columns")) {
+        el._order = null;
+        el._w = {};
+      }
+      gridRender(el);
+    } else return prop === "add_icon";
+    return true;
+  },
+});
+
+// usada por grid-edit.js: o Biome olha um arquivo por vez e a daria como sem uso
+UI.gridSettle = gridSettle;
 
 // ---- src/kinds/groups.js
 // Grupos: ButtonGroup, InputGroup, Item e Resizable.
@@ -7461,6 +11149,7 @@ function formPaintList(popup, options, isSelected, active) {
     const cls = `ui-option${isSelected(opt) ? " selected" : ""}${i === active ? " active" : ""}${opt.disabled ? " disabled" : ""}`;
     const item = UI.h("div", cls);
     item.append(...optionContent(opt));
+    if (isSelected(opt)) item.append(UI.glyph("span", "ui-option-check", "check", 14));
     item.id = `${popup.id}-opt-${i}`;
     item.setAttribute("role", "option");
     item.setAttribute("aria-selected", String(!!isSelected(opt)));
@@ -7525,7 +11214,9 @@ function formSelectController(wrap, trigger, popup, p, labelSpan) {
     st.value = opt.value;
     syncLabel();
     close(true);
-    UI.emit(wrap._node.id, "change", opt.value);
+    if (p.onChoose)
+      p.onChoose(opt.value); // select interno de outro componente (calendário)
+    else UI.emit(wrap._node.id, "change", opt.value);
   };
   const typeahead = (char) => {
     typed += char.toLowerCase();
@@ -7708,6 +11399,7 @@ function formComboboxController(wrap, input, popup, chips, p) {
     chips.replaceChildren();
     chips.hidden = st.values.length === 0;
     if (!multi) return;
+    input.placeholder = st.values.length ? "" : p.placeholder || ""; // com chips, o placeholder só rouba espaço
     for (const v of st.values) {
       const label = formComboLabel(st.options, v) || String(v);
       const chip = UI.h("span", "ui-tag");
@@ -7930,7 +11622,49 @@ UI.kind("combobox", {
 });
 
 // ---- src/kinds/sortable.js
-// SortableList: arrastar reordena (HTML5 drag and drop); no teclado, ↑/↓ na alça movem o item.
+// SortableList: arrastar reordena (por ponteiro: o arrastar nativo trava o Qt); no teclado, ↑/↓ na alça movem o item.
+
+const SORT_SLOP = 4; // px antes de virar arrasto
+
+// A linha segue o ponteiro e as vizinhas abrem espaço; ao soltar, o item vai para onde o meio dela parou.
+function sortableDrag(el, row, index, ev) {
+  if (ev.button !== 0 || el._props.disabled || ev.target.closest(".ui-sortable-remove")) return;
+  const rows = [...el._list.children];
+  const boxes = rows.map((r) => r.getBoundingClientRect());
+  const height = boxes[index].height;
+  let to = index;
+  let moved = false;
+  const move = (e) => {
+    const dy = e.clientY - ev.clientY;
+    if (!moved && Math.abs(dy) < SORT_SLOP) return;
+    if (!moved) {
+      moved = true;
+      row.setPointerCapture(ev.pointerId);
+      row.classList.add("dragging");
+      el._list.classList.add("reordering");
+    }
+    const mid = boxes[index].top + height / 2 + dy;
+    to = boxes.filter((b, i) => i !== index && b.top + b.height / 2 < mid).length;
+    row.style.transform = `translateY(${dy}px)`;
+    rows.forEach((r, i) => {
+      if (i === index) return;
+      const shift = index < to && i > index && i <= to ? -height : to < index && i >= to && i < index ? height : 0;
+      r.style.transform = shift ? `translateY(${shift}px)` : "";
+    });
+  };
+  const end = (e) => {
+    row.removeEventListener("pointermove", move);
+    row.removeEventListener("pointerup", end);
+    row.removeEventListener("pointercancel", end);
+    el._list.classList.remove("reordering");
+    row.classList.remove("dragging");
+    for (const r of rows) r.style.transform = "";
+    if (moved && e.type === "pointerup") sortableMove(el, index, to);
+  };
+  row.addEventListener("pointermove", move);
+  row.addEventListener("pointerup", end);
+  row.addEventListener("pointercancel", end);
+}
 
 function sortableLabel(el, value) {
   const opt = (el._props.options || []).find((o) => formSame(o.value, value));
@@ -7954,7 +11688,6 @@ function sortableRow(el, value, index) {
   const p = el._props;
   const label = sortableLabel(el, value);
   const row = UI.h("li", "ui-sortable-item");
-  row.draggable = !p.disabled;
   const grip = UI.h("button", "ui-sortable-grip");
   grip.type = "button";
   grip.disabled = !!p.disabled;
@@ -7978,18 +11711,7 @@ function sortableRow(el, value, index) {
   );
   row.append(grip, UI.h("span", "ui-sortable-index", String(index + 1)), UI.h("span", "ui-sortable-text", label));
   row.append(remove);
-  row.addEventListener("dragstart", (ev) => {
-    el._drag = index;
-    ev.dataTransfer.effectAllowed = "move";
-    row.classList.add("dragging");
-  });
-  row.addEventListener("dragend", () => row.classList.remove("dragging"));
-  row.addEventListener("dragover", (ev) => ev.preventDefault());
-  row.addEventListener("drop", (ev) => {
-    ev.preventDefault();
-    if (el._drag != null) sortableMove(el, el._drag, index);
-    el._drag = null;
-  });
+  row.addEventListener("pointerdown", (ev) => sortableDrag(el, row, index, ev));
   return row;
 }
 
@@ -8814,6 +12536,1061 @@ UI.kind("treetable", {
   },
 });
 
+// ---- src/kinds/whiteboard-shapes.js
+// Whiteboard: geometria e desenho das formas em SVG, sem estado. O que whiteboard.js usa fica em UI.wb.
+
+const WB_NS = "http://www.w3.org/2000/svg";
+const WB_ARROW = 14; // comprimento da ponta da seta
+const WB_HANDLE = 9; // px do lado de uma alça
+const WB_CHAR_W = 8.5; // largura média de uma letra, para o tamanho de um texto solto
+const WB_LINE_H = 21; // altura de uma linha de texto
+const WB_NAMES = {
+  rect: "Retângulo",
+  ellipse: "Elipse",
+  diamond: "Losango",
+  line: "Linha",
+  arrow: "Seta",
+  pen: "Traço livre",
+  text: "Texto",
+  note: "Nota",
+};
+const WB_HANDLES = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
+const WB_ROUND = (n) => Math.round(n * 100) / 100;
+
+function wbEl(tag, attrs = {}) {
+  const e = document.createElementNS(WB_NS, tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  return e;
+}
+
+/** A caixa de uma forma (linhas podem ter w e h negativos). */
+function wbBox(s) {
+  return { x: Math.min(s.x, s.x + s.w), y: Math.min(s.y, s.y + s.h), w: Math.abs(s.w), h: Math.abs(s.h) };
+}
+
+function wbUnion(list) {
+  const boxes = list.map(wbBox);
+  const x = Math.min(...boxes.map((b) => b.x));
+  const y = Math.min(...boxes.map((b) => b.y));
+  const x2 = Math.max(...boxes.map((b) => b.x + b.w));
+  const y2 = Math.max(...boxes.map((b) => b.y + b.h));
+  return { x, y, w: x2 - x, h: y2 - y };
+}
+
+function wbIntersects(a, b) {
+  return a.x <= b.x + b.w && b.x <= a.x + a.w && a.y <= b.y + b.h && b.y <= a.y + a.h;
+}
+
+/** Leva a forma de uma caixa para outra (mover e redimensionar); o traço livre escala os pontos junto. */
+function wbScale(s, from, to) {
+  const sx = from.w ? to.w / from.w : 1;
+  const sy = from.h ? to.h / from.h : 1;
+  return {
+    ...s,
+    x: to.x + (s.x - from.x) * sx,
+    y: to.y + (s.y - from.y) * sy,
+    w: s.w * sx,
+    h: s.h * sy,
+    points: s.points.map(([px, py]) => [px * sx, py * sy]),
+  };
+}
+
+/** Tamanho estimado de um texto solto (sem medir no DOM). */
+function wbTextSize(text) {
+  const lines = text.split("\n");
+  return { w: Math.max(40, Math.max(...lines.map((l) => l.length)) * WB_CHAR_W + 4), h: lines.length * WB_LINE_H };
+}
+
+function wbArrowHead(s) {
+  const x2 = s.x + s.w;
+  const y2 = s.y + s.h;
+  const a = Math.atan2(s.h, s.w);
+  const side = (d) => `${x2 - WB_ARROW * Math.cos(a + d)} ${y2 - WB_ARROW * Math.sin(a + d)}`;
+  return `M${side(0.45)} L${x2} ${y2} L${side(-0.45)}`;
+}
+
+function wbBody(s) {
+  const { x, y, w, h } = s;
+  switch (s.type) {
+    case "ellipse":
+      return [wbEl("ellipse", { cx: x + w / 2, cy: y + h / 2, rx: w / 2, ry: h / 2 })];
+    case "diamond":
+      return [
+        wbEl("polygon", { points: `${x + w / 2},${y} ${x + w},${y + h / 2} ${x + w / 2},${y + h} ${x},${y + h / 2}` }),
+      ];
+    case "line":
+    case "arrow": {
+      const body = [wbEl("line", { x1: x, y1: y, x2: x + w, y2: y + h })];
+      if (s.type === "arrow") body.push(wbEl("path", { d: wbArrowHead(s), fill: "none" }));
+      return body;
+    }
+    case "pen":
+      return [
+        wbEl("path", {
+          d: s.points.map(([px, py], i) => `${i ? "L" : "M"}${x + px} ${y + py}`).join(" "),
+          fill: "none",
+        }),
+      ];
+    case "text":
+      return [];
+    default:
+      return [wbEl("rect", { x, y, width: w, height: h, rx: s.type === "note" ? 2 : 6 })];
+  }
+}
+
+function wbLabel(s) {
+  const fo = wbEl("foreignObject", { x: s.x, y: s.y, width: Math.max(s.w, 1), height: Math.max(s.h, 1) });
+  const div = document.createElement("div");
+  div.className = "ui-wb-label";
+  div.textContent = s.text; // sempre texto, nunca HTML
+  fo.append(div);
+  return fo;
+}
+
+/** O `<g>` de uma forma. `opts`: selected, editing (o texto some enquanto o editor está aberto). */
+function wbDraw(s, opts = {}) {
+  const g = wbEl("g", { class: `ui-wb-shape ui-wb-${s.type} ui-wb-c-${s.color}${s.fill ? " ui-wb-filled" : ""}` });
+  g.dataset.sid = s.id;
+  g.setAttribute("tabindex", "0");
+  g.setAttribute("role", "button");
+  g.setAttribute("aria-pressed", opts.selected ? "true" : "false");
+  g.setAttribute("aria-label", s.text ? `${WB_NAMES[s.type]}: ${s.text.slice(0, 60)}` : WB_NAMES[s.type]);
+  const body = wbBody(s);
+  if (s.type === "line" || s.type === "arrow" || s.type === "pen") {
+    const hit = body[0].cloneNode();
+    hit.setAttribute("class", "ui-wb-hit");
+    g.append(hit);
+  } else if (s.type === "text") {
+    g.append(wbEl("rect", { x: s.x, y: s.y, width: s.w, height: s.h, class: "ui-wb-hit" }));
+  }
+  g.append(...body);
+  if (s.text && !opts.editing && s.type !== "line" && s.type !== "arrow" && s.type !== "pen") g.append(wbLabel(s));
+  return g;
+}
+
+/** Moldura da seleção e as 8 alças, em px de tela (`b` é a caixa na tela). */
+function wbOverlay(b, handles) {
+  const g = wbEl("g");
+  g.append(wbEl("rect", { class: "ui-wb-selbox", x: b.x, y: b.y, width: b.w, height: b.h }));
+  if (!handles) return g;
+  const at = { w: b.x, n: b.y, e: b.x + b.w, s: b.y + b.h, cx: b.x + b.w / 2, cy: b.y + b.h / 2 };
+  for (const name of WB_HANDLES) {
+    const x = name.includes("w") ? at.w : name.includes("e") ? at.e : at.cx;
+    const y = name.includes("n") ? at.n : name.includes("s") ? at.s : at.cy;
+    const h = wbEl("rect", {
+      class: `ui-wb-handle ui-wb-h-${name}`,
+      x: x - WB_HANDLE / 2,
+      y: y - WB_HANDLE / 2,
+      width: WB_HANDLE,
+      height: WB_HANDLE,
+      rx: 2,
+    });
+    h.dataset.handle = name;
+    g.append(h);
+  }
+  return g;
+}
+
+UI.wb = {
+  el: wbEl,
+  box: wbBox,
+  union: wbUnion,
+  intersects: wbIntersects,
+  scale: wbScale,
+  textSize: wbTextSize,
+  draw: wbDraw,
+  overlay: wbOverlay,
+  round: WB_ROUND,
+};
+
+// ---- src/kinds/whiteboard-tools.js
+// Whiteboard: gestos do ponteiro (pan, selecionar, mover, redimensionar, desenhar, apagar). Chamados por whiteboard.js.
+
+const WB_DRAG = 3; // px antes de o clique virar arrasto
+const WB_PEN_DIST = 3; // px de tela mínimos entre dois pontos do traço livre
+const WB_MIN_SIZE = 8; // menor lado ao redimensionar, em unidades do quadro
+const WB_SIZES = { rect: [120, 80], ellipse: [120, 80], diamond: [120, 90], note: [170, 130] }; // clique sem arrastar
+const WB_FILLABLE = new Set(["rect", "ellipse", "diamond"]);
+const WB_MAX_SHAPES = 2000; // o mesmo limite do Python
+const WB_MAX_POINTS = 2000;
+const WB_MAX_TOTAL_POINTS = 200_000; // pontos de todos os traços do quadro, o mesmo limite do Python
+const WB_MAX_COORD = 1_000_000;
+
+const wbId = () => `s${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
+
+/** O ponto do ponteiro em coordenadas do quadro (limitado ao que o Python aceita). */
+function wbPoint(el, ev) {
+  const r = el._svg.getBoundingClientRect();
+  const v = el._view;
+  const c = (n) => Math.max(-WB_MAX_COORD, Math.min(WB_MAX_COORD, n));
+  return { x: c((ev.clientX - r.left - v.x) / v.z), y: c((ev.clientY - r.top - v.y) / v.z) };
+}
+
+const wbUsed = (list) => list.reduce((n, s) => n + s.points.length, 0);
+
+const wbPointsWarn = () =>
+  UI.toast({
+    text: "Limite de pontos do quadro atingido",
+    description: "Apague traços para desenhar mais.",
+    tone: "warning",
+  });
+
+/** Cabem `extra` pontos a mais no quadro? Se não, avisa pela região de avisos (aria-live) e devolve `true`. */
+function wbPointsFull(list, extra) {
+  const full = wbUsed(list) + extra.length > WB_MAX_TOTAL_POINTS;
+  if (full) wbPointsWarn();
+  return full;
+}
+
+const wbFar = (a, b) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) >= WB_DRAG;
+
+/** Segue o ponteiro (capturado no quadro) até soltar; `up(evento, cancelado)` fecha o gesto. */
+function wbGesture(el, ev, move, up) {
+  const svg = el._svg;
+  try {
+    svg.setPointerCapture(ev.pointerId);
+  } catch {
+    // ponteiro sintético: sem captura, os eventos seguem chegando ao quadro
+  }
+  el._busy = true;
+  const end = (e) => {
+    svg.removeEventListener("pointermove", move);
+    svg.removeEventListener("pointerup", end);
+    svg.removeEventListener("pointercancel", end);
+    el._busy = false;
+    up(e, e.type === "pointercancel");
+    wbSync(el); // já manda ao soltar, sem esperar a pausa, e adota o que o Python gravou durante o gesto
+  };
+  svg.addEventListener("pointermove", move);
+  svg.addEventListener("pointerup", end);
+  svg.addEventListener("pointercancel", end);
+}
+
+function wbPan(el, ev) {
+  const v0 = { ...el._view };
+  el._svg.classList.add("panning");
+  wbGesture(
+    el,
+    ev,
+    (e) => {
+      el._view.x = v0.x + e.clientX - ev.clientX;
+      el._view.y = v0.y + e.clientY - ev.clientY;
+      wbView(el);
+    },
+    () => el._svg.classList.remove("panning"),
+  );
+}
+
+function wbMove(el, ev) {
+  const before = el._shapes;
+  const p0 = wbPoint(el, ev);
+  let moved = false;
+  wbGesture(
+    el,
+    ev,
+    (e) => {
+      moved ||= wbFar(e, ev);
+      if (!moved) return;
+      const p = wbPoint(el, e);
+      const [dx, dy] = [p.x - p0.x, p.y - p0.y];
+      el._shapes = before.map((s) => (el._sel.has(s.id) ? { ...s, x: s.x + dx, y: s.y + dy } : s));
+      wbRender(el);
+    },
+    () => moved && wbRecord(el, before),
+  );
+}
+
+/** A caixa nova ao arrastar a alça `handle` até `p`; `keep` (Shift) mantém a proporção nos cantos. */
+function wbResized(bb, handle, p, keep) {
+  let [l, t, r, b] = [bb.x, bb.y, bb.x + bb.w, bb.y + bb.h];
+  if (bb.w && handle.includes("w")) l = Math.min(p.x, r - WB_MIN_SIZE);
+  if (bb.w && handle.includes("e")) r = Math.max(p.x, l + WB_MIN_SIZE);
+  if (bb.h && handle.includes("n")) t = Math.min(p.y, b - WB_MIN_SIZE);
+  if (bb.h && handle.includes("s")) b = Math.max(p.y, t + WB_MIN_SIZE);
+  if (keep && handle.length === 2 && bb.w && bb.h) {
+    const k = Math.max((r - l) / bb.w, (b - t) / bb.h);
+    if (handle.includes("w")) l = bb.x + bb.w - bb.w * k;
+    else r = bb.x + bb.w * k;
+    if (handle.includes("n")) t = bb.y + bb.h - bb.h * k;
+    else b = bb.y + bb.h * k;
+  }
+  return { x: l, y: t, w: r - l, h: b - t };
+}
+
+function wbResize(el, ev, handle) {
+  const before = el._shapes;
+  const bb = UI.wb.union(before.filter((s) => el._sel.has(s.id)));
+  wbGesture(
+    el,
+    ev,
+    (e) => {
+      const to = wbResized(bb, handle, wbPoint(el, e), e.shiftKey);
+      el._shapes = before.map((s) => (el._sel.has(s.id) ? UI.wb.scale(s, bb, to) : s));
+      wbRender(el);
+    },
+    () => wbRecord(el, before),
+  );
+}
+
+function wbMarquee(el, ev) {
+  const base = ev.shiftKey ? new Set(el._sel) : new Set();
+  const r = el._svg.getBoundingClientRect();
+  const a = wbPoint(el, ev);
+  let moved = false;
+  if (!ev.shiftKey) wbSelect(el, base);
+  wbGesture(
+    el,
+    ev,
+    (e) => {
+      moved ||= wbFar(e, ev);
+      if (!moved) return;
+      const [x, y] = [Math.min(ev.clientX, e.clientX) - r.left, Math.min(ev.clientY, e.clientY) - r.top];
+      el._marquee = { x, y, w: Math.abs(e.clientX - ev.clientX), h: Math.abs(e.clientY - ev.clientY) };
+      const b = wbPoint(el, e);
+      const box = { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(a.x - b.x), h: Math.abs(a.y - b.y) };
+      const hits = el._shapes.filter((s) => UI.wb.intersects(box, UI.wb.box(s))).map((s) => s.id);
+      wbSelect(el, new Set([...base, ...hits]));
+    },
+    () => {
+      el._marquee = null;
+      wbView(el);
+    },
+  );
+}
+
+function wbDownSelect(el, ev) {
+  const handle = ev.target.closest("[data-handle]");
+  if (handle) return wbResize(el, ev, handle.dataset.handle);
+  const sid = ev.target.closest("[data-sid]")?.dataset.sid;
+  if (!sid) return wbMarquee(el, ev);
+  const next = new Set(el._sel);
+  if (ev.shiftKey && next.delete(sid)) return wbSelect(el, next);
+  wbSelect(el, ev.shiftKey ? next.add(sid) : el._sel.has(sid) ? next : new Set([sid]));
+  wbMove(el, ev);
+}
+
+const wbNew = (el, type, p) => ({
+  id: wbId(),
+  type,
+  x: p.x,
+  y: p.y,
+  w: 0,
+  h: 0,
+  points: [],
+  text: "",
+  color: el._color,
+  fill: el._fill && WB_FILLABLE.has(type),
+});
+
+function wbFinish(el, id, before) {
+  wbSelect(el, new Set([id]));
+  wbSetTool(el, "select");
+  wbRecord(el, before);
+  wbRender(el);
+}
+
+function wbDownDraw(el, ev) {
+  if (el._shapes.length >= WB_MAX_SHAPES) return;
+  const before = el._shapes;
+  const p0 = wbPoint(el, ev);
+  const type = el._tool;
+  const linear = type === "line" || type === "arrow";
+  const s = wbNew(el, type, p0);
+  let moved = false;
+  el._shapes = [...before, s];
+  wbRender(el);
+  wbGesture(
+    el,
+    ev,
+    (e) => {
+      const p = wbPoint(el, e);
+      moved ||= wbFar(e, ev);
+      const [dx, dy] = [p.x - p0.x, p.y - p0.y];
+      const next = linear
+        ? { ...s, w: dx, h: dy }
+        : { ...s, x: Math.min(p0.x, p.x), y: Math.min(p0.y, p.y), w: Math.abs(dx), h: Math.abs(dy) };
+      el._shapes = [...before, next];
+      wbRender(el);
+    },
+    (_e, cancelled) => {
+      if (cancelled || (linear && !moved)) {
+        el._shapes = before;
+        wbRender(el);
+        return;
+      }
+      if (!moved) {
+        const [w, h] = WB_SIZES[type];
+        el._shapes = [...before, { ...s, w, h }];
+      }
+      wbFinish(el, s.id, before);
+    },
+  );
+}
+
+function wbDownPen(el, ev) {
+  if (el._shapes.length >= WB_MAX_SHAPES || wbPointsFull(el._shapes, [0, 0])) return;
+  const before = el._shapes;
+  const used = wbUsed(before);
+  let warned = false;
+  const path = [wbPoint(el, ev)];
+  const s = wbNew(el, "pen", path[0]);
+  const draw = () => {
+    const [xs, ys] = [path.map((p) => p.x), path.map((p) => p.y)];
+    const [x, y] = [Math.min(...xs), Math.min(...ys)];
+    const points = path.map((p) => [p.x - x, p.y - y]);
+    el._shapes = [...before, { ...s, x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y, points }];
+    wbRender(el);
+  };
+  draw();
+  wbGesture(
+    el,
+    ev,
+    (e) => {
+      const [p, last] = [wbPoint(el, e), path.at(-1)];
+      if (path.length >= WB_MAX_POINTS || Math.hypot(p.x - last.x, p.y - last.y) * el._view.z < WB_PEN_DIST) return;
+      if (used + path.length >= WB_MAX_TOTAL_POINTS) {
+        if (!warned) wbPointsWarn(); // o traço para de crescer
+        warned = true;
+        return;
+      }
+      path.push(p);
+      draw();
+    },
+    (_e, cancelled) => {
+      if (cancelled) el._shapes = before;
+      else if (path.length === 1) path.push({ x: path[0].x + 0.1, y: path[0].y });
+      if (!cancelled) draw();
+      wbSelect(el, new Set());
+      wbRecord(el, before);
+    },
+  );
+}
+
+/** Texto e nota: o clique põe a forma e abre o editor. */
+function wbDownPlace(el, ev) {
+  if (el._shapes.length >= WB_MAX_SHAPES) return;
+  const before = el._shapes;
+  wbGesture(
+    el,
+    ev,
+    () => {},
+    (e, cancelled) => {
+      if (cancelled) return;
+      const p = wbPoint(el, e);
+      const note = el._tool === "note";
+      const [w, h] = note ? WB_SIZES.note : [40, 21];
+      const s = { ...wbNew(el, el._tool, note ? { x: p.x - w / 2, y: p.y - h / 2 } : p), w, h };
+      el._shapes = [...before, s];
+      wbSelect(el, new Set([s.id]));
+      wbSetTool(el, "select");
+      wbEditStart(el, s.id, before);
+    },
+  );
+}
+
+function wbDownErase(el, ev) {
+  const before = el._shapes;
+  const hit = (e) => {
+    const id = document.elementFromPoint(e.clientX, e.clientY)?.closest("[data-sid]")?.dataset.sid;
+    if (!id || !el._shapes.some((s) => s.id === id)) return;
+    el._shapes = el._shapes.filter((s) => s.id !== id);
+    wbRender(el);
+  };
+  hit(ev);
+  wbGesture(el, ev, hit, () => wbRecord(el, before));
+}
+
+const WB_DOWN = {
+  select: wbDownSelect,
+  rect: wbDownDraw,
+  ellipse: wbDownDraw,
+  diamond: wbDownDraw,
+  line: wbDownDraw,
+  arrow: wbDownDraw,
+  pen: wbDownPen,
+  text: wbDownPlace,
+  note: wbDownPlace,
+  eraser: wbDownErase,
+};
+
+function wbDown(el, ev) {
+  el._svg.focus({ preventScroll: true });
+  if (ev.button === 1 || el._space || el._tool === "hand" || el._p.readonly) {
+    if (ev.button <= 1) {
+      ev.preventDefault();
+      wbPan(el, ev);
+    }
+    return;
+  }
+  if (ev.button !== 0) return;
+  ev.preventDefault();
+  WB_DOWN[el._tool](el, ev);
+}
+
+Object.assign(UI.wb, { down: wbDown, id: wbId, maxShapes: WB_MAX_SHAPES, maxCoord: WB_MAX_COORD });
+
+// ---- src/kinds/whiteboard.js
+// Whiteboard: quadro branco infinito. Montagem, barra de ferramentas, vista (pan e zoom), seleção, histórico,
+// teclado e edição de texto. Os gestos do ponteiro ficam em whiteboard-tools.js e o desenho das formas em
+// whiteboard-shapes.js (ligados por UI.wb).
+
+const WB_DEBOUNCE = 250; // ms entre soltar o ponteiro e mandar a lista ao Python
+const WB_HISTORY = 100; // passos guardados para desfazer
+const WB_MIN_ZOOM = 0.1;
+const WB_MAX_ZOOM = 4;
+const WB_ZOOM_STEP = 1.2; // botões − e +
+const WB_WHEEL = 0.01; // zoom por unidade de roda com Ctrl
+const WB_GRID = 24; // espaço entre os pontos da grade, em unidades do quadro
+const WB_FIT_PAD = 60; // px de folga ao ajustar
+const WB_FIT_MAX = 2; // zoom máximo ao ajustar
+const WB_NUDGE = 1;
+const WB_NUDGE_BIG = 10;
+const WB_COPY_OFFSET = 16; // deslocamento de Ctrl+D
+const WB_MAX_TEXT = 2000;
+const WB_SENT_MAX = 20; // listas mandadas que ainda esperam o eco do Python
+const WB_FONT = 14; // px do texto das formas (no zoom 100%)
+const WB_COLORS = [
+  ["default", "Padrão"],
+  ["primary", "Primária"],
+  ["destructive", "Destrutiva"],
+  ["success", "Sucesso"],
+  ["warning", "Aviso"],
+  ["info", "Info"],
+];
+const WB_TOOLS = [
+  ["select", "Selecionar", "V"],
+  ["hand", "Mão", "H"],
+  ["rect", "Retângulo", "R"],
+  ["ellipse", "Elipse", "O"],
+  ["diamond", "Losango", "D"],
+  ["line", "Linha", "L"],
+  ["arrow", "Seta", "A"],
+  ["pen", "Lápis", "P"],
+  ["text", "Texto", "T"],
+  ["note", "Nota", "N"],
+  ["eraser", "Borracha", "E"],
+];
+const WB_KEYS = Object.fromEntries(WB_TOOLS.map(([tool, , key]) => [key.toLowerCase(), tool]));
+const WB_EDITABLE = new Set(["rect", "ellipse", "diamond", "text", "note"]);
+let wbSeq = 0;
+
+// ---------------------------------------------------------------- dados
+
+const wbClamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
+
+/** A forma como o Python a recebe: números arredondados e dentro do limite. */
+function wbWire(s) {
+  const n = (v) => wbClamp(UI.wb.round(Number(v) || 0), -UI.wb.maxCoord, UI.wb.maxCoord);
+  return {
+    id: s.id,
+    type: s.type,
+    x: n(s.x),
+    y: n(s.y),
+    w: n(s.w),
+    h: n(s.h),
+    points: (s.points || []).map(([px, py]) => [n(px), n(py)]),
+    text: s.text || "",
+    color: s.color || "default",
+    fill: !!s.fill,
+  };
+}
+
+const wbKey = (list) => JSON.stringify(list.map(wbWire));
+const wbSame = (a, b) => a === b || (a.length === b.length && a.every((s, i) => s === b[i]));
+
+function wbFlush(el) {
+  clearTimeout(el._timer);
+  el._timer = 0;
+  if (!el._node || el._held) return; // um valor do Python espera para ser adotado: não o cobre com a lista velha
+  const wire = el._shapes.map(wbWire);
+  el._sent.push(JSON.stringify(wire));
+  if (el._sent.length > WB_SENT_MAX) el._sent.shift();
+  UI.emit(el._node.id, "change", wire);
+}
+
+/** Fim de gesto, de edição ou saída do foco: adota o valor do Python que esperava, ou manda o que está pendente. */
+function wbSync(el) {
+  wbSettle(el);
+  if (el._timer) wbFlush(el);
+}
+
+function wbChanged(el) {
+  clearTimeout(el._timer);
+  el._timer = setTimeout(() => wbFlush(el), WB_DEBOUNCE);
+  wbView(el);
+}
+
+/** Fecha uma mudança: `before` (a lista de antes) vira um passo de desfazer. */
+function wbRecord(el, before) {
+  if (wbSame(before, el._shapes)) return;
+  el._undo.push(before);
+  if (el._undo.length > WB_HISTORY) el._undo.shift();
+  el._redo = [];
+  wbChanged(el);
+}
+
+function wbStep(el, from, to) {
+  if (!from.length) return;
+  to.push(el._shapes);
+  el._shapes = from.pop();
+  wbRender(el);
+  wbChanged(el);
+}
+
+// ---------------------------------------------------------------- vista e desenho
+
+function wbRender(el) {
+  const ids = new Set(el._shapes.map((s) => s.id));
+  if ([...el._sel].some((id) => !ids.has(id))) el._sel = new Set([...el._sel].filter((id) => ids.has(id)));
+  const held = document.activeElement?.closest?.("[data-sid]")?.dataset.sid;
+  const editing = el._edit?.id;
+  el._world.replaceChildren(
+    ...el._shapes.map((s) => UI.wb.draw(s, { selected: el._sel.has(s.id), editing: s.id === editing })),
+  );
+  if (held) {
+    el._quiet = true;
+    [...el._world.children].find((g) => g.dataset.sid === held)?.focus({ preventScroll: true });
+    el._quiet = false;
+  }
+  wbView(el);
+}
+
+function wbSelBox(el) {
+  el._ui.replaceChildren();
+  const v = el._view;
+  const sel = el._shapes.filter((s) => el._sel.has(s.id));
+  if (sel.length && !el._p.readonly) {
+    const b = UI.wb.union(sel);
+    const box = { x: b.x * v.z + v.x, y: b.y * v.z + v.y, w: b.w * v.z, h: b.h * v.z };
+    el._ui.append(UI.wb.overlay(box, el._tool === "select"));
+  }
+  const m = el._marquee;
+  if (m) el._ui.append(UI.wb.el("rect", { class: "ui-wb-marquee", x: m.x, y: m.y, width: m.w, height: m.h }));
+}
+
+function wbView(el) {
+  const v = el._view;
+  el._world.setAttribute("transform", `translate(${v.x} ${v.y}) scale(${v.z})`);
+  const step = WB_GRID * v.z;
+  el._dots.setAttribute("patternTransform", `translate(${v.x} ${v.y}) scale(${v.z})`);
+  el._grid.style.display = el._p.grid === false || step < 6 ? "none" : "";
+  el._zoomLabel.textContent = `${Math.round(v.z * 100)}%`;
+  el._undoBtn.disabled = !el._undo.length || !!el._p.readonly;
+  el._redoBtn.disabled = !el._redo.length || !!el._p.readonly;
+  wbSelBox(el);
+}
+
+function wbZoomAt(el, z, cx, cy) {
+  const v = el._view;
+  const next = wbClamp(z, WB_MIN_ZOOM, WB_MAX_ZOOM);
+  v.x = cx - ((cx - v.x) / v.z) * next;
+  v.y = cy - ((cy - v.y) / v.z) * next;
+  v.z = next;
+  wbView(el);
+}
+
+function wbZoomBy(el, factor) {
+  const r = el._svg.getBoundingClientRect();
+  wbZoomAt(el, el._view.z * factor, r.width / 2, r.height / 2);
+}
+
+function wbFit(el) {
+  const r = el._svg.getBoundingClientRect();
+  const v = el._view;
+  if (!el._shapes.length) Object.assign(v, { x: 0, y: 0, z: 1 });
+  else {
+    const b = UI.wb.union(el._shapes);
+    const z = (side, size) => (size ? (side - 2 * WB_FIT_PAD) / size : WB_FIT_MAX);
+    v.z = wbClamp(Math.min(z(r.width, b.w), z(r.height, b.h), WB_FIT_MAX), WB_MIN_ZOOM, WB_MAX_ZOOM);
+    v.x = (r.width - b.w * v.z) / 2 - b.x * v.z;
+    v.y = (r.height - b.h * v.z) / 2 - b.y * v.z;
+  }
+  wbView(el);
+}
+
+function wbWheel(el, ev) {
+  ev.preventDefault();
+  const r = el._svg.getBoundingClientRect();
+  if (ev.ctrlKey || ev.metaKey)
+    wbZoomAt(el, el._view.z * Math.exp(-ev.deltaY * WB_WHEEL), ev.clientX - r.left, ev.clientY - r.top);
+  else {
+    el._view.x -= ev.deltaX;
+    el._view.y -= ev.deltaY;
+    wbView(el);
+  }
+}
+
+// ---------------------------------------------------------------- seleção, ferramenta e estilo
+
+function wbSelect(el, ids) {
+  el._sel = ids;
+  for (const g of el._world.children) g.setAttribute("aria-pressed", ids.has(g.dataset.sid) ? "true" : "false");
+  const first = el._shapes.find((s) => ids.has(s.id));
+  if (first && ids.size === 1) Object.assign(el, { _color: first.color, _fill: first.fill });
+  wbPalette(el);
+  wbSelBox(el);
+}
+
+function wbSetTool(el, tool) {
+  el._tool = tool;
+  el._svg.dataset.tool = tool;
+  for (const [name, btn] of Object.entries(el._toolBtns)) btn.setAttribute("aria-pressed", String(name === tool));
+  wbSelBox(el);
+}
+
+function wbPalette(el) {
+  for (const [name, btn] of Object.entries(el._colorBtns)) btn.setAttribute("aria-pressed", String(name === el._color));
+  el._fillBtn.setAttribute("aria-pressed", String(el._fill));
+}
+
+function wbStyle(el, patch) {
+  Object.assign(el, patch);
+  wbPalette(el);
+  if (!el._sel.size || el._p.readonly) return;
+  const before = el._shapes;
+  const props = { ...(patch._color && { color: patch._color }), ...("_fill" in patch && { fill: patch._fill }) };
+  el._shapes = before.map((s) => (el._sel.has(s.id) ? { ...s, ...props } : s));
+  wbRender(el);
+  wbRecord(el, before);
+}
+
+function wbDelete(el) {
+  if (!el._sel.size) return;
+  const before = el._shapes;
+  el._shapes = before.filter((s) => !el._sel.has(s.id));
+  wbRender(el);
+  wbRecord(el, before);
+}
+
+function wbDuplicate(el) {
+  const before = el._shapes;
+  const room = UI.wb.maxShapes - before.length;
+  const copies = before
+    .filter((s) => el._sel.has(s.id))
+    .slice(0, Math.max(room, 0))
+    .map((s) => ({
+      ...s,
+      id: UI.wb.id(),
+      x: s.x + WB_COPY_OFFSET,
+      y: s.y + WB_COPY_OFFSET,
+      points: s.points.map((p) => [...p]),
+    }));
+  if (
+    !copies.length ||
+    wbPointsFull(
+      before,
+      copies.flatMap((c) => c.points),
+    )
+  )
+    return;
+  el._shapes = [...before, ...copies];
+  wbRender(el);
+  wbSelect(el, new Set(copies.map((s) => s.id)));
+  wbRecord(el, before);
+}
+
+function wbNudge(el, dx, dy) {
+  const before = el._shapes;
+  el._shapes = before.map((s) => (el._sel.has(s.id) ? { ...s, x: s.x + dx, y: s.y + dy } : s));
+  wbRender(el);
+  wbRecord(el, before);
+}
+
+// ---------------------------------------------------------------- edição de texto
+
+function wbEditLayout(el) {
+  const s = el._shapes.find((x) => x.id === el._edit.id);
+  const [v, ta] = [el._view, el._ta];
+  const b = UI.wb.box(s);
+  const text = s.type === "text";
+  ta.style.left = `${b.x * v.z + v.x}px`;
+  ta.style.top = `${b.y * v.z + v.y}px`;
+  ta.style.width = `${Math.max(b.w * v.z, text ? 120 : 0)}px`;
+  ta.style.height = `${Math.max(b.h * v.z, text ? 28 : 0)}px`;
+  ta.style.fontSize = `${WB_FONT * v.z}px`;
+  ta.classList.toggle("ui-wb-ta-plain", text);
+}
+
+function wbEditStart(el, id, before = el._shapes) {
+  const s = el._shapes.find((x) => x.id === id);
+  if (!s || !WB_EDITABLE.has(s.type) || el._p.readonly) return;
+  el._edit = { id, before };
+  el._ta.value = s.text;
+  el._ta.hidden = false;
+  wbRender(el);
+  wbEditLayout(el);
+  el._ta.focus();
+  el._ta.select();
+}
+
+function wbEditEnd(el) {
+  const edit = el._edit;
+  if (!edit) return;
+  el._edit = null;
+  el._ta.hidden = true;
+  const text = el._ta.value.slice(0, WB_MAX_TEXT);
+  const keep = text.trim() !== "" || el._shapes.find((s) => s.id === edit.id)?.type !== "text";
+  el._shapes = keep
+    ? el._shapes.map((s) => {
+        if (s.id !== edit.id || s.text === text) return s;
+        return { ...s, text, ...(s.type === "text" && UI.wb.textSize(text)) };
+      })
+    : el._shapes.filter((s) => s.id !== edit.id);
+  wbRender(el);
+  wbRecord(el, edit.before);
+  wbSettle(el);
+}
+
+function wbEditInput(el) {
+  const edit = el._edit;
+  const text = el._ta.value;
+  el._shapes = el._shapes.map((s) => (s.id === edit.id && s.type === "text" ? { ...s, ...UI.wb.textSize(text) } : s));
+  wbEditLayout(el);
+}
+
+// ---------------------------------------------------------------- teclado
+
+const WB_COMBOS = ["z", "y", "d", "a"]; // as combinações com Ctrl que o quadro trata
+
+function wbCombo(el, ev, k) {
+  if (k === "z") return ev.shiftKey ? wbStep(el, el._redo, el._undo) : wbStep(el, el._undo, el._redo);
+  if (k === "y") return wbStep(el, el._redo, el._undo);
+  if (k === "d") return wbDuplicate(el);
+  if (k === "a") return wbSelect(el, new Set(el._shapes.map((s) => s.id)));
+}
+
+const WB_ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+
+function wbKeydown(el, ev) {
+  if (ev.target.closest("textarea") || ev.altKey) return;
+  const k = ev.key;
+  const mod = ev.ctrlKey || ev.metaKey;
+  if (k === " " && !ev.target.closest("button")) {
+    ev.preventDefault();
+    el._space = true;
+    el._svg.classList.add("panning-ready");
+    return;
+  }
+  if (k === "+" || k === "=") return wbZoomBy(el, WB_ZOOM_STEP);
+  if (k === "-") return wbZoomBy(el, 1 / WB_ZOOM_STEP);
+  if (k === "0" && !mod) {
+    Object.assign(el._view, { x: 0, y: 0, z: 1 });
+    return wbView(el);
+  }
+  if (el._p.readonly) return;
+  if (mod) {
+    if (!WB_COMBOS.includes(k.toLowerCase())) return; // o resto (Ctrl+K etc.) é da app
+    ev.preventDefault();
+    return wbCombo(el, ev, k.toLowerCase());
+  }
+  const step = ev.shiftKey ? WB_NUDGE_BIG : WB_NUDGE;
+  if (k in WB_ARROWS && el._sel.size) {
+    ev.preventDefault();
+    return wbNudge(el, WB_ARROWS[k][0] * step, WB_ARROWS[k][1] * step);
+  }
+  if (k === "Delete" || k === "Backspace") return wbDelete(el);
+  if (k === "Escape") return el._tool === "select" ? wbSelect(el, new Set()) : wbSetTool(el, "select");
+  if (k === "Enter" && el._sel.size === 1 && !ev.target.closest("button")) return wbEditStart(el, [...el._sel][0]);
+  if (WB_KEYS[k.toLowerCase()]) wbSetTool(el, WB_KEYS[k.toLowerCase()]);
+}
+
+// ---------------------------------------------------------------- montagem
+
+function wbButton(icon, label, onClick, cls = "ui-wb-btn") {
+  const b = UI.h("button", cls);
+  b.type = "button";
+  b.setAttribute("aria-label", label);
+  b.title = label;
+  if (icon) b.append(UI.icon(icon, 16));
+  b.addEventListener("click", onClick);
+  return b;
+}
+
+function wbToolbar(el, icons) {
+  const bar = UI.h("div", "ui-wb-bar ui-wb-tools");
+  bar.setAttribute("role", "toolbar");
+  bar.setAttribute("aria-label", "Ferramentas do quadro");
+  el._toolBtns = {};
+  for (const [tool, name, key] of WB_TOOLS) {
+    const b = wbButton(icons[tool], `${name} (${key})`, () => wbSetTool(el, tool));
+    b.setAttribute("aria-pressed", "false");
+    b.setAttribute("aria-keyshortcuts", key);
+    el._toolBtns[tool] = b;
+    bar.append(b);
+    if (tool === "hand") bar.append(UI.h("span", "ui-wb-sep"));
+  }
+  return bar;
+}
+
+function wbColors(el, icons) {
+  const bar = UI.h("div", "ui-wb-bar ui-wb-colors");
+  bar.setAttribute("role", "toolbar");
+  bar.setAttribute("aria-label", "Cor e preenchimento");
+  el._colorBtns = {};
+  for (const [color, name] of WB_COLORS) {
+    const b = wbButton(null, `Cor: ${name}`, () => wbStyle(el, { _color: color }), "ui-wb-btn ui-wb-swatch");
+    b.dataset.color = color;
+    b.append(UI.h("span", `ui-wb-dot ui-wb-c-${color}`));
+    el._colorBtns[color] = b;
+    bar.append(b);
+  }
+  bar.append(UI.h("span", "ui-wb-sep"));
+  el._fillBtn = wbButton(icons.fill, "Preenchimento", () => wbStyle(el, { _fill: !el._fill }));
+  bar.append(el._fillBtn);
+  return bar;
+}
+
+function wbZoomBar(el, icons) {
+  const bar = UI.h("div", "ui-wb-bar ui-wb-zoom");
+  bar.setAttribute("role", "toolbar");
+  bar.setAttribute("aria-label", "Zoom e histórico");
+  el._undoBtn = wbButton(icons.undo, "Desfazer (Ctrl+Z)", () => wbStep(el, el._undo, el._redo));
+  el._redoBtn = wbButton(icons.redo, "Refazer (Ctrl+Shift+Z)", () => wbStep(el, el._redo, el._undo));
+  el._zoomLabel = wbButton(
+    null,
+    "Zoom 100%: voltar a 100%",
+    () => {
+      wbZoomBy(el, 1 / el._view.z);
+    },
+    "ui-wb-btn ui-wb-pct",
+  );
+  const minus = wbButton(null, "Diminuir o zoom", () => wbZoomBy(el, 1 / WB_ZOOM_STEP));
+  minus.append(UI.h("span", "ui-wb-glyph", "−"));
+  const plus = wbButton(icons.plus, "Aumentar o zoom", () => wbZoomBy(el, WB_ZOOM_STEP));
+  const fit = wbButton(icons.fit, "Ajustar ao conteúdo", () => wbFit(el));
+  bar.append(el._undoBtn, el._redoBtn, UI.h("span", "ui-wb-sep"), minus, el._zoomLabel, plus, fit);
+  return bar;
+}
+
+function wbSvg(el, label) {
+  const id = `ui-wb-dots-${++wbSeq}`;
+  const svg = UI.wb.el("svg", { class: "ui-wb-svg", tabindex: "0", role: "group", "aria-label": label });
+  const dots = UI.wb.el("pattern", { id, width: WB_GRID, height: WB_GRID, patternUnits: "userSpaceOnUse" });
+  dots.append(UI.wb.el("circle", { class: "ui-wb-dot-grid", cx: 1, cy: 1, r: 1 }));
+  const defs = UI.wb.el("defs");
+  defs.append(dots);
+  const grid = UI.wb.el("rect", { class: "ui-wb-grid", width: "100%", height: "100%", fill: `url(#${id})` });
+  Object.assign(el, { _svg: svg, _dots: dots, _grid: grid, _world: UI.wb.el("g"), _ui: UI.wb.el("g") });
+  svg.append(defs, grid, el._world, el._ui);
+  return svg;
+}
+
+function wbListen(el) {
+  const svg = el._svg;
+  svg.addEventListener("pointerdown", (ev) => UI.wb.down(el, ev));
+  svg.addEventListener("wheel", (ev) => wbWheel(el, ev), { passive: false });
+  svg.addEventListener("dblclick", (ev) => {
+    const sid = ev.target.closest("[data-sid]")?.dataset.sid;
+    if (!sid) return;
+    wbSelect(el, new Set([sid]));
+    wbEditStart(el, sid);
+  });
+  svg.addEventListener("focusin", (ev) => {
+    const sid = ev.target.closest?.("[data-sid]")?.dataset.sid;
+    if (sid && !el._quiet && !el._busy && !el._sel.has(sid)) wbSelect(el, new Set([sid]));
+  });
+  el.addEventListener("keydown", (ev) => wbKeydown(el, ev));
+  el.addEventListener("keyup", (ev) => {
+    if (ev.key !== " ") return;
+    el._space = false;
+    svg.classList.remove("panning-ready");
+  });
+  el.addEventListener("focusout", (ev) => {
+    if (!el.contains(ev.relatedTarget)) wbSync(el);
+  });
+  el._ta.addEventListener("blur", () => wbEditEnd(el));
+  el._ta.addEventListener("input", () => wbEditInput(el));
+  el._ta.addEventListener("keydown", (ev) => {
+    ev.stopPropagation();
+    if (ev.key === "Escape" || (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey))) {
+      ev.preventDefault();
+      wbEditEnd(el);
+      svg.focus({ preventScroll: true });
+    }
+  });
+}
+
+UI.kind("whiteboard", {
+  leaf: true,
+  create(node) {
+    const p = node.p;
+    const icons = p.icons || {};
+    const el = UI.h("div", "ui-whiteboard");
+    Object.assign(el, {
+      _p: p,
+      _shapes: wbShapes(p.shapes),
+      _sel: new Set(),
+      _view: { x: 0, y: 0, z: 1 },
+      _undo: [],
+      _redo: [],
+      _color: "default",
+      _fill: false,
+      _edit: null,
+      _space: false,
+      _timer: 0,
+      _held: null, // o `shapes` que o Python mandou durante um gesto, edição ou envio pendente
+    });
+    el._sent = [wbKey(el._shapes)];
+    const ta = UI.h("textarea", "ui-wb-ta");
+    ta.hidden = true;
+    ta.maxLength = WB_MAX_TEXT;
+    ta.setAttribute("aria-label", "Texto da forma");
+    el._ta = ta;
+    el.append(wbSvg(el, p.label), wbToolbar(el, icons), wbColors(el, icons), wbZoomBar(el, icons), ta);
+    wbListen(el);
+    el.classList.toggle("ui-wb-readonly", !!p.readonly);
+    wbSetTool(el, p.tool || "select");
+    wbPalette(el);
+    wbRender(el);
+    return el;
+  },
+  removed(el) {
+    wbEditEnd(el);
+    wbSync(el); // a última mudança sai antes do nó
+  },
+  update(el, prop, value, node) {
+    el._p = node.p;
+    if (prop === "shapes") return wbAdopt(el, value);
+    if (prop === "tool") wbSetTool(el, value || "select");
+    else if (prop === "readonly") el.classList.toggle("ui-wb-readonly", !!value);
+    else if (prop === "label") el._svg.setAttribute("aria-label", value ?? "");
+    else if (prop !== "grid" && prop !== "icons") return false;
+    wbView(el);
+    return true;
+  },
+});
+
+const wbShapes = (list) => (list || []).map((s) => ({ ...wbWire(s) }));
+
+/**
+ * O Python devolveu `shapes`: o eco do que a página mandou não repinta nem perde a seleção. Um valor diferente é
+ * dele e ganha da edição local; se há gesto ou edição em curso, espera o fim (`wbSettle`).
+ */
+function wbAdopt(el, value) {
+  const incoming = wbShapes(value);
+  const at = el._sent.indexOf(wbKey(incoming));
+  if (at >= 0) el._sent.splice(0, at + 1);
+  else {
+    el._held = incoming;
+    wbSettle(el);
+  }
+  return true;
+}
+
+function wbSettle(el) {
+  if (!el._held || el._busy || el._edit) return;
+  const incoming = el._held;
+  el._held = null;
+  clearTimeout(el._timer); // a mudança local pendente perde para o valor do Python
+  el._timer = 0;
+  el._sent = [wbKey(incoming)];
+  if (wbKey(incoming) === wbKey(el._shapes)) return;
+  el._undo.push(el._shapes);
+  el._redo = [];
+  el._shapes = incoming;
+  wbRender(el);
+}
+
 // ---- src/kinds/window.js
 // TitleBar: a barra de uma janela sem moldura. A área do título arrasta a janela (classe do pywebview);
 // os filhos e os botões de janela ficam fora dela, para o clique não virar arrasto.
@@ -8895,9 +13672,16 @@ function webTransport() {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Ardor-Token": token },
       body: JSON.stringify(body),
-    }).then((r) => r.json());
+    }).then((r) => {
+      if (!r.ok) throw new Error(`ardor: ${path} respondeu ${r.status}`);
+      return r.json();
+    });
   return {
-    event: (id, name, data) => post("/api/event", { id, name, data: data ?? null }),
+    // falhou (ex.: 413 acima de 1 MB): avisa uma vez, sem reenviar
+    event: (id, name, data) =>
+      post("/api/event", { id, name, data: data ?? null }).catch(() =>
+        UI.toast({ text: "Não foi possível enviar a alteração", tone: "destructive" }),
+      ),
     rows: (id, start, end) => post("/api/rows", { id, start, end }),
     start() {
       const stream = new EventSource(`/api/stream?token=${encodeURIComponent(token)}`);

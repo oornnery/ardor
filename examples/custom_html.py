@@ -9,11 +9,11 @@ from ardor import App, Button, Column, Field, Header, Html, Input, JsComponent, 
 
 
 class Gauge(JsComponent):
-    """Medidor desenhado pelo JS de custom/gauge.js."""
+    """Medidor desenhado pelo JS de `gauge.js`, que mora com a vitrine."""
 
     kind = "gauge"
-    script = "custom/gauge.js"
-    style = "custom/gauge.css"
+    script = "../src/ardor/showcase/gauge.js"
+    style = "../src/ardor/showcase/gauge.css"
 
     def __init__(self, value: float, label: str, *, on_click: Any = None, **props: Any) -> None:
         super().__init__(value=value, label=label, **props)

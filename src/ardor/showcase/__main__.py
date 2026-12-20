@@ -1,11 +1,24 @@
-"""`uv run python examples/showcase` (ou `--web`, `--screenshot arquivo.png --size 1280x900`)."""
+"""`uvx --from "ardor[qt]" ardor-demo` ou `uv run python -m ardor.showcase` (`--web`, `--screenshot a.png`)."""
 
 import sys
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # a pasta examples/, para achar o pacote
+from .app import build_app
 
-from showcase.app import build_app
+USAGE = """ardor-demo: a vitrine de componentes do ardor.
+
+  ardor-demo                               abre a janela
+  ardor-demo --web [--port N]              abre no navegador
+  ardor-demo --screenshot a.png [--size LxA]   fotografa sem abrir janela
+
+SHOWCASE_PAGE=<página> e SHOWCASE_THEME=light|dark escolhem onde começa."""
+
+
+def main() -> None:
+    if {"-h", "--help"} & set(sys.argv[1:]):
+        print(USAGE)  # sem isto, `--help` abriria a janela
+        return
+    build_app().run()
+
 
 if __name__ == "__main__":
-    build_app().run()
+    main()

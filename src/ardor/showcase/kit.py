@@ -14,7 +14,7 @@ import inspect
 import textwrap
 import types
 import typing
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from functools import cache
 from typing import Any
@@ -131,12 +131,36 @@ def demo(
     return Demo(fn, title, description, width)
 
 
+class Dice:
+    """Dados de exemplo sempre iguais: um gerador congruente simples, sem o módulo `random`."""
+
+    def __init__(self, seed: int) -> None:
+        self.state = seed
+
+    def random(self) -> float:
+        self.state = (self.state * 1103515245 + 12345) % 2**31
+        return self.state / 2**31
+
+    def randrange(self, stop: int) -> int:
+        return int(self.random() * stop)
+
+    def randint(self, low: int, high: int) -> int:
+        return low + self.randrange(high - low + 1)
+
+    def uniform(self, low: float, high: float) -> float:
+        return low + self.random() * (high - low)
+
+    def choice[T](self, items: Sequence[T]) -> T:
+        return items[self.randrange(len(items))]
+
+
 @cache
 def source_of(fn: Callable[..., Any]) -> str:
     """O corpo de `fn`: sem o `def`, sem a docstring e sem o recuo."""
     lines, _ = inspect.getsourcelines(fn)
     func = ast.parse(textwrap.dedent("".join(lines))).body[0]
-    assert isinstance(func, ast.FunctionDef | ast.AsyncFunctionDef)  # noqa: S101
+    if not isinstance(func, ast.FunctionDef | ast.AsyncFunctionDef):
+        raise TypeError(f"{fn!r} não é uma função")
     body = func.body
     if (
         isinstance(body[0], ast.Expr)
