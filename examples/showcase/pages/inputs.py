@@ -25,6 +25,7 @@ from ardor import (
     TextArea,
     copy,
     toast,
+    unmask,
 )
 
 from ..kit import demo, page
@@ -53,6 +54,9 @@ CITIES = [
 
 class InputsState(State):
     name: Field = Field()
+    cpf: Field = Field()
+    phone: Field = Field()
+    plate: Field = Field()
     search: Field = Field()
     email: Field = Field()
     password: Field = Field()
@@ -184,6 +188,13 @@ def input_debounce(s):
     yield Text(f"O Python recebeu {s.inputs.sent} envios.", muted=True, size="sm")
 
 
+def input_mask(s):
+    yield Input(s.inputs.cpf, label="CPF", mask="cpf", placeholder="000.000.000-00", clearable=True)
+    yield Input(s.inputs.phone, label="Telefone", mask="phone", placeholder="(00) 00000-0000")
+    yield Input(s.inputs.plate, label="Placa", mask="AAA-0*00", placeholder="ABC-1D23")
+    yield Text(f"CPF sem pontuação: {unmask(s.inputs.cpf.value) or '(vazio)'}", muted=True, size="sm")
+
+
 def input_disabled(s):
     yield Input("ardor", label="Projeto", disabled=True)
 
@@ -213,6 +224,12 @@ def input_page(s):
             "`debounce=500` espera 500 ms sem digitar; Enter ou sair do campo mandam já.",
             width=22,
         ),
+        demo(
+            input_mask,
+            "Máscara",
+            "`0` dígito, `A` letra, `*` qualquer; o resto é literal. O cursor fica no lugar ao digitar e apagar.",
+            width=22,
+        ),
         demo(input_disabled, "Desabilitado", width=22),
         props={
             "target": "Um `Field` do estado (ou um texto com `on_change`).",
@@ -229,6 +246,10 @@ def input_page(s):
             "readonly": "Campo só de leitura: copia, não edita.",
             "max_length": "Máximo de caracteres.",
             "autocomplete": "Dica do navegador (`email`, `off`...).",
+            "mask": (
+                '`"000.000.000-00"` (`0` dígito, `A` letra, `*` qualquer) ou `"cpf"`, `"cnpj"`, `"phone"`, `"cep"`, '
+                '`"date"`. `unmask(texto)` tira a pontuação.'
+            ),
             "debounce": "Milissegundos de espera antes de mandar o texto ao Python.",
             "disabled": "Desliga o campo.",
         },
