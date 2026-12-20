@@ -2,6 +2,7 @@
   /* TimePicker: campo + popover com colunas de hora, minuto e segundo (como o do shadcn) */
   .ui-timepicker {
     width: 11rem;
+    max-width: 100%;
   }
   .ui-timepicker-input {
     font-size: var(--text-base);

@@ -143,6 +143,7 @@ UI.kind("avatar", {
     // "sm"/"lg" são classes; um número (ou texto CSS) vai para --avatar-size, que a imagem e as iniciais seguem
     if (p.size === "sm" || p.size === "lg") el.classList.add(p.size);
     else if (p.size != null && p.size !== "md") el.style.setProperty("--avatar-size", UI.size(p.size));
+    if (p.focusable) el.tabIndex = 0; // o "+N" do AvatarGroup: a dica com os nomes abre também no foco
     return el;
   },
 });

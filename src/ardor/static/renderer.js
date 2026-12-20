@@ -2324,6 +2324,7 @@ UI.kind("avatar", {
     // "sm"/"lg" são classes; um número (ou texto CSS) vai para --avatar-size, que a imagem e as iniciais seguem
     if (p.size === "sm" || p.size === "lg") el.classList.add(p.size);
     else if (p.size != null && p.size !== "md") el.style.setProperty("--avatar-size", UI.size(p.size));
+    if (p.focusable) el.tabIndex = 0; // o "+N" do AvatarGroup: a dica com os nomes abre também no foco
     return el;
   },
 });
@@ -8579,6 +8580,148 @@ UI.kind("transfer-list", {
     el._node = node;
     el._local = null;
     transferPaint(el);
+    return true;
+  },
+});
+
+// ---- src/kinds/treetable.js
+// TreeTable: tabela em árvore (treegrid). O Python manda só as linhas visíveis; abrir/fechar volta como evento.
+
+function ttRows(el) {
+  return [...el._tt.body.children];
+}
+
+function ttCell(col, value, row, first) {
+  const cell = dataTableCell(col, value);
+  if (!first) return cell;
+  const caret = row.kids
+    ? UI.glyph("span", "ui-tree-caret", row.open ? "down" : "right", 14)
+    : UI.h("span", "ui-tree-caret");
+  caret.setAttribute("aria-hidden", "true");
+  cell.classList.add("ui-tt-first");
+  cell.style.setProperty("--level", String(row.level - 1));
+  cell.prepend(caret);
+  return cell;
+}
+
+function ttRow(el, row) {
+  const st = el._tt;
+  const tr = UI.h("div", "ui-tt-row");
+  tr.setAttribute("role", "row");
+  tr.dataset.key = row.id;
+  tr.setAttribute("aria-level", String(row.level));
+  tr.setAttribute("aria-selected", String(st.selected === row.id));
+  if (row.kids) tr.setAttribute("aria-expanded", String(row.open));
+  tr.classList.toggle("selected", st.selected === row.id);
+  tr.tabIndex = row.id === st.active ? 0 : -1;
+  st.cols.forEach((col, i) => {
+    tr.append(ttCell(col, row.cells[i], row, i === 0));
+  });
+  return tr;
+}
+
+function ttRender(el) {
+  const st = el._tt;
+  const hadFocus = el.contains(document.activeElement);
+  if (!st.rows.some((r) => r.id === st.active)) st.active = st.selected ?? st.rows[0]?.id ?? null;
+  st.body.replaceChildren(...st.rows.map((r) => ttRow(el, r)));
+  if (hadFocus)
+    ttRows(el)
+      .find((tr) => tr.dataset.key === st.active)
+      ?.focus();
+}
+
+function ttMove(el, key) {
+  const st = el._tt;
+  if (key == null) return;
+  st.active = key;
+  for (const tr of ttRows(el)) tr.tabIndex = tr.dataset.key === key ? 0 : -1;
+  ttRows(el)
+    .find((tr) => tr.dataset.key === key)
+    ?.focus();
+}
+
+function ttSelect(el, key) {
+  const st = el._tt;
+  st.selected = key;
+  ttMove(el, key);
+  for (const tr of ttRows(el)) {
+    const on = tr.dataset.key === key;
+    tr.classList.toggle("selected", on);
+    tr.setAttribute("aria-selected", String(on));
+  }
+  UI.emit(el._node.id, "pick", key);
+}
+
+function ttToggle(el, key, open) {
+  el._tt.active = key;
+  UI.emit(el._node.id, "toggle", [key, open]);
+}
+
+function ttKey(el, ev) {
+  const st = el._tt;
+  const tr = ev.target.closest(".ui-tt-row");
+  const at = st.rows.findIndex((r) => r.id === tr?.dataset.key);
+  if (at < 0) return;
+  const row = st.rows[at];
+  let handled = true;
+  if (ev.key === "ArrowDown") ttMove(el, st.rows[Math.min(st.rows.length - 1, at + 1)].id);
+  else if (ev.key === "ArrowUp") ttMove(el, st.rows[Math.max(0, at - 1)].id);
+  else if (ev.key === "Home") ttMove(el, st.rows[0].id);
+  else if (ev.key === "End") ttMove(el, st.rows[st.rows.length - 1].id);
+  else if (ev.key === "ArrowRight" && row.kids) {
+    if (row.open) ttMove(el, st.rows[at + 1].id);
+    else ttToggle(el, row.id, true);
+  } else if (ev.key === "ArrowLeft" && (row.open || row.parent)) {
+    if (row.open) ttToggle(el, row.id, false);
+    else ttMove(el, row.parent);
+  } else if (ev.key === "Enter" || ev.key === " ") ttSelect(el, row.id);
+  else handled = false;
+  if (handled) ev.preventDefault();
+}
+
+UI.kind("treetable", {
+  create(node) {
+    const p = node.p;
+    const el = UI.h("div", "ui-table ui-treetable");
+    el.setAttribute("role", "treegrid");
+    if (p.label) el.setAttribute("aria-label", p.label);
+    el.style.setProperty("--tcols", dataCols(p, null));
+    el.style.setProperty("--rowh", "40px");
+    const head = UI.h("div", "ui-table-head");
+    head.setAttribute("role", "row");
+    for (const col of p.columns || []) {
+      const cell = UI.h("div", `ui-table-head-cell align-${col.align || "left"}`, col.label);
+      cell.setAttribute("role", "columnheader");
+      head.append(cell);
+    }
+    const body = UI.h("div", "ui-table-body");
+    body.setAttribute("role", "rowgroup");
+    el.append(head, body);
+    el._tt = {
+      cols: p.columns || [],
+      body,
+      rows: p.rows || [],
+      selected: p.selected ?? null,
+      active: p.selected ?? null,
+    };
+    el.addEventListener("click", (ev) => {
+      const tr = ev.target.closest(".ui-tt-row");
+      const row = el._tt.rows.find((r) => r.id === tr?.dataset.key);
+      if (!row) return;
+      if (row.kids && ev.target.closest(".ui-tree-caret")) ttToggle(el, row.id, !row.open);
+      else ttSelect(el, row.id);
+    });
+    el.addEventListener("keydown", (ev) => ttKey(el, ev));
+    ttRender(el);
+    return el;
+  },
+  update(el, prop, value) {
+    const st = el._tt;
+    if (prop === "rows") st.rows = value || [];
+    else if (prop === "selected") st.selected = value ?? null;
+    else return false;
+    ttRender(el);
     return true;
   },
 });

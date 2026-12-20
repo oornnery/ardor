@@ -251,10 +251,17 @@
     align-items: center;
   }
   .ui-avatar-group > :not(:first-child) {
-    margin-left: -0.5rem;
+    margin-left: -0.375rem; /* com o anel de 2px sobram as iniciais do vizinho inteiras */
+  }
+  .ui-avatar-group:has(.ui-avatar.sm) > :not(:first-child) {
+    margin-left: -0.25rem;
   }
   .ui-avatar-group .ui-avatar {
     box-shadow: 0 0 0 2px var(--background);
+  }
+  .ui-avatar-group .ui-avatar:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 2px var(--ring);
   }
   .ui-image {
     display: block;

@@ -15,6 +15,7 @@ def test_extra_avatars_become_a_counter_with_names():
     assert isinstance(more, Tooltip)
     assert more.props["text"] == "Davi Rocha, Eva Lins"
     assert more.children[0].props["initials"] == "+2"
+    assert more.children[0].props["focusable"] is True  # Tab chega ao "+N" e abre a dica
 
 
 def test_nothing_hidden_when_it_fits():

@@ -104,7 +104,7 @@
   .ui-transfer {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-    align-items: center;
+    align-items: stretch; /* os dois painéis com a mesma altura */
     gap: 0.75rem;
     width: 100%;
   }
@@ -129,9 +129,13 @@
     font-size: var(--text-sm);
   }
   .ui-transfer-title {
+    overflow: hidden;
     font-weight: 500;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .ui-transfer-count {
+    flex: none;
     margin-left: auto;
     color: var(--muted-foreground);
     font-size: var(--text-xs);
@@ -183,6 +187,7 @@
     display: flex;
     flex-direction: column;
     gap: 0.5rem;
+    justify-content: center;
   }
   .ui-transfer[data-disabled] .ui-transfer-item {
     cursor: not-allowed;
