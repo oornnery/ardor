@@ -169,6 +169,7 @@ UI.kind("drawer", {
   leave: true,
   create(node) {
     const el = UI.h("dialog", `ui-modal ui-drawer${sizeClass(node.p)}`);
+    if (node.p.content) el.dataset.content = node.p.content;
     el.append(UI.h("div", "ui-drawer-handle"), buildModalHeader(el, node));
     const body = UI.h("div", "ui-modal-body");
     el.append(body);
@@ -177,6 +178,11 @@ UI.kind("drawer", {
     dragToClose(el);
     return el;
   },
-  update: modalUpdate,
+  update(el, prop, value, node) {
+    if (prop !== "content") return modalUpdate(el, prop, value, node);
+    if (value) el.dataset.content = value;
+    else delete el.dataset.content;
+    return true;
+  },
   mounted: openOnMount,
 });

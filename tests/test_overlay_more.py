@@ -112,3 +112,10 @@ def test_modal_size_and_dismissable(cls):
     assert modal.props["dismissable"] is False
     with pytest.raises(ValueError, match="size"):
         cls(size="huge")
+
+
+def test_drawer_content_width():
+    assert "content" not in Drawer().props
+    assert Drawer(content="lg").props["content"] == "lg"
+    with pytest.raises(ValueError, match="content"):
+        Drawer(content="huge")

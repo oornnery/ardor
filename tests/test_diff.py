@@ -75,3 +75,10 @@ def test_props_reach_the_page():
 def test_invalid_options_raise(bad):
     with pytest.raises(ValueError, match="Diff"):
         Diff("a", "b", **bad)
+
+
+def test_line_ending_only_change_is_said_in_a_note():
+    assert Diff("a\r\nb\r\n", "a\nb\n").props["note"] == "Só o fim das linhas mudou (CRLF e LF)"
+    assert Diff("a\nb", "a\nb\n").props["note"] == "Só a quebra no fim do arquivo mudou"
+    assert Diff("a\nb", "a\nc").props.get("note") is None
+    assert Diff("a", "a").props.get("note") is None
