@@ -521,8 +521,15 @@ def windows(page: Page) -> dict[str, Any]:
     inspector.until("document.querySelector('.ui-code').textContent.includes('\"count\": 1')")
     inspector.click_text("button", "Reset from here")
     page.until("document.querySelector('[data-key=value]').textContent === '0'")
+    from shiboken6 import isValid
+
+    widget = inspector.win.native
     inspector.click(".ui-titlebar-button.close")
     page.until("[...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'Open inspector')")
+    deadline = time.monotonic() + 5  # the closed window is deleted by Qt on its own thread, not left to Python's GC
+    while isValid(widget) and time.monotonic() < deadline:
+        time.sleep(POLL_S)
+    assert not isValid(widget), "the closed window's Qt widget is still alive"
     return {"platform": platform}
 
 

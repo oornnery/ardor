@@ -310,6 +310,27 @@ def _allow_remote(win: webview.Window) -> None:
 QT_QUIET_RULE = "qt.qpa.wayland.textinput=false"  # warns on every focus on Wayland and says nothing useful
 
 
+def delete_closed_windows() -> None:
+    """pywebview 6.2 forgets a closed Qt window without deleting it. The widget then dies when Python's garbage
+    collector runs, on whatever thread that is, and Qt aborts the process ("Cannot make QOpenGLContext current in
+    a different thread"). Deleting it from the GUI thread's event loop, right after it closes, avoids that. It
+    covers every window: the extra ones and the DevTools inspector."""
+    if not sys.platform.startswith("linux"):
+        return  # Qt only
+    from webview.platforms import qt
+
+    original: Any = qt.BrowserView.closeEvent
+    if original.__name__ == "close_event":
+        return  # already patched (a second run in the same process, as in the tests)
+
+    def close_event(self: Any, event: Any) -> None:
+        original(self, event)
+        if event.isAccepted():
+            self.deleteLater()
+
+    qt.BrowserView.closeEvent = close_event
+
+
 def quiet_qt_logs() -> None:
     """Silence Qt's per-focus warning, adding to the user's `QT_LOGGING_RULES` (their rule for the category wins)."""
     rules = os.environ.get("QT_LOGGING_RULES", "")
@@ -378,6 +399,7 @@ def run_native(
     quiet_qt_logs()
     if headless or screenshot:
         headless_env()
+    delete_closed_windows()
     transport = NativeTransport()
     transport.headless = bool(headless or screenshot)
     session = Session(app, transport)

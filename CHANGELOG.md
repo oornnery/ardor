@@ -2,6 +2,14 @@
 
 Versions are tagged in git. Up to 0.0.4 the package was called `leve` (a provisional name).
 
+## 0.0.36 (2026-12-20)
+
+Fixed:
+
+- Linux (Qt): the app could abort with "Cannot make QOpenGLContext current in a different thread" some time after a
+  window closed (an extra window or the DevTools inspector). pywebview left the closed window to Python's garbage
+  collector, which could free it outside the GUI thread; it is now deleted by Qt right after it closes.
+
 ## 0.0.35 (2026-12-20)
 
 New, for LLM chats:
