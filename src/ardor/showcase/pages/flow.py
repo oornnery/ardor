@@ -1,4 +1,4 @@
-"""FlowEditor: editor de fluxo de nós ligados por cabos."""
+"""FlowEditor: a flow editor of nodes linked by wires."""
 
 from __future__ import annotations
 
@@ -24,25 +24,23 @@ from ..kit import demo, page
 from ..registry import docs
 
 NODES = (
-    FlowNode("hook", "Webhook recebido", 0, 40, "trigger", "globe", "POST /pedidos"),
-    FlowNode(
-        "cond", "Valor acima de 100?", 280, 40, "condition", None, "Pedido grande ou pequeno", outputs=("sim", "não")
-    ),
-    FlowNode("mail", "Enviar e-mail", 560, -40, "action", "mail", "Avisa o time de vendas"),
-    FlowNode("log", "Registrar no log", 560, 140, "action", "database", "Guarda o pedido"),
+    FlowNode("hook", "Webhook received", 0, 40, "trigger", "globe", "POST /orders"),
+    FlowNode("cond", "Amount over 100?", 280, 40, "condition", None, "Large or small order", outputs=("yes", "no")),
+    FlowNode("mail", "Send email", 560, -40, "action", "mail", "Notifies the sales team"),
+    FlowNode("log", "Write to log", 560, 140, "action", "database", "Stores the order"),
 )
 EDGES = (
     FlowEdge("e1", "hook", "cond"),
-    FlowEdge("e2", "cond", "mail", "sim", label="sim"),
-    FlowEdge("e3", "cond", "log", "não", label="não"),
+    FlowEdge("e2", "cond", "mail", "yes", label="yes"),
+    FlowEdge("e3", "cond", "log", "no", label="no"),
 )
 STEP_SECONDS = 0.6
 PALETTE = (
-    ("trigger", "Agendamento", "clock"),
-    ("action", "Chamar API", "globe"),
-    FlowNode("modelo", "Enviar e-mail", 0, 0, "action", "mail", "Avisa quem precisa saber"),
-    FlowNode("modelo", "Tem erro?", 0, 0, "condition", None, "Desvia o fluxo", outputs=("sim", "não")),
-    ("output", "Fim", "flag"),
+    ("trigger", "Schedule", "clock"),
+    ("action", "Call API", "globe"),
+    FlowNode("template", "Send email", 0, 0, "action", "mail", "Notifies whoever needs to know"),
+    FlowNode("template", "Has error?", 0, 0, "condition", None, "Branches the flow", outputs=("yes", "no")),
+    ("output", "End", "flag"),
 )
 
 
@@ -51,11 +49,11 @@ class FlowState(State):
     edges: tuple[FlowEdge, ...] = EDGES
     selected: str | None = None
     running: bool = False
-    last: str = "Arraste um nó, puxe de uma porta de saída até uma de entrada, ou aperte Delete."
+    last: str = "Drag a node, pull from an output port to an input one, or press Delete."
 
     def change(self, change: FlowChange) -> None:
         self.nodes, self.edges = change.nodes, change.edges
-        self.last = f"{len(change.nodes)} nós e {len(change.edges)} cabos"
+        self.last = f"{len(change.nodes)} nodes and {len(change.edges)} wires"
 
     def select(self, node_id: str | None) -> None:
         self.selected = node_id
@@ -74,7 +72,7 @@ class FlowState(State):
             await asyncio.sleep(STEP_SECONDS)
             self._status(node.id, "success")
         self.running = False
-        toast("Fluxo executado", tone="success")
+        toast("Flow ran", tone="success")
 
     async def run_one(self, node_id: str) -> None:
         self._status(node_id, "running")
@@ -84,8 +82,8 @@ class FlowState(State):
 
 def flow_basic(s):
     with Row(gap=2):
-        yield Button("Executar", on_click=FlowState.run_all, disabled=s.flow.running)
-        yield Button("Organizar", variant="outline", on_click=FlowState.tidy)
+        yield Button("Run", on_click=FlowState.run_all, disabled=s.flow.running)
+        yield Button("Arrange", variant="outline", on_click=FlowState.tidy)
     yield FlowEditor(
         s.flow.nodes,
         s.flow.edges,
@@ -93,7 +91,7 @@ def flow_basic(s):
         on_select=FlowState.select,
         on_run=FlowState.run_one,
         palette=PALETTE,
-        label="Fluxo de automação",
+        label="Automation flow",
         height=100,
         key="flow-demo",
     )
@@ -105,47 +103,48 @@ def flow_basic(s):
 def flow_panel(s):
     node = next((n for n in s.flow.nodes if n.id == s.flow.selected), None)
     if node is None:
-        yield Text("Selecione um nó.", muted=True, size="sm")
+        yield Text("Select a node.", muted=True, size="sm")
         return
     with Row(gap=2, align="center"):
         yield Text(node.title, weight="semibold")
         yield Badge(node.kind, tone="secondary")
-    yield Text(node.description or "Sem descrição.", muted=True, size="sm")
-    ports = f"Entradas: {', '.join(node.inputs) or 'nenhuma'} · saídas: {', '.join(node.outputs) or 'nenhuma'}"
-    yield Text(f"{ports} · estado: {node.status or 'parado'}", size="sm")
+    yield Text(node.description or "No description.", muted=True, size="sm")
+    ports = f"Inputs: {', '.join(node.inputs) or 'none'} · outputs: {', '.join(node.outputs) or 'none'}"
+    yield Text(f"{ports} · status: {node.status or 'idle'}", size="sm")
 
 
 def flow_readonly(s):
-    yield FlowEditor(NODES, EDGES, readonly=True, height=70, label="Fluxo só de leitura")
+    yield FlowEditor(NODES, EDGES, readonly=True, height=70, label="Read-only flow")
 
 
 @docs("flow", "FlowEditor")
 def flow_editor(s):
     yield page(
         "FlowEditor",
-        "Editor de fluxo de nós ligados por cabos, no estilo das ferramentas de automação visual. Arraste os nós, "
-        "ligue as portas, dê zoom e ande pela tela; o Python recebe cada mudança já validada.",
+        "A flow editor of nodes linked by wires, in the style of visual automation tools. Drag the nodes, "
+        "connect the ports, zoom and pan the canvas; Python receives each change already validated.",
         demo(
             flow_basic,
-            "Automação",
-            "Arraste o cabeçalho de um nó; puxe de uma porta de saída até uma de entrada para ligar (recusa ligar a si "
-            "mesmo, repetir e fechar ciclo); clique num cabo e aperte Delete; Shift ou o retângulo (Shift e arrastar o "
-            'fundo) escolhem vários; Ctrl+roda dá zoom; Ctrl+Z desfaz. "Adicionar" (ou duplo clique '
-            "no fundo) cria um nó; "
-            "duplo clique no título renomeia e no cabo edita o rótulo (F2 no teclado). Teclado: Tab entre nós, setas "
-            "movem, C liga.",
+            "Automation",
+            "Drag a node header; pull from an output port to an input one to connect (it refuses to connect a node "
+            "to itself, repeat a wire or close a cycle); click a wire and press Delete; Shift or the rectangle (Shift "
+            'and drag the background) select several; Ctrl+wheel zooms; Ctrl+Z undoes. "Add" (or double-click '
+            "the background) creates a node; "
+            "double-click a title to rename it and a wire to edit its label (F2 on the keyboard). Keyboard: Tab "
+            "between nodes, arrows move, C connects.",
         ),
-        demo(flow_readonly, "Só de leitura", "Com `readonly=True` a tela só anda, dá zoom e seleciona."),
+        demo(flow_readonly, "Read-only", "With `readonly=True` the canvas only pans, zooms and selects."),
         props={
-            "nodes": "Tupla de `FlowNode(id, title, x, y, kind, icon, description, inputs, outputs, status)`.",
-            "edges": "Tupla de `FlowEdge(id, source, target, source_port, target_port, label)`.",
-            "on_change": "Handler `(state, change)`: um `FlowChange(nodes, edges)` já validado; grave os dois campos.",
-            "on_select": "Handler `(state, id)` com o nó escolhido (ou `None` se nenhum ou vários).",
-            "palette": 'Modelos do menu "Adicionar": `FlowNode` (id e posição não contam) ou `(kind, title, icon)`.',
-            "on_run": "Handler `(state, id)` do botão ▶ de cada nó; sem ele o botão não aparece.",
-            "readonly": "`True` deixa o fluxo só para ver.",
-            "height": "Altura da tela (escala de espaçamento ou CSS).",
-            "label": "Nome do editor para leitores de tela.",
+            "nodes": "Tuple of `FlowNode(id, title, x, y, kind, icon, description, inputs, outputs, status)`.",
+            "edges": "Tuple of `FlowEdge(id, source, target, source_port, target_port, label)`.",
+            "on_change": "Handler `(state, change)`: a validated `FlowChange(nodes, edges)`; write both fields.",
+            "on_select": "Handler `(state, id)` with the chosen node (or `None` if none or several).",
+            "palette": 'Templates for the "Add" menu: `FlowNode` (id and position do not count) '
+            "or `(kind, title, icon)`.",
+            "on_run": "Handler `(state, id)` for the ▶ button of each node; without it the button is hidden.",
+            "readonly": "`True` makes the flow view-only.",
+            "height": "Canvas height (spacing scale or CSS).",
+            "label": "Editor name for screen readers.",
         },
         also=("FlowNode", "FlowEdge", "FlowChange", "auto_layout"),
     )

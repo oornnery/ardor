@@ -1,5 +1,5 @@
-"""Monta o `App` da vitrine. Variáveis de ambiente (para fotografar): SHOWCASE_PAGE, SHOWCASE_THEME, SHOWCASE_TAB,
-SHOWCASE_COLLAPSED=1 (barra recolhida) e SHOWCASE_OPEN=temas|atalhos|paleta (abre o flutuante)."""
+"""Builds the showcase `App`. Environment variables (for screenshots): SHOWCASE_PAGE, SHOWCASE_THEME, SHOWCASE_TAB,
+SHOWCASE_COLLAPSED=1 (collapsed sidebar) and SHOWCASE_OPEN=themes|shortcuts|palette (opens the floating panel)."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from typing import Any, Literal, cast
 
 from ardor import App, Look
 
-from . import pages  # noqa: F401 - registra as páginas dos grupos
+from . import pages  # noqa: F401 - registers the group pages
 from .kit import DemoUi
 from .pages.windows import INSPECTOR, inspector
 from .registry import DOCS, FIXED
@@ -16,17 +16,17 @@ from .shell import shell
 from .site import home, settings
 from .state import Showcase, app_keys
 
-FIXED_VIEWS = {"inicio": home, "ajustes": settings}
-OPEN_FIELDS = {"temas": "themes_open", "atalhos": "shortcuts_open", "paleta": "palette"}
+FIXED_VIEWS = {"home": home, "settings": settings}
+OPEN_FIELDS = {"themes": "themes_open", "shortcuts": "shortcuts_open", "palette": "palette"}
 
 
 def build_app() -> App[Showcase]:
-    page = os.environ.get("SHOWCASE_PAGE", "inicio")
+    page = os.environ.get("SHOWCASE_PAGE", "home")
     theme = cast("Literal['light', 'dark']", os.environ.get("SHOWCASE_THEME", "light"))
     tab = os.environ.get("SHOWCASE_TAB", "preview")
     views = {**FIXED_VIEWS, **{d.slug: d.view for d in DOCS.values()}}
     if missing := set(FIXED) - set(views):
-        raise LookupError(f"páginas fixas sem view: {sorted(missing)}")
+        raise LookupError(f"fixed pages without a view: {sorted(missing)}")
     opened: dict[str, Any] = {OPEN_FIELDS[o]: True} if (o := os.environ.get("SHOWCASE_OPEN")) in OPEN_FIELDS else {}
     state = Showcase(
         look=Look(mode=theme),
@@ -39,7 +39,7 @@ def build_app() -> App[Showcase]:
         pages=views,
         layout=shell,
         start=page,
-        title="ardor · vitrine",
+        title="ardor · showcase",
         theme=theme,
         keys=app_keys(),
         windows={INSPECTOR: inspector},

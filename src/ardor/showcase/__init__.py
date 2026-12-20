@@ -1,1 +1,1 @@
-"""Vitrine do ardor: uma página por componente, com exemplos ao vivo e o código de cada um."""
+"""The ardor showcase: one page per component, with live examples and the code of each."""

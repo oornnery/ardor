@@ -1,4 +1,4 @@
-"""Dados: DataTable, Table, List, Pagination, Log e Tree."""
+"""Data: DataTable, Table, List, Pagination, Log and Tree."""
 
 from __future__ import annotations
 
@@ -30,16 +30,16 @@ from ..kit import Dice, demo, page
 from ..registry import docs
 
 CUSTOMERS = (
-    "Ana Souza",
-    "Bruno Lima",
-    "Carla Dias",
-    "Diego Reis",
-    "Elisa Prado",
-    "Fábio Nunes",
-    "Gabi Alves",
-    "Hugo Melo",
+    "Ann Smith",
+    "Ben Lee",
+    "Cara Dunn",
+    "Dan Reed",
+    "Ella Price",
+    "Finn Nolan",
+    "Gia Hale",
+    "Hugo Moss",
 )
-STATUS = ("Pago", "Pendente", "Cancelado", "Reembolsado")
+STATUS = ("Paid", "Pending", "Cancelled", "Refunded")
 
 
 @dataclass(frozen=True, slots=True)
@@ -79,11 +79,11 @@ PROJECT = (
     TreeItem("readme", "README.md"),
 )
 BOOT_LOG = (
-    "10:02:11 INFO  servidor iniciado na porta 8000",
-    "10:02:11 INFO  conectado ao banco ardor_dev",
-    "10:02:14 WARN  cache vazio, aquecendo",
-    "10:02:15 INFO  GET /pedidos 200 12ms",
-    "10:02:19 ERROR POST /pagamentos 502 cartão recusado",
+    "10:02:11 INFO  server started on port 8000",
+    "10:02:11 INFO  connected to database ardor_dev",
+    "10:02:14 WARN  cache empty, warming up",
+    "10:02:15 INFO  GET /orders 200 12ms",
+    "10:02:19 ERROR POST /payments 502 card declined",
 )
 
 
@@ -107,10 +107,10 @@ class DataState(State):
         self.picked = row.number
 
     def copy_number(self, row: Order) -> None:
-        toast(f"Pedido {row.number} copiado")
+        toast(f"Order {row.number} copied")
 
     def cancel(self, row: Order) -> None:
-        toast(f"Pedido {row.number} cancelado", tone="destructive")
+        toast(f"Order {row.number} cancelled", tone="destructive")
 
     def check(self, row_id: int, on: bool) -> None:
         self.checked = tuple(sorted({*self.checked, row_id} if on else set(self.checked) - {row_id}))
@@ -126,7 +126,7 @@ class DataState(State):
 
     def add_log(self) -> None:
         n = len(self.log)
-        self.log = (*self.log, f"10:03:{n:02d} INFO  GET /clientes/{n} 200 {8 + n}ms")
+        self.log = (*self.log, f"10:03:{n:02d} INFO  GET /customers/{n} 200 {8 + n}ms")
 
     def clear_log(self) -> None:
         self.log = ()
@@ -140,22 +140,22 @@ class DataState(State):
 
 def datatable_basic(s):
     columns = [
-        TableColumn("number", "Pedido", width="6rem", sortable=True),
-        TableColumn("customer", "Cliente", sortable=True, searchable=True),
-        TableColumn("status", "Status", width="9rem", sortable=True, badge={"Pago": "success", "Pendente": "warning"}),
+        TableColumn("number", "Order", width="6rem", sortable=True),
+        TableColumn("customer", "Customer", sortable=True, searchable=True),
+        TableColumn("status", "Status", width="9rem", sortable=True, badge={"Paid": "success", "Pending": "warning"}),
         TableColumn("total", "Total", width="8rem", sortable=True, format="money"),
     ]
     yield DataTable(s.data.orders, columns, state=DataState.table, page_size=6, key="orders")
     marked = [s.data.orders[i] for i in s.data.table.selected]
-    total = f"{sum(o.total for o in marked):,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
-    yield Text(f"Soma das marcadas: R$ {total}", muted=True, size="sm")
+    total = sum(o.total for o in marked)
+    yield Text(f"Sum of the selected: ${total:,.2f}", muted=True, size="sm")
 
 
 def datatable_actions(s):
     columns = [
-        TableColumn("number", "Pedido", width="6rem"),
-        TableColumn("customer", "Cliente"),
-        TableColumn("day", "Data", width="8rem", format="date"),
+        TableColumn("number", "Order", width="6rem"),
+        TableColumn("customer", "Customer"),
+        TableColumn("day", "Date", width="8rem", format="date"),
     ]
     yield DataTable(
         s.data.orders[:12],
@@ -163,14 +163,14 @@ def datatable_actions(s):
         state=DataState.table_plain,
         page_size=5,
         select=False,
-        actions=[MenuItem("Copiar número", DataState.copy_number), MenuItem("Cancelar", DataState.cancel)],
-        placeholder="Buscar cliente...",
+        actions=[MenuItem("Copy number", DataState.copy_number), MenuItem("Cancel", DataState.cancel)],
+        placeholder="Search customer...",
         key="orders-actions",
     )
 
 
 def datatable_virtual(s):
-    columns = [TableColumn("number", "Pedido", width="6rem", sortable=True), TableColumn("customer", "Cliente")]
+    columns = [TableColumn("number", "Order", width="6rem", sortable=True), TableColumn("customer", "Customer")]
     yield DataTable(
         s.data.orders, columns, state=DataState.table_virtual, select=False, on_pick=DataState.pick, key="v"
     )
@@ -180,36 +180,36 @@ def datatable_virtual(s):
 def data_table_page(s):
     yield page(
         "DataTable",
-        "A tabela de dados do shadcn pronta: filtro, colunas visíveis, ordenação, seleção, rodapé e paginação.",
+        "The shadcn data table, ready made: filter, visible columns, sorting, selection, footer and pagination.",
         demo(
             datatable_basic,
-            "Completa",
-            "Clique num cabeçalho para ordenar ou buscar só naquela coluna; segure e arraste para trocar a coluna "
-            "de lugar. O `TableState` guarda tudo.",
+            "Complete",
+            "Click a header to sort or search only that column; hold and drag to move the column. "
+            "The `TableState` keeps it all.",
             width=44,
         ),
         demo(
             datatable_actions,
-            "Com menu por linha",
-            "`actions` põe um menu ⋯ em cada linha; sem `select` some a coluna de caixas.",
+            "With a menu per row",
+            "`actions` puts a ⋯ menu on each row; without `select` the checkbox column goes away.",
             width=40,
         ),
         demo(
             datatable_virtual,
-            "Sem paginação",
-            "Sem `page_size` a tabela rola. `on_pick` recebe a linha clicada.",
+            "Without pagination",
+            "Without `page_size` the table scrolls. `on_pick` receives the clicked row.",
             width=34,
         ),
         props={
-            "rows": "As linhas: dataclasses, dicts ou tuplas.",
-            "columns": "Lista de `TableColumn`.",
-            "state": "Campo `TableState` do estado: filtro, ordem das linhas, colunas (visíveis, posição, filtro) "
-            "e página.",
-            "page_size": "Linhas por página; sem valor a tabela rola.",
-            "select": "Mostra as caixas de seleção.",
-            "actions": "Itens do menu ⋯ de cada linha; o handler recebe a linha.",
-            "on_pick": "Handler chamado com a linha clicada.",
-            "placeholder": "Texto do campo de filtro.",
+            "rows": "The rows: dataclasses, dicts or tuples.",
+            "columns": "List of `TableColumn`.",
+            "state": "A `TableState` field of the state: filter, row order, columns (visible, position, filter) "
+            "and page.",
+            "page_size": "Rows per page; with no value the table scrolls.",
+            "select": "Shows the selection checkboxes.",
+            "actions": "Items of the ⋯ menu of each row; the handler receives the row.",
+            "on_pick": "Handler called with the clicked row.",
+            "placeholder": "Text of the filter field.",
         },
         also=("TableState",),
     )
@@ -222,60 +222,62 @@ def table_sort(s):
     column, desc = s.data.sort or ("number", False)
     rows = sorted(s.data.orders[:8], key=lambda o: getattr(o, column), reverse=desc)
     columns = [
-        TableColumn("number", "Pedido", width="6rem", sortable=True),
-        TableColumn("customer", "Cliente", sortable=True),
+        TableColumn("number", "Order", width="6rem", sortable=True),
+        TableColumn("customer", "Customer", sortable=True),
         TableColumn("total", "Total", width="8rem", sortable=True, format="money"),
     ]
     yield Table(rows, columns, sort=DataState.sort, on_pick=DataState.pick, fit=True)
-    yield Text(f"Pedido escolhido: {s.data.picked or 'nenhum'}", muted=True, size="sm")
+    yield Text(f"Picked order: {s.data.picked or 'none'}", muted=True, size="sm")
 
 
 def table_format(s):
     columns = [
-        TableColumn("customer", "Cliente"),
+        TableColumn("customer", "Customer"),
         TableColumn(
             "status",
             "Status",
             width="9rem",
-            badge={"Pago": "success", "Pendente": "warning", "Cancelado": "destructive"},
+            badge={"Paid": "success", "Pending": "warning", "Cancelled": "destructive"},
         ),
         TableColumn("total", "Total", width="8rem", format="money"),
-        TableColumn("day", "Data", width="8rem", format="date"),
+        TableColumn("day", "Date", width="8rem", format="date"),
     ]
     yield Table(s.data.orders[:6], columns, fit=True)
 
 
 def table_check(s):
     rows = s.data.orders[:8]
-    columns = [TableColumn("number", "Pedido", width="6rem"), TableColumn("customer", "Cliente")]
+    columns = [TableColumn("number", "Order", width="6rem"), TableColumn("customer", "Customer")]
     yield Table(
         rows, columns, checked=s.data.checked, on_check=DataState.check, on_check_all=DataState.check_all, fit=True,
     )  # fmt: skip
-    yield Text(f"{len(s.data.checked)} de {len(rows)} marcados", muted=True, size="sm")
+    yield Text(f"{len(s.data.checked)} of {len(rows)} selected", muted=True, size="sm")
 
 
 def table_empty():
-    yield Table([], [TableColumn("name", "Nome")], empty="Nenhum cliente cadastrado", fit=True)
+    yield Table([], [TableColumn("name", "Name")], empty="No customers registered", fit=True)
 
 
 @docs("data", "Table")
 def table_page(s):
     yield page(
         "Table",
-        "Tabela virtual: 50 mil linhas sem pôr nenhuma na árvore. É a base do `DataTable`.",
-        demo(table_sort, "Ordenável", "O cabeçalho emite `sort`; quem ordena as linhas é o seu estado.", width=36),
-        demo(table_format, "Formatos e badges", "`format` e `badge` formatam a coluna sem código extra.", width=40),
-        demo(table_check, "Com seleção", "`checked`, `on_check` e `on_check_all` ligam as caixas.", width=30),
-        demo(table_empty, "Vazia", "`empty` é o texto quando não há linhas.", width=26),
+        "A virtual table: 50 thousand rows without putting any in the tree. It is the base of `DataTable`.",
+        demo(table_sort, "Sortable", "The header emits `sort`; your state sorts the rows.", width=36),
+        demo(
+            table_format, "Formats and badges", "`format` and `badge` format the column with no extra code.", width=40
+        ),
+        demo(table_check, "With selection", "`checked`, `on_check` and `on_check_all` wire the checkboxes.", width=30),
+        demo(table_empty, "Empty", "`empty` is the text when there are no rows.", width=26),
         props={
-            "rows": "Dataclasses, dicts ou tuplas.",
-            "columns": "Lista de `TableColumn`.",
-            "sort": "Campo `(coluna, decrescente)` do estado.",
-            "on_pick": "Handler chamado com a linha clicada.",
-            "checked": "Ids das linhas marcadas; liga a coluna de caixas.",
-            "actions": "Itens do menu ⋯ por linha.",
-            "fit": "Tira o teto de altura (tabelas curtas ou paginadas).",
-            "empty": "Texto quando não há linhas.",
+            "rows": "Dataclasses, dicts or tuples.",
+            "columns": "List of `TableColumn`.",
+            "sort": "A `(column, descending)` field of the state.",
+            "on_pick": "Handler called with the clicked row.",
+            "checked": "Ids of the checked rows; wires the checkbox column.",
+            "actions": "Items of the ⋯ menu per row.",
+            "fit": "Removes the height cap (short or paginated tables).",
+            "empty": "Text when there are no rows.",
         },
         also=("TableColumn",),
     )
@@ -283,19 +285,19 @@ def table_page(s):
 
 # ---------------------------------------------------------------- List
 
-FRUITS = ("Maçã", "Banana", "Laranja", "Manga", "Uva")
+FRUITS = ("Apple", "Banana", "Orange", "Mango", "Grape")
 
 
 def list_basic(s):
     yield List(FRUITS, on_pick=DataState.pick_fruit, selected=None, width="100%")
-    yield Text(f"Escolhidos: {', '.join(s.data.list_names) or 'nenhum'}", muted=True, size="sm")
+    yield Text(f"Picked: {', '.join(s.data.list_names) or 'none'}", muted=True, size="sm")
 
 
 def list_render(s):
-    people = ("Ana Souza", "Bruno Lima", "Carla Dias")
+    people = ("Ann Smith", "Ben Lee", "Cara Dunn")
     yield List(
         range(len(people)),
-        lambda i: Row(Avatar(name=people[i]), Text(people[i]), Badge("ativo", tone="success", dot=True), gap=3),
+        lambda i: Row(Avatar(name=people[i]), Text(people[i]), Badge("active", tone="success", dot=True), gap=3),
         on_pick=DataState.pick_row,
         selected=s.data.list_sel,
         width="100%",
@@ -303,32 +305,32 @@ def list_render(s):
 
 
 def list_disabled(s):
-    yield List(FRUITS, disabled=lambda fruit: fruit in ("Laranja", "Uva"), on_pick=DataState.pick_fruit, width="100%")
+    yield List(FRUITS, disabled=lambda fruit: fruit in ("Orange", "Grape"), on_pick=DataState.pick_fruit, width="100%")
     yield Text(
-        "Setas e PageUp/PageDown pulam os desabilitados; digite uma letra para ir ao item.", muted=True, size="sm"
+        "Arrows and PageUp/PageDown skip the disabled ones; type a letter to jump to an item.", muted=True, size="sm"
     )
 
 
 def list_empty():
-    yield List([], empty="Nenhuma tarefa por aqui", width="100%")
+    yield List([], empty="No tasks here", width="100%")
 
 
 @docs("data", "List")
 def list_doc(s):
     yield page(
         "List",
-        "Lista simples com escolha por clique, Enter e setas. Para listas enormes, use `Table`.",
-        demo(list_basic, "Padrão", "O item vira texto; `on_pick` recebe o próprio item.", width=20),
-        demo(list_render, "Itens ricos", "`render(item)` devolve qualquer componente; `selected` marca um.", width=30),
-        demo(list_disabled, "Desabilitados e busca por letra", "`disabled(item)` bloqueia o item.", width=30),
-        demo(list_empty, "Vazia", width=20),
+        "A simple list with choice by click, Enter and arrows. For huge lists, use `Table`.",
+        demo(list_basic, "Default", "The item becomes text; `on_pick` receives the item itself.", width=20),
+        demo(list_render, "Rich items", "`render(item)` returns any component; `selected` marks one.", width=30),
+        demo(list_disabled, "Disabled and type-ahead", "`disabled(item)` blocks the item.", width=30),
+        demo(list_empty, "Empty", width=20),
         props={
-            "items": "Os itens, de qualquer tipo.",
-            "render": "Função item -> componente ou texto.",
-            "on_pick": "Handler chamado com o item clicado.",
-            "selected": "Índice do item marcado.",
-            "disabled": "Função item -> bool; os itens que dão True não podem ser escolhidos.",
-            "empty": "Texto quando não há itens.",
+            "items": "The items, of any type.",
+            "render": "Function item -> component or text.",
+            "on_pick": "Handler called with the clicked item.",
+            "selected": "Index of the marked item.",
+            "disabled": "Function item -> bool; items that return True cannot be chosen.",
+            "empty": "Text when there are no items.",
         },
     )
 
@@ -340,7 +342,7 @@ def pagination_basic(s):
     first = (s.data.page - 1) * 5
     with Column(gap=1):
         for n in range(first, first + 5):
-            yield Text(f"Pedido #{1000 + n}", size="sm", key=f"p{n}")
+            yield Text(f"Order #{1000 + n}", size="sm", key=f"p{n}")
     yield Pagination(DataState.page, pages=12)
 
 
@@ -350,23 +352,25 @@ def pagination_few(s):
 
 def pagination_handler(s):
     yield Pagination(1, pages=6, on_change=DataState.pick_row)
-    yield Text(f"Último índice recebido: {s.data.list_sel}", muted=True, size="sm")
+    yield Text(f"Last index received: {s.data.list_sel}", muted=True, size="sm")
 
 
 @docs("data", "Pagination")
 def pagination_page(s):
     yield page(
         "Pagination",
-        "Páginas numeradas com anterior e próxima, e reticências quando são muitas.",
-        demo(pagination_basic, "Padrão", "`Pagination(Estado.campo, pages=12)` lê e grava a página sozinho."),
-        demo(pagination_few, "Poucas páginas"),
+        "Numbered pages with previous and next, and an ellipsis when there are many.",
+        demo(pagination_basic, "Default", "`Pagination(State.field, pages=12)` reads and writes the page by itself."),
+        demo(pagination_few, "Few pages"),
         demo(
-            pagination_handler, "Com handler", "`on_change` recebe o número escolhido, no lugar da gravação automática."
+            pagination_handler,
+            "With a handler",
+            "`on_change` receives the chosen number, replacing the automatic write.",
         ),
         props={
-            "target": "O campo `int` com a página atual (começa em 1).",
-            "pages": "Quantas páginas existem.",
-            "on_change": "Handler que recebe a página.",
+            "target": "The `int` field with the current page (starts at 1).",
+            "pages": "How many pages there are.",
+            "on_change": "Handler that receives the page.",
         },
     )
 
@@ -376,27 +380,27 @@ def pagination_page(s):
 
 def log_basic(s):
     with Row(gap=2):
-        yield Button("Nova requisição", size="sm", variant="outline", icon="plus", on_click=DataState.add_log)
-        yield Button("Limpar", size="sm", variant="ghost", on_click=DataState.clear_log)
+        yield Button("New request", size="sm", variant="outline", icon="plus", on_click=DataState.add_log)
+        yield Button("Clear", size="sm", variant="ghost", on_click=DataState.clear_log)
     yield Log(s.data.log, follow=True, height=36, width="100%")
 
 
 def log_text():
-    yield Log("Compilando...\nLinkando...\nPronto em 1,2s", height=24, width="100%")
+    yield Log("Compiling...\nLinking...\nDone in 1.2s", height=24, width="100%")
 
 
 @docs("data", "Log")
 def log_page(s):
     yield page(
         "Log",
-        "Linhas em fonte monoespaçada, com rolagem automática para o fim quando chegam linhas novas.",
-        demo(log_basic, "Padrão", "Com `follow=True` (o padrão) a área acompanha o que chega.", width=44),
-        demo(log_text, "De um texto", "Uma `str` com quebras de linha também serve.", width=30),
+        "Lines in a monospaced font, auto-scrolling to the end when new lines arrive.",
+        demo(log_basic, "Default", "With `follow=True` (the default) the area follows what arrives.", width=44),
+        demo(log_text, "From a text", "A `str` with line breaks works too.", width=30),
         props={
-            "lines": "Uma lista de linhas ou uma `str` com quebras.",
-            "follow": "Rola sozinho para o fim quando chegam linhas novas.",
-            "on_scroll": "O mesmo do `Scroll`: `on_scroll(state, evento)` com um `ScrollEvent`.",
-            "height": "Altura da área: número na escala ou CSS.",
+            "lines": "A list of lines or a `str` with line breaks.",
+            "follow": "Scrolls to the end by itself when new lines arrive.",
+            "on_scroll": "Same as `Scroll`: `on_scroll(state, event)` with a `ScrollEvent`.",
+            "height": "Height of the area: a scale number or CSS.",
         },
     )
 
@@ -405,38 +409,38 @@ def log_page(s):
 
 
 def tree_basic(s):
-    yield Tree(PROJECT, expanded=DataState.expanded, selected=DataState.tree_sel, label="Projeto", width="100%")
-    yield Text(f"Selecionado: {s.data.tree_sel or 'nada'}", muted=True, size="sm")
+    yield Tree(PROJECT, expanded=DataState.expanded, selected=DataState.tree_sel, label="Project", width="100%")
+    yield Text(f"Selected: {s.data.tree_sel or 'nothing'}", muted=True, size="sm")
 
 
 def tree_handler(s):
-    yield Tree(PROJECT, on_pick=DataState.pick_node, label="Arquivos", width="100%")
-    yield Text(f"Clicou em: {s.data.tree_sel}", muted=True, size="sm")
+    yield Tree(PROJECT, on_pick=DataState.pick_node, label="Files", width="100%")
+    yield Text(f"Clicked: {s.data.tree_sel}", muted=True, size="sm")
 
 
 def tree_closed():
-    yield Tree(PROJECT[:2], label="Pastas", width="100%")
+    yield Tree(PROJECT[:2], label="Folders", width="100%")
 
 
 @docs("data", "Tree")
 def tree_page(s):
     yield page(
         "Tree",
-        "Árvore acessível: setas navegam, Enter escolhe, direita e esquerda abrem e fecham.",
+        "An accessible tree: arrows navigate, Enter picks, right and left open and close.",
         demo(
             tree_basic,
-            "Com estado",
-            "`expanded` e `selected` ligam a campos; o estado sabe o que está aberto.",
+            "With state",
+            "`expanded` and `selected` bind to fields; the state knows what is open.",
             width=22,
         ),
-        demo(tree_handler, "Com handler", "`on_pick` recebe o id do nó.", width=22),
-        demo(tree_closed, "Sem ligação", "Sem estado, a árvore ainda abre, fecha e seleciona localmente.", width=22),
+        demo(tree_handler, "With a handler", "`on_pick` receives the node id.", width=22),
+        demo(tree_closed, "Unbound", "Without state, the tree still opens, closes and selects locally.", width=22),
         props={
-            "nodes": "Lista de `TreeItem(id, rótulo, filhos)`.",
-            "expanded": "Campo com a tupla de ids abertos.",
-            "selected": "Campo com o id selecionado.",
-            "on_pick": "Handler que recebe o id do nó escolhido.",
-            "on_toggle": "Handler que recebe `(id, aberto)`.",
+            "nodes": "List of `TreeItem(id, label, children)`.",
+            "expanded": "A field with the tuple of open ids.",
+            "selected": "A field with the selected id.",
+            "on_pick": "Handler that receives the id of the chosen node.",
+            "on_toggle": "Handler that receives `(id, open)`.",
         },
         also=("TreeItem",),
     )

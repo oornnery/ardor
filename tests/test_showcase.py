@@ -1,4 +1,4 @@
-"""A vitrine: todas as páginas montam, as abas das demos trocam e as demos interativas gravam o estado."""
+"""The showcase: every page builds, the demo tabs switch and the interactive demos write the state."""
 
 import pytest
 
@@ -41,9 +41,9 @@ def test_demo_tab_switches_to_code():
 def test_typing_in_an_input_demo_updates_state():
     t = Tester(build_app())
     t.navigate("input")
-    t.type("Nome", "Ana")
-    assert t.state.inputs.name.value == "Ana"
-    assert "Olá, Ana!" in t.texts()
+    t.type("Name", "Ann")
+    assert t.state.inputs.name.value == "Ann"
+    assert "Hello, Ann!" in t.texts()
     t.close()
 
 
@@ -52,13 +52,13 @@ def test_prev_next_keys_walk_the_pages():
     t.press("alt+arrowright")
     assert t.page == "button"
     t.press("alt+arrowleft")
-    assert t.page == "inicio"
+    assert t.page == "home"
     t.close()
 
 
 def test_themes_and_shortcuts_are_floating_not_pages():
-    assert "temas" not in FIXED
-    assert "atalhos" not in FIXED
+    assert "themes" not in FIXED
+    assert "shortcuts" not in FIXED
     t = Tester(build_app())
     t.press("ctrl+,")
     assert t.state.themes_open is True
@@ -79,8 +79,8 @@ def test_sidebar_trigger_collapses_the_sidebar():
 
 def test_default_tab_setting_shows_code_everywhere():
     t = Tester(build_app())
-    t.navigate("ajustes")
-    t.change("Aba inicial de cada demo", "code")
+    t.navigate("settings")
+    t.change("Starting tab of each demo", "code")
     t.navigate("toggle")
     assert "Toggle(" in t.find("code-actions.toggle_icons").props["text"]
     t.close()
@@ -126,53 +126,53 @@ def test_button_group_demo_picks_the_span():
     t.navigate("button-group")
     t.click("month")
     assert t.state.actions.span == "month"
-    assert "Período: month" in t.texts()
+    assert "Period: month" in t.texts()
     t.close()
 
 
 def test_checkbox_demo_enables_its_button():
     t = Tester(build_app())
     t.navigate("checkbox")
-    assert t.find("Continuar").props["disabled"] is True
-    t.change("Aceito os termos de uso", True)
-    assert t.find("Continuar").props["disabled"] is False
-    t.click("Continuar")
-    assert "Termos aceitos" in t.toasts
+    assert t.find("Continue").props["disabled"] is True
+    t.change("I accept the terms of use", True)
+    assert t.find("Continue").props["disabled"] is False
+    t.click("Continue")
+    assert "Terms accepted" in t.toasts
     t.close()
 
 
 def test_select_demo_shows_the_choice():
     t = Tester(build_app())
     t.navigate("select")
-    t.change("País", "pt")
-    assert "País: pt" in t.texts()
+    t.change("Country", "ca")
+    assert "Country: ca" in t.texts()
     t.close()
 
 
 def test_pagination_demo_lists_the_page_items():
     t = Tester(build_app())
     t.navigate("pagination")
-    assert "Pedido #1010" in t.texts()  # página 3, de 5 em 5
+    assert "Order #1010" in t.texts()  # page 3, 5 per page
     t.change(_first(t, "pagination"), 1)
-    assert "Pedido #1000" in t.texts()
+    assert "Order #1000" in t.texts()
     t.close()
 
 
 def test_sparkline_demo_switches_the_series():
     t = Tester(build_app())
     t.navigate("sparkline")
-    assert "Último valor: 15" in t.texts()
+    assert "Last value: 15" in t.texts()
     t.change(_first(t, "togglegroup"), "visits")
-    assert "Último valor: 17" in t.texts()
+    assert "Last value: 17" in t.texts()
     t.close()
 
 
 def test_card_demo_creates_a_project_with_the_typed_name():
     t = Tester(build_app())
     t.navigate("card")
-    t.type("Nome", "loja")
-    t.click("Criar")
-    assert "Projeto criado" in t.toasts
+    t.type("Name", "shop")
+    t.click("Create")
+    assert "Project created" in t.toasts
     assert t.state.content.project.value == ""
     t.close()
 
@@ -180,9 +180,9 @@ def test_card_demo_creates_a_project_with_the_typed_name():
 def test_empty_demo_swaps_to_the_created_project():
     t = Tester(build_app())
     t.navigate("empty")
-    t.click("Novo projeto")
+    t.click("New project")
     assert t.state.content.has_project is True
-    assert "meu-projeto" in t.texts()
+    assert "my-project" in t.texts()
     t.close()
 
 
@@ -206,7 +206,7 @@ def test_every_page_renders_and_every_demo_opens_its_code_tab(caplog):
             if node.kind != "tabs" or not str(node.key).startswith("tabs-"):
                 continue
             demo_id = str(node.key).removeprefix("tabs-")
-            assert seen.setdefault(demo_id, slug) == slug, f"demo {demo_id} em {seen[demo_id]} e {slug}"
+            assert seen.setdefault(demo_id, slug) == slug, f"demo {demo_id} in {seen[demo_id]} and {slug}"
             t.change(node.key, f"{demo_id}:code")
             assert t.find(f"code-{demo_id}").props["text"].strip()
     assert len(seen) > 250

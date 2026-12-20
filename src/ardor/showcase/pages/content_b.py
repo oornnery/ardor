@@ -1,5 +1,5 @@
-"""Conteúdo, parte 2: Markdown, Empty, Skeleton, Alert, Banner, Progress, Spinner, Timeline, Stepper, Item,
-DescriptionList e RelativeTime."""
+"""Content, part 2: Markdown, Empty, Skeleton, Alert, Banner, Progress, Spinner, Timeline, Stepper, Item,
+DescriptionList and RelativeTime."""
 
 from __future__ import annotations
 
@@ -40,15 +40,15 @@ from .content import ContentState
 
 def markdown_basic():
     yield Markdown(
-        "## Primeiros passos\n\nInstale com `uv add ardor` e abra a **primeira janela** em poucas linhas.\n\n"
-        "- Escreva a view em Python\n- Rode com `uv run`\n\nVeja também o [guia](https://example.com)."
+        "## Getting started\n\nInstall with `uv add ardor` and open your **first window** in a few lines.\n\n"
+        "- Write the view in Python\n- Run with `uv run`\n\nSee also the [guide](https://example.com)."
     )
 
 
 def markdown_code():
     yield Markdown(
-        "Uma view é uma função que dá `yield` nos componentes:\n\n"
-        "```python\ndef view(s):\n    yield Text('Olá')\n```\n\n> Sem HTML nem JavaScript.",
+        "A view is a function that yields components:\n\n"
+        "```python\ndef view(s):\n    yield Text('Hello')\n```\n\n> No HTML or JavaScript.",
     )
 
 
@@ -62,11 +62,11 @@ def markdown_live(s):
 def markdown_page(s):
     yield page(
         "Markdown",
-        "Texto em Markdown: títulos, listas, código, citação e links. O que não é Markdown vira texto escapado.",
-        demo(markdown_live, "Padrão", "Edite à esquerda; a prévia acompanha a cada tecla.", width=48),
-        demo(markdown_basic, "Texto simples", width=34),
-        demo(markdown_code, "Com código e citação", width=34),
-        props={"text": "O Markdown. Links só aceitam `http`, `https` e `mailto`."},
+        "Markdown text: headings, lists, code, quotes and links. What is not Markdown becomes escaped text.",
+        demo(markdown_live, "Default", "Edit on the left; the preview follows every keystroke.", width=48),
+        demo(markdown_basic, "Plain text", width=34),
+        demo(markdown_code, "With code and a quote", width=34),
+        props={"text": "The Markdown. Links only accept `http`, `https` and `mailto`."},
     )
 
 
@@ -75,42 +75,42 @@ def markdown_page(s):
 
 def empty_basic(s):
     if s.content.has_project:
-        yield Item(title="meu-projeto", description="Criado agora", icon="folder", variant="outline", actions=[
-            Button("Excluir", size="sm", variant="outline", on_click=ContentState.remove_project)])  # fmt: skip
+        yield Item(title="my-project", description="Just created", icon="folder", variant="outline", actions=[
+            Button("Delete", size="sm", variant="outline", on_click=ContentState.remove_project)])  # fmt: skip
         return
     yield Empty(
-        Button("Novo projeto", icon="plus", on_click=ContentState.add_project),
+        Button("New project", icon="plus", on_click=ContentState.add_project),
         icon="folder-open",
-        title="Nenhum projeto ainda",
-        description="Crie o primeiro projeto para começar.",
+        title="No projects yet",
+        description="Create the first project to get started.",
     )
 
 
 def empty_search():
     yield Empty(
-        Button("Limpar filtros", variant="outline"),
+        Button("Clear filters", variant="outline"),
         icon="search-x",
-        title="Nada encontrado",
-        description="Nenhum pedido bate com “atrasado”. Tente outro termo.",
+        title="Nothing found",
+        description="No order matches “overdue”. Try another term.",
     )
 
 
 def empty_plain():
-    yield Empty(icon="inbox", title="Caixa de entrada vazia")
+    yield Empty(icon="inbox", title="Inbox empty")
 
 
 @docs("content", "Empty")
 def empty_page(s):
     yield page(
         "Empty",
-        "Estado vazio: o que mostrar quando não há nada ainda, com um caminho para sair dele.",
-        demo(empty_basic, "Com ação", "Os filhos (um botão) vão embaixo da descrição.", width=30),
-        demo(empty_search, "Busca sem resultado", width=30),
-        demo(empty_plain, "Mínimo", "Só ícone e título.", width=30),
+        "Empty state: what to show when there is nothing yet, with a way out of it.",
+        demo(empty_basic, "With an action", "The children (a button) go below the description.", width=30),
+        demo(empty_search, "Search with no result", width=30),
+        demo(empty_plain, "Minimal", "Just icon and title.", width=30),
         props={
-            "icon": "Ícone Lucide no topo.",
-            "title": "A frase principal.",
-            "description": "Uma explicação curta.",
+            "icon": "Lucide icon on top.",
+            "title": "The main line.",
+            "description": "A short explanation.",
         },
     )
 
@@ -127,13 +127,13 @@ def skeleton_card():
 
 
 def skeleton_load(s):
-    yield Button("Carregar perfil", variant="outline", loading=s.content.loading, on_click=ContentState.load)
+    yield Button("Load profile", variant="outline", loading=s.content.loading, on_click=ContentState.load)
     if s.content.loaded:
         with Row(gap=3):
-            yield Avatar(src=AVATAR, name="Ana Souza")
+            yield Avatar(src=AVATAR, name="Ann Smith")
             with Column(gap=0):
-                yield Text("Ana Souza", weight="medium")
-                yield Text("ana@empresa.com.br", muted=True, size="sm")
+                yield Text("Ann Smith", weight="medium")
+                yield Text("ann@example.com", muted=True, size="sm")
     else:
         with Row(gap=3):
             yield Skeleton(width=10, height=10, css={"border-radius": "9999px"})
@@ -153,13 +153,13 @@ def skeleton_blocks():
 def skeleton_page(s):
     yield page(
         "Skeleton",
-        "Bloco pulsante que ocupa o lugar do conteúdo enquanto ele carrega.",
-        demo(skeleton_load, "Padrão", "O handler `async` troca o esqueleto pelo conteúdo quando termina."),
-        demo(skeleton_card, "Perfil", "`width` e `height` usam a escala (4 = 1rem); arredonde com `css`."),
-        demo(skeleton_blocks, "Cartão", "Sem `width` ele ocupa a linha toda.", width=22),
+        "A pulsing block that holds the place of the content while it loads.",
+        demo(skeleton_load, "Default", "The `async` handler swaps the skeleton for the content when it finishes."),
+        demo(skeleton_card, "Profile", "`width` and `height` use the scale (4 = 1rem); round it with `css`."),
+        demo(skeleton_blocks, "Card", "Without `width` it fills the whole row.", width=22),
         props={
-            "width": "Largura: número na escala ou CSS.",
-            "height": "Altura: número na escala ou CSS.",
+            "width": "Width: a scale number or CSS.",
+            "height": "Height: a scale number or CSS.",
         },
     )
 
@@ -169,60 +169,63 @@ def skeleton_page(s):
 
 def alert_tones():
     with Column(gap=3, width="100%"):
-        yield Alert("Tudo certo", "O backup de ontem terminou sem erros.", tone="success", icon="circle-check")
-        yield Alert("Nova versão", "A 0.0.14 já está disponível para instalar.", tone="info", icon="info")
+        yield Alert("All good", "Yesterday's backup finished with no errors.", tone="success", icon="circle-check")
+        yield Alert("New version", "0.0.14 is now available to install.", tone="info", icon="info")
         yield Alert(
-            "Espaço quase cheio", "Restam 4% do disco; limpe arquivos antigos.", tone="warning", icon="triangle-alert"
+            "Almost out of space", "4% of the disk is left; clear old files.", tone="warning", icon="triangle-alert"
         )
-        yield Alert("Falha no pagamento", "O cartão final 4242 foi recusado.", tone="destructive", icon="circle-x")
+        yield Alert("Payment failed", "The card ending in 4242 was declined.", tone="destructive", icon="circle-x")
 
 
 def alert_basic():
-    yield Alert("Dica", "Aperte Ctrl+K para buscar em qualquer tela.", icon="lightbulb")
+    yield Alert("Tip", "Press Ctrl+K to search on any screen.", icon="lightbulb")
 
 
 def alert_closable(s):
     if s.content.alert_open:
         yield Alert(
-            "Convite enviado", "Ana vai receber o link por e-mail.", tone="info", icon="info",
+            "Invite sent", "Ann will get the link by email.", tone="info", icon="info",
             on_close=ContentState.close_alert, key="alert-close",
         )  # fmt: skip
     else:
-        yield Button("Mostrar de novo", variant="outline", size="sm", on_click=ContentState.reopen_alert)
+        yield Button("Show again", variant="outline", size="sm", on_click=ContentState.reopen_alert)
 
 
 def alert_markup():
-    yield Alert(
-        "Use `uv sync`", "Instala as dependências do **projeto**; veja a [documentação](https://docs.astral.sh/uv/)."
-    )
+    yield Alert("Use `uv sync`", "Installs the **project** dependencies; see the [docs](https://docs.astral.sh/uv/).")
 
 
 def alert_title_only():
-    yield Alert(text="Suas alterações foram salvas.", tone="success", icon="check")
+    yield Alert(text="Your changes were saved.", tone="success", icon="check")
 
 
 @docs("content", "Alert")
 def alert_page(s):
     yield page(
         "Alert",
-        "Aviso fixo dentro da página, com tom e ícone. Para um aviso que some sozinho, use `toast`.",
-        demo(alert_tones, "Tons", "`tone` escolhe a cor; `icon` o desenho.", width=34),
-        demo(alert_basic, "Padrão", width=34),
-        demo(alert_title_only, "Só texto", width=34),
-        demo(alert_closable, "Com botão de fechar", "`on_close=` mostra o ×; o handler decide o que some.", width=34),
+        "A fixed notice inside the page, with a tone and an icon. For a notice that disappears by itself, use `toast`.",
+        demo(alert_tones, "Tones", "`tone` picks the color; `icon` the drawing.", width=34),
+        demo(alert_basic, "Default", width=34),
+        demo(alert_title_only, "Text only", width=34),
+        demo(
+            alert_closable,
+            "With a close button",
+            "`on_close=` shows the ×; the handler decides what goes away.",
+            width=34,
+        ),
         demo(
             alert_markup,
-            "Marcação em linha",
-            "Título e texto aceitam `código`, **negrito**, *itálico* e links.",
+            "Inline markup",
+            "Title and text accept `code`, **bold**, *italic* and links.",
             width=34,
         ),
         props={
-            "title": "A primeira linha, em destaque.",
-            "text": "A explicação.",
-            "tone": "`default`, `info`, `success`, `warning` ou `destructive`.",
-            "icon": "Ícone Lucide à esquerda.",
-            "on_close": "Handler do botão ×; sem ele o aviso não tem botão.",
-            "close_label": "Nome do botão para leitor de tela (padrão: Fechar aviso).",
+            "title": "The first line, highlighted.",
+            "text": "The explanation.",
+            "tone": "`default`, `info`, `success`, `warning` or `destructive`.",
+            "icon": "Lucide icon on the left.",
+            "on_close": "Handler of the × button; without it the notice has no button.",
+            "close_label": "Button name for screen readers (default: Close notice).",
         },
     )
 
@@ -233,32 +236,37 @@ def alert_page(s):
 def banner_closable(s):
     if s.content.banner_open:
         yield Banner(
-            "Nova versão disponível: a 0.0.14 traz temas e atalhos.",
+            "New version available: 0.0.14 brings themes and shortcuts.",
             tone="info", icon="sparkles", on_close=ContentState.close_banner, width="100%",
         )  # fmt: skip
     else:
-        yield Button("Mostrar o aviso de novo", variant="outline", size="sm", on_click=ContentState.reopen_banner)
+        yield Button("Show the notice again", variant="outline", size="sm", on_click=ContentState.reopen_banner)
 
 
 def banner_tones():
     with Column(gap=2, width="100%"):
-        yield Banner("Manutenção programada para domingo, às 3h.", tone="warning", icon="wrench")
-        yield Banner("Você está no ambiente de testes.", tone="default", icon="flask-conical")
-        yield Banner("Sem conexão com o servidor.", tone="destructive", icon="wifi-off")
+        yield Banner("Maintenance scheduled for Sunday at 3 am.", tone="warning", icon="wrench")
+        yield Banner("You are in the test environment.", tone="default", icon="flask-conical")
+        yield Banner("No connection to the server.", tone="destructive", icon="wifi-off")
 
 
 @docs("content", "Banner")
 def banner_page(s):
     yield page(
         "Banner",
-        "Faixa de aviso no topo da página, com o tom do `Alert`. Com `on_close` a pessoa pode dispensá-la.",
-        demo(banner_closable, "Dispensável", "`on_close` mostra o X; o estado decide se o banner existe.", width=40),
-        demo(banner_tones, "Tons", width=40),
+        "A notice strip at the top of the page, with the `Alert` tone. With `on_close` the user can dismiss it.",
+        demo(
+            banner_closable,
+            "Dismissible",
+            "`on_close` shows the X; the state decides whether the banner exists.",
+            width=40,
+        ),
+        demo(banner_tones, "Tones", width=40),
         props={
-            "text": "A mensagem.",
-            "tone": "`default`, `info`, `success`, `warning` ou `destructive`.",
-            "icon": "Ícone Lucide à esquerda.",
-            "on_close": "Handler do botão de fechar; sem ele o botão não aparece.",
+            "text": "The message.",
+            "tone": "`default`, `info`, `success`, `warning` or `destructive`.",
+            "icon": "Lucide icon on the left.",
+            "on_close": "Handler of the close button; without it the button does not show.",
         },
     )
 
@@ -272,23 +280,23 @@ def progress_basic(s):
         with Row(justify="between"):
             yield Text(f"{s.content.progress}%", size="sm", muted=True)
             with Row(gap=2):
-                yield Button(icon="minus", size="sm", variant="outline", on_click=ContentState.less, tooltip="Menos")
-                yield Button(icon="plus", size="sm", variant="outline", on_click=ContentState.more, tooltip="Mais")
+                yield Button(icon="minus", size="sm", variant="outline", on_click=ContentState.less, tooltip="Less")
+                yield Button(icon="plus", size="sm", variant="outline", on_click=ContentState.more, tooltip="More")
 
 
 def progress_upload(s):
     with Column(gap=3, width="100%"):
         yield Progress(s.content.progress)
-        yield Button("Enviar arquivo", icon="upload", loading=s.content.running, on_click=ContentState.run_progress)
+        yield Button("Upload file", icon="upload", loading=s.content.running, on_click=ContentState.run_progress)
 
 
 def progress_labeled(s):
-    yield Progress(s.content.progress, label="Envio do arquivo", show_value=True)
+    yield Progress(s.content.progress, label="File upload", show_value=True)
 
 
 def progress_indeterminate():
     with Column(gap=2, width="100%"):
-        yield Text("Preparando o ambiente...", size="sm", muted=True)
+        yield Text("Preparing the environment...", size="sm", muted=True)
         yield Progress()
 
 
@@ -296,20 +304,21 @@ def progress_indeterminate():
 def progress_page(s):
     yield page(
         "Progress",
-        "Barra de progresso de 0 a 100. Sem valor, ela fica indeterminada.",
-        demo(progress_basic, "Padrão", "Os botões mudam o valor no estado.", width=26),
-        demo(progress_upload, "Com tarefa", "Um handler `async` avança o valor a cada `await`.", width=26),
+        "A progress bar from 0 to 100. With no value, it is indeterminate.",
+        demo(progress_basic, "Default", "The buttons change the value in the state.", width=26),
+        demo(progress_upload, "With a task", "An `async` handler advances the value at each `await`.", width=26),
         demo(
-            progress_labeled, "Com porcentagem", "`show_value=True` escreve o valor; `label=` nomeia a barra.", width=26
+            progress_labeled,
+            "With a percentage",
+            "`show_value=True` writes the value; `label=` names the bar.",
+            width=26,
         ),
-        demo(
-            progress_indeterminate, "Indeterminada", "`Progress()` sem valor, quando não dá para saber o fim.", width=26
-        ),
+        demo(progress_indeterminate, "Indeterminate", "`Progress()` with no value, when the end is unknown.", width=26),
         props={
-            "value": "De 0 a `max`; `None` deixa a barra indeterminada.",
-            "max": "O valor que significa 100%.",
-            "label": "Nome da barra para leitor de tela.",
-            "show_value": "Mostra a porcentagem ao lado da barra.",
+            "value": "From 0 to `max`; `None` makes the bar indeterminate.",
+            "max": "The value that means 100%.",
+            "label": "Bar name for screen readers.",
+            "show_value": "Shows the percentage beside the bar.",
         },
     )
 
@@ -320,29 +329,29 @@ def progress_page(s):
 def spinner_basic():
     with Row(gap=3):
         yield Spinner()
-        yield Text("Carregando...", muted=True)
+        yield Text("Loading...", muted=True)
 
 
 def spinner_button():
     with Row(gap=3):
-        yield Button("Salvando", loading=True)
-        yield Button("Enviar", variant="outline", loading=True, disabled=True)
+        yield Button("Saving", loading=True)
+        yield Button("Send", variant="outline", loading=True, disabled=True)
 
 
 def spinner_block():
     with Card(width="100%"):
-        yield Empty(Spinner(), title="Sincronizando", description="Isso leva só alguns segundos.")
+        yield Empty(Spinner(), title="Syncing", description="This takes only a few seconds.")
 
 
 @docs("content", "Spinner")
 def spinner_page(s):
     yield page(
         "Spinner",
-        "Indicador circular de carregamento, com `role=status` para leitores de tela.",
-        demo(spinner_basic, "Padrão"),
-        demo(spinner_button, "No botão", "`Button(loading=True)` já traz o spinner."),
-        demo(spinner_block, "Em bloco", "Dentro de um `Empty`, para ocupar uma área.", width=24),
-        props={"label": "O texto lido por leitores de tela (padrão `Carregando`)."},
+        "A circular loading indicator, with `role=status` for screen readers.",
+        demo(spinner_basic, "Default"),
+        demo(spinner_button, "In a button", "`Button(loading=True)` already brings the spinner."),
+        demo(spinner_block, "In a block", "Inside an `Empty`, to fill an area.", width=24),
+        props={"label": "The text read by screen readers (default `Loading`)."},
     )
 
 
@@ -352,32 +361,32 @@ def spinner_page(s):
 def timeline_basic():
     yield Timeline(
         [
-            ("Pedido confirmado", "Pagamento aprovado no cartão.", "09:12"),
-            ("Em separação", "O estoque separou os 3 itens.", "10:40"),
-            ("Enviado", "Código de rastreio BR123456789.", "14:05"),
-            ("Entregue", "Recebido por Ana Souza.", "Ontem, 16:30"),
+            ("Order confirmed", "Payment approved on the card.", "09:12"),
+            ("Picking", "The warehouse picked the 3 items.", "10:40"),
+            ("Shipped", "Tracking code TRK123456789.", "14:05"),
+            ("Delivered", "Received by Ann Smith.", "Yesterday, 16:30"),
         ]
     )
 
 
 def timeline_short():
-    yield Timeline([("Conta criada", "", "12/03"), ("Primeiro projeto", "", "14/03"), ("Plano Pro", "", "02/04")])
+    yield Timeline([("Account created", "", "03/12"), ("First project", "", "03/14"), ("Pro plan", "", "04/02")])
 
 
 def timeline_tones():
     yield Timeline(
         [
-            ("Build concluído", "42 testes passaram.", "10:02", {"icon": "check", "tone": "success"}),
+            ("Build finished", "42 tests passed.", "10:02", {"icon": "check", "tone": "success"}),
             (
-                "Aviso de lentidão",
-                "A etapa de imagens levou 3 min.",
+                "Slowness warning",
+                "The images step took 3 min.",
                 "10:05",
                 {"icon": "triangle-alert", "tone": "warning"},
             ),
-            ("Deploy em produção", "Versão 0.0.22.", "10:09", {"icon": "rocket", "tone": "info"}),
+            ("Production deploy", "Version 0.0.22.", "10:09", {"icon": "rocket", "tone": "info"}),
             (
-                "Falha no healthcheck",
-                "Revertido para a versão anterior.",
+                "Healthcheck failed",
+                "Rolled back to the previous version.",
                 "10:11",
                 {"icon": "x", "tone": "destructive"},
             ),
@@ -389,37 +398,37 @@ def timeline_tones():
 def timeline_page(s):
     yield page(
         "Timeline",
-        "Eventos em ordem, cada um com título, texto e horário.",
-        demo(timeline_basic, "Padrão", "`items` é uma lista de `(título, texto, horário)`.", width=30),
-        demo(timeline_short, "Só título e data", "Texto vazio deixa o evento mais enxuto.", width=30),
+        "Events in order, each with a title, text and time.",
+        demo(timeline_basic, "Default", "`items` is a list of `(title, text, time)`.", width=30),
+        demo(timeline_short, "Title and date only", "Empty text makes the event leaner.", width=30),
         demo(
             timeline_tones,
-            "Ícone e tom",
-            'Um 4º item `{"icon":, "tone":}` (success, warning, info, destructive).',
+            "Icon and tone",
+            'A 4th item `{"icon":, "tone":}` (success, warning, info, destructive).',
             width=30,
         ),
         props={
-            "items": 'Lista de `(título, texto, horário)` (texto e horário opcionais), com um 4º item `{"icon": nome, '
-            '"tone": tom}` ou um dict `{"title":, "text":, "time":, "icon":, "tone":}`.'
+            "items": 'List of `(title, text, time)` (text and time optional), with a 4th item `{"icon": name, '
+            '"tone": tone}` or a dict `{"title":, "text":, "time":, "icon":, "tone":}`.'
         },
     )
 
 
 # ---------------------------------------------------------------- Stepper
 
-STEPS = [("Conta", "Seus dados"), ("Plano", "Escolha um"), ("Pagamento", "Cartão ou Pix"), ("Pronto", "Bem-vindo")]
+STEPS = [("Account", "Your details"), ("Plan", "Pick one"), ("Payment", "Card or transfer"), ("Done", "Welcome")]
 
 
 def stepper_basic(s):
     with Column(gap=4, width="100%"):
         yield Stepper(STEPS, current=ContentState.step)
         with Row(gap=2, justify="end"):
-            yield Button("Voltar", variant="outline", on_click=ContentState.prev_step, disabled=s.content.step == 0)
-            yield Button("Continuar", on_click=ContentState.next_step, disabled=s.content.step == 3)
+            yield Button("Back", variant="outline", on_click=ContentState.prev_step, disabled=s.content.step == 0)
+            yield Button("Continue", on_click=ContentState.next_step, disabled=s.content.step == 3)
 
 
 def stepper_plain():
-    yield Stepper(["Carrinho", "Entrega", "Pagamento"], current=1)
+    yield Stepper(["Cart", "Delivery", "Payment"], current=1)
 
 
 def stepper_vertical(s):
@@ -428,7 +437,7 @@ def stepper_vertical(s):
             STEPS, current=ContentState.step_v, orientation="vertical", error=2 if s.content.step_error else None
         )
         yield Button(
-            "Tirar o erro" if s.content.step_error else "Marcar erro em Pagamento",
+            "Remove the error" if s.content.step_error else "Mark error on Payment",
             variant="outline", size="sm", on_click=ContentState.toggle_step_error,
         )  # fmt: skip
 
@@ -437,16 +446,21 @@ def stepper_vertical(s):
 def stepper_page(s):
     yield page(
         "Stepper",
-        "Os passos de um assistente. `current` marca onde a pessoa está; os anteriores ficam concluídos.",
-        demo(stepper_basic, "Com navegação", "`steps` aceita `(título, apoio)`; os botões mudam `current`.", width=40),
-        demo(stepper_plain, "Só títulos", "Uma lista de textos basta.", width=40),
-        demo(stepper_vertical, "Vertical com erro", '`orientation="vertical"`; `error=` marca um passo.', width=40),
+        "The steps of a wizard. `current` marks where the user is; the previous ones are completed.",
+        demo(
+            stepper_basic,
+            "With navigation",
+            "`steps` accepts `(title, support)`; the buttons change `current`.",
+            width=40,
+        ),
+        demo(stepper_plain, "Titles only", "A list of texts is enough.", width=40),
+        demo(stepper_vertical, "Vertical with an error", '`orientation="vertical"`; `error=` marks a step.', width=40),
         props={
-            "steps": "Lista de títulos ou de `(título, apoio)`.",
-            "current": "O passo ativo (0 é o primeiro). Aceita campo do estado: com ele, clicar num passo o escolhe.",
-            "on_change": "Handler que recebe o índice do passo clicado; liga os passos como botões.",
-            "orientation": "`horizontal` (padrão) ou `vertical`.",
-            "error": "Índice do passo com erro (ou `None`).",
+            "steps": "List of titles or of `(title, support)`.",
+            "current": "The active step (0 is the first). Accepts a state field: with it, clicking a step selects it.",
+            "on_change": "Handler that receives the index of the clicked step; turns the steps into buttons.",
+            "orientation": "`horizontal` (default) or `vertical`.",
+            "error": "Index of the step with an error (or `None`).",
         },
     )
 
@@ -457,29 +471,29 @@ def stepper_page(s):
 def item_basic(s):
     invited = s.content.notified
     yield Item(
-        title="Ana Souza", description="ana@empresa.com.br", icon="user",
-        actions=[Button("Convidada" if invited else "Convidar", size="sm", variant="outline", disabled=invited,
+        title="Ann Smith", description="ann@example.com", icon="user",
+        actions=[Button("Invited" if invited else "Invite", size="sm", variant="outline", disabled=invited,
                         on_click=ContentState.notify)], variant="outline", width="100%",
     )  # fmt: skip
     if invited:
-        yield Button("Desfazer convite", variant="ghost", size="sm", on_click=ContentState.undo_notify)
+        yield Button("Undo invite", variant="ghost", size="sm", on_click=ContentState.undo_notify)
 
 
 def item_variants():
     with Column(gap=2, width="100%"):
-        yield Item(title="Padrão", description="Sem borda nem fundo.", icon="file")
-        yield Item(title="Contorno", description="Com borda.", icon="file", variant="outline")
-        yield Item(title="Apagado", description="Com fundo suave.", icon="file", variant="muted")
-        yield Item(title="Pequeno", icon="file", variant="outline", size="sm")
+        yield Item(title="Default", description="No border or background.", icon="file")
+        yield Item(title="Outline", description="With a border.", icon="file", variant="outline")
+        yield Item(title="Muted", description="With a soft background.", icon="file", variant="muted")
+        yield Item(title="Small", icon="file", variant="outline", size="sm")
 
 
 def item_list(s):
     with ItemGroup(width="100%"):
         for i, (name, role, src) in enumerate(
             (
-                ("Ana Souza", "Design", AVATAR),
-                ("Bruno Lima", "Backend", AVATAR_WARM),
-                ("Carla Dias", "Dados", AVATAR_GREEN),
+                ("Ann Smith", "Design", AVATAR),
+                ("Ben Lee", "Backend", AVATAR_WARM),
+                ("Cara Dunn", "Data", AVATAR_GREEN),
             )
         ):
             if i:
@@ -488,32 +502,32 @@ def item_list(s):
                 title=name, description=role, media=Avatar(src=src, name=name),
                 on_click=ContentState.pick_item, value=name,
             )  # fmt: skip
-    yield Text(f"Escolhido: {s.content.item_pick or 'ninguém'}", muted=True, size="sm")
+    yield Text(f"Picked: {s.content.item_pick or 'nobody'}", muted=True, size="sm")
 
 
 @docs("content", "Item")
 def item_doc(s):
     yield page(
         "Item",
-        "Linha de lista com mídia, título, descrição e ações. Serve para pessoas, arquivos, configurações.",
-        demo(item_basic, "Padrão", "`icon`, `title`, `description` e `actions` montam a linha.", width=34),
-        demo(item_variants, "Variantes e tamanho", "`variant` e `size` ajustam a aparência.", width=30),
+        "A list row with media, title, description and actions. Suits people, files, settings.",
+        demo(item_basic, "Default", "`icon`, `title`, `description` and `actions` build the row.", width=34),
+        demo(item_variants, "Variants and size", "`variant` and `size` adjust the look.", width=30),
         demo(
             item_list,
-            "Lista clicável",
-            "`ItemGroup` junta os itens; um `Separator()` entre eles vira o divisor.",
+            "Clickable list",
+            "`ItemGroup` groups the items; a `Separator()` between them becomes the divider.",
             width=30,
         ),
         props={
-            "title": "A primeira linha, em destaque.",
-            "description": "A linha de apoio.",
-            "icon": "Ícone Lucide num quadrado com borda.",
-            "media": "Um componente (um `Avatar`, uma `Image`) no lugar do ícone.",
-            "actions": "Lista de componentes alinhados à direita.",
-            "variant": "`default`, `outline` ou `muted`.",
-            "size": "`default` ou `sm`.",
-            "on_click": "Torna o item clicável (Enter e Espaço também).",
-            "value": "O que o handler recebe.",
+            "title": "The first line, highlighted.",
+            "description": "The supporting line.",
+            "icon": "Lucide icon in a bordered square.",
+            "media": "A component (an `Avatar`, an `Image`) instead of the icon.",
+            "actions": "List of components aligned to the right.",
+            "variant": "`default`, `outline` or `muted`.",
+            "size": "`default` or `sm`.",
+            "on_click": "Makes the item clickable (Enter and Space too).",
+            "value": "What the handler receives.",
         },
         also=("ItemGroup",),
     )
@@ -521,7 +535,7 @@ def item_doc(s):
 
 # ---------------------------------------------------------------- DescriptionList
 
-ACCOUNT = {"Nome": "Ana Souza", "E-mail": "ana@empresa.com.br", "Plano": "Pro", "Desde": "12/03/2024"}
+ACCOUNT = {"Name": "Ann Smith", "Email": "ann@example.com", "Plan": "Pro", "Since": "03/12/2024"}
 
 
 def descriptions_horizontal():
@@ -533,9 +547,9 @@ def descriptions_vertical():
 
 
 def descriptions_card():
-    with Card(title="Detalhes do pedido", description="Pedido #1042", width="100%"):
+    with Card(title="Order details", description="Order #1042", width="100%"):
         yield DescriptionList(
-            [("Status", "Enviado"), ("Total", "R$ 1.299,90"), ("Entrega", "Correios, 3 dias úteis")],
+            [("Status", "Shipped"), ("Total", "$1,299.90"), ("Delivery", "Courier, 3 business days")],
         )
 
 
@@ -543,13 +557,13 @@ def descriptions_card():
 def description_list_page(s):
     yield page(
         "DescriptionList",
-        "Pares de rótulo e valor num `<dl>`: os dados de uma conta, de um pedido, de um arquivo.",
-        demo(descriptions_horizontal, "Horizontal", "O rótulo fica ao lado do valor. Aceita um dict.", width=30),
-        demo(descriptions_vertical, "Vertical", '`orientation="vertical"` empilha rótulo e valor.'),
-        demo(descriptions_card, "Num cartão", "Também aceita uma lista de pares.", width=30),
+        "Label and value pairs in a `<dl>`: the data of an account, an order, a file.",
+        demo(descriptions_horizontal, "Horizontal", "The label sits beside the value. Accepts a dict.", width=30),
+        demo(descriptions_vertical, "Vertical", '`orientation="vertical"` stacks label and value.'),
+        demo(descriptions_card, "In a card", "Also accepts a list of pairs.", width=30),
         props={
-            "items": "Um dict ou uma lista de pares `(rótulo, valor)`.",
-            "orientation": "`horizontal` (padrão) ou `vertical`.",
+            "items": "A dict or a list of `(label, value)` pairs.",
+            "orientation": "`horizontal` (default) or `vertical`.",
         },
     )
 
@@ -560,8 +574,8 @@ NOW = datetime(2026, 12, 19, 14, 30)
 
 
 def relative_past():
-    ago = {"agora há pouco": timedelta(seconds=20), "minutos": timedelta(minutes=3), "horas": timedelta(hours=5)}
-    ago |= {"dias": timedelta(days=9), "meses": timedelta(days=75)}
+    ago = {"just now": timedelta(seconds=20), "minutes": timedelta(minutes=3), "hours": timedelta(hours=5)}
+    ago |= {"days": timedelta(days=9), "months": timedelta(days=75)}
     with Column(gap=2):
         for label, delta in ago.items():
             with Row(gap=3):
@@ -571,30 +585,30 @@ def relative_past():
 
 def relative_future():
     with Row(gap=3):
-        yield Text("Reunião", weight="medium")
+        yield Text("Meeting", weight="medium")
         yield RelativeTime(NOW + timedelta(hours=2), now=NOW)
         yield Text("·", muted=True)
-        yield Text("Fatura", weight="medium")
+        yield Text("Invoice", weight="medium")
         yield RelativeTime(NOW + timedelta(days=4), now=NOW)
 
 
 def relative_live(s):
     with Row(gap=3):
-        yield Text("Salvo")
+        yield Text("Saved")
         yield RelativeTime(s.content.saved_at)
-        yield Button("Salvar agora", size="sm", variant="outline", on_click=ContentState.save)
+        yield Button("Save now", size="sm", variant="outline", on_click=ContentState.save)
 
 
 @docs("content", "RelativeTime")
 def relative_time_page(s):
     yield page(
         "RelativeTime",
-        "Uma data como “há 3 min”. A data completa aparece ao passar o mouse.",
-        demo(relative_past, "No passado", "`now=` fixa o “agora”, o que ajuda em testes.", width=24),
-        demo(relative_future, "No futuro", "Datas à frente viram “em 2 h”.", width=30),
-        demo(relative_live, "Com estado", "O texto é calculado na hora de montar; salve de novo e veja “agora”."),
+        "A date like “3 min ago”. The full date shows on hover.",
+        demo(relative_past, "In the past", "`now=` fixes the “now”, which helps in tests.", width=24),
+        demo(relative_future, "In the future", "Dates ahead become “in 2 h”.", width=30),
+        demo(relative_live, "With state", "The text is computed when it is built; save again and see “just now”."),
         props={
-            "when": "A data (`datetime`).",
-            "now": "O “agora” de referência; sem ele, usa o relógio.",
+            "when": "The date (`datetime`).",
+            "now": "The reference “now”; without it, the clock is used.",
         },
     )

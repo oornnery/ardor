@@ -1,4 +1,4 @@
-"""O estado da vitrine: a moldura (barra, busca, aparência) e um sub-estado por grupo para as demos."""
+"""The showcase state: the frame (sidebar, search, appearance) and one sub-state per group for the demos."""
 
 from __future__ import annotations
 
@@ -44,7 +44,7 @@ class Showcase(State):
     shortcuts_open: bool = False
     look: Look = Look(mode="light")
     ui: DemoUi = DemoUi()
-    # um sub-estado por grupo de demos: ao escrever um grupo novo, acrescente a linha dele aqui
+    # one sub-state per demo group: when you write a new group, add its line here
     actions: ActionsState = ActionsState()
     inputs: InputsState = InputsState()
     choice: ChoiceState = ChoiceState()
@@ -87,16 +87,16 @@ class Showcase(State):
 
     def reset_look(self) -> None:
         reset_look(self)
-        toast("Aparência restaurada")
+        toast("Appearance restored")
 
     def copy_text(self, text: str) -> None:
         copy(text)
-        toast("Copiado", description=text)
+        toast("Copied", description=text)
 
 
 @dataclass(frozen=True, slots=True)
 class Binding:
-    """Um atalho da app: a tecla, o que ele faz e (se a app o trata) o handler."""
+    """An app shortcut: the key, what it does and (if the app handles it) the handler."""
 
     keys: str
     label: str
@@ -105,18 +105,18 @@ class Binding:
 
 
 BINDINGS = (
-    Binding("Ctrl+K", "Buscar páginas e ações", "Geral"),  # a CommandPalette abre sozinha
-    Binding("Ctrl+B", "Recolher ou abrir a barra lateral", "Geral", Showcase.toggle_sidebar),
-    Binding("Ctrl+D", "Trocar o tema claro e escuro", "Geral", Showcase.toggle_theme),
-    Binding("Ctrl+,", "Abrir os temas", "Geral", Showcase.open_themes),
-    Binding("Ctrl+/", "Ver os atalhos", "Geral", Showcase.open_shortcuts),
-    Binding("Alt+←", "Página anterior", "Navegação", DemoUi.previous_page),
-    Binding("Alt+→", "Próxima página", "Navegação", DemoUi.next_page),
-    Binding("↑ ↓", "Mover na lista", "Paleta de comandos"),
-    Binding("Enter", "Abrir o item escolhido", "Paleta de comandos"),
-    Binding("Esc", "Fechar a paleta, o painel ou o diálogo", "Paleta de comandos"),
-    Binding("Tab", "Ir para o próximo controle", "Demos"),
-    Binding("← →", "Trocar de aba (Preview e Código)", "Demos"),
+    Binding("Ctrl+K", "Search pages and actions", "General"),  # the CommandPalette opens by itself
+    Binding("Ctrl+B", "Collapse or open the sidebar", "General", Showcase.toggle_sidebar),
+    Binding("Ctrl+D", "Switch between light and dark theme", "General", Showcase.toggle_theme),
+    Binding("Ctrl+,", "Open the themes", "General", Showcase.open_themes),
+    Binding("Ctrl+/", "See the shortcuts", "General", Showcase.open_shortcuts),
+    Binding("Alt+←", "Previous page", "Navigation", DemoUi.previous_page),
+    Binding("Alt+→", "Next page", "Navigation", DemoUi.next_page),
+    Binding("↑ ↓", "Move in the list", "Command palette"),
+    Binding("Enter", "Open the chosen item", "Command palette"),
+    Binding("Esc", "Close the palette, the panel or the dialog", "Command palette"),
+    Binding("Tab", "Go to the next control", "Demos"),
+    Binding("← →", "Switch tab (Preview and Code)", "Demos"),
 )
 
 

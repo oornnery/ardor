@@ -1,4 +1,4 @@
-"""A moldura da vitrine: barra lateral, cabeçalho com busca, temas (flutuante) e atalhos (diálogo), barra de status."""
+"""The showcase frame: sidebar, header with search, themes (floating) and shortcuts (dialog), status bar."""
 
 from __future__ import annotations
 
@@ -40,14 +40,14 @@ from .state import BINDINGS, Showcase
 
 try:
     VERSION = version("ardor")
-except PackageNotFoundError:  # rodando do código-fonte sem instalar
+except PackageNotFoundError:  # running from source, not installed
     VERSION = "dev"
 TOTAL = sum(len(g.names) for g in GROUPS.values())
 
 
 def sidebar(s: Showcase):
-    with Sidebar(title="ardor", subtitle=f"vitrine · v{VERSION}", icon="flame", collapsed=s.collapsed):
-        with SidebarGroup("Geral", key="fixed"):
+    with Sidebar(title="ardor", subtitle=f"showcase · v{VERSION}", icon="flame", collapsed=s.collapsed):
+        with SidebarGroup("General", key="fixed"):
             slug, (title, icon) = next(iter(FIXED.items()))
             yield NavItem(title, icon=icon, to=slug, key=slug)
         for group in GROUPS.values():
@@ -55,7 +55,7 @@ def sidebar(s: Showcase):
             if not docs:
                 continue
             with SidebarGroup(group.title, key=group.key):
-                if s.collapsed:  # só ícones: um por grupo, que leva à primeira página dele
+                if s.collapsed:  # icons only: one per group, leading to its first page
                     here = DOCS.get(current_page())
                     yield NavItem(
                         group.title, icon=group.icon, to=docs[0].slug, active=bool(here and here.group == group.key)
@@ -63,17 +63,17 @@ def sidebar(s: Showcase):
                     continue
                 for d in docs:
                     yield NavItem(d.name, to=d.slug, key=d.slug)
-        with SidebarFooter():  # navegação secundária, colada no fim (como no shadcn)
-            yield NavItem("Atalhos", icon="keyboard", on_click=Showcase.open_shortcuts, key="shortcuts")
-            yield NavItem(FIXED["ajustes"][0], icon=FIXED["ajustes"][1], to="ajustes", key="ajustes")
+        with SidebarFooter():  # secondary navigation, pinned to the end (as in shadcn)
+            yield NavItem("Shortcuts", icon="keyboard", on_click=Showcase.open_shortcuts, key="shortcuts")
+            yield NavItem(FIXED["settings"][0], icon=FIXED["settings"][1], to="settings", key="settings")
 
 
 def breadcrumb(here: str):
     if here in FIXED:
-        return [("ardor", "inicio"), (FIXED[here][0], here)]
+        return [("ardor", "home"), (FIXED[here][0], here)]
     doc = DOCS[here]
     group = GROUPS[doc.group]
-    return [("ardor", "inicio"), (group.title, ordered(doc.group)[0].slug), (doc.name, here)]
+    return [("ardor", "home"), (group.title, ordered(doc.group)[0].slug), (doc.name, here)]
 
 
 SWATCHES = (
@@ -102,7 +102,7 @@ def themes_popover(s: Showcase):
             trigger_icon="palette",
             variant="ghost",
             size="sm",
-            tooltip="Temas (Ctrl+,)",
+            tooltip="Themes (Ctrl+,)",
             open=Showcase.themes_open,
             key="themes",
         ),
@@ -112,9 +112,7 @@ def themes_popover(s: Showcase):
         with Row(gap=1):
             for token in SWATCHES:
                 yield from swatch(token)
-        yield Button(
-            "Restaurar o padrão", variant="outline", size="sm", icon="rotate-ccw", on_click=Showcase.reset_look
-        )
+        yield Button("Reset to default", variant="outline", size="sm", icon="rotate-ccw", on_click=Showcase.reset_look)
 
 
 def header(s: Showcase):
@@ -123,12 +121,12 @@ def header(s: Showcase):
         yield Separator(orientation="vertical", height=4)
         yield Breadcrumb(breadcrumb(current_page()), to=True)
         yield Spacer()
-        yield SearchButton("Buscar componentes...")
+        yield SearchButton("Search components...")
         yield Button(
             icon="sun-moon",
             variant="ghost",
             size="sm",
-            tooltip="Tema claro/escuro (Ctrl+D)",
+            tooltip="Light/dark theme (Ctrl+D)",
             on_click=Showcase.toggle_theme,
             key="theme",
         )
@@ -141,41 +139,41 @@ def shortcuts_dialog(s: Showcase):
         groups.setdefault(b.group, []).append((b.keys, b.label))
     with Dialog(
         open=Showcase.shortcuts_open,
-        title="Atalhos de teclado",
-        description="Os de Ctrl e Alt funcionam mesmo com um campo em foco.",
+        title="Keyboard shortcuts",
+        description="The Ctrl and Alt ones work even with a field focused.",
         width="44rem",
         key="shortcuts-dialog",
     ):
         yield Shortcuts(groups)
-        yield prose('No seu app: `App(keys={"ctrl+b": Estado.metodo})`.')
+        yield prose('In your app: `App(keys={"ctrl+b": State.method})`.')
 
 
 def commands() -> list[MenuEntry]:
     return [
-        MenuItem("Alternar tema claro e escuro", Showcase.toggle_theme, icon="sun-moon", shortcut="Ctrl+D"),
-        MenuItem("Abrir os temas", Showcase.open_themes, icon="palette", shortcut="Ctrl+,"),
-        MenuItem("Ver os atalhos", Showcase.open_shortcuts, icon="keyboard", shortcut="Ctrl+/"),
-        MenuItem("Ir para os ajustes", to="ajustes", icon="settings"),
-        MenuItem("Recolher a barra lateral", Showcase.toggle_sidebar, icon="panel-left", shortcut="Ctrl+B"),
+        MenuItem("Toggle light and dark theme", Showcase.toggle_theme, icon="sun-moon", shortcut="Ctrl+D"),
+        MenuItem("Open the themes", Showcase.open_themes, icon="palette", shortcut="Ctrl+,"),
+        MenuItem("See the shortcuts", Showcase.open_shortcuts, icon="keyboard", shortcut="Ctrl+/"),
+        MenuItem("Go to settings", to="settings", icon="settings"),
+        MenuItem("Collapse the sidebar", Showcase.toggle_sidebar, icon="panel-left", shortcut="Ctrl+B"),
     ]
 
 
 def palette(s: Showcase):
-    items: list[MenuEntry] = [MenuLabel("Comandos"), *commands()]
-    items.append(MenuLabel("Páginas"))
+    items: list[MenuEntry] = [MenuLabel("Commands"), *commands()]
+    items.append(MenuLabel("Pages"))
     items += [MenuItem(title, to=slug, icon=icon) for slug, (title, icon) in FIXED.items()]
     for group in GROUPS.values():
         if docs := ordered(group.key):
             items.append(MenuLabel(group.title))
             items += [MenuItem(d.name, to=d.slug, icon=group.icon) for d in docs]
-    yield CommandPalette(open=Showcase.palette, placeholder="Buscar componentes e ações...", items=items)
+    yield CommandPalette(open=Showcase.palette, placeholder="Search components and actions...", items=items)
 
 
 def status(s: Showcase):
     with StatusBar():
-        yield Text(f"{len(DOCS)} de {TOTAL} componentes documentados", size="xs", muted=True)
+        yield Text(f"{len(DOCS)} of {TOTAL} components documented", size="xs", muted=True)
         yield Spacer()
-        yield Badge("Ctrl+K busca", tone="outline")
+        yield Badge("Ctrl+K search", tone="outline")
 
 
 def shell(s: Showcase):

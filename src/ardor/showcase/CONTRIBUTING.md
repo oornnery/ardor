@@ -34,7 +34,7 @@ SHOWCASE_PAGE=button SHOWCASE_THEME=dark SHOWCASE_TAB=code \
   uv run ardor-demo --screenshot /tmp/button.png --size 1280x900
 ```
 
-`SHOWCASE_COLLAPSED=1` starts with the sidebar collapsed and `SHOWCASE_OPEN=temas|atalhos|paleta` opens the
+`SHOWCASE_COLLAPSED=1` starts with the sidebar collapsed and `SHOWCASE_OPEN=themes|shortcuts|palette` opens the
 floating panel. `SHOWCASE_PAGE` is the slug (`button-group`, `text-area`...), `SHOWCASE_TAB` is `preview` or
 `code`. Use a taller size (`1280x2800`) to see the whole page.
 

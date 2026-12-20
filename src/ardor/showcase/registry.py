@@ -1,7 +1,7 @@
-"""O registro da vitrine: os grupos, quais componentes cada um cobre e as páginas já escritas.
+"""The showcase registry: the groups, which components each one covers and the pages already written.
 
-Uma página se registra com `@docs("actions", "Button")` (ver `kit.py`). O que ainda não tem página aparece
-nos cartões do Início como "faltam"; a barra lateral, a busca (Ctrl+K) e o anterior/próximo só listam o que existe.
+A page registers with `@docs("actions", "Button")` (see `kit.py`). What has no page yet shows in the Home
+cards as missing; the sidebar, the search (Ctrl+K) and previous/next only list what exists.
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ class Group:
     title: str
     icon: str
     blurb: str
-    names: tuple[str, ...]  # todos os componentes (ou funções) do grupo, na ordem da barra lateral
+    names: tuple[str, ...]  # every component (or function) of the group, in sidebar order
 
 
 GROUPS: dict[str, Group] = {
@@ -26,16 +26,16 @@ GROUPS: dict[str, Group] = {
     for g in (
         Group(
             "actions",
-            "Ações",
+            "Actions",
             "mouse-pointer-click",
-            "Botões, toggles e links: o que o usuário aciona.",
+            "Buttons, toggles and links: what the user triggers.",
             ("Button", "ButtonGroup", "Toggle", "ToggleGroup", "Link", "Fab"),
         ),
         Group(
             "inputs",
-            "Entrada",
+            "Input",
             "text-cursor-input",
-            "Campos de texto, números, caixas, seletores e formulário.",
+            "Text and number fields, checkboxes, selectors and forms.",
             (
                 "Input",
                 "TextArea",
@@ -52,9 +52,9 @@ GROUPS: dict[str, Group] = {
         ),
         Group(
             "choice",
-            "Escolha",
+            "Choice",
             "list-checks",
-            "Busca, datas, cores, etiquetas e listas ordenáveis.",
+            "Search, dates, colors, tags and sortable lists.",
             (
                 "Combobox",
                 "Tags",
@@ -72,7 +72,7 @@ GROUPS: dict[str, Group] = {
             "layout",
             "Layout",
             "layout-panel-left",
-            "Linhas, colunas, grades, barras, abas e painéis.",
+            "Rows, columns, grids, bars, tabs and panels.",
             (
                 "Row",
                 "Column",
@@ -104,9 +104,9 @@ GROUPS: dict[str, Group] = {
         ),
         Group(
             "content",
-            "Conteúdo",
+            "Content",
             "file-text",
-            "Texto, cartões, etiquetas, avisos, progresso e listas visuais.",
+            "Text, cards, badges, alerts, progress and visual lists.",
             (
                 "Text",
                 "Heading",
@@ -135,44 +135,44 @@ GROUPS: dict[str, Group] = {
         ),
         Group(
             "data",
-            "Dados",
+            "Data",
             "table",
-            "Tabelas, listas, paginação, logs e árvores.",
+            "Tables, lists, pagination, logs and trees.",
             ("DataTable", "DataGrid", "Table", "List", "Pagination", "Log", "Tree", "TreeTable"),
         ),
         Group(
             "board",
-            "Quadros",
+            "Boards",
             "kanban",
-            "Quadro de cartões que se arrastam e passo a passo guiado sobre a página.",
+            "A board of draggable cards and a guided tour over the page.",
             ("Kanban", "Tour", "Whiteboard"),
         ),
         Group(
             "blocks",
             "Editor",
             "file-text",
-            "Editor de texto em blocos: títulos, listas, tarefas, citação, código e aviso.",
+            "Block text editor: headings, lists, tasks, quote, code and callout.",
             ("BlockEditor",),
         ),
         Group(
             "flow",
-            "Fluxo e grafo",
+            "Flow and graph",
             "git-branch",
-            "Editor de fluxo de nós ligados por cabos e grafo interativo de notas.",
+            "A flow editor of nodes joined by wires and an interactive graph of notes.",
             ("FlowEditor", "Graph"),
         ),
         Group(
             "chat",
             "Chat",
             "message-square",
-            "Conversa, mensagens e o campo de envio.",
+            "Conversation, messages and the send field.",
             ("Chat", "ChatMessage", "ChatInput"),
         ),
         Group(
             "overlay",
-            "Sobreposição",
+            "Overlay",
             "layers",
-            "Diálogos, painéis, menus, dicas e a paleta de comandos.",
+            "Dialogs, panels, menus, hints and the command palette.",
             (
                 "Dialog",
                 "Sheet",
@@ -188,24 +188,26 @@ GROUPS: dict[str, Group] = {
         ),
         Group(
             "chrome",
-            "Moldura",
+            "Chrome",
             "app-window",
-            "Peças da moldura de uma app: tema, busca, atalhos e aparência.",
+            "App chrome parts: theme, search, shortcuts and appearance.",
             ("ThemeToggle", "SearchButton", "Shortcuts", "Appearance", "FileDrop", "FileUpload", "TitleBar"),
         ),
         Group(
             "charts",
-            "Gráficos",
+            "Charts",
             "chart-column",
-            "SVG gerado no Python, com as cores do tema.",
+            "SVG generated in Python, with the theme colors.",
             ("Sparkline", "LineChart", "AreaChart", "BarChart", "PieChart", "RadialChart"),
         ),
-        Group("embeds", "Externos", "puzzle", "Componentes com lib de fora (extras opcionais).", ("Mermaid", "Map")),
+        Group(
+            "embeds", "External", "puzzle", "Components backed by an outside lib (optional extras).", ("Mermaid", "Map")
+        ),
         Group(
             "effects",
-            "Efeitos",
+            "Effects",
             "zap",
-            "Funções soltas que um handler chama: avisos, diálogos, janela, tempo.",
+            "Loose functions a handler calls: notices, dialogs, window, time.",
             (
                 "toast",
                 "confirm",
@@ -236,15 +238,15 @@ GROUPS: dict[str, Group] = {
         ),
         Group(
             "custom",
-            "Próprios",
+            "Custom",
             "code",
-            "As saídas de emergência: seu HTML, seus elementos, seu JS.",
+            "The escape hatches: your HTML, your elements, your JS.",
             ("Html", "Element", "JsComponent", "raw"),
         ),
     )
 }
 
-# Peças que moram na página de outro componente (a página do pai mostra todas).
+# Parts that live on another component's page (the parent page shows them all).
 COVERED: dict[str, str] = {
     "Span": "Grid", "CardAction": "Card", "CardFooter": "Card", "SidebarGroup": "Sidebar",
     "SidebarFooter": "Sidebar", "InputGroupAddon": "InputGroup", "ItemGroup": "Item",
@@ -264,14 +266,14 @@ COVERED: dict[str, str] = {
     "KanbanCard": "Kanban", "KanbanColumn": "Kanban", "KanbanMove": "Kanban", "TourStep": "Tour",
     "Shape": "Whiteboard",
 }  # fmt: skip
-# Nomes públicos que não são componentes (a base da lib).
+# Public names that are not components (the lib base).
 INFRA = frozenset({"App", "Menu", "State", "Field", "FieldRef", "FrozenStateError", "Node"})
 
 
-# As páginas que não são de um componente: (título, ícone).
+# The pages that are not a component's: (title, icon).
 FIXED: dict[str, tuple[str, str]] = {
-    "inicio": ("Início", "house"),
-    "ajustes": ("Ajustes", "settings"),
+    "home": ("Home", "house"),
+    "settings": ("Settings", "settings"),
 }
 
 
@@ -292,22 +294,22 @@ def slugify(name: str) -> str:
 
 
 def slug_of(name: str) -> str:
-    """O slug de uma página. Uma função (minúscula) que só difere de um componente na caixa (`alert`, `Alert`)
-    ganha o sufixo `-effect`: `alert-effect`."""
+    """The slug of a page. A function (lowercase) that differs from a component only in case (`alert`, `Alert`)
+    gets the `-effect` suffix: `alert-effect`."""
     slug = slugify(name)
     taken = any(n != name and slugify(n) == slug for g in GROUPS.values() for n in g.names)
     return f"{slug}-effect" if taken and name.islower() else slug
 
 
 def docs(group: str, name: str) -> Callable[[Callable[[Any], Any]], Callable[[Any], Any]]:
-    """Registra a view como a página do componente `name`, no grupo `group`."""
+    """Registers the view as the page of component `name`, in group `group`."""
     if name not in GROUPS[group].names:
-        raise ValueError(f"{name!r} não está na lista do grupo {group!r} (registry.py)")
+        raise ValueError(f"{name!r} is not in the list of group {group!r} (registry.py)")
 
     def register(view: Callable[[Any], Any]) -> Callable[[Any], Any]:
         doc = Doc(slug_of(name), name, group, view)
         if doc.slug in DOCS:
-            raise ValueError(f"a página {name!r} já foi registrada")
+            raise ValueError(f"page {name!r} is already registered")
         DOCS[doc.slug] = doc
         return view
 
@@ -315,14 +317,14 @@ def docs(group: str, name: str) -> Callable[[Callable[[Any], Any]], Callable[[An
 
 
 def ordered(group: str | None = None) -> list[Doc]:
-    """As páginas registradas, na ordem dos grupos e da lista de nomes de cada um."""
+    """The registered pages, in the order of the groups and of each one's name list."""
     by_name = {d.name: d for d in DOCS.values()}
     keys = [group] if group else list(GROUPS)
     return [by_name[n] for k in keys for n in GROUPS[k].names if n in by_name]
 
 
 def neighbours(slug: str) -> tuple[Doc | None, Doc | None]:
-    """(anterior, próxima) de uma página de componente, na ordem da barra lateral."""
+    """(previous, next) of a component page, in sidebar order."""
     seq = ordered()
     index = next((i for i, d in enumerate(seq) if d.slug == slug), None)
     if index is None:
@@ -331,6 +333,6 @@ def neighbours(slug: str) -> tuple[Doc | None, Doc | None]:
 
 
 def all_slugs() -> list[str]:
-    """Todas as páginas na ordem de andar com Alt+←/→: o início, os componentes e, por último, os ajustes."""
+    """All pages in Alt+←/→ walking order: home, the components and, last, settings."""
     first, *rest = FIXED
     return [first, *(d.slug for d in ordered()), *rest]

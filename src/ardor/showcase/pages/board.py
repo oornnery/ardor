@@ -1,4 +1,4 @@
-"""Quadros: Kanban e Tour."""
+"""Boards: Kanban and Tour."""
 
 from __future__ import annotations
 
@@ -23,41 +23,43 @@ from ..registry import docs
 SPRINT = (
     KanbanColumn(
         "todo",
-        "A fazer",
+        "To do",
         (
-            KanbanCard("t1", "Desenhar a tela de login", "Rascunho no Figma, com o estado de erro.", "Design", "info"),
-            KanbanCard("t2", "Migrar a tabela de pedidos", "Índices novos e backfill.", "Banco", "outline"),
-            KanbanCard("t3", "Escrever o guia de início"),
+            KanbanCard("t1", "Design the login screen", "Sketch in Figma, with the error state.", "Design", "info"),
+            KanbanCard("t2", "Migrate the orders table", "New indexes and backfill.", "Database", "outline"),
+            KanbanCard("t3", "Write the getting started guide"),
         ),
     ),
     KanbanColumn(
         "doing",
-        "Em andamento",
-        (KanbanCard("d1", "API de pagamentos", "Webhook e conferência de assinatura.", "Urgente", "destructive"),),
+        "In progress",
+        (KanbanCard("d1", "Payments API", "Webhook and signature check.", "Urgent", "destructive"),),
     ),
     KanbanColumn(
         "done",
-        "Feito",
+        "Done",
         (
-            KanbanCard("f1", "Configurar o CI", "Matriz de Python e de sistemas.", "Pronto", "success"),
-            KanbanCard("f2", "Tema escuro"),
+            KanbanCard("f1", "Set up CI", "Python and OS matrix.", "Ready", "success"),
+            KanbanCard("f2", "Dark theme"),
         ),
     ),
 )
 TOUR = (
-    TourStep("tour-new", "Novo cartão", "Comece por aqui: cada cartão é uma tarefa do quadro."),
-    TourStep("tour-badge", "Contagem", "Mostra quantos cartões estão abertos agora.", side="top"),
-    TourStep("tour-filter", "Filtro", "Use o filtro para achar um cartão pelo título.", side="bottom"),
+    TourStep("tour-new", "New card", "Start here: each card is a task on the board."),
+    TourStep("tour-badge", "Count", "Shows how many cards are open now.", side="top"),
+    TourStep("tour-filter", "Filter", "Use the filter to find a card by title.", side="bottom"),
 )
 TOUR_SIDES = (
-    TourStep("tour-left", "À direita", "O balão fica ao lado do alvo.", side="right"),
-    TourStep("tour-right", "À esquerda", "Sem espaço no lado pedido, ele vira para o oposto.", side="left"),
+    TourStep("tour-left", "On the right", "The bubble sits beside the target.", side="right"),
+    TourStep(
+        "tour-right", "On the left", "With no room on the requested side, it flips to the opposite one.", side="left"
+    ),
 )
 
 
 class BoardState(State):
     columns: tuple[KanbanColumn, ...] = SPRINT
-    last: str = "Arraste um cartão, ou use Espaço e as setas."
+    last: str = "Drag a card, or use Space and the arrows."
     tour: int | None = None
     sides: int | None = None
     done: bool = False
@@ -66,7 +68,7 @@ class BoardState(State):
         card, column, index = move
         title = next(c.title for c in self.columns if c.id == column)
         self.columns = move.apply(self.columns)
-        self.last = f"{card.title}: {title}, posição {index + 1}"
+        self.last = f"{card.title}: {title}, position {index + 1}"
 
     def start_tour(self) -> None:
         self.tour = 0
@@ -79,34 +81,36 @@ class BoardState(State):
 
     def end_sides(self) -> None:
         self.sides, self.done = None, True
-        toast("Tour encerrado")
+        toast("Tour ended")
 
 
 # ---------------------------------------------------------------- Kanban
 
 
 def kanban_basic(s):
-    yield Kanban(s.board.columns, on_move=BoardState.move, label="Quadro do sprint")
+    yield Kanban(s.board.columns, on_move=BoardState.move, label="Sprint board")
     yield Text(s.board.last, muted=True, size="sm")
 
 
 def kanban_readonly(s):
-    yield Kanban(s.board.columns, label="Quadro só de leitura")
+    yield Kanban(s.board.columns, label="Read-only board")
 
 
 @docs("board", "Kanban")
 def kanban(s):
     yield page(
         "Kanban",
-        "Colunas com cartões. Arraste com o mouse (os vizinhos abrem espaço) ou use o teclado: Espaço pega e solta, "
-        "as setas movem, Esc cancela, e cada passo é anunciado.",
-        demo(kanban_basic, "Padrão", "`on_move` recebe um `KanbanMove`; `move.apply(colunas)` devolve o quadro novo."),
-        demo(kanban_readonly, "Só de leitura", "Sem `on_move` os cartões não se arrastam."),
+        "Columns of cards. Drag with the mouse (neighbors make room) or use the keyboard: Space picks up and drops, "
+        "the arrows move, Esc cancels, and each step is announced.",
+        demo(
+            kanban_basic, "Default", "`on_move` receives a `KanbanMove`; `move.apply(columns)` returns the new board."
+        ),
+        demo(kanban_readonly, "Read only", "Without `on_move` the cards cannot be dragged."),
         props={
-            "columns": "Lista de `KanbanColumn(id, title, cards=[KanbanCard(id, title, ...)])`.",
-            "on_move": "Handler `(state, move)`; o Python confere ids e posição contra `columns`.",
-            "filter": "Função `(cartão) -> bool` que esconde cartões sem tirá-los dos dados.",
-            "label": "Nome do quadro para leitores de tela.",
+            "columns": "List of `KanbanColumn(id, title, cards=[KanbanCard(id, title, ...)])`.",
+            "on_move": "Handler `(state, move)`; Python checks ids and position against `columns`.",
+            "filter": "Function `(card) -> bool` that hides cards without removing them from the data.",
+            "label": "Board name for screen readers.",
         },
         also=("KanbanColumn", "KanbanCard", "KanbanMove"),
     )
@@ -117,41 +121,41 @@ def kanban(s):
 
 def tour_basic(s):
     with Row(gap=3):
-        yield Button("Novo cartão", icon="plus", key="tour-new")
-        yield Badge("3 abertos", tone="secondary", key="tour-badge")
-        yield Button("Filtrar", variant="outline", key="tour-filter")
-        yield Button("Iniciar o tour", variant="ghost", on_click=BoardState.start_tour)
+        yield Button("New card", icon="plus", key="tour-new")
+        yield Badge("3 open", tone="secondary", key="tour-badge")
+        yield Button("Filter", variant="outline", key="tour-filter")
+        yield Button("Start the tour", variant="ghost", on_click=BoardState.start_tour)
     yield Tour(TOUR, step=BoardState.tour)
 
 
 def tour_sides(s):
     with Row(justify="between"):
-        yield Button("Esquerda", variant="outline", key="tour-left")
-        yield Button("Direita", variant="outline", key="tour-right")
-    yield Button("Iniciar o tour", variant="ghost", on_click=BoardState.start_sides)
+        yield Button("Left", variant="outline", key="tour-left")
+        yield Button("Right", variant="outline", key="tour-right")
+    yield Button("Start the tour", variant="ghost", on_click=BoardState.start_sides)
     yield Tour(TOUR_SIDES, step=s.board.sides, on_step=BoardState.go_sides, on_close=BoardState.end_sides)
     if s.board.done:
-        yield Text("Tour concluído ou pulado.", muted=True, size="sm")
+        yield Text("Tour finished or skipped.", muted=True, size="sm")
 
 
 @docs("board", "Tour")
 def tour(s):
     yield page(
         "Tour",
-        "Passo a passo guiado: recorta o elemento do passo, com um balão de título, texto e navegação. "
-        "Esc fecha, as setas navegam e o foco fica preso no balão.",
-        demo(tour_basic, "Padrão", "`step=BoardState.tour` liga o campo: a gravação é automática."),
+        "A guided tour: cuts out the step element, with a bubble holding title, text and navigation. "
+        "Esc closes, the arrows navigate and focus stays trapped in the bubble.",
+        demo(tour_basic, "Default", "`step=BoardState.tour` binds the field: the write is automatic."),
         demo(
             tour_sides,
-            "Com handlers",
-            "`on_step` e `on_close` no lugar da gravação; `side` põe o balão ao lado.",
+            "With handlers",
+            "`on_step` and `on_close` replace the write; `side` puts the bubble beside the target.",
             width=30,
         ),
         props={
-            "steps": "Lista de `TourStep(target, title, text, side=)`; `target` é a `key` (ou o id) do elemento.",
-            "step": "Índice do passo no estado (um campo ou um valor); `None` fecha.",
-            "on_step": "Handler `(state, índice)`; validado contra `steps`.",
-            "on_close": "Handler `(state)` de Esc, Pular e Concluir.",
+            "steps": "List of `TourStep(target, title, text, side=)`; `target` is the element `key` (or id).",
+            "step": "Step index in the state (a field or a value); `None` closes.",
+            "on_step": "Handler `(state, index)`; validated against `steps`.",
+            "on_close": "Handler `(state)` for Esc, Skip and Done.",
         },
         also=("TourStep",),
     )

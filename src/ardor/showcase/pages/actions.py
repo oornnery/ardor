@@ -1,4 +1,4 @@
-"""Ações: Button, ButtonGroup, Toggle, ToggleGroup, Link e Fab."""
+"""Actions: Button, ButtonGroup, Toggle, ToggleGroup, Link and Fab."""
 
 from __future__ import annotations
 
@@ -50,20 +50,20 @@ class ActionsState(State):
         self.saving = True
         await asyncio.sleep(1.5)
         self.saving = False
-        toast("Alterações salvas", tone="success")
+        toast("Changes saved", tone="success")
 
     def ask_delete(self) -> None:
         confirm(
-            "O projeto e os arquivos dele somem de vez.",
+            "The project and its files are gone for good.",
             ActionsState.delete,
-            title="Excluir o projeto?",
-            yes="Excluir",
+            title="Delete the project?",
+            yes="Delete",
             destructive=True,
         )
 
     def delete(self) -> None:
         self.project = False
-        toast("Projeto excluído", tone="destructive")
+        toast("Project deleted", tone="destructive")
 
     def restore(self) -> None:
         self.project = True
@@ -72,14 +72,14 @@ class ActionsState(State):
         self.fab_clicks += 1
 
     def to_top(self) -> None:
-        toast("Voltando ao topo")
+        toast("Back to the top")
 
     def pick_span(self, span: str) -> None:
         self.span = span
 
     def link_pick(self, name: str) -> None:
         self.link_clicks += 1
-        toast(f"Você abriu {name}")
+        toast(f"You opened {name}")
 
 
 # ---------------------------------------------------------------- Button
@@ -87,74 +87,84 @@ class ActionsState(State):
 
 def button_basic(s):
     with Row(gap=3):
-        yield Button("Contar", on_click=ActionsState.click)
-        yield Text(f"{s.actions.clicks} cliques", muted=True, size="sm")
+        yield Button("Count", on_click=ActionsState.click)
+        yield Text(f"{s.actions.clicks} clicks", muted=True, size="sm")
 
 
 def button_variants(s):
     with Row(wrap=True, gap=2, justify="center"):
-        yield Button("Padrão")
-        yield Button("Primário", variant="primary")
-        yield Button("Secundário", variant="secondary")
-        yield Button("Contorno", variant="outline")
-        yield Button("Fantasma", variant="ghost")
-        yield Button("Destrutivo", variant="destructive")
+        yield Button("Default")
+        yield Button("Primary", variant="primary")
+        yield Button("Secondary", variant="secondary")
+        yield Button("Outline", variant="outline")
+        yield Button("Ghost", variant="ghost")
+        yield Button("Destructive", variant="destructive")
         yield Button("Link", variant="link")
 
 
 def button_sizes(s):
     with Row(gap=3, align="center"):
-        yield Button("Pequeno", size="sm", variant="outline")
-        yield Button("Médio", variant="outline")
-        yield Button("Grande", size="lg", variant="outline")
+        yield Button("Small", size="sm", variant="outline")
+        yield Button("Medium", variant="outline")
+        yield Button("Large", size="lg", variant="outline")
 
 
 def button_icons(s):
     with Row(gap=3, align="center", wrap=True, justify="center"):
-        yield Button("Novo", icon="plus")
-        yield Button("Próximo", icon_right="arrow-right", variant="outline")
-        yield Button(icon="settings", variant="outline", tooltip="Ajustes")
-        yield Button(icon="trash-2", variant="destructive", size="sm", tooltip="Excluir")
+        yield Button("New", icon="plus")
+        yield Button("Next", icon_right="arrow-right", variant="outline")
+        yield Button(icon="settings", variant="outline", tooltip="Settings")
+        yield Button(icon="trash-2", variant="destructive", size="sm", tooltip="Delete")
 
 
 def button_loading(s):
     with Row(gap=3, align="center", wrap=True, justify="center"):
-        yield Button("Salvar", icon="save", loading=s.actions.saving, on_click=ActionsState.save)
-        yield Button("Indisponível", variant="secondary", disabled=True)
-        yield Button("Sem permissão", variant="outline", icon="lock", disabled=True)
+        yield Button("Save", icon="save", loading=s.actions.saving, on_click=ActionsState.save)
+        yield Button("Unavailable", variant="secondary", disabled=True)
+        yield Button("No permission", variant="outline", icon="lock", disabled=True)
 
 
 def button_confirm(s):
     if s.actions.project:
-        yield Button("Excluir projeto", icon="trash-2", variant="destructive", on_click=ActionsState.ask_delete)
+        yield Button("Delete project", icon="trash-2", variant="destructive", on_click=ActionsState.ask_delete)
     else:
         with Row(gap=3, align="center"):
-            yield Text("Projeto excluído.", muted=True)
-            yield Button("Desfazer", variant="outline", on_click=ActionsState.restore)
+            yield Text("Project deleted.", muted=True)
+            yield Button("Undo", variant="outline", on_click=ActionsState.restore)
 
 
 @docs("actions", "Button")
 def button(s):
     yield page(
         "Button",
-        "Dispara uma ação. Sete variantes, três tamanhos, ícones e estado de carregamento.",
-        demo(button_basic, "Padrão", "`on_click` recebe um método do State; o handler roda no Python."),
-        demo(button_variants, "Variantes", "`variant` escolhe o peso visual: um primário por tela, o resto mais leve."),
-        demo(button_sizes, "Tamanhos"),
-        demo(button_icons, "Com ícone", "`icon` e `icon_right` usam nomes do Lucide; sem texto vira botão de ícone."),
-        demo(button_loading, "Carregando e desabilitado", "O handler `async` grava o estado a cada `await`."),
-        demo(button_confirm, "Ação destrutiva", "`confirm` abre o diálogo e só chama o handler se a pessoa aceitar."),
+        "Triggers an action. Seven variants, three sizes, icons and a loading state.",
+        demo(button_basic, "Default", "`on_click` takes a State method; the handler runs in Python."),
+        demo(
+            button_variants, "Variants", "`variant` sets the visual weight: one primary per screen, the rest lighter."
+        ),
+        demo(button_sizes, "Sizes"),
+        demo(
+            button_icons,
+            "With icon",
+            "`icon` and `icon_right` take Lucide names; with no text it becomes an icon button.",
+        ),
+        demo(button_loading, "Loading and disabled", "An `async` handler writes the state at each `await`."),
+        demo(
+            button_confirm,
+            "Destructive action",
+            "`confirm` opens the dialog and only calls the handler if the user accepts.",
+        ),
         props={
-            "text": "O rótulo. Vazio com `icon`, vira botão só de ícone.",
-            "on_click": "Handler chamado no clique. Recebe `value` se ele for dado.",
-            "value": "O que o handler recebe: ações por item sem lambda.",
-            "variant": "O peso visual do botão.",
-            "size": "Altura e espaçamento.",
-            "icon": "Ícone Lucide antes do texto.",
-            "icon_right": "Ícone Lucide depois do texto.",
-            "disabled": "Desliga o botão.",
-            "loading": "Mostra um spinner e ignora cliques.",
-            "submit": "Dentro de um `Form`, envia o formulário.",
+            "text": "The label. Empty with `icon`, it becomes an icon-only button.",
+            "on_click": "Handler called on click. Receives `value` if given.",
+            "value": "What the handler receives: per-item actions without a lambda.",
+            "variant": "The visual weight of the button.",
+            "size": "Height and spacing.",
+            "icon": "Lucide icon before the text.",
+            "icon_right": "Lucide icon after the text.",
+            "disabled": "Turns the button off.",
+            "loading": "Shows a spinner and ignores clicks.",
+            "submit": "Inside a `Form`, submits the form.",
         },
     )
 
@@ -163,45 +173,45 @@ def button(s):
 
 
 def group_basic(s):
-    with ButtonGroup(label="Período"):
-        for span, label in (("day", "Dia"), ("week", "Semana"), ("month", "Mês")):
+    with ButtonGroup(label="Period"):
+        for span, label in (("day", "Day"), ("week", "Week"), ("month", "Month")):
             variant = "secondary" if s.actions.span == span else "outline"
             yield Button(label, variant=variant, on_click=ActionsState.pick_span, value=span, key=span)
-    yield Text(f"Período: {s.actions.span}", muted=True, size="sm")
+    yield Text(f"Period: {s.actions.span}", muted=True, size="sm")
 
 
 def group_vertical(s):
-    with ButtonGroup(orientation="vertical", label="Ações"):
-        yield Button("Copiar", icon="copy", variant="outline")
-        yield Button("Mover", icon="folder-input", variant="outline")
-        yield Button("Excluir", icon="trash-2", variant="outline")
+    with ButtonGroup(orientation="vertical", label="Actions"):
+        yield Button("Copy", icon="copy", variant="outline")
+        yield Button("Move", icon="folder-input", variant="outline")
+        yield Button("Delete", icon="trash-2", variant="outline")
 
 
 def group_mixed(s):
-    with ButtonGroup(label="Busca"):
-        yield Input(s.inputs.search, placeholder="Buscar...")
-        yield Button(icon="search", variant="outline", tooltip="Buscar")
+    with ButtonGroup(label="Search"):
+        yield Input(s.inputs.search, placeholder="Search...")
+        yield Button(icon="search", variant="outline", tooltip="Search")
 
 
 def group_select(s):
-    with ButtonGroup(label="Exportar"):
-        yield Button("Exportar", variant="outline")
+    with ButtonGroup(label="Export"):
+        yield Button("Export", variant="outline")
         yield Separator()
-        yield Select(ActionsState.period, [("day", "Hoje"), ("month", "Mês"), ("year", "Ano")])
+        yield Select(ActionsState.period, [("day", "Today"), ("month", "Month"), ("year", "Year")])
 
 
 @docs("actions", "ButtonGroup")
 def button_group(s):
     yield page(
         "ButtonGroup",
-        "Controles colados na mesma borda: botões, campos, seletores e separadores.",
-        demo(group_basic, "Padrão"),
-        demo(group_vertical, "Vertical", '`orientation="vertical"` empilha os botões.'),
-        demo(group_mixed, "Com campo", "Um `Input` e um `Button` dividem a mesma borda.", width=22),
-        demo(group_select, "Com seletor e separador"),
+        "Controls joined on one edge: buttons, fields, selects and separators.",
+        demo(group_basic, "Default"),
+        demo(group_vertical, "Vertical", '`orientation="vertical"` stacks the buttons.'),
+        demo(group_mixed, "With a field", "An `Input` and a `Button` share one edge.", width=22),
+        demo(group_select, "With select and separator"),
         props={
-            "orientation": "`horizontal` (padrão) ou `vertical`.",
-            "label": "Nome do grupo para leitores de tela.",
+            "orientation": "`horizontal` (default) or `vertical`.",
+            "label": "Group name for screen readers.",
         },
     )
 
@@ -211,36 +221,36 @@ def button_group(s):
 
 def toggle_icons(s):
     with Row(gap=2):
-        yield Toggle(ActionsState.bold, icon="bold", tooltip="Negrito")
-        yield Toggle(ActionsState.italic, icon="italic", tooltip="Itálico")
-    yield Text(f"Negrito: {'sim' if s.actions.bold else 'não'}. Itálico: {'sim' if s.actions.italic else 'não'}.",
+        yield Toggle(ActionsState.bold, icon="bold", tooltip="Bold")
+        yield Toggle(ActionsState.italic, icon="italic", tooltip="Italic")
+    yield Text(f"Bold: {'yes' if s.actions.bold else 'no'}. Italic: {'yes' if s.actions.italic else 'no'}.",
                muted=True, size="sm")  # fmt: skip
 
 
 def toggle_label(s):
-    yield Toggle(ActionsState.pinned, "Fixar no topo", icon="pin")
+    yield Toggle(ActionsState.pinned, "Pin to top", icon="pin")
 
 
 def toggle_disabled(s):
     with Row(gap=2):
-        yield Toggle(False, icon="underline", disabled=True, tooltip="Indisponível")
-        yield Toggle(True, "Ligado", disabled=True)
+        yield Toggle(False, icon="underline", disabled=True, tooltip="Unavailable")
+        yield Toggle(True, "On", disabled=True)
 
 
 @docs("actions", "Toggle")
 def toggle(s):
     yield page(
         "Toggle",
-        "Botão que fica pressionado. Liga a um campo booleano do estado.",
-        demo(toggle_icons, "Só ícone", "`Toggle(Estado.campo)` lê e grava sozinho, sem handler."),
-        demo(toggle_label, "Com texto"),
-        demo(toggle_disabled, "Desabilitado"),
+        "A button that stays pressed. Binds to a boolean state field.",
+        demo(toggle_icons, "Icon only", "`Toggle(State.field)` reads and writes by itself, no handler."),
+        demo(toggle_label, "With text"),
+        demo(toggle_disabled, "Disabled"),
         props={
-            "target": "Um campo booleano (`Estado.campo`) ou um valor simples com `on_change`.",
-            "label": "O texto do botão.",
-            "icon": "Ícone Lucide.",
-            "on_change": "Handler que recebe o novo valor; no lugar da gravação automática.",
-            "disabled": "Desliga o toggle.",
+            "target": "A boolean field (`State.field`) or a plain value with `on_change`.",
+            "label": "The button text.",
+            "icon": "Lucide icon.",
+            "on_change": "Handler that receives the new value; replaces the automatic write.",
+            "disabled": "Turns the toggle off.",
         },
     )
 
@@ -251,59 +261,61 @@ def toggle(s):
 def togglegroup_single(s):
     yield ToggleGroup(
         ActionsState.align,
-        [("left", "Esquerda", "align-left"), ("center", "Centro", "align-center"), ("right", "Direita", "align-right")],
-        label="Alinhamento",
+        [("left", "Left", "align-left"), ("center", "Center", "align-center"), ("right", "Right", "align-right")],
+        label="Alignment",
     )
-    yield Text(f"Alinhamento: {s.actions.align or 'nenhum'}", muted=True, size="sm")
+    yield Text(f"Alignment: {s.actions.align or 'none'}", muted=True, size="sm")
 
 
 def togglegroup_required(s):
-    yield ToggleGroup(ActionsState.view, [("day", "Dia"), ("month", "Mês"), ("year", "Ano")], required=True)
-    yield Text(f"Visão: {s.actions.view}", muted=True, size="sm")
+    yield ToggleGroup(ActionsState.view, [("day", "Day"), ("month", "Month"), ("year", "Year")], required=True)
+    yield Text(f"View: {s.actions.view}", muted=True, size="sm")
 
 
 def togglegroup_multi(s):
     yield ToggleGroup(
         ActionsState.formats,
-        [("bold", "Negrito", "bold"), ("italic", "Itálico", "italic"), ("underline", "Sublinhado", "underline")],
+        [("bold", "Bold", "bold"), ("italic", "Italic", "italic"), ("underline", "Underline", "underline")],
         multi=True,
-        label="Formato",
+        label="Format",
     )
-    yield Text(f"Marcados: {', '.join(s.actions.formats) or 'nenhum'}", muted=True, size="sm")
+    yield Text(f"Selected: {', '.join(s.actions.formats) or 'none'}", muted=True, size="sm")
 
 
 def togglegroup_text(s):
-    yield ToggleGroup(ActionsState.layout, [("list", "Lista"), ("grid", "Grade"), ("board", "Quadro")])
+    yield ToggleGroup(ActionsState.layout, [("list", "List"), ("grid", "Grid"), ("board", "Board")])
 
 
 def togglegroup_disabled(s):
-    yield ToggleGroup("list", [("list", "Lista"), ("grid", "Grade")], disabled=True)
+    yield ToggleGroup("list", [("list", "List"), ("grid", "Grid")], disabled=True)
 
 
 @docs("actions", "ToggleGroup")
 def toggle_group(s):
     yield page(
         "ToggleGroup",
-        "Grupo de toggles, como um controle segmentado: uma escolha ou várias.",
+        "A group of toggles, like a segmented control: one choice or several.",
         demo(
-            togglegroup_single, "Uma escolha", "O valor é o da opção; clicar na ativa desmarca (o valor vira `None`)."
+            togglegroup_single,
+            "One choice",
+            "The value is the option's; clicking the active one clears it (the value becomes `None`).",
         ),
         demo(
             togglegroup_required,
-            "Escolha obrigatória",
-            'Com `required=True`, clicar na opção ativa não a desmarca, como o `type="single"` do Radix.',
+            "Required choice",
+            'With `required=True`, clicking the active option does not clear it, like Radix `type="single"`.',
         ),
-        demo(togglegroup_multi, "Várias escolhas", "Com `multi=True` o valor é uma tupla."),
-        demo(togglegroup_text, "Só texto"),
-        demo(togglegroup_disabled, "Desabilitado"),
+        demo(togglegroup_multi, "Several choices", "With `multi=True` the value is a tuple."),
+        demo(togglegroup_text, "Text only"),
+        demo(togglegroup_disabled, "Disabled"),
         props={
-            "target": "O campo com a escolha (ou a tupla, com `multi`).",
-            "options": "Lista de `(valor, rótulo)` ou `(valor, rótulo, ícone)`.",
-            "multi": "Permite marcar várias; o valor vira uma tupla.",
-            "required": "Uma escolha só: clicar na opção ativa não a desmarca.",
-            "label": "Nome do grupo para leitores de tela.",
-            "on_change": "Handler que recebe o valor; no lugar da gravação automática.",
-            "disabled": "Desliga todos.",
+            "target": "The field with the choice (or the tuple, with `multi`).",
+            "options": "List of `(value, label)` or `(value, label, icon)`.",
+            "multi": "Allows several; the value becomes a tuple.",
+            "required": "Exactly one choice: clicking the active option does not clear it.",
+            "label": "Group name for screen readers.",
+            "on_change": "Handler that receives the value; replaces the automatic write.",
+            "disabled": "Turns all off.",
         },
     )
 
@@ -313,42 +325,42 @@ def toggle_group(s):
 
 def link_external(s):
     with Row(gap=4):
-        yield Link("Documentação", href="https://ui.shadcn.com")
-        yield Link("Repositório", href="https://github.com")
+        yield Link("Documentation", href="https://ui.shadcn.com")
+        yield Link("Repository", href="https://github.com")
 
 
 def link_handler(s):
     with Column(gap=2, align="center"):
         with Row(gap=4):
-            yield Link("Abrir pedidos", on_click=ActionsState.link_pick, value="Pedidos")
-            yield Link("Abrir clientes", on_click=ActionsState.link_pick, value="Clientes")
-        yield Text(f"{s.actions.link_clicks} aberturas", muted=True, size="sm")
+            yield Link("Open orders", on_click=ActionsState.link_pick, value="Orders")
+            yield Link("Open customers", on_click=ActionsState.link_pick, value="Customers")
+        yield Text(f"{s.actions.link_clicks} opens", muted=True, size="sm")
 
 
 def link_page(s):
     with Row(gap=2, align="center"):
-        yield Text("Quer ver os botões?", muted=True)
-        yield Link("Vá para Button", to="button")
+        yield Text("Want to see the buttons?", muted=True)
+        yield Link("Go to Button", to="button")
 
 
 @docs("actions", "Link")
 def link(s):
     yield page(
         "Link",
-        "Texto que leva a algum lugar: um endereço, uma página da app ou um handler.",
+        "Text that leads somewhere: an address, an app page or a handler.",
         demo(
             link_external,
-            "Endereço",
-            "`href` abre no navegador, em outra aba. Só http, https, mailto, âncoras e caminhos.",
+            "Address",
+            "`href` opens in the browser, in another tab. Only http, https, mailto, anchors and paths.",
         ),
-        demo(link_handler, "Com handler", "`on_click` e `value` fazem a ação que você quiser."),
-        demo(link_page, "Outra página", '`to="button"` navega entre as páginas de `App(pages=...)`.'),
+        demo(link_handler, "With a handler", "`on_click` and `value` do whatever action you want."),
+        demo(link_page, "Another page", '`to="button"` navigates between the `App(pages=...)` pages.'),
         props={
-            "text": "O texto do link.",
-            "href": "Endereço externo. Esquemas inseguros (`javascript:`) dão erro.",
-            "on_click": "Handler para ações internas.",
-            "value": "O que o handler recebe.",
-            "to": "Página de `App(pages=...)`, no lugar de `on_click`.",
+            "text": "The link text.",
+            "href": "External address. Unsafe schemes (`javascript:`) raise an error.",
+            "on_click": "Handler for internal actions.",
+            "value": "What the handler receives.",
+            "to": "A page of `App(pages=...)`, instead of `on_click`.",
         },
     )
 
@@ -359,36 +371,36 @@ FAB_BOX = {"position": "relative", "width": "100%", "height": "9rem", "transform
 
 
 def fab_basic(s):
-    # o transform no contêiner prende o botão (que é fixo na janela) ao palco da demo
+    # the transform on the container pins the button (fixed to the window) to the demo stage
     with Column(css=FAB_BOX, align="center", justify="center"):
-        yield Text(f"{s.actions.fab_clicks} itens criados", muted=True)
-        yield Fab("plus", "Novo item", on_click=ActionsState.new_fab)
+        yield Text(f"{s.actions.fab_clicks} items created", muted=True)
+        yield Fab("plus", "New item", on_click=ActionsState.new_fab)
 
 
 def fab_icons(s):
     with Column(css=FAB_BOX, align="center", justify="center"):
-        yield Badge("Passe o mouse no botão", tone="outline")
-        yield Fab("message-circle", "Abrir o chat", on_click=ActionsState.new_fab)
+        yield Badge("Hover the button", tone="outline")
+        yield Fab("message-circle", "Open the chat", on_click=ActionsState.new_fab)
 
 
 def fab_toast(s):
     with Column(css=FAB_BOX, align="center", justify="center"):
-        yield Text("Um clique mostra um aviso.", muted=True)
-        yield Fab("arrow-up", "Voltar ao topo", on_click=ActionsState.to_top)
+        yield Text("A click shows a notice.", muted=True)
+        yield Fab("arrow-up", "Back to top", on_click=ActionsState.to_top)
 
 
 @docs("actions", "Fab")
 def fab(s):
     yield page(
         "Fab",
-        "Botão redondo preso ao canto inferior direito da janela, para a ação principal da tela.",
-        demo(fab_basic, "Padrão", "Na app de verdade ele fica no canto da janela; aqui o palco o prende."),
-        demo(fab_icons, "Outro ícone"),
-        demo(fab_toast, "Com um aviso"),
+        "A round button pinned to the bottom right corner of the window, for the main action of the screen.",
+        demo(fab_basic, "Default", "In a real app it sits in the window corner; here the stage holds it."),
+        demo(fab_icons, "Another icon"),
+        demo(fab_toast, "With a notice"),
         props={
-            "icon": "Nome do ícone Lucide.",
-            "label": "Lido por leitores de tela e mostrado como dica.",
-            "on_click": "Handler chamado no clique.",
-            "value": "O que o handler recebe.",
+            "icon": "Lucide icon name.",
+            "label": "Read by screen readers and shown as a hint.",
+            "on_click": "Handler called on click.",
+            "value": "What the handler receives.",
         },
     )
