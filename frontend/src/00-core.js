@@ -422,12 +422,29 @@ UI.receive = (msg) => {
   }
 };
 
+// --dev: page errors also reach the Python terminal (uncaught, rejected promises, console.error)
+let reporting = false;
+function reportErrors() {
+  if (reporting) return;
+  reporting = true;
+  const send = (text) => UI.transport.event(0, "js_error", String(text).slice(0, 4000));
+  const full = (err) => err?.stack || err?.message || String(err);
+  window.addEventListener("error", (ev) => send(`${full(ev.error || ev.message)}\n  at ${ev.filename}:${ev.lineno}`));
+  window.addEventListener("unhandledrejection", (ev) => send(`unhandled rejection: ${full(ev.reason)}`));
+  const error = console.error;
+  console.error = (...args) => {
+    error.apply(console, args);
+    send(args.map((a) => (a instanceof Error ? full(a) : typeof a === "string" ? a : JSON.stringify(a))).join(" "));
+  };
+}
+
 function mount(msg) {
   document.title = msg.title || document.title;
   setStyle("ardor-tokens", msg.tokens);
   setStyle("ardor-user", `@layer user{${(msg.css || []).join("\n")}}`);
   UI.keys = new Set(msg.keys || []);
   UI.dev = !!msg.dev;
+  if (UI.dev) reportErrors();
   UI.vendor = msg.vendor || {};
   UI.setTheme(msg.theme);
   document.documentElement.classList.toggle("compact", msg.density === "compact");

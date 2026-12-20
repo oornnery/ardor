@@ -252,7 +252,7 @@ uv run python examples/todo.py --web
 | ![Orders table with filter, selection, status in Badge and pagination](docs/img/datatable.png) `datatable.py` | ![Chart dashboard: area, line, bars, pie, donut and radial](docs/img/charts.png) `charts.py` |
 | ![Project manager in the dark theme: four-column Kanban board with cards, assignee and due date](docs/img/projects.png) `projects.py` | ![Server dashboard: sidebar, stat cards and cards with a latency chart](docs/img/dashboard.png) `dashboard.py` |
 
-Command-line flags on any app: `--web`, `--port N`, `--dev` (full errors on screen and reload on save: watches the project's `.py` files, keeps the state when
+Command-line flags on any app: `--web`, `--port N`, `--dev` (full errors on screen, page errors in the terminal, and reload on save: watches the project's `.py` files, keeps the state when
 the `State` fields did not change, restarts with a notice when they did, and stays on the previous version if the saved
 file has an error; the window DevTools only open with `ARDOR_DEVTOOLS=1`, because they open a debug port on localhost),
 `--smoke SECONDS` (opens, checks that it mounted and closes), `--headless` (native window that does not appear on screen; with
@@ -346,7 +346,7 @@ The full design, with the heavy alternatives and the prototype measurements, is 
 
 ## Project status
 
-Version 0.0.33. On PyPI the package is called `pyardor` (`pip install 'pyardor[qt]'`); the import is `ardor`. History by version in [`CHANGELOG.md`](CHANGELOG.md).
+Version 0.0.34. On PyPI the package is called `pyardor` (`pip install 'pyardor[qt]'`); the import is `ardor`. History by version in [`CHANGELOG.md`](CHANGELOG.md).
 
 ### What exists
 
@@ -365,7 +365,7 @@ Version 0.0.33. On PyPI the package is called `pyardor` (`pip install 'pyardor[q
 - **Theme**: light, dark and system; own tokens; live `Appearance`; compact mode; Geist.
 - **Escape hatches**: `Html`, `Element`, `JsComponent`, `css=`/`js=` with the user CSS in
   `@layer user`.
-- **Tests**: `Tester` without a window, 741 tests in the default run and 16 in the native window (headless by default), which also measure fast typing
+- **Tests**: `Tester` without a window, 742 tests in the default run and 16 in the native window (headless by default), which also measure fast typing
   (30 keys in a row, correct text and cursor, no late echo), memory (2000 clicks: +94 KB in Python,
   stable DOM) and
   latency.
