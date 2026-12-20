@@ -2,6 +2,13 @@
 
 Versions are tagged in git. Up to 0.0.4 the package was called `leve` (a provisional name).
 
+## 0.0.34 (2026-12-20)
+
+New:
+
+- `--dev`: page errors (uncaught, rejected promises, `console.error`) also go to the Python terminal, with the
+  stack. Works in the native window and on `--web`.
+
 ## 0.0.33 (2026-12-20)
 
 New:
