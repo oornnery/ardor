@@ -176,12 +176,12 @@ def test_titles_must_be_a_pair():
 
 
 def test_native_name_the_page_could_not_send_still_renders(tmp_path):
-    odd = tmp_path / "a\\b.png"  # nome válido no Linux; a página não poderia mandá-lo, o sistema pode
-    odd.write_bytes(b"1")
+    name = "Captura 10.00\u202fAM.png"  # espaço estreito do macOS: a página não poderia mandá-lo, o sistema pode
+    (tmp_path / name).write_bytes(b"1")
     t = upload(multiple=True)
-    t.drop("up", [str(odd)])
-    assert t.state.got[0]["name"] == "a\\b.png"
-    assert FileUpload(t.state.got).props["files"][0]["name"] == "a\\b.png"
+    t.drop("up", [str(tmp_path / name)])
+    assert t.state.got[0]["name"] == name
+    assert FileUpload(t.state.got).props["files"][0]["name"] == name
 
 
 def test_accept_ignores_case():
