@@ -2,7 +2,7 @@ name: Publicar no PyPI
 
 # Roda quando uma tag de versão (0.0.31) chega. Publica por Trusted Publishing (OIDC): sem token guardado.
 # No PyPI, cada projeto (ardor, ardor-mermaid, ardor-leaflet) precisa de um publisher com:
-# owner oornnery, repositório ardor, workflow release.yml, environment pypi.
+# owner oornnery, repositório ardor, workflow publish.yml, environment pypi.
 on:
   push:
     tags: ["[0-9]+.[0-9]+.[0-9]+"]
