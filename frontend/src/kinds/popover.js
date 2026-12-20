@@ -196,6 +196,12 @@ function towardSub(panel, ev) {
   return moving && side(from.y, r.top - SUB_GRACE_PX) >= 0 !== side(from.y, r.bottom + SUB_GRACE_PX) >= 0;
 }
 
+// Painel raiz fechou: nenhum timer de submenu pode abrir nada depois.
+function menuClosed(panel) {
+  clearTimeout(panel._subTimer);
+  panel._lastPoint = null;
+}
+
 function menuHover(panel, btn, item, ev) {
   clearTimeout(panel._subTimer);
   const open = item.sub && !item.disabled;
@@ -335,7 +341,7 @@ UI.kind("dropdown-menu", {
     panel.addEventListener("toggle", (ev) => {
       const isOpen = ev.newState === "open";
       trigger.setAttribute("aria-expanded", String(isOpen));
-      if (!isOpen) return;
+      if (!isOpen) return menuClosed(panel);
       positionPanel(panel, trigger, { side: el._node?.p.side, align: el._node?.p.align });
       focusFirstItem(panel);
     });
@@ -371,7 +377,7 @@ UI.kind("context-menu", {
       }
     });
     panel.addEventListener("toggle", (ev) => {
-      if (ev.newState !== "open") return;
+      if (ev.newState !== "open") return menuClosed(panel);
       const point = el._menuPoint;
       el._menuPoint = null;
       positionPanel(panel, area, point ? { point } : {});
@@ -536,7 +542,7 @@ function menubarMenu(el, node, menu, m) {
     const isOpen = ev.newState === "open";
     trigger.setAttribute("aria-expanded", String(isOpen));
     trigger.classList.toggle("open", isOpen);
-    if (!isOpen) return;
+    if (!isOpen) return menuClosed(panel);
     positionPanel(panel, trigger);
     focusFirstItem(panel);
   });

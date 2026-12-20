@@ -71,6 +71,8 @@ def _clean_choice(data: Any, values: list[Any]) -> Any:
 def _clean_choices(data: Any, values: list[Any]) -> tuple[Any, ...]:
     if not isinstance(data, (list, tuple)):
         raise ValueError("lista esperada")
+    if len(data) > len(values):
+        raise ValueError("mais itens do que opções")
     out: list[Any] = []
     for item in data:
         value = _clean_choice(item, values)

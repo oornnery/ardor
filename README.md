@@ -248,7 +248,7 @@ uv run python examples/todo.py --web
 
 Flags de linha de comando em qualquer app: `--web`, `--port N`, `--dev` (erros completos na tela e recarregar ao salvar: vigia os `.py` do projeto, mantém o estado quando
 os campos do `State` não mudaram, recomeça com aviso quando mudaram, e segue na versão anterior se o arquivo
-salvo tiver erro),
+salvo tiver erro; as DevTools da janela só abrem com `ARDOR_DEVTOOLS=1`, porque ligam uma porta de depuração em localhost),
 `--smoke SEGUNDOS` (abre, confere que montou e fecha), `--headless` (janela nativa sem aparecer na tela; com
 `--web`, não abre o navegador), `--screenshot ARQUIVO.png` (abre sem aparecer, salva um print e fecha) e
 `--size LxA`. Headless e print só no Linux com Qt. Os prints deste README saem de
@@ -340,7 +340,7 @@ O desenho completo, com as alternativas pesadas e as medições dos protótipos,
 
 ## Estado do projeto
 
-Versão 0.0.28, ainda não publicada no PyPI. Histórico por versão no [`CHANGELOG.md`](CHANGELOG.md).
+Versão 0.0.29, ainda não publicada no PyPI. Histórico por versão no [`CHANGELOG.md`](CHANGELOG.md).
 
 ### O que já tem
 
@@ -359,7 +359,7 @@ Versão 0.0.28, ainda não publicada no PyPI. Histórico por versão no [`CHANGE
 - **Tema**: claro, escuro e sistema; tokens próprios; `Appearance` em tempo real; modo compacto; Geist.
 - **Saídas de emergência**: `Html`, `Element`, `JsComponent`, `css=`/`js=` com o CSS do usuário em
   `@layer user`.
-- **Testes**: `Tester` sem janela, 482 testes na rodada padrão e 16 na janela nativa (headless por padrão), que também medem digitação rápida
+- **Testes**: `Tester` sem janela, 491 testes na rodada padrão e 16 na janela nativa (headless por padrão), que também medem digitação rápida
   (30 teclas seguidas, texto e cursor certos, nenhum eco atrasado), memória (2000 cliques: +94 KB no Python,
   DOM estável) e a
   latência.

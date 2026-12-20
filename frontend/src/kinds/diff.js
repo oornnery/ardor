@@ -70,7 +70,12 @@ function foldRow(row, split) {
     UI.h("span", "", `${row.n} ${row.n === 1 ? "linha igual" : "linhas iguais"}`),
   );
   btn.setAttribute("aria-expanded", "false");
-  btn.addEventListener("click", () => tr.replaceWith(...diffLines(row.rows, split)));
+  btn.addEventListener("click", () => {
+    const lines = diffLines(row.rows, split);
+    tr.replaceWith(...lines);
+    lines[0]?.setAttribute("tabindex", "-1");
+    lines[0]?.focus(); // o botão some: o foco vai para a primeira linha revelada
+  });
   td.append(btn);
   tr.append(td);
   return tr;

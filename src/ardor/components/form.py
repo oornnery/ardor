@@ -69,6 +69,21 @@ def _mask_cleaner(mask: str) -> Callable[[Any], str]:
     return clean
 
 
+def _mask_fit(text: str, mask: str) -> str:
+    """Põe na máscara um texto guardado sem ela (`"12345678900"` com a de CPF vira `"123.456.789-00"`)."""
+    chars = (c for c in text if c.isalnum())
+    out, end = [], 0
+    for m in mask:
+        if m not in _MASK_TESTS:
+            out.append(m)
+        elif (c := next((c for c in chars if _MASK_TESTS[m](c)), None)) is None:
+            break
+        else:
+            out.append(c)
+            end = len(out)
+    return "".join(out[:end])
+
+
 def _debounce(ms: int) -> int | None:
     """Milissegundos de espera ao digitar; 0 (nada a mandar ao JS) = a cada tecla."""
     if ms < 0:
@@ -124,7 +139,7 @@ class Input(Node):
 
     `mask=` formata ao digitar: `0` é dígito, `A` letra, `*` qualquer caractere e o resto é literal
     (`mask="000.000.000-00"`); atalhos `"cpf"`, `"cnpj"`, `"phone"`, `"cep"` e `"date"`. O estado recebe o texto
-    já mascarado (`unmask(texto)` tira a pontuação); texto que não cabe na máscara levanta `ValueError`."""
+    já mascarado (`unmask(texto)` tira a pontuação); texto guardado sem pontuação é posto na máscara ao mostrar."""
 
     kind = "input"
 
@@ -156,11 +171,10 @@ class Input(Node):
         mask = _MASKS.get(mask or "", mask)
         current, setter = bind(target, kind="Input")
         clean = _mask_cleaner(mask) if mask else _clean_text
-        if mask:
-            clean(str(current))
+        shown = _mask_fit(str(current), mask) if mask else str(current)
         super().__init__(
             debounce=_debounce(debounce),
-            value=str(current),
+            value=shown,
             label=label,
             placeholder=placeholder,
             description=description,

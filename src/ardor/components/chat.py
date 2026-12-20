@@ -43,6 +43,12 @@ def _clean_choice(data: object, options: tuple[str, ...]) -> str:
 def _clean_name(name: object) -> str:
     if not isinstance(name, str) or not name or len(name) > _MAX_NAME:
         raise ValueError(f"nome de arquivo de 1 a {_MAX_NAME} caracteres esperado")
+    return name
+
+
+def _page_name(name: object) -> str:
+    """Nome que a página diz ter recebido: nunca um caminho. O do sistema (diálogo, arrasto) vem de `Path.name`."""
+    name = _clean_name(name)
     if name in (".", "..") or any(c in name for c in "/\\") or not name.isprintable():
         raise ValueError("nome de arquivo sem barra, sem '..' e sem caractere de controle esperado")
     return name
@@ -61,7 +67,7 @@ def _clean_files(data: object) -> tuple[dict[str, Any], ...]:
             raise ValueError("tamanho esperado")
         if not isinstance(kind, str) or len(kind) > _MAX_TYPE:
             raise ValueError("tipo esperado")
-        files.append({"name": _clean_name(item.get("name")), "size": size, "type": kind})
+        files.append({"name": _page_name(item.get("name")), "size": size, "type": kind})
     return tuple(files)
 
 

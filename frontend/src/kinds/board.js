@@ -370,10 +370,12 @@ function tourOpen(el) {
   if (!el.matches(":popover-open")) {
     el._prev = document.activeElement;
     el.showPopover();
-    el._watch = () => requestAnimationFrame(() => tourPlace(el));
+    // removido da árvore com o tour aberto: o primeiro resize/scroll/foco solta os ouvintes
+    el._watch = () => (el.isConnected ? requestAnimationFrame(() => tourPlace(el)) : tourClose(el));
     window.addEventListener("resize", el._watch);
     window.addEventListener("scroll", el._watch, true);
     document.addEventListener("focusin", el._trap);
+    document.addEventListener("keydown", el._key); // clique no fundo leva o foco ao body: o teclado segue valendo
   }
   el._target?.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
   tourPlace(el);
@@ -381,11 +383,13 @@ function tourOpen(el) {
 }
 
 function tourClose(el) {
-  if (!el.matches(":popover-open")) return;
-  el.hidePopover();
+  if (!el.matches(":popover-open") && el._watch === undefined) return;
+  if (el.matches(":popover-open")) el.hidePopover();
   window.removeEventListener("resize", el._watch);
   window.removeEventListener("scroll", el._watch, true);
   document.removeEventListener("focusin", el._trap);
+  document.removeEventListener("keydown", el._key);
+  el._watch = undefined;
   if (el._prev?.isConnected) el._prev.focus();
 }
 
@@ -408,9 +412,10 @@ UI.kind("tour", {
     Object.assign(el, { _spot: spot, _card: card });
     // o foco que escapar do balão (clique no fundo, Tab) volta para ele
     el._trap = (ev) => {
-      if (!card.contains(ev.target)) card.querySelector("[data-primary]")?.focus();
+      if (!el.isConnected) tourClose(el);
+      else if (!card.contains(ev.target)) card.querySelector("[data-primary]")?.focus();
     };
-    el.addEventListener("keydown", (ev) => tourKey(el, ev));
+    el._key = (ev) => (el.isConnected ? tourKey(el, ev) : tourClose(el));
     // aberto pela app: espera entrar na página (showPopover pede um elemento conectado)
     requestAnimationFrame(() => el.isConnected && tourSync(el));
     return el;

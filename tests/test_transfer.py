@@ -113,9 +113,8 @@ def test_max_size_must_be_positive(size):
         FileUpload(max_size=size)
 
 
-def test_file_list_is_bounded():
-    with pytest.raises(ValueError, match="no máximo"):
-        FileUpload(["x"] * 11)
+def test_long_state_list_still_renders():
+    assert len(FileUpload(["x"] * 11).props["files"]) == 11  # lista do estado: desenha, não levanta
 
 
 # ---------------------------------------------------------------- TransferList
@@ -174,3 +173,22 @@ def test_on_change_is_validated_too():
 def test_titles_must_be_a_pair():
     with pytest.raises(ValueError, match="titles"):
         TransferList(OPTIONS, titles=("só um",))  # ty: ignore[invalid-argument-type]
+
+
+def test_native_name_the_page_could_not_send_still_renders(tmp_path):
+    name = "Captura 10.00\u202fAM.png"  # espaço estreito do macOS: a página não poderia mandá-lo, o sistema pode
+    (tmp_path / name).write_bytes(b"1")
+    t = upload(multiple=True)
+    t.drop("up", [str(tmp_path / name)])
+    assert t.state.got[0]["name"] == name
+    assert FileUpload(t.state.got).props["files"][0]["name"] == name
+
+
+def test_accept_ignores_case():
+    t = upload(accept=(".PNG", "Image/*"))
+    t.send("up", "files", [{"name": "a.png", "size": 1, "type": "image/png"}])
+    assert len(t.state.got) == 1
+
+
+def test_duplicate_values_collapse():
+    assert TransferList([("a", "A"), ("b", "B")], ("a", "a", "b")).props["value"] == ["a", "b"]

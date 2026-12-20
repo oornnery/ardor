@@ -75,3 +75,16 @@ def test_bad_arguments_and_bad_state_value():
         TimePicker(None, min=time(10), max=time(9))
     with pytest.raises(TypeError):
         TimePicker("09:30")
+
+
+def test_on_change_gets_a_validated_time():
+    got = []
+
+    class Spy(State):
+        def changed(self, value: time | None) -> None:
+            got.append(value)
+
+    t = Tester(App(Spy(), lambda s: TimePicker(step=15, min=time(8), on_change=Spy.changed, key="tp")))
+    for data in ("25:99", "03:00", "09:07", 5, "09:15", ""):
+        t.send("tp", "change", data)
+    assert got == [time(9, 15), None]

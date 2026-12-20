@@ -70,7 +70,7 @@ class TreeTable(Node):
         current_selected, selected_setter = bind(selected, kind="TreeTable")
         opened = list(current_expanded) if isinstance(current_expanded, (list, tuple, set, frozenset)) else []
         shown = self._visible(roots, cols, {str(v) for v in opened})
-        chosen = str(current_selected) if str(current_selected) in by_key else None
+        chosen = str(current_selected) if current_selected is not None and str(current_selected) in by_key else None
         super().__init__(columns=[col.to_json() for col in cols], rows=shown, selected=chosen, **props)
         self.on("pick", _tree_pick_handler(by_key, on_select, selected_setter))
         self.on("toggle", _tree_toggle_handler(by_key, on_expand, expanded_setter, opened))

@@ -36,7 +36,10 @@ function ttRow(el, row) {
 function ttRender(el) {
   const st = el._tt;
   const hadFocus = el.contains(document.activeElement);
-  if (!st.rows.some((r) => r.id === st.active)) st.active = st.selected ?? st.rows[0]?.id ?? null;
+  if (!st.rows.some((r) => r.id === st.active)) {
+    const shown = st.rows.some((r) => r.id === st.selected);
+    st.active = shown ? st.selected : (st.rows[0]?.id ?? null);
+  }
   st.body.replaceChildren(...st.rows.map((r) => ttRow(el, r)));
   if (hadFocus)
     ttRows(el)

@@ -147,3 +147,27 @@ def test_invalid_tour_arguments_raise():
         TourStep("", "t")
     with pytest.raises(ValueError, match="step"):
         Tour(STEPS, step=3)
+
+
+def test_filter_hides_cards_and_keeps_the_index_in_the_whole_column():
+    got = []
+
+    class Spy(State):
+        def move(self, move: KanbanMove) -> None:
+            got.append((move.card.id, move.column, move.index))
+
+    def view(s):
+        return Kanban(COLUMNS, on_move=Spy.move, filter=lambda card: card.id != "1", key="kb")
+
+    t = Tester(App(Spy(), view))
+    assert [c["id"] for c in t.find("kb").props["columns"][0]["cards"]] == ["2"]
+    t.send("kb", "move", ["3", "a", 0])  # antes do "2", o único à vista: depois do "1" escondido
+    t.send("kb", "move", ["3", "a", 1])
+    t.send("kb", "move", ["1", "b", 0])  # cartão escondido não se move
+    t.send("kb", "move", ["3", "a", 2])  # só há um à vista
+    assert got == [("3", "a", 1), ("3", "a", 2)]
+
+
+def test_ids_must_be_text():
+    with pytest.raises(ValueError, match="textos"):
+        Kanban([KanbanColumn("a", "A", (KanbanCard(1, "Um"),))])  # ty: ignore[invalid-argument-type]

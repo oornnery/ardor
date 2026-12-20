@@ -67,8 +67,12 @@ class KanbanMove(NamedTuple):
         return tuple(out)
 
 
-def _clean_move(data: object, columns: tuple[KanbanColumn, ...]) -> KanbanMove:
-    """Valida `[id do cartão, id da coluna, posição]` contra os dados de agora."""
+def _clean_move(data: object, columns: tuple[KanbanColumn, ...], shown: Callable[[KanbanCard], bool]) -> KanbanMove:
+    """Valida `[id do cartão, id da coluna, posição]` contra os dados de agora.
+
+    A posição vem contada entre os cartões à vista; sai contada na coluna inteira, para o filtro não perder
+    os escondidos.
+    """
     if not isinstance(data, (list, tuple)) or len(data) != 3:
         raise ValueError("movimento de cartão inválido")
     card_id, column_id, index = data
@@ -76,15 +80,24 @@ def _clean_move(data: object, columns: tuple[KanbanColumn, ...]) -> KanbanMove:
     target = next((col for col in columns if col.id == column_id), None)
     if not isinstance(card_id, str) or card_id not in cards or target is None:
         raise ValueError("cartão ou coluna desconhecidos")
-    room = len(target.cards) - any(c.id == card_id for c in target.cards)
-    if isinstance(index, bool) or not isinstance(index, int) or not 0 <= index <= room:
+    rest = [c for c in target.cards if c.id != card_id]
+    seen = [c for c in rest if shown(c)]
+    if (
+        not shown(cards[card_id])
+        or isinstance(index, bool)
+        or not isinstance(index, int)
+        or not 0 <= index <= len(seen)
+    ):
         raise ValueError("posição de cartão inválida")
-    return KanbanMove(cards[card_id], target.id, index)
+    full = rest.index(seen[index]) if index < len(seen) else (rest.index(seen[-1]) + 1 if seen else len(rest))
+    return KanbanMove(cards[card_id], target.id, full)
 
 
 def _check_board(columns: tuple[KanbanColumn, ...]) -> None:
     ids = [c.id for c in columns]
     cards = [card.id for col in columns for card in col.cards]
+    if not all(isinstance(i, str) for i in (*ids, *cards)):
+        raise ValueError("ids de coluna e de cartão do Kanban são textos")
     if len(set(ids)) != len(ids) or len(set(cards)) != len(cards):
         raise ValueError("ids de coluna e de cartão precisam ser únicos no Kanban")
 
@@ -99,8 +112,9 @@ class Kanban(Node):
 
     `Kanban(s.columns, on_move=Board.move)`: `on_move(state, move)` recebe um `KanbanMove` (`card`, `column`,
     `index`) já validado contra `columns`; o handler grava as colunas novas (`move.apply(columns)`). Sem
-    `on_move` o quadro é só de leitura. Arrastar com o mouse (o cartão segue o ponteiro e os vizinhos abrem
-    espaço) ou pelo teclado: Espaço pega e solta, as setas movem, Esc cancela; cada passo é anunciado.
+    `on_move` o quadro é só de leitura. `filter=` (cartão -> bool) esconde cartões sem tirá-los dos dados: o
+    `index` do movimento continua valendo na coluna inteira. Arrastar com o mouse (o cartão segue o ponteiro e
+    os vizinhos abrem espaço) ou pelo teclado: Espaço pega e solta, as setas movem, Esc cancela; cada passo é anunciado.
     """
 
     kind = "kanban"
@@ -110,12 +124,14 @@ class Kanban(Node):
         columns: Iterable[KanbanColumn],
         *,
         on_move: Handler | None = None,
+        filter: Callable[[KanbanCard], bool] | None = None,
         label: str | None = None,
         **props: Any,
     ) -> None:
         cols = tuple(columns)
         _check_board(cols)
-        data = [{"id": c.id, "title": c.title, "cards": [_card_json(k) for k in c.cards]} for c in cols]
+        shown = filter or (lambda card: True)
+        data = [{"id": c.id, "title": c.title, "cards": [_card_json(k) for k in c.cards if shown(k)]} for c in cols]
         super().__init__(
             columns=data,
             label=label,
@@ -123,7 +139,7 @@ class Kanban(Node):
             grip_icon=icon_svg("grip-vertical"),
             **props,
         )
-        self.on("move", on_move, clean=lambda data: _clean_move(data, cols))
+        self.on("move", on_move, clean=lambda data: _clean_move(data, cols, shown))
 
 
 # ---------------------------------------------------------------- Tour

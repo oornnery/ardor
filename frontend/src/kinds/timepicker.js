@@ -1,6 +1,7 @@
 // Seletor de hora: campo digitável + popover com colunas rolantes (hora, minuto, segundo, AM/PM).
 
 const tpPad = (n) => String(n).padStart(2, "0");
+const TP_SETTLE = 600; // ms até repintar com o valor do Python, se ele não respondeu à mudança
 const TP_TYPED = /^(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([ap])?m?$/i;
 
 /** "HH:MM[:SS]" → segundos do dia, ou null. */
@@ -36,7 +37,7 @@ function tpText(t, c) {
 function tpFit(t, c) {
   let x = Math.min(Math.max(t, c.lo), c.hi);
   if (!c.seconds) x -= x % 60;
-  x -= (((x / 60) | 0) % c.step) * 60;
+  x -= ((((x / 60) | 0) % 60) % c.step) * 60;
   while (x < c.lo) x += 60 * c.step;
   return x;
 }
@@ -180,6 +181,12 @@ function tpCommit(wrap, t) {
   tp.st.v = t;
   tpSync(wrap);
   UI.emit(wrap._node.id, "change", t === null ? "" : tpIso(t, tp.cfg));
+  // o Python recusou (nenhum `update` chegou): volta ao valor dele
+  clearTimeout(wrap._settle);
+  wrap._settle = setTimeout(() => {
+    tp.st.v = tpSecs(wrap._node.p.value);
+    tpSync(wrap);
+  }, TP_SETTLE);
 }
 
 function tpTyped(wrap) {
@@ -264,6 +271,7 @@ UI.kind("timepicker", {
   },
   update(el, prop, _value, node) {
     const tp = el._tp;
+    clearTimeout(el._settle);
     if (prop === "value") tp.st.v = tpSecs(node.p.value);
     if (["value", "placeholder"].includes(prop)) tpSync(el, node.p);
     else if (prop === "disabled") {
