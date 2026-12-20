@@ -987,10 +987,12 @@ function tourOpen(el) {
   if (!el.matches(":popover-open")) {
     el._prev = document.activeElement;
     el.showPopover();
-    el._watch = () => requestAnimationFrame(() => tourPlace(el));
+    // removido da árvore com o tour aberto: o primeiro resize/scroll/foco solta os ouvintes
+    el._watch = () => (el.isConnected ? requestAnimationFrame(() => tourPlace(el)) : tourClose(el));
     window.addEventListener("resize", el._watch);
     window.addEventListener("scroll", el._watch, true);
     document.addEventListener("focusin", el._trap);
+    document.addEventListener("keydown", el._key); // clique no fundo leva o foco ao body: o teclado segue valendo
   }
   el._target?.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
   tourPlace(el);
@@ -998,11 +1000,13 @@ function tourOpen(el) {
 }
 
 function tourClose(el) {
-  if (!el.matches(":popover-open")) return;
-  el.hidePopover();
+  if (!el.matches(":popover-open") && el._watch === undefined) return;
+  if (el.matches(":popover-open")) el.hidePopover();
   window.removeEventListener("resize", el._watch);
   window.removeEventListener("scroll", el._watch, true);
   document.removeEventListener("focusin", el._trap);
+  document.removeEventListener("keydown", el._key);
+  el._watch = undefined;
   if (el._prev?.isConnected) el._prev.focus();
 }
 
@@ -1025,9 +1029,10 @@ UI.kind("tour", {
     Object.assign(el, { _spot: spot, _card: card });
     // o foco que escapar do balão (clique no fundo, Tab) volta para ele
     el._trap = (ev) => {
-      if (!card.contains(ev.target)) card.querySelector("[data-primary]")?.focus();
+      if (!el.isConnected) tourClose(el);
+      else if (!card.contains(ev.target)) card.querySelector("[data-primary]")?.focus();
     };
-    el.addEventListener("keydown", (ev) => tourKey(el, ev));
+    el._key = (ev) => (el.isConnected ? tourKey(el, ev) : tourClose(el));
     // aberto pela app: espera entrar na página (showPopover pede um elemento conectado)
     requestAnimationFrame(() => el.isConnected && tourSync(el));
     return el;
@@ -3759,7 +3764,12 @@ function foldRow(row, split) {
     UI.h("span", "", `${row.n} ${row.n === 1 ? "linha igual" : "linhas iguais"}`),
   );
   btn.setAttribute("aria-expanded", "false");
-  btn.addEventListener("click", () => tr.replaceWith(...diffLines(row.rows, split)));
+  btn.addEventListener("click", () => {
+    const lines = diffLines(row.rows, split);
+    tr.replaceWith(...lines);
+    lines[0]?.setAttribute("tabindex", "-1");
+    lines[0]?.focus(); // o botão some: o foco vai para a primeira linha revelada
+  });
   td.append(btn);
   tr.append(td);
   return tr;
@@ -4513,7 +4523,7 @@ function maskApply(mask, text, caret) {
   return { out, pos: caret >= text.length ? out.length : pos };
 }
 
-/** Máscara ao digitar: reformata a cada `input` e devolve o cursor ao lugar certo; Backspace sobre literal apaga o dado antes. */
+/** Máscara ao digitar: reformata a cada `input` e devolve o cursor ao lugar certo; Backspace/Delete sobre literal apagam o dado vizinho. */
 function maskInput(input, mask) {
   let before = input.value;
   input.addEventListener("beforeinput", () => {
@@ -4525,6 +4535,10 @@ function maskInput(input, mask) {
     if (ev.inputType === "deleteContentBackward" && res.out === before && caret > 0) {
       text = text.slice(0, caret - 1) + text.slice(caret);
       res = maskApply(mask, text, caret - 1);
+    }
+    if (ev.inputType === "deleteContentForward" && res.out === before && caret < text.length) {
+      text = text.slice(0, caret) + text.slice(caret + 1);
+      res = maskApply(mask, text, caret);
     }
     if (res.out === input.value) return;
     input.value = res.out;
@@ -6990,6 +7004,12 @@ function towardSub(panel, ev) {
   return moving && side(from.y, r.top - SUB_GRACE_PX) >= 0 !== side(from.y, r.bottom + SUB_GRACE_PX) >= 0;
 }
 
+// Painel raiz fechou: nenhum timer de submenu pode abrir nada depois.
+function menuClosed(panel) {
+  clearTimeout(panel._subTimer);
+  panel._lastPoint = null;
+}
+
 function menuHover(panel, btn, item, ev) {
   clearTimeout(panel._subTimer);
   const open = item.sub && !item.disabled;
@@ -7129,7 +7149,7 @@ UI.kind("dropdown-menu", {
     panel.addEventListener("toggle", (ev) => {
       const isOpen = ev.newState === "open";
       trigger.setAttribute("aria-expanded", String(isOpen));
-      if (!isOpen) return;
+      if (!isOpen) return menuClosed(panel);
       positionPanel(panel, trigger, { side: el._node?.p.side, align: el._node?.p.align });
       focusFirstItem(panel);
     });
@@ -7165,7 +7185,7 @@ UI.kind("context-menu", {
       }
     });
     panel.addEventListener("toggle", (ev) => {
-      if (ev.newState !== "open") return;
+      if (ev.newState !== "open") return menuClosed(panel);
       const point = el._menuPoint;
       el._menuPoint = null;
       positionPanel(panel, area, point ? { point } : {});
@@ -7330,7 +7350,7 @@ function menubarMenu(el, node, menu, m) {
     const isOpen = ev.newState === "open";
     trigger.setAttribute("aria-expanded", String(isOpen));
     trigger.classList.toggle("open", isOpen);
-    if (!isOpen) return;
+    if (!isOpen) return menuClosed(panel);
     positionPanel(panel, trigger);
     focusFirstItem(panel);
   });
@@ -8008,6 +8028,7 @@ UI.kind("sortable-list", {
 // Seletor de hora: campo digitável + popover com colunas rolantes (hora, minuto, segundo, AM/PM).
 
 const tpPad = (n) => String(n).padStart(2, "0");
+const TP_SETTLE = 600; // ms até repintar com o valor do Python, se ele não respondeu à mudança
 const TP_TYPED = /^(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([ap])?m?$/i;
 
 /** "HH:MM[:SS]" → segundos do dia, ou null. */
@@ -8043,7 +8064,7 @@ function tpText(t, c) {
 function tpFit(t, c) {
   let x = Math.min(Math.max(t, c.lo), c.hi);
   if (!c.seconds) x -= x % 60;
-  x -= (((x / 60) | 0) % c.step) * 60;
+  x -= ((((x / 60) | 0) % 60) % c.step) * 60;
   while (x < c.lo) x += 60 * c.step;
   return x;
 }
@@ -8187,6 +8208,12 @@ function tpCommit(wrap, t) {
   tp.st.v = t;
   tpSync(wrap);
   UI.emit(wrap._node.id, "change", t === null ? "" : tpIso(t, tp.cfg));
+  // o Python recusou (nenhum `update` chegou): volta ao valor dele
+  clearTimeout(wrap._settle);
+  wrap._settle = setTimeout(() => {
+    tp.st.v = tpSecs(wrap._node.p.value);
+    tpSync(wrap);
+  }, TP_SETTLE);
 }
 
 function tpTyped(wrap) {
@@ -8271,6 +8298,7 @@ UI.kind("timepicker", {
   },
   update(el, prop, _value, node) {
     const tp = el._tp;
+    clearTimeout(el._settle);
     if (prop === "value") tp.st.v = tpSecs(node.p.value);
     if (["value", "placeholder"].includes(prop)) tpSync(el, node.p);
     else if (prop === "disabled") {
@@ -8288,6 +8316,7 @@ UI.kind("timepicker", {
 
 // ---------------------------------------------------------------- FileUpload
 
+const TL_SETTLE = 600; // ms até repintar com o valor do Python, se ele não respondeu à mudança
 const UPLOAD_MAX_FILES = 10; // o Python recusa mais que isto por vez
 
 /** O `dataTransfer.files` vira o que o Python aceita: só nome, tamanho e tipo (o caminho vem do transporte nativo). */
@@ -8425,6 +8454,11 @@ function transferMove(el, from, values) {
   el._local = next; // otimista até o Python mandar o valor de volta (`update`)
   transferPaint(el);
   UI.emit(el._node.id, "change", next);
+  clearTimeout(el._settle); // o Python recusou (nenhum `update` chegou): volta ao valor dele
+  el._settle = setTimeout(() => {
+    el._local = null;
+    transferPaint(el);
+  }, TL_SETTLE);
 }
 
 /** Os marcados (na ordem das opções) ou, sem nenhum marcado, só o item em foco. */
@@ -8578,6 +8612,7 @@ UI.kind("transfer-list", {
   },
   update(el, _prop, _value, node) {
     el._node = node;
+    clearTimeout(el._settle);
     el._local = null;
     transferPaint(el);
     return true;
@@ -8623,7 +8658,10 @@ function ttRow(el, row) {
 function ttRender(el) {
   const st = el._tt;
   const hadFocus = el.contains(document.activeElement);
-  if (!st.rows.some((r) => r.id === st.active)) st.active = st.selected ?? st.rows[0]?.id ?? null;
+  if (!st.rows.some((r) => r.id === st.active)) {
+    const shown = st.rows.some((r) => r.id === st.selected);
+    st.active = shown ? st.selected : (st.rows[0]?.id ?? null);
+  }
   st.body.replaceChildren(...st.rows.map((r) => ttRow(el, r)));
   if (hadFocus)
     ttRows(el)

@@ -172,7 +172,7 @@ function maskApply(mask, text, caret) {
   return { out, pos: caret >= text.length ? out.length : pos };
 }
 
-/** Máscara ao digitar: reformata a cada `input` e devolve o cursor ao lugar certo; Backspace sobre literal apaga o dado antes. */
+/** Máscara ao digitar: reformata a cada `input` e devolve o cursor ao lugar certo; Backspace/Delete sobre literal apagam o dado vizinho. */
 function maskInput(input, mask) {
   let before = input.value;
   input.addEventListener("beforeinput", () => {
@@ -184,6 +184,10 @@ function maskInput(input, mask) {
     if (ev.inputType === "deleteContentBackward" && res.out === before && caret > 0) {
       text = text.slice(0, caret - 1) + text.slice(caret);
       res = maskApply(mask, text, caret - 1);
+    }
+    if (ev.inputType === "deleteContentForward" && res.out === before && caret < text.length) {
+      text = text.slice(0, caret) + text.slice(caret + 1);
+      res = maskApply(mask, text, caret);
     }
     if (res.out === input.value) return;
     input.value = res.out;

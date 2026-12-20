@@ -3,6 +3,7 @@
 
 // ---------------------------------------------------------------- FileUpload
 
+const TL_SETTLE = 600; // ms até repintar com o valor do Python, se ele não respondeu à mudança
 const UPLOAD_MAX_FILES = 10; // o Python recusa mais que isto por vez
 
 /** O `dataTransfer.files` vira o que o Python aceita: só nome, tamanho e tipo (o caminho vem do transporte nativo). */
@@ -140,6 +141,11 @@ function transferMove(el, from, values) {
   el._local = next; // otimista até o Python mandar o valor de volta (`update`)
   transferPaint(el);
   UI.emit(el._node.id, "change", next);
+  clearTimeout(el._settle); // o Python recusou (nenhum `update` chegou): volta ao valor dele
+  el._settle = setTimeout(() => {
+    el._local = null;
+    transferPaint(el);
+  }, TL_SETTLE);
 }
 
 /** Os marcados (na ordem das opções) ou, sem nenhum marcado, só o item em foco. */
@@ -293,6 +299,7 @@ UI.kind("transfer-list", {
   },
   update(el, _prop, _value, node) {
     el._node = node;
+    clearTimeout(el._settle);
     el._local = null;
     transferPaint(el);
     return true;
