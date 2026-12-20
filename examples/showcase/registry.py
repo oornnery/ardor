@@ -55,7 +55,17 @@ GROUPS: dict[str, Group] = {
             "Escolha",
             "list-checks",
             "Busca, datas, cores, etiquetas e listas ordenáveis.",
-            ("Combobox", "Tags", "Calendar", "DatePicker", "ColorPicker", "InputOTP", "Rating", "SortableList"),
+            (
+                "Combobox",
+                "Tags",
+                "Calendar",
+                "DatePicker",
+                "ColorPicker",
+                "InputOTP",
+                "Rating",
+                "SortableList",
+                "TransferList",
+            ),
         ),
         Group(
             "layout",
@@ -128,6 +138,13 @@ GROUPS: dict[str, Group] = {
             ("DataTable", "Table", "List", "Pagination", "Log", "Tree"),
         ),
         Group(
+            "board",
+            "Quadros",
+            "kanban",
+            "Quadro de cartões que se arrastam e passo a passo guiado sobre a página.",
+            ("Kanban", "Tour"),
+        ),
+        Group(
             "chat",
             "Chat",
             "message-square",
@@ -157,7 +174,7 @@ GROUPS: dict[str, Group] = {
             "Moldura",
             "app-window",
             "Peças da moldura de uma app: tema, busca, atalhos e aparência.",
-            ("ThemeToggle", "SearchButton", "Shortcuts", "Appearance", "FileDrop", "TitleBar"),
+            ("ThemeToggle", "SearchButton", "Shortcuts", "Appearance", "FileDrop", "FileUpload", "TitleBar"),
         ),
         Group(
             "charts",
@@ -219,6 +236,7 @@ COVERED: dict[str, str] = {
     "TableState": "DataTable", "ChatThinking": "ChatMessage", "ChatTool": "ChatMessage",
     "ChatSuggestions": "Chat", "TreeItem": "Tree", "Marker": "Map", "Look": "Appearance",
     "close_window": "open_window", "window_open": "open_window",
+    "KanbanCard": "Kanban", "KanbanColumn": "Kanban", "KanbanMove": "Kanban", "TourStep": "Tour",
 }  # fmt: skip
 # Nomes públicos que não são componentes (a base da lib).
 INFRA = frozenset({"App", "Menu", "State", "Field", "FieldRef", "FrozenStateError", "Node"})

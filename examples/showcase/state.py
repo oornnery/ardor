@@ -10,6 +10,7 @@ from ardor import Look, State, copy, toast
 
 from .kit import DemoUi, reset_look, set_app_mode
 from .pages.actions import ActionsState
+from .pages.board import BoardState
 from .pages.charts import ChartsState
 from .pages.chat import ChatState
 from .pages.choice import ChoiceState
@@ -22,6 +23,7 @@ from .pages.external import EmbedsState
 from .pages.inputs import InputsState
 from .pages.layout import LayoutState
 from .pages.overlay import OverlayState
+from .pages.transfer import TransferState
 from .pages.windows import WindowsState
 
 type Handler = Callable[..., Any]
@@ -49,6 +51,8 @@ class Showcase(State):
     layout: LayoutState = LayoutState()
     content: ContentState = ContentState()
     data: DataState = DataState()
+    board: BoardState = BoardState()
+    transfer: TransferState = TransferState()
 
     def toggle_sidebar(self) -> None:
         self.collapsed = not self.collapsed

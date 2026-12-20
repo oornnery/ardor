@@ -614,6 +614,420 @@ UI.kind("element", {
   },
 });
 
+// ---- src/kinds/board.js
+// Quadros: Kanban (cartões arrastáveis) e Tour (passo a passo sobre a página).
+
+const KANBAN_START = 4; // px de arrasto antes de o cartão sair do lugar
+const KANBAN_SETTLE = 600; // ms até refazer o quadro com os dados do Python, se ele não respondeu ao movimento
+
+const kanbanFind = (cols, id) => {
+  for (const [ci, col] of cols.entries()) {
+    const ki = col.cards.findIndex((card) => card.id === id);
+    if (ki >= 0) return [ci, ki];
+  }
+  return [-1, -1];
+};
+
+const kanbanCopy = (cols) => cols.map((col) => ({ ...col, cards: col.cards.slice() }));
+
+function kanbanSay(el, text) {
+  el._live.textContent = "";
+  // o texto igual ao anterior só é lido de novo se o nó mudar
+  requestAnimationFrame(() => {
+    el._live.textContent = text;
+  });
+}
+
+function kanbanCardEl(el, card) {
+  const p = el._node.p;
+  const box = UI.h("div", "ui-kanban-card");
+  box.dataset.card = card.id;
+  box.setAttribute("role", "listitem");
+  box.tabIndex = 0;
+  const head = UI.h("div", "ui-kanban-card-head");
+  head.append(UI.h("span", "ui-kanban-card-title", card.title));
+  if (p.movable) {
+    const grip = UI.icon(p.grip_icon, 14);
+    grip.classList.add("ui-kanban-grip");
+    grip.setAttribute("aria-hidden", "true");
+    head.append(grip);
+  }
+  box.append(head);
+  if (card.description) box.append(UI.h("p", "ui-kanban-card-text", card.description));
+  if (card.badge) box.append(UI.h("span", `ui-badge ${card.tone || "secondary"}`, card.badge));
+  if (p.movable) {
+    box.setAttribute("aria-roledescription", "cartão arrastável");
+    box.addEventListener("pointerdown", (ev) => kanbanPointer(el, box, ev));
+  }
+  box.addEventListener("keydown", (ev) => kanbanKey(el, box, ev));
+  return box;
+}
+
+function kanbanRender(el) {
+  const grabbed = el._grab?.id;
+  const focused = grabbed ?? document.activeElement?.closest?.(".ui-kanban-card")?.dataset.card;
+  el._rendering = true;
+  el.classList.remove("reordering");
+  el._board.replaceChildren(
+    ...el._cols.map((col) => {
+      const sec = UI.h("section", "ui-kanban-col");
+      sec.dataset.col = col.id;
+      sec.setAttribute("aria-label", col.title);
+      const head = UI.h("div", "ui-kanban-head");
+      head.append(
+        UI.h("h3", "ui-kanban-title", col.title),
+        UI.h("span", "ui-badge secondary", String(col.cards.length)),
+      );
+      const list = UI.h("div", "ui-kanban-list");
+      list.setAttribute("role", "list");
+      list.setAttribute("aria-label", col.title);
+      list.append(...col.cards.map((card) => kanbanCardEl(el, card)));
+      if (!col.cards.length) list.append(UI.h("div", "ui-kanban-empty", "Sem cartões"));
+      sec.append(head, list);
+      return sec;
+    }),
+  );
+  for (const card of el._board.querySelectorAll(".ui-kanban-card")) {
+    card.classList.toggle("grabbed", card.dataset.card === grabbed);
+  }
+  if (focused) el._board.querySelector(`[data-card="${CSS.escape(focused)}"]`)?.focus();
+  el._rendering = false;
+}
+
+// Se o Python não respondeu ao movimento (handler que ignora), volta ao que ele mandou por último.
+function kanbanSettle(el) {
+  clearTimeout(el._settle);
+  el._settle = setTimeout(() => {
+    el._cols = kanbanCopy(el._node.p.columns);
+    kanbanRender(el);
+  }, KANBAN_SETTLE);
+}
+
+function kanbanEmit(el, id, ci, ki) {
+  UI.emit(el._node.id, "move", [id, el._cols[ci].id, ki]);
+  kanbanSettle(el);
+}
+
+// ---- teclado: Espaço pega e solta, setas movem, Esc cancela
+
+function kanbanHolds(el, card, [ci, ki]) {
+  const col = el._cols[ci];
+  return `Cartão ${card.title}, posição ${ki + 1} de ${col.cards.length} em ${col.title}.`;
+}
+
+function kanbanGrabMove(el, key) {
+  const g = el._grab;
+  const [ci, ki] = kanbanFind(el._cols, g.id);
+  const vertical = key === "ArrowUp" || key === "ArrowDown";
+  const dc = key === "ArrowLeft" ? -1 : key === "ArrowRight" ? 1 : 0;
+  const nc = vertical ? ci : ci + dc;
+  if (nc < 0 || nc >= el._cols.length) return;
+  const room = el._cols[nc].cards.length - (nc === ci ? 1 : 0);
+  const nk = Math.max(0, Math.min(vertical ? ki + (key === "ArrowUp" ? -1 : 1) : ki, room));
+  if (nc === ci && nk === ki) return;
+  const [card] = el._cols[ci].cards.splice(ki, 1);
+  el._cols[nc].cards.splice(nk, 0, card);
+  kanbanRender(el);
+  kanbanSay(el, kanbanHolds(el, card, [nc, nk]));
+}
+
+function kanbanDrop(el, cancel) {
+  const g = el._grab;
+  el._grab = null;
+  const [ci, ki] = kanbanFind(el._cols, g.id);
+  const card = el._cols[ci].cards[ki];
+  if (cancel || (ci === g.from[0] && ki === g.from[1])) {
+    el._cols = kanbanCopy(el._node.p.columns);
+    kanbanRender(el);
+    kanbanSay(el, cancel ? `Movimento cancelado. ${card.title} voltou ao lugar.` : `${card.title} não mudou de lugar.`);
+    return;
+  }
+  kanbanRender(el);
+  kanbanSay(el, `${kanbanHolds(el, card, [ci, ki])} Solto.`);
+  kanbanEmit(el, g.id, ci, ki);
+}
+
+function kanbanFocusNear(el, card, key) {
+  const cards = [...card.parentElement.querySelectorAll(".ui-kanban-card")];
+  const at = cards.indexOf(card);
+  if (key === "ArrowUp" || key === "ArrowDown") cards[at + (key === "ArrowUp" ? -1 : 1)]?.focus();
+  else {
+    const cols = [...el._board.querySelectorAll(".ui-kanban-col")];
+    const next = cols[cols.indexOf(card.closest(".ui-kanban-col")) + (key === "ArrowLeft" ? -1 : 1)];
+    const there = next?.querySelectorAll(".ui-kanban-card");
+    there?.[Math.min(at, there.length - 1)]?.focus();
+  }
+}
+
+function kanbanKey(el, card, ev) {
+  if (ev.target !== card) return;
+  const id = card.dataset.card;
+  const arrow = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(ev.key);
+  const movable = el._node.p.movable;
+  if (!el._grab) {
+    if (movable && (ev.key === " " || ev.key === "Enter")) {
+      ev.preventDefault();
+      const at = kanbanFind(el._cols, id);
+      el._grab = { id, from: at };
+      card.classList.add("grabbed");
+      kanbanSay(
+        el,
+        `${kanbanHolds(el, el._cols[at[0]].cards[at[1]], at)} Pego. Setas movem, espaço solta, Esc cancela.`,
+      );
+    } else if (arrow) {
+      ev.preventDefault();
+      kanbanFocusNear(el, card, ev.key);
+    }
+    return;
+  }
+  if (arrow) kanbanGrabMove(el, ev.key);
+  else if (ev.key === " " || ev.key === "Enter") kanbanDrop(el, false);
+  else if (ev.key === "Escape") {
+    ev.stopPropagation(); // não fecha o diálogo em volta
+    kanbanDrop(el, true);
+  } else return;
+  ev.preventDefault();
+}
+
+// ---- ponteiro: o cartão segue o mouse; os vizinhos abrem espaço (sem o arrastar nativo, que trava o Qt)
+
+function kanbanPointer(el, card, ev) {
+  if (ev.button !== 0 || el._grab) return;
+  const cols = [...el._board.querySelectorAll(".ui-kanban-col")];
+  const lists = cols.map((c) => c.querySelector(".ui-kanban-list"));
+  const rects = cols.map((c) => c.getBoundingClientRect());
+  const items = lists.map((l) => [...l.querySelectorAll(".ui-kanban-card")]);
+  const boxes = new Map(items.flat().map((c) => [c, c.getBoundingClientRect()]));
+  const from = [lists.indexOf(card.parentElement), items[lists.indexOf(card.parentElement)].indexOf(card)];
+  const me = boxes.get(card);
+  const step = me.height + (Number.parseFloat(getComputedStyle(lists[0]).rowGap) || 0);
+  const shifts = new Map();
+  let to = from;
+  let moving = false;
+  const move = (e) => {
+    const dx = e.clientX - ev.clientX;
+    const dy = e.clientY - ev.clientY;
+    if (!moving && Math.hypot(dx, dy) < KANBAN_START) return;
+    if (!moving) {
+      moving = true;
+      el.classList.add("reordering");
+      card.classList.add("dragging");
+    }
+    card.style.transform = `translate(${dx}px, ${dy}px) rotate(1.5deg)`;
+    const cx = me.left + me.width / 2 + dx;
+    const cy = me.top + me.height / 2 + dy;
+    const over = rects.findIndex((r) => cx >= r.left && cx < r.right);
+    const ci = over < 0 ? (cx < rects[0].left ? 0 : rects.length - 1) : over;
+    const others = items[ci].filter((c) => c !== card);
+    to = [ci, others.filter((c) => cy > boxes.get(c).top + boxes.get(c).height / 2).length];
+    cols.forEach((col, k) => {
+      col.classList.toggle("over", k === ci && k !== from[0]);
+    });
+    items.forEach((cards, k) => {
+      cards.forEach((c, j) => {
+        if (c === card) return;
+        const kk = items[k].filter((x) => x !== card).indexOf(c);
+        const shift = (k === from[0] && j > from[1] ? -step : 0) + (k === to[0] && kk >= to[1] ? step : 0);
+        shifts.set(c, shift);
+        c.style.transform = shift ? `translateY(${shift}px)` : "";
+      });
+    });
+  };
+  const stop = (e) => {
+    document.removeEventListener("pointermove", move);
+    document.removeEventListener("pointerup", stop);
+    document.removeEventListener("pointercancel", stop);
+    if (!moving) return;
+    for (const c of cols) c.classList.remove("over");
+    const changed = e.type === "pointerup" && (to[0] !== from[0] || to[1] !== from[1]);
+    if (!changed) {
+      for (const c of items.flat()) c.style.transform = "";
+      card.addEventListener("transitionend", () => el.classList.remove("reordering"), { once: true });
+      card.classList.remove("dragging");
+      return;
+    }
+    // encaixa no lugar novo e espera o Python mandar o quadro na ordem nova
+    const others = items[to[0]].filter((c) => c !== card);
+    const list = lists[to[0]].getBoundingClientRect();
+    const prev = others[to[1] - 1];
+    const top = prev ? boxes.get(prev).bottom + (shifts.get(prev) || 0) + step - me.height : list.top;
+    card.classList.add("settling");
+    card.style.transform = `translate(${list.left - me.left}px, ${top - me.top}px)`;
+    kanbanEmit(el, card.dataset.card, to[0], to[1]);
+  };
+  document.addEventListener("pointermove", move);
+  document.addEventListener("pointerup", stop);
+  document.addEventListener("pointercancel", stop);
+}
+
+UI.kind("kanban", {
+  leaf: true,
+  create(node) {
+    const el = UI.h("div", "ui-kanban");
+    const board = UI.h("div", "ui-kanban-board");
+    board.setAttribute("role", "group");
+    if (node.p.label) board.setAttribute("aria-label", node.p.label);
+    const live = UI.h("div", "ui-kanban-live");
+    live.setAttribute("aria-live", "assertive");
+    live.setAttribute("aria-atomic", "true");
+    el.append(board, live);
+    Object.assign(el, { _board: board, _live: live, _cols: kanbanCopy(node.p.columns), _grab: null });
+    el._node = node; // o primeiro desenho já precisa do nó (o núcleo o repõe depois)
+    kanbanRender(el);
+    // sai do foco com um cartão pego: solta de volta ao lugar
+    el.addEventListener("focusout", (ev) => {
+      if (el._grab && !el._rendering && ev.relatedTarget?.dataset?.card !== el._grab.id) kanbanDrop(el, true);
+    });
+    return el;
+  },
+  update(el, prop) {
+    if (prop !== "columns") return false;
+    clearTimeout(el._settle);
+    el._grab = null;
+    el._cols = kanbanCopy(el._node.p.columns);
+    kanbanRender(el);
+    return true;
+  },
+});
+
+// ---------------------------------------------------------------- Tour
+
+const TOUR_PAD = 6; // px de folga do recorte em volta do alvo
+const TOUR_GAP = 14; // px entre o alvo e o balão
+
+function tourTarget(name) {
+  return document.getElementById(name) || document.querySelector(`[data-key="${CSS.escape(name)}"]`);
+}
+
+function tourButton(label, variant, onClick) {
+  const btn = UI.h("button", `ui-button ${variant} sm`, label);
+  btn.type = "button";
+  btn.addEventListener("click", onClick);
+  return btn;
+}
+
+function tourPlace(el) {
+  if (!el.isConnected || !el.matches(":popover-open")) return;
+  const { _card: card, _spot: spot, _target: target } = el;
+  const rect = target?.isConnected ? target.getBoundingClientRect() : null;
+  el.classList.toggle("no-target", !rect);
+  if (!rect) {
+    card.style.left = `${Math.max(8, (window.innerWidth - card.offsetWidth) / 2)}px`;
+    card.style.top = `${Math.max(8, (window.innerHeight - card.offsetHeight) / 3)}px`;
+    return;
+  }
+  Object.assign(spot.style, {
+    left: `${rect.left - TOUR_PAD}px`,
+    top: `${rect.top - TOUR_PAD}px`,
+    width: `${rect.width + 2 * TOUR_PAD}px`,
+    height: `${rect.height + 2 * TOUR_PAD}px`,
+  });
+  positionPanel(card, target, { side: el._step.side, align: "center", gap: TOUR_GAP });
+}
+
+function tourCard(el, step, at, total) {
+  const id = el._node.id;
+  const title = UI.h("h2", "ui-tour-title", step.title);
+  title.id = `ui-tour-${id}-title`;
+  const text = UI.h("p", "ui-tour-text", step.text);
+  text.id = `ui-tour-${id}-text`;
+  text.hidden = !step.text;
+  const last = at === total - 1;
+  const skip = tourButton("Pular", "ghost", () => UI.emit(id, "close"));
+  skip.hidden = last;
+  const back = tourButton("Voltar", "outline", () => UI.emit(id, "step", at - 1));
+  back.hidden = at === 0;
+  const next = tourButton(last ? "Concluir" : "Próximo", "default", () =>
+    last ? UI.emit(id, "close") : UI.emit(id, "step", at + 1),
+  );
+  next.dataset.primary = "";
+  const foot = UI.h("div", "ui-tour-foot");
+  foot.append(UI.h("span", "ui-tour-count", `${at + 1} de ${total}`), UI.h("div", "ui-tour-actions"));
+  foot.lastChild.append(skip, back, next);
+  el._card.replaceChildren(title, text, foot);
+  el._card.setAttribute("aria-labelledby", title.id);
+  el._card.setAttribute("aria-describedby", text.id);
+  return next;
+}
+
+function tourKey(el, ev) {
+  const id = el._node.id;
+  const at = el._node.p.step;
+  if (ev.key === "Escape") UI.emit(id, "close");
+  else if (ev.key === "ArrowRight" && at < el._node.p.steps.length - 1) UI.emit(id, "step", at + 1);
+  else if (ev.key === "ArrowLeft" && at > 0) UI.emit(id, "step", at - 1);
+  else if (ev.key === "Tab") {
+    const btns = [...el._card.querySelectorAll("button:not([hidden])")];
+    const edge = ev.shiftKey ? btns[0] : btns.at(-1);
+    if (document.activeElement === edge || !el._card.contains(document.activeElement)) {
+      btns[ev.shiftKey ? btns.length - 1 : 0].focus();
+    } else return;
+  } else return;
+  ev.preventDefault();
+  ev.stopPropagation();
+}
+
+function tourOpen(el) {
+  const p = el._node.p;
+  const step = p.steps[p.step];
+  el._step = step;
+  el._target = tourTarget(step.target);
+  const next = tourCard(el, step, p.step, p.steps.length);
+  if (!el.matches(":popover-open")) {
+    el._prev = document.activeElement;
+    el.showPopover();
+    el._watch = () => requestAnimationFrame(() => tourPlace(el));
+    window.addEventListener("resize", el._watch);
+    window.addEventListener("scroll", el._watch, true);
+    document.addEventListener("focusin", el._trap);
+  }
+  el._target?.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
+  tourPlace(el);
+  next.focus();
+}
+
+function tourClose(el) {
+  if (!el.matches(":popover-open")) return;
+  el.hidePopover();
+  window.removeEventListener("resize", el._watch);
+  window.removeEventListener("scroll", el._watch, true);
+  document.removeEventListener("focusin", el._trap);
+  if (el._prev?.isConnected) el._prev.focus();
+}
+
+function tourSync(el) {
+  if (Number.isInteger(el._node.p.step)) tourOpen(el);
+  else tourClose(el);
+}
+
+UI.kind("tour", {
+  leaf: true,
+  create(node) {
+    const el = UI.h("div", "ui-tour");
+    el.setAttribute("popover", "manual");
+    const spot = UI.h("div", "ui-tour-spot");
+    const card = UI.h("div", "ui-tour-card");
+    card.setAttribute("role", "dialog");
+    card.setAttribute("aria-modal", "true");
+    el.append(spot, card);
+    el._node = node;
+    Object.assign(el, { _spot: spot, _card: card });
+    // o foco que escapar do balão (clique no fundo, Tab) volta para ele
+    el._trap = (ev) => {
+      if (!card.contains(ev.target)) card.querySelector("[data-primary]")?.focus();
+    };
+    el.addEventListener("keydown", (ev) => tourKey(el, ev));
+    // aberto pela app: espera entrar na página (showPopover pede um elemento conectado)
+    requestAnimationFrame(() => el.isConnected && tourSync(el));
+    return el;
+  },
+  update(el, prop) {
+    if (prop !== "step" && prop !== "steps") return false;
+    tourSync(el);
+    return true;
+  },
+});
+
 // ---- src/kinds/calendar.js
 // Calendário (o mês em grade, como o do shadcn) e o DatePicker que o abre num popover.
 
@@ -5618,7 +6032,7 @@ function dragToClose(el) {
   });
   el.addEventListener("pointerup", (ev) => {
     if (startY === null) return;
-    const far = ev.clientY - startY > DRAWER_CLOSE_PX;
+    const far = dismissable(el) && ev.clientY - startY > DRAWER_CLOSE_PX;
     reset();
     if (far) el.close("drag");
   });
@@ -5628,7 +6042,7 @@ function dragToClose(el) {
 UI.kind("drawer", {
   leave: true,
   create(node) {
-    const el = UI.h("dialog", "ui-modal ui-drawer");
+    const el = UI.h("dialog", `ui-modal ui-drawer${sizeClass(node.p)}`);
     el.append(UI.h("div", "ui-drawer-handle"), buildModalHeader(el, node));
     const body = UI.h("div", "ui-modal-body");
     el.append(body);
@@ -6294,6 +6708,8 @@ UI.kind("popover", {
 const RADIO_DOT = '<circle cx="12" cy="12" r="5" fill="currentColor"/>';
 const SUB_OPEN_DELAY = 100; // ms com o mouse no item antes de abrir o submenu
 const SUB_CLOSE_DELAY = 150; // ms antes de fechar o submenu ao passar para outro item (dá tempo de ir até ele)
+const SUB_GRACE_MS = 300; // ms que o ponteiro tem para chegar ao submenu cruzando outros itens
+const SUB_GRACE_PX = 8; // folga acima e abaixo do submenu na zona de tolerância
 const MENU_ROLES = { check: "menuitemcheckbox", radio: "menuitemradio" };
 
 function menuButton(panel, host, item, root) {
@@ -6312,7 +6728,10 @@ function menuButton(panel, host, item, root) {
   if (item.icon) btn.append(UI.icon(item.icon, 14));
   btn.append(UI.h("span", "ui-menu-text", item.text));
   if (item.shortcut) btn.append(menuShortcut(item.shortcut));
-  btn.addEventListener("pointerenter", () => menuHover(panel, btn, item));
+  btn.addEventListener("pointerenter", (ev) => menuHover(panel, btn, item, ev));
+  btn.addEventListener("pointermove", (ev) => {
+    panel._lastPoint = { x: ev.clientX, y: ev.clientY };
+  });
   if (item.sub) menuSub(panel, host, btn, item, root);
   else btn.addEventListener("click", () => menuClick(panel, host, btn, item));
   return btn;
@@ -6371,11 +6790,27 @@ function activateMenu(panel, host, item) {
   UI.emit(host._node.id, `item:${item.i}`);
 }
 
-// shortcut: o mouse indo na diagonal até o submenu cruza outros itens; o atraso de fechar cobre, sem a "zona de graça" do Radix
-function menuHover(panel, btn, item) {
+// O ponteiro está indo para o submenu aberto? Dentro do triângulo entre o último ponto e a borda do submenu.
+function towardSub(panel, ev) {
+  const from = panel._lastPoint;
+  const sub = panel._openSub;
+  if (!from || !sub) return false;
+  const r = sub.getBoundingClientRect();
+  const x = r.left > from.x ? r.left : r.right; // borda do submenu virada para o ponteiro
+  const side = (ay, by) => (x - from.x) * (ev.clientY - ay) - (by - ay) * (ev.clientX - from.x);
+  const moving = Math.abs(ev.clientX - from.x) > 0 && Math.sign(ev.clientX - from.x) === Math.sign(x - from.x);
+  return moving && side(from.y, r.top - SUB_GRACE_PX) >= 0 !== side(from.y, r.bottom + SUB_GRACE_PX) >= 0;
+}
+
+function menuHover(panel, btn, item, ev) {
   clearTimeout(panel._subTimer);
   const open = item.sub && !item.disabled;
   if (!open && !panel._openSub) return;
+  if (btn._sub !== panel._openSub && towardSub(panel, ev)) {
+    // a caminho do submenu: espera o ponteiro chegar; se parar aqui, vale este item
+    panel._subTimer = setTimeout(() => menuHover(panel, btn, item, { clientX: NaN, clientY: NaN }), SUB_GRACE_MS);
+    return;
+  }
   if (!open || btn._sub !== panel._openSub)
     panel._subTimer = setTimeout(
       () => (open ? menuSubOpen(panel, btn, false) : panel._openSub?.hidePopover()),
@@ -7377,6 +7812,308 @@ UI.kind("sortable-list", {
     el._props = node.p;
     el._value = (node.p.value || []).slice();
     sortableRender(el);
+    return true;
+  },
+});
+
+// ---- src/kinds/transfer.js
+// FileUpload (área de soltar arquivos) e TransferList (duas listas com mover entre elas).
+// `DROP_NATIVE` (extras.js) e `formSame` (form.js) são de topo do mesmo bundle.
+
+// ---------------------------------------------------------------- FileUpload
+
+const UPLOAD_MAX_FILES = 10; // o Python recusa mais que isto por vez
+
+/** O `dataTransfer.files` vira o que o Python aceita: só nome, tamanho e tipo (o caminho vem do transporte nativo). */
+const uploadFiles = (list) =>
+  [...list].slice(0, UPLOAD_MAX_FILES).map((f) => ({ name: f.name || "arquivo", size: f.size, type: f.type }));
+
+function uploadPaint(el, p) {
+  el._icon.replaceChildren(UI.icon(p.upload_icon, 20));
+  el._title.textContent = p.title ?? "";
+  el._desc.textContent = p.description ?? "";
+  el._desc.hidden = !p.description;
+  el._pick.disabled = !!p.disabled;
+  el.toggleAttribute("data-disabled", !!p.disabled);
+  el._list.hidden = !p.files?.length;
+  el._list.replaceChildren(
+    ...(p.files || []).map((file, index) => {
+      const row = UI.h("li", "ui-file-upload-item");
+      row.append(UI.icon(p.file_icon, 16), UI.h("span", "ui-file-upload-name", file.name));
+      row.lastChild.title = file.name;
+      if (file.size) row.append(UI.h("span", "ui-file-upload-size", file.size));
+      if (p.removable) {
+        const remove = UI.glyph("button", "ui-button ghost icon-only sm ui-file-upload-remove", "x", 14);
+        remove.type = "button";
+        remove.disabled = !!p.disabled;
+        remove.setAttribute("aria-label", `Remover ${file.name}`);
+        remove.addEventListener("click", () => {
+          UI.emit(el._node.id, "remove", index);
+          el._pick.focus();
+        });
+        row.append(remove);
+      }
+      return row;
+    }),
+  );
+}
+
+/** Soltar: no nativo o caminho real chega ao Python pelo transporte (`drop`); na web a página manda nome e tamanho. */
+function uploadWireDrop(el) {
+  const carries = (ev) => [...(ev.dataTransfer?.types || [])].includes("Files");
+  el.addEventListener("dragover", (ev) => {
+    if (!carries(ev) || el._node.p.disabled) return;
+    ev.preventDefault();
+    ev.dataTransfer.dropEffect = "copy";
+    el.toggleAttribute("data-over", true); // com isto os filhos largam o mouse e o alvo do `drop` é a própria área
+  });
+  el.addEventListener("dragleave", (ev) => {
+    if (!el.contains(ev.relatedTarget)) el.toggleAttribute("data-over", false);
+  });
+  el.addEventListener("drop", (ev) => {
+    if (!carries(ev)) return;
+    ev.preventDefault();
+    el.toggleAttribute("data-over", false);
+    if (!DROP_NATIVE && !el._node.p.disabled) UI.emit(el._node.id, "files", uploadFiles(ev.dataTransfer.files));
+  });
+}
+
+UI.kind("file-upload", {
+  leaf: true,
+  create(node) {
+    const el = UI.h("div", "ui-file-upload");
+    const zone = UI.h("div", "ui-file-upload-zone");
+    el._icon = UI.h("span", "ui-file-upload-icon");
+    el._title = UI.h("span", "ui-file-upload-title");
+    el._desc = UI.h("span", "ui-file-upload-desc");
+    el._pick = UI.h("button", "ui-button outline sm", "Escolher");
+    el._pick.type = "button";
+    zone.append(el._icon, el._title, el._desc, el._pick);
+    zone.addEventListener("click", () => !el._node.p.disabled && UI.emit(el._node.id, "pick"));
+    el._list = UI.h("ul", "ui-file-upload-list");
+    el.append(zone, el._list);
+    uploadPaint(el, node.p);
+    uploadWireDrop(el);
+    return el;
+  },
+  update(el, _prop, _value, node) {
+    uploadPaint(el, node.p);
+    return true;
+  },
+});
+
+// ---------------------------------------------------------------- TransferList
+
+const TL_AVAILABLE = 0;
+const TL_CHOSEN = 1;
+
+/** Os itens de cada lado: disponíveis na ordem das opções, escolhidos na ordem em que entraram. */
+function transferSides(el) {
+  const options = el._node.p.options || [];
+  const chosen = (el._local || el._node.p.value || [])
+    .map((v) => options.find((o) => formSame(o.value, v)))
+    .filter(Boolean);
+  return [options.filter((o) => !chosen.includes(o)), chosen];
+}
+
+const transferVisible = (items, query) =>
+  items.filter((o) => o.label.toLowerCase().includes(query.trim().toLowerCase()));
+
+function transferItem(el, side, option, tabbable) {
+  const marked = el._sel[side].has(option.value);
+  const row = UI.h("div", "ui-transfer-item");
+  row.setAttribute("role", "option");
+  row.setAttribute("aria-selected", String(marked));
+  row.tabIndex = tabbable ? 0 : -1;
+  row._value = option.value;
+  const box = UI.h("input", "ui-checkbox");
+  box.type = "checkbox";
+  box.tabIndex = -1;
+  box.checked = marked;
+  box.disabled = !!el._node.p.disabled;
+  box.setAttribute("aria-hidden", "true");
+  row.append(box, UI.h("span", "ui-transfer-label", option.label));
+  row.addEventListener("focus", () => (el._cur[side] = option.value));
+  row.addEventListener("click", (ev) => {
+    ev.preventDefault(); // o clique é da linha toda; o checkbox só mostra o estado
+    row.focus();
+    transferToggle(el, side, option.value);
+  });
+  return row;
+}
+
+function transferToggle(el, side, value) {
+  if (el._node.p.disabled) return;
+  const marked = el._sel[side];
+  if (!marked.delete(value)) marked.add(value);
+  transferPaint(el);
+}
+
+/** Leva `values` para o outro lado e avisa o Python com a lista nova de escolhidos. */
+function transferMove(el, from, values) {
+  if (el._node.p.disabled || !values.length) return;
+  const chosen = transferSides(el)[TL_CHOSEN].map((o) => o.value);
+  const next =
+    from === TL_AVAILABLE ? [...chosen, ...values] : chosen.filter((v) => !values.some((m) => formSame(m, v)));
+  el._sel[from].clear();
+  el._local = next; // otimista até o Python mandar o valor de volta (`update`)
+  transferPaint(el);
+  UI.emit(el._node.id, "change", next);
+}
+
+/** Os marcados (na ordem das opções) ou, sem nenhum marcado, só o item em foco. */
+function transferMarked(el, side, focused) {
+  const items = transferSides(el)[side];
+  const marked = items.filter((o) => el._sel[side].has(o.value)).map((o) => o.value);
+  return marked.length || focused === undefined ? marked : [focused];
+}
+
+function transferKey(el, side, ev) {
+  const row = ev.target.closest(".ui-transfer-item");
+  if (!row) return;
+  const rows = [...row.parentElement.children];
+  const at = rows.indexOf(row);
+  const go = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: rows.length - 1 }[ev.key];
+  if (go !== undefined) {
+    ev.preventDefault();
+    rows[Math.max(0, Math.min(go, rows.length - 1))].focus();
+  } else if (ev.key === " ") {
+    ev.preventDefault();
+    transferToggle(el, side, row._value);
+  } else if (ev.key === "Enter") {
+    ev.preventDefault();
+    transferMove(el, side, transferMarked(el, side, row._value));
+  }
+}
+
+function transferPanel(el, side) {
+  const box = UI.h("div", "ui-transfer-panel");
+  box.setAttribute("role", "group");
+  const head = UI.h("div", "ui-transfer-head");
+  const all = UI.h("input", "ui-checkbox");
+  all.type = "checkbox";
+  all.addEventListener("change", () => {
+    const { items } = el._panels[side];
+    const visible = transferVisible(items, el._q[side]);
+    for (const o of visible) el._sel[side][all.checked ? "add" : "delete"](o.value);
+    transferPaint(el);
+  });
+  const title = UI.h("span", "ui-transfer-title");
+  const count = UI.h("span", "ui-transfer-count");
+  head.append(all, title, count);
+  const search = UI.h("div", "ui-input ui-transfer-search");
+  const field = UI.h("input", "ui-input-control");
+  field.type = "search";
+  field.placeholder = "Buscar";
+  field.addEventListener("input", () => {
+    el._q[side] = field.value;
+    transferPaint(el);
+  });
+  search.append(field);
+  const list = UI.h("div", "ui-transfer-list");
+  list.setAttribute("role", "listbox");
+  list.setAttribute("aria-multiselectable", "true");
+  list.addEventListener("keydown", (ev) => transferKey(el, side, ev));
+  box.append(head, search, list);
+  return { box, all, title, count, search, field, list, items: [] };
+}
+
+function transferButton(name, onClick) {
+  const btn = UI.h("button", "ui-button outline icon-only sm");
+  btn.type = "button";
+  btn.addEventListener("click", onClick);
+  btn._icon = name;
+  return btn;
+}
+
+/** O foco sobrevive ao repintar: volta ao mesmo item, ou ao vizinho de quando ele mudou de lado. */
+function transferRefocus(el, side, held) {
+  const rows = [...el._panels[side].list.children].filter((r) => r._value !== undefined);
+  const row = rows.find((r) => formSame(r._value, held.value)) || rows[Math.min(held.index, rows.length - 1)];
+  row?.focus();
+}
+
+function transferPaint(el) {
+  const p = el._node.p;
+  const off = !!p.disabled;
+  const active = document.activeElement?.closest(".ui-transfer-item");
+  const sides = transferSides(el);
+  const held = [TL_AVAILABLE, TL_CHOSEN]
+    .filter((s) => active && el._panels[s].list.contains(active))
+    .map((s) => ({ side: s, value: active._value, index: [...active.parentElement.children].indexOf(active) }))[0];
+  for (const side of [TL_AVAILABLE, TL_CHOSEN]) {
+    const panel = el._panels[side];
+    const items = sides[side];
+    const marked = el._sel[side];
+    for (const v of [...marked]) if (!items.some((o) => formSame(o.value, v))) marked.delete(v);
+    const visible = transferVisible(items, el._q[side]);
+    const on = visible.filter((o) => marked.has(o.value)).length;
+    const tabbable = visible.some((o) => formSame(o.value, el._cur[side])) ? el._cur[side] : visible[0]?.value;
+    panel.items = items;
+    panel.box.setAttribute("aria-label", p.titles[side]);
+    panel.list.setAttribute("aria-label", p.titles[side]);
+    panel.title.textContent = p.titles[side];
+    panel.count.textContent = `${marked.size} de ${items.length}`;
+    panel.all.checked = !!visible.length && on === visible.length;
+    panel.all.indeterminate = on > 0 && on < visible.length;
+    panel.all.disabled = off || !visible.length;
+    panel.all.setAttribute("aria-label", `Marcar tudo em ${p.titles[side]}`);
+    panel.search.hidden = !p.searchable;
+    panel.field.disabled = off;
+    panel.field.setAttribute("aria-label", `Buscar em ${p.titles[side]}`);
+    panel.list.replaceChildren(
+      ...(visible.length
+        ? visible.map((o) => transferItem(el, side, o, formSame(o.value, tabbable)))
+        : [UI.h("p", "ui-transfer-empty", items.length ? "Nada encontrado" : "Vazio")]),
+    );
+  }
+  if (held) transferRefocus(el, held.side, held);
+  transferButtons(el, sides, p, off);
+}
+
+function transferButtons(el, sides, p, off) {
+  const [from0, from1] = [TL_AVAILABLE, TL_CHOSEN];
+  const visible = (side) => transferVisible(sides[side], el._q[side]).map((o) => o.value);
+  const rules = [
+    [el._btns.allRight, `Mover todos para ${p.titles[1]}`, visible(from0).length],
+    [el._btns.right, `Mover marcados para ${p.titles[1]}`, transferMarked(el, from0).length],
+    [el._btns.left, `Mover marcados para ${p.titles[0]}`, transferMarked(el, from1).length],
+    [el._btns.allLeft, `Mover todos para ${p.titles[0]}`, visible(from1).length],
+  ];
+  for (const [btn, label, count] of rules) {
+    btn.disabled = off || !count;
+    btn.title = label;
+    btn.setAttribute("aria-label", label);
+    btn.replaceChildren(UI.icon(p.icons[btn._icon], 16));
+  }
+  el.toggleAttribute("data-disabled", off);
+}
+
+UI.kind("transfer-list", {
+  leaf: true,
+  create(node) {
+    const el = UI.h("div", "ui-transfer");
+    el.setAttribute("role", "group");
+    Object.assign(el, { _sel: [new Set(), new Set()], _q: ["", ""], _cur: [undefined, undefined], _local: null });
+    el._panels = [transferPanel(el, TL_AVAILABLE), transferPanel(el, TL_CHOSEN)];
+    const visible = (side) => transferVisible(el._panels[side].items, el._q[side]).map((o) => o.value);
+    el._btns = {
+      allRight: transferButton("chevrons-right", () => transferMove(el, TL_AVAILABLE, visible(TL_AVAILABLE))),
+      right: transferButton("chevron-right", () => transferMove(el, TL_AVAILABLE, transferMarked(el, TL_AVAILABLE))),
+      left: transferButton("chevron-left", () => transferMove(el, TL_CHOSEN, transferMarked(el, TL_CHOSEN))),
+      allLeft: transferButton("chevrons-left", () => transferMove(el, TL_CHOSEN, visible(TL_CHOSEN))),
+    };
+    const mid = UI.h("div", "ui-transfer-actions");
+    mid.append(...Object.values(el._btns));
+    el.append(el._panels[TL_AVAILABLE].box, mid, el._panels[TL_CHOSEN].box);
+    el._node = node; // ainda não existe durante o `create`: o desenho precisa de `p`
+    transferPaint(el);
+    return el;
+  },
+  update(el, _prop, _value, node) {
+    el._node = node;
+    el._local = null;
+    transferPaint(el);
     return true;
   },
 });

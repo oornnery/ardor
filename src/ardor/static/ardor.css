@@ -340,6 +340,213 @@
   }
 }
 
+/* Quadros: Kanban (colunas e cartões arrastáveis) e Tour (recorte e balão sobre a página). */
+@layer components {
+  /* ---- Kanban */
+  .ui-kanban {
+    position: relative;
+    min-width: 0;
+  }
+  .ui-kanban-board {
+    display: flex;
+    align-items: flex-start;
+    gap: 1rem;
+    overflow-x: auto;
+    padding: 2px; /* o anel de foco dos cartões não é cortado */
+  }
+  .ui-kanban-col {
+    flex: 1 0 15rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    min-width: 0;
+    padding: 0.75rem;
+    border: 1px solid var(--border);
+    border-radius: calc(var(--radius) + 2px);
+    background: color-mix(in oklab, var(--muted) 50%, transparent);
+    transition: background-color var(--duration-fast) var(--ease-out);
+  }
+  .ui-kanban-col.over {
+    background: var(--muted);
+  }
+  .ui-kanban-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0 0.25rem;
+  }
+  .ui-kanban-title {
+    margin: 0;
+    font-size: var(--text-sm);
+    font-weight: 600;
+  }
+  .ui-kanban-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    min-height: 3rem;
+  }
+  .ui-kanban-empty {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: 1;
+    min-height: 3rem;
+    border: 1px dashed var(--border);
+    border-radius: calc(var(--radius) - 2px);
+    color: var(--muted-foreground);
+    font-size: var(--text-sm);
+  }
+  .ui-kanban-card {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.5rem;
+    padding: 0.75rem;
+    border: 1px solid var(--border);
+    border-radius: calc(var(--radius) - 2px);
+    background: var(--card);
+    color: var(--card-foreground);
+    box-shadow: var(--shadow-sm);
+    user-select: none;
+    touch-action: none;
+  }
+  .ui-kanban-card[aria-roledescription] {
+    cursor: grab;
+  }
+  .ui-kanban-card:focus-visible,
+  .ui-kanban-card.grabbed {
+    outline: 2px solid var(--ring);
+    outline-offset: 1px;
+  }
+  .ui-kanban-card.grabbed {
+    box-shadow: var(--shadow-md);
+  }
+  .ui-kanban.reordering .ui-kanban-card:not(.dragging) {
+    transition: transform var(--duration-base) var(--ease-out);
+  }
+  .ui-kanban-card.dragging {
+    position: relative;
+    z-index: 10;
+    cursor: grabbing;
+    box-shadow: var(--shadow-md);
+    transition: none;
+  }
+  .ui-kanban-card.dragging.settling {
+    transition: transform var(--duration-base) var(--ease-out);
+  }
+  .ui-kanban-card-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.5rem;
+    width: 100%;
+  }
+  .ui-kanban-card-title {
+    font-size: var(--text-sm);
+    font-weight: 500;
+    line-height: 1.4;
+  }
+  .ui-kanban-grip {
+    margin-top: 0.125rem;
+    color: var(--muted-foreground);
+  }
+  .ui-kanban-card-text {
+    margin: 0;
+    color: var(--muted-foreground);
+    font-size: var(--text-sm);
+  }
+  .ui-kanban-live {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  /* ---- Tour: a camada é um popover manual (fica acima de tudo); o recorte escurece o resto pela sombra */
+  .ui-tour {
+    inset: 0;
+    width: 100%;
+    max-width: none;
+    height: 100%;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    overflow: visible;
+    background: transparent;
+    color: inherit;
+  }
+  .ui-tour.no-target {
+    background: color-mix(in oklab, var(--foreground) 45%, transparent);
+  }
+  :root.dark .ui-tour.no-target {
+    background: color-mix(in oklab, var(--background) 65%, transparent);
+  }
+  .ui-tour-spot {
+    position: fixed;
+    border-radius: calc(var(--radius) + 2px);
+    box-shadow:
+      0 0 0 2px var(--ring),
+      0 0 0 100vmax color-mix(in oklab, var(--foreground) 45%, transparent);
+    pointer-events: none;
+    transition:
+      left var(--duration-base) var(--ease-out),
+      top var(--duration-base) var(--ease-out),
+      width var(--duration-base) var(--ease-out),
+      height var(--duration-base) var(--ease-out);
+  }
+  :root.dark .ui-tour-spot {
+    box-shadow:
+      0 0 0 2px var(--ring),
+      0 0 0 100vmax color-mix(in oklab, var(--background) 75%, transparent);
+  }
+  .ui-tour.no-target .ui-tour-spot {
+    display: none;
+  }
+  .ui-tour-card {
+    position: fixed;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    width: min(22rem, calc(100vw - 1rem));
+    padding: 1rem;
+    border: 1px solid var(--border);
+    border-radius: calc(var(--radius) + 2px);
+    background: var(--popover);
+    color: var(--popover-foreground);
+    box-shadow: var(--shadow-md);
+    font-size: var(--text-sm);
+  }
+  .ui-tour-title {
+    margin: 0;
+    font-size: var(--text-base);
+    font-weight: 600;
+  }
+  .ui-tour-text {
+    margin: 0;
+    color: var(--muted-foreground);
+  }
+  .ui-tour-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-top: 0.5rem;
+  }
+  .ui-tour-count {
+    color: var(--muted-foreground);
+    font-size: var(--text-xs);
+  }
+  .ui-tour-actions {
+    display: flex;
+    gap: 0.5rem;
+  }
+}
+
 @layer components {
   /* Calendário: o visual do shadcn (react-day-picker) */
   .ui-calendar {
@@ -5566,6 +5773,24 @@
     border-radius: calc(var(--radius) + 4px) calc(var(--radius) + 4px) 0 0;
     --ui-hidden: translateY(100%);
   }
+  .ui-drawer:is(.size-sm, .size-lg, .size-xl, .size-full) {
+    width: 100vw;
+    height: auto;
+  }
+  .ui-drawer.size-sm {
+    max-height: 40vh;
+  }
+  .ui-drawer.size-lg {
+    max-height: 90vh;
+  }
+  .ui-drawer.size-xl {
+    max-height: 95vh;
+  }
+  .ui-drawer.size-full {
+    height: 100vh;
+    max-height: 100vh;
+    border-radius: 0;
+  }
   .ui-drawer-handle {
     flex: none;
     width: 100px;
@@ -5640,6 +5865,209 @@
     outline: none;
     background: var(--accent);
     color: var(--accent-foreground);
+  }
+}
+
+/* FileUpload e TransferList. */
+@layer components {
+  .ui-file-upload {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    width: 100%;
+  }
+  .ui-file-upload-zone {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 1.5rem 1rem;
+    border: 1px dashed var(--input);
+    border-radius: var(--radius);
+    color: var(--muted-foreground);
+    text-align: center;
+    cursor: pointer;
+    transition:
+      background-color var(--duration-fast),
+      border-color var(--duration-fast);
+  }
+  .ui-file-upload-zone:hover {
+    background: var(--accent);
+  }
+  .ui-file-upload-zone > .ui-button {
+    margin-top: 0.5rem;
+  }
+  .ui-file-upload[data-over] .ui-file-upload-zone {
+    border-style: solid;
+    border-color: var(--ring);
+    background: var(--accent);
+  }
+  .ui-file-upload[data-over] * {
+    pointer-events: none; /* o alvo do arrasto é sempre a própria área */
+  }
+  .ui-file-upload[data-disabled] .ui-file-upload-zone {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
+  .ui-file-upload[data-disabled] .ui-file-upload-zone:hover {
+    background: transparent;
+  }
+  .ui-file-upload-icon {
+    display: flex;
+    padding: 0.5rem;
+    border: 1px solid var(--border);
+    border-radius: calc(var(--radius) - 2px);
+    background: var(--card);
+    color: var(--foreground);
+  }
+  .ui-file-upload-title {
+    color: var(--foreground);
+    font-size: var(--text-sm);
+    font-weight: 500;
+  }
+  .ui-file-upload-desc {
+    font-size: var(--text-xs);
+  }
+  .ui-file-upload-list {
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    list-style: none;
+  }
+  .ui-file-upload-item {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.375rem 0.375rem 0.375rem 0.75rem;
+    font-size: var(--text-sm);
+  }
+  .ui-file-upload-item + .ui-file-upload-item {
+    border-top: 1px solid var(--border);
+  }
+  .ui-file-upload-item > .ui-icon {
+    flex: none;
+    color: var(--muted-foreground);
+  }
+  .ui-file-upload-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    font-weight: 500;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .ui-file-upload-size {
+    flex: none;
+    color: var(--muted-foreground);
+    font-size: var(--text-xs);
+  }
+  .ui-file-upload-remove {
+    flex: none;
+    margin-left: auto;
+  }
+
+  /* TransferList: dois painéis (título e contagem, busca, lista) e os botões de mover no meio */
+  .ui-transfer {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    gap: 0.75rem;
+    width: 100%;
+  }
+  .ui-transfer[data-disabled] {
+    opacity: 0.5;
+  }
+  .ui-transfer-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    min-width: 0;
+    padding: 0.5rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--card);
+  }
+  .ui-transfer-head {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.25rem 0.5rem 0;
+    font-size: var(--text-sm);
+  }
+  .ui-transfer-title {
+    font-weight: 500;
+  }
+  .ui-transfer-count {
+    margin-left: auto;
+    color: var(--muted-foreground);
+    font-size: var(--text-xs);
+  }
+  .ui-transfer-search {
+    height: 2rem;
+    background: var(--background);
+  }
+  .ui-transfer-list {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    height: 12rem;
+    overflow-y: auto;
+  }
+  .ui-transfer-item {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.375rem 0.5rem;
+    border-radius: calc(var(--radius) - 4px);
+    font-size: var(--text-sm);
+    cursor: pointer;
+    user-select: none;
+  }
+  .ui-transfer-item:hover {
+    background: var(--accent);
+  }
+  .ui-transfer-item:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: -2px;
+  }
+  .ui-transfer-item > .ui-checkbox {
+    pointer-events: none;
+  }
+  .ui-transfer-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .ui-transfer-empty {
+    margin: auto;
+    color: var(--muted-foreground);
+    font-size: var(--text-sm);
+  }
+  .ui-transfer-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+  .ui-transfer[data-disabled] .ui-transfer-item {
+    cursor: not-allowed;
+  }
+  @media (max-width: 40rem) {
+    .ui-transfer {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .ui-transfer-actions {
+      flex-direction: row;
+      justify-content: center;
+    }
+    .ui-transfer-actions .ui-icon {
+      rotate: 90deg;
+    }
   }
 }
 
