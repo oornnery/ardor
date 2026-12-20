@@ -102,6 +102,8 @@ UI.kind("popover", {
 const RADIO_DOT = '<circle cx="12" cy="12" r="5" fill="currentColor"/>';
 const SUB_OPEN_DELAY = 100; // ms com o mouse no item antes de abrir o submenu
 const SUB_CLOSE_DELAY = 150; // ms antes de fechar o submenu ao passar para outro item (dá tempo de ir até ele)
+const SUB_GRACE_MS = 300; // ms que o ponteiro tem para chegar ao submenu cruzando outros itens
+const SUB_GRACE_PX = 8; // folga acima e abaixo do submenu na zona de tolerância
 const MENU_ROLES = { check: "menuitemcheckbox", radio: "menuitemradio" };
 
 function menuButton(panel, host, item, root) {
@@ -120,7 +122,10 @@ function menuButton(panel, host, item, root) {
   if (item.icon) btn.append(UI.icon(item.icon, 14));
   btn.append(UI.h("span", "ui-menu-text", item.text));
   if (item.shortcut) btn.append(menuShortcut(item.shortcut));
-  btn.addEventListener("pointerenter", () => menuHover(panel, btn, item));
+  btn.addEventListener("pointerenter", (ev) => menuHover(panel, btn, item, ev));
+  btn.addEventListener("pointermove", (ev) => {
+    panel._lastPoint = { x: ev.clientX, y: ev.clientY };
+  });
   if (item.sub) menuSub(panel, host, btn, item, root);
   else btn.addEventListener("click", () => menuClick(panel, host, btn, item));
   return btn;
@@ -179,11 +184,27 @@ function activateMenu(panel, host, item) {
   UI.emit(host._node.id, `item:${item.i}`);
 }
 
-// shortcut: o mouse indo na diagonal até o submenu cruza outros itens; o atraso de fechar cobre, sem a "zona de graça" do Radix
-function menuHover(panel, btn, item) {
+// O ponteiro está indo para o submenu aberto? Dentro do triângulo entre o último ponto e a borda do submenu.
+function towardSub(panel, ev) {
+  const from = panel._lastPoint;
+  const sub = panel._openSub;
+  if (!from || !sub) return false;
+  const r = sub.getBoundingClientRect();
+  const x = r.left > from.x ? r.left : r.right; // borda do submenu virada para o ponteiro
+  const side = (ay, by) => (x - from.x) * (ev.clientY - ay) - (by - ay) * (ev.clientX - from.x);
+  const moving = Math.abs(ev.clientX - from.x) > 0 && Math.sign(ev.clientX - from.x) === Math.sign(x - from.x);
+  return moving && side(from.y, r.top - SUB_GRACE_PX) >= 0 !== side(from.y, r.bottom + SUB_GRACE_PX) >= 0;
+}
+
+function menuHover(panel, btn, item, ev) {
   clearTimeout(panel._subTimer);
   const open = item.sub && !item.disabled;
   if (!open && !panel._openSub) return;
+  if (btn._sub !== panel._openSub && towardSub(panel, ev)) {
+    // a caminho do submenu: espera o ponteiro chegar; se parar aqui, vale este item
+    panel._subTimer = setTimeout(() => menuHover(panel, btn, item, { clientX: NaN, clientY: NaN }), SUB_GRACE_MS);
+    return;
+  }
   if (!open || btn._sub !== panel._openSub)
     panel._subTimer = setTimeout(
       () => (open ? menuSubOpen(panel, btn, false) : panel._openSub?.hidePopover()),

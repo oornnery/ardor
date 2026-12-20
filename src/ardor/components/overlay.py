@@ -277,8 +277,11 @@ class Sheet(_Panel):
         )
 
 
-class Drawer(_Modal):
+class Drawer(_Panel):
     """Gaveta que sobe da borda de baixo, com a alça do shadcn (vaul). Fecha como o Dialog.
+
+    `size` (`sm`, `md`, `lg`, `xl`, `full`) é a altura máxima; com `dismissable=False` o fundo, o Esc e o
+    arrasto não fecham.
 
     `Drawer(Text("..."), open=Dash.drawer, title="Filtros")`
     """

@@ -447,6 +447,24 @@
     border-radius: calc(var(--radius) + 4px) calc(var(--radius) + 4px) 0 0;
     --ui-hidden: translateY(100%);
   }
+  .ui-drawer:is(.size-sm, .size-lg, .size-xl, .size-full) {
+    width: 100vw;
+    height: auto;
+  }
+  .ui-drawer.size-sm {
+    max-height: 40vh;
+  }
+  .ui-drawer.size-lg {
+    max-height: 90vh;
+  }
+  .ui-drawer.size-xl {
+    max-height: 95vh;
+  }
+  .ui-drawer.size-full {
+    height: 100vh;
+    max-height: 100vh;
+    border-radius: 0;
+  }
   .ui-drawer-handle {
     flex: none;
     width: 100px;

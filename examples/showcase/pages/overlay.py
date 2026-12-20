@@ -316,8 +316,10 @@ def drawer(s):
     yield page(
         "Drawer",
         "Gaveta que sobe da borda de baixo, com a alça do shadcn: a forma natural dos painéis de celular.",
-        demo(drawer_basic, "Padrão", "Fecha com Esc, clique no fundo ou ao aplicar."),
+        demo(drawer_basic, "Padrão", "Fecha com Esc, clique no fundo, arrastando para baixo ou ao aplicar."),
         props={
+            "size": "Altura máxima: sm, md (padrão), lg, xl ou full.",
+            "dismissable": "False: fundo, Esc e arrasto não fecham; só os botões.",
             "open": "Um campo booleano do estado: liga e desliga a gaveta.",
             "title": "Título.",
             "description": "Texto de apoio abaixo do título.",
