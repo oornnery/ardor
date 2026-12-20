@@ -190,7 +190,7 @@ def input_debounce(s):
 
 def input_mask(s):
     yield Input(s.inputs.cpf, label="CPF", mask="cpf", placeholder="000.000.000-00", clearable=True)
-    yield Input(s.inputs.phone, label="Telefone", mask="phone", placeholder="(00) 00000-0000")
+    yield Input(s.inputs.phone, label="Telefone", mask="phone", placeholder="(00) 0000-0000 ou (00) 00000-0000")
     yield Input(s.inputs.plate, label="Placa", mask="AAA-0*00", placeholder="ABC-1D23")
     yield Text(f"CPF sem pontuação: {unmask(s.inputs.cpf.value) or '(vazio)'}", muted=True, size="sm")
 
@@ -247,8 +247,9 @@ def input_page(s):
             "max_length": "Máximo de caracteres.",
             "autocomplete": "Dica do navegador (`email`, `off`...).",
             "mask": (
-                '`"000.000.000-00"` (`0` dígito, `A` letra, `*` qualquer) ou `"cpf"`, `"cnpj"`, `"phone"`, `"cep"`, '
-                '`"date"`. `unmask(texto)` tira a pontuação.'
+                '`"000.000.000-00"` (`0` dígito, `A` letra, `*` qualquer) ou `"cpf"`, `"cnpj"`, '
+                '`"phone"` (fixo ou celular), `"cpf_cnpj"`, `"cep"`, `"date"`. Uma tupla de máscaras, da menor '
+                "para a maior, vale a primeira em que o texto cabe. `unmask(texto)` tira a pontuação."
             ),
             "debounce": "Milissegundos de espera antes de mandar o texto ao Python.",
             "disabled": "Desliga o campo.",

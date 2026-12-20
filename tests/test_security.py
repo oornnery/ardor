@@ -4,11 +4,12 @@ import time
 
 import pytest
 
-from ardor import App, Input, State, Switch
+from ardor import App, Avatar, Image, Input, State, Switch
 from ardor.components._validate import _clean_choices
 from ardor.components.markdown import highlight, render_markdown
 from ardor.html import render
 from ardor.testing import Tester
+from ardor.transport import native
 from ardor.transport.native import bridge
 
 
@@ -79,3 +80,62 @@ def test_highlight_skips_huge_unclosed_lines():
 def test_choice_list_longer_than_the_options_is_refused():
     with pytest.raises(ValueError, match="mais itens"):
         _clean_choices(["a"] * 3, ["a", "b"])
+
+
+def test_forged_drop_path_is_ignored(tmp_path):
+    got = []
+
+    class Spy:
+        def drop(self, node_id, paths, window):
+            got.append(paths)
+
+    def event(path):
+        files = [{"name": "x", "pywebviewFullPath": path}]
+        return {"target": {"attributes": {"data-id": "7"}}, "dataTransfer": {"files": files}}
+
+    on_drop = native.drop_handler(Spy())  # ty: ignore[invalid-argument-type]
+    real = str(tmp_path / "real.txt")
+    on_drop(event("/etc/passwd"))  # só a página disse: o sistema nunca entregou esse caminho
+    native._dnd_state["paths"] += [("real.txt", real)]  # ty: ignore[unsupported-operator]
+    on_drop(event(real))
+    on_drop(event(real))  # cada arrasto vale uma vez
+    assert got == [[real]]
+
+
+@pytest.mark.parametrize(
+    "src",
+    [
+        "http://127.0.0.1:8000/x.png",
+        "http://localhost/x.png",
+        "https://192.168.0.10/x.png",
+        "http://[::1]/x.png",
+        "http://169.254.169.254/latest",
+        "//evil.example/x.png",
+        "javascript:alert(1)",
+        "data:text/html,<script>1</script>",
+        "ftp://example.com/x.png",
+    ],
+)
+def test_image_and_avatar_refuse_inside_addresses_and_odd_schemes(src):
+    with pytest.raises(ValueError, match="src recusado"):
+        Image(src)
+    with pytest.raises(ValueError, match="src recusado"):
+        Avatar(src=src, name="Ana")
+    assert Image(src, trusted=True).props["src"] == src
+
+
+@pytest.mark.parametrize(
+    "src",
+    [
+        "https://example.com/a.png",
+        "foto.png",
+        "/img/a.png",
+        "./a.png",
+        "C:\\fotos\\a.png",
+        "file:///tmp/a.png",
+        "data:image/png;base64,AAAA",
+        "data:image/svg+xml,%3Csvg/%3E",
+    ],
+)
+def test_image_accepts_paths_data_and_outside_urls(src):
+    assert Image(src).props["src"] == src

@@ -2310,6 +2310,7 @@ UI.kind("avatar", {
     let el;
     if (p.src) {
       el = UI.h("img", "ui-avatar");
+      el.referrerPolicy = "no-referrer";
       el.src = p.src;
       el.alt = p.name || p.initials || "";
       // imagem quebrada: troca pelas iniciais
@@ -2343,6 +2344,7 @@ UI.kind("image", {
   create(node) {
     const p = node.p;
     const img = UI.h("img", "ui-image");
+    img.referrerPolicy = "no-referrer"; // imagem remota não leva o endereço da página
     img.src = p.src;
     img.alt = p.alt ?? "";
     img.style.objectFit = p.fit || "cover";
@@ -3778,6 +3780,7 @@ function foldRow(row, split) {
 function diffHeader(p) {
   const head = UI.h("div", "ui-diff-head");
   head.append(UI.h("span", "ui-diff-name", p.filename ?? ""));
+  if (p.note) head.append(UI.h("span", "ui-diff-note", p.note)); // linhas iguais, mas o fim de linha mudou
   head.append(UI.h("span", "ui-diff-add", `+${p.added}`), UI.h("span", "ui-diff-del", `−${p.removed}`));
   const btn = UI.glyph("button", "ui-diff-copy", "copy", 14);
   btn.type = "button";
@@ -4520,25 +4523,33 @@ function maskApply(mask, text, caret) {
     pending = "";
     if (at++ < caret) pos = out.length;
   }
-  return { out, pos: caret >= text.length ? out.length : pos };
+  return { out, pos: caret >= text.length ? out.length : pos, over: at < text.length };
+}
+
+/** Primeira das máscaras (da menor para a maior) em que cabe todo o texto; a última se nenhuma. */
+function maskPick(masks, text, caret) {
+  let res;
+  for (const m of masks) if (!(res = maskApply(m, text, caret)).over) break;
+  return res;
 }
 
 /** Máscara ao digitar: reformata a cada `input` e devolve o cursor ao lugar certo; Backspace/Delete sobre literal apagam o dado vizinho. */
 function maskInput(input, mask) {
+  const masks = [].concat(mask);
   let before = input.value;
   input.addEventListener("beforeinput", () => {
     before = input.value;
   });
   input.addEventListener("input", (ev) => {
     let [text, caret] = [input.value, input.selectionStart ?? input.value.length];
-    let res = maskApply(mask, text, caret);
+    let res = maskPick(masks, text, caret);
     if (ev.inputType === "deleteContentBackward" && res.out === before && caret > 0) {
       text = text.slice(0, caret - 1) + text.slice(caret);
-      res = maskApply(mask, text, caret - 1);
+      res = maskPick(masks, text, caret - 1);
     }
     if (ev.inputType === "deleteContentForward" && res.out === before && caret < text.length) {
       text = text.slice(0, caret) + text.slice(caret + 1);
-      res = maskApply(mask, text, caret);
+      res = maskPick(masks, text, caret);
     }
     if (res.out === input.value) return;
     input.value = res.out;
@@ -6245,6 +6256,7 @@ UI.kind("drawer", {
   leave: true,
   create(node) {
     const el = UI.h("dialog", `ui-modal ui-drawer${sizeClass(node.p)}`);
+    if (node.p.content) el.dataset.content = node.p.content;
     el.append(UI.h("div", "ui-drawer-handle"), buildModalHeader(el, node));
     const body = UI.h("div", "ui-modal-body");
     el.append(body);
@@ -6253,7 +6265,12 @@ UI.kind("drawer", {
     dragToClose(el);
     return el;
   },
-  update: modalUpdate,
+  update(el, prop, value, node) {
+    if (prop !== "content") return modalUpdate(el, prop, value, node);
+    if (value) el.dataset.content = value;
+    else delete el.dataset.content;
+    return true;
+  },
   mounted: openOnMount,
 });
 
@@ -8620,7 +8637,7 @@ UI.kind("transfer-list", {
 });
 
 // ---- src/kinds/treetable.js
-// TreeTable: tabela em árvore (treegrid). O Python manda só as linhas visíveis; abrir/fechar volta como evento.
+// TreeTable: tabela em árvore (treegrid). Com estado ligado o Python manda só as linhas visíveis; sem, manda todas e abrir/fechar é local.
 
 function ttRows(el) {
   return [...el._tt.body.children];
@@ -8653,6 +8670,25 @@ function ttRow(el, row) {
     tr.append(ttCell(col, row.cells[i], row, i === 0));
   });
   return tr;
+}
+
+// Modo local: `st.all` tem todas as linhas e `st.open` os ids abertos; as visíveis saem daí.
+function ttShow(st) {
+  if (!st.local) {
+    st.rows = st.all;
+    return;
+  }
+  const hidden = new Set();
+  st.rows = [];
+  for (const r of st.all) {
+    if (hidden.has(r.parent)) {
+      hidden.add(r.id);
+      continue;
+    }
+    const open = r.kids && st.open.has(r.id);
+    if (r.kids && !open) hidden.add(r.id);
+    st.rows.push({ ...r, open });
+  }
 }
 
 function ttRender(el) {
@@ -8692,7 +8728,14 @@ function ttSelect(el, key) {
 }
 
 function ttToggle(el, key, open) {
-  el._tt.active = key;
+  const st = el._tt;
+  st.active = key;
+  if (st.local) {
+    if (open) st.open.add(key);
+    else st.open.delete(key);
+    ttShow(st);
+    ttRender(el);
+  }
   UI.emit(el._node.id, "toggle", [key, open]);
 }
 
@@ -8739,10 +8782,14 @@ UI.kind("treetable", {
     el._tt = {
       cols: p.columns || [],
       body,
-      rows: p.rows || [],
+      all: p.rows || [],
+      rows: [],
+      local: !!p.local,
+      open: new Set((p.rows || []).filter((r) => r.open).map((r) => r.id)),
       selected: p.selected ?? null,
       active: p.selected ?? null,
     };
+    ttShow(el._tt);
     el.addEventListener("click", (ev) => {
       const tr = ev.target.closest(".ui-tt-row");
       const row = el._tt.rows.find((r) => r.id === tr?.dataset.key);
@@ -8756,8 +8803,11 @@ UI.kind("treetable", {
   },
   update(el, prop, value) {
     const st = el._tt;
-    if (prop === "rows") st.rows = value || [];
-    else if (prop === "selected") st.selected = value ?? null;
+    if (prop === "rows") {
+      st.all = value || [];
+      if (st.local) st.open = new Set(st.all.filter((r) => r.open).map((r) => r.id));
+      ttShow(st);
+    } else if (prop === "selected") st.selected = value ?? null;
     else return false;
     ttRender(el);
     return true;

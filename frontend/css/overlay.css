@@ -475,8 +475,20 @@
   }
   .ui-drawer .ui-modal-header,
   .ui-drawer .ui-modal-body {
-    width: min(100%, 32rem);
+    width: min(100%, var(--drawer-content, 32rem));
     margin-inline: auto;
+  }
+  .ui-drawer[data-content="sm"] {
+    --drawer-content: 24rem;
+  }
+  .ui-drawer[data-content="lg"] {
+    --drawer-content: 48rem;
+  }
+  .ui-drawer[data-content="xl"] {
+    --drawer-content: 64rem;
+  }
+  .ui-drawer[data-content="full"] {
+    --drawer-content: 100%;
   }
   .ui-drawer .ui-modal-body {
     padding-bottom: 1.5rem;

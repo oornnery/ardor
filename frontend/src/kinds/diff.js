@@ -84,6 +84,7 @@ function foldRow(row, split) {
 function diffHeader(p) {
   const head = UI.h("div", "ui-diff-head");
   head.append(UI.h("span", "ui-diff-name", p.filename ?? ""));
+  if (p.note) head.append(UI.h("span", "ui-diff-note", p.note)); // linhas iguais, mas o fim de linha mudou
   head.append(UI.h("span", "ui-diff-add", `+${p.added}`), UI.h("span", "ui-diff-del", `−${p.removed}`));
   const btn = UI.glyph("button", "ui-diff-copy", "copy", 14);
   btn.type = "button";

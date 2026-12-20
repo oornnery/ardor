@@ -100,13 +100,38 @@ def _rebase_into(draft: State, current: State) -> None:
 
 def _attach(draft: State, path: tuple[str | int, ...], target: State) -> None:
     """Põe o sub-rascunho do handler async dentro do rascunho raiz (que o `_Steps` grava a cada `await`)."""
-    names = [step for step in path if isinstance(step, str)]
-    if len(names) != len(path):
-        raise TypeError("handler async de um item de lista (tupla) não é suportado; use um método da classe pai")
     node = draft
-    for name in names[:-1]:
-        node = getattr(node, name)  # ler um sub-estado congelado num rascunho já o torna rascunho
-    node.__dict__[names[-1]] = target
+    for name in path[:-1]:
+        node = getattr(node, str(name))  # ler um sub-estado congelado num rascunho já o torna rascunho
+    node.__dict__[str(path[-1])] = target
+
+
+@dataclass(eq=False)
+class _ItemLink:
+    """Handler async de um item de lista (tupla): o rascunho do item, onde ele está e a última versão gravada.
+
+    Uma tupla não guarda rascunho, então o item é regravado no caminho a cada `await` e reencontrado depois
+    pela identidade (outro evento pode ter mexido na lista no meio).
+    """
+
+    path: tuple[str | int, ...]
+    target: State
+    last: State
+    size: int  # da lista onde o item está
+
+    def follow(self, draft: State) -> None:
+        """Depois do `await`: acha o item de novo, ou levanta se ele saiu da lista."""
+        if (path := find_path(draft, self.last)) is not None:
+            self.path = path
+            return
+        try:  # trocado por outro evento: vale o que está no mesmo lugar, se a lista não mudou de tamanho
+            items, item = read_path(draft, self.path[:-1]), read_path(draft, self.path)
+        except IndexError, KeyError, AttributeError:
+            items, item = (), None
+        if len(items) != self.size or type(item) is not type(self.last):
+            raise LookupError(f"{type(self.last).__name__}: o item do handler async não está mais no estado")
+        _rebase_into(self.target, item)
+        self.last = item
 
 
 class Session:
@@ -131,6 +156,7 @@ class Session:
         self.executor = ThreadPoolExecutor(WORKERS, thread_name_prefix="ardor-bg")
         self.loop: asyncio.AbstractEventLoop | None = None
         self.started = False
+        self.items: dict[int, _ItemLink] = {}  # handlers async de item de lista em andamento, por rascunho
         self.pending = 0  # tarefas fora da fila (background, async, diálogos); o Tester espera chegar a zero
         self._pending_lock = threading.Lock()
         self.worker = threading.Thread(target=self._work, name="ardor-worker", daemon=True)
@@ -329,11 +355,11 @@ class Session:
         if not path:
             return result
         if inspect.iscoroutine(result):
-            try:
+            if any(isinstance(step, int) for step in path):
+                items = read_path(draft, path[:-1])
+                self.items[id(draft)] = _ItemLink(path, target, read_path(draft, path), len(items))
+            else:
                 _attach(draft, path, target)  # o sub-estado fica no rascunho raiz: cada await grava ali
-            except TypeError:
-                result.close()
-                raise
             return result
         write_path(draft, path, (result if isinstance(result, State) else target).freeze())
         return None
@@ -508,14 +534,22 @@ class Session:
         try:
             await _Steps(self, coro, draft, window)
         except Exception as exc:
+            coro.close()
             self._call_in_worker(self._report, exc)
+        finally:
+            self.items.pop(id(draft), None)
 
     def _commit_draft(self, draft: State, effects: Effects) -> None:
+        if link := self.items.get(id(draft)):
+            link.last = link.target.snapshot()
+            write_path(draft, link.path, link.last)
         self._commit(draft.snapshot(), effects)
 
     def _rebase(self, draft: State) -> None:
         """Depois do await, o rascunho passa a refletir o estado atual (outros eventos podem ter mudado algo)."""
         _rebase_into(draft, self.state)
+        if link := self.items.get(id(draft)):
+            link.follow(draft)
 
     # ------------------------------------------------------------ efeitos que precisam da sessão
 

@@ -281,12 +281,18 @@ class Drawer(_Panel):
     """Gaveta que sobe da borda de baixo, com a alça do shadcn (vaul). Fecha como o Dialog.
 
     `size` (`sm`, `md`, `lg`, `xl`, `full`) é a altura máxima; com `dismissable=False` o fundo, o Esc e o
-    arrasto não fecham.
+    arrasto não fecham. `content` é a largura da coluna do conteúdo, centrada na gaveta: `sm`, `md` (padrão),
+    `lg`, `xl` ou `full` (a gaveta inteira).
 
     `Drawer(Text("..."), open=Dash.drawer, title="Filtros")`
     """
 
     kind = "drawer"
+
+    def __init__(self, *children: Any, content: str = "md", **props: Any) -> None:
+        if content not in _MODAL_SIZES:
+            raise ValueError(f"content deve ser um de {_MODAL_SIZES}, veio {content!r}")
+        super().__init__(*children, content=content if content != "md" else None, **props)
 
 
 _SIDES = ("top", "bottom", "left", "right")

@@ -320,6 +320,7 @@ def drawer(s):
         props={
             "size": "Altura máxima: sm, md (padrão), lg, xl ou full.",
             "dismissable": "False: fundo, Esc e arrasto não fecham; só os botões.",
+            "content": "Largura da coluna do conteúdo: sm, md (padrão), lg, xl ou full.",
             "open": "Um campo booleano do estado: liga e desliga a gaveta.",
             "title": "Título.",
             "description": "Texto de apoio abaixo do título.",

@@ -16,13 +16,14 @@ from functools import partial
 from pathlib import Path
 from types import FunctionType
 from typing import TYPE_CHECKING, Any
+from urllib.parse import unquote
 
 if sys.platform.startswith("linux"):
     os.environ.setdefault("QT_API", "pyside6")
 
 import webview
 import webview.menu as wm
-from webview.dom import DOMEventHandler
+from webview.dom import DOMEventHandler, _dnd_state
 
 from .. import reload, vendor
 from ..components.overlay import MenuItem, MenuSeparator
@@ -179,13 +180,43 @@ def _drop_target(event: Any) -> int | None:
     return int(node_id) if isinstance(node_id, (str, int)) and str(node_id).isdigit() else None
 
 
+class _RealDrops(list):
+    """A lista de arrastos do pywebview, lembrando cada caminho que o sistema entregou.
+
+    O pywebview só troca o `pywebviewFullPath` de um arquivo quando o nome casa com um arrasto de verdade; o
+    que a página mandou nesse campo passa intacto. Um script na página poderia então forjar um `drop` com o
+    caminho que quisesse. Só vale caminho que passou por aqui.
+    """
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.seen: set[str] = set()
+
+    def _note(self, files: Any) -> None:
+        self.seen.update(unquote(path) for _name, path in files)
+
+    def __iadd__(self, files: Any) -> _RealDrops:  # como as plataformas do pywebview acrescentam
+        self._note(files)
+        return super().__iadd__(files)
+
+    def append(self, item: Any) -> None:
+        self._note([item])
+        super().append(item)
+
+
+_drops = _RealDrops()
+_dnd_state["paths"] = _drops
+
+
 def drop_handler(session: Session, window: str = MAIN) -> Callable[[Any], None]:
     """Recebe o `drop` do DOM e entrega à sessão os caminhos reais (`pywebviewFullPath`, que o Qt preenche)."""
 
     def on_drop(event: Any) -> None:
         transfer = event.get("dataTransfer") if isinstance(event, dict) else None
         files = transfer.get("files") if isinstance(transfer, dict) else None
-        paths = [f["pywebviewFullPath"] for f in files or () if isinstance(f, dict) and f.get("pywebviewFullPath")]
+        sent = [f.get("pywebviewFullPath") for f in files or () if isinstance(f, dict)]
+        paths = [p for p in sent if isinstance(p, str) and p in _drops.seen]  # forjado pela página fica de fora
+        _drops.seen.difference_update(paths)
         node_id = _drop_target(event)
         if paths and node_id is not None:
             session.drop(node_id, paths, window)

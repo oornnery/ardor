@@ -39,7 +39,8 @@ type Size = Literal["sm", "md", "lg"]
 _MASKS = {
     "cpf": "000.000.000-00",
     "cnpj": "00.000.000/0000-00",
-    "phone": "(00) 00000-0000",
+    "phone": ("(00) 0000-0000", "(00) 00000-0000"),
+    "cpf_cnpj": ("000.000.000-00", "00.000.000/0000-00"),
     "cep": "00000-000",
     "date": "00/00/0000",
 }
@@ -55,28 +56,36 @@ def unmask(text: str) -> str:
     return "".join(c for c in text if c.isalnum())
 
 
-def _mask_cleaner(mask: str) -> Callable[[Any], str]:
-    """Limpador do texto de um campo com máscara: cada caractere casa com o da máscara; pode estar incompleto."""
+def _mask_fits(text: str, mask: str) -> bool:
+    """O texto (pode estar incompleto) cabe na máscara, caractere a caractere."""
+    return len(text) <= len(mask) and all(
+        _MASK_TESTS[m](c) if m in _MASK_TESTS else c == m for c, m in zip(text, mask, strict=False)
+    )
+
+
+def _mask_cleaner(masks: tuple[str, ...]) -> Callable[[Any], str]:
+    """Limpador do texto de um campo com máscara: o texto precisa caber em alguma das alternativas."""
 
     def clean(data: Any) -> str:
         text = _clean_text(data)
-        if len(text) > len(mask) or not all(
-            _MASK_TESTS[m](c) if m in _MASK_TESTS else c == m for c, m in zip(text, mask, strict=False)
-        ):
-            raise ValueError(f"texto fora da máscara {mask!r}")
+        if not any(_mask_fits(text, m) for m in masks):
+            raise ValueError(f"texto fora da máscara {masks[0] if len(masks) == 1 else masks!r}")
         return text
 
     return clean
 
 
-def _mask_fit(text: str, mask: str) -> str:
-    """Põe na máscara um texto guardado sem ela (`"12345678900"` com a de CPF vira `"123.456.789-00"`)."""
-    chars = (c for c in text if c.isalnum())
+def _mask_fit(text: str, masks: tuple[str, ...]) -> str:
+    """Põe na máscara um texto guardado sem ela (`"12345678900"` com a de CPF vira `"123.456.789-00"`).
+    Com alternativas vale a primeira que tem lugar para todos os caracteres."""
+    chars = [c for c in text if c.isalnum()]
+    mask = next((m for m in masks if sum(t in _MASK_TESTS for t in m) >= len(chars)), masks[-1])
+    it = iter(chars)
     out, end = [], 0
     for m in mask:
         if m not in _MASK_TESTS:
             out.append(m)
-        elif (c := next((c for c in chars if _MASK_TESTS[m](c)), None)) is None:
+        elif (c := next((c for c in it if _MASK_TESTS[m](c)), None)) is None:
             break
         else:
             out.append(c)
@@ -138,8 +147,11 @@ class Input(Node):
     `max_length=` limita os caracteres; `autocomplete=` é a dica do navegador (`"email"`, `"off"`...).
 
     `mask=` formata ao digitar: `0` é dígito, `A` letra, `*` qualquer caractere e o resto é literal
-    (`mask="000.000.000-00"`); atalhos `"cpf"`, `"cnpj"`, `"phone"`, `"cep"` e `"date"`. O estado recebe o texto
-    já mascarado (`unmask(texto)` tira a pontuação); texto guardado sem pontuação é posto na máscara ao mostrar."""
+    (`mask="000.000.000-00"`); atalhos `"cpf"`, `"cnpj"`, `"phone"` (fixo ou celular), `"cpf_cnpj"`, `"cep"` e
+    `"date"`. `mask` também pode ser uma tupla de máscaras da menor para a maior
+    (`("(00) 0000-0000", "(00) 00000-0000")`): vale a primeira em que o texto cabe e o campo se rearruma ao
+    digitar. O estado recebe o texto já mascarado (`unmask(texto)` tira a pontuação); texto guardado sem
+    pontuação é posto na máscara ao mostrar."""
 
     kind = "input"
 
@@ -163,15 +175,16 @@ class Input(Node):
         max_length: int | None = None,
         autocomplete: str | None = None,
         debounce: int = 0,
-        mask: str | None = None,
+        mask: str | tuple[str, ...] | None = None,
         **props: Any,
     ) -> None:
         if max_length is not None and max_length < 1:
             raise ValueError(f"max_length deve ser >= 1, recebi {max_length}")
-        mask = _MASKS.get(mask or "", mask)
+        masks = _MASKS.get(mask, mask) if isinstance(mask, str) else mask
+        masks = (masks,) if isinstance(masks, str) else tuple(masks or ())
         current, setter = bind(target, kind="Input")
-        clean = _mask_cleaner(mask) if mask else _clean_text
-        shown = _mask_fit(str(current), mask) if mask else str(current)
+        clean = _mask_cleaner(masks) if masks else _clean_text
+        shown = _mask_fit(str(current), masks) if masks else str(current)
         super().__init__(
             debounce=_debounce(debounce),
             value=shown,
@@ -188,7 +201,7 @@ class Input(Node):
             readonly=True if readonly else None,
             max_length=max_length,
             autocomplete=autocomplete,
-            mask=mask or None,
+            mask=(masks[0] if len(masks) == 1 else list(masks)) if masks else None,
             **props,
         )
         self.on("change", on_change or _clean_handler(clean, setter), value)

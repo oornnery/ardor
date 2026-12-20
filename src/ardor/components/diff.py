@@ -97,6 +97,15 @@ def _collapse(rows: list[dict[str, Any]], context: int) -> list[dict[str, Any]]:
     return out
 
 
+def _hidden_change(before: str, after: str) -> str | None:
+    """O que mudou quando as linhas são iguais mas o texto não: `splitlines` não vê o fim de linha."""
+    if before == after or before.splitlines() != after.splitlines():
+        return None
+    if before.replace("\r\n", "\n") != after.replace("\r\n", "\n"):
+        return "Só a quebra no fim do arquivo mudou"
+    return "Só o fim das linhas mudou (CRLF e LF)"
+
+
 def diff_rows(before: str, after: str, lang: str = "", context: int = 3) -> list[dict[str, Any]]:
     """As linhas do diff: `ctx`, `del`, `add` e `fold` (com as linhas iguais escondidas em `rows`)."""
     old, new = before.splitlines(), after.splitlines()
@@ -120,7 +129,8 @@ class Diff(Node):
     - `context`: linhas iguais mantidas em volta de cada mudança; o resto vira "N linhas iguais" e abre ao clicar.
     - `wrap`: quebra linhas longas em vez de rolar na horizontal.
 
-    Textos acima de `MAX_INTRALINE_CHARS` não ganham a marca do trecho alterado dentro da linha.
+    Textos acima de `MAX_INTRALINE_CHARS` não ganham a marca do trecho alterado dentro da linha. Quando só o
+    fim das linhas mudou (CRLF e LF, ou a quebra no fim do arquivo), o cabeçalho diz isso.
     """
 
     kind = "diff"
@@ -151,5 +161,6 @@ class Diff(Node):
             added=sum(r["k"] == "add" for r in flat),
             removed=sum(r["k"] == "del" for r in flat),
             copy=after,
+            note=_hidden_change(before, after),
             **props,
         )

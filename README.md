@@ -340,7 +340,7 @@ O desenho completo, com as alternativas pesadas e as medições dos protótipos,
 
 ## Estado do projeto
 
-Versão 0.0.29, ainda não publicada no PyPI. Histórico por versão no [`CHANGELOG.md`](CHANGELOG.md).
+Versão 0.0.30, ainda não publicada no PyPI. Histórico por versão no [`CHANGELOG.md`](CHANGELOG.md).
 
 ### O que já tem
 
@@ -359,7 +359,7 @@ Versão 0.0.29, ainda não publicada no PyPI. Histórico por versão no [`CHANGE
 - **Tema**: claro, escuro e sistema; tokens próprios; `Appearance` em tempo real; modo compacto; Geist.
 - **Saídas de emergência**: `Html`, `Element`, `JsComponent`, `css=`/`js=` com o CSS do usuário em
   `@layer user`.
-- **Testes**: `Tester` sem janela, 491 testes na rodada padrão e 16 na janela nativa (headless por padrão), que também medem digitação rápida
+- **Testes**: `Tester` sem janela, 524 testes na rodada padrão e 16 na janela nativa (headless por padrão), que também medem digitação rápida
   (30 teclas seguidas, texto e cursor certos, nenhum eco atrasado), memória (2000 cliques: +94 KB no Python,
   DOM estável) e a
   latência.
@@ -376,7 +376,7 @@ Versão 0.0.29, ainda não publicada no PyPI. Histórico por versão no [`CHANGE
 - **Desktop**: bandeja e notificação do
   sistema (o pywebview não tem as duas últimas). Soltar arquivo na `FileDrop` está pronto e testado com eventos
   sintéticos, mas falta um teste com arrasto real do gerenciador de arquivos.
-- **Limites conhecidos no código**: handler `async` não funciona em item de lista (tupla); o
+- **Limites conhecidos no código**: o
   `Input` manda cada tecla ao Python, a menos que receba `debounce=`; tabela virtual só com linhas de altura fixa; o modo web
   atende um usuário por processo, sem login.
 - **Medição que o desenho pedia e ainda não foi feita**: teste com leitor de tela.

@@ -56,6 +56,10 @@ def treetable_open(s):
     yield TreeTable(FILES, COLUMNS, expanded=TreeTableState.open_all, label="Tudo aberto")
 
 
+def treetable_local(s):
+    yield TreeTable(FILES, COLUMNS, label="Sem estado")
+
+
 @docs("data", "TreeTable")
 def treetable_page(s):
     yield page(
@@ -68,10 +72,19 @@ def treetable_page(s):
             width=48,
         ),
         demo(treetable_open, "Começando aberta", "`expanded` com os ids que já nascem abertos.", width=48),
+        demo(
+            treetable_local,
+            "Sem estado",
+            "Sem `expanded` ligado a um campo, a página abre e fecha as linhas sozinha.",
+            width=48,
+        ),
         props={
             "rows": "Lista de `TreeRow(id, cells, children)`; `cells` é dict, tupla ou objeto, como na `Table`.",
             "columns": "Lista de `TableColumn`; a primeira leva o recuo e a seta.",
-            "expanded": "Ids abertos; liga a um campo do estado, que a tabela grava ao abrir e fechar.",
+            "expanded": (
+                "Ids abertos; liga a um campo do estado, que a tabela grava ao abrir e fechar. "
+                "Sem ligação, só define as que nascem abertas e a página abre e fecha sozinha."
+            ),
             "selected": "Id da linha selecionada; liga a um campo do estado.",
             "on_expand": "`on_expand(state, id, aberto)`: troca a gravação automática de `expanded`.",
             "on_select": "`on_select(state, id)`: troca a gravação automática de `selected`.",

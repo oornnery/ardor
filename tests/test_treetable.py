@@ -70,3 +70,19 @@ def test_duplicate_ids_raise():
 
 def test_no_selection_does_not_pick_a_row_called_none():
     assert TreeTable([TreeRow("None", ["x"])], COLS[:1]).props.get("selected") is None
+
+
+def test_unbound_expanded_sends_every_row_and_opens_locally():
+    tt = TreeTable(ROWS, COLS, expanded=("src",))
+    assert tt.props["local"] is True
+    assert [(r["id"], r["level"], r["parent"], r["open"]) for r in tt.props["rows"]] == [
+        ("src", 1, None, True),
+        ("app", 2, "src", False),
+        ("readme", 1, None, False),
+    ]
+    assert [r["id"] for r in TreeTable(ROWS, COLS).props["rows"]] == ["src", "app", "readme"]
+
+
+def test_bound_or_on_expand_keeps_only_visible_rows():
+    assert fresh().find("tt").props["local"] is False
+    assert TreeTable(ROWS, COLS, on_expand=lambda s, i, o: None).props["local"] is False
