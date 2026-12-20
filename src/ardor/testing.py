@@ -16,6 +16,7 @@ from __future__ import annotations
 import copy
 import time
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any, cast
 
 from .app import App
@@ -50,6 +51,9 @@ class FakeTransport:
 
     def open_path(self, path: str, *, reveal: bool) -> None:
         self.messages.append({"op": "open_path", "path": path, "reveal": reveal})
+
+    def media_url(self, path: Path) -> str:
+        return path.as_uri()
 
     def open_window(self, session: Session, name: str, options: dict[str, Any]) -> FakeTransport:
         """Another fake window; its "page" is ready at once, as a native window's would be."""

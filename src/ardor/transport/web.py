@@ -17,6 +17,7 @@ import mimetypes
 import os
 import queue
 import secrets
+import shutil
 import threading
 import time
 import webbrowser
@@ -25,9 +26,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from socketserver import TCPServer
 from typing import TYPE_CHECKING, Any
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, urlencode, urlparse
 
-from .. import reload, vendor
+from .. import media, reload, vendor
 from ..session import Session
 
 if TYPE_CHECKING:
@@ -45,9 +46,12 @@ KEEPALIVE_S = 15
 class WebTransport:
     native = False  # the browser has its own frame: without `frameless`, the TitleBar shows only the title
 
-    def __init__(self) -> None:
+    def __init__(self, token: str | None = None) -> None:
         self.outbox: queue.Queue[dict[str, Any] | None] = queue.Queue()
         self.server: ThreadingHTTPServer | None = None
+        self.token = token or secrets.token_urlsafe(
+            24
+        )  # `media_url` puts it in the URL: a media tag cannot send headers
 
     def send(self, message: dict[str, Any]) -> None:
         if message.get("op") == "mount":
@@ -60,6 +64,9 @@ class WebTransport:
 
     def file_dialog(self, kind: str, options: dict[str, Any]) -> Any:
         raise NotImplementedError("file dialogs only exist in native mode")
+
+    def media_url(self, path: Path) -> str:
+        return f"/media?{urlencode({'token': self.token, 'path': str(path)})}"
 
     def open_path(self, path: str, *, reveal: bool) -> None:
         """In the browser the server opens nothing on the machine of whoever is viewing the page."""
@@ -111,6 +118,9 @@ def _handler(session: Session, transport: WebTransport, token: str) -> type[Base
                     self._json(HTTPStatus.FORBIDDEN, {"error": "token"})
                     return
                 self._stream()
+                return
+            if path == "/media":
+                self._media()
                 return
             self._static(path)
 
@@ -167,6 +177,31 @@ def _handler(session: Session, transport: WebTransport, token: str) -> type[Base
                 except OSError:
                     return  # the tab closed; the next one mounts from scratch with /api/ready
 
+        def _media(self) -> None:
+            """A file of `App(media=...)`, for `<audio>`, `<video>` and `<img>`; it needs the token like the API."""
+            if not self._authorized():
+                self._json(HTTPStatus.FORBIDDEN, {"error": "token"})
+                return
+            try:
+                file = media.resolve(parse_qs(urlparse(self.path).query).get("path", [""])[0], session.app.media)
+                size = file.stat().st_size
+                source = file.open("rb")
+            except ValueError, OSError:
+                self._json(HTTPStatus.NOT_FOUND, {"error": "not found"})
+                return
+            with source:
+                self.send_response(HTTPStatus.OK)
+                self.send_header("Content-Type", mimetypes.guess_type(file.name)[0] or "application/octet-stream")
+                self.send_header("Content-Length", str(size))
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.send_header("Content-Security-Policy", "sandbox")  # an .html in the folder does not run as the app
+                self.end_headers()
+                try:
+                    shutil.copyfileobj(source, self.wfile)
+                except OSError:
+                    return  # the player closed the connection (seek, pause)
+
         def _static(self, path: str) -> None:
             root, name = STATIC, "index.html" if path in {"", "/"} else path.lstrip("/")
             if name.startswith("vendor/"):  # /vendor/<lib>/...: only inside the installed extra's folder
@@ -202,7 +237,7 @@ def run_web(app: App[Any], *, port: int = 0, smoke: float | None = None, headles
     # tests, CI and --headless do not open the browser
     open_browser = not (headless or os.environ.get("ARDOR_NO_BROWSER"))
     token = secrets.token_urlsafe(24)
-    transport = WebTransport()
+    transport = WebTransport(token)
     session = Session(app, transport)
     if app.dev:
         reload.watch(session)

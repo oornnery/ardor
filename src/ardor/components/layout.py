@@ -184,6 +184,8 @@ class NavItem(Node):
     """Sidebar item. `active` marks the current page; `value=` goes to `on_click`.
 
     `to="orders"` goes to the `App(pages=...)` page and marks the item active on its own.
+    `badge=3` (or text) shows a badge at the right of the label, a dot on the icon when the sidebar is collapsed,
+    and goes into the accessible name ("Messages, 3"); `0`, `None` and `""` hide it.
     """
 
     kind = "nav-item"
@@ -197,12 +199,22 @@ class NavItem(Node):
         on_click: Handler | None = None,
         value: Any = UNSET,
         to: str | None = None,
+        badge: int | str | None = None,
         **props: Any,
     ) -> None:
+        valid = badge is None or isinstance(badge, str) or (isinstance(badge, int) and badge >= 0)
+        if isinstance(badge, bool) or not valid:
+            raise ValueError(f"NavItem: badge must be an int >= 0, a text or None, got {badge!r}")
         if to is not None:
             on_click, value = go, to
         active = is_current(to) if active is None else active
-        super().__init__(text=text, icon=icon_svg(icon) if icon else None, active=bool(active), **props)
+        super().__init__(
+            text=text,
+            icon=icon_svg(icon) if icon else None,
+            active=bool(active),
+            badge=str(badge or "") or None,
+            **props,
+        )
         self.on("click", on_click, value)
 
 

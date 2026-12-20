@@ -2,7 +2,12 @@
 
 from __future__ import annotations
 
-from urllib.parse import quote
+import atexit
+import shutil
+import tempfile
+from functools import cache
+from pathlib import Path
+from urllib.parse import quote, unquote
 
 
 def landscape(sky: str, hill: str) -> str:
@@ -34,3 +39,13 @@ def portrait(bg: str) -> str:
 AVATAR = portrait("#94a3b8")
 AVATAR_WARM = portrait("#fb923c")
 AVATAR_GREEN = portrait("#4ade80")
+
+
+@cache
+def sample_folder() -> Path:
+    """A temporary folder with `photo.svg`: the folder `App(media=[...])` allows, for the `media_url` demo."""
+    folder = Path(tempfile.mkdtemp(prefix="ardor-showcase-"))
+    atexit.register(shutil.rmtree, folder, ignore_errors=True)
+    svg = unquote(PHOTO.removeprefix("data:image/svg+xml,"))
+    (folder / "photo.svg").write_text(svg, encoding="utf-8")
+    return folder

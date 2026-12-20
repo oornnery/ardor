@@ -7,7 +7,7 @@ escaped according to where it lands:
 - attribute value → quoted and escaped; `True`/`False`/`None` turn the attribute on or off; list in
   `class`, dict in `style`;
 - `on*=` → only accepts a Python function, which becomes a handler (`<button onclick={Dash.save}>`);
-- `href`/`src` → rejects `javascript:` and `data:` (except images);
+- `href`/`src` → rejects `javascript:` and `data:` (except images); `src` also takes what `media_url()` returns;
 - t-string inside a t-string, or a list of them → trusted structure, goes in unescaped;
 - `raw("...")` → the only way to skip escaping.
 """
@@ -20,6 +20,7 @@ from collections.abc import Callable, Iterable
 from string.templatelib import Interpolation, Template
 from typing import Any
 
+from .media import Url
 from .tree import Node
 
 _ATTR_BEFORE = re.compile(r"([a-zA-Z_:][-a-zA-Z0-9_:.]*)=([\"']?)$")
@@ -65,7 +66,8 @@ def _attr(name: str, value: object, handlers: dict[str, Callable[..., Any]]) -> 
     elif isinstance(value, (list, tuple)) and lower == "class":
         value = " ".join(str(v) for v in value if v)
     text = str(value)
-    if lower in _URL_ATTRS and not _SAFE_URL.match(text.strip()):
+    local = lower == "src" and isinstance(value, Url)  # `media_url()` in a native window
+    if lower in _URL_ATTRS and not (local or _SAFE_URL.match(text.strip())):
         raise ValueError(f"URL rejected in {name}=: {text!r}")
     return f'{name}="{html.escape(text, quote=True)}"'
 

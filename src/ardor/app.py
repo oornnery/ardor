@@ -15,12 +15,14 @@ import logging
 import sys
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
+from os import PathLike
 from pathlib import Path
 from typing import Any, ClassVar, Literal, cast
 
 from . import reload
 from .components.overlay import MenuItem, MenuSeparator
 from .effects import MAIN, Outlet
+from .media import folders as media_folders
 from .state import State
 from .theme import contrast_warnings, theme_css
 from .tree import UNSET, Node
@@ -125,6 +127,7 @@ class App[S: State]:
         min_size: tuple[int, int] = (480, 360),
         frameless: bool = False,
         dev: bool = False,
+        media: Iterable[str | PathLike[str]] = (),
     ) -> None:
         if not isinstance(state, State):
             raise TypeError("App takes a State instance: App(Dash(), view)")
@@ -165,6 +168,7 @@ class App[S: State]:
         self.min_size = min_size
         self.frameless = frameless  # native only: no system frame; the view adds a TitleBar
         self.dev = dev
+        self.media = media_folders(media)  # the folders `media_url()` may serve
         self._theme_css = theme_css(self.tokens, self.tokens_dark)
         for warning in contrast_warnings(self.tokens, self.tokens_dark):
             log.warning(warning)

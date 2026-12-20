@@ -170,14 +170,18 @@ def text_page(s):
         "Plain text. A `str` yielded by the view already becomes a `Text`; the component sets size, weight and color.",
         demo(text_basic, "Default", "`muted` fades the color and `weight` thickens the letters."),
         demo(text_sizes, "Sizes", "From `xs` to `4xl`; without `size` it is the base size."),
-        demo(text_mono_truncate, "Code and truncation", "`mono` suits IDs; `truncate` cuts with an ellipsis."),
+        demo(
+            text_mono_truncate,
+            "Code and truncation",
+            "`mono` suits IDs; `truncate` cuts with an ellipsis and hover shows the whole text.",
+        ),
         props={
             "text": "The content; any value becomes text.",
             "size": "`xs`, `sm`, `lg`, `xl`, `2xl`, `3xl` or `4xl`; with no value, the base size.",
             "weight": "`medium`, `semibold` or `bold`.",
             "muted": "Faded color, for supporting text.",
             "mono": "Monospaced font.",
-            "truncate": "Cuts what overflows the width, with an ellipsis.",
+            "truncate": "Cuts what overflows the width, with an ellipsis; while cut, the whole text is the hover hint.",
         },
     )
 

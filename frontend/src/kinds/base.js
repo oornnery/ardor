@@ -9,6 +9,7 @@ function textClasses(el, p) {
   for (const c of TEXT_CLASSES) el.classList.toggle(c, !!p[c]);
   el.dataset.size = p.size || "";
   el.dataset.weight = p.weight || "";
+  if (p.truncate || el._cut) UI.cutTip(el);
 }
 
 UI.kind("text", {
@@ -19,8 +20,10 @@ UI.kind("text", {
     return el;
   },
   update(el, prop, value, node) {
-    if (prop === "text") el.textContent = value ?? "";
-    else if (["muted", "truncate", "size", "weight", "mono"].includes(prop)) textClasses(el, node.p);
+    if (prop === "text") {
+      el.textContent = value ?? "";
+      if (node.p.truncate) UI.cutTip(el);
+    } else if (["muted", "truncate", "size", "weight", "mono"].includes(prop)) textClasses(el, node.p);
     else return false;
     return true;
   },

@@ -232,6 +232,7 @@ GROUPS: dict[str, Group] = {
                 "save_file",
                 "pick_folder",
                 "open_path",
+                "media_url",
                 "quit_app",
                 "lazy",
             ),

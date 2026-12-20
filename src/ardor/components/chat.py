@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import mimetypes
+from html import escape
 from pathlib import Path
 from typing import Any, Literal
 
@@ -116,8 +117,14 @@ class Chat(Node):
         super().__init__(*messages, empty=empty, **props)
 
 
+def _plain(text: str) -> str:
+    """Text as HTML: escaped, with the line breaks kept."""
+    return "<p>" + "<br>".join(escape(line) for line in text.splitlines()) + "</p>" if text else ""
+
+
 class ChatMessage(Node):
-    """A message. `text` is Markdown (code with a copy button). The user sits on the right, in a bubble;
+    """A message. `text` is Markdown (code with a copy button); `markdown=False` shows it as plain text
+    (escaped, line breaks kept). The user sits on the right, in a bubble;
     the assistant on the left, without a bubble; `system` is a centered notice.
 
     `avatar` is an image (`src`) or `True` for the initials of `name`. `pending=True` shows three animated
@@ -140,6 +147,7 @@ class ChatMessage(Node):
         avatar: str | bool | None = None,
         time: str | None = None,
         pending: bool = False,
+        markdown: bool = True,
         on_copy: bool = False,
         on_retry: Handler | None = None,
         on_edit: Handler | None = None,
@@ -149,6 +157,8 @@ class ChatMessage(Node):
     ) -> None:
         if role not in _ROLES:
             raise ValueError(f"ChatMessage: role must be 'user', 'assistant' or 'system', got {role!r}")
+        if not isinstance(markdown, bool):
+            raise ValueError(f"ChatMessage: markdown must be True or False, got {markdown!r}")
         if on_edit and role != "user":
             raise ValueError("ChatMessage: on_edit only applies to role='user'")
         if feedback is not None and feedback not in _FEEDBACK:
@@ -156,7 +166,7 @@ class ChatMessage(Node):
         super().__init__(
             *actions,
             text=text,
-            html=render_markdown(text),
+            html=render_markdown(text) if markdown else _plain(text),
             role=role,
             name=name,
             avatar=avatar if isinstance(avatar, str) else None,

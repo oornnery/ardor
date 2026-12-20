@@ -19,12 +19,14 @@ from itertools import count
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
+from .media import Url
 from .tree import UNSET, current_builder
 
 if TYPE_CHECKING:
     from .session import Session
 
 type Handler = Callable[..., Any]
+type MediaUrl = Callable[[str | os.PathLike[str]], str]
 type Tone = Literal["default", "success", "warning", "destructive", "info"]
 MAIN = "main"  # the name of the main window
 
@@ -39,6 +41,7 @@ class Effects:
     page: str | None = None  # the page at the start of the handler, for `current_page()`
     window: str = MAIN  # the window the event came from: screen effects go to it
     windows: frozenset[str] = frozenset({MAIN})  # the windows open at the start of the handler, for `window_open()`
+    media: MediaUrl | None = None  # `Session.media_url`, for `media_url()`
 
 
 @dataclass(frozen=True)
@@ -49,6 +52,7 @@ class Frame:
     title: str
     frameless: bool
     windows: frozenset[str]
+    media: MediaUrl | None = None
 
 
 _current: ContextVar[Effects] = ContextVar("ardor_effects")
@@ -299,9 +303,12 @@ def set_title(title: str) -> None:
 
 
 def window(
-    action: Literal["minimize", "maximize", "restore", "toggle_maximize", "focus", "fullscreen", "on_top", "off_top"],
+    action: Literal[
+        "minimize", "maximize", "restore", "toggle_maximize", "focus", "fullscreen", "on_top", "off_top", "hide", "show"
+    ],
 ) -> None:
-    """Control the window the event came from (native mode only)."""
+    """Control the window the event came from (native mode only). `"hide"` takes it off the screen without closing it;
+    `"show"` brings it back (from a timer or a shortcut, as a hidden window gets no clicks)."""
     _sink("window").actions.append(lambda session: session.screen.transport.window(action, None))
 
 
@@ -314,6 +321,18 @@ def keep_open() -> None:
     """Inside the `App`'s `on_close`: cancel closing the window (to minimize or hide instead of closing).
     `quit_app()` and the main window's `close_window()` really close, without passing through here."""
     _sink("keep_open").actions.append(lambda session: setattr(session, "keep", True))
+
+
+def media_url(path: str | os.PathLike[str]) -> str:
+    """URL a page can load (`Image(media_url(p))`, `<audio src={media_url(p)}>`) for a local file. The file must be
+    inside a folder of `App(media=[...])`: otherwise, or with no folders, `ValueError`. Works in a view and in a
+    handler. On `--web` the URL carries the run's token and only lasts while the app runs. There is no `Range`
+    support: seeking in a long video may not work in the browser."""
+    frame, sink = _frame.get(), _current.get(None)
+    media = frame.media if frame is not None else sink.media if sink is not None else None
+    if media is None:
+        raise RuntimeError("media_url() only works in a view or a handler")
+    return Url(media(path))
 
 
 def _existing(name: str, path: str | os.PathLike[str]) -> str:

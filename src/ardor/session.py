@@ -14,6 +14,7 @@ from __future__ import annotations
 import asyncio
 import inspect
 import logging
+import os
 import queue
 import threading
 import traceback
@@ -22,8 +23,10 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, field
 from functools import cache
 from itertools import count
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol
 
+from . import media
 from .effects import BACK, FORWARD, MAIN, Effects, Frame, _current, _frame, _route
 from .state import State, field_names, find_path, read_path, write_path
 from .tree import UNSET, Callback, Node, build, diff, iter_nodes
@@ -45,6 +48,7 @@ class Transport(Protocol):
     def open_window(self, session: Session, name: str, options: dict[str, Any]) -> Transport: ...
     def close(self) -> None: ...
     def open_path(self, path: str, *, reveal: bool) -> None: ...
+    def media_url(self, path: Path) -> str: ...
 
 
 @dataclass(eq=False)
@@ -417,11 +421,21 @@ class Session:
 
     def _effects(self, window: str | None = None) -> Effects:
         window = window or self.origin
-        return Effects(pages=tuple(self.app.pages), page=self.page, window=window, windows=frozenset(self.screens))
+        return Effects(
+            pages=tuple(self.app.pages),
+            page=self.page,
+            window=window,
+            windows=frozenset(self.screens),
+            media=self.media_url,
+        )
+
+    def media_url(self, path: str | os.PathLike[str]) -> str:
+        """The URL the page uses for a file in `App(media=...)`; `ValueError` for any other."""
+        return self.transport.media_url(media.resolve(path, self.app.media))
 
     def _build(self, screen: Screen) -> tuple[Node, Any]:
         route = _route.set((self.page, self.app.pages[self.page]) if self.page is not None else None)
-        frame = _frame.set(Frame(screen.name, screen.title, screen.frameless, frozenset(self.screens)))
+        frame = _frame.set(Frame(screen.name, screen.title, screen.frameless, frozenset(self.screens), self.media_url))
         try:
             return build(screen.view, self.state, screen.lazy_cache, screen.tables)
         finally:
