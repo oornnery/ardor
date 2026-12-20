@@ -346,7 +346,7 @@ The full design, with the heavy alternatives and the prototype measurements, is 
 
 ## Project status
 
-Version 0.0.35. On PyPI the package is called `pyardor` (`pip install 'pyardor[qt]'`); the import is `ardor`. History by version in [`CHANGELOG.md`](CHANGELOG.md).
+Version 0.0.36. On PyPI the package is called `pyardor` (`pip install 'pyardor[qt]'`); the import is `ardor`. History by version in [`CHANGELOG.md`](CHANGELOG.md).
 
 ### What exists
 
