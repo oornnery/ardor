@@ -284,6 +284,7 @@ def _allow_remote(win: webview.Window) -> None:
         page.settings().setAttribute(attribute.LocalContentCanAccessRemoteUrls, True)
         # enabling the network resets the file access inherited from the profile: without it vendor/ (leaflet.css) fails
         page.settings().setAttribute(attribute.LocalContentCanAccessFileUrls, True)
+        page.settings().setAttribute(attribute.ScrollAnimatorEnabled, True)  # off by default: the wheel jumps in steps
 
         def permit(url: Any, feature: Any) -> None:  # only copy and paste pass; camera, microphone and the rest do not
             # only the app itself (local file): an outside page that enters the window cannot read the clipboard
