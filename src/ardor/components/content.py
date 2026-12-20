@@ -15,6 +15,7 @@ from ..icons import icon_svg
 from ..tree import UNSET, Node, bind
 from ._validate import _clean_number
 from .markdown import code_block, inline_html, render_markdown
+from .overlay import Tooltip
 
 type Handler = Callable[..., Any]
 type Tone = Literal["default", "secondary", "outline", "success", "warning", "destructive", "info"]
@@ -143,6 +144,32 @@ class Avatar(Node):
         if isinstance(size, bool) or not (size in ("sm", "md", "lg") or isinstance(size, int | float)):
             raise ValueError(f"Avatar: size é 'sm', 'md', 'lg' ou um número, veio {size!r}")
         super().__init__(src=src, initials=_initials(name), name=name, size=size, **props)
+
+
+class AvatarGroup(Node):
+    """Avatares sobrepostos: `AvatarGroup(Avatar(...), Avatar(...), max=4, size="sm")`.
+
+    Passando de `max`, o resto vira um "+N" com a dica dos nomes. `size` (o do `Avatar`) vale para todos.
+    """
+
+    kind = "avatar-group"
+
+    def __init__(self, *avatars: Avatar, max: int = 4, size: AvatarSize | None = None, **props: Any) -> None:
+        if isinstance(max, bool) or not isinstance(max, int) or max < 1:
+            raise ValueError(f"AvatarGroup: max deve ser um inteiro >= 1, veio {max!r}")
+        if not all(isinstance(a, Avatar) for a in avatars):
+            raise ValueError("AvatarGroup: os filhos devem ser Avatar")
+        if size is not None:
+            Avatar(size=size)  # valida o tamanho como o Avatar
+            for avatar in avatars:
+                avatar.props["size"] = size
+        shown, hidden = avatars[:max], avatars[max:]
+        children: list[Node] = list(shown)
+        if hidden:
+            names = ", ".join(a.props["name"] for a in hidden if a.props.get("name"))
+            more = Avatar(name=f"+{len(hidden)}", size=size or "md")
+            children.append(Tooltip(more, names) if names else more)
+        super().__init__(*children, **props)
 
 
 class Image(Node):

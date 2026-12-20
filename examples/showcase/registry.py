@@ -60,6 +60,7 @@ GROUPS: dict[str, Group] = {
                 "Tags",
                 "Calendar",
                 "DatePicker",
+                "TimePicker",
                 "ColorPicker",
                 "InputOTP",
                 "Rating",
@@ -116,6 +117,7 @@ GROUPS: dict[str, Group] = {
                 "Image",
                 "Kbd",
                 "Code",
+                "Diff",
                 "Markdown",
                 "Empty",
                 "Skeleton",
@@ -236,6 +238,8 @@ COVERED: dict[str, str] = {
     "TableState": "DataTable", "ChatThinking": "ChatMessage", "ChatTool": "ChatMessage",
     "ChatSuggestions": "Chat", "TreeItem": "Tree", "Marker": "Map", "Look": "Appearance",
     "close_window": "open_window", "window_open": "open_window",
+    "AvatarGroup": "Avatar",
+    "unmask": "Input",
     "KanbanCard": "Kanban", "KanbanColumn": "Kanban", "KanbanMove": "Kanban", "TourStep": "Tour",
 }  # fmt: skip
 # Nomes públicos que não são componentes (a base da lib).

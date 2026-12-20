@@ -18,11 +18,13 @@ from .pages.chrome import ChromeState
 from .pages.content import ContentState
 from .pages.custom import CustomState
 from .pages.data import DataState
+from .pages.diff import DiffState
 from .pages.effects import EffectsState
 from .pages.external import EmbedsState
 from .pages.inputs import InputsState
 from .pages.layout import LayoutState
 from .pages.overlay import OverlayState
+from .pages.timepicker import TimeState
 from .pages.transfer import TransferState
 from .pages.windows import WindowsState
 
@@ -51,8 +53,10 @@ class Showcase(State):
     layout: LayoutState = LayoutState()
     content: ContentState = ContentState()
     data: DataState = DataState()
+    diff: DiffState = DiffState()
     board: BoardState = BoardState()
     transfer: TransferState = TransferState()
+    timepicker: TimeState = TimeState()
 
     def toggle_sidebar(self) -> None:
         self.collapsed = not self.collapsed
