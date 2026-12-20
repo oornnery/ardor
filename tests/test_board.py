@@ -96,6 +96,21 @@ def test_without_on_move_the_board_is_read_only():
         t.send("kb", "move", ["1", "a", 0])
 
 
+def test_on_open_receives_the_card_and_refuses_unknown_ids():
+    opened = []
+
+    class S(State):
+        def open(self, card: KanbanCard) -> None:
+            opened.append(card)
+
+    t = Tester(App(S(), lambda s: Kanban(COLUMNS, on_open=S.open, key="kb")))
+    card = COLUMNS[0].cards[0]
+    t.send("kb", "open", card.id)
+    assert opened == [card]
+    t.send("kb", "open", "nope")
+    assert opened == [card]
+
+
 def test_duplicate_ids_raise():
     with pytest.raises(ValueError, match="unique"):
         Kanban([KanbanColumn("a", "A", (KanbanCard("1", "x"),)), KanbanColumn("b", "B", (KanbanCard("1", "y"),))])

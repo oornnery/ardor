@@ -42,6 +42,11 @@ function kanbanCardEl(el, card) {
     box.setAttribute("aria-roledescription", "draggable card");
     box.addEventListener("pointerdown", (ev) => kanbanPointer(el, box, ev));
   }
+  if (p.openable) {
+    box.classList.add("openable");
+    // a drag also ends in a click: only a press that did not move opens
+    box.addEventListener("click", () => !el._dragged && UI.emit(el._node.id, "open", card.id));
+  }
   box.addEventListener("keydown", (ev) => kanbanKey(el, box, ev));
   return box;
 }
@@ -73,7 +78,8 @@ function kanbanRender(el) {
   for (const card of el._board.querySelectorAll(".ui-kanban-card")) {
     card.classList.toggle("grabbed", card.dataset.card === grabbed);
   }
-  if (focused) el._board.querySelector(`[data-card="${CSS.escape(focused)}"]`)?.focus();
+  // dropped with the mouse: the card is already under the pointer, focusing must not scroll the page
+  if (focused) el._board.querySelector(`[data-card="${CSS.escape(focused)}"]`)?.focus({ preventScroll: !grabbed });
   el._rendering = false;
 }
 
@@ -151,7 +157,10 @@ function kanbanKey(el, card, ev) {
   const arrow = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(ev.key);
   const movable = el._node.p.movable;
   if (!el._grab) {
-    if (movable && (ev.key === " " || ev.key === "Enter")) {
+    if (ev.key === "Enter" && el._node.p.openable) {
+      ev.preventDefault();
+      UI.emit(el._node.id, "open", id);
+    } else if (movable && (ev.key === " " || ev.key === "Enter")) {
       ev.preventDefault();
       const at = kanbanFind(el._cols, id);
       el._grab = { id, from: at };
@@ -190,6 +199,7 @@ function kanbanPointer(el, card, ev) {
   const shifts = new Map();
   let to = from;
   let moving = false;
+  el._dragged = false;
   let last = ev;
   const move = (e) => {
     if (e.type === "scroll") e = last;
@@ -201,6 +211,7 @@ function kanbanPointer(el, card, ev) {
     if (!moving && Math.hypot(dx, dy) < KANBAN_START) return;
     if (!moving) {
       moving = true;
+      el._dragged = true;
       el.classList.add("reordering");
       card.classList.add("dragging");
     }

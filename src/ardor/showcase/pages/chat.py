@@ -25,6 +25,7 @@ from ardor import (
 from ..kit import demo, page
 from ..registry import docs
 from ._media import portrait
+from .chat_llm import INPUT_DEMOS, INPUT_PROPS, MESSAGE_DEMOS, MESSAGE_PROPS
 
 BOT = "Assistant"
 REPLY = (
@@ -392,6 +393,7 @@ def chat_message_page(s):
         ),
         demo(message_pending, "Thinking", "`pending=True` shows three animated dots.", width=30),
         demo(message_plain, "Plain text", "`markdown=False` escapes the text and keeps the line breaks.", width=44),
+        *MESSAGE_DEMOS,
         props={
             "text": "The content, in Markdown (code blocks have a copy button).",
             "role": "'user', 'assistant' (default) or 'system'.",
@@ -406,8 +408,10 @@ def chat_message_page(s):
             "on_feedback": "Handler that receives 'up' or 'down'.",
             "feedback": "'up' or 'down': the thumb marked now.",
             "ChatThinking(text)": "Collapsible reasoning, in Markdown. `open`, `duration` (seconds) and `pending`.",
-            "ChatTool(name)": "Tool call. `status` ('running', 'done', 'error'), `input` and `output`.",
+            "ChatTool(name)": "Tool call. `status` ('running', 'waiting', 'done', 'error'), `input` and `output`.",
+            **MESSAGE_PROPS,
         },
+        also=("ChatSources",),
     )
 
 
@@ -458,6 +462,7 @@ def chat_input_page(s):
             "path only in the native app.",
             width=36,
         ),
+        *INPUT_DEMOS,
         props={
             "target": "The draft: a state `Field` (`s.chat.composer`) or a fixed text.",
             "on_submit": "Handler that receives the sent text. Storing and clearing the draft is up to it.",
@@ -469,5 +474,7 @@ def chat_input_page(s):
             "on_attach": "Handler that receives the files (name, size, type and, in native, path). Wires the clip, "
             "image paste and file drop.",
             "on_remove": "Handler that receives the index of the removed attachment.",
+            **INPUT_PROPS,
         },
+        also=("ChatUsage",),
     )

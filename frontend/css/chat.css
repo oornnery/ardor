@@ -405,6 +405,7 @@
 
   /* Send field */
   .ui-chat-input {
+    position: relative;
     display: flex;
     flex-wrap: wrap;
     align-items: flex-end;

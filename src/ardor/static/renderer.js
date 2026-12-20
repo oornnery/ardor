@@ -1773,6 +1773,11 @@ function kanbanCardEl(el, card) {
     box.setAttribute("aria-roledescription", "draggable card");
     box.addEventListener("pointerdown", (ev) => kanbanPointer(el, box, ev));
   }
+  if (p.openable) {
+    box.classList.add("openable");
+    // a drag also ends in a click: only a press that did not move opens
+    box.addEventListener("click", () => !el._dragged && UI.emit(el._node.id, "open", card.id));
+  }
   box.addEventListener("keydown", (ev) => kanbanKey(el, box, ev));
   return box;
 }
@@ -1804,7 +1809,8 @@ function kanbanRender(el) {
   for (const card of el._board.querySelectorAll(".ui-kanban-card")) {
     card.classList.toggle("grabbed", card.dataset.card === grabbed);
   }
-  if (focused) el._board.querySelector(`[data-card="${CSS.escape(focused)}"]`)?.focus();
+  // dropped with the mouse: the card is already under the pointer, focusing must not scroll the page
+  if (focused) el._board.querySelector(`[data-card="${CSS.escape(focused)}"]`)?.focus({ preventScroll: !grabbed });
   el._rendering = false;
 }
 
@@ -1882,7 +1888,10 @@ function kanbanKey(el, card, ev) {
   const arrow = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(ev.key);
   const movable = el._node.p.movable;
   if (!el._grab) {
-    if (movable && (ev.key === " " || ev.key === "Enter")) {
+    if (ev.key === "Enter" && el._node.p.openable) {
+      ev.preventDefault();
+      UI.emit(el._node.id, "open", id);
+    } else if (movable && (ev.key === " " || ev.key === "Enter")) {
       ev.preventDefault();
       const at = kanbanFind(el._cols, id);
       el._grab = { id, from: at };
@@ -1921,6 +1930,7 @@ function kanbanPointer(el, card, ev) {
   const shifts = new Map();
   let to = from;
   let moving = false;
+  el._dragged = false;
   let last = ev;
   const move = (e) => {
     if (e.type === "scroll") e = last;
@@ -1932,6 +1942,7 @@ function kanbanPointer(el, card, ev) {
     if (!moving && Math.hypot(dx, dy) < KANBAN_START) return;
     if (!moving) {
       moving = true;
+      el._dragged = true;
       el.classList.add("reordering");
       card.classList.add("dragging");
     }
@@ -2735,8 +2746,428 @@ UI.chartTips = (el) => {
   });
 };
 
+// ---- src/kinds/chat-blocks.js
+// Chat agent and answer blocks: thinking, tools (with approval), suggestions, sources, usage and message extras.
+
+// ---------------------------------------------------------------- agent blocks
+
+/** Collapsible `<details>` with title and body, the skeleton of ChatThinking and ChatTool. */
+function chatBlock(kind) {
+  const el = UI.h("details", `ui-chat-block ${kind}`);
+  const summary = UI.h("summary", "ui-chat-block-summary");
+  el._label = UI.h("span", "ui-chat-block-label");
+  el._body = UI.h("div", "ui-chat-block-body");
+  summary.append(el._label, UI.glyph("span", "ui-chat-chevron", "down", 14));
+  el.append(summary, el._body);
+  el._summary = summary;
+  return el;
+}
+
+function paintThinking(el, p) {
+  el._body.innerHTML = p.html || "";
+  el._body.hidden = !p.html;
+  el.classList.toggle("pending", !!p.pending);
+  let label = "Thought";
+  if (p.pending) label = "Thinking…";
+  else if (p.duration != null) label = `Thought for ${Number(p.duration.toFixed(1))}s`;
+  el._label.textContent = label;
+  const want = !!p.pending || !!p.open; // thinking opens; once done, goes back to what `open` asks
+  if (el._want !== want) el.open = want; // the text grows without closing what the person opened or closed
+  el._want = want;
+}
+
+UI.kind("chat-thinking", {
+  leaf: true,
+  create(node) {
+    const el = chatBlock("ui-chat-thinking");
+    el._body.classList.add("ui-markdown");
+    paintThinking(el, node.p);
+    return el;
+  },
+  update(el, _prop, _value, node) {
+    paintThinking(el, node.p);
+    return true;
+  },
+});
+
+const TOOL_GLYPH = { waiting: "info", done: "check", error: "destructive" };
+const TOOL_STATE = { running: "Running", waiting: "Waiting for approval", done: "Done", error: "Error" };
+
+function toolSection(title, code) {
+  const box = UI.h("div", "ui-chat-tool-section");
+  const pre = UI.h("pre", "ui-chat-tool-code");
+  pre.tabIndex = 0; // the block scrolls: needs focus for keyboard users
+  pre.append(UI.h("code", "", code));
+  box.append(UI.h("div", "ui-chat-tool-title", title), pre);
+  return box;
+}
+
+function paintTool(el, p) {
+  const status = p.status || "running";
+  const asking = status === "waiting" && el.dataset.status !== "waiting";
+  el.dataset.status = status;
+  const wrench = UI.h("span", "ui-chat-tool-icon");
+  wrench.append(UI.icon(CHAT_ICONS.tool, 14));
+  el._label.replaceChildren(
+    status === "running" ? UI.h("span", "ui-spinner") : UI.glyph("span", "ui-chat-tool-state", TOOL_GLYPH[status], 14),
+    wrench,
+    UI.h("span", "ui-chat-tool-name", p.name || ""),
+    UI.h("span", "ui-chat-tool-status", TOOL_STATE[status]),
+  );
+  el._body.replaceChildren();
+  if (p.input != null) el._body.append(toolSection("Input", p.input));
+  if (p.output != null) el._body.append(toolSection(status === "error" ? "Error" : "Output", p.output));
+  if (status === "waiting" && (p.approve || p.deny)) el._body.append(toolApproval(el, p));
+  el.classList.toggle("static", !el._body.firstChild); // with no input or output there is nothing to open
+  if (!el._body.firstChild) el.open = false;
+  if (asking) el.open = true; // asks for approval: the input is in view
+}
+
+/** The Allow and Deny buttons of a tool that waits for approval (Python only listens to the ones it handles). */
+function toolApproval(el, p) {
+  const row = UI.h("div", "ui-chat-tool-approval");
+  row.setAttribute("role", "group");
+  row.setAttribute("aria-label", "Approval");
+  for (const [event, label, variant] of [
+    ["approve", "Allow", "default"],
+    ["deny", "Deny", "outline"],
+  ]) {
+    if (!p[event]) continue;
+    const btn = UI.h("button", `ui-button ${variant} sm`, label);
+    btn.type = "button";
+    btn.addEventListener("click", () => UI.emit(el._node.id, event));
+    row.append(btn);
+  }
+  return row;
+}
+
+UI.kind("chat-tool", {
+  leaf: true,
+  create(node) {
+    const el = chatBlock("ui-chat-tool");
+    paintTool(el, node.p);
+    return el;
+  },
+  update(el, _prop, _value, node) {
+    paintTool(el, node.p);
+    return true;
+  },
+});
+
+UI.kind("chat-suggestions", {
+  leaf: true,
+  create(node) {
+    const el = UI.h("div", "ui-chat-suggestions");
+    el.setAttribute("role", "group");
+    el.setAttribute("aria-label", "Suggestions");
+    paintSuggestions(el, node.p);
+    return el;
+  },
+  update(el, _prop, _value, node) {
+    paintSuggestions(el, node.p);
+    return true;
+  },
+});
+
+function paintSuggestions(el, p) {
+  el.replaceChildren(
+    ...(p.items || []).map((text) => {
+      const btn = UI.h("button", "ui-button outline sm ui-chat-suggestion", text);
+      btn.type = "button";
+      btn.addEventListener("click", () => UI.emit(el._node.id, "pick", text));
+      return btn;
+    }),
+  );
+}
+
+// ---------------------------------------------------------------- sources and usage
+
+UI.kind("chat-sources", {
+  leaf: true,
+  create(node) {
+    const el = UI.h("div", "ui-chat-sources");
+    el.setAttribute("role", "list");
+    el.setAttribute("aria-label", "Sources");
+    paintSources(el, node.p);
+    return el;
+  },
+  update(el, _prop, _value, node) {
+    paintSources(el, node.p);
+    return true;
+  },
+});
+
+function paintSources(el, p) {
+  el.replaceChildren();
+  (p.items || []).forEach((source, i) => {
+    if (!/^https?:\/\//i.test(source.url)) return; // Python already refused it; the same rule as Link
+    const link = UI.h("a", "ui-chat-source");
+    link.href = source.url;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.title = source.url;
+    link.setAttribute("role", "listitem");
+    link.append(
+      UI.h("span", "ui-chat-source-n", String(i + 1)),
+      UI.h("span", "ui-chat-source-title", source.title),
+      UI.h("span", "ui-chat-source-host", source.host),
+    );
+    el.append(link);
+  });
+  el.hidden = !el.firstChild;
+}
+
+const USAGE_RING =
+  '<circle class="ui-chat-usage-track" cx="12" cy="12" r="9"/><circle class="ui-chat-usage-fill" cx="12" cy="12" r="9" pathLength="100" stroke-dasharray="{pct} 100" transform="rotate(-90 12 12)"/>';
+
+UI.kind("chat-usage", {
+  leaf: true,
+  create(node) {
+    const p = node.p;
+    const el = UI.h("span", `ui-chat-usage${p.tone ? ` ${p.tone}` : ""}`);
+    el.setAttribute("role", "img");
+    el.setAttribute("aria-label", p.text || "");
+    el.append(UI.icon(USAGE_RING.replace("{pct}", Number(p.pct) || 0), 18));
+    return el;
+  },
+});
+
+// ---------------------------------------------------------------- message extras: meta line, files and versions
+
+UI.chatExtras = {
+  /** The muted meta line and the read-only attachment chips of a message. */
+  paint(el, p) {
+    const key = JSON.stringify([p.meta, p.attachments]);
+    if (el._extraKey === key) return; // a growing text does not redraw the chips
+    el._extraKey = key;
+    el._foot.replaceChildren(
+      ...(p.meta || []).map((item) => {
+        const span = UI.h("span", "ui-chat-foot-item");
+        if (item.icon) span.append(UI.icon(item.icon, 12));
+        span.append(item.text);
+        return span;
+      }),
+    );
+    el._foot.hidden = !el._foot.firstChild;
+    el._files.replaceChildren(...(p.attachments || []).map(chatChip));
+    el._files.hidden = !el._files.firstChild;
+  },
+  /** "‹ 2/3 ›" in the action bar; the arrows only work with `on_version`. */
+  version(bar, p, id) {
+    const [current, total] = p.version;
+    const box = UI.h("span", "ui-chat-version");
+    box.setAttribute("role", "group");
+    box.setAttribute("aria-label", "Answer versions");
+    const step = (label, glyph, to) => {
+      const btn = chatButton(label, UI.ICONS[glyph], () => UI.emit(id, "version", to));
+      btn.disabled = !p.switch || to < 1 || to > total;
+      return btn;
+    };
+    box.append(
+      step("Previous version", "left", current - 1),
+      UI.h("span", "ui-chat-version-count", `${current}/${total}`),
+      step("Next version", "right", current + 1),
+    );
+    bar.append(box);
+  },
+};
+
+// ---- src/kinds/chat-compose.js
+// Chat composer triggers: "/" opens the commands and "@" the mentions in a listbox above the field.
+// The list reuses the Select option rows (`formPaintList`, `formSetActive`, `formStep`) and `paletteText`.
+
+const COMPOSE_QUERY_MS = 150; // typing pause before `on_mention_query`, like CommandPalette's `on_query`
+const COMPOSE_QUERY_MAX = 200; // Python refuses longer text
+
+/** The trigger before the caret: "/" only at the very start of the text, "@" at the start or after a space. */
+function composeToken(ta) {
+  const before = ta.value.slice(0, ta.selectionStart);
+  const command = /^\/(\S*)$/.exec(before);
+  const mention = /(?:^|\s)@(\S*)$/.exec(before);
+  const hit = command || mention;
+  if (!hit || hit[1].length > COMPOSE_QUERY_MAX) return null;
+  return { kind: command ? "command" : "mention", query: hit[1], start: before.length - hit[1].length - 1 };
+}
+
+/** What the list shows: the commands or mentions matching the text (the app's own search is trusted as it is). */
+function composeItems(p, token) {
+  const mention = token.kind === "mention";
+  const all = (mention ? p.mentions : p.commands) || [];
+  const query = paletteText(token.query);
+  if (mention && p.search_mentions) return all;
+  return all.filter((item) => paletteText(`${item.name} ${item.description || ""}`).includes(query));
+}
+
+function composeOption(item, prefix) {
+  const label = UI.h("span", "ui-chat-pick");
+  label.append(UI.h("span", "ui-chat-pick-name", prefix + item.name));
+  if (item.description) label.append(UI.h("span", "ui-chat-pick-desc", item.description));
+  return { value: item.name, label, icon: item.icon, item };
+}
+
+function composeClose(el) {
+  const c = el._compose;
+  if (c.open) UI.setOpen(c.popup, false);
+  c.open = false;
+  c.sig = "";
+  el._ta.setAttribute("aria-expanded", "false");
+  el._ta.removeAttribute("aria-activedescendant");
+  composeSearch(el, "");
+}
+
+/** `on_mention_query`: the text after "@", sent after a pause (and "" when the list closes). */
+function composeSearch(el, text) {
+  const c = el._compose;
+  clearTimeout(c.timer);
+  if (!el._node.p.search_mentions || text === c.sent) return;
+  const send = () => {
+    c.sent = text;
+    UI.emit(el._node.id, "mention_query", text);
+  };
+  if (text === "") send();
+  else c.timer = setTimeout(send, COMPOSE_QUERY_MS);
+}
+
+function composeSay(el, count) {
+  el._compose.say.textContent = count ? `${count} ${count === 1 ? "result" : "results"}` : "No results";
+}
+
+function composePaint(el, items, prefix) {
+  const c = el._compose;
+  const options = items.map((item) => composeOption(item, prefix));
+  c.options = options;
+  if (options.length) formPaintList(c.popup, options, () => false, c.active);
+  else {
+    const empty = UI.h("div", "ui-option-empty", "No results");
+    empty.setAttribute("role", "presentation");
+    c.popup.replaceChildren(empty);
+  }
+  formSetActive(c.popup, el._ta, options.length ? c.active : -1);
+  composeSay(el, options.length);
+}
+
+/** Opens, updates or closes the list for what is before the caret. `force` repaints even if nothing was typed. */
+function composeRefresh(el, force = false) {
+  const c = el._compose;
+  const token = composeToken(el._ta);
+  const sig = token ? `${token.kind}|${token.start}|${token.query}` : "";
+  if (!token || c.dismissed === `${token.kind}|${token.start}`) {
+    if (!token) c.dismissed = "";
+    return composeClose(el);
+  }
+  const p = el._node.p;
+  const items = composeItems(p, token);
+  if (!items.length && !(token.kind === "mention" && p.search_mentions)) return composeClose(el);
+  if (sig === c.sig && !force) return;
+  if (token.kind === "mention") composeSearch(el, token.query);
+  const fresh = sig !== c.sig;
+  c.token = token;
+  c.sig = sig;
+  if (fresh) c.active = items.length ? 0 : -1;
+  c.active = Math.min(c.active, items.length - 1);
+  composePaint(el, items, token.kind === "command" ? "/" : "@");
+  if (!c.open) {
+    c.open = true;
+    UI.setOpen(c.popup, true);
+    el._ta.setAttribute("aria-expanded", "true");
+  }
+}
+
+function composePick(el, option) {
+  const c = el._compose;
+  const { token } = c;
+  const p = el._node.p;
+  if (!option || !token) return;
+  const run = token.kind === "command" && p.run_command;
+  const prefix = token.kind === "command" ? "/" : "@";
+  const ta = el._ta;
+  ta.setRangeText(run ? "" : `${prefix}${option.value} `, token.start, ta.selectionStart, "end");
+  composeClose(el);
+  ta.dispatchEvent(new Event("input", { bubbles: true })); // grows, enables Send, sends the draft
+  if (run) {
+    ta._typing.flush(); // Python has the text without the token before the command runs
+    UI.emit(el._node.id, "command", option.value);
+  }
+  ta.focus();
+}
+
+function composeKey(el, ev) {
+  const c = el._compose;
+  if (!c.open || ev.isComposing) return;
+  const { key } = ev;
+  const stop = () => {
+    ev.preventDefault();
+    ev.stopImmediatePropagation();
+  };
+  if ((key === "ArrowDown" || key === "ArrowUp") && c.options.length) {
+    stop();
+    c.active = formStep(c.options, c.active, key === "ArrowDown" ? 1 : -1);
+    formPaintList(c.popup, c.options, () => false, c.active);
+    formSetActive(c.popup, el._ta, c.active);
+  } else if ((key === "Enter" || key === "Tab") && !ev.shiftKey && c.options[c.active]) {
+    stop();
+    composePick(el, c.options[c.active]);
+  } else if (key === "Escape") {
+    stop();
+    c.dismissed = `${c.token.kind}|${c.token.start}`; // stays closed until the token changes
+    composeClose(el);
+  }
+}
+
+function composeAria(el) {
+  const p = el._node.p;
+  const on = !!(p.commands || p.mentions || p.search_mentions);
+  const ta = el._ta;
+  if (on) {
+    ta.setAttribute("role", "combobox");
+    ta.setAttribute("aria-autocomplete", "list");
+    ta.setAttribute("aria-haspopup", "listbox");
+    ta.setAttribute("aria-controls", el._compose.popup.id);
+    ta.setAttribute("aria-expanded", String(el._compose.open));
+  } else
+    for (const name of ["role", "aria-autocomplete", "aria-haspopup", "aria-controls", "aria-expanded"])
+      ta.removeAttribute(name);
+}
+
+UI.chatCompose = {
+  wire(el, node) {
+    const popup = UI.h("div", "ui-select-popup ui-chat-picks");
+    popup.id = `ui-chat-picks-${node.id}`;
+    popup.setAttribute("role", "listbox");
+    popup.setAttribute("aria-label", "Suggestions");
+    popup.hidden = true;
+    const say = UI.h("span", "ui-chat-sr");
+    say.setAttribute("role", "status");
+    el.append(popup, say);
+    el._compose = { popup, say, open: false, sig: "", active: -1, options: [], token: null, sent: "", dismissed: "" };
+    const ta = el._ta;
+    popup.addEventListener("mousedown", (ev) => ev.preventDefault()); // the field keeps the focus
+    popup.addEventListener("click", (ev) => {
+      const row = ev.target.closest(".ui-option");
+      if (row) composePick(el, el._compose.options[[...popup.querySelectorAll(".ui-option")].indexOf(row)]);
+    });
+    ta.addEventListener("keydown", (ev) => composeKey(el, ev), { capture: true });
+    ta.addEventListener("input", () => composeRefresh(el));
+    ta.addEventListener("click", () => composeRefresh(el));
+    ta.addEventListener("keyup", (ev) => {
+      if (["ArrowLeft", "ArrowRight", "Home", "End"].includes(ev.key)) composeRefresh(el);
+    });
+    ta.addEventListener("blur", () => composeClose(el));
+    queueMicrotask(() => composeAria(el)); // the node is only set on the element after `create`
+  },
+  refresh: (el) => composeRefresh(el),
+  /** The props that only change the lists: handled here so the field is not rebuilt (it would lose the focus). */
+  update(el, prop) {
+    if (!["commands", "mentions", "run_command", "search_mentions"].includes(prop)) return false;
+    composeAria(el);
+    composeRefresh(el, true);
+    return true;
+  },
+};
+
 // ---- src/kinds/chat.js
-// Chat: the conversation (scrolls and sticks to the end), messages, the send field and agent blocks.
+// Chat: the conversation (scrolls and sticks to the end), messages and the send field.
+// Agent blocks are in chat-blocks.js, the composer triggers in chat-compose.js.
 // `enableCopy` (content.js), `typing` (form.js) and `DROP_NATIVE` (extras.js) are top-level in the same bundle.
 
 const CHAT_STICK_PX = 48; // how far from the end still counts as "at the end"
@@ -2838,7 +3269,12 @@ function chatPaint(el, p) {
   text.innerHTML = p.html || "";
   text.hidden = !p.text || !!el._editing;
   enableCopy(text);
-  el._dots.hidden = !p.pending;
+  const status = typeof p.pending === "string" ? p.pending : "";
+  el._dots.hidden = !p.pending || !!status;
+  el._status.hidden = !status;
+  el._status.textContent = status;
+  el.toggleAttribute("data-streaming", !!p.streaming);
+  UI.chatExtras.paint(el, p);
   el.setAttribute("aria-busy", String(!!p.pending));
   el._bubble.hidden = !p.text && !p.pending && !el._editing;
   el._meta.replaceChildren();
@@ -2886,6 +3322,7 @@ function chatBar(el, node = el._node) {
   const id = node.id;
   const bar = el._bar;
   bar.replaceChildren();
+  if (p.version) UI.chatExtras.version(bar, p, id);
   if (p.copy) {
     const btn = chatButton("Copy", UI.ICONS.copy, () => {
       navigator.clipboard?.writeText(el._node.p.text || "");
@@ -2938,11 +3375,15 @@ UI.kind("chat-message", {
     el._dots.setAttribute("role", "status");
     el._dots.setAttribute("aria-label", "Responding");
     el._dots.append(UI.h("i"), UI.h("i"), UI.h("i"));
-    el._bubble.append(el._text, el._dots);
+    el._status = UI.h("span", "ui-chat-status");
+    el._status.setAttribute("role", "status");
+    el._bubble.append(el._text, el._dots, el._status);
+    el._files = UI.h("div", "ui-chat-chips ui-chat-files");
+    el._foot = UI.h("div", "ui-chat-foot");
     const actions = UI.h("div", "ui-chat-actions");
     el._bar = UI.h("div", "ui-chat-bar");
-    actions.append(el._bar);
-    body.append(el._meta, blocks, el._bubble, actions);
+    actions.append(el._foot, el._bar);
+    body.append(el._meta, blocks, el._files, el._bubble, actions);
     el.append(body);
     el._slot = chatSlot(blocks, actions);
     chatPaint(el, p);
@@ -2950,11 +3391,11 @@ UI.kind("chat-message", {
     return el;
   },
   update(el, prop, _value, node) {
-    if (["text", "html", "pending", "name", "time"].includes(prop)) {
+    if (["text", "html", "pending", "name", "time", "streaming", "meta", "attachments"].includes(prop)) {
       chatPaint(el, node.p);
       return true;
     }
-    if (["copy", "retry", "edit", "rate", "feedback"].includes(prop)) {
+    if (["copy", "retry", "edit", "rate", "feedback", "version", "switch"].includes(prop)) {
       chatBar(el);
       return true;
     }
@@ -2962,121 +3403,18 @@ UI.kind("chat-message", {
   },
 });
 
-// ---------------------------------------------------------------- agent blocks
-
-/** Collapsible `<details>` with title and body, the skeleton of ChatThinking and ChatTool. */
-function chatBlock(kind) {
-  const el = UI.h("details", `ui-chat-block ${kind}`);
-  const summary = UI.h("summary", "ui-chat-block-summary");
-  el._label = UI.h("span", "ui-chat-block-label");
-  el._body = UI.h("div", "ui-chat-block-body");
-  summary.append(el._label, UI.glyph("span", "ui-chat-chevron", "down", 14));
-  el.append(summary, el._body);
-  el._summary = summary;
-  return el;
-}
-
-function paintThinking(el, p) {
-  el._body.innerHTML = p.html || "";
-  el._body.hidden = !p.html;
-  el.classList.toggle("pending", !!p.pending);
-  let label = "Thought";
-  if (p.pending) label = "Thinking…";
-  else if (p.duration != null) label = `Thought for ${Number(p.duration.toFixed(1))}s`;
-  el._label.textContent = label;
-  const want = !!p.pending || !!p.open; // thinking opens; once done, goes back to what `open` asks
-  if (el._want !== want) el.open = want; // the text grows without closing what the person opened or closed
-  el._want = want;
-}
-
-UI.kind("chat-thinking", {
-  leaf: true,
-  create(node) {
-    const el = chatBlock("ui-chat-thinking");
-    el._body.classList.add("ui-markdown");
-    paintThinking(el, node.p);
-    return el;
-  },
-  update(el, _prop, _value, node) {
-    paintThinking(el, node.p);
-    return true;
-  },
-});
-
-const TOOL_STATE = { running: "Running", done: "Done", error: "Error" };
-
-function toolSection(title, code) {
-  const box = UI.h("div", "ui-chat-tool-section");
-  const pre = UI.h("pre", "ui-chat-tool-code");
-  pre.tabIndex = 0; // the block scrolls: needs focus for keyboard users
-  pre.append(UI.h("code", "", code));
-  box.append(UI.h("div", "ui-chat-tool-title", title), pre);
-  return box;
-}
-
-function paintTool(el, p) {
-  const status = p.status || "running";
-  el.dataset.status = status;
-  const wrench = UI.h("span", "ui-chat-tool-icon");
-  wrench.append(UI.icon(CHAT_ICONS.tool, 14));
-  el._label.replaceChildren(
-    status === "running"
-      ? UI.h("span", "ui-spinner")
-      : UI.glyph("span", "ui-chat-tool-state", status === "done" ? "check" : "destructive", 14),
-    wrench,
-    UI.h("span", "ui-chat-tool-name", p.name || ""),
-    UI.h("span", "ui-chat-tool-status", TOOL_STATE[status]),
-  );
-  el._body.replaceChildren();
-  if (p.input != null) el._body.append(toolSection("Input", p.input));
-  if (p.output != null) el._body.append(toolSection(status === "error" ? "Error" : "Output", p.output));
-  el.classList.toggle("static", !el._body.firstChild); // with no input or output there is nothing to open
-  if (!el._body.firstChild) el.open = false;
-}
-
-UI.kind("chat-tool", {
-  leaf: true,
-  create(node) {
-    const el = chatBlock("ui-chat-tool");
-    paintTool(el, node.p);
-    return el;
-  },
-  update(el, _prop, _value, node) {
-    paintTool(el, node.p);
-    return true;
-  },
-});
-
-UI.kind("chat-suggestions", {
-  leaf: true,
-  create(node) {
-    const el = UI.h("div", "ui-chat-suggestions");
-    el.setAttribute("role", "group");
-    el.setAttribute("aria-label", "Suggestions");
-    paintSuggestions(el, node.p);
-    return el;
-  },
-  update(el, _prop, _value, node) {
-    paintSuggestions(el, node.p);
-    return true;
-  },
-});
-
-function paintSuggestions(el, p) {
-  el.replaceChildren(
-    ...(p.items || []).map((text) => {
-      const btn = UI.h("button", "ui-button outline sm ui-chat-suggestion", text);
-      btn.type = "button";
-      btn.addEventListener("click", () => UI.emit(el._node.id, "pick", text));
-      return btn;
-    }),
-  );
+/** A file chip (icon, name, size); the field adds the remove button, the message leaves it read-only. */
+function chatChip(file) {
+  const chip = UI.h("span", "ui-chat-chip");
+  chip.append(UI.icon(CHAT_ICONS.file, 14), UI.h("span", "ui-chat-chip-name", file.name));
+  if (file.size) chip.append(UI.h("span", "ui-chat-chip-size", file.size));
+  return chip;
 }
 
 function paintChips(el, p) {
   el._chips.replaceChildren();
   (p.attachments || []).forEach((file, index) => {
-    const chip = UI.h("span", "ui-chat-chip");
+    const chip = chatChip(file);
     const remove = UI.h("button", "ui-chat-chip-remove");
     remove.type = "button";
     remove.setAttribute("aria-label", `Remove ${file.name}`);
@@ -3085,8 +3423,6 @@ function paintChips(el, p) {
       UI.emit(el._node.id, "remove", index);
       el._ta.focus();
     });
-    chip.append(UI.icon(CHAT_ICONS.file, 14), UI.h("span", "ui-chat-chip-name", file.name));
-    if (file.size) chip.append(UI.h("span", "ui-chat-chip-size", file.size));
     chip.append(remove);
     el._chips.append(chip);
   });
@@ -3124,7 +3460,6 @@ function wireAttach(el) {
 }
 
 UI.kind("chat-input", {
-  leaf: true,
   create(node) {
     const p = node.p;
     const el = UI.h("div", "ui-chat-input");
@@ -3144,7 +3479,8 @@ UI.kind("chat-input", {
     stop.type = "button";
     stop.append(UI.icon('<rect width="14" height="14" x="5" y="5" rx="2"/>', 16));
     stop.setAttribute("aria-label", "Stop");
-    el.append(el._chips, el._clip, ta, send, stop);
+    el._slot = UI.h("div", "ui-chat-controls"); // the children: model picker, toggles...
+    el.append(el._chips, el._clip, ta, el._slot, send, stop);
     Object.assign(el, { _ta: ta, _send: send, _stop: stop });
     paintChips(el, p);
     wireAttach(el);
@@ -3173,6 +3509,7 @@ UI.kind("chat-input", {
       out.schedule(); // the state also empties (and the "" echo does not rewrite the field)
       grow();
       sync();
+      UI.chatCompose.refresh(el);
     };
     ta.addEventListener("input", () => {
       grow();
@@ -3189,6 +3526,7 @@ UI.kind("chat-input", {
       ta.focus();
     });
     stop.addEventListener("click", () => UI.emit(el._node.id, "stop"));
+    UI.chatCompose.wire(el, node);
     queueMicrotask(() => {
       grow();
       sync();
@@ -3197,6 +3535,7 @@ UI.kind("chat-input", {
   },
   update(el, prop, value) {
     const ta = el._ta;
+    if (UI.chatCompose.update(el, prop)) return true;
     if (prop === "value") {
       if (ta._typing.pending() || ta._typing.isEcho(value ?? "")) return true;
       if (ta.value !== (value ?? "") && value !== ta._sent) ta.value = value ?? "";

@@ -143,7 +143,7 @@ same queue, so the state is never written by two threads at once.
 
 ## Components
 
-All of them come from `from ardor import ...` (203 names).
+All of them come from `from ardor import ...` (205 names).
 
 | Group | Components |
 |---|---|
@@ -152,7 +152,7 @@ All of them come from `from ardor import ...` (203 names).
 | Input | `Button`, `Input`, `TextArea`, `Number`, `Switch`, `Checkbox`, `RadioGroup`, `Slider` (value or range), `Toggle`, `ToggleGroup`, `Form` |
 | Choice | `Select`, `Combobox` (with search, `multi=`), `Tags`, `Calendar`, `DatePicker` (popover with the calendar), `ColorPicker`, `InputOTP`, `Rating`, `SortableList` (drag or ↑/↓ to sort; "+" adds what was left out) |
 | Data | `DataTable` + `TableState` (shadcn's ready-made table: filter, per-column menu with sort and search, draggable columns, sorting, checkbox selection, pagination and row actions, in one call), `Table` + `TableColumn` (virtual, sorting, selection; `format=`, `align=`, `badge=`, resizable columns), `List`, `Pagination`, `Log`, `Tree` + `TreeItem` |
-| Chat | `Chat` (scrolling conversation that follows the end), `ChatMessage` (roles `user`, `assistant` and `system`, Markdown text, avatar, time, `pending=` with the three dots, actions below), `ChatInput` (Enter sends, Shift+Enter breaks the line, `loading=` swaps send for stop) |
+| Chat | `Chat` (scrolling conversation that follows the end), `ChatMessage` (roles `user`, `assistant` and `system`, Markdown text, avatar, time, `pending=` with the three dots, actions below), `ChatInput` (Enter sends, Shift+Enter breaks the line, `loading=` swaps send for stop; `*controls` for model and effort pickers; `/` commands and `@` mentions), `ChatThinking`, `ChatTool` (with Allow/Deny), `ChatSuggestions`, `ChatSources`, `ChatUsage` (context ring); `ChatMessage` also takes `meta=`, a `pending=` status text, `streaming=`, `version=` and `attachments=` |
 | Overlay | `Dialog`, `Sheet`, `Drawer` (drag to close), `Popover`, `Tooltip`, `HoverCard`, `DropdownMenu`, `ContextMenu`, `Menubar` + `MenubarMenu`, `CommandPalette` (opens with Ctrl+K, groups and key footer), `MenuItem`, `MenuSeparator`, `MenuLabel` (group title) |
 | Frame | `TitleBar` (title bar for a frameless window: drag by the title, minimize, maximize and close), `ThemeToggle` (the moon/sun in the corner; `ThemeToggle(S.dark)` also writes the field), `SearchButton` (header field that opens the palette), `Fab` (round button in the corner), `Shortcuts` (list of shortcuts by group), `Appearance` (mode, base color, accent, radius, scale and animations, bound to a `Look`) |
 | Editors and boards | `BlockEditor` (block text: `/` menu, markdown shortcuts, drag, `blocks_to_markdown`), `DataGrid` (editable grid with a type per column, spreadsheet keyboard, TSV copy and paste), `Whiteboard` (infinite board: shapes, arrows, pencil, text, zoom, undo), `FlowEditor` (nodes joined by cables, minimap, `auto_layout`, `palette=`), `Graph` (force graph on canvas, up to thousands of nodes) |
@@ -346,13 +346,13 @@ The full design, with the heavy alternatives and the prototype measurements, is 
 
 ## Project status
 
-Version 0.0.34. On PyPI the package is called `pyardor` (`pip install 'pyardor[qt]'`); the import is `ardor`. History by version in [`CHANGELOG.md`](CHANGELOG.md).
+Version 0.0.35. On PyPI the package is called `pyardor` (`pip install 'pyardor[qt]'`); the import is `ardor`. History by version in [`CHANGELOG.md`](CHANGELOG.md).
 
 ### What exists
 
 - **Core**: `State` with draft, view with `yield`/`with`, diff by key, `lazy()`, sync and
   `async` handlers, `background()`, `every()` and the effects listed in [How it works](#how-it-works).
-- **203 public names**: all the components of the design's MVP and v1 phases and much of the "later" phase
+- **205 public names**: all the components of the design's MVP and v1 phases and much of the "later" phase
   (Calendar, DatePicker, Drawer, HoverCard, Menubar, Carousel, Tree, Log, charts), plus pieces the
   design left for the future, such as `SortableList`.
 - **Two modes**: native window (pywebview, no port) and browser (`--web`), with the same app code.
@@ -365,7 +365,7 @@ Version 0.0.34. On PyPI the package is called `pyardor` (`pip install 'pyardor[q
 - **Theme**: light, dark and system; own tokens; live `Appearance`; compact mode; Geist.
 - **Escape hatches**: `Html`, `Element`, `JsComponent`, `css=`/`js=` with the user CSS in
   `@layer user`.
-- **Tests**: `Tester` without a window, 742 tests in the default run and 16 in the native window (headless by default), which also measure fast typing
+- **Tests**: `Tester` without a window, 783 tests in the default run and 16 in the native window (headless by default), which also measure fast typing
   (30 keys in a row, correct text and cursor, no late echo), memory (2000 clicks: +94 KB in Python,
   stable DOM) and
   latency.
