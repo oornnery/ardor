@@ -5,7 +5,7 @@
 
 Ordem do JS: núcleo (00-*), efeitos (10-*), componentes (kinds/*, em ordem alfabética), transporte (90-*).
 Os ícones saem de node_modules/lucide-static (`npm install`); mermaid e leaflet saem de node_modules para
-packages/ardor-mermaid e packages/ardor-leaflet (extras opcionais). Sem node_modules, o que já existe é mantido.
+src/ardor/libs/ (mermaid e leaflet). Sem node_modules, o que já existe é mantido.
 """
 
 from __future__ import annotations
@@ -21,16 +21,16 @@ FRONT = ROOT / "frontend"
 STATIC = ROOT / "src" / "ardor" / "static"
 LUCIDE = ROOT / "node_modules" / "lucide-static"
 NODE = ROOT / "node_modules"
-PACKAGES = ROOT / "packages"
+LIBS = ROOT / "src" / "ardor" / "libs"
 _LEAFLET_IMAGES = ("layers.png", "layers-2x.png", "marker-icon.png", "marker-icon-2x.png", "marker-shadow.png")
-# arquivo em packages/ -> origem em node_modules (extras opcionais: ardor[mermaid] e ardor[map])
+# arquivo em src/ardor/libs/ -> origem em node_modules
 _VENDOR = {
-    "ardor-mermaid/src/ardor_mermaid/mermaid.min.js": "mermaid/dist/mermaid.min.js",
-    "ardor-mermaid/LICENSE": "mermaid/LICENSE",
-    "ardor-leaflet/src/ardor_leaflet/leaflet.js": "leaflet/dist/leaflet.js",
-    "ardor-leaflet/src/ardor_leaflet/leaflet.css": "leaflet/dist/leaflet.css",
-    "ardor-leaflet/LICENSE": "leaflet/LICENSE",
-    **{f"ardor-leaflet/src/ardor_leaflet/images/{n}": f"leaflet/dist/images/{n}" for n in _LEAFLET_IMAGES},
+    "mermaid/mermaid.min.js": "mermaid/dist/mermaid.min.js",
+    "mermaid/LICENSE": "mermaid/LICENSE",
+    "leaflet/leaflet.js": "leaflet/dist/leaflet.js",
+    "leaflet/leaflet.css": "leaflet/dist/leaflet.css",
+    "leaflet/LICENSE": "leaflet/LICENSE",
+    **{f"leaflet/images/{n}": f"leaflet/dist/images/{n}" for n in _LEAFLET_IMAGES},
 }
 _SVG_BODY = re.compile(r"<svg[^>]*>(.*)</svg>", re.DOTALL)
 
@@ -79,7 +79,7 @@ def _vendor() -> dict[Path, bytes]:
         source = NODE / origin
         if source.is_file():
             data = source.read_bytes()
-            files[PACKAGES / target] = b"@layer base{" + data + b"}" if target.endswith("leaflet.css") else data
+            files[LIBS / target] = b"@layer base{" + data + b"}" if target.endswith("leaflet.css") else data
     return files
 
 

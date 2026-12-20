@@ -5,7 +5,7 @@
 
 Cinco páginas em `App(pages=...)` com a moldura em `shell`: visão geral, pedidos, clientes, relatório e
 ajustes. Só componentes da lib, sem Html nem JS. Os dados são fixos (semente) e em reais, para rodar em
-qualquer lugar. O diagrama do relatório precisa do extra opcional: `pip install 'pyardor[mermaid]'`.
+qualquer lugar.
 
 Variáveis de ambiente (para fotografar): ADMIN_PAGE (overview, orders, customers, report, settings),
 ADMIN_THEME (light, dark) e ADMIN_OPEN (order, customer) abre o painel lateral ou o diálogo.
@@ -24,7 +24,6 @@ from functools import cache
 from typing import Literal, cast
 
 from ardor import (
-    Alert,
     App,
     Appearance,
     AreaChart,
@@ -86,7 +85,6 @@ from ardor import (
     quit_app,
     set_theme,
     toast,
-    vendor,
 )
 from ardor.components.content import Tone
 
@@ -570,7 +568,7 @@ Todo pedido nasce Pendente e só conta na receita depois de Pago.
 {flow}"""
 
 
-def report_text(s: Admin, with_diagram: bool) -> str:
+def report_text(s: Admin) -> str:
     rows = window(s.orders, 30)
     done = paid(rows)
     revenue = sum(o.total for o in done)
@@ -583,23 +581,14 @@ def report_text(s: Admin, with_diagram: bool) -> str:
         pix=percent(100 * pix / max(1, revenue), False),
         cancelled=sum(o.status == "Cancelado" for o in rows),
         best=best,
-        flow=FLOW if with_diagram else "",
+        flow=FLOW,
     )
 
 
 def report_page(s: Admin):
-    with_diagram = vendor.path("mermaid") is not None
-    if not with_diagram:
-        yield Alert(
-            "Diagrama indisponível",
-            "O ciclo do pedido é um diagrama Mermaid, que vem num extra opcional: pip install 'pyardor[mermaid]'.",
-            tone="info",
-            icon="info",
-            key="mermaid-alert",
-        )
     with Grid(cols="3fr 2fr", gap=4):
         with Card(key="report"):
-            yield Markdown(report_text(s, with_diagram))
+            yield Markdown(report_text(s))
         with Card(
             title="Resumo em JSON", description="O mesmo que o relatório, para outra ferramenta ler.", key="data"
         ):

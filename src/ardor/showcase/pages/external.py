@@ -1,8 +1,8 @@
-"""Externos: Mermaid e Map, dois extras opcionais (`pyardor[mermaid]` e `pyardor[map]`)."""
+"""Externos: Mermaid e Map, com libs JS que vão no pacote e só carregam quando aparecem."""
 
 from __future__ import annotations
 
-from ardor import Alert, Button, Code, Field, Map, Marker, Mermaid, Row, Select, State, Text, TextArea, toast, vendor
+from ardor import Button, Field, Map, Marker, Mermaid, Row, Select, State, Text, TextArea, toast
 
 from ..kit import demo, page
 from ..registry import docs
@@ -66,22 +66,6 @@ class EmbedsState(State):
         self.last = "Sem pontos. Clique no mapa para marcar."
 
 
-def missing(lib: str, extra: str, name: str):
-    """No lugar da demo quando o extra não está instalado: o comando de instalação, sem quebrar a página."""
-    yield Alert(
-        f"{name} precisa do extra `{extra}`", "Instale e abra a vitrine de novo.", tone="warning", icon="package"
-    )
-    yield Code(f"pip install 'pyardor[{extra}]'", lang="bash")
-
-
-def missing_mermaid():
-    return missing("mermaid", "mermaid", "Mermaid")
-
-
-def missing_map():
-    return missing("leaflet", "map", "Map")
-
-
 # ---------------------------------------------------------------- Mermaid
 
 
@@ -97,23 +81,18 @@ def mermaid_live(s):
 
 @docs("embeds", "Mermaid")
 def mermaid(s):
-    ready = vendor.path("mermaid") is not None
     shown = (
-        (
-            demo(
-                mermaid_basic,
-                "Padrão",
-                "Fluxograma, sequência, estados, Gantt... Segue o tema claro e escuro.",
-                width=48,
-            ),
-            demo(mermaid_live, "Edição ao vivo", "Sintaxe inválida mostra a mensagem no lugar do diagrama.", width=34),
-        )
-        if ready
-        else (demo(missing_mermaid, "Extra não instalado"),)
+        demo(
+            mermaid_basic,
+            "Padrão",
+            "Fluxograma, sequência, estados, Gantt... Segue o tema claro e escuro.",
+            width=48,
+        ),
+        demo(mermaid_live, "Edição ao vivo", "Sintaxe inválida mostra a mensagem no lugar do diagrama.", width=34),
     )
     yield page(
         "Mermaid",
-        "Diagramas escritos em texto (extra opcional `pyardor[mermaid]`, carregado só quando aparece).",
+        "Diagramas escritos em texto (o mermaid vai no pacote e só é carregado quando aparece).",
         *shown,
         props={
             "code": "O texto do diagrama, na sintaxe do mermaid.",
@@ -147,23 +126,18 @@ def map_clicks(s):
 
 @docs("embeds", "Map")
 def map_page(s):
-    ready = vendor.path("leaflet") is not None
     shown = (
-        (
-            demo(map_basic, "Padrão", "Os tiles vêm do OpenStreetMap: precisam de internet.", width=34),
-            demo(
-                map_clicks,
-                "Interativo",
-                "`on_click` recebe `(lat, lon)` e `on_marker` o `Marker`. `zoom` e `markers` mudam sem recriar o mapa.",
-                width=34,
-            ),
-        )
-        if ready
-        else (demo(missing_map, "Extra não instalado"),)
+        demo(map_basic, "Padrão", "Os tiles vêm do OpenStreetMap: precisam de internet.", width=34),
+        demo(
+            map_clicks,
+            "Interativo",
+            "`on_click` recebe `(lat, lon)` e `on_marker` o `Marker`. `zoom` e `markers` mudam sem recriar o mapa.",
+            width=34,
+        ),
     )
     yield page(
         "Map",
-        "Mapa Leaflet com marcadores (extra opcional `pyardor[map]`, carregado só quando aparece).",
+        "Mapa Leaflet com marcadores (o Leaflet vai no pacote e só é carregado quando aparece).",
         *shown,
         also=("Marker",),
         props={

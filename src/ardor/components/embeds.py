@@ -1,5 +1,5 @@
 """Componentes que usam uma lib JS de um pacote extra, carregada só quando aparecem na tela:
-`Mermaid` (extra `pyardor[mermaid]`) e `Map` (extra `pyardor[map]`, com tiles do OpenStreetMap, que precisam de rede).
+`Mermaid` e `Map` (com tiles do OpenStreetMap, que precisam de rede).
 """
 
 from __future__ import annotations
@@ -8,7 +8,6 @@ import math
 from collections.abc import Callable, Iterable
 from typing import Any, NamedTuple
 
-from .. import vendor
 from ..tree import Node
 
 
@@ -45,7 +44,6 @@ class Mermaid(Node):
     kind = "mermaid"
 
     def __init__(self, code: str, *, label: str | None = None, **props: Any) -> None:
-        vendor.require("mermaid", "Mermaid")
         super().__init__(code=code, label=label, **props)
 
 
@@ -72,7 +70,6 @@ class Map(Node):
         on_marker: Callable[..., Any] | None = None,
         **props: Any,
     ) -> None:
-        vendor.require("leaflet", "Map")
         if isinstance(zoom, bool) or not isinstance(zoom, int) or not 0 <= zoom <= 19:
             raise ValueError(f"Map: zoom é um inteiro de 0 a 19, veio {zoom!r}")
         points = tuple(_marker(m) for m in markers)

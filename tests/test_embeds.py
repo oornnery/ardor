@@ -1,14 +1,11 @@
-import sys
 import threading
 import time
 import urllib.error
 import urllib.request
 
-import ardor_leaflet
-import ardor_mermaid
 import pytest
 
-from ardor import App, Button, Map, Markdown, Marker, Mermaid, State
+from ardor import App, Button, Map, Markdown, Marker, Mermaid, State, vendor
 from ardor.testing import Tester
 
 
@@ -135,17 +132,7 @@ def test_mount_tells_the_page_where_each_extra_lives():
     assert sent["vendor"] == {"mermaid": "vendor/mermaid", "leaflet": "vendor/leaflet"}
 
 
-def test_extra_packages_expose_their_files():
-    assert (ardor_mermaid.PATH / "mermaid.min.js").is_file()
+def test_bundled_libs_have_their_files():
+    assert (vendor.path("mermaid") / "mermaid.min.js").is_file()
     for name in ("leaflet.js", "leaflet.css", "images/marker-icon.png"):
-        assert (ardor_leaflet.PATH / name).is_file()
-
-
-@pytest.mark.parametrize(
-    ("module", "make", "extra"),
-    [("ardor_mermaid", lambda: Mermaid("graph TD"), "mermaid"), ("ardor_leaflet", Map, "map")],
-)
-def test_missing_extra_fails_with_the_install_command(monkeypatch, module, make, extra):
-    monkeypatch.setitem(sys.modules, module, None)  # None em sys.modules: o import falha, como sem o pacote
-    with pytest.raises(ImportError, match=rf"pip install 'pyardor\[{extra}\]'"):
-        make()
+        assert (vendor.path("leaflet") / name).is_file()
