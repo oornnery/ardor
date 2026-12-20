@@ -25,6 +25,7 @@ from . import (
     overlay,
     timepicker,
     transfer,
+    treetable,
     windows,
 )
 
