@@ -228,8 +228,8 @@ uv run python examples/todo.py --web
 | Example | Shows |
 |---|---|
 | `ardor.showcase` (in `src/ardor/showcase/`) | the lib showcase, in the style of the shadcn site: one page per component, demos with Preview and Code tabs, properties table, search with Ctrl+K, live theme customization, Themes, Shortcuts and Settings pages. `uv run ardor-demo` |
-| `admin.py` | Aurora, a complete store dashboard to use as a starting point: overview with metrics and charts, orders in a `DataTable`, customers with a validated form, Markdown report with a diagram, appearance settings, Ctrl+K |
-| `projects.py` | Pillar, a project manager: `Kanban` board with filter and new task in a `Drawer`, team with `TransferList` and masked fields, code review with `Diff`, attachments with `FileUpload` and a welcome `Tour` |
+| `admin/` (`python -m examples.admin`) | Aurora, a complete store dashboard to use as a starting point: overview with metrics and charts, orders in a `DataTable`, customers with a validated form, Markdown report with a diagram, appearance settings, Ctrl+K |
+| `projects/` (`python -m examples.projects`) | Pillar, a project manager: `Kanban` board with filter and new task in a `Drawer`, team with `TransferList` and masked fields, code review with `Diff`, attachments with `FileUpload` and a welcome `Tour` |
 | `dashboard.py` | Pinger: collapsible sidebar, cards, charts, table, dialog, native menu, Ctrl+K, periodic check |
 | `windows.py` | frameless window with `TitleBar` and a second window (inspector) on the same state |
 | `logs.py` | log reader: opens a file, filters by level and text, follows the growing file, Ctrl+K (no JS or Html) |
@@ -248,9 +248,9 @@ uv run python examples/todo.py --web
 |---|---|
 | ![Dense dashboard in the dark theme and compact mode, with stats and a server list](docs/img/panel.png) `panel.py` | ![Log reader with search, level filter and a table of lines](docs/img/logs.png) `logs.py` |
 | ![Layout gallery with tabs, alert, stats, badges and cards](docs/img/gallery_layout.png) `gallery_layout.py` | ![Input gallery with fields, select, slider, calendar and pagination](docs/img/gallery_inputs.png) `gallery_inputs.py` |
-| ![Task list with checkbox and an All, Pending and Done filter](docs/img/todo.png) `todo.py` | ![Store dashboard with sidebar, four metric cards, area chart and recent activity](docs/img/admin.png) `admin.py` |
+| ![Task list with checkbox and an All, Pending and Done filter](docs/img/todo.png) `todo.py` | ![Store dashboard with sidebar, four metric cards, area chart and recent activity](docs/img/admin.png) `admin/` |
 | ![Orders table with filter, selection, status in Badge and pagination](docs/img/datatable.png) `datatable.py` | ![Chart dashboard: area, line, bars, pie, donut and radial](docs/img/charts.png) `charts.py` |
-| ![Project manager in the dark theme: four-column Kanban board with cards, assignee and due date](docs/img/projects.png) `projects.py` | ![Server dashboard: sidebar, stat cards and cards with a latency chart](docs/img/dashboard.png) `dashboard.py` |
+| ![Project manager in the dark theme: four-column Kanban board with cards, assignee and due date](docs/img/projects.png) `projects/` | ![Server dashboard: sidebar, stat cards and cards with a latency chart](docs/img/dashboard.png) `dashboard.py` |
 
 Command-line flags on any app: `--web`, `--port N`, `--dev` (full errors on screen, page errors in the terminal, and reload on save: watches the project's `.py` files, keeps the state when
 the `State` fields did not change, restarts with a notice when they did, and stays on the previous version if the saved
@@ -369,7 +369,7 @@ Version 0.0.36. On PyPI the package is called `pyardor` (`pip install 'pyardor[q
   (30 keys in a row, correct text and cursor, no late echo), memory (2000 clicks: +94 KB in Python,
   stable DOM) and
   latency.
-- **Packaging** with PyInstaller tested on Linux, and 15 examples, five of them real apps (`showcase/`, `admin.py`, `projects.py`, `dashboard.py` and
+- **Packaging** with PyInstaller tested on Linux, and 15 examples, five of them real apps (`showcase/`, `admin/`, `projects/`, `dashboard.py` and
   `logs.py`).
 
 ### What is missing
@@ -415,3 +415,7 @@ The long list of ideas for later (DataGrid, Kanban, Chat, code editor, form gene
 is in appendix B of the [design](docs/design.md#appendix-b-full-catalog-map).
 
 How to write a component: [`CONTRIBUTING.md`](src/ardor/showcase/CONTRIBUTING.md).
+
+The showcase and the two example apps (`examples/admin/`, `examples/projects/`) are laid out as a reference for a
+real project: `state.py`, `data.py`, `components/` for shared pieces and `pages/` with one page per file. See
+[`examples/README.md`](examples/README.md).
