@@ -105,6 +105,7 @@ def kanban(s):
         props={
             "columns": "Lista de `KanbanColumn(id, title, cards=[KanbanCard(id, title, ...)])`.",
             "on_move": "Handler `(state, move)`; o Python confere ids e posição contra `columns`.",
+            "filter": "Função `(cartão) -> bool` que esconde cartões sem tirá-los dos dados.",
             "label": "Nome do quadro para leitores de tela.",
         },
         also=("KanbanColumn", "KanbanCard", "KanbanMove"),

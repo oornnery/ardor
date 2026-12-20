@@ -181,7 +181,7 @@ class Projects(State):
     def move(self, move: KanbanMove) -> None:
         task = next(t for t in self.tasks if t.id == move.card.id)
         rest = [t for t in self.tasks if t.id != task.id]
-        target = [t for t in rest if t.column == move.column and self.visible(t)]
+        target = [t for t in rest if t.column == move.column]  # o Kanban já conta o índice na coluna inteira
         at = rest.index(target[move.index]) if move.index < len(target) else len(rest)
         rest.insert(at, replace(task, column=move.column))
         self.tasks = tuple(rest)
@@ -259,12 +259,15 @@ def board_page(s: Projects):
             tuple(
                 KanbanCard(t.id, t.title, f"{t.assignee} · {t.due:%d/%m} às {t.at:%H:%M}", t.tag, TAGS[t.tag])
                 for t in s.tasks
-                if t.column == key and s.visible(t)
+                if t.column == key
             ),
         )
         for key, title in LANES
     ]
-    yield Kanban(columns, on_move=Projects.move, label="Quadro de tarefas", key="board")
+    hidden = {t.id for t in s.tasks if not s.visible(t)}
+    yield Kanban(
+        columns, on_move=Projects.move, filter=lambda c: c.id not in hidden, label="Quadro de tarefas", key="board"
+    )
 
 
 def task_drawer(s: Projects):
