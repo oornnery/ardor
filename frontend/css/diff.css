@@ -1,0 +1,180 @@
+@layer components {
+  /* Diff */
+  .ui-diff {
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--card);
+    color: var(--card-foreground);
+    font-size: var(--text-xs);
+  }
+  .ui-diff-head {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.375rem 0.5rem 0.375rem 0.75rem;
+    border-bottom: 1px solid var(--border);
+    background: var(--muted);
+    font-family: var(--font-mono);
+  }
+  .ui-diff-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 600;
+  }
+  .ui-diff-add {
+    color: color-mix(in oklab, var(--success) 70%, var(--foreground));
+  }
+  .ui-diff-del {
+    color: color-mix(in oklab, var(--destructive) 70%, var(--foreground));
+  }
+  .ui-diff-copy {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.75rem;
+    height: 1.75rem;
+    border: 0;
+    border-radius: calc(var(--radius) - 4px);
+    background: transparent;
+    color: var(--muted-foreground);
+    cursor: pointer;
+  }
+  .ui-diff-copy:hover {
+    background: var(--accent);
+    color: var(--accent-foreground);
+  }
+  .ui-diff-copy:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: -2px;
+  }
+  .ui-diff-scroll {
+    overflow-x: auto;
+  }
+  .ui-diff-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-family: var(--font-mono);
+    line-height: 1.6;
+  }
+  .ui-diff-num {
+    width: 1%;
+    min-width: 2.75rem;
+    padding: 0 0.5rem;
+    color: var(--muted-foreground);
+    text-align: right;
+    user-select: none;
+  }
+  .ui-diff-code {
+    padding: 0 0.75rem 0 0.5rem;
+    white-space: pre;
+  }
+  .ui-diff-code::before {
+    content: attr(data-sign);
+    display: inline-block;
+    width: 1.25ch;
+    margin-right: 0.5ch;
+    color: var(--muted-foreground);
+    user-select: none;
+  }
+  .ui-diff.split .ui-diff-num {
+    width: 3rem;
+  }
+  .ui-diff.split .ui-diff-code {
+    width: 50%;
+  }
+  .ui-diff.split .ui-diff-num:nth-child(3) {
+    border-left: 1px solid var(--border);
+  }
+  .ui-diff.wrap .ui-diff-code {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  /* linhas: o verde/vermelho do tema a 12% (e 28% nos números), o trecho alterado a 35% */
+  .ui-diff-code.add,
+  .ui-diff-num.add {
+    background: color-mix(in oklab, var(--success) 12%, transparent);
+  }
+  .ui-diff-code.del,
+  .ui-diff-num.del {
+    background: color-mix(in oklab, var(--destructive) 12%, transparent);
+  }
+  .ui-diff-num.add {
+    background: color-mix(in oklab, var(--success) 22%, transparent);
+  }
+  .ui-diff-num.del {
+    background: color-mix(in oklab, var(--destructive) 22%, transparent);
+  }
+  .ui-diff-code.empty,
+  .ui-diff-num.empty {
+    background: var(--muted);
+    opacity: 0.5;
+  }
+  .ui-diff mark {
+    border-radius: 2px;
+    color: inherit;
+  }
+  .ui-diff-code.add mark {
+    background: color-mix(in oklab, var(--success) 35%, transparent);
+  }
+  .ui-diff-code.del mark {
+    background: color-mix(in oklab, var(--destructive) 35%, transparent);
+  }
+  .ui-diff-code :is(.tk-c) {
+    color: var(--muted-foreground);
+    font-style: italic;
+  }
+  .ui-diff-code .tk-s {
+    color: color-mix(in oklab, var(--success) 80%, var(--foreground));
+  }
+  .ui-diff-code .tk-n {
+    color: color-mix(in oklab, var(--warning) 80%, var(--foreground));
+  }
+  .ui-diff-code .tk-k {
+    color: color-mix(in oklab, color-mix(in oklab, var(--info) 55%, var(--destructive)) 80%, var(--foreground));
+    font-weight: 600;
+  }
+  .ui-diff-code :is(.tk-f, .tk-d) {
+    color: color-mix(in oklab, var(--info) 80%, var(--foreground));
+  }
+  .ui-diff-code .tk-a {
+    color: color-mix(in oklab, color-mix(in oklab, var(--success) 50%, var(--info)) 80%, var(--foreground));
+  }
+  .ui-diff-code .tk-d {
+    font-style: italic;
+  }
+  .ui-diff-code :is(.tk-b, .tk-t) {
+    color: color-mix(in oklab, var(--destructive) 80%, var(--foreground));
+  }
+  .ui-diff-code .tk-i {
+    color: var(--foreground);
+  }
+  .ui-diff-fold td {
+    padding: 0;
+    border-block: 1px solid var(--border);
+    background: var(--muted);
+  }
+  .ui-diff-fold-btn {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    width: 100%;
+    padding: 0.25rem 0.75rem;
+    border: 0;
+    background: transparent;
+    color: var(--muted-foreground);
+    font: inherit;
+    cursor: pointer;
+  }
+  .ui-diff-fold-btn:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: -2px;
+  }
+  .ui-diff-fold-btn:hover {
+    background: var(--accent);
+    color: var(--accent-foreground);
+  }
+}
