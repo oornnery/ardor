@@ -149,6 +149,10 @@ def _token(kind: str, text: str, lang: str) -> str:
     return f'<span class="tk-{kind}">{body}</span>'
 
 
+MAX_HIGHLIGHT_CHARS = 200_000  # acima disto o código sai só escapado
+MAX_HIGHLIGHT_LINE = 2_000  # e também se alguma linha passar disto
+
+
 def highlight(text: str, lang: str = "") -> str:
     """Escapa o código e envolve cada token em `<span class="tk-…">` (c s n k f d b t a, veja `_SPECS`).
 
@@ -156,7 +160,12 @@ def highlight(text: str, lang: str = "") -> str:
     """
     lang = _ALIASES.get(lang.lower(), lang.lower())
     pattern = _PATTERNS.get(lang)
-    if pattern is None:
+    # linha enorme sem fechar aspas custa tempo quadrático nas regex e trava a sessão: sai sem destaque
+    if (
+        pattern is None
+        or len(text) > MAX_HIGHLIGHT_CHARS
+        or any(len(line) > MAX_HIGHLIGHT_LINE for line in text.split("\n"))
+    ):
         return html.escape(text)
     out: list[str] = []
     last = 0

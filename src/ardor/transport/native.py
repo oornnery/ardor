@@ -355,7 +355,8 @@ def run_native(
     if screenshot is not None:
         driver = partial(_screenshot, path=Path(screenshot))
     if driver is None:
-        webview.start(gui=gui, debug=app.dev)
+        # DevTools abre uma porta de depuração remota em localhost: só com pedido explícito, não com todo --dev
+        webview.start(gui=gui, debug=app.dev and os.environ.get("ARDOR_DEVTOOLS") == "1")
     else:
         webview.start(driver, (transport,), gui=gui)
     session.stop()

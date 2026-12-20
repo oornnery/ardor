@@ -560,8 +560,8 @@ Toga no futuro, mas isso é outra lib.
 - Teste: o `Tester` navega só por teclado; na V12, um teste manual com leitor de tela.
 
 **Desenvolvimento:**
-- `run(dev=True)`: recarrega ao salvar um arquivo do app; liga as DevTools da WebView (`debug=True` do
-  pywebview); mostra os erros como na seção 6.
+- `run(dev=True)`: recarrega ao salvar um arquivo do app; com `ARDOR_DEVTOOLS=1` liga as DevTools da WebView (`debug=True` do
+  pywebview, que abre uma porta de depuração em localhost); mostra os erros como na seção 6.
 - O modo navegador (`run(web=True)`) permite usar as DevTools do navegador que você já usa.
 - Erro de uso com mensagem que diz o que fazer, por exemplo: "`Switch` recebeu `True`; passe o campo
   (`Dash.dark`) ou um `on_change=`".

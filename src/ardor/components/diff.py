@@ -15,8 +15,9 @@ from .markdown import highlight
 type DiffMode = Literal["unified", "split"]
 
 # Acima disto (caracteres nas duas versões) não se marca o trecho alterado dentro da linha: o custo cresce rápido.
-MAX_INTRALINE_CHARS = 50_000
-_MAX_INTRALINE_LINE = 2_000  # e linhas maiores que isto também ficam sem a marca
+MAX_INTRALINE_CHARS = 10_000
+_MAX_INTRALINE_LINE = 200  # e linhas maiores que isto também ficam sem a marca (12 de 2 mil levavam 4,5 s)
+_AUTOJUNK_LINES = 2_000  # acima disto o difflib descarta linhas muito repetidas: sem isso o custo é quadrático
 _HTML_PART = re.compile(r"<[^>]*>|&[#\w]+;|.", re.DOTALL)
 
 
@@ -101,7 +102,8 @@ def diff_rows(before: str, after: str, lang: str = "", context: int = 3) -> list
     old, new = before.splitlines(), after.splitlines()
     intra = len(before) + len(after) <= MAX_INTRALINE_CHARS
     rows: list[dict[str, Any]] = []
-    for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(None, old, new, autojunk=False).get_opcodes():
+    junk = len(old) + len(new) > _AUTOJUNK_LINES
+    for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(None, old, new, autojunk=junk).get_opcodes():
         if tag == "equal":
             rows += [_line("ctx", old[i1 + n], lang, i1 + n + 1, j1 + n + 1) for n in range(i2 - i1)]
         else:

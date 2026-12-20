@@ -5,7 +5,8 @@ import time
 import pytest
 
 from ardor import App, Input, State, Switch
-from ardor.components.markdown import render_markdown
+from ardor.components._validate import _clean_choices
+from ardor.components.markdown import highlight, render_markdown
 from ardor.html import render
 from ardor.testing import Tester
 from ardor.transport.native import bridge
@@ -66,3 +67,15 @@ def test_bound_fields_refuse_values_of_the_wrong_type():
     t.send("name", "change", {"x": [1, 2, 3]})
     t.send("dark", "change", "yes-please")
     assert (t.state.name, t.state.dark) == ("ana", False)
+
+
+def test_highlight_skips_huge_unclosed_lines():
+    start = time.perf_counter()
+    out = highlight('"\\' * 20_000, "python")
+    assert time.perf_counter() - start < 1
+    assert "<span" not in out
+
+
+def test_choice_list_longer_than_the_options_is_refused():
+    with pytest.raises(ValueError, match="mais itens"):
+        _clean_choices(["a"] * 3, ["a", "b"])
