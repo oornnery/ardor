@@ -2,6 +2,25 @@
 
 Versions are tagged in git. Up to 0.0.4 the package was called `leve` (a provisional name).
 
+## 0.0.35 (2026-12-20)
+
+New, for LLM chats:
+
+- `ChatInput(target, *controls)`: components in the composer's bottom row (model and effort `Select`, a `Toggle`).
+- `ChatInput(commands=, mentions=, on_command=, on_mention_query=)`: a list opens above the field on `/` (start of
+  the text) and `@` (start or after a space), filtered as you type, with the keyboard.
+- `ChatUsage(used, total)`: context ring with "12.4k of 200k tokens (6%)".
+- `ChatMessage(meta=)` (model, tokens, time), `pending="Searching…"` (a status line instead of the dots),
+  `streaming=True` (caret), `version=(2, 3)` with `on_version`, and `attachments=`.
+- `ChatSources((title, url), ...)`: numbered source chips.
+- `ChatTool(status="waiting", on_approve=, on_deny=)`: Allow and Deny before a tool runs.
+- Showcase: the "Assistant" page puts it all together on a fake model.
+- `Kanban(on_open=)`: a click or Enter on a card calls the handler with the card.
+
+Fixed:
+
+- `Kanban`: dropping a card with the mouse no longer scrolls the page.
+
 ## 0.0.34 (2026-12-20)
 
 New:
