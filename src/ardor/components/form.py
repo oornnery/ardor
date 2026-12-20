@@ -36,6 +36,39 @@ type Size = Literal["sm", "md", "lg"]
 # ---------------------------------------------------------------- botões e campos simples
 
 
+_MASKS = {
+    "cpf": "000.000.000-00",
+    "cnpj": "00.000.000/0000-00",
+    "phone": "(00) 00000-0000",
+    "cep": "00000-000",
+    "date": "00/00/0000",
+}
+_MASK_TESTS: dict[str, Callable[[str], bool]] = {
+    "0": lambda c: "0" <= c <= "9",
+    "A": str.isalpha,
+    "*": lambda c: True,
+}
+
+
+def unmask(text: str) -> str:
+    """Tira a pontuação do texto de um `Input(mask=...)`: `"123.456.789-00"` vira `"12345678900"`."""
+    return "".join(c for c in text if c.isalnum())
+
+
+def _mask_cleaner(mask: str) -> Callable[[Any], str]:
+    """Limpador do texto de um campo com máscara: cada caractere casa com o da máscara; pode estar incompleto."""
+
+    def clean(data: Any) -> str:
+        text = _clean_text(data)
+        if len(text) > len(mask) or not all(
+            _MASK_TESTS[m](c) if m in _MASK_TESTS else c == m for c, m in zip(text, mask, strict=False)
+        ):
+            raise ValueError(f"texto fora da máscara {mask!r}")
+        return text
+
+    return clean
+
+
 def _debounce(ms: int) -> int | None:
     """Milissegundos de espera ao digitar; 0 (nada a mandar ao JS) = a cada tecla."""
     if ms < 0:
@@ -87,7 +120,11 @@ class Input(Node):
     `debounce=300` espera 300 ms sem digitar antes de mandar o texto (Enter e perder o foco mandam já).
     `type="password"` ganha um olho que mostra/oculta o texto; `clearable=True` põe um × que limpa o campo
     (e manda o vazio); `icon_right=` é o ícone à direita; `readonly=True` deixa copiar mas não editar;
-    `max_length=` limita os caracteres; `autocomplete=` é a dica do navegador (`"email"`, `"off"`...)."""
+    `max_length=` limita os caracteres; `autocomplete=` é a dica do navegador (`"email"`, `"off"`...).
+
+    `mask=` formata ao digitar: `0` é dígito, `A` letra, `*` qualquer caractere e o resto é literal
+    (`mask="000.000.000-00"`); atalhos `"cpf"`, `"cnpj"`, `"phone"`, `"cep"` e `"date"`. O estado recebe o texto
+    já mascarado (`unmask(texto)` tira a pontuação); texto que não cabe na máscara levanta `ValueError`."""
 
     kind = "input"
 
@@ -111,11 +148,16 @@ class Input(Node):
         max_length: int | None = None,
         autocomplete: str | None = None,
         debounce: int = 0,
+        mask: str | None = None,
         **props: Any,
     ) -> None:
         if max_length is not None and max_length < 1:
             raise ValueError(f"max_length deve ser >= 1, recebi {max_length}")
+        mask = _MASKS.get(mask or "", mask)
         current, setter = bind(target, kind="Input")
+        clean = _mask_cleaner(mask) if mask else _clean_text
+        if mask:
+            clean(str(current))
         super().__init__(
             debounce=_debounce(debounce),
             value=str(current),
@@ -132,9 +174,10 @@ class Input(Node):
             readonly=True if readonly else None,
             max_length=max_length,
             autocomplete=autocomplete,
+            mask=mask or None,
             **props,
         )
-        self.on("change", on_change or _clean_handler(_clean_text, setter), value)
+        self.on("change", on_change or _clean_handler(clean, setter), value)
         self.on("submit", on_submit, value)
 
 

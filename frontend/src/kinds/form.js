@@ -144,6 +144,53 @@ function inputExtras(box, input, p, out) {
   return sync;
 }
 
+const MASK_TOKENS = { 0: /\d/, A: /\p{L}/u, "*": /./u };
+
+/**
+ * Aplica a máscara (`0` dígito, `A` letra, `*` qualquer, o resto literal) a `text`. Devolve o texto formatado e onde
+ * fica o cursor: depois do último caractere digitado que estava antes de `caret`. Literais só entram quando vem mais
+ * um caractere depois deles. shortcut: com `*` um literal da máscara digitado no meio conta como dado.
+ */
+function maskApply(mask, text, caret) {
+  let out = "";
+  let pending = "";
+  let at = 0;
+  let pos = 0;
+  for (const tok of mask) {
+    const test = MASK_TOKENS[tok];
+    if (!test) {
+      pending += tok;
+      if (text[at] === tok) at++;
+      continue;
+    }
+    while (at < text.length && !test.test(text[at])) at++;
+    if (at >= text.length) break;
+    out += pending + text[at];
+    pending = "";
+    if (at++ < caret) pos = out.length;
+  }
+  return { out, pos: caret >= text.length ? out.length : pos };
+}
+
+/** Máscara ao digitar: reformata a cada `input` e devolve o cursor ao lugar certo; Backspace sobre literal apaga o dado antes. */
+function maskInput(input, mask) {
+  let before = input.value;
+  input.addEventListener("beforeinput", () => {
+    before = input.value;
+  });
+  input.addEventListener("input", (ev) => {
+    let [text, caret] = [input.value, input.selectionStart ?? input.value.length];
+    let res = maskApply(mask, text, caret);
+    if (ev.inputType === "deleteContentBackward" && res.out === before && caret > 0) {
+      text = text.slice(0, caret - 1) + text.slice(caret);
+      res = maskApply(mask, text, caret - 1);
+    }
+    if (res.out === input.value) return;
+    input.value = res.out;
+    input.setSelectionRange(res.pos, res.pos);
+  });
+}
+
 UI.kind("input", {
   leaf: true,
   create(node) {
@@ -162,6 +209,7 @@ UI.kind("input", {
     const wrap = UI.field(node, input);
     wrap.replaceChild(box, input);
     box.append(input);
+    if (p.mask) maskInput(input, p.mask);
     const out = typing(input, node, (v) => UI.emit(wrap._node.id, "change", v));
     input._typing = out;
     input._sync = inputExtras(box, input, p, out);

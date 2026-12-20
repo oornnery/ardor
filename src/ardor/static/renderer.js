@@ -804,9 +804,14 @@ function kanbanPointer(el, card, ev) {
   const shifts = new Map();
   let to = from;
   let moving = false;
+  let last = ev;
   const move = (e) => {
-    const dx = e.clientX - ev.clientX;
-    const dy = e.clientY - ev.clientY;
+    if (e.type === "scroll") e = last;
+    last = e;
+    // a página rolou no meio do arrasto: as caixas foram medidas no início, então desconta o quanto o quadro andou
+    const now = cols[0].getBoundingClientRect();
+    const dx = e.clientX - ev.clientX - (now.left - rects[0].left);
+    const dy = e.clientY - ev.clientY - (now.top - rects[0].top);
     if (!moving && Math.hypot(dx, dy) < KANBAN_START) return;
     if (!moving) {
       moving = true;
@@ -835,6 +840,7 @@ function kanbanPointer(el, card, ev) {
   };
   const stop = (e) => {
     document.removeEventListener("pointermove", move);
+    document.removeEventListener("scroll", move, true);
     document.removeEventListener("pointerup", stop);
     document.removeEventListener("pointercancel", stop);
     if (!moving) return;
@@ -849,13 +855,18 @@ function kanbanPointer(el, card, ev) {
     // encaixa no lugar novo e espera o Python mandar o quadro na ordem nova
     const others = items[to[0]].filter((c) => c !== card);
     const list = lists[to[0]].getBoundingClientRect();
+    const now = cols[0].getBoundingClientRect(); // as caixas são as do início: tira o que a página rolou
+    const left = list.left - (now.left - rects[0].left);
     const prev = others[to[1] - 1];
-    const top = prev ? boxes.get(prev).bottom + (shifts.get(prev) || 0) + step - me.height : list.top;
+    const top = prev
+      ? boxes.get(prev).bottom + (shifts.get(prev) || 0) + step - me.height
+      : list.top - (now.top - rects[0].top);
     card.classList.add("settling");
-    card.style.transform = `translate(${list.left - me.left}px, ${top - me.top}px)`;
+    card.style.transform = `translate(${left - me.left}px, ${top - me.top}px)`;
     kanbanEmit(el, card.dataset.card, to[0], to[1]);
   };
   document.addEventListener("pointermove", move);
+  document.addEventListener("scroll", move, true);
   document.addEventListener("pointerup", stop);
   document.addEventListener("pointercancel", stop);
 }
@@ -2317,6 +2328,10 @@ UI.kind("avatar", {
   },
 });
 
+UI.kind("avatar-group", {
+  create: () => UI.h("div", "ui-avatar-group"),
+});
+
 UI.kind("image", {
   leaf: true,
   create(node) {
@@ -3670,6 +3685,130 @@ UI.kind("tree", {
   },
 });
 
+// ---- src/kinds/diff.js
+// Diff: o Python calcula as linhas (ctx, del, add, fold) com o código já escapado e destacado; aqui só se desenha.
+
+const DIFF_SIGN = { add: "+", del: "−", ctx: "" };
+
+function diffNum(n, cls) {
+  return UI.h("td", `ui-diff-num ${cls}`, n == null ? "" : String(n));
+}
+
+function diffCode(row, cls) {
+  const td = UI.h("td", `ui-diff-code ${cls}`);
+  td.innerHTML = row.h; // escapado (e só <span>/<mark> da lib) no Python, como o Code
+  return td;
+}
+
+/** Uma linha do modo unificado: número antigo, número novo, sinal e código. */
+function unifiedRow(row) {
+  const tr = UI.h("tr", `ui-diff-row ${row.k}`);
+  const code = diffCode(row, row.k);
+  code.dataset.sign = DIFF_SIGN[row.k];
+  tr.append(diffNum(row.a, row.k), diffNum(row.b, row.k), code);
+  return tr;
+}
+
+/** Lado a lado: cada bloco de remoções é pareado, linha a linha, com as adições que vêm logo depois. */
+function splitRows(rows) {
+  const out = [];
+  for (let i = 0; i < rows.length; ) {
+    const row = rows[i];
+    if (row.k === "ctx") {
+      out.push([row, row]);
+      i++;
+      continue;
+    }
+    const dels = [];
+    const adds = [];
+    for (; rows[i]?.k === "del"; i++) dels.push(rows[i]);
+    for (; rows[i]?.k === "add"; i++) adds.push(rows[i]);
+    for (let n = 0; n < Math.max(dels.length, adds.length); n++) out.push([dels[n], adds[n]]);
+  }
+  return out;
+}
+
+function splitCell(row, side) {
+  const kind = row ? (row.k === "ctx" ? "ctx" : row.k) : "empty";
+  const cells = [diffNum(row && (side === 0 ? row.a : row.b), kind), diffCode(row ?? { h: "" }, kind)];
+  if (row) cells[1].dataset.sign = DIFF_SIGN[row.k];
+  return cells;
+}
+
+function splitRow([left, right]) {
+  const tr = UI.h("tr", "ui-diff-row");
+  tr.append(...splitCell(left, 0), ...splitCell(right, 1));
+  return tr;
+}
+
+/** Linhas <tr> de uma sequência (sem dobras): unificado ou lado a lado. */
+function diffLines(rows, split) {
+  return split ? splitRows(rows).map(splitRow) : rows.map(unifiedRow);
+}
+
+/** A dobra "N linhas iguais": ao clicar vira as próprias linhas. */
+function foldRow(row, split) {
+  const tr = UI.h("tr", "ui-diff-fold");
+  const td = UI.h("td");
+  td.colSpan = split ? 4 : 3;
+  const btn = UI.h("button", "ui-diff-fold-btn");
+  btn.type = "button";
+  btn.append(
+    UI.icon(UI.ICONS.updown, 14),
+    UI.h("span", "", `${row.n} ${row.n === 1 ? "linha igual" : "linhas iguais"}`),
+  );
+  btn.setAttribute("aria-expanded", "false");
+  btn.addEventListener("click", () => tr.replaceWith(...diffLines(row.rows, split)));
+  td.append(btn);
+  tr.append(td);
+  return tr;
+}
+
+function diffHeader(p) {
+  const head = UI.h("div", "ui-diff-head");
+  head.append(UI.h("span", "ui-diff-name", p.filename ?? ""));
+  head.append(UI.h("span", "ui-diff-add", `+${p.added}`), UI.h("span", "ui-diff-del", `−${p.removed}`));
+  const btn = UI.glyph("button", "ui-diff-copy", "copy", 14);
+  btn.type = "button";
+  btn.setAttribute("aria-label", "Copiar o texto novo");
+  btn.addEventListener("click", () => {
+    navigator.clipboard?.writeText(p.copy);
+    btn.replaceChildren(UI.icon(UI.ICONS.check, 14));
+    setTimeout(() => btn.replaceChildren(UI.icon(UI.ICONS.copy, 14)), 1500);
+  });
+  head.append(btn);
+  return head;
+}
+
+UI.kind("diff", {
+  leaf: true,
+  create(node) {
+    const p = node.p;
+    const split = p.mode === "split";
+    const el = UI.h("div", "ui-diff");
+    if (p.wrap) el.classList.add("wrap");
+    if (split) el.classList.add("split");
+    const table = UI.h("table", "ui-diff-table");
+    const body = UI.h("tbody");
+    let run = []; // linhas seguidas entre dobras: o par remoção/adição do lado a lado precisa vê-las juntas
+    for (const row of [...p.rows, null]) {
+      if (row && row.k !== "fold") {
+        run.push(row);
+        continue;
+      }
+      body.append(...diffLines(run, split));
+      run = [];
+      if (row) body.append(foldRow(row, split));
+    }
+    table.append(body);
+    const scroll = UI.h("div", "ui-diff-scroll");
+    scroll.append(table);
+    el.append(diffHeader(p), scroll);
+    return el;
+  },
+  update: () => false,
+});
+
 // ---- src/kinds/disclosure.js
 // Layout: tabs, collapsible, accordion e separator.
 
@@ -4345,6 +4484,53 @@ function inputExtras(box, input, p, out) {
   return sync;
 }
 
+const MASK_TOKENS = { 0: /\d/, A: /\p{L}/u, "*": /./u };
+
+/**
+ * Aplica a máscara (`0` dígito, `A` letra, `*` qualquer, o resto literal) a `text`. Devolve o texto formatado e onde
+ * fica o cursor: depois do último caractere digitado que estava antes de `caret`. Literais só entram quando vem mais
+ * um caractere depois deles. shortcut: com `*` um literal da máscara digitado no meio conta como dado.
+ */
+function maskApply(mask, text, caret) {
+  let out = "";
+  let pending = "";
+  let at = 0;
+  let pos = 0;
+  for (const tok of mask) {
+    const test = MASK_TOKENS[tok];
+    if (!test) {
+      pending += tok;
+      if (text[at] === tok) at++;
+      continue;
+    }
+    while (at < text.length && !test.test(text[at])) at++;
+    if (at >= text.length) break;
+    out += pending + text[at];
+    pending = "";
+    if (at++ < caret) pos = out.length;
+  }
+  return { out, pos: caret >= text.length ? out.length : pos };
+}
+
+/** Máscara ao digitar: reformata a cada `input` e devolve o cursor ao lugar certo; Backspace sobre literal apaga o dado antes. */
+function maskInput(input, mask) {
+  let before = input.value;
+  input.addEventListener("beforeinput", () => {
+    before = input.value;
+  });
+  input.addEventListener("input", (ev) => {
+    let [text, caret] = [input.value, input.selectionStart ?? input.value.length];
+    let res = maskApply(mask, text, caret);
+    if (ev.inputType === "deleteContentBackward" && res.out === before && caret > 0) {
+      text = text.slice(0, caret - 1) + text.slice(caret);
+      res = maskApply(mask, text, caret - 1);
+    }
+    if (res.out === input.value) return;
+    input.value = res.out;
+    input.setSelectionRange(res.pos, res.pos);
+  });
+}
+
 UI.kind("input", {
   leaf: true,
   create(node) {
@@ -4363,6 +4549,7 @@ UI.kind("input", {
     const wrap = UI.field(node, input);
     wrap.replaceChild(box, input);
     box.append(input);
+    if (p.mask) maskInput(input, p.mask);
     const out = typing(input, node, (v) => UI.emit(wrap._node.id, "change", v));
     input._typing = out;
     input._sync = inputExtras(box, input, p, out);
@@ -7812,6 +7999,284 @@ UI.kind("sortable-list", {
     el._props = node.p;
     el._value = (node.p.value || []).slice();
     sortableRender(el);
+    return true;
+  },
+});
+
+// ---- src/kinds/timepicker.js
+// Seletor de hora: campo digitável + popover com colunas rolantes (hora, minuto, segundo, AM/PM).
+
+const tpPad = (n) => String(n).padStart(2, "0");
+const TP_TYPED = /^(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([ap])?m?$/i;
+
+/** "HH:MM[:SS]" → segundos do dia, ou null. */
+function tpSecs(text) {
+  const m = /^(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(text || "");
+  return m ? Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3] || 0) : null;
+}
+
+function tpIso(t, c) {
+  const part = `${tpPad((t / 3600) | 0)}:${tpPad(((t / 60) | 0) % 60)}`;
+  return c.seconds ? `${part}:${tpPad(t % 60)}` : part;
+}
+
+// O que as colunas e o campo precisam saber, tirado das props.
+function tpConfig(p) {
+  return {
+    lo: tpSecs(p.min) ?? 0,
+    hi: tpSecs(p.max) ?? 86399,
+    step: p.step || 1,
+    seconds: !!p.seconds,
+    h12: !!p.hour12,
+  };
+}
+
+function tpText(t, c) {
+  const h = (t / 3600) | 0;
+  if (!c.h12) return tpIso(t, c);
+  const rest = tpIso(t, c).slice(2);
+  return `${tpPad(h % 12 || 12)}${rest} ${h >= 12 ? "PM" : "AM"}`;
+}
+
+// shortcut: o ajuste só alinha minuto e segundo; se min/max não casam com o passo, a hora fica no limite mais próximo.
+function tpFit(t, c) {
+  let x = Math.min(Math.max(t, c.lo), c.hi);
+  if (!c.seconds) x -= x % 60;
+  x -= (((x / 60) | 0) % c.step) * 60;
+  while (x < c.lo) x += 60 * c.step;
+  return x;
+}
+
+/** O que foi digitado → segundos do dia, `null` se for inválido ou fora de min/max e do passo. */
+function tpParse(text, c) {
+  const m = TP_TYPED.exec(text.trim());
+  if (!m) return null;
+  let h = Number(m[1]);
+  if (m[4]) {
+    if (h < 1 || h > 12) return null;
+    h = (h % 12) + (m[4].toLowerCase() === "p" ? 12 : 0);
+  }
+  const [min, sec] = [Number(m[2]), Number(m[3] || 0)];
+  if (h > 23 || min > 59 || sec > 59 || (sec && !c.seconds)) return null;
+  const t = h * 3600 + min * 60 + sec;
+  return tpFit(t, c) === t ? t : null;
+}
+
+const tpHour = (t) => (t / 3600) | 0;
+const tpMinute = (t) => ((t / 60) | 0) % 60;
+
+// Cada coluna: o que mostra, como lê o valor atual, como o escreve num horário e que unidade compara ao validar.
+function tpColumns(c) {
+  const range = (n, step = 1) => Array.from({ length: Math.ceil(n / step) }, (_, i) => i * step);
+  const hours = c.h12 ? [12, ...range(11).map((i) => i + 1)] : range(24);
+  const cols = [
+    {
+      label: "Horas",
+      items: hours.map((v) => [v, tpPad(v)]),
+      read: (t) => (c.h12 ? tpHour(t) % 12 || 12 : tpHour(t)),
+      write: (t, v) => (c.h12 ? (v % 12) + (tpHour(t) >= 12 ? 12 : 0) : v) * 3600 + (t % 3600),
+      unit: tpHour,
+    },
+    {
+      label: "Minutos",
+      items: range(60, c.step).map((v) => [v, tpPad(v)]),
+      read: tpMinute,
+      write: (t, v) => tpHour(t) * 3600 + v * 60 + (t % 60),
+      unit: (t) => (t / 60) | 0,
+    },
+  ];
+  if (c.seconds) {
+    cols.push({
+      label: "Segundos",
+      items: range(60).map((v) => [v, tpPad(v)]),
+      read: (t) => t % 60,
+      write: (t, v) => t - (t % 60) + v,
+      unit: (t) => t,
+    });
+  }
+  if (c.h12) {
+    cols.push({
+      label: "Período",
+      items: [
+        [0, "AM"],
+        [1, "PM"],
+      ],
+      read: (t) => (t >= 43200 ? 1 : 0),
+      write: (t, v) => (t % 43200) + v * 43200,
+      unit: (t) => (t >= 43200 ? 1 : 0),
+    });
+  }
+  return cols;
+}
+
+// Uma coluna rolável (listbox): `items` são os botões na ordem; a seta pula os desabilitados.
+function tpBuildColumn(col, pick) {
+  const el = UI.h("div", "ui-timepicker-col");
+  el.setAttribute("role", "listbox");
+  el.setAttribute("aria-label", col.label);
+  el.items = col.items.map(([value, text]) => {
+    const btn = UI.h("button", "ui-timepicker-item", text);
+    btn.type = "button";
+    btn.setAttribute("role", "option");
+    btn.addEventListener("click", () => pick(col, value));
+    return btn;
+  });
+  el.append(...el.items);
+  el.addEventListener("keydown", (ev) => {
+    const at = el.items.indexOf(document.activeElement);
+    const dir = { ArrowDown: 1, ArrowUp: -1 }[ev.key];
+    let next = dir ? at + dir : { Home: 0, End: el.items.length - 1 }[ev.key];
+    if (next === undefined || at < 0) return;
+    ev.preventDefault();
+    while (el.items[next]?.disabled) next += dir || (ev.key === "Home" ? 1 : -1);
+    if (el.items[next]) el.items[next].click();
+    el.items[next]?.focus();
+  });
+  return el;
+}
+
+/** Monta o painel. `st.v` é o horário em segundos (null sem valor); `onPick(t)` recebe o horário escolhido. */
+function tpBuildPanel(c, st, onPick) {
+  const panel = UI.h("div", "ui-timepicker-cols");
+  const base = () => st.v ?? tpFit(0, c);
+  const cols = tpColumns(c);
+  const els = cols.map((col) =>
+    tpBuildColumn(col, (picked, value) => {
+      const t = picked.write(base(), value);
+      onPick(tpFit(t, c));
+    }),
+  );
+  panel.append(...els);
+  panel.refresh = () => {
+    cols.forEach((col, i) => {
+      const now = st.v === null ? null : col.read(st.v);
+      const chosen = col.items.findIndex(([v]) => v === now);
+      els[i].items.forEach((btn, k) => {
+        const t = col.write(base(), col.items[k][0]);
+        btn.disabled = col.unit(tpFit(t, c)) !== col.unit(t);
+        btn.classList.toggle("selected", k === chosen);
+        btn.setAttribute("aria-selected", String(k === chosen));
+        btn.tabIndex = k === chosen || (chosen < 0 && k === els[i].items.findIndex((b) => !b.disabled)) ? 0 : -1;
+      });
+    });
+  };
+  panel.reveal = () => {
+    for (const el of els) {
+      const on = el.querySelector(".selected");
+      if (on) el.scrollTop = on.offsetTop - (el.clientHeight - on.offsetHeight) / 2;
+    }
+  };
+  panel.firstItem = () => els[0].querySelector("[tabindex='0']");
+  return panel;
+}
+
+function tpSync(wrap, p = wrap._node.p) {
+  const tp = wrap._tp;
+  tp.input.value = tp.st.v === null ? "" : tpText(tp.st.v, tp.cfg);
+  tp.input.removeAttribute("aria-invalid");
+  tp.input.placeholder = p.placeholder || `hh:mm${p.seconds ? ":ss" : ""}${p.hour12 ? " AM" : ""}`;
+  tp.clear.hidden = tp.st.v === null || !!p.disabled;
+  tp.panel.refresh();
+}
+
+// Muda o horário (null limpa), atualiza a tela e avisa o Python.
+function tpCommit(wrap, t) {
+  const tp = wrap._tp;
+  if (t === tp.st.v) return tpSync(wrap);
+  tp.st.v = t;
+  tpSync(wrap);
+  UI.emit(wrap._node.id, "change", t === null ? "" : tpIso(t, tp.cfg));
+}
+
+function tpTyped(wrap) {
+  const tp = wrap._tp;
+  const text = tp.input.value.trim();
+  const t = text ? tpParse(text, tp.cfg) : null;
+  if (text && t === null) tp.input.setAttribute("aria-invalid", "true");
+  else tpCommit(wrap, t);
+}
+
+function tpTrigger(p) {
+  const trigger = UI.h("button", "ui-input-action ui-timepicker-trigger");
+  trigger.type = "button";
+  trigger.disabled = !!p.disabled;
+  trigger.setAttribute("aria-label", "Abrir seletor de hora");
+  trigger.setAttribute("aria-haspopup", "dialog");
+  trigger.setAttribute("aria-expanded", "false");
+  if (p.clock_icon) trigger.append(UI.icon(p.clock_icon, 16));
+  return trigger;
+}
+
+UI.kind("timepicker", {
+  leaf: true,
+  create(node) {
+    const p = node.p;
+    const cfg = tpConfig(p);
+    const input = UI.h("input", "ui-input-control ui-timepicker-input");
+    input.type = "text";
+    input.autocomplete = "off";
+    input.disabled = !!p.disabled;
+    const wrap = formBox(node, input, "ui-timepicker");
+    const box = input.parentElement;
+    const trigger = tpTrigger(p);
+    const popup = UI.h("div", "ui-timepicker-panel");
+    popup.id = `ui-timepicker-${node.id}`;
+    popup.setAttribute("popover", "auto");
+    popup.setAttribute("role", "dialog");
+    popup.setAttribute("aria-label", "Escolher hora");
+    trigger.setAttribute("aria-controls", popup.id);
+    trigger.setAttribute("popovertarget", popup.id);
+    const st = { v: tpSecs(p.value) };
+    const panel = tpBuildPanel(cfg, st, (t) => tpCommit(wrap, t));
+    popup.append(panel);
+    const clear = UI.h("button", "ui-input-action");
+    clear.type = "button";
+    clear.setAttribute("aria-label", "Limpar");
+    clear.append(UI.icon(UI.ICONS.x, 14));
+    clear.addEventListener("click", () => {
+      tpCommit(wrap, null);
+      input.focus();
+    });
+    if (p.clearable) box.append(clear);
+    box.append(trigger, popup);
+    wrap._tp = { input, trigger, popup, panel, cfg, st, clear };
+    tpSync(wrap, p);
+    input.addEventListener("input", () => input.removeAttribute("aria-invalid"));
+    input.addEventListener("change", () => tpTyped(wrap));
+    input.addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter") tpTyped(wrap);
+      else if (ev.key === "ArrowDown" && !popup.matches(":popover-open")) {
+        ev.preventDefault();
+        popup.showPopover();
+      }
+    });
+    popup.addEventListener("toggle", (ev) => {
+      const open = ev.newState === "open";
+      trigger.setAttribute("aria-expanded", String(open));
+      if (!open) return;
+      panel.refresh();
+      positionPanel(popup, box);
+      panel.reveal();
+      panel.firstItem()?.focus({ preventScroll: true });
+    });
+    popup.addEventListener("keydown", (ev) => {
+      if (ev.key !== "Escape" && ev.key !== "Enter") return;
+      ev.preventDefault();
+      if (ev.key === "Enter") document.activeElement.closest?.(".ui-timepicker-item")?.click();
+      popup.hidePopover();
+      trigger.focus();
+    });
+    return wrap;
+  },
+  update(el, prop, _value, node) {
+    const tp = el._tp;
+    if (prop === "value") tp.st.v = tpSecs(node.p.value);
+    if (["value", "placeholder"].includes(prop)) tpSync(el, node.p);
+    else if (prop === "disabled") {
+      tp.input.disabled = tp.trigger.disabled = !!node.p.disabled;
+      tpSync(el, node.p);
+    } else if (prop === "error" || prop === "description" || prop === "description_html") UI.fieldHelp(el, node.p);
+    else if (prop !== "label") return false;
     return true;
   },
 });

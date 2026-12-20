@@ -187,9 +187,14 @@ function kanbanPointer(el, card, ev) {
   const shifts = new Map();
   let to = from;
   let moving = false;
+  let last = ev;
   const move = (e) => {
-    const dx = e.clientX - ev.clientX;
-    const dy = e.clientY - ev.clientY;
+    if (e.type === "scroll") e = last;
+    last = e;
+    // a página rolou no meio do arrasto: as caixas foram medidas no início, então desconta o quanto o quadro andou
+    const now = cols[0].getBoundingClientRect();
+    const dx = e.clientX - ev.clientX - (now.left - rects[0].left);
+    const dy = e.clientY - ev.clientY - (now.top - rects[0].top);
     if (!moving && Math.hypot(dx, dy) < KANBAN_START) return;
     if (!moving) {
       moving = true;
@@ -218,6 +223,7 @@ function kanbanPointer(el, card, ev) {
   };
   const stop = (e) => {
     document.removeEventListener("pointermove", move);
+    document.removeEventListener("scroll", move, true);
     document.removeEventListener("pointerup", stop);
     document.removeEventListener("pointercancel", stop);
     if (!moving) return;
@@ -232,13 +238,18 @@ function kanbanPointer(el, card, ev) {
     // encaixa no lugar novo e espera o Python mandar o quadro na ordem nova
     const others = items[to[0]].filter((c) => c !== card);
     const list = lists[to[0]].getBoundingClientRect();
+    const now = cols[0].getBoundingClientRect(); // as caixas são as do início: tira o que a página rolou
+    const left = list.left - (now.left - rects[0].left);
     const prev = others[to[1] - 1];
-    const top = prev ? boxes.get(prev).bottom + (shifts.get(prev) || 0) + step - me.height : list.top;
+    const top = prev
+      ? boxes.get(prev).bottom + (shifts.get(prev) || 0) + step - me.height
+      : list.top - (now.top - rects[0].top);
     card.classList.add("settling");
-    card.style.transform = `translate(${list.left - me.left}px, ${top - me.top}px)`;
+    card.style.transform = `translate(${left - me.left}px, ${top - me.top}px)`;
     kanbanEmit(el, card.dataset.card, to[0], to[1]);
   };
   document.addEventListener("pointermove", move);
+  document.addEventListener("scroll", move, true);
   document.addEventListener("pointerup", stop);
   document.addEventListener("pointercancel", stop);
 }

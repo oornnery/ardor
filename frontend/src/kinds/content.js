@@ -147,6 +147,10 @@ UI.kind("avatar", {
   },
 });
 
+UI.kind("avatar-group", {
+  create: () => UI.h("div", "ui-avatar-group"),
+});
+
 UI.kind("image", {
   leaf: true,
   create(node) {

@@ -7,6 +7,7 @@ from datetime import datetime, timedelta
 
 from ardor import (
     Avatar,
+    AvatarGroup,
     Badge,
     Button,
     Card,
@@ -64,6 +65,7 @@ class ContentState(State):
     project: Field = Field()
     period: str = "month"
     icon_size: int = 24
+    group_max: int = 4
 
     def notify(self) -> None:
         self.notified = True
@@ -417,11 +419,19 @@ def avatar_photo():
         yield Avatar(src=AVATAR_GREEN, name="Carla Dias")
 
 
-def avatar_group():
-    with Row(gap=0):
-        for i, src in enumerate((AVATAR, AVATAR_WARM, AVATAR_GREEN, AVATAR_WARM)):
-            ring = {"border": "2px solid var(--background)", "margin-left": "0" if i == 0 else "-0.6rem"}
-            yield Avatar(src=src, name="Equipe", css=ring)
+def avatar_group(s):
+    team = (
+        Avatar(src=AVATAR, name="Ana Souza"),
+        Avatar(src=AVATAR_WARM, name="Bruno Lima"),
+        Avatar(src=AVATAR_GREEN, name="Carla Dias"),
+        Avatar(name="Davi Rocha"),
+        Avatar(name="Eva Lins"),
+        Avatar(name="Caio Melo"),
+    )
+    with Column(gap=3):
+        yield Slider(ContentState.group_max, min=1, max=6, label=f"max: {s.content.group_max}")
+        yield AvatarGroup(*team, max=s.content.group_max)
+        yield AvatarGroup(*team[:3], size="lg")
 
 
 def avatar_broken():
@@ -445,7 +455,11 @@ def avatar_page(s):
         "A foto de uma pessoa, ou as iniciais do nome quando não há foto.",
         demo(avatar_basic, "Iniciais", "As iniciais saem do `name`: primeira e última palavra; sem nome, `?`."),
         demo(avatar_photo, "Com foto", "`src` aceita caminho, URL ou `data:`."),
-        demo(avatar_group, "Em grupo", "Margem negativa e uma borda do fundo sobrepõem os avatares."),
+        demo(
+            avatar_group,
+            "Em grupo",
+            "`AvatarGroup` sobrepõe os avatares; o que passa de `max` vira `+N`, com os nomes numa dica.",
+        ),
         demo(avatar_broken, "Foto que falha", "Se a imagem não carrega, aparecem as iniciais."),
         demo(
             avatar_sizes,
@@ -456,6 +470,8 @@ def avatar_page(s):
             "src": "A foto: caminho, URL ou `data:`.",
             "name": "O nome; vira as iniciais quando não há `src`.",
             "size": "`sm`, `md` (padrão), `lg` ou um número na escala (4 = 1rem).",
+            "AvatarGroup(max=)": "Quantos avatares aparecem (4); o resto vira `+N` com a dica dos nomes.",
+            "AvatarGroup(size=)": "O tamanho de todos os avatares do grupo, como no `Avatar`.",
         },
     )
 

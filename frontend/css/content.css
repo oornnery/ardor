@@ -245,6 +245,17 @@
     font-size: calc(var(--avatar-size, 2rem) * 0.375);
     font-weight: 600;
   }
+  /* grupo: sobreposto, com um anel da cor do fundo entre os avatares (como o ring-2 ring-background do shadcn) */
+  .ui-avatar-group {
+    display: inline-flex;
+    align-items: center;
+  }
+  .ui-avatar-group > :not(:first-child) {
+    margin-left: -0.5rem;
+  }
+  .ui-avatar-group .ui-avatar {
+    box-shadow: 0 0 0 2px var(--background);
+  }
   .ui-image {
     display: block;
     max-width: 100%;

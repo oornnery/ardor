@@ -2,6 +2,22 @@
 
 Versões marcadas com tags no git. Até a 0.0.4 o pacote se chamava `leve` (nome provisório).
 
+## 0.0.27 (2026-12-19)
+
+Novo:
+
+- `TimePicker`: hora digitada (`hh:mm`) ou escolhida em colunas roláveis; `step=`, `min=`/`max=`, `hour12=`,
+  `seconds=`, `clearable=`. O estado guarda `datetime.time`.
+- `Input(mask=)`: máscara de digitação (`0` dígito, `A` letra, `*` qualquer) e os atalhos `cpf`, `cnpj`,
+  `phone`, `cep` e `date`; `unmask(texto)` devolve só letras e dígitos.
+- `Diff`: diferença entre dois textos, unificada ou lado a lado, com destaque de sintaxe, trecho alterado
+  marcado dentro da linha e blocos iguais recolhidos. Calculada no Python com `difflib`.
+- `AvatarGroup`: avatares sobrepostos; os que passam de `max=` viram "+N" com os nomes na dica.
+
+Corrigido:
+
+- `Kanban`: rolar a página no meio do arrasto não desalinha mais o encaixe do cartão.
+
 ## 0.0.26 (2026-12-19)
 
 Novo:

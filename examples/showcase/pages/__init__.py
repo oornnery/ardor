@@ -15,6 +15,7 @@ from . import (
     content_b,
     custom,
     data,
+    diff,
     effects,
     effects_sys,
     external,
@@ -22,6 +23,7 @@ from . import (
     layout,
     layout_b,
     overlay,
+    timepicker,
     transfer,
     windows,
 )

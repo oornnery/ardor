@@ -11,6 +11,7 @@ from .components.chrome import Appearance, Fab, SearchButton, Shortcuts, ThemeTo
 from .components.content import (
     Alert,
     Avatar,
+    AvatarGroup,
     Badge,
     Card,
     CardAction,
@@ -32,6 +33,7 @@ from .components.content import (
 )
 from .components.data import List, Log, Pagination, Table, TableColumn, Tree, TreeItem
 from .components.datatable import DataTable, TableState
+from .components.diff import Diff
 from .components.embeds import Map, Marker, Mermaid
 from .components.extras import Banner, DescriptionList, Fieldset, FileDrop, RelativeTime
 from .components.form import (
@@ -46,6 +48,7 @@ from .components.form import (
     TextArea,
     Toggle,
     ToggleGroup,
+    unmask,
 )
 from .components.groups import (
     ButtonGroup,
@@ -116,6 +119,7 @@ from .components.pickers import (
     SortableList,
     Tags,
 )
+from .components.timepicker import TimePicker
 from .components.transfer import FileUpload, TransferList
 from .components.window import TitleBar
 from .effects import (
@@ -158,6 +162,7 @@ __all__ = [
     "AreaChart",
     "AspectRatio",
     "Avatar",
+    "AvatarGroup",
     "Badge",
     "Banner",
     "BarChart",
@@ -188,6 +193,7 @@ __all__ = [
     "DatePicker",
     "DescriptionList",
     "Dialog",
+    "Diff",
     "Drawer",
     "DropdownMenu",
     "Element",
@@ -288,6 +294,7 @@ __all__ = [
     "Text",
     "TextArea",
     "ThemeToggle",
+    "TimePicker",
     "Timeline",
     "TitleBar",
     "Toggle",
@@ -323,6 +330,7 @@ __all__ = [
     "set_title",
     "stop_every",
     "toast",
+    "unmask",
     "window",
     "window_open",
 ]
