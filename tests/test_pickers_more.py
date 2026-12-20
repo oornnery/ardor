@@ -1,4 +1,4 @@
-"""Select e Combobox (grupos, desabilitada, criar, carregando), Calendar e DatePicker (intervalo, limites, 1º dia)."""
+"""Select and Combobox (groups, disabled, create, loading), Calendar and DatePicker (range, limits, 1st day)."""
 
 import pytest
 
@@ -6,7 +6,7 @@ from ardor import App, Calendar, Combobox, DatePicker, Select, State
 from ardor.testing import Tester
 
 FOODS = [
-    ("Frutas", [("apple", "Maçã"), ("fig", "Figo", {"disabled": True})]),
+    ("Fruits", [("apple", "Apple"), ("fig", "Fig", {"disabled": True})]),
     ("Legumes", [("beet", "Beterraba", "leaf", {"disabled": False})]),
     ("rice", "Arroz"),
 ]
@@ -37,7 +37,7 @@ def test_select_options_carry_group_and_disabled():
     assert props["size"] == "sm"
     assert props["max_height"] == "9rem"
     by_value = {o["value"]: o for o in props["options"]}
-    assert by_value["apple"]["group"] == "Frutas"
+    assert by_value["apple"]["group"] == "Fruits"
     assert by_value["fig"]["disabled"] is True
     assert "disabled" not in by_value["beet"]
     assert by_value["beet"]["icon"]

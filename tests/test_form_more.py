@@ -1,4 +1,4 @@
-"""Input (olho, ×, ícone à direita...), InputGroup com debounce, RadioGroup e Slider novos."""
+"""Input (eye, ×, right icon...), InputGroup with debounce, RadioGroup and Slider."""
 
 import pytest
 
@@ -27,7 +27,7 @@ def view(s: S):
     yield InputGroup(s.group, debounce=300, key="group")
     yield RadioGroup(
         S.plan,
-        [("free", "Grátis", "Para testar"), ("pro", "Pro")],
+        [("free", "Free", "For testing"), ("pro", "Pro")],
         orientation="horizontal",
         key="radio",
     )
@@ -56,7 +56,7 @@ def test_input_group_debounce_prop():
 def test_radio_option_description_and_orientation():
     props = Tester(App(S(), view)).find("radio").props
     assert props["orientation"] == "horizontal"
-    assert props["options"][0]["description"] == "Para testar"
+    assert props["options"][0]["description"] == "For testing"
     assert "description" not in props["options"][1]
 
 

@@ -1,4 +1,4 @@
-"""Tabs (ícone, desabilitada, vertical, line), Stepper (clique, erro), Carousel, Timeline e List (desabilitado)."""
+"""Tabs (icon, disabled, vertical, line), Stepper (click, error), Carousel, Timeline and List (disabled)."""
 
 import pytest
 
@@ -24,16 +24,16 @@ def view(s: S):
         variant="line",
         key="tabs",
     )
-    yield Stepper(["Um", "Dois", "Três"], current=S.step, error=1, orientation="vertical", key="step")
+    yield Stepper(["One", "Two", "Three"], current=S.step, error=1, orientation="vertical", key="step")
     yield Stepper(["Um", "Dois"], current=1, key="plain")
     with Carousel(index=S.slide, autoplay=3, indicators=False, key="car"):
         yield Text("um")
         yield Text("dois")
     yield Timeline(
-        [("Ok", "feito", "10:00", {"icon": "check", "tone": "success"}), {"title": "Sem tom"}, ("Só título",)],
+        [("Ok", "done", "10:00", {"icon": "check", "tone": "success"}), {"title": "No tone"}, ("Title only",)],
         key="tl",
     )
-    yield List(("Maçã", "Uva"), disabled=lambda f: f == "Uva", on_pick=S.pick, key="list")
+    yield List(("Apple", "Grape"), disabled=lambda f: f == "Grape", on_pick=S.pick, key="list")
 
 
 def make() -> Tester:
@@ -57,7 +57,7 @@ def test_tabs_refuse_disabled_or_unknown_tab():
     assert t.state.tab == "c"
     for bad in ("b", "zzz", 1):
         t.change("tabs", bad)
-        assert t.state.tab == "c"  # evento inválido não grava
+        assert t.state.tab == "c"  # invalid event does not write
 
 
 def test_tabs_reject_bad_orientation():
@@ -98,11 +98,11 @@ def test_carousel_props_and_index_validation():
 
 def test_timeline_entries_keep_old_shape_and_take_icon_and_tone():
     items = make().find("tl").props["items"]
-    assert items[0][:3] == ["Ok", "feito", "10:00"]
+    assert items[0][:3] == ["Ok", "done", "10:00"]
     assert items[0][3]["tone"] == "success"
     assert items[0][3]["icon"]
-    assert items[1] == ["Sem tom", "", ""]
-    assert items[2] == ["Só título", "", ""]
+    assert items[1] == ["No tone", "", ""]
+    assert items[2] == ["Title only", "", ""]
     with pytest.raises(ValueError, match="tone"):
         Timeline([("a", "b", "c", {"tone": "rosa"})])
 
@@ -113,6 +113,6 @@ def test_list_disabled_item_cannot_be_picked():
     assert items[0].props.get("disabled") is None
     assert items[1].props["disabled"] is True
     t.send("list", "pick", 0)
-    assert t.state.picked == "Maçã"
+    assert t.state.picked == "Apple"
     t.send("list", "pick", 1)
-    assert t.state.picked == "Maçã"  # o desabilitado não passa
+    assert t.state.picked == "Apple"  # the disabled one does not pass

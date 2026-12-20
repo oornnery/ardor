@@ -1,4 +1,4 @@
-"""`--dev`: recarregar ao salvar, sem janela (projeto numa pasta temporária, sessão com transporte falso)."""
+"""`--dev`: reload on save, no window (project in a temp folder, session with a fake transport)."""
 
 import os
 import sys
@@ -32,7 +32,7 @@ clock = count(10)
 
 
 def save(path: Path, text: str) -> None:
-    """Grava e empurra o mtime para a frente (dois salvamentos no mesmo instante passariam batido)."""
+    """Writes and pushes the mtime forward (two saves in the same instant would go unnoticed)."""
     path.write_text(text, encoding="utf-8")
     stamp = (1_700_000_000 + next(clock) * 10) * 10**9
     os.utime(path, ns=(stamp, stamp))
@@ -70,7 +70,7 @@ def test_saving_a_module_swaps_the_view_and_keeps_the_state(project):
     assert reloader.check() is True
     assert t.find("out").props["text"] == "depois 2"
     assert t.toasts == ["Reloaded"]
-    t.click("inc")  # o handler novo (classe nova) roda no estado que veio do antigo
+    t.click("inc")  # the new handler (new class) runs on the state that came from the old one
     assert t.find("out").props["text"] == "depois 3"
 
 
@@ -106,9 +106,9 @@ def test_broken_file_shows_the_error_and_keeps_the_old_version(project, broken, 
     assert last["tone"] == "destructive"
     assert error in last["description"]
     assert t.find("out").props["text"] == "antes 1"
-    t.click("inc")  # a app antiga continua viva
+    t.click("inc")  # the old app is still alive
     assert t.find("out").props["text"] == "antes 2"
-    assert reloader.check() is False  # o arquivo quebrado não é tentado de novo até salvar outra vez
+    assert reloader.check() is False  # the broken file is not tried again until it is saved again
     save(root / "helper_mod.py", 'LABEL = "consertado"\n')
     reloader.check()
     assert t.find("out").props["text"] == "consertado 2"

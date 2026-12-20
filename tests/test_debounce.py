@@ -1,4 +1,4 @@
-"""`debounce=` do Input e do TextArea: vai ao renderizador só quando maior que 0."""
+"""`debounce=` of Input and TextArea: goes to the renderer only when greater than 0."""
 
 import pytest
 

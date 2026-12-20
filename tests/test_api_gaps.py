@@ -1,4 +1,4 @@
-"""Menu com key, texto da CommandPalette, abrir caminhos, focar/manter a janela, on_scroll e toast_position."""
+"""Menu with key, CommandPalette text, opening paths, focusing/keeping the window, on_scroll and toast_position."""
 
 from pathlib import Path
 
@@ -56,10 +56,10 @@ class Lab(State):
         reveal_path(Path(__file__))
 
     def open_missing(self) -> None:
-        open_path("/nao/existe/mesmo")
+        open_path("/does/not/exist")
 
     def open_url(self) -> None:
-        open_path("https://exemplo.com")
+        open_path("https://example.com")
 
     def focus_it(self) -> None:
         focus_window()
@@ -71,12 +71,12 @@ class Lab(State):
 def view(s: Lab):
     yield DropdownMenu(
         "Menu",
-        items=[MenuItem("Salvar", Lab.pick, "salvar", key="salvar"), MenuItem("Abrir", Lab.pick, "abrir")],
+        items=[MenuItem("Save", Lab.pick, "save", key="save"), MenuItem("Open", Lab.pick, "open")],
         key="menu",
     )
     yield CommandPalette(
-        open=Lab.palette, items=[MenuItem("Abrir", Lab.pick, "abrir")], on_query=Lab.query, on_submit=Lab.submit,
-        submit_label="Ligar para {query}", key="palette",
+        open=Lab.palette, items=[MenuItem("Open", Lab.pick, "open")], on_query=Lab.query, on_submit=Lab.submit,
+        submit_label="Call {query}", key="palette",
     )  # fmt: skip
     yield Scroll(Column(), on_scroll=Lab.scrolled, key="scroll")
     yield Log("a", on_scroll=Lab.scrolled, key="log")
@@ -87,11 +87,11 @@ def view(s: Lab):
 def test_menu_item_key_names_the_event():
     t = Tester(App(Lab(), view))
     node = t.find("menu")
-    assert node.props["items"][0]["i"] == "salvar"
+    assert node.props["items"][0]["i"] == "save"
     assert node.props["items"][1]["i"] == 1
-    assert "item:salvar" in node.events
-    t.send("menu", "item:salvar")
-    assert t.state.picked == "salvar"
+    assert "item:save" in node.events
+    t.send("menu", "item:save")
+    assert t.state.picked == "save"
     t.close()
 
 
@@ -104,7 +104,7 @@ def test_menu_item_key_is_validated():
 
 def test_palette_hands_the_text_to_python():
     t = Tester(App(Lab(), view))
-    assert t.find("palette").props["submit_label"] == "Ligar para {query}"
+    assert t.find("palette").props["submit_label"] == "Call {query}"
     t.send("palette", "query", "ana")
     t.send("palette", "submit", "11 99999")
     assert (t.state.typed, t.state.submitted) == ("ana", "11 99999")
@@ -118,7 +118,7 @@ def test_palette_text_is_validated():
     assert t.state.typed == t.state.submitted == ""
     t.close()
     with pytest.raises(ValueError, match="query"):
-        CommandPalette(on_submit=Lab.submit, submit_label="sem texto")
+        CommandPalette(on_submit=Lab.submit, submit_label="no text")
 
 
 def test_open_and_reveal_path_are_recorded_by_the_tester():
@@ -168,7 +168,7 @@ def test_keep_open_cancels_the_close_but_quit_app_does_not():
     assert t.state.closes == 2
     t.click("quit_it")
     assert t.transport.closed
-    assert t.try_close() is True  # quit_app fecha de verdade, mesmo com keep_open() no on_close
+    assert t.try_close() is True  # quit_app really closes, even with keep_open() in on_close
     t.close()
 
 

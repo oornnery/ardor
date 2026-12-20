@@ -1,4 +1,4 @@
-"""Props novas do acabamento da lib: Appearance(labels), Resizable(stack_below), SidePanel, Switch(aria_label),
+"""New polish props of the lib: Appearance(labels), Resizable(stack_below), SidePanel, Switch(aria_label),
 Code(tokens)."""
 
 import pytest
@@ -68,7 +68,7 @@ def test_sidepanel_writes_width_and_clamps():
     assert t.find("side").props["size"] == 180
     t.send("side", "change", 9999)
     assert t.state.width == 300
-    t.send("side", "change", "largo")  # inválido: o erro vai para o log e o estado não muda
+    t.send("side", "change", "largo")  # invalid: the error goes to the log and the state does not change
     assert t.state.width == 300
 
 

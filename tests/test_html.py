@@ -1,4 +1,4 @@
-"""t-strings viram HTML com escape conforme o contexto."""
+"""t-strings become HTML escaped according to the context."""
 
 import pytest
 

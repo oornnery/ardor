@@ -1,4 +1,4 @@
-"""DataGrid: edição validada e convertida pelo tipo da coluna, colagem em lote, adicionar, apagar e colunas."""
+"""DataGrid: edits validated and converted by the column type, batch paste, add, delete and columns."""
 
 from dataclasses import dataclass
 from datetime import date, datetime
@@ -9,20 +9,20 @@ from ardor import App, DataGrid, GridColumn, GridEdit, State
 from ardor.testing import Tester
 
 COLUMNS = (
-    GridColumn("title", "Título", required=True),
-    GridColumn("status", "Status", "select", ("A fazer", "Feito")),
+    GridColumn("title", "Title", required=True),
+    GridColumn("status", "Status", "select", ("To do", "Done")),
     GridColumn("tags", "Etiquetas", "multi", ("Bug", "Docs")),
     GridColumn("due", "Prazo", "date"),
     GridColumn("hours", "Horas", "number"),
-    GridColumn("done", "Feito", "checkbox"),
+    GridColumn("done", "Done", "checkbox"),
     GridColumn("link", "Link", "url"),
-    GridColumn("code", "Código", editable=False),
+    GridColumn("code", "Code", editable=False),
 )
 
 
 def make_rows() -> tuple[dict, ...]:
     return (
-        {"id": 1, "title": "Um", "status": "A fazer", "tags": (), "due": None, "hours": 1, "done": False, "link": ""},
+        {"id": 1, "title": "Um", "status": "To do", "tags": (), "due": None, "hours": 1, "done": False, "link": ""},
         {"id": 2, "title": "Dois", "status": None, "tags": ("Bug",), "due": None, "hours": None, "done": True},
     )
 
@@ -73,12 +73,12 @@ def row(t: Tester, n: int) -> dict:
 @pytest.mark.parametrize(
     ("key", "raw", "expected"),
     [
-        ("title", "Novo", "Novo"),
+        ("title", "New", "New"),
         ("hours", 2.5, 2.5),
         ("hours", 3.0, 3),
         ("hours", None, None),
         ("done", True, True),
-        ("status", "Feito", "Feito"),
+        ("status", "Done", "Done"),
         ("status", None, None),
         ("tags", ["Docs", "Bug"], ("Docs", "Bug")),
         ("due", "2026-12-24", date(2026, 12, 24)),
@@ -97,7 +97,7 @@ def test_edit_arrives_converted_by_the_column_type(key, raw, expected):
 @pytest.mark.parametrize(
     "bad",
     [
-        [[1, "hours", "3"]],  # texto onde cabe número
+        [[1, "hours", "3"]],  # text where a number fits
         [[1, "hours", True]],
         [[1, "hours", float("inf")]],
         [[1, "status", "Inexistente"]],
@@ -108,11 +108,11 @@ def test_edit_arrives_converted_by_the_column_type(key, raw, expected):
         [[1, "link", "javascript:alert(1)"]],
         [[1, "link", "https://"]],
         [[1, "done", "sim"]],
-        [[1, "title", ""]],  # obrigatória
+        [[1, "title", ""]],  # required
         [[1, "title", 7]],
-        [[1, "code", "x"]],  # só leitura
-        [[1, "nada", "x"]],  # coluna que não existe
-        [[9, "title", "x"]],  # linha que não existe
+        [[1, "code", "x"]],  # read-only
+        [[1, "nothing", "x"]],  # column that does not exist
+        [[9, "title", "x"]],  # row that does not exist
         [["1", "title", "x"]],
         [[1, "title"]],
         [],
@@ -129,9 +129,9 @@ def test_invalid_edit_is_refused_and_changes_nothing(bad):
 
 def test_paste_is_one_event_with_every_cell_and_is_all_or_nothing():
     t = make_tester()
-    t.send("g", "edit", [[1, "title", "A"], [1, "hours", 9], [2, "title", "B"], [2, "status", "Feito"]])
+    t.send("g", "edit", [[1, "title", "A"], [1, "hours", 9], [2, "title", "B"], [2, "status", "Done"]])
     assert t.state.edits == 1
-    assert (row(t, 1)["title"], row(t, 1)["hours"], row(t, 2)["title"], row(t, 2)["status"]) == ("A", 9, "B", "Feito")
+    assert (row(t, 1)["title"], row(t, 1)["hours"], row(t, 2)["title"], row(t, 2)["status"]) == ("A", 9, "B", "Done")
     t.send("g", "edit", [[1, "title", "C"], [2, "hours", "x"]])
     assert t.state.edits == 1
     assert row(t, 1)["title"] == "A"
@@ -210,10 +210,10 @@ def test_construction_errors():
 @pytest.mark.parametrize(
     "bad",
     [
-        [[1, "tags", [["a"]]]],  # lista dentro da lista: era TypeError
+        [[1, "tags", [["a"]]]],  # list inside the list: used to be a TypeError
         [[1, "tags", [1]]],
-        [[1, "hours", 10**400]],  # era OverflowError
-        [[True, "title", "x"]],  # True não é o id 1
+        [[1, "hours", 10**400]],  # used to be OverflowError
+        [[True, "title", "x"]],  # True is not the id 1
     ],
 )
 def test_odd_page_values_are_value_errors_not_other_exceptions(bad):

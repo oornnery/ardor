@@ -1,4 +1,4 @@
-"""Graph: validação dos dados, evento de escolha e propriedades que vão ao JS."""
+"""Graph: data validation, pick event and the properties that go to the JS."""
 
 import pytest
 

@@ -1,4 +1,4 @@
-"""Markdown e Code: escape, links seguros, destaque e a app inteira pelo Tester."""
+"""Markdown and Code: escaping, safe links, highlighting and the whole app through the Tester."""
 
 from ardor import App, Code, Markdown, State
 from ardor.components.markdown import highlight, render_markdown
@@ -6,14 +6,14 @@ from ardor.testing import Tester
 
 
 def test_markdown_basic_blocks():
-    out = render_markdown("# Oi\n\ntexto **forte** e *leve* com `x<y`\n\n- a\n- b\n\n1. um\n\n> cita\n\n---")
-    assert "<h1>Oi</h1>" in out
-    assert "<strong>forte</strong>" in out
-    assert "<em>leve</em>" in out
+    out = render_markdown("# Hi\n\ntext **strong** and *light* with `x<y`\n\n- a\n- b\n\n1. one\n\n> quote\n\n---")
+    assert "<h1>Hi</h1>" in out
+    assert "<strong>strong</strong>" in out
+    assert "<em>light</em>" in out
     assert "<code>x&lt;y</code>" in out
     assert "<ul><li>a</li><li>b</li></ul>" in out
-    assert "<ol><li>um</li></ol>" in out
-    assert "<blockquote>cita</blockquote>" in out
+    assert "<ol><li>one</li></ol>" in out
+    assert "<blockquote>quote</blockquote>" in out
     assert "<hr>" in out
 
 
@@ -31,7 +31,7 @@ def test_markdown_links_only_safe_schemes():
     assert 'rel="noopener noreferrer"' in ok
     assert "mailto:a@b.c" in ok
     for bad in ("javascript:alert(1)", "data:text/html,x", "JaVaScRiPt:1", "//evil.com"):
-        out = render_markdown(f"[clique]({bad})")
+        out = render_markdown(f"[click]({bad})")
         assert "<a" not in out
         assert "href" not in out
     quote = render_markdown('[x](https://a.com/"onmouseover="1)')
@@ -39,22 +39,22 @@ def test_markdown_links_only_safe_schemes():
 
 
 def test_markdown_fence_uses_highlight_and_copy():
-    out = render_markdown("```python\n# nota\nx = 'a' + 1\n```\n\ndepois")
+    out = render_markdown("```python\n# note\nx = 'a' + 1\n```\n\nafter")
     assert 'class="tk-c"' in out
     assert 'class="tk-s"' in out
     assert 'class="tk-n"' in out
     assert 'aria-label="Copy code"' in out
-    assert "<p>depois</p>" in out
+    assert "<p>after</p>" in out
 
 
 def test_highlight_tokens_and_escape():
-    out = highlight("if x < 3:  # fim\n    return 'a<b'", "py")
+    out = highlight("if x < 3:  # end\n    return 'a<b'", "py")
     assert '<span class="tk-k">if</span>' in out
     assert '<span class="tk-n">3</span>' in out
     assert "&lt;" in out
     assert "<b" not in out
     assert 'class="tk-b">true' in highlight('{"a": true}', "json")
-    assert 'class="tk-c"' in highlight("echo oi # x", "bash")
+    assert 'class="tk-c"' in highlight("echo hi # x", "bash")
     assert 'class="tk-c"' in highlight("let a = 1 // x", "js")
 
 
@@ -68,7 +68,7 @@ def test_highlight_python_names_decorators_builtins_and_fstrings():
     assert '<span class="tk-i">{n}</span>' in out
     assert "{{x}}" in out
     assert 'class="tk-i">{{' not in out
-    assert 'class="tk-i"' not in highlight('"{n}"', "python")  # sem o prefixo f não há interpolação
+    assert 'class="tk-i"' not in highlight('"{n}"', "python")  # without the f prefix there is no interpolation
 
 
 def test_highlight_markup_and_data_languages():

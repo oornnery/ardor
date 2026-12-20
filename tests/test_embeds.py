@@ -34,7 +34,7 @@ def make() -> Tester:
             on_click=Demo.pick,
             on_marker=Demo.pick_marker,
         )
-        yield Button("Mais zoom", on_click=Demo.zoom_in)
+        yield Button("More zoom", on_click=Demo.zoom_in)
 
     return Tester(App(Demo(), view))
 
@@ -45,14 +45,14 @@ def test_map_events_return_point_and_marker():
     assert t.state.point == (-23.55, -46.63)
     t.send("map", "marker", 0)
     assert t.state.picked == "A"
-    t.send("map", "click", ["x", 1])  # dado inválido da página chega como None, nunca como lixo
+    t.send("map", "click", ["x", 1])  # invalid data from the page arrives as None, never as garbage
     assert t.state.point is None
 
 
 def test_map_zoom_updates_by_patch_not_replace():
     t = make()
     t.patches.clear()
-    t.click("Mais zoom")
+    t.click("More zoom")
     assert [p[0] for p in t.patches] == ["set"]
     assert t.patches[0][2:] == ["zoom", 14]
 
@@ -93,7 +93,7 @@ def web_base(monkeypatch):
     app = App(Demo(), lambda s: iter(()))
     thread = threading.Thread(target=web.run_web, args=(app,), kwargs={"smoke": 3}, daemon=True)
     thread.start()
-    deadline = time.monotonic() + 10  # runner lento demora a subir o servidor
+    deadline = time.monotonic() + 10  # a slow runner takes long to bring the server up
     while not printed and time.monotonic() < deadline:
         time.sleep(0.01)
     yield printed[0].split(" at ")[1].split("/#")[0]
@@ -101,7 +101,7 @@ def web_base(monkeypatch):
 
 
 def get(url: str) -> bytes:
-    with urllib.request.urlopen(url, timeout=3) as r:  # noqa: S310  127.0.0.1 do teste
+    with urllib.request.urlopen(url, timeout=3) as r:  # noqa: S310  127.0.0.1 of the test
         return r.read()
 
 

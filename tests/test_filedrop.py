@@ -1,4 +1,4 @@
-"""FileDrop: o que chega a `on_pick` quando soltam arquivos (o transporte nativo entrega os caminhos reais)."""
+"""FileDrop: what reaches `on_pick` when files are dropped (the native transport delivers the real paths)."""
 
 import pytest
 

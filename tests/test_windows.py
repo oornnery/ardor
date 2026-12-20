@@ -1,4 +1,4 @@
-"""Várias janelas com o mesmo estado e a TitleBar da janela sem moldura, pelo Tester (sem janela de verdade)."""
+"""Several windows with the same state and the frameless window's TitleBar, through the Tester (no real window)."""
 
 import pytest
 
@@ -42,21 +42,21 @@ def main(s: Board):
     with Column():
         yield TitleBar("Principal")
         yield Text(f"aberto: {window_open('inspector')}", key="open")
-        yield Button("Mais", on_click=Board.inc)
+        yield Button("More", on_click=Board.inc)
         yield Button("Inspetor", on_click=Board.inspect)
         yield Button("Fantasma", on_click=Board.ghost)
-        yield Button("Sair", on_click=Board.leave)
+        yield Button("Quit", on_click=Board.leave)
 
 
 def inspector(s: Board):
     with Column():
         yield TitleBar(key="bar")
         yield Text(str(s.count), key="count")
-        yield Button("Mais aqui", on_click=Board.inc)
-        yield Button("Oi", on_click=Board.hello)
+        yield Button("More here", on_click=Board.inc)
+        yield Button("Hi", on_click=Board.hello)
         yield Button("Escuro", on_click=Board.dark)
         yield Button("Perguntar", on_click=Board.ask)
-        yield Button("Fechar", on_click=Board.leave)
+        yield Button("Close", on_click=Board.leave)
 
 
 def make(**options) -> Tester[Board]:
@@ -73,9 +73,9 @@ def test_extra_window_shows_the_same_state_both_ways():
     t, w = opened()
     assert t.windows == ["main", "inspector"]
     assert w.find("count").props["text"] == "0"
-    t.click("Mais")
+    t.click("More")
     assert w.find("count").props["text"] == "1"
-    w.click("Mais aqui")
+    w.click("More here")
     assert t.state.count == 2
     assert w.find("count").props["text"] == "2"
 
@@ -83,7 +83,7 @@ def test_extra_window_shows_the_same_state_both_ways():
 def test_window_open_follows_open_and_close_by_the_user():
     t, w = opened()
     assert t.find("open").props["text"] == "aberto: True"
-    w.close()  # o X da moldura
+    w.close()  # the frame's X
     assert t.windows == ["main"]
     assert t.find("open").props["text"] == "aberto: False"
     with pytest.raises(LookupError):
@@ -99,7 +99,7 @@ def test_opening_an_open_window_brings_it_to_front():
 
 def test_screen_effects_go_to_the_window_of_the_event_and_theme_to_all():
     t, w = opened()
-    w.click("Oi")
+    w.click("Hi")
     assert w.toasts == ["oi"]
     assert t.toasts == []
     w.click("Escuro")
@@ -109,7 +109,7 @@ def test_screen_effects_go_to_the_window_of_the_event_and_theme_to_all():
 
 def test_dialog_opens_and_answers_in_the_window_that_asked():
     t, w = opened()
-    t.click("Mais")
+    t.click("More")
     w.click("Perguntar")
     assert t.dialogs == []
     w.answer("yes")
@@ -118,10 +118,10 @@ def test_dialog_opens_and_answers_in_the_window_that_asked():
 
 def test_close_window_without_name_closes_the_window_of_the_event():
     t, w = opened()
-    w.click("Fechar")
+    w.click("Close")
     assert t.windows == ["main"]
     assert not t.transport.closed
-    t.click("Sair")  # na principal, fecha a app
+    t.click("Quit")  # on the main one, closes the app
     assert t.transport.closed
 
 

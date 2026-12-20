@@ -1,4 +1,4 @@
-"""Diff: linhas, pareamento, dobras de linhas iguais, marca dentro da linha e validação."""
+"""Diff: lines, pairing, folds of equal lines, in-line marks and validation."""
 
 import pytest
 
@@ -16,7 +16,7 @@ def kinds(rows):
 
 
 def test_numbers_and_signs_for_a_change():
-    rows = diff_rows("um\ndois\n", "um\ntrês\nquatro\n")
+    rows = diff_rows("one\ntwo\n", "one\nthree\nfour\n")
     assert [(r["k"], r["a"], r["b"]) for r in rows] == [
         ("ctx", 1, 1),
         ("del", 2, None),

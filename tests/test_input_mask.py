@@ -1,4 +1,4 @@
-"""Input(mask=): atalhos, validação do texto que cabe na máscara e `unmask`."""
+"""Input(mask=): shortcuts, validation of text that fits the mask and `unmask`."""
 
 import pytest
 
@@ -86,7 +86,7 @@ def test_letter_and_any_tokens():
 
 
 def test_initial_value_is_put_in_the_mask():
-    assert Input("12345678900", mask="cpf").props["value"] == "123.456.789-00"  # guardado sem pontuação
+    assert Input("12345678900", mask="cpf").props["value"] == "123.456.789-00"  # stored without punctuation
     assert Input("123.456", mask="cpf").props["value"] == "123.456"
     assert Input("1234", mask="cpf").props["value"] == "123.4"
     assert Input("abc", mask="cpf").props["value"] == ""

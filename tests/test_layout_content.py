@@ -1,4 +1,4 @@
-"""Layout, conteúdo, sobreposição e gráficos: ligação ao estado, eventos com valor e SVG escapado."""
+"""Layout, content, overlay and charts: state binding, events with a value and escaped SVG."""
 
 import pytest
 
@@ -108,13 +108,13 @@ def test_tabs_binding_writes_state_and_swaps_body():
         yield Tabs(
             Text(f"corpo-{s.tab}"),
             value=Demo.tab,
-            tabs=[("overview", "Visão geral"), ("settings", "Ajustes")],
+            tabs=[("overview", "Overview"), ("settings", "Settings")],
             key="tabs",
         )
 
     t = Tester(App(Demo(), view))
     assert "corpo-overview" in t.texts()
-    assert t.find("tabs").props["tabs"] == [["overview", "Visão geral"], ["settings", "Ajustes"]]
+    assert t.find("tabs").props["tabs"] == [["overview", "Overview"], ["settings", "Settings"]]
     t.change("tabs", "settings")
     assert t.state.tab == "settings"
     assert "corpo-settings" in t.texts()
@@ -146,7 +146,7 @@ def test_dialog_binding_writes_open_false_when_closed():
 
 def test_sheet_binding_and_side():
     def view(s: Demo):
-        yield Sheet(Text("painel"), open=Demo.panel_open, side="left", title="Painel", key="sheet")
+        yield Sheet(Text("panel"), open=Demo.panel_open, side="left", title="Panel", key="sheet")
 
     t = Tester(App(Demo(panel_open=True), view))
     assert t.find("sheet").props["open"] is True
@@ -157,9 +157,9 @@ def test_sheet_binding_and_side():
 
 def test_command_palette_binding_and_item_value():
     items = [
-        MenuItem("Abrir", Demo.set_action, value="abrir", icon="folder"),
+        MenuItem("Open", Demo.set_action, value="open", icon="folder"),
         MenuSeparator(),
-        MenuItem("Excluir", Demo.set_action, value="excluir", destructive=True),
+        MenuItem("Delete", Demo.set_action, value="delete", destructive=True),
     ]
 
     def view(s: Demo):
@@ -168,11 +168,11 @@ def test_command_palette_binding_and_item_value():
     t = Tester(App(Demo(palette_open=True), view))
     node = t.find("palette")
     assert node.props["open"] is True
-    assert node.props["items"][0]["text"] == "Abrir"
-    assert node.props["items"][0]["icon"]  # SVG interno, não o nome do ícone
+    assert node.props["items"][0]["text"] == "Open"
+    assert node.props["items"][0]["icon"]  # inner SVG, not the icon name
     assert node.props["items"][1]["sep"] is True
     t.send("palette", "item:2")
-    assert t.state.action == "excluir"
+    assert t.state.action == "delete"
     t.change("palette", False)
     assert t.state.palette_open is False
 
@@ -180,7 +180,7 @@ def test_command_palette_binding_and_item_value():
 def test_dropdown_menu_items_dispatch_value_and_plain_handler():
     def view(s: Demo):
         yield DropdownMenu(
-            "Ações",
+            "Actions",
             items=[
                 MenuItem("Copiar", Demo.set_action, value="copiar", icon="copy", shortcut="Ctrl+C"),
                 MenuSeparator(),
@@ -191,12 +191,12 @@ def test_dropdown_menu_items_dispatch_value_and_plain_handler():
 
     t = Tester(App(Demo(), view))
     node = t.find("menu")
-    assert node.props["trigger"] == "Ações"
+    assert node.props["trigger"] == "Actions"
     assert node.props["items"][0]["shortcut"] == "Ctrl+C"
     assert node.props["items"][0]["icon"]
     assert "item:0" in node.events
     assert "item:2" in node.events
-    assert "item:1" not in node.events  # separador não tem handler
+    assert "item:1" not in node.events  # a separator has no handler
     t.send("menu", "item:0")
     assert t.state.action == "copiar"
     t.send("menu", "item:2")
@@ -220,13 +220,13 @@ def test_context_menu_keeps_children_and_dispatches_value():
 def test_breadcrumb_click_sends_value():
     def view(s: Demo):
         yield Breadcrumb(
-            [("Início", "home"), ("Servidores", "servers"), ("Atual", "now")],
+            [("Home", "home"), ("Servers", "servers"), ("Current", "now")],
             on_click=Demo.go,
             key="crumb",
         )
 
     t = Tester(App(Demo(), view))
-    assert t.find("crumb").props["items"][0] == ["Início", "home"]
+    assert t.find("crumb").props["items"][0] == ["Home", "home"]
     t.send("crumb", "click", "servers")
     assert t.state.route == "servers"
 
@@ -234,7 +234,7 @@ def test_breadcrumb_click_sends_value():
 def test_nav_item_click_uses_value_and_active_marks_page():
     def view(s: Demo):
         yield NavItem(
-            "Visão geral",
+            "Overview",
             icon="layout-dashboard",
             active=True,
             on_click=Demo.go,
@@ -288,7 +288,7 @@ def test_chart_rejects_non_numeric_values():
     with pytest.raises(ValueError, match="finite"):
         Sparkline([1, float("nan")])
     with pytest.raises(ValueError, match="number"):
-        BarChart([("x", "não é número")])
+        BarChart([("x", "not a number")])
 
 
 def test_link_rejects_javascript_href():
@@ -298,9 +298,9 @@ def test_link_rejects_javascript_href():
 
 def test_content_components_render_props():
     def view(s: Demo):
-        with Card(title="Cartão", description="desc", key="card"):
-            yield Heading("Título", level=2, key="h")
-            yield Badge("Novo", tone="success", key="badge")
+        with Card(title="Card", description="desc", key="card"):
+            yield Heading("Title", level=2, key="h")
+            yield Badge("New", tone="success", key="badge")
             yield Stat("Total", 42, delta="+4%", tone="success", key="stat")
             with CardFooter():
                 yield Button("Ok")
@@ -310,8 +310,8 @@ def test_content_components_render_props():
         yield Progress(40, key="prog2")
         yield Link("externo", href="https://example.com", key="link")
         yield Image("data:image/png;base64,AAAA", alt="img", fit="contain", key="img")
-        yield Alert("Aviso", "texto", tone="warning", icon="alert-triangle", key="alert")
-        yield Empty(Button("Criar"), icon="inbox", title="Nada aqui", description="vazio", key="empty")
+        yield Alert("Notice", "text", tone="warning", icon="alert-triangle", key="alert")
+        yield Empty(Button("Create"), icon="inbox", title="Nothing here", description="empty", key="empty")
         yield Timeline([("Deploy", "ok", "10:00")], key="tl")
         yield Stepper(["Um", "Dois"], current=1, key="steps")
         yield Code("x = 1", key="code")
@@ -320,7 +320,7 @@ def test_content_components_render_props():
         yield Spinner(key="spin")
 
     t = Tester(App(Demo(), view))
-    assert t.find("card").props["title"] == "Cartão"
+    assert t.find("card").props["title"] == "Card"
     assert t.find("h").props["level"] == 2
     assert t.find("badge").props["tone"] == "success"
     assert t.find("stat").props["value"] == "42"
@@ -331,7 +331,7 @@ def test_content_components_render_props():
     assert t.find("link").props["href"] == "https://example.com"
     assert t.find("img").props["fit"] == "contain"
     assert t.find("alert").props["tone"] == "warning"
-    assert t.find("empty").props["title"] == "Nada aqui"
+    assert t.find("empty").props["title"] == "Nothing here"
     assert t.find("tl").props["items"] == [["Deploy", "ok", "10:00"]]
     assert t.find("steps").props["current"] == 1
     assert "x = 1" in t.texts()
@@ -341,14 +341,14 @@ def test_content_components_render_props():
 def test_layout_components_render_and_sidebar_toggle():
     def view(s: Demo):
         with Page(key="page"):
-            yield Header("Título", Button("Ação"), key="header")
+            yield Header("Title", Button("Action"), key="header")
             yield Toolbar(Button("B"), Separator(), Button("C"), label="Ferramentas", key="toolbar")
-            yield Breadcrumb([("Início", "home"), ("Atual", "now")], on_click=Demo.go, key="crumb")
+            yield Breadcrumb([("Home", "home"), ("Current", "now")], on_click=Demo.go, key="crumb")
             yield SidebarTrigger(Demo.sidebar_collapsed, key="trigger")
             with Sidebar(title="Menu", collapsed=True, key="side"):
                 yield NavItem("Item", icon="settings", key="nav")
             yield Scroll(Text("linha"), follow=True, key="scroll")
-            yield Collapsible(Text("corpo"), title="Seção", open=True, key="sec")
+            yield Collapsible(Text("body"), title="Section", open=True, key="sec")
             with Accordion(key="acc"):
                 yield Collapsible(Text("x"), title="Um")
             yield AspectRatio(Text("a"), key="aspect")
@@ -359,7 +359,7 @@ def test_layout_components_render_and_sidebar_toggle():
 
     t = Tester(App(Demo(), view))
     assert t.find("page").kind == "page"
-    assert t.find("header").props["title"] == "Título"
+    assert t.find("header").props["title"] == "Title"
     assert t.find("toolbar").props["label"] == "Ferramentas"
     assert t.find("side").props["collapsed"] is True
     assert t.find("scroll").props["follow"] is True
@@ -375,7 +375,7 @@ def test_layout_components_render_and_sidebar_toggle():
 
 def test_page_carries_the_current_route_so_the_renderer_scrolls_to_top():
     def home(s: Demo):
-        yield Text("início")
+        yield Text("start")
 
     def view(s: Demo):
         with Page(key="page"):
@@ -393,15 +393,15 @@ def test_popover_tooltip_and_empty_icon_props():
         App(
             Demo(),
             lambda s: [
-                Popover(Text("conteúdo"), trigger_text="Abrir", trigger_icon="info", key="pop"),
-                Tooltip(Button("Salvar"), "Dica", key="tip"),
+                Popover(Text("content"), trigger_text="Open", trigger_icon="info", key="pop"),
+                Tooltip(Button("Save"), "Hint", key="tip"),
                 DropdownMenu("", trigger_icon="settings", items=[], key="dmenu"),
             ],
         )
     )
-    assert t.find("pop").props["trigger_text"] == "Abrir"
+    assert t.find("pop").props["trigger_text"] == "Open"
     assert t.find("pop").props["trigger_icon"]
-    assert t.find("tip").props["text"] == "Dica"
+    assert t.find("tip").props["text"] == "Hint"
     assert t.find("dmenu").props["trigger_icon"]
 
 

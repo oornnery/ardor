@@ -1,4 +1,4 @@
-"""Regressões da auditoria de segurança (0.0.24)."""
+"""Regressions from the security audit (0.0.24)."""
 
 import time
 
@@ -16,7 +16,7 @@ from ardor.transport.native import bridge
 def test_bridge_exposes_three_plain_functions_and_no_object_to_walk():
     functions = bridge(object())  # ty: ignore[invalid-argument-type]
     assert [f.__name__ for f in functions] == ["ready", "event", "rows"]
-    for function in functions:  # sem `self`: o JS não tem de onde subir até a sessão
+    for function in functions:  # no `self`: the JS has nowhere to climb up to the session
         assert not hasattr(function, "__self__")
 
 
@@ -28,7 +28,7 @@ def test_markdown_does_not_backtrack_on_hostile_text(text):
 
 
 def test_markdown_heading_still_drops_closing_hashes():
-    assert "<h2>Título</h2>" in render_markdown("## Título ##")
+    assert "<h2>Title</h2>" in render_markdown("## Title ##")
 
 
 @pytest.mark.parametrize(
@@ -95,10 +95,10 @@ def test_forged_drop_path_is_ignored(tmp_path):
 
     on_drop = native.drop_handler(Spy())  # ty: ignore[invalid-argument-type]
     real = str(tmp_path / "real.txt")
-    on_drop(event("/etc/passwd"))  # só a página disse: o sistema nunca entregou esse caminho
+    on_drop(event("/etc/passwd"))  # only the page said so: the system never delivered this path
     native._dnd_state["paths"] += [("real.txt", real)]  # ty: ignore[unsupported-operator]
     on_drop(event(real))
-    on_drop(event(real))  # cada arrasto vale uma vez
+    on_drop(event(real))  # each drag counts once
     assert got == [[real]]
 
 

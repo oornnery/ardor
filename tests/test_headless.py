@@ -1,4 +1,4 @@
-"""Modo headless: flags e variáveis de ambiente (sem janela) e uma foto de verdade (`-m native`)."""
+"""Headless mode: flags and environment variables (no window) and a real screenshot (`-m native`)."""
 
 import os
 import subprocess
@@ -12,7 +12,7 @@ from ardor import app as app_module
 from ardor.transport.native import headless_env, quiet_qt_logs
 
 ROOT = Path(__file__).resolve().parent.parent
-linux_only = pytest.mark.skipif(not sys.platform.startswith("linux"), reason="headless só no Linux/Qt")
+linux_only = pytest.mark.skipif(not sys.platform.startswith("linux"), reason="headless only on Linux/Qt")
 
 
 def parse(monkeypatch, *argv: str):
@@ -34,7 +34,7 @@ def test_flags_parsed(monkeypatch):
 def test_headless_env_keeps_existing_flags(monkeypatch):
     monkeypatch.setenv("QTWEBENGINE_CHROMIUM_FLAGS", "--foo")
     headless_env()
-    headless_env()  # duas vezes não repete o flag
+    headless_env()  # twice does not repeat the flag
     assert os.environ["QT_QPA_PLATFORM"] == "offscreen"
     assert os.environ["QT_QUICK_BACKEND"] == "software"
     assert os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] == "--foo --disable-gpu"

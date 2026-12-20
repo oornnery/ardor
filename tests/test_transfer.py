@@ -1,4 +1,4 @@
-"""FileUpload e TransferList: o que chega da página e do transporte nativo é validado antes do handler."""
+"""FileUpload and TransferList: what arrives from the page and the native transport is validated before the handler."""
 
 import pytest
 
@@ -114,7 +114,7 @@ def test_max_size_must_be_positive(size):
 
 
 def test_long_state_list_still_renders():
-    assert len(FileUpload(["x"] * 11).props["files"]) == 11  # lista do estado: desenha, não levanta
+    assert len(FileUpload(["x"] * 11).props["files"]) == 11  # list from the state: draws, does not raise
 
 
 # ---------------------------------------------------------------- TransferList
@@ -172,11 +172,11 @@ def test_on_change_is_validated_too():
 
 def test_titles_must_be_a_pair():
     with pytest.raises(ValueError, match="titles"):
-        TransferList(OPTIONS, titles=("só um",))  # ty: ignore[invalid-argument-type]
+        TransferList(OPTIONS, titles=("only one",))  # ty: ignore[invalid-argument-type]
 
 
 def test_native_name_the_page_could_not_send_still_renders(tmp_path):
-    name = "Captura 10.00\u202fAM.png"  # espaço estreito do macOS: a página não poderia mandá-lo, o sistema pode
+    name = "Capture 10.00\u202fAM.png"  # macOS narrow space: the page could not send it, the system can
     (tmp_path / name).write_bytes(b"1")
     t = upload(multiple=True)
     t.drop("up", [str(tmp_path / name)])

@@ -1,4 +1,4 @@
-"""Tema (contraste AA) e o modo navegador (token, estático, SSE)."""
+"""Theme (AA contrast) and browser mode (token, static, SSE)."""
 
 import json
 import threading
@@ -57,7 +57,7 @@ def web_app(monkeypatch):
 
 def _post(url: str, body: dict, token: str | None) -> dict:
     headers = {"Content-Type": "application/json"} | ({"X-Ardor-Token": token} if token else {})
-    req = urllib.request.Request(url, json.dumps(body).encode(), headers)  # noqa: S310  127.0.0.1 do teste
+    req = urllib.request.Request(url, json.dumps(body).encode(), headers)  # noqa: S310  127.0.0.1 of the test
     with urllib.request.urlopen(req, timeout=3) as r:  # noqa: S310
         return json.loads(r.read())
 

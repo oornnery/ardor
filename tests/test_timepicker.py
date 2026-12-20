@@ -1,4 +1,4 @@
-"""TimePicker: valor `datetime.time`, formato 12 h, passo, limites e validação do que vem da página."""
+"""TimePicker: `datetime.time` value, 12 h format, step, limits and validation of what comes from the page."""
 
 from datetime import time
 

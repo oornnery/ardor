@@ -84,7 +84,7 @@ def test_area_has_gradient_and_stacking_sums_series():
     svg = render(AreaChart, SERIES, LABELS, stacked=True)
     assert "<linearGradient" in svg
     assert "url(#ardor-fill-0)" in svg
-    # o tooltip mostra o valor de cada série, não o acumulado
+    # the tooltip shows each series' value, not the cumulative one
     assert tips(svg)[0][1][1][1] == "80"
 
 
