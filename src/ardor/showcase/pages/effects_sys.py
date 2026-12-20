@@ -7,6 +7,7 @@ save_file, pick_folder, open_path, reveal_path, quit_app and lazy. The state of 
 
 from __future__ import annotations
 
+import time
 from pathlib import Path
 
 from ardor import (
@@ -15,17 +16,20 @@ from ardor import (
     Button,
     Code,
     Field,
+    Image,
     Input,
     Row,
     Scroll,
     Stat,
     State,
     Text,
+    background,
     confirm,
     copy,
     current_page,
     focus,
     lazy,
+    media_url,
     navigate,
     open_file,
     open_path,
@@ -41,6 +45,7 @@ from ardor import (
 
 from ..kit import demo, page, set_app_mode
 from ..registry import docs
+from ._media import sample_folder
 
 MODES = (("light", "Light", "sun"), ("dark", "Dark", "moon"), ("system", "System", "monitor"))
 ROWS = tuple(f"Order #{1000 + n}" for n in range(1, 13))
@@ -77,6 +82,13 @@ class SysState(State):
 
     def do_window(self, action: str) -> None:
         window(action)  # ty: ignore[invalid-argument-type]
+
+    def hide_a_moment(self) -> None:
+        window("hide")
+        background(time.sleep, 2, on_done=SysState.show_back)
+
+    def show_back(self, _result: object) -> None:
+        window("show")
 
     def copy_link(self) -> None:
         copy(self.link.value)
@@ -254,6 +266,7 @@ def window_basic(s):
         yield Button(
             "Release from top", icon="pin-off", variant="outline", on_click=SysState.do_window, value="off_top"
         )
+        yield Button("Hide for 2 s", icon="eye-off", variant="outline", on_click=SysState.hide_a_moment)
 
 
 @docs("effects", "window")
@@ -267,7 +280,8 @@ def window_page(s):
             'There is also `"minimize"`; it is left out of the demo so you do not lose the window.',
         ),
         props={
-            "action": "`minimize`, `maximize`, `restore`, `focus`, `fullscreen`, `on_top` or `off_top`. "
+            "action": "`minimize`, `maximize`, `restore`, `focus`, `fullscreen`, `on_top`, `off_top`, `hide` or "
+            "`show`. A hidden window gets no clicks: call `show` from a timer or a background task. "
             '`focus_window()` is the same as `window("focus")`.'
         },
     )
@@ -417,6 +431,31 @@ def open_path_page(s):
         demo(open_path_basic, "Default", "Really opens in native mode; the `Tester` only records the request."),
         also=("reveal_path",),
         props={"path": "The path of an existing file or folder."},
+    )
+
+
+# ---------------------------------------------------------------- media_url
+
+
+def media_basic(s):
+    yield Image(media_url(sample_folder() / "photo.svg"), alt="A landscape", width=48, height=24)
+
+
+@docs("effects", "media_url")
+def media_url_page(s):
+    yield page(
+        "media_url",
+        "The URL that lets a page show or play a local file (`Image`, `<audio>`, `<video>`). Only files inside the "
+        "folders of `App(media=[...])` work; any other path raises `ValueError`.",
+        demo(
+            media_basic,
+            "Image from a folder",
+            "The file comes from a folder the showcase allows with `App(media=[folder])`.",
+        ),
+        props={
+            "path": "A file inside a folder of `App(media=...)`. Symlinks and `..` are resolved first; a path "
+            "outside, a folder or a missing file raises `ValueError`.",
+        },
     )
 
 

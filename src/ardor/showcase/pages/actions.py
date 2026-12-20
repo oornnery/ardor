@@ -42,9 +42,13 @@ class ActionsState(State):
     fab_clicks: int = 0
     link_clicks: int = 0
     span: str = "week"
+    playing: bool = False
 
     def click(self) -> None:
         self.clicks += 1
+
+    def toggle_play(self) -> None:
+        self.playing = not self.playing
 
     async def save(self) -> None:
         self.saving = True
@@ -117,6 +121,15 @@ def button_icons(s):
         yield Button(icon="trash-2", variant="destructive", size="sm", tooltip="Delete")
 
 
+def button_tooltip(s):
+    yield Button(
+        icon="pause" if s.actions.playing else "play",
+        variant="outline",
+        tooltip="Pause" if s.actions.playing else "Play",
+        on_click=ActionsState.toggle_play,
+    )
+
+
 def button_loading(s):
     with Row(gap=3, align="center", wrap=True, justify="center"):
         yield Button("Save", icon="save", loading=s.actions.saving, on_click=ActionsState.save)
@@ -148,6 +161,11 @@ def button(s):
             "With icon",
             "`icon` and `icon_right` take Lucide names; with no text it becomes an icon button.",
         ),
+        demo(
+            button_tooltip,
+            "Icon only",
+            "The tooltip is also the accessible name and follows the state (Play, Pause).",
+        ),
         demo(button_loading, "Loading and disabled", "An `async` handler writes the state at each `await`."),
         demo(
             button_confirm,
@@ -162,6 +180,8 @@ def button(s):
             "size": "Height and spacing.",
             "icon": "Lucide icon before the text.",
             "icon_right": "Lucide icon after the text.",
+            "tooltip": "Hover hint. On an icon-only button it is also the accessible name, and follows changes.",
+            "aria_label": "Accessible name of an icon-only button; wins over `tooltip`.",
             "disabled": "Turns the button off.",
             "loading": "Shows a spinner and ignores clicks.",
             "submit": "Inside a `Form`, submits the form.",

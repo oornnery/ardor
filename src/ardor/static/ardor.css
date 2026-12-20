@@ -5855,7 +5855,10 @@
   .ui-nav-item.active {
     font-weight: 500;
   }
-  .ui-sidebar.collapsed :is(.ui-sidebar-names, .ui-nav-label, .ui-sidebar-group-label),
+  .ui-nav-badge {
+    margin-left: auto;
+  }
+  .ui-sidebar.collapsed :is(.ui-sidebar-names, .ui-nav-label, .ui-nav-badge, .ui-sidebar-group-label),
   .ui-sidebar.collapsed .ui-sidebar-footer > :not(.ui-nav-item) {
     display: none;
   }
@@ -5871,6 +5874,18 @@
     width: 2rem;
     padding: 0;
     overflow: visible;
+  }
+  /* the badge becomes a dot on the icon */
+  .ui-sidebar.collapsed .ui-nav-item.has-badge::before {
+    content: "";
+    position: absolute;
+    top: 0.375rem;
+    right: 0.375rem;
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 9999px;
+    background: var(--destructive);
+    box-shadow: 0 0 0 2px var(--sidebar);
   }
   .ui-sidebar.collapsed .ui-nav-item:is(:hover, :focus-visible)::after {
     content: attr(data-label);

@@ -50,6 +50,7 @@ class LayoutState(State):
     side_w: int = 220
     collapsed: bool = False
     nav: str = "Inbox"
+    unread: int = 3
     back_clicks: int = 0
     tab: str = "overview"
     tab_inner: str = "profile"
@@ -74,6 +75,9 @@ class LayoutState(State):
 
     def pick_nav(self, value: str) -> None:
         self.nav = value
+
+    def read_one(self) -> None:
+        self.unread = max(0, self.unread - 1)
 
     def go_back(self) -> None:
         self.back_clicks += 1
@@ -593,6 +597,17 @@ def navitem_plain():
         yield NavItem("Integrations")
 
 
+def navitem_badge(s):
+    with Row(height=48, width="100%", css=FRAME):
+        with Sidebar(title="Ardor", icon="layers", collapsed=s.layout.collapsed):
+            yield NavItem("Messages", icon="mail", badge=s.layout.unread, active=True)
+            yield NavItem("Updates", icon="bell", badge="new")
+            yield NavItem("Archive", icon="archive")
+        with Column(gap=2, grow=True, align="center", justify="center"):
+            yield SidebarTrigger(LayoutState.collapsed)
+            yield Button("Read one", variant="outline", size="sm", on_click=LayoutState.read_one)
+
+
 @docs("layout", "NavItem")
 def nav_item_page(s):
     yield page(
@@ -600,6 +615,11 @@ def nav_item_page(s):
         "A navigation item of the sidebar. `active` marks where the user is.",
         demo(navitem_active, "With icon and click", "`on_click` receives the `value` of the item.", width=22),
         demo(navitem_plain, "Text only", width=22),
+        demo(
+            navitem_badge,
+            "Badge",
+            "Collapse the sidebar to see a dot on the icon. At 0 the badge goes away.",
+        ),
         props={
             "text": "The item label.",
             "icon": "Lucide icon before the text.",
@@ -607,6 +627,8 @@ def nav_item_page(s):
             "on_click": "Handler called on click.",
             "value": "What the handler receives.",
             "to": "A page of `App(pages=...)`: navigates and marks the active item by itself.",
+            "badge": "A count or a short text at the right of the label; a dot on the icon when the sidebar is "
+            'collapsed, and part of the accessible name. Hidden for `0`, `None` and `""`.',
         },
     )
 

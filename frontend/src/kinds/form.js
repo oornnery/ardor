@@ -8,7 +8,14 @@ function buttonContent(el, p) {
   if (p.icon_right) el.append(UI.icon(p.icon_right));
   el.disabled = !!(p.disabled || p.loading);
   el.className = `ui-button ${p.variant || "default"} ${p.size || "md"}${p.text ? "" : " icon-only"}`;
-  if (!p.text && !el.getAttribute("aria-label")) el.setAttribute("aria-label", p.tooltip || "button");
+  buttonName(el, p);
+}
+
+// icon-only: the name follows the tooltip (an explicit `aria_label` wins); with text, the text is the name
+function buttonName(el, p) {
+  const name = p.aria_label || (p.text ? "" : p.tooltip || "button");
+  if (name) el.setAttribute("aria-label", name);
+  else el.removeAttribute("aria-label");
 }
 
 UI.kind("button", {
@@ -25,6 +32,7 @@ UI.kind("button", {
       buttonContent(el, node.p);
       return true;
     }
+    if (prop === "tooltip" || prop === "aria_label") buttonName(el, node.p); // `title` comes from the common props
     return false;
   },
 });
@@ -698,7 +706,10 @@ UI.kind("toggle", {
     if (prop === "pressed") el.setAttribute("aria-pressed", String(!!value));
     else if (prop === "disabled") el.disabled = !!value;
     else if (prop === "label" || prop === "icon") formToggleContent(el, node.p);
-    else return false;
+    else {
+      if (prop === "tooltip") formToggleContent(el, node.p); // `title` comes from the common props
+      return false;
+    }
     return true;
   },
 });

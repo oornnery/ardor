@@ -149,11 +149,14 @@ function navContent(el, p) {
   el.replaceChildren();
   if (p.icon) el.append(UI.icon(p.icon));
   el.append(UI.h("span", "ui-nav-label", p.text || ""));
+  if (p.badge) el.append(UI.h("span", "ui-badge default ui-nav-badge", p.badge));
+  el.classList.toggle("has-badge", !!p.badge);
   el.classList.toggle("active", !!p.active);
   if (p.active) el.setAttribute("aria-current", "page");
   else el.removeAttribute("aria-current");
   // the collapsed bar hides the text: the accessible name and the tip (data-label) remain
-  el.setAttribute("aria-label", p.text || p.tooltip || "item");
+  const name = p.text || p.tooltip || "item";
+  el.setAttribute("aria-label", p.badge ? `${name}, ${p.badge}` : name);
   el.dataset.label = p.text || p.tooltip || "";
   // only when it becomes active; on the first draw the item is not in the page yet, so it waits for the frame
   if (p.active && !el._wasActive) requestAnimationFrame(() => el.isConnected && revealNav(el));
@@ -170,7 +173,7 @@ UI.kind("nav-item", {
     return el;
   },
   update(el, prop, _value, node) {
-    if (!["text", "icon", "active"].includes(prop)) return false;
+    if (!["text", "icon", "active", "badge"].includes(prop)) return false;
     navContent(el, node.p);
     return true;
   },

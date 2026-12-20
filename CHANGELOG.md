@@ -2,6 +2,21 @@
 
 Versions are tagged in git. Up to 0.0.4 the package was called `leve` (a provisional name).
 
+## 0.0.33 (2026-12-20)
+
+New:
+
+- `NavItem(badge=)`: a count or short text beside the label; a dot on the icon when the sidebar is collapsed.
+- `window("hide")` and `window("show")`: with `keep_open()`, closing can hide the window instead.
+- `media_url(path)` and `App(media=[folder, ...])`: a page can load a local file (`<audio>`, `<video>`, `Image`)
+  from the allowed folders only. On `--web` the URL carries the run's token; there is no `Range` support.
+- `ChatMessage(markdown=False)`: the body as plain text.
+- Cut text (`Text(truncate=True)`, the description of `Item`) shows the whole text on hover.
+
+Fixed:
+
+- Icon-only `Button` and `Toggle`: the `aria-label` now follows the tooltip when it changes.
+
 ## 0.0.32 (2026-12-20)
 
 New:

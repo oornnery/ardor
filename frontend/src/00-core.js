@@ -66,6 +66,18 @@ UI.rich = (el, text, html) => {
   else el.textContent = text ?? "";
 };
 
+/** Cut-off text (ellipsis or line clamp) shows all of it as `title`; the title leaves when it fits. An explicit
+ * `tooltip` wins. Call it again after the text changes; the observer covers resizes. */
+UI.cutTip = (el) => {
+  const paint = () => {
+    if (el._node?.p.tooltip) return;
+    if (el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight) el.title = el.textContent;
+    else el.removeAttribute("title");
+  };
+  if (!el._cut) (el._cut = new ResizeObserver(paint)).observe(el);
+  paint();
+};
+
 /** Converts a size: number (or digit-only text, "18") = Tailwind scale; other text = CSS as given. */
 UI.size = (v) => (typeof v === "number" || /^\d+(\.\d+)?$/.test(v) ? `${Number(v) * SPACING_REM}rem` : v);
 

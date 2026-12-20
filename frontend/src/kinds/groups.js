@@ -152,11 +152,13 @@ for (const [kind, cls] of [
     create(node) {
       const el = UI.h("div", cls);
       UI.rich(el, node.p.text, node.p.text_html);
+      if (kind === "item-description") UI.cutTip(el); // the title does not truncate
       return el;
     },
     update(el, prop, _value, node) {
       if (prop !== "text" && prop !== "text_html") return false;
       UI.rich(el, node.p.text, node.p.text_html);
+      if (kind === "item-description") UI.cutTip(el);
       return true;
     },
   });

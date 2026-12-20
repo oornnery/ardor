@@ -364,6 +364,12 @@ def message_pending():
         yield ChatMessage("", pending=True, name=BOT, avatar=True)
 
 
+def message_plain(s):
+    with Chat(height=56, width="100%"):
+        yield ChatMessage("Reply with <b>HTML</b> and **stars**, as typed.\nSecond line.", role="user", markdown=False)
+        yield ChatMessage("The same text in **Markdown**.\nSecond line.", role="user")
+
+
 @docs("chat", "ChatMessage")
 def chat_message_page(s):
     yield page(
@@ -385,6 +391,7 @@ def chat_message_page(s):
             width=44,
         ),
         demo(message_pending, "Thinking", "`pending=True` shows three animated dots.", width=30),
+        demo(message_plain, "Plain text", "`markdown=False` escapes the text and keeps the line breaks.", width=44),
         props={
             "text": "The content, in Markdown (code blocks have a copy button).",
             "role": "'user', 'assistant' (default) or 'system'.",
@@ -392,6 +399,7 @@ def chat_message_page(s):
             "avatar": "An image, or `True` for the initials of `name`.",
             "time": "Time or date shown beside the name.",
             "pending": "Shows three animated dots: the answer is on its way.",
+            "markdown": "`True` (default) reads `text` as Markdown; `False` shows it as plain text.",
             "on_copy": "`True` shows the copy-text button (done in the page, no handler).",
             "on_retry": "Handler (no data) of the retry button.",
             "on_edit": "`role='user'` only: handler that receives the new text.",

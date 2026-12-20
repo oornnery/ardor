@@ -109,6 +109,10 @@ class NativeTransport:
             case "focus":  # shortcut: pywebview has no "bring to front"; restore does it on Qt
                 if not self.maximized:
                     w.restore()
+            case "hide":
+                w.hide()
+            case "show":
+                w.show()
             case "fullscreen":
                 w.toggle_fullscreen()
             case "on_top" | "off_top":
@@ -116,6 +120,9 @@ class NativeTransport:
 
     def open_path(self, path: str, *, reveal: bool) -> None:
         _open_path(Path(path), reveal=reveal)
+
+    def media_url(self, path: Path) -> str:
+        return path.as_uri()  # the page is file://: it loads the file where it is
 
     def file_dialog(self, kind: str, options: dict[str, Any]) -> Any:
         if self.win is None:

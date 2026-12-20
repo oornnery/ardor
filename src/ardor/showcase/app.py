@@ -10,6 +10,7 @@ from ardor import App, Look
 
 from . import pages  # noqa: F401 - registers the group pages
 from .kit import DemoUi
+from .pages._media import sample_folder
 from .pages.windows import INSPECTOR, inspector
 from .registry import DOCS, FIXED
 from .shell import shell
@@ -43,4 +44,5 @@ def build_app() -> App[Showcase]:
         theme=theme,
         keys=app_keys(),
         windows={INSPECTOR: inspector},
+        media=[sample_folder()],
     )

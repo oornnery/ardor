@@ -68,6 +68,18 @@ UI.rich = (el, text, html) => {
   else el.textContent = text ?? "";
 };
 
+/** Cut-off text (ellipsis or line clamp) shows all of it as `title`; the title leaves when it fits. An explicit
+ * `tooltip` wins. Call it again after the text changes; the observer covers resizes. */
+UI.cutTip = (el) => {
+  const paint = () => {
+    if (el._node?.p.tooltip) return;
+    if (el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight) el.title = el.textContent;
+    else el.removeAttribute("title");
+  };
+  if (!el._cut) (el._cut = new ResizeObserver(paint)).observe(el);
+  paint();
+};
+
 /** Converts a size: number (or digit-only text, "18") = Tailwind scale; other text = CSS as given. */
 UI.size = (v) => (typeof v === "number" || /^\d+(\.\d+)?$/.test(v) ? `${Number(v) * SPACING_REM}rem` : v);
 
@@ -601,6 +613,7 @@ function textClasses(el, p) {
   for (const c of TEXT_CLASSES) el.classList.toggle(c, !!p[c]);
   el.dataset.size = p.size || "";
   el.dataset.weight = p.weight || "";
+  if (p.truncate || el._cut) UI.cutTip(el);
 }
 
 UI.kind("text", {
@@ -611,8 +624,10 @@ UI.kind("text", {
     return el;
   },
   update(el, prop, value, node) {
-    if (prop === "text") el.textContent = value ?? "";
-    else if (["muted", "truncate", "size", "weight", "mono"].includes(prop)) textClasses(el, node.p);
+    if (prop === "text") {
+      el.textContent = value ?? "";
+      if (node.p.truncate) UI.cutTip(el);
+    } else if (["muted", "truncate", "size", "weight", "mono"].includes(prop)) textClasses(el, node.p);
     else return false;
     return true;
   },
@@ -6505,7 +6520,14 @@ function buttonContent(el, p) {
   if (p.icon_right) el.append(UI.icon(p.icon_right));
   el.disabled = !!(p.disabled || p.loading);
   el.className = `ui-button ${p.variant || "default"} ${p.size || "md"}${p.text ? "" : " icon-only"}`;
-  if (!p.text && !el.getAttribute("aria-label")) el.setAttribute("aria-label", p.tooltip || "button");
+  buttonName(el, p);
+}
+
+// icon-only: the name follows the tooltip (an explicit `aria_label` wins); with text, the text is the name
+function buttonName(el, p) {
+  const name = p.aria_label || (p.text ? "" : p.tooltip || "button");
+  if (name) el.setAttribute("aria-label", name);
+  else el.removeAttribute("aria-label");
 }
 
 UI.kind("button", {
@@ -6522,6 +6544,7 @@ UI.kind("button", {
       buttonContent(el, node.p);
       return true;
     }
+    if (prop === "tooltip" || prop === "aria_label") buttonName(el, node.p); // `title` comes from the common props
     return false;
   },
 });
@@ -7195,7 +7218,10 @@ UI.kind("toggle", {
     if (prop === "pressed") el.setAttribute("aria-pressed", String(!!value));
     else if (prop === "disabled") el.disabled = !!value;
     else if (prop === "label" || prop === "icon") formToggleContent(el, node.p);
-    else return false;
+    else {
+      if (prop === "tooltip") formToggleContent(el, node.p); // `title` comes from the common props
+      return false;
+    }
     return true;
   },
 });
@@ -9035,11 +9061,13 @@ for (const [kind, cls] of [
     create(node) {
       const el = UI.h("div", cls);
       UI.rich(el, node.p.text, node.p.text_html);
+      if (kind === "item-description") UI.cutTip(el); // the title does not truncate
       return el;
     },
     update(el, prop, _value, node) {
       if (prop !== "text" && prop !== "text_html") return false;
       UI.rich(el, node.p.text, node.p.text_html);
+      if (kind === "item-description") UI.cutTip(el);
       return true;
     },
   });
@@ -9450,11 +9478,14 @@ function navContent(el, p) {
   el.replaceChildren();
   if (p.icon) el.append(UI.icon(p.icon));
   el.append(UI.h("span", "ui-nav-label", p.text || ""));
+  if (p.badge) el.append(UI.h("span", "ui-badge default ui-nav-badge", p.badge));
+  el.classList.toggle("has-badge", !!p.badge);
   el.classList.toggle("active", !!p.active);
   if (p.active) el.setAttribute("aria-current", "page");
   else el.removeAttribute("aria-current");
   // the collapsed bar hides the text: the accessible name and the tip (data-label) remain
-  el.setAttribute("aria-label", p.text || p.tooltip || "item");
+  const name = p.text || p.tooltip || "item";
+  el.setAttribute("aria-label", p.badge ? `${name}, ${p.badge}` : name);
   el.dataset.label = p.text || p.tooltip || "";
   // only when it becomes active; on the first draw the item is not in the page yet, so it waits for the frame
   if (p.active && !el._wasActive) requestAnimationFrame(() => el.isConnected && revealNav(el));
@@ -9471,7 +9502,7 @@ UI.kind("nav-item", {
     return el;
   },
   update(el, prop, _value, node) {
-    if (!["text", "icon", "active"].includes(prop)) return false;
+    if (!["text", "icon", "active", "badge"].includes(prop)) return false;
     navContent(el, node.p);
     return true;
   },
