@@ -4,7 +4,14 @@
 """
 
 from .app import App, JsComponent, Menu
-from .components.blocks import Block, BlockEditor, blocks_to_markdown, markdown_to_blocks
+from .components.blocks import (
+    Block,
+    BlockEditor,
+    block_links,
+    block_outline,
+    blocks_to_markdown,
+    markdown_to_blocks,
+)
 from .components.board import Kanban, KanbanCard, KanbanColumn, KanbanMove, Tour, TourStep
 from .components.charts import AreaChart, BarChart, LineChart, PieChart, RadialChart, Sparkline
 from .components.chat import Chat, ChatInput, ChatMessage, ChatSuggestions, ChatThinking, ChatTool
@@ -130,6 +137,10 @@ from .components.timepicker import TimePicker
 from .components.transfer import FileUpload, TransferList
 from .components.treetable import TreeRow, TreeTable
 from .components.whiteboard import Shape, Whiteboard
+from .components.whiteboard_canvas import canvas_losses, canvas_to_shapes, shapes_to_canvas
+from .components.whiteboard_connect import snap_connectors
+from .components.whiteboard_raster import shapes_to_pdf, shapes_to_png
+from .components.whiteboard_svg import shapes_to_svg
 from .components.window import TitleBar
 from .effects import (
     Outlet,
@@ -342,8 +353,12 @@ __all__ = [
     "alert",
     "auto_layout",
     "background",
+    "block_links",
+    "block_outline",
     "blocks_to_markdown",
     "cancel",
+    "canvas_losses",
+    "canvas_to_shapes",
     "choose",
     "close_window",
     "confirm",
@@ -369,6 +384,11 @@ __all__ = [
     "scroll_to",
     "set_theme",
     "set_title",
+    "shapes_to_canvas",
+    "shapes_to_pdf",
+    "shapes_to_png",
+    "shapes_to_svg",
+    "snap_connectors",
     "stop_every",
     "toast",
     "unmask",

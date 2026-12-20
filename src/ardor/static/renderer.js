@@ -686,163 +686,62 @@ UI.kind("element", {
   },
 });
 
-// ---- src/kinds/blocks-menu.js
-// BlockEditor, part 2: the "/" type menu (listbox, keyboard and search) and the floating format bar.
-// Both panels are `popover="manual"` (focus stays in the text) and use popover.js positioning.
+// ---- src/kinds/blocks-bar.js
+// BlockEditor, the floating format bar: it shows over selected text (bold, italic, strike, code, colour, link). Mouse
+// buttons keep the selection; the keyboard reaches the bar with Alt+F10 (arrows move, Esc goes back to the text).
+// The panel is `popover="manual"` (focus stays in the text) and uses popover.js positioning.
 
-const BLOCKS_MENU_MAX_QUERY = 30; // characters after the "/" for which the menu still follows the search
-// [type, markdown shortcut shown on the right, glyph, extra search words]
-const BLOCKS_MENU = [
-  ["paragraph", "", "Aa", "text paragraph plain"],
-  ["h1", "#", "H1", "title heading large"],
-  ["h2", "##", "H2", "title heading medium"],
-  ["h3", "###", "H3", "title heading small"],
-  ["bullet", "-", "•", "list bullets bullet"],
-  ["number", "1.", "1.", "list numbered ordered"],
-  ["todo", "[]", "☐", "task checkbox todo"],
-  ["quote", ">", "❝", "quote blockquote"],
-  ["code", "```", "</>", "code snippet"],
-  ["callout", "", "i", "notice callout highlight"],
-  ["divider", "---", "—", "divider line separator"],
-];
 const BLOCKS_BAR_GAP = 8; // px between the bar and the selection
 const BLOCKS_BAR_ACTIONS = [
-  ["bold", "B", "Bold (Ctrl+B)"],
-  ["italic", "I", "Italic (Ctrl+I)"],
-  ["code", "</>", "Code (Ctrl+E)"],
+  ["bold", "B", "Bold (Ctrl+B)", "b"],
+  ["italic", "I", "Italic (Ctrl+I)", "i"],
+  ["strike", "S", "Strikethrough", "s"],
+  ["code", "</>", "Code (Ctrl+E)", "e"],
+  ["color", "A", "Text colour"],
   ["link", "Link", "Link (Ctrl+K)"],
 ];
-
-const blocksPlain = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
-
-// ---------------------------------------------------------------- menu "/"
-
-function blocksMenuItems(query) {
-  const q = blocksPlain(query.trim());
-  return BLOCKS_MENU.filter(([type, , , words]) => blocksPlain(`${BLOCK_LABELS[type]} ${words}`).includes(q));
-}
-
-/** Opens, updates or closes the menu from the text before the cursor: "/" at the start of the block and the search after it. */
-function blocksMenuCheck(el, t, b) {
-  const sel = getSelection();
-  if (b.type === "code" || !sel.rangeCount || !t.contains(sel.anchorNode)) return blocksMenuClose(el);
-  const [head] = blocksSplit(t, b.type);
-  if (el._quiet === b.id && head.startsWith("/")) return blocksMenuClose(el);
-  el._quiet = null;
-  const items = head.startsWith("/") && head.length <= BLOCKS_MENU_MAX_QUERY + 1 ? blocksMenuItems(head.slice(1)) : [];
-  if (!items.length) return blocksMenuClose(el);
-  if (!el._panel) {
-    const panel = UI.h("div", "ui-menu ui-blocks-menu");
-    panel.setAttribute("popover", "manual");
-    panel.setAttribute("role", "listbox");
-    panel.setAttribute("aria-label", "Block types");
-    panel.id = `ui-blocks-menu-${el._node.id}`;
-    el.append(panel);
-    el._panel = panel;
-  }
-  el._menu = { id: b.id, t, items, active: 0 };
-  blocksMenuDraw(el);
-  if (!el._panel.matches(":popover-open")) el._panel.showPopover();
-  positionPanel(el._panel, t, { side: "bottom", align: "start" });
-  t.setAttribute("aria-haspopup", "listbox");
-  t.setAttribute("aria-expanded", "true");
-  t.setAttribute("aria-controls", el._panel.id);
-}
-
-function blocksMenuDraw(el) {
-  const m = el._menu;
-  el._panel.replaceChildren(
-    ...m.items.map(([type, hint, glyph], k) => {
-      const item = UI.h("button", "ui-menu-item");
-      item.type = "button";
-      item.id = `${el._panel.id}-${type}`;
-      item.tabIndex = -1;
-      item.setAttribute("role", "option");
-      item.append(UI.h("span", "ui-blocks-glyph", glyph), UI.h("span", "ui-menu-text", BLOCK_LABELS[type]));
-      if (hint) item.append(UI.h("span", "ui-menu-shortcut", hint));
-      item.addEventListener("pointerdown", (ev) => ev.preventDefault()); // focus stays in the text
-      item.addEventListener("pointerenter", () => {
-        m.active = k;
-        blocksMenuPaint(el);
-      });
-      item.addEventListener("click", () => blocksMenuPick(el, type));
-      return item;
-    }),
-  );
-  blocksMenuPaint(el);
-}
-
-function blocksMenuPaint(el) {
-  const m = el._menu;
-  [...el._panel.children].forEach((item, k) => {
-    item.setAttribute("aria-selected", String(k === m.active));
-    if (k === m.active) {
-      m.t.setAttribute("aria-activedescendant", item.id);
-      item.scrollIntoView({ block: "nearest" });
-    }
-  });
-}
-
-function blocksMenuPick(el, type) {
-  const m = el._menu;
-  const b = el._blocks[blocksFind(el, m.id)];
-  const [, tail] = blocksSplit(m.t, b.type); // what comes after the cursor stays in the block; the "/search" goes away
-  blocksMenuClose(el);
-  blocksRetype(el, b, type, tail);
-}
-
-function blocksMenuClose(el) {
-  if (!el._menu) return;
-  const t = el._menu.t;
-  el._menu = null;
-  if (el._panel.matches(":popover-open")) el._panel.hidePopover();
-  for (const a of ["aria-haspopup", "aria-expanded", "aria-controls", "aria-activedescendant"]) t.removeAttribute(a);
-}
-
-function blocksMenuKey(el, ev) {
-  const m = el._menu;
-  const step = { ArrowDown: 1, ArrowUp: -1 }[ev.key];
-  if (step) {
-    m.active = (m.active + step + m.items.length) % m.items.length;
-    blocksMenuPaint(el);
-  } else if (ev.key === "Enter" || ev.key === "Tab") blocksMenuPick(el, m.items[m.active][0]);
-  else if (ev.key === "Escape") {
-    el._quiet = m.id;
-    blocksMenuClose(el);
-    ev.stopPropagation(); // does not close the surrounding dialog
-  } else return false;
-  ev.preventDefault();
-  return true;
-}
-
-// Arrows and Home/End move the cursor without typing: check again that it is still after the "/".
-function blocksMenuKeyup(el, t, ev) {
-  if (!el._menu || !["ArrowLeft", "ArrowRight", "Home", "End"].includes(ev.key)) return;
-  blocksMenuCheck(el, t, el._blocks[blocksFind(el, t.closest(".ui-block").dataset.id)]);
-}
-
-// ---------------------------------------------------------------- floating bar
+const BLOCKS_TONE_NAMES = { muted: "Gray", destructive: "Red", success: "Green", warning: "Yellow", info: "Blue" };
 
 function blocksBarInit(el) {
   const panel = UI.h("div", "ui-menu ui-blocks-bar");
   panel.setAttribute("popover", "manual");
   panel.setAttribute("role", "toolbar");
   panel.setAttribute("aria-label", "Text formatting");
+  const keep = (btn) => btn.addEventListener("pointerdown", (ev) => ev.preventDefault()); // keeps the text selection
   const buttons = BLOCKS_BAR_ACTIONS.map(([name, label, tip]) => {
     const btn = UI.h("button", `ui-button ghost sm ui-blocks-bar-${name}`, label);
     btn.type = "button";
     btn.title = tip;
     btn.setAttribute("aria-label", tip);
-    btn.addEventListener("pointerdown", (ev) => ev.preventDefault()); // does not clear the text selection
+    keep(btn);
     btn.addEventListener("click", () => blocksBarAct(el, name));
+    return btn;
+  });
+  const swatches = ["", ...BLOCKS_TONES].map((tone) => {
+    const btn = UI.h("button", `ui-blocks-swatch${tone ? ` t-${tone}` : ""}`, tone ? "A" : "×");
+    btn.type = "button";
+    btn.setAttribute("aria-label", tone ? BLOCKS_TONE_NAMES[tone] : "Default colour");
+    keep(btn);
+    btn.addEventListener("click", () => blocksBarColor(el, tone));
     return btn;
   });
   const input = UI.h("input", "ui-blocks-bar-url");
   input.placeholder = "https://";
   input.setAttribute("aria-label", "Link address");
   input.addEventListener("keydown", (ev) => blocksLinkKey(el, ev));
-  panel.append(...buttons, input);
-  el._bar = { panel, buttons, input, t: null, range: null, linking: false };
+  panel.append(...buttons, ...swatches, input);
+  panel.addEventListener("keydown", (ev) => blocksBarKey(el, ev));
+  el._bar = {
+    panel,
+    buttons,
+    swatches,
+    input,
+    t: null,
+    range: null,
+    linking: false,
+    coloring: false,
+    dismissed: false,
+  };
   el.append(panel);
   el._onSel = () => el.isConnected && blocksBarSync(el); // the kind's `removed` drops the listener
   document.addEventListener("selectionchange", el._onSel);
@@ -850,39 +749,107 @@ function blocksBarInit(el) {
 
 function blocksBarText(el) {
   const sel = getSelection();
-  const node = sel.anchorNode?.nodeType === Node.ELEMENT_NODE ? sel.anchorNode : sel.anchorNode?.parentElement;
+  const node = sel.anchorNode && blocksElement(sel.anchorNode);
   const t = node?.closest(".ui-block-text");
   const ok = t && el.contains(t) && t.contentEditable === "true" && !sel.isCollapsed && t.contains(sel.focusNode);
   return ok ? t : null;
 }
 
+const blocksBarOpen = (bar) => bar.panel.matches(":popover-open");
+
+function blocksBarHide(bar) {
+  bar.coloring = false;
+  bar.panel.classList.remove("coloring");
+  if (blocksBarOpen(bar)) bar.panel.hidePopover();
+}
+
 /** Shows the bar over the selected text (text blocks only) and marks what is already applied. */
 function blocksBarSync(el) {
   const bar = el._bar;
-  if (bar.linking) return;
+  if (bar.linking || bar.panel.contains(document.activeElement)) return;
   const t = blocksBarText(el);
-  if (!t) return bar.panel.matches(":popover-open") && bar.panel.hidePopover();
+  if (!t) {
+    bar.dismissed = false; // a new selection shows the bar again
+    return blocksBarHide(bar);
+  }
+  if (bar.dismissed) return;
   bar.t = t;
   bar.panel.classList.remove("linking");
-  if (!bar.panel.matches(":popover-open")) bar.panel.showPopover();
+  bar.panel.classList.toggle("coloring", bar.coloring);
+  if (!blocksBarOpen(bar)) bar.panel.showPopover();
   const rect = getSelection().getRangeAt(0).getBoundingClientRect();
   positionPanel(bar.panel, null, { point: { x: rect.left, y: rect.top - bar.panel.offsetHeight - BLOCKS_BAR_GAP } });
-  const anchor = getSelection().anchorNode;
-  const within = (tag) => (anchor.nodeType === Node.ELEMENT_NODE ? anchor : anchor.parentElement).closest(tag);
+  const within = (tag) => blocksElement(getSelection().anchorNode).closest(tag);
   const on = {
     bold: document.queryCommandState("bold"),
     italic: document.queryCommandState("italic"),
+    strike: !!within("s,strike,del"),
     code: !!within("code"),
-    link: !!within("a"),
+    color: !!within("[data-color]"),
+    link: !!within("a:not([data-page])"),
   };
   for (const [k, [name]] of BLOCKS_BAR_ACTIONS.entries()) bar.buttons[k].setAttribute("aria-pressed", String(on[name]));
 }
 
+/** Back from the bar to the selection in the text (after Alt+F10 the buttons act on the saved range). */
+function blocksBarBack(el) {
+  const bar = el._bar;
+  if (!bar.range || !bar.t?.isConnected) return;
+  bar.t.focus();
+  const sel = getSelection();
+  sel.removeAllRanges();
+  sel.addRange(bar.range);
+}
+
+/** Alt+F10 in the text: focus goes to the first button of the bar (it needs a selection, so a visible bar). */
+function blocksBarFocus(el) {
+  const bar = el._bar;
+  if (!blocksBarOpen(bar)) return false;
+  bar.range = getSelection().getRangeAt(0).cloneRange();
+  bar.buttons[0].focus();
+  return true;
+}
+
+function blocksBarKey(el, ev) {
+  const bar = el._bar;
+  const shown = [...bar.panel.querySelectorAll("button")].filter((b) => b.offsetParent);
+  const at = shown.indexOf(document.activeElement);
+  const step = { ArrowRight: 1, ArrowLeft: -1 }[ev.key];
+  if (ev.key === "Escape" && !bar.linking) {
+    ev.preventDefault();
+    ev.stopPropagation();
+    bar.coloring = false;
+    blocksBarBack(el);
+    blocksBarSync(el);
+  } else if (step && at >= 0) {
+    ev.preventDefault();
+    shown[(at + step + shown.length) % shown.length].focus();
+  } else if ((ev.key === "Home" || ev.key === "End") && at >= 0) {
+    ev.preventDefault();
+    shown[ev.key === "Home" ? 0 : shown.length - 1].focus();
+  }
+}
+
 function blocksBarAct(el, name) {
-  const t = el._bar.t;
+  const bar = el._bar;
+  const t = bar.t;
   if (!t) return;
+  if (bar.panel.contains(document.activeElement)) blocksBarBack(el);
+  const key = BLOCKS_BAR_ACTIONS.find((a) => a[0] === name)[3];
   if (name === "link") blocksLinkOpen(el, t);
-  else blocksApply(el, t, { bold: "b", italic: "i", code: "e" }[name]);
+  else if (name === "color") {
+    bar.coloring = !bar.coloring;
+    blocksBarSync(el);
+  } else blocksApply(el, t, key);
+}
+
+function blocksBarColor(el, tone) {
+  const bar = el._bar;
+  if (bar.panel.contains(document.activeElement)) blocksBarBack(el);
+  bar.coloring = false;
+  blocksSetColor(bar.t, tone);
+  blocksInput(el, bar.t);
+  blocksBarSync(el);
 }
 
 function blocksLinkOpen(el, t) {
@@ -890,11 +857,10 @@ function blocksLinkOpen(el, t) {
   const bar = el._bar;
   if (!sel.rangeCount || sel.isCollapsed || !t.contains(sel.anchorNode)) return;
   blocksBarSync(el);
-  const node = sel.anchorNode.nodeType === Node.ELEMENT_NODE ? sel.anchorNode : sel.anchorNode.parentElement;
   bar.range = sel.getRangeAt(0).cloneRange();
   bar.linking = true;
   bar.panel.classList.add("linking");
-  bar.input.value = node.closest("a")?.getAttribute("href") || "";
+  bar.input.value = blocksElement(sel.anchorNode).closest("a")?.getAttribute("href") || "";
   bar.input.removeAttribute("aria-invalid");
   bar.input.focus();
 }
@@ -911,10 +877,7 @@ function blocksLinkKey(el, ev) {
     return;
   }
   bar.linking = false;
-  bar.t.focus();
-  const sel = getSelection();
-  sel.removeAllRanges();
-  sel.addRange(bar.range);
+  blocksBarBack(el);
   if (ev.key === "Enter") {
     if (url) document.execCommand("createLink", false, url);
     else document.execCommand("unlink");
@@ -923,87 +886,98 @@ function blocksLinkKey(el, ev) {
   blocksBarSync(el);
 }
 
-// used by blocks.js: Biome looks at one file at a time and would flag them as unused
-UI.blocksMenu = { blocksMenuKey, blocksMenuKeyup, blocksBarInit };
+// used by other files: Biome looks at one file at a time and would flag them as unused
+/** Esc in the text: hides the bar until the next selection. `false` if there was no bar. */
+function blocksBarEscape(el) {
+  const bar = el._bar;
+  if (!blocksBarOpen(bar)) return false;
+  bar.dismissed = true;
+  blocksBarHide(bar);
+  return true;
+}
 
-// ---- src/kinds/blocks.js
-// BlockEditor: block text editor. Each block is a `contenteditable`; the text goes to Python and back as
-// line markdown (bold, italic, code and link), never HTML. The "/" menu and the format bar live in blocks-menu.js.
+UI.blocksBar = { blocksBarInit, blocksBarFocus, blocksBarEscape, blocksLinkOpen };
 
-const BLOCKS_DEBOUNCE_MS = 300; // ms of typing pause before sending the blocks to Python
-const BLOCKS_DRAG_START = 4; // px of drag before the block leaves its place
-const BLOCKS_INFLIGHT_MAX = 20; // sends without an echo kept (Python refusing does not make the list grow forever)
-const BLOCKS_FOCUSABLE = 'a[href],button,input,select,textarea,[tabindex],[contenteditable="true"]';
-const BLOCK_LABELS = {
-  paragraph: "Text",
-  h1: "Heading 1",
-  h2: "Heading 2",
-  h3: "Heading 3",
-  bullet: "Bulleted list",
-  number: "Numbered list",
-  todo: "To-do",
-  quote: "Quote",
-  code: "Code",
-  callout: "Callout",
-  divider: "Divider",
-};
-const BLOCK_LISTS = ["bullet", "number", "todo"];
-// markdown shortcuts: what is in the block (and only that) becomes the type
-const BLOCKS_SHORTCUTS = {
-  "# ": "h1",
-  "## ": "h2",
-  "### ": "h3",
-  "- ": "bullet",
-  "* ": "bullet",
-  "1. ": "number",
-  "[] ": "todo",
-  "[ ] ": "todo",
-  "> ": "quote",
-  "```": "code",
-  "---": "divider",
-};
-const BLOCKS_INLINE = /`([^`]+)`|\*\*(.+?)\*\*|\*([^*\s](?:[^*]*[^*\s])?)\*|\[([^\][]{1,500})\]\(([^)\s(]{1,2048})\)/g;
+// ---- src/kinds/blocks-inline.js
+// BlockEditor, inline text: the line markdown a block holds <-> DOM nodes, the marks (bold, italic, strike, code, link,
+// colour, page link, mention) and the cursor helpers. Python checks the same text; the page only builds nodes with
+// `append` and `textContent`, never HTML.
+
+const BLOCKS_INLINE =
+  /`([^`]+)`|\*\*(.+?)\*\*|~~(.+?)~~|\*([^*\s](?:[^*]*[^*\s])?)\*|\[([^\][]{1,500})\]\(([^)\s(]{1,2048})\)/g;
 const BLOCKS_SAFE_LINK = /^(?:https?:|mailto:)/i;
+const BLOCKS_REF = /^[\w.~:/@+-]{1,128}$/; // a page or mention id (Python checks the same)
+const BLOCKS_TONES = ["muted", "destructive", "success", "warning", "info"]; // the same as `TONES` in Python
+const BLOCKS_WRAP = { B: "**", STRONG: "**", I: "*", EM: "*", CODE: "`", S: "~~", STRIKE: "~~", DEL: "~~" };
 
 // ---------------------------------------------------------------- line markdown <-> DOM
+
+/** The node for a mark `[label](kind:value)` (`color`, `page` or `mention`), or `null` when it is not valid. */
+function blocksMark(kind, value) {
+  if (kind === "color" && BLOCKS_TONES.includes(value)) {
+    const span = UI.h("span", `ui-block-tone t-${value}`);
+    span.dataset.color = value;
+    return span;
+  }
+  if (!BLOCKS_REF.test(value) || (kind !== "page" && kind !== "mention")) return null;
+  if (kind === "mention") {
+    const span = UI.h("span", "ui-block-ref mention");
+    span.dataset.mention = value;
+    return span;
+  }
+  const a = UI.h("a", "ui-block-ref page");
+  a.dataset.page = value;
+  a.setAttribute("role", "link");
+  return a;
+}
 
 function blocksInline(parent, text) {
   let last = 0;
   for (const m of text.matchAll(BLOCKS_INLINE)) {
     parent.append(text.slice(last, m.index));
-    const [all, code, bold, italic, label, url] = m;
+    const [all, code, bold, strike, italic, label, url] = m;
+    const tag = bold ? "strong" : strike ? "s" : "em";
+    let node = null;
     if (code) parent.append(UI.h("code", "", code));
-    else if (bold || italic) {
-      const tag = UI.h(bold ? "strong" : "em");
-      blocksInline(tag, bold || italic);
-      parent.append(tag);
-    } else if (BLOCKS_SAFE_LINK.test(url)) {
-      const a = UI.h("a");
-      a.href = url;
-      a.rel = "noopener noreferrer";
-      blocksInline(a, label);
-      parent.append(a);
-    } else parent.append(all);
+    else if (bold || strike || italic) node = UI.h(tag);
+    else if (BLOCKS_SAFE_LINK.test(url)) {
+      node = UI.h("a");
+      node.href = url;
+      node.rel = "noopener noreferrer";
+    } else node = blocksMark(...url.split(/:(.*)/s, 2));
+    if (node) {
+      blocksInline(node, bold || strike || italic || label);
+      parent.append(node);
+    } else if (!code) parent.append(all);
     last = m.index + all.length;
   }
   parent.append(text.slice(last));
 }
 
-const BLOCKS_WRAP = { B: "**", STRONG: "**", I: "*", EM: "*", CODE: "`" };
+const blocksWrapLink = (inner, target) => (/[\][]/.test(inner) ? inner : `[${inner}](${target})`);
 
-/** The line markdown of what is inside `node` (plain text, bold, italic, code and safe link). */
+/** The mark of an element as `[label](target)`: link, colour, page link or mention; `null` for anything else. */
+function blocksTarget(n) {
+  const { page, mention, color } = n.dataset;
+  if (n.tagName === "A" && page && BLOCKS_REF.test(page)) return `page:${page}`;
+  if (n.tagName === "SPAN" && mention && BLOCKS_REF.test(mention)) return `mention:${mention}`;
+  if (n.tagName === "SPAN" && BLOCKS_TONES.includes(color)) return `color:${color}`;
+  const href = n.tagName === "A" ? n.getAttribute("href") || "" : "";
+  return BLOCKS_SAFE_LINK.test(href) && !/[\s()]/.test(href) ? href : null;
+}
+
+/** The line markdown of what is inside `node` (plain text and the marks above). */
 function blocksMd(node) {
   let out = "";
   for (const n of node.childNodes) {
-    if (n.nodeType === Node.TEXT_NODE) out += n.nodeValue.replaceAll(" ", " ");
+    if (n.nodeType === Node.TEXT_NODE) out += n.nodeValue.replaceAll(" ", " ");
     else if (n.nodeType === Node.ELEMENT_NODE) {
       const inner = blocksMd(n);
       const mark = BLOCKS_WRAP[n.tagName];
-      const href = n.tagName === "A" ? n.getAttribute("href") || "" : "";
+      const target = mark ? null : blocksTarget(n);
       if (!inner || n.tagName === "BR") continue;
       if (mark) out += mark + inner + mark;
-      else if (BLOCKS_SAFE_LINK.test(href) && !/[\s()]/.test(href)) out += `[${inner}](${href})`;
-      else out += inner;
+      else out += target ? blocksWrapLink(inner, target) : inner;
     }
   }
   return out;
@@ -1016,6 +990,50 @@ function blocksFill(t, b) {
   t.replaceChildren();
   if (b.type === "code") t.textContent = b.text.endsWith("\n") ? `${b.text}\n` : b.text;
   else blocksInline(t, b.text);
+  if (t.contentEditable === "false") for (const a of t.querySelectorAll("a[data-page]")) a.tabIndex = 0; // reachable by Tab
+}
+
+// ---------------------------------------------------------------- marks over the selection
+
+const blocksElement = (node) => (node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement);
+
+/** Wraps the selection in a node from `make()`, or unwraps it if it is already inside a `selector` node of `t`. */
+function blocksToggleWrap(t, selector, make) {
+  const sel = getSelection();
+  if (!sel.rangeCount || sel.isCollapsed || !t.contains(sel.anchorNode)) return;
+  const r = sel.getRangeAt(0);
+  const open = blocksElement(r.commonAncestorContainer).closest(selector);
+  if (open && t.contains(open)) {
+    open.replaceWith(...open.childNodes);
+    t.normalize();
+    return;
+  }
+  const wrap = make();
+  wrap.append(r.extractContents());
+  r.insertNode(wrap);
+  sel.selectAllChildren(wrap);
+}
+
+/** Text colour over the selection: `tone` of `BLOCKS_TONES`, or `""` to clear it. */
+function blocksSetColor(t, tone) {
+  const sel = getSelection();
+  if (!sel.rangeCount || sel.isCollapsed || !t.contains(sel.anchorNode)) return;
+  const open = blocksElement(sel.getRangeAt(0).commonAncestorContainer).closest("[data-color]");
+  if (open && t.contains(open) && tone && open.dataset.color !== tone) {
+    open.dataset.color = tone;
+    open.className = `ui-block-tone t-${tone}`;
+  } else if (open || tone) {
+    blocksToggleWrap(t, "[data-color]", () => blocksMark("color", tone));
+  }
+}
+
+/** Bold, italic, code (Ctrl+E) or strike over the selection. */
+function blocksApply(el, t, key) {
+  if (key === "e") blocksToggleWrap(t, "code", () => document.createElement("code"));
+  else if (key === "s") blocksToggleWrap(t, "s,strike,del", () => document.createElement("s"));
+  else document.execCommand(key === "b" ? "bold" : "italic");
+  blocksInput(el, t);
+  blocksBarSync(el);
 }
 
 // ---------------------------------------------------------------- cursor
@@ -1075,11 +1093,909 @@ function blocksSplit(t, type) {
   return [read(head), read(tail)];
 }
 
+// used by other files: Biome looks at one file at a time and would flag them as unused
+UI.blocksInline = { blocksFill, blocksPlace, blocksSetColor, blocksCaret, blocksRect, blocksSplit, blocksApply };
+
+// ---- src/kinds/blocks-media.js
+// BlockEditor, the image block: a picture with a caption (a text line) and a width preset. A picture enters from an
+// address typed in the empty block, or from a file pasted or dropped: it becomes a capped `data:` URL (`max_image`
+// bytes; over it a toast and nothing is added). Python checks `src` again, like the `Image` component.
+
+const BLOCKS_IMAGE_TYPE = /^image\/(png|jpe?g|gif|webp)$/; // what Python's `Image` check accepts as `data:`
+const BLOCKS_IMAGE_URL = /^https?:\/\/\S+$/i;
+const BLOCKS_WIDTHS = [25, 50, 75, 100];
+
+function blocksImageBuild(el, root, b, body) {
+  const fig = UI.h("figure", "ui-block-fig");
+  const pic = UI.h("div", "ui-block-pic");
+  pic.tabIndex = 0;
+  pic.setAttribute("aria-label", "Image (Delete removes it)");
+  pic.addEventListener("keydown", (ev) => blocksAtomKey(el, root, ev));
+  const t = blocksTextEl(el, b);
+  t.dataset.ph = "Caption";
+  t.setAttribute("aria-label", "Image caption");
+  Object.assign(root, { _pic: pic, _fig: fig, _text: t, _focus: pic });
+  fig.append(pic, t);
+  body.append(fig);
+  blocksImageDraw(el, root, b);
+}
+
+function blocksImageDraw(el, root, b) {
+  const pic = root._pic;
+  root._src = b.src;
+  pic.replaceChildren();
+  if (b.src) {
+    const img = UI.h("img");
+    img.src = b.src;
+    img.alt = root._text.textContent;
+    img.referrerPolicy = "no-referrer"; // a remote image does not learn where it is shown
+    img.draggable = false;
+    img.addEventListener("error", () => pic.classList.add("broken"));
+    pic.classList.remove("broken");
+    pic.append(img, UI.h("span", "ui-block-pic-error", "The image could not load"));
+  } else pic.append(blocksImageEmpty(el, root));
+  pic.append(...blocksImageWidths(el, root, b));
+}
+
+function blocksImageEmpty(el, root) {
+  const box = UI.h("div", "ui-block-pic-empty");
+  box.append(UI.h("span", "", "Paste or drop an image, or enter an address"));
+  if (el._node.p.readonly) return box;
+  const input = UI.h("input", "ui-block-pic-url");
+  input.placeholder = "https://";
+  input.setAttribute("aria-label", "Image address");
+  input.addEventListener("keydown", (ev) => {
+    if (ev.key !== "Enter") return;
+    ev.preventDefault();
+    const url = input.value.trim();
+    if (!BLOCKS_IMAGE_URL.test(url)) return input.setAttribute("aria-invalid", "true");
+    el._blocks[blocksFind(el, root.dataset.id)].src = url;
+    blocksRefresh(el, root, el._blocks[blocksFind(el, root.dataset.id)]);
+    blocksCommit(el, true);
+  });
+  box.append(input);
+  return box;
+}
+
+function blocksImageWidths(el, root, b) {
+  if (el._node.p.readonly || !b.src) return [];
+  const bar = UI.h("div", "ui-block-picbar");
+  bar.setAttribute("role", "group");
+  bar.setAttribute("aria-label", "Image width");
+  for (const w of BLOCKS_WIDTHS) {
+    const btn = UI.h("button", "ui-button ghost sm", `${w}%`);
+    btn.type = "button";
+    btn.setAttribute("aria-pressed", String(b.width === w));
+    btn.addEventListener("click", () => {
+      const cur = el._blocks[blocksFind(el, root.dataset.id)];
+      cur.width = w;
+      blocksRefresh(el, root, cur);
+      blocksCommit(el, true);
+    });
+    bar.append(btn);
+  }
+  return [bar];
+}
+
+function blocksImageRefresh(el, root, b) {
+  root._fig.style.setProperty("--w", `${b.width}%`);
+  if (root._src !== b.src || root._width !== b.width) blocksImageDraw(el, root, b);
+  root._width = b.width;
+}
+
+// ---------------------------------------------------------------- paste and drop
+
+/** Reads an image file into a new image block after `after` (a block, or `null` for the end). */
+function blocksImageAdd(el, file, after) {
+  const max = el._node.p.max_image;
+  if (file.size > max) {
+    UI.toast({ text: "Image too large", description: `At most ${Math.round(max / 1_000_000)} MB.`, tone: "warning" });
+    return;
+  }
+  if (blocksFull(el)) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    if (typeof reader.result !== "string" || blocksFull(el)) return;
+    const nb = { ...blocksNew(el, "image", "", 0, after), src: reader.result };
+    const spot = after ? blocksFind(el, after.id) : el._blocks.length - 1;
+    const blank = after && after.type === "paragraph" && !after.text && !blocksKids(el, after.id).length;
+    el._blocks.splice(spot + (blank ? 0 : 1), blank ? 1 : 0, nb); // an empty paragraph makes room for the image
+    blocksSync(el);
+    blocksFocus(el, nb.id);
+    blocksCommit(el, true);
+  };
+  reader.onerror = () => UI.toast({ text: "The image could not be read", tone: "warning" });
+  reader.readAsDataURL(file);
+}
+
+/** The images among `files`: adds them and returns `true` when there was at least one image file. */
+function blocksImages(el, files, from) {
+  const list = [...files].filter((f) => f.type.startsWith("image/"));
+  const at = from ? el._blocks[blocksFind(el, from.dataset.id)] : el._blocks.at(-1);
+  for (const f of list) {
+    if (BLOCKS_IMAGE_TYPE.test(f.type)) blocksImageAdd(el, f, at);
+    else UI.toast({ text: "Image type not supported", description: "Use PNG, JPEG, GIF or WebP.", tone: "warning" });
+  }
+  return list.length > 0;
+}
+
+function blocksMediaWire(el) {
+  el.addEventListener(
+    "paste",
+    (ev) => {
+      if (blocksImages(el, ev.clipboardData?.files || [], ev.target.closest?.(".ui-block"))) {
+        ev.preventDefault();
+        ev.stopPropagation();
+      }
+    },
+    true,
+  );
+  el.addEventListener("dragover", (ev) => {
+    if (ev.dataTransfer?.types.includes("Files")) ev.preventDefault();
+  });
+  el.addEventListener("drop", (ev) => {
+    if (!ev.dataTransfer?.types.includes("Files")) return;
+    ev.preventDefault(); // a file dropped on the page would otherwise open in it
+    blocksImages(el, ev.dataTransfer.files, ev.target.closest?.(".ui-block"));
+  });
+}
+
+// used by blocks.js: Biome looks at one file at a time and would flag them as unused
+UI.blocksMedia = { blocksImageBuild, blocksImageRefresh, blocksMediaWire };
+
+// ---- src/kinds/blocks-menu.js
+// BlockEditor, the lists that open at the caret: "/" picks a block type, "[[" a page and "@" a person or item.
+// One listbox (`popover="manual"`, focus stays in the text, popover.js positioning) serves the three.
+
+const BLOCKS_MENU_MAX_QUERY = 30; // characters after the "/" for which the menu still follows the search
+const BLOCKS_QUERY_MS = 150; // typing pause before `on_page_query` and `on_mention_query`, like the chat composer
+const BLOCKS_PAGE_TOKEN = /\[\[([^\][]{0,60})$/;
+const BLOCKS_MENTION_TOKEN = /(?:^|\s)@([^\s@]{0,60})$/;
+// [type, markdown shortcut shown on the right, glyph, extra search words]
+const BLOCKS_MENU = [
+  ["paragraph", "", "Aa", "text paragraph plain"],
+  ["h1", "#", "H1", "title heading large"],
+  ["h2", "##", "H2", "title heading medium"],
+  ["h3", "###", "H3", "title heading small"],
+  ["bullet", "-", "•", "list bullets bullet"],
+  ["number", "1.", "1.", "list numbered ordered"],
+  ["todo", "[]", "☐", "task checkbox todo"],
+  ["toggle", ">>", "▸", "toggle collapsible details fold"],
+  ["quote", ">", "❝", "quote blockquote"],
+  ["code", "```", "</>", "code snippet"],
+  ["callout", "", "i", "notice callout highlight"],
+  ["table", "", "▦", "table grid rows columns cells"],
+  ["image", "", "▣", "image picture photo"],
+  ["columns", "", "▥", "columns side by side layout"],
+  ["divider", "---", "—", "divider line separator"],
+];
+
+const blocksPlain = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+
+// ---------------------------------------------------------------- what the lists hold
+
+function blocksMenuItems(query) {
+  const q = blocksPlain(query.trim());
+  return BLOCKS_MENU.filter(([type, , , words]) => blocksPlain(`${BLOCK_LABELS[type]} ${words}`).includes(q)).map(
+    ([type, hint, glyph]) => ({ key: type, label: BLOCK_LABELS[type], hint, glyph }),
+  );
+}
+
+/** The pages (`[[`) or people and items (`@`) that match `query`; the app's own search is trusted as it is. */
+function blocksPickItems(p, kind, query) {
+  const all = (kind === "page" ? p.pages : p.mentions) || [];
+  const q = blocksPlain(query);
+  const shown = p[`search_${kind}s`]
+    ? all
+    : all.filter((i) => blocksPlain(`${i.name} ${i.description || ""}`).includes(q));
+  return shown.map((i) => ({
+    key: i.name,
+    label: kind === "page" ? i.description || i.name : `@${i.name}`,
+    hint: kind === "page" ? (i.description ? i.name : "") : i.description || "",
+    icon: i.icon,
+    glyph: kind === "page" ? "↗" : "@",
+  }));
+}
+
+/** What the caret is after: `{ kind, query, start }` for "/", "[[" or "@" (`start` = text offset of the trigger). */
+function blocksTrigger(el, t, b) {
+  const [head] = blocksSplit(t, b.type);
+  if (head.startsWith("/") && head.length <= BLOCKS_MENU_MAX_QUERY + 1) return { kind: "type", query: head.slice(1) };
+  const r = getSelection().getRangeAt(0);
+  const before = document.createRange();
+  before.selectNodeContents(t);
+  before.setEnd(r.startContainer, r.startOffset);
+  const plain = before.toString();
+  const p = el._node.p;
+  const page = p.pages || p.search_pages ? BLOCKS_PAGE_TOKEN.exec(plain) : null;
+  const who = p.mentions || p.search_mentions ? BLOCKS_MENTION_TOKEN.exec(plain) : null;
+  const hit = page || who;
+  if (!hit) return null;
+  return { kind: page ? "page" : "mention", query: hit[1], start: plain.length - hit[1].length - (page ? 2 : 1) };
+}
+
+/** `on_page_query` and `on_mention_query`: the text after the trigger, sent after a pause ("" when the list closes). */
+function blocksPickSearch(el, kind, text) {
+  const q = el._query;
+  clearTimeout(q.timer);
+  if (!el._node.p[`search_${kind}s`] || text === q.sent[kind]) return;
+  const send = () => {
+    q.sent[kind] = text;
+    UI.emit(el._node.id, `${kind}_query`, text);
+  };
+  if (text === "") send();
+  else q.timer = setTimeout(send, BLOCKS_QUERY_MS);
+}
+
+// ---------------------------------------------------------------- the listbox
+
+/** Opens, updates or closes the list from the text before the cursor. */
+function blocksMenuCheck(el, t, b) {
+  const sel = getSelection();
+  if (b.type === "code" || b.type === "image" || !sel.rangeCount || !t.contains(sel.anchorNode))
+    return blocksMenuClose(el);
+  const hit = blocksTrigger(el, t, b);
+  const sig = hit && `${hit.kind}|${hit.start}`;
+  if (el._quiet === `${b.id}|${sig}`) return;
+  el._quiet = null;
+  if (hit && hit.kind !== "type") blocksPickSearch(el, hit.kind, hit.query);
+  const items = !hit
+    ? []
+    : hit.kind === "type"
+      ? blocksMenuItems(hit.query)
+      : blocksPickItems(el._node.p, hit.kind, hit.query);
+  if (!items.length) return blocksMenuClose(el, !!hit);
+  if (!el._panel) {
+    const panel = UI.h("div", "ui-menu ui-blocks-menu");
+    panel.setAttribute("popover", "manual");
+    panel.setAttribute("role", "listbox");
+    panel.id = `ui-blocks-menu-${el._node.id}`;
+    el.append(panel);
+    el._panel = panel;
+  }
+  const keep = el._menu?.id === b.id && el._menu.sig === sig ? el._menu.active : 0;
+  el._menu = { id: b.id, t, items, hit, sig, active: Math.min(keep, items.length - 1) };
+  el._panel.setAttribute("aria-label", { type: "Block types", page: "Pages", mention: "People and items" }[hit.kind]);
+  blocksMenuDraw(el);
+  if (!el._panel.matches(":popover-open")) el._panel.showPopover();
+  positionPanel(el._panel, t, { side: "bottom", align: "start" });
+  t.setAttribute("aria-haspopup", "listbox");
+  t.setAttribute("aria-expanded", "true");
+  t.setAttribute("aria-controls", el._panel.id);
+}
+
+function blocksMenuDraw(el) {
+  const m = el._menu;
+  el._panel.replaceChildren(
+    ...m.items.map((it, k) => {
+      const item = UI.h("button", "ui-menu-item");
+      item.type = "button";
+      item.id = `${el._panel.id}-${k}`;
+      item.tabIndex = -1;
+      item.setAttribute("role", "option");
+      const glyph = UI.h("span", "ui-blocks-glyph", it.icon ? "" : it.glyph);
+      if (it.icon) glyph.append(UI.icon(it.icon, 16));
+      item.append(glyph, UI.h("span", "ui-menu-text", it.label));
+      if (it.hint) item.append(UI.h("span", "ui-menu-shortcut", it.hint));
+      item.addEventListener("pointerdown", (ev) => ev.preventDefault()); // focus stays in the text
+      item.addEventListener("pointerenter", () => {
+        m.active = k;
+        blocksMenuPaint(el);
+      });
+      item.addEventListener("click", () => blocksMenuPick(el, it));
+      return item;
+    }),
+  );
+  blocksMenuPaint(el);
+}
+
+function blocksMenuPaint(el) {
+  const m = el._menu;
+  [...el._panel.children].forEach((item, k) => {
+    item.setAttribute("aria-selected", String(k === m.active));
+    if (k === m.active) {
+      m.t.setAttribute("aria-activedescendant", item.id);
+      item.scrollIntoView({ block: "nearest" });
+    }
+  });
+}
+
+function blocksMenuPick(el, item) {
+  const m = el._menu;
+  const b = el._blocks[blocksFind(el, m.id)];
+  if (m.hit.kind !== "type") {
+    blocksMenuClose(el);
+    return blocksInsertRef(el, m.t, m.hit, item);
+  }
+  const [, tail] = blocksSplit(m.t, b.type); // what comes after the cursor stays in the block; the "/search" goes away
+  blocksMenuClose(el);
+  blocksRetype(el, b, item.key, tail);
+}
+
+function blocksMenuClose(el, searching = false) {
+  if (!el._menu) return;
+  const { t, hit } = el._menu;
+  el._menu = null;
+  if (el._panel.matches(":popover-open")) el._panel.hidePopover();
+  for (const a of ["aria-haspopup", "aria-expanded", "aria-controls", "aria-activedescendant"]) t.removeAttribute(a);
+  if (hit.kind !== "type" && !searching) blocksPickSearch(el, hit.kind, "");
+}
+
+function blocksMenuKey(el, ev) {
+  const m = el._menu;
+  const step = { ArrowDown: 1, ArrowUp: -1 }[ev.key];
+  if (step) {
+    m.active = (m.active + step + m.items.length) % m.items.length;
+    blocksMenuPaint(el);
+  } else if (ev.key === "Enter" || ev.key === "Tab") blocksMenuPick(el, m.items[m.active]);
+  else if (ev.key === "Escape") {
+    el._quiet = `${m.id}|${m.sig}`; // stays closed until the trigger changes
+    blocksMenuClose(el);
+    ev.stopPropagation(); // does not close the surrounding dialog
+  } else return false;
+  ev.preventDefault();
+  return true;
+}
+
+// Arrows and Home/End move the cursor without typing: check again that it is still after the trigger.
+function blocksMenuKeyup(el, t, ev) {
+  if (!el._menu || !["ArrowLeft", "ArrowRight", "Home", "End"].includes(ev.key)) return;
+  blocksMenuCheck(el, t, el._blocks[blocksFind(el, t.closest(".ui-block").dataset.id)]);
+}
+
+/** Replaces the trigger and what was typed after it with a page link or a mention (a mark Python checks), then a space. */
+function blocksInsertRef(el, t, hit, item) {
+  const kind = hit.kind;
+  const label = item.label.replace(/[\][]/g, "").slice(0, 500);
+  if (!BLOCKS_REF.test(item.key)) return blocksSay(el, "This item cannot be linked.");
+  const node = blocksMark(kind, item.key);
+  node.append(label);
+  const end = getSelection().getRangeAt(0);
+  const r = blocksRangeAt(t, hit.start);
+  r.setEnd(end.startContainer, end.startOffset);
+  r.deleteContents();
+  r.insertNode(node);
+  const gap = document.createTextNode(" ");
+  node.after(gap);
+  getSelection().collapse(gap, 1);
+  blocksInput(el, t);
+}
+
+// used by other files: Biome looks at one file at a time and would flag them as unused
+UI.blocksMenu = { blocksMenuKey, blocksMenuKeyup };
+
+// ---- src/kinds/blocks-table.js
+// BlockEditor, the table block: rows of plain text cells (`contenteditable`), Tab and Enter move between cells and a
+// small bar adds or removes rows and columns. Python checks the sizes again (`max_rows`, `max_cols`, `max_cell`).
+
+const BLOCKS_TABLE_ACTIONS = [
+  ["row-add", "+ Row", "Add a row below"],
+  ["col-add", "+ Column", "Add a column to the right"],
+  ["row-del", "- Row", "Delete the row"],
+  ["col-del", "- Column", "Delete the column"],
+  ["header", "Header", "Header row"],
+];
+
+const blocksTableKey = (b) => JSON.stringify([b.header, b.rows]);
+
+function blocksTableBuild(el, root, b, body) {
+  const wrap = UI.h("div", "ui-block-table");
+  const table = UI.h("table", "ui-block-grid");
+  table.setAttribute("aria-label", "Table");
+  root._table = table;
+  root._at = [0, 0];
+  if (!el._node.p.readonly) {
+    const bar = UI.h("div", "ui-block-tablebar");
+    bar.setAttribute("role", "toolbar");
+    bar.setAttribute("aria-label", "Table");
+    root._tools = BLOCKS_TABLE_ACTIONS.map(([name, label, tip]) => {
+      const btn = UI.h("button", "ui-button ghost sm", label);
+      btn.type = "button";
+      btn.title = tip;
+      btn.setAttribute("aria-label", tip);
+      btn.addEventListener("click", () => blocksTableAct(el, root, name));
+      bar.append(btn);
+      return btn;
+    });
+    wrap.append(bar);
+  }
+  wrap.append(table);
+  body.append(wrap);
+  blocksTableDraw(el, root, b);
+}
+
+/** Draws the cells again from `b.rows` (a structure change, or a change that came from Python). */
+function blocksTableDraw(el, root, b) {
+  const ro = !!el._node.p.readonly;
+  root._key = blocksTableKey(b);
+  root._table.replaceChildren(
+    ...b.rows.map((row, r) => {
+      const tr = UI.h("tr");
+      for (const [c, text] of row.entries()) {
+        const head = b.header && r === 0;
+        const cell = UI.h(head ? "th" : "td", "ui-block-cell", text);
+        if (head) cell.scope = "col";
+        cell.contentEditable = ro ? "false" : "plaintext-only";
+        cell.setAttribute("role", "textbox");
+        cell.setAttribute("aria-label", `Row ${r + 1}, column ${c + 1}`);
+        cell.dataset.r = r;
+        cell.dataset.c = c;
+        cell.addEventListener("input", () => blocksCellInput(el, root, cell));
+        cell.addEventListener("keydown", (ev) => blocksCellKey(el, root, cell, ev));
+        cell.addEventListener("paste", (ev) => blocksCellPaste(el, cell, ev));
+        cell.addEventListener("focus", () => {
+          root._at = [r, c];
+          blocksTableTools(el, root, b);
+        });
+        tr.append(cell);
+      }
+      return tr;
+    }),
+  );
+  root._focus = root._table.querySelector(".ui-block-cell");
+  blocksTableTools(el, root, b);
+}
+
+/** Disables what the limits forbid and marks the header option. */
+function blocksTableTools(el, root, b) {
+  if (!root._tools) return;
+  const p = el._node.p;
+  const off = [
+    b.rows.length >= p.max_rows,
+    b.rows[0].length >= p.max_cols,
+    b.rows.length < 2,
+    b.rows[0].length < 2,
+    false,
+  ];
+  root._tools.forEach((btn, k) => {
+    btn.disabled = off[k];
+  });
+  root._tools[4].setAttribute("aria-pressed", String(b.header));
+}
+
+function blocksTableRefresh(el, root, b) {
+  if (root._key !== blocksTableKey(b)) blocksTableDraw(el, root, b);
+}
+
+const blocksCellAt = (root, r, c) => root._table.querySelector(`[data-r="${r}"][data-c="${c}"]`);
+
+function blocksTableAct(el, root, name) {
+  const b = el._blocks[blocksFind(el, root.dataset.id)];
+  const [r, c] = root._at;
+  if (name === "row-add") b.rows.splice(r + 1, 0, Array(b.rows[0].length).fill(""));
+  else if (name === "col-add") for (const row of b.rows) row.splice(c + 1, 0, "");
+  else if (name === "row-del") b.rows.splice(r, 1);
+  else if (name === "col-del") for (const row of b.rows) row.splice(c, 1);
+  else b.header = !b.header;
+  const to = { "row-add": [r + 1, c], "col-add": [r, c + 1] }[name] || [
+    Math.min(r, b.rows.length - 1),
+    Math.min(c, b.rows[0].length - 1),
+  ];
+  blocksTableDraw(el, root, b);
+  blocksCellAt(root, ...to)?.focus();
+  blocksCommit(el, true);
+}
+
+function blocksCellInput(el, root, cell) {
+  const b = el._blocks[blocksFind(el, root.dataset.id)];
+  const max = el._node.p.max_cell;
+  let text = cell.textContent.replace(/\s*\n\s*/g, " ");
+  if (text.length > max) {
+    text = text.slice(0, max);
+    cell.textContent = text;
+    getSelection().selectAllChildren(cell);
+    getSelection().collapseToEnd();
+    blocksSay(el, `Limit of ${max} characters per cell reached.`);
+  }
+  b.rows[Number(cell.dataset.r)][Number(cell.dataset.c)] = text;
+  root._key = blocksTableKey(b);
+  blocksCommit(el);
+}
+
+function blocksCellPaste(el, cell, ev) {
+  ev.preventDefault();
+  const room = el._node.p.max_cell - cell.textContent.length + getSelection().toString().length;
+  const text = ev.clipboardData.getData("text/plain").replace(/\s*\n\s*/g, " ");
+  document.execCommand("insertText", false, text.slice(0, Math.max(room, 0)));
+}
+
+function blocksCellKey(el, root, cell, ev) {
+  const b = el._blocks[blocksFind(el, root.dataset.id)];
+  const [r, c] = [Number(cell.dataset.r), Number(cell.dataset.c)];
+  const [rows, cols] = [b.rows.length, b.rows[0].length];
+  const plain = !ev.ctrlKey && !ev.metaKey && !ev.altKey;
+  const leaving = el._leave;
+  if (ev.key !== "Tab" && ev.key !== "Shift") el._leave = false;
+  if (!plain || ev.isComposing) return;
+  let to = null; // [row, column]; a row outside the table goes to the next or previous block
+  if (ev.key === "Escape") {
+    el._leave = true;
+    return blocksSay(el, "Editor paused: Tab or Shift+Tab leave it.");
+  }
+  if (ev.key === "Tab" && leaving) {
+    ev.preventDefault();
+    el._leave = false;
+    return blocksLeave(el, ev);
+  }
+  if (ev.key === "Tab") {
+    const i = r * cols + c + (ev.shiftKey ? -1 : 1);
+    to = [Math.floor(i / cols), ((i % cols) + cols) % cols];
+  } else if (ev.key === "ArrowUp" || ev.key === "ArrowDown") to = [r + (ev.key === "ArrowUp" ? -1 : 1), c];
+  else if (ev.key === "Enter") {
+    ev.preventDefault();
+    if (r === rows - 1 && rows >= el._node.p.max_rows)
+      return blocksSay(el, `Limit of ${el._node.p.max_rows} rows reached.`);
+    if (r === rows - 1) {
+      root._at = [r, c];
+      return blocksTableAct(el, root, "row-add");
+    }
+    return blocksCellAt(root, r + 1, c).focus();
+  } else return;
+  if (to[0] >= 0 && to[0] < rows) {
+    ev.preventDefault();
+    return blocksCellAt(root, ...to).focus();
+  }
+  const next = blocksNeighbor(el, b.id, to[0] < 0 ? -1 : 1);
+  if (!next) return;
+  ev.preventDefault();
+  blocksGoto(el, next.id, to[0] < 0, cell.getBoundingClientRect().left);
+}
+
+// used by blocks.js: Biome looks at one file at a time and would flag them as unused
+UI.blocksTable = { blocksTableBuild, blocksTableRefresh };
+
+// ---- src/kinds/blocks-tree.js
+// BlockEditor, the tree: a toggle or columns block holds other blocks (`parent`, and `col` under columns) while the
+// list stays flat. Here: reading order, the boxes that hold children, nesting, removing, moving and dragging.
+
+const BLOCKS_DRAG_START = 4; // px of drag before the block leaves its place
+const BLOCKS_COLUMN_COUNTS = [2, 3, 4];
+
+const blocksKids = (el, id) => el._blocks.filter((b) => b.parent === id);
+const blocksSiblings = (el, b) => el._blocks.filter((x) => x.parent === b.parent && x.col === b.col);
+
+function blocksSubtree(el, id) {
+  const out = [];
+  for (const k of blocksKids(el, id)) out.push(k.id, ...blocksSubtree(el, k.id));
+  return out;
+}
+
+const blocksDepth = (el, b) => (b.parent ? 1 + blocksDepth(el, el._blocks[blocksFind(el, b.parent)]) : 0);
+const blocksHeight = (el, b) => Math.max(0, ...blocksKids(el, b.id).map((k) => 1 + blocksHeight(el, k)));
+
+/** The blocks a person can put the cursor in, top to bottom: columns hold no text and a closed toggle hides its children. */
+function blocksOrder(el) {
+  const out = [];
+  const walk = (parent) => {
+    const kids = blocksKids(el, parent).sort((a, b) => a.col - b.col); // stable: list order stays inside a column
+    for (const b of kids) {
+      if (b.type !== "columns") out.push(b);
+      if (b.type === "columns" || b.open) walk(b.id);
+    }
+  };
+  walk("");
+  return out;
+}
+
+function blocksNeighbor(el, id, dir) {
+  const order = blocksOrder(el);
+  return order[order.findIndex((b) => b.id === id) + dir];
+}
+
+// ---------------------------------------------------------------- boxes that hold children
+
+/** The box for the children of block `parent` (one per column); it ends with a button that adds a block. */
+function blocksKidsBox(el, parent, col) {
+  const box = UI.h("div", "ui-block-kids");
+  box.setAttribute("role", "group");
+  if (!el._node.p.readonly) {
+    const add = UI.h("button", "ui-block-kidadd");
+    add.type = "button";
+    add.setAttribute("aria-label", "Add a block inside");
+    add.append(UI.icon(el._node.p.plus_icon, 14));
+    add.addEventListener("click", () => blocksAddKid(el, parent, col));
+    box.append(add);
+    box._end = add;
+  }
+  return box;
+}
+
+function blocksAddKid(el, parent, col) {
+  if (blocksFull(el)) return;
+  const owner = el._blocks[blocksFind(el, parent)];
+  const nb = blocksNew(el, "paragraph", "", 0, { parent, col });
+  el._blocks.push(nb);
+  if (owner.type === "toggle") owner.open = true;
+  blocksSync(el);
+  blocksFocus(el, nb.id);
+  blocksCommit(el, true);
+}
+
+function blocksToggleBuild(el, root, b, body) {
+  const chev = UI.h("button", "ui-block-chev");
+  chev.type = "button";
+  chev.setAttribute("aria-label", "Toggle");
+  chev.append(UI.icon(el._node.p.chevron_icon, 16));
+  chev.disabled = !!el._node.p.readonly && !blocksKids(el, b.id).length;
+  chev.addEventListener("click", () => {
+    const cur = el._blocks[blocksFind(el, root.dataset.id)];
+    cur.open = !cur.open;
+    blocksRefresh(el, root, cur);
+    blocksCommit(el, true);
+  });
+  body.prepend(chev);
+  root._chev = chev;
+  root._kids = [blocksKidsBox(el, b.id, 0)];
+  root.append(root._kids[0]);
+}
+
+function blocksColumnsBuild(el, root, b) {
+  const grid = UI.h("div", "ui-block-cols");
+  grid.style.setProperty("--cols", b.cols);
+  root._kids = Array.from({ length: b.cols }, (_, c) => {
+    const box = blocksKidsBox(el, b.id, c);
+    box.setAttribute("aria-label", `Column ${c + 1} of ${b.cols}`);
+    return box;
+  });
+  grid.append(...root._kids);
+  root.append(grid);
+  if (el._node.p.readonly) return;
+  const count = UI.h("div", "ui-block-colcount");
+  count.setAttribute("role", "group");
+  count.setAttribute("aria-label", "Number of columns");
+  for (const n of BLOCKS_COLUMN_COUNTS) {
+    const btn = UI.h("button", "ui-button ghost sm", String(n));
+    btn.type = "button";
+    btn.setAttribute("aria-pressed", String(n === b.cols));
+    btn.addEventListener("click", () => blocksSetColumns(el, root.dataset.id, n));
+    count.append(btn);
+  }
+  root.append(count);
+}
+
+/** Changes the number of columns; blocks of the columns that go away join the last one. */
+function blocksSetColumns(el, id, n) {
+  const b = el._blocks[blocksFind(el, id)];
+  if (b.cols === n) return;
+  for (const k of blocksKids(el, id)) k.col = Math.min(k.col, n - 1);
+  b.cols = n;
+  blocksSync(el);
+  blocksCommit(el, true);
+}
+
+/** What a toggle shows from its data: open or closed. */
+function blocksContainerRefresh(dom, b) {
+  if (b.type !== "toggle") return;
+  dom.classList.toggle("open", b.open);
+  dom._chev.setAttribute("aria-expanded", String(b.open));
+  dom._kids[0].hidden = !b.open;
+}
+
+/** The blocks of one box, in order, with the leftovers removed; the box's own last button stays last. */
+function blocksPlaceIn(box, doms) {
+  let ref = box.firstChild;
+  for (const dom of doms) {
+    if (dom === ref) ref = ref.nextSibling;
+    else box.insertBefore(dom, ref);
+  }
+  while (ref && ref !== box._end) {
+    const next = ref.nextSibling;
+    ref.remove();
+    ref = next;
+  }
+}
+
+/** Puts every block dom in its box: the list, or the toggle or column that holds it. */
+function blocksPlaceAll(el, doms) {
+  const groups = new Map([[el._list, []]]);
+  for (const dom of doms.values()) for (const box of dom._kids || []) groups.set(box, []);
+  for (const b of el._blocks) {
+    const box = (b.parent && doms.get(b.parent)?._kids?.[b.col]) || el._list; // an orphan stays on top
+    groups.get(box).push(doms.get(b.id));
+  }
+  for (const [box, list] of groups) blocksPlaceIn(box, list);
+}
+
+// ---------------------------------------------------------------- nesting and removing
+
+/** Tab in a block: goes inside the toggle just above it. `false` if there is none, or it would nest too deep. */
+function blocksNest(el, b) {
+  const sibs = blocksSiblings(el, b);
+  const prev = sibs[sibs.indexOf(b) - 1];
+  if (prev?.type !== "toggle" || blocksDepth(el, prev) + 1 + blocksHeight(el, b) > el._node.p.max_depth) return false;
+  b.parent = prev.id;
+  b.col = 0;
+  prev.open = true;
+  return true;
+}
+
+/** Shift+Tab in a block of a container: comes out right after it. `false` if it is at the top. */
+function blocksUnnest(el, b) {
+  const owner = el._blocks[blocksFind(el, b.parent)];
+  if (!owner) return false;
+  [b.parent, b.col] = [owner.parent, owner.col];
+  el._blocks.splice(blocksFind(el, b.id), 1);
+  el._blocks.splice(blocksFind(el, owner.id) + 1, 0, b);
+  return true;
+}
+
+/** The children of a block that stops being a container go up to its level. */
+function blocksPromote(el, b) {
+  for (const k of blocksKids(el, b.id)) [k.parent, k.col] = [b.parent, b.col];
+}
+
+/** Removes block `id` and everything inside it; focus goes to the block above (or below). */
+function blocksDelete(el, id) {
+  const order = blocksOrder(el);
+  const gone = new Set([id, ...blocksSubtree(el, id)]);
+  const at = order.findIndex((b) => b.id === id);
+  const near = order.slice(0, Math.max(at, 0)).findLast((b) => !gone.has(b.id)) || order.find((b) => !gone.has(b.id));
+  el._blocks = el._blocks.filter((b) => !gone.has(b.id));
+  blocksSync(el);
+  if (near && !gone.has(near.id)) blocksFocus(el, near.id);
+  blocksCommit(el, true);
+}
+
+// ---------------------------------------------------------------- move and drag
+
+/** Puts block `id` before or after sibling `targetId` (children travel with it: they follow `parent`, not position). */
+function blocksMoveTo(el, id, targetId, after) {
+  const [b] = el._blocks.splice(blocksFind(el, id), 1);
+  el._blocks.splice(blocksFind(el, targetId) + (after ? 1 : 0), 0, b);
+  const sibs = blocksSiblings(el, b);
+  blocksSync(el);
+  blocksSay(el, `${BLOCK_LABELS[b.type]} moved to position ${sibs.indexOf(b) + 1} of ${sibs.length}.`);
+  blocksCommit(el, true);
+}
+
+/** One place up (`-1`) or down among the siblings. */
+function blocksStep(el, b, dir) {
+  const sibs = blocksSiblings(el, b);
+  const to = sibs[sibs.indexOf(b) + dir];
+  if (to) blocksMoveTo(el, b.id, to.id, dir > 0);
+}
+
+// Pointer drag (without native drag, which freezes Qt): the block follows the mouse and its siblings make room.
+function blocksDrag(el, dom, ev) {
+  if (ev.button !== 0) return;
+  ev.preventDefault();
+  const doms = [...dom.parentElement.children].filter((d) => d.classList.contains("ui-block"));
+  const rects = doms.map((d) => d.getBoundingClientRect());
+  const from = doms.indexOf(dom);
+  const step = rects[from].height + (Number.parseFloat(getComputedStyle(dom.parentElement).rowGap) || 0);
+  let to = from;
+  let moving = false;
+  const move = (e) => {
+    const dy = e.clientY - ev.clientY;
+    if (!moving && Math.abs(dy) < BLOCKS_DRAG_START) return;
+    moving = true;
+    el.classList.add("reordering");
+    dom.classList.add("dragging");
+    dom.style.transform = `translateY(${dy}px)`;
+    const mid = rects[from].top + rects[from].height / 2 + dy;
+    to = rects.filter((r, k) => k !== from && r.top + r.height / 2 < mid).length;
+    doms.forEach((d, k) => {
+      if (k === from) return;
+      const at = k < from ? k : k - 1; // position among the others
+      const shift = k < from ? (at >= to ? step : 0) : at < to ? -step : 0;
+      d.style.transform = shift ? `translateY(${shift}px)` : "";
+    });
+  };
+  const stop = (e) => {
+    for (const type of ["pointermove", "pointerup", "pointercancel"])
+      document.removeEventListener(type, type === "pointermove" ? move : stop);
+    for (const d of doms) d.style.transform = "";
+    dom.classList.remove("dragging");
+    el.classList.remove("reordering");
+    if (!moving || e.type !== "pointerup" || to === from) return;
+    const sibs = doms.map((d) => el._blocks[blocksFind(el, d.dataset.id)]);
+    blocksMoveTo(el, sibs[from].id, sibs[to].id, to > from);
+  };
+  document.addEventListener("pointermove", move);
+  document.addEventListener("pointerup", stop);
+  document.addEventListener("pointercancel", stop);
+}
+
+// used by other files: Biome looks at one file at a time and would flag them as unused
+UI.blocksTree = {
+  blocksNeighbor,
+  blocksToggleBuild,
+  blocksColumnsBuild,
+  blocksContainerRefresh,
+  blocksPlaceAll,
+  blocksNest,
+  blocksUnnest,
+  blocksPromote,
+  blocksDelete,
+  blocksStep,
+  blocksDrag,
+};
+
+// ---- src/kinds/blocks.js
+// BlockEditor: block text editor. Each block is a `contenteditable`; the text goes to Python and back as
+// line markdown (bold, italic, strike, code, link, colour, page link, mention), never HTML. Other files: the marks and
+// cursor (blocks-inline.js), the lists at the caret (blocks-menu.js), the format bar (blocks-bar.js), toggle and
+// columns (blocks-tree.js), table (blocks-table.js) and image (blocks-media.js).
+
+const BLOCKS_DEBOUNCE_MS = 300; // ms of typing pause before sending the blocks to Python
+const BLOCKS_INFLIGHT_MAX = 20; // sends without an echo kept (Python refusing does not make the list grow forever)
+const BLOCKS_FOCUSABLE = 'a[href],button,input,select,textarea,[tabindex],[contenteditable="true"]';
+const BLOCK_LABELS = {
+  paragraph: "Text",
+  h1: "Heading 1",
+  h2: "Heading 2",
+  h3: "Heading 3",
+  bullet: "Bulleted list",
+  number: "Numbered list",
+  todo: "To-do",
+  quote: "Quote",
+  code: "Code",
+  callout: "Callout",
+  divider: "Divider",
+  toggle: "Toggle",
+  table: "Table",
+  image: "Image",
+  columns: "Columns",
+};
+const BLOCK_LISTS = ["bullet", "number", "todo"];
+const BLOCKS_CONTAINERS = ["toggle", "columns"];
+// markdown shortcuts: what is in the block (and only that) becomes the type
+const BLOCKS_SHORTCUTS = {
+  "# ": "h1",
+  "## ": "h2",
+  "### ": "h3",
+  "- ": "bullet",
+  "* ": "bullet",
+  "1. ": "number",
+  "[] ": "todo",
+  "[ ] ": "todo",
+  "> ": "quote",
+  ">> ": "toggle",
+  "```": "code",
+  "---": "divider",
+};
 // ---------------------------------------------------------------- local state
 
 const blocksFind = (el, id) => el._blocks.findIndex((b) => b.id === id);
-const blocksFocusable = (dom) => dom?.querySelector(".ui-block-text, .ui-block-divider");
-const blocksKey = (list) => JSON.stringify(list.map((b) => [b.id, b.type, b.text, b.checked, b.language, b.indent]));
+const blocksFocusable = (dom) => dom?._focus; // what takes the cursor: the text, the divider, a cell, the picture
+const BLOCK_FIELDS = [
+  "id",
+  "type",
+  "text",
+  "checked",
+  "language",
+  "indent",
+  "open",
+  "parent",
+  "col",
+  "cols",
+  "rows",
+  "header",
+  "src",
+  "width",
+];
+const blocksKey = (list) => JSON.stringify(list.map((b) => BLOCK_FIELDS.map((k) => b[k])));
+// the fields of a block that only some types use, with their defaults and the type that owns them
+const BLOCKS_OWN = {
+  checked: "todo",
+  language: "code",
+  open: "toggle",
+  cols: "columns",
+  rows: "table",
+  header: "table",
+  src: "image",
+  width: "image",
+};
+const BLOCKS_DEFAULT = {
+  checked: false,
+  language: "",
+  open: false,
+  cols: 2,
+  rows: [],
+  header: false,
+  src: "",
+  width: 100,
+};
 const blocksFrom = (list) =>
   list.map((b) => ({
     id: b.id,
@@ -1088,8 +2004,16 @@ const blocksFrom = (list) =>
     checked: !!b.checked,
     language: b.language || "",
     indent: b.indent || 0,
+    open: !!b.open,
+    parent: b.parent || "",
+    col: b.col || 0,
+    cols: b.cols || 2,
+    rows: (b.rows || []).map((r) => [...r]),
+    header: !!b.header,
+    src: b.src || "",
+    width: b.width || 100,
   }));
-const blocksSig = (b) => `${b.type}|${b.indent}`;
+const blocksSig = (b) => `${b.type}|${b.indent}|${b.cols}`;
 
 function blocksNewId(el) {
   let id;
@@ -1098,8 +2022,9 @@ function blocksNewId(el) {
   return id;
 }
 
-function blocksNew(el, type = "paragraph", text = "", indent = 0) {
-  return { id: blocksNewId(el), type, text, checked: false, language: "", indent };
+/** A new block; `at` (a block or `{ parent, col }`) says which toggle or column it belongs to. */
+function blocksNew(el, type = "paragraph", text = "", indent = 0, at = null) {
+  return blocksFrom([{ id: blocksNewId(el), type, text, indent, parent: at?.parent, col: at?.col }])[0];
 }
 
 function blocksSay(el, text) {
@@ -1110,8 +2035,8 @@ function blocksSay(el, text) {
 }
 
 /** Reached `max_blocks`? Warns through the aria-live region (whoever inserts a block checks before touching anything). */
-function blocksFull(el) {
-  const full = el._blocks.length >= el._node.p.max_blocks;
+function blocksFull(el, more = 1) {
+  const full = el._blocks.length + more > el._node.p.max_blocks;
   if (full) blocksSay(el, `Block limit of ${el._node.p.max_blocks} reached.`);
   return full;
 }
@@ -1126,11 +2051,7 @@ function blocksCommit(el, now = false) {
     el._sent = key;
     if (el._inflight.at(-1) !== key) el._inflight.push(key);
     if (el._inflight.length > BLOCKS_INFLIGHT_MAX) el._inflight.shift();
-    UI.emit(
-      el._node.id,
-      "change",
-      el._blocks.map((b) => ({ ...b })),
-    );
+    UI.emit(el._node.id, "change", blocksFrom(el._blocks));
   };
   if (now) send();
   else el._timer = setTimeout(send, BLOCKS_DEBOUNCE_MS);
@@ -1188,7 +2109,7 @@ function blocksHandles(el, root) {
   add.addEventListener("click", () => {
     if (blocksFull(el)) return;
     const i = blocksFind(el, root.dataset.id);
-    const nb = blocksNew(el, "paragraph", "/");
+    const nb = blocksNew(el, "paragraph", "/", 0, el._blocks[i]);
     el._blocks.splice(i + 1, 0, nb);
     blocksSync(el);
     blocksFocus(el, nb.id);
@@ -1196,16 +2117,22 @@ function blocksHandles(el, root) {
   });
   const grip = UI.h("button", "ui-block-grip");
   grip.type = "button";
-  grip.setAttribute("aria-label", "Move block (drag, or use the arrows)");
+  grip.setAttribute("aria-label", "Move block (drag, or use the arrows; Delete removes it)");
   grip.append(UI.icon(el._node.p.grip_icon, 16));
   grip.addEventListener("pointerdown", (ev) => blocksDrag(el, root, ev));
   grip.addEventListener("keydown", (ev) => {
-    const to = blocksFind(el, root.dataset.id) + (ev.key === "ArrowUp" ? -1 : ev.key === "ArrowDown" ? 1 : 0);
-    if (to === blocksFind(el, root.dataset.id) || !el._blocks[to]) return;
+    const b = el._blocks[blocksFind(el, root.dataset.id)];
+    if (ev.key === "Delete" || ev.key === "Backspace") {
+      ev.preventDefault();
+      return blocksDelete(el, b.id);
+    }
+    const dir = { ArrowUp: -1, ArrowDown: 1 }[ev.key];
+    if (!dir) return;
     ev.preventDefault();
-    blocksMove(el, blocksFind(el, root.dataset.id), to);
-    el._doms.get(root.dataset.id).querySelector(".ui-block-grip").focus();
+    blocksStep(el, b, dir);
+    el._doms.get(b.id)._grip.focus();
   });
+  root._grip = grip;
   return [add, grip];
 }
 
@@ -1222,17 +2149,23 @@ function blocksBuild(el, b) {
   const body = UI.h("div", "ui-block-body");
   const mark = blocksMarker(el, b);
   if (mark) body.append(mark);
+  if (b.type === "columns") blocksColumnsBuild(el, root, b);
+  else root.append(body);
   if (b.type === "divider") {
     const hr = UI.h("div", "ui-block-divider");
     hr.tabIndex = 0;
     hr.setAttribute("role", "separator");
-    hr.addEventListener("keydown", (ev) => blocksDividerKey(el, root, ev));
+    hr.addEventListener("keydown", (ev) => blocksAtomKey(el, root, ev));
     body.append(hr);
-  } else {
-    body.append(blocksTextEl(el, b));
+    root._focus = hr;
+  } else if (b.type === "table") blocksTableBuild(el, root, b, body);
+  else if (b.type === "image") blocksImageBuild(el, root, b, body);
+  else if (b.type !== "columns") {
+    root._text = root._focus = blocksTextEl(el, b);
+    body.append(root._text);
     if (b.type === "code") body.append(blocksLangInput(el, root, b));
+    if (b.type === "toggle") blocksToggleBuild(el, root, b, body);
   }
-  root.append(body);
   blocksRefresh(el, root, b);
   return root;
 }
@@ -1251,20 +2184,23 @@ function blocksLangInput(el, root, b) {
   return input;
 }
 
-/** Applies to the DOM of an existing block what changed in the data: task mark, text, highlight. */
+/** Applies to the DOM of an existing block what changed in the data: task mark, text, toggle, table, image, highlight. */
 function blocksRefresh(el, dom, b) {
-  const t = dom.querySelector(".ui-block-text");
+  const t = dom._text;
   dom.classList.toggle("checked", b.checked);
   dom.querySelector(".ui-block-check")?.setAttribute("aria-checked", String(b.checked));
   const lang = dom.querySelector(".ui-block-lang");
   if (lang && lang.value !== b.language) lang.value = b.language;
   if (t && blocksRead(t, b.type) !== b.text) blocksFill(t, b);
+  blocksContainerRefresh(dom, b);
+  if (b.type === "table") blocksTableRefresh(el, dom, b);
+  if (b.type === "image") blocksImageRefresh(el, dom, b);
   blocksHighlight(el, dom, b);
 }
 
 // The highlight comes from Python (`hl`: id -> [text, html]); it only applies if the text is still the same and the block is not focused.
 function blocksHighlight(el, dom, b) {
-  const t = dom.querySelector(".ui-block-text");
+  const t = dom._text;
   const hl = el._hl[b.id];
   if (b.type !== "code" || !hl || hl[0] !== b.text || t === document.activeElement || t.dataset.hl === hl[1]) return;
   t.innerHTML = hl[1]; // html from `highlight` (already escaped by Python)
@@ -1273,7 +2209,7 @@ function blocksHighlight(el, dom, b) {
 
 function blocksNumbers(el) {
   const counts = [];
-  for (const b of el._blocks) {
+  for (const b of blocksOrder(el)) {
     if (b.type !== "number") {
       counts.length = 0;
       continue;
@@ -1299,12 +2235,7 @@ function blocksSync(el) {
     keep.set(b.id, dom);
   }
   el._doms = keep;
-  let ref = el._list.firstChild;
-  for (const dom of keep.values()) {
-    if (dom === ref) ref = ref.nextSibling;
-    else el._list.insertBefore(dom, ref);
-  }
-  for (const dom of [...el._list.children]) if (!new Set(keep.values()).has(dom)) dom.remove();
+  blocksPlaceAll(el, keep);
   blocksNumbers(el);
   if (own && !el.contains(document.activeElement) && keep.has(own.dataset.id)) blocksFocus(el, own.dataset.id, at);
 }
@@ -1312,28 +2243,41 @@ function blocksSync(el) {
 /** Focus on block `id`; in a text block, the cursor goes to `offset` (`null` = end). */
 function blocksFocus(el, id, offset = null) {
   const f = blocksFocusable(el._doms.get(id));
-  if (!f) return;
+  if (!f) {
+    const kid = el._blocks.find((b) => b.parent === id); // columns hold no text: the cursor goes to the first block inside
+    if (kid) blocksFocus(el, kid.id, offset);
+    return;
+  }
   f.focus();
   if (f.classList.contains("ui-block-text")) blocksPlace(f, offset);
 }
 
 function blocksRetype(el, b, type, text = b.text) {
-  if (type === "divider" && blocksFull(el)) return;
+  const more =
+    {
+      divider: [["paragraph", 0]],
+      columns: [
+        ["paragraph", 0],
+        ["paragraph", 1],
+      ],
+    }[type] || []; // blocks that come with it
+  if (more.length && blocksFull(el, more.length)) return;
+  if (BLOCKS_CONTAINERS.includes(b.type) && type !== b.type) blocksPromote(el, b);
   b.type = type;
-  b.text = type === "divider" ? "" : text;
-  if (type !== "todo") b.checked = false;
-  if (type !== "code") b.language = "";
+  b.text = ["divider", "table", "columns"].includes(type) ? "" : text;
   if (!BLOCK_LISTS.includes(type)) b.indent = 0;
-  const i = blocksFind(el, b.id);
-  if (type === "divider") {
-    const nb = blocksNew(el);
-    el._blocks.splice(i + 1, 0, nb);
-    blocksSync(el);
-    blocksFocus(el, nb.id);
-  } else {
-    blocksSync(el);
-    blocksFocus(el, b.id, type === "code" || !text ? 0 : null);
-  }
+  for (const [field, owner] of Object.entries(BLOCKS_OWN))
+    if (owner !== type) b[field] = structuredClone(BLOCKS_DEFAULT[field]);
+  if (type === "table") Object.assign(b, { rows: Array.from({ length: 3 }, () => ["", "", ""]), header: true });
+  if (type === "toggle") b.open = true;
+  const added = more.map(([kind, col]) => {
+    const nb = blocksNew(el, kind, "", 0, type === "columns" ? { parent: b.id, col } : b);
+    el._blocks.splice(blocksFind(el, b.id) + 1, 0, nb);
+    return nb;
+  });
+  blocksSync(el);
+  const first = added[0] || b;
+  blocksFocus(el, first.id, first === b && (type === "code" || !text) ? 0 : null);
   blocksSay(el, BLOCK_LABELS[type]);
   blocksCommit(el, true);
 }
@@ -1372,19 +2316,17 @@ function blocksPaste(el, t, ev) {
 
 function blocksEnter(el, t, b) {
   if (b.type === "code") return blocksCodeEnter(el, t, b);
-  if (!b.text && b.type !== "paragraph") {
-    if (b.indent) b.indent -= 1;
-    else b.type = "paragraph";
-    b.checked = false;
-    blocksSync(el);
-    blocksFocus(el, b.id);
-    return blocksCommit(el, true);
+  if (!b.text && b.type !== "paragraph" && b.type !== "image") {
+    if (!b.indent) return blocksRetype(el, b, "paragraph", "");
+    b.indent -= 1;
+    return blocksResync(el, b);
   }
+  if (!b.text && b.parent && b.type === "paragraph" && blocksUnnest(el, b)) return blocksResync(el, b);
   if (blocksFull(el)) return;
   const [head, tail] = blocksSplit(t, b.type);
   const list = BLOCK_LISTS.includes(b.type);
   b.text = head;
-  const nb = blocksNew(el, list ? b.type : "paragraph", tail, list ? b.indent : 0);
+  const nb = blocksNew(el, list ? b.type : "paragraph", tail, list ? b.indent : 0, b);
   el._blocks.splice(blocksFind(el, b.id) + 1, 0, nb);
   blocksSync(el);
   blocksFocus(el, nb.id, 0);
@@ -1397,7 +2339,7 @@ function blocksCodeEnter(el, t, b) {
   if (text.endsWith("\n") && blocksCaret(t) === text.length) {
     if (blocksFull(el)) return;
     b.text = text.slice(0, -1);
-    const nb = blocksNew(el);
+    const nb = blocksNew(el, "paragraph", "", 0, b);
     el._blocks.splice(blocksFind(el, b.id) + 1, 0, nb);
     blocksSync(el);
     blocksFocus(el, nb.id);
@@ -1406,33 +2348,34 @@ function blocksCodeEnter(el, t, b) {
   document.execCommand("insertLineBreak");
 }
 
+/** The block takes the place of the one that has to go (children and focus included) and the document is sent. */
+function blocksResync(el, b, at = 0) {
+  blocksSync(el);
+  blocksFocus(el, b.id, at);
+  blocksCommit(el, true);
+}
+
 function blocksBackspace(el, b) {
+  if (b.type === "image") return; // the picture goes away with Delete on its handle, not by accident
   if (b.type !== "paragraph") {
     if (b.indent) b.indent -= 1;
     else {
-      b.type = "paragraph";
-      b.language = "";
+      blocksRetype(el, b, "paragraph");
+      return blocksFocus(el, b.id, 0);
     }
-    b.checked = false;
-    blocksSync(el);
-    blocksFocus(el, b.id, 0);
-    return blocksCommit(el, true);
+    return blocksResync(el, b);
   }
-  const i = blocksFind(el, b.id);
-  const prev = el._blocks[i - 1];
+  const prev = blocksNeighbor(el, b.id, -1);
   if (!prev) return;
-  if (prev.type === "divider") el._blocks.splice(i - 1, 1);
+  if (prev.type === "table" || prev.type === "image") return blocksFocus(el, prev.id);
+  if (prev.type === "divider") el._blocks.splice(blocksFind(el, prev.id), 1);
   else {
     const at = blocksFocusable(el._doms.get(prev.id)).textContent.length;
     prev.text += b.text;
-    el._blocks.splice(i, 1);
-    blocksSync(el);
-    blocksFocus(el, prev.id, at);
-    return blocksCommit(el, true);
+    el._blocks.splice(blocksFind(el, b.id), 1);
+    return blocksResync(el, prev, at);
   }
-  blocksSync(el);
-  blocksFocus(el, b.id, 0);
-  blocksCommit(el, true);
+  blocksResync(el, b);
 }
 
 /** Removes up to two spaces from the start of the cursor line, in code; `false` if there was nothing to remove. */
@@ -1453,18 +2396,17 @@ function blocksOutdent(t) {
   return true;
 }
 
-/** Tab in the block: indents in lists and code; only returns `true` (and the browser does not move focus) if something changed. */
+/** Tab in the block: indents in lists and code, puts a block inside the toggle above (Shift+Tab takes it out); only
+ * returns `true` (and the browser does not move focus) if something changed. */
 function blocksTab(el, t, b, ev) {
   if (b.type === "code") {
     if (!ev.shiftKey) return document.execCommand("insertText", false, "  ");
     return blocksOutdent(t);
   }
-  if (!BLOCK_LISTS.includes(b.type)) return false;
   const indent = Math.max(0, Math.min(el._node.p.max_indent, b.indent + (ev.shiftKey ? -1 : 1)));
-  if (indent === b.indent) return false;
-  b.indent = indent;
-  blocksSync(el);
-  blocksCommit(el, true);
+  if (BLOCK_LISTS.includes(b.type) && indent !== b.indent) b.indent = indent;
+  else if (!(ev.shiftKey ? blocksUnnest(el, b) : blocksNest(el, b))) return false; // into the toggle above, or out of it
+  blocksResync(el, b, blocksCaret(t));
   return true;
 }
 
@@ -1490,34 +2432,17 @@ function blocksFormat(el, t, b, ev) {
   return true;
 }
 
-function blocksApply(el, t, key) {
-  if (key === "e") blocksToggleCode(t);
-  else document.execCommand(key === "b" ? "bold" : "italic");
-  blocksInput(el, t);
-  blocksBarSync(el);
-}
-
-function blocksToggleCode(t) {
-  const sel = getSelection();
-  if (!sel.rangeCount || sel.isCollapsed || !t.contains(sel.anchorNode)) return;
-  const r = sel.getRangeAt(0);
-  const node = r.commonAncestorContainer;
-  const open = (node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement).closest("code");
-  if (open && t.contains(open)) {
-    open.replaceWith(...open.childNodes);
-    t.normalize();
-    return;
-  }
-  const code = document.createElement("code");
-  code.append(r.extractContents());
-  r.insertNode(code);
-  sel.selectAllChildren(code);
-}
-
 function blocksKeydown(el, t, ev) {
   const b = el._blocks[blocksFind(el, t.closest(".ui-block").dataset.id)];
   if (el._menu && blocksMenuKey(el, ev)) return;
   if (blocksFormat(el, t, b, ev)) return;
+  if (ev.key === "F10" && ev.altKey && blocksBarFocus(el)) return ev.preventDefault();
+  const link = ev.key === "Enter" && (ev.ctrlKey || ev.metaKey) && getSelection().anchorNode;
+  if (link && blocksElement(link).closest("[data-page]")) {
+    blocksOpenPage(el, blocksElement(link).closest("[data-page]"));
+    return ev.preventDefault();
+  }
+  if (ev.key === "Escape" && blocksBarEscape(el)) return ev.stopPropagation(); // hides the bar first
   const sel = getSelection();
   const edge = sel.isCollapsed && !ev.shiftKey;
   const plain = !ev.ctrlKey && !ev.metaKey && !ev.altKey;
@@ -1536,7 +2461,8 @@ function blocksKeydown(el, t, ev) {
   if (ev.key === "Enter" && plain && !ev.isComposing) blocksEnter(el, t, b);
   else if (ev.key === "Backspace" && plain && edge && blocksCaret(t) === 0) blocksBackspace(el, b);
   else if (ev.key === "Tab" && plain) handled = blocksTab(el, t, b, ev);
-  else if (ev.altKey && (ev.key === "ArrowUp" || ev.key === "ArrowDown")) blocksAltMove(el, b, ev.key);
+  else if (ev.altKey && (ev.key === "ArrowUp" || ev.key === "ArrowDown"))
+    blocksStep(el, b, ev.key === "ArrowUp" ? -1 : 1);
   else if ((ev.key === "ArrowUp" || ev.key === "ArrowDown") && plain && edge) handled = blocksArrow(el, t, b, ev.key);
   else handled = false;
   if (handled) ev.preventDefault();
@@ -1554,7 +2480,7 @@ function blocksAtEdge(t, up) {
 function blocksArrow(el, t, b, key) {
   const up = key === "ArrowUp";
   if (!blocksAtEdge(t, up)) return false;
-  const next = el._blocks[blocksFind(el, b.id) + (up ? -1 : 1)];
+  const next = blocksNeighbor(el, b.id, up ? -1 : 1);
   if (!next) return false;
   const r = getSelection().getRangeAt(0).cloneRange();
   r.collapse(true);
@@ -1574,84 +2500,23 @@ function blocksGoto(el, id, up, x) {
   sel.addRange(at && f.contains(at.startContainer) ? at : blocksRangeAt(f, up ? null : 0));
 }
 
-function blocksDividerKey(el, root, ev) {
-  const i = blocksFind(el, root.dataset.id);
+/** Keys on a block with no text of its own (divider, picture): arrows, Enter adds a paragraph, Delete removes it. */
+function blocksAtomKey(el, root, ev) {
+  const b = el._blocks[blocksFind(el, root.dataset.id)];
   if (ev.key === "ArrowUp" || ev.key === "ArrowDown") {
-    const next = el._blocks[i + (ev.key === "ArrowUp" ? -1 : 1)];
+    const next = blocksNeighbor(el, b.id, ev.key === "ArrowUp" ? -1 : 1);
     if (next) blocksFocus(el, next.id, ev.key === "ArrowUp" ? null : 0);
   } else if (ev.key === "Enter") {
     if (blocksFull(el)) return ev.preventDefault();
-    const nb = blocksNew(el);
-    el._blocks.splice(i + 1, 0, nb);
-    blocksSync(el);
-    blocksFocus(el, nb.id);
-    blocksCommit(el, true);
-  } else if (ev.key === "Backspace" || ev.key === "Delete") {
-    const near = el._blocks[i - 1] || el._blocks[i + 1];
-    el._blocks.splice(i, 1);
-    blocksSync(el);
-    if (near) blocksFocus(el, near.id);
-    blocksCommit(el, true);
-  } else return;
+    const nb = blocksNew(el, "paragraph", "", 0, b);
+    el._blocks.splice(blocksFind(el, b.id) + 1, 0, nb);
+    blocksResync(el, nb);
+  } else if (ev.key === "Backspace" || ev.key === "Delete") blocksDelete(el, b.id);
+  else return;
   ev.preventDefault();
 }
 
-// ---------------------------------------------------------------- move and drag
-
-function blocksMove(el, from, to) {
-  const [b] = el._blocks.splice(from, 1);
-  el._blocks.splice(to, 0, b);
-  blocksSync(el);
-  blocksSay(el, `${BLOCK_LABELS[b.type]} moved to position ${to + 1} of ${el._blocks.length}.`);
-  blocksCommit(el, true);
-}
-
-function blocksAltMove(el, b, key) {
-  const i = blocksFind(el, b.id);
-  const to = i + (key === "ArrowUp" ? -1 : 1);
-  if (el._blocks[to]) blocksMove(el, i, to);
-}
-
-// Pointer drag (without native drag, which freezes Qt): the block follows the mouse and the neighbors make room.
-function blocksDrag(el, dom, ev) {
-  if (ev.button !== 0) return;
-  ev.preventDefault();
-  const doms = [...el._list.children];
-  const rects = doms.map((d) => d.getBoundingClientRect());
-  const from = doms.indexOf(dom);
-  const step = rects[from].height + (Number.parseFloat(getComputedStyle(el._list).rowGap) || 0);
-  let to = from;
-  let moving = false;
-  const move = (e) => {
-    const dy = e.clientY - ev.clientY;
-    if (!moving && Math.abs(dy) < BLOCKS_DRAG_START) return;
-    moving = true;
-    el.classList.add("reordering");
-    dom.classList.add("dragging");
-    dom.style.transform = `translateY(${dy}px)`;
-    const mid = rects[from].top + rects[from].height / 2 + dy;
-    to = rects.filter((r, k) => k !== from && r.top + r.height / 2 < mid).length;
-    doms.forEach((d, k) => {
-      if (k === from) return;
-      const at = k < from ? k : k - 1; // position among the others
-      const shift = k < from ? (at >= to ? step : 0) : at < to ? -step : 0;
-      d.style.transform = shift ? `translateY(${shift}px)` : "";
-    });
-  };
-  const stop = (e) => {
-    for (const type of ["pointermove", "pointerup", "pointercancel"])
-      document.removeEventListener(type, type === "pointermove" ? move : stop);
-    for (const d of doms) d.style.transform = "";
-    dom.classList.remove("dragging");
-    el.classList.remove("reordering");
-    if (moving && e.type === "pointerup" && to !== from) blocksMove(el, from, to);
-  };
-  document.addEventListener("pointermove", move);
-  document.addEventListener("pointerup", stop);
-  document.addEventListener("pointercancel", stop);
-}
-
-// ---------------------------------------------------------------- o componente
+// ---------------------------------------------------------------- the component
 
 UI.kind("block_editor", {
   leaf: true,
@@ -1674,6 +2539,7 @@ UI.kind("block_editor", {
       _leave: false,
       _timer: 0,
       _menu: null,
+      _query: { timer: 0, sent: { page: "", mention: "" } },
     });
     el._node = node; // the first draw already needs the node (the core restores it later)
     el._blocks = blocksFrom(node.p.blocks);
@@ -1681,6 +2547,11 @@ UI.kind("block_editor", {
     tail.addEventListener("click", () => blocksTailClick(el));
     el.addEventListener("focusout", (ev) => blocksFocusOut(el, ev));
     blocksBarInit(el);
+    el.addEventListener("click", (ev) => blocksOpenPage(el, ev.target.closest?.("[data-page]")));
+    el.addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter" && ev.target.matches?.("a[data-page]")) blocksOpenPage(el, ev.target);
+    });
+    if (!node.p.readonly) blocksMediaWire(el);
     return el;
   },
   removed(el) {
@@ -1688,6 +2559,11 @@ UI.kind("block_editor", {
     if (el._timer) blocksCommit(el, true); // the last change is not lost when the node leaves
   },
   update(el, prop, value) {
+    if (prop === "pages" || prop === "mentions") {
+      const open = el._menu; // the app answered a query: the list that is open shows the new items
+      if (open) blocksMenuCheck(el, open.t, el._blocks[blocksFind(el, open.id)]);
+      return true;
+    }
     if (prop === "hl") {
       el._hl = value;
       for (const b of el._blocks) blocksHighlight(el, el._doms.get(b.id), b);
@@ -1708,16 +2584,21 @@ UI.kind("block_editor", {
   },
 });
 
+/** A page link was clicked (or Enter, or Ctrl+Enter in the text): Python opens it if the document links to it. */
+function blocksOpenPage(el, link) {
+  if (link && el._node.p.opens_pages) UI.emit(el._node.id, "open_page", link.dataset.page);
+}
+
 function blocksTailClick(el) {
   if (el._node.p.readonly) return;
-  const last = el._blocks[el._blocks.length - 1];
+  const last = el._blocks.filter((b) => !b.parent).at(-1);
   if (last?.type !== "paragraph" || last.text) {
     if (blocksFull(el)) return;
     el._blocks.push(blocksNew(el));
     blocksSync(el);
     blocksCommit(el, true);
   }
-  blocksFocus(el, el._blocks[el._blocks.length - 1].id);
+  blocksFocus(el, el._blocks.filter((b) => !b.parent).at(-1).id);
 }
 
 function blocksFocusOut(el, ev) {
@@ -13092,6 +13973,744 @@ UI.kind("treetable", {
   },
 });
 
+// ---- src/kinds/whiteboard-cards.js
+// Whiteboard: what the shapes besides the plain ones add to the drawing: the title of a frame, an image, rendered
+// Markdown, a file card and the placeholder of an embed with no component. Stateless; called by wbDraw.
+
+const WB_TITLE_H = 24; // height of the title of a frame, above its top edge
+const WB_PIC_REF = "no-referrer"; // a remote image does not carry the page address
+
+function wbFrame(s, o) {
+  const y = s.y - WB_TITLE_H;
+  const hit = UI.wb.el("rect", { class: "ui-wb-hit-fill", x: s.x, y, width: Math.max(s.w, 1), height: WB_TITLE_H });
+  const title = UI.wb.el("foreignObject", { x: s.x, y, width: Math.max(s.w, 1), height: WB_TITLE_H });
+  const div = document.createElement("div");
+  div.className = "ui-wb-frame-title";
+  div.textContent = o.editing ? "" : s.text; // always text, never HTML
+  title.append(div);
+  return [hit, title];
+}
+
+function wbPicture(s) {
+  if (!s.src) return [];
+  const img = UI.wb.el("image", { x: s.x, y: s.y, width: s.w, height: s.h, preserveAspectRatio: "xMidYMid meet" });
+  img.setAttribute("href", s.src);
+  img.setAttribute("referrerpolicy", WB_PIC_REF);
+  return [img];
+}
+
+function wbHtmlBox(s, className) {
+  const fo = UI.wb.el("foreignObject", { x: s.x, y: s.y, width: Math.max(s.w, 1), height: Math.max(s.h, 1) });
+  const div = document.createElement("div");
+  div.className = className;
+  fo.append(div);
+  return [fo, div];
+}
+
+/** Markdown: `html` is what Python rendered (and sanitized); until it arrives the source shows as plain text. */
+function wbMarkdown(s, o) {
+  if (o.editing) return [];
+  const [fo, div] = wbHtmlBox(s, "ui-wb-md ui-markdown");
+  const html = o.html?.[s.id];
+  if (html == null) div.textContent = s.text;
+  else div.innerHTML = html;
+  return [fo];
+}
+
+function wbFile(s, o) {
+  if (o.editing) return [];
+  const [fo, div] = wbHtmlBox(s, "ui-wb-file");
+  const icon = document.createElement("span");
+  icon.className = "ui-wb-file-icon";
+  if (o.icons?.file) icon.append(UI.icon(o.icons.file, 16));
+  const name = document.createElement("span");
+  name.className = "ui-wb-file-name";
+  name.textContent = s.text || "Untitled"; // always text, never HTML
+  div.append(icon, name);
+  return [fo];
+}
+
+/** An embed whose component is not there: an empty box with the key it asked for. */
+function wbEmbedEmpty(s, o) {
+  if (o.keys?.has(s.embed)) return [];
+  const [fo, div] = wbHtmlBox(s, "ui-wb-label ui-wb-embed-empty");
+  div.textContent = s.embed;
+  return [fo];
+}
+
+const WB_CARDS = {
+  frame: wbFrame,
+  image: wbPicture,
+  markdown: wbMarkdown,
+  file: wbFile,
+  embed: wbEmbedEmpty,
+};
+
+UI.wb = Object.assign(UI.wb ?? {}, { card: (s, o) => WB_CARDS[s.type]?.(s, o) ?? [], titleH: WB_TITLE_H });
+
+// ---- src/kinds/whiteboard-connect.js
+// Whiteboard: connectors. A line or an arrow can attach its ends to shapes (`start` and `end` hold the id); the
+// end then sits on the border of the shape, toward the other end, and follows it. Also the moves that go with
+// that: a shape moving takes its connectors and the shapes inside a frame along. Mirrors
+// components/whiteboard_connect.py.
+
+const WB_SNAP = 10; // screen px around a shape where a dragged end attaches to it
+const WB_NO_ANCHOR = new Set(["line", "arrow", "pen"]); // an end cannot attach to these
+const WB_NO_SNAP = new Set([...WB_NO_ANCHOR, "frame"]); // nor does a dragged end snap to these (a frame is a backdrop)
+const WB_NORMS = { ellipse: Math.hypot, diamond: (u, v) => u + v }; // the other shapes are boxes: max(u, v)
+const WB_MOVED = 0.001; // a connector that moved less than this has not moved
+
+const wbIsLinear = (s) => s.type === "line" || s.type === "arrow";
+const wbCenter = (s) => {
+  const b = UI.wb.box(s);
+  return { x: b.x + b.w / 2, y: b.y + b.h / 2 };
+};
+
+/** The point of the border of `s` on the line from its centre to `t` (`t` itself when it is inside). */
+function wbAnchor(s, t) {
+  const b = UI.wb.box(s);
+  const c = wbCenter(s);
+  const norm = (WB_NORMS[s.type] || Math.max)(
+    Math.abs(t.x - c.x) / Math.max(b.w / 2, 0.5),
+    Math.abs(t.y - c.y) / Math.max(b.h / 2, 0.5),
+  );
+  const k = norm > 1 ? 1 / norm : 1;
+  return { x: UI.wb.round(c.x + (t.x - c.x) * k), y: UI.wb.round(c.y + (t.y - c.y) * k) };
+}
+
+/** The connector with its ends where the shapes it points at put them (the same object if nothing moved). */
+function wbConnect(s, byId) {
+  const pick = (id) => {
+    const t = byId.get(id);
+    return t && t !== s && !WB_NO_ANCHOR.has(t.type) ? t : null;
+  };
+  const [a, b] = [pick(s.start), pick(s.end)];
+  const [p, q] = [
+    { x: s.x, y: s.y },
+    { x: s.x + s.w, y: s.y + s.h },
+  ];
+  const pa = a ? wbAnchor(a, b ? wbCenter(b) : q) : p;
+  const pb = b ? wbAnchor(b, a ? wbCenter(a) : p) : q;
+  const next = { ...s, start: a ? s.start : "", end: b ? s.end : "", x: pa.x, y: pa.y, w: pb.x - pa.x, h: pb.y - pa.y };
+  const near = ["x", "y", "w", "h"].every((k) => Math.abs(next[k] - s[k]) < WB_MOVED);
+  return near && next.start === s.start && next.end === s.end ? s : next;
+}
+
+/** The list with every attached end on its shape; same array if nothing changed. */
+function wbFollow(list) {
+  const byId = new Map(list.map((s) => [s.id, s]));
+  const out = list.map((s) => (wbIsLinear(s) && (s.start || s.end) ? wbConnect(s, byId) : s));
+  return out.some((s, i) => s !== list[i]) ? out : list;
+}
+
+/** The topmost shape a dragged end would attach to at the board point `p`. */
+function wbShapeAt(list, p, margin, skip = "") {
+  for (let i = list.length - 1; i >= 0; i--) {
+    const s = list[i];
+    if (s.hidden || s.id === skip || WB_NO_SNAP.has(s.type)) continue;
+    const b = UI.wb.box(s);
+    if (p.x >= b.x - margin && p.x <= b.x + b.w + margin && p.y >= b.y - margin && p.y <= b.y + b.h + margin) return s;
+  }
+  return null;
+}
+
+/** The ends of a line in screen px, for its handles. */
+const wbEnds = (s, v) => ({
+  start: { x: s.x * v.z + v.x, y: s.y * v.z + v.y },
+  end: { x: (s.x + s.w) * v.z + v.x, y: (s.y + s.h) * v.z + v.y },
+});
+
+/** The ids that move with `ids`: the shapes whose centre is inside a frame that moves, unless locked. */
+function wbMoveIds(list, ids) {
+  const out = new Set(ids);
+  for (const f of list.filter((s) => s.type === "frame" && ids.has(s.id))) {
+    const b = UI.wb.box(f);
+    for (const s of list) {
+      const c = wbCenter(s);
+      if (!s.locked && c.x >= b.x && c.x <= b.x + b.w && c.y >= b.y && c.y <= b.y + b.h) out.add(s.id);
+    }
+  }
+  return out;
+}
+
+/** Moves `ids` by (dx, dy). A connector that moves without the shapes it is attached to lets go of them. */
+function wbShift(list, ids, dx, dy) {
+  return list.map((s) => {
+    if (!ids.has(s.id)) return s;
+    const next = { ...s, x: s.x + dx, y: s.y + dy };
+    if (wbIsLinear(s))
+      Object.assign(next, { start: ids.has(s.start) ? s.start : "", end: ids.has(s.end) ? s.end : "" });
+    return next;
+  });
+}
+
+/** The new end of the line `s` when its end `which` is dragged to `p` (the other end stays where it is). */
+function wbWithEnd(s, which, p, id) {
+  if (which === "end") return { ...s, end: id, w: p.x - s.x, h: p.y - s.y };
+  return { ...s, start: id, x: p.x, y: p.y, w: s.x + s.w - p.x, h: s.y + s.h - p.y };
+}
+
+/** Drag of an end handle: the end follows the pointer and attaches to the shape it is over. */
+function wbDragEnd(el, ev, which) {
+  const before = el._shapes;
+  const id = [...el._sel][0];
+  wbGesture(
+    el,
+    ev,
+    (e) => {
+      const p = wbPoint(el, e);
+      el._snap = wbShapeAt(el._shapes, p, WB_SNAP / el._view.z)?.id ?? "";
+      el._shapes = before.map((s) => (s.id === id ? wbWithEnd(s, which, p, el._snap) : s));
+      wbRender(el);
+    },
+    () => {
+      el._snap = "";
+      wbRender(el);
+      UI.wb.record(el, before);
+    },
+  );
+}
+
+UI.wb = Object.assign(UI.wb ?? {}, {
+  follow: wbFollow,
+  shapeAt: wbShapeAt,
+  ends: wbEnds,
+  isLinear: wbIsLinear,
+  moveIds: wbMoveIds,
+  shift: wbShift,
+  dragEnd: wbDragEnd,
+  snap: WB_SNAP,
+});
+
+// ---- src/kinds/whiteboard-edit.js
+// Whiteboard: what the user does to the selection. Selection, tool and style, delete, duplicate, move by key,
+// text editing in place and the keyboard. Called by whiteboard.js.
+
+const WB_NUDGE = 1;
+const WB_NUDGE_BIG = 10;
+const WB_COPY_OFFSET = 16; // offset of Ctrl+D
+const WB_MAX_TEXT = 2000;
+const WB_FONT = 14; // px of the shapes' text (at 100% zoom)
+const WB_EDITABLE = new Set(["rect", "ellipse", "diamond", "text", "note", "frame", "markdown", "file"]);
+const WB_PLAIN = new Set(["text", "frame", "markdown"]); // edited left aligned, without a frame of padding
+
+/** The ids of the selection that can be changed (the locked ones stay out). */
+const wbOwn = (el) => new Set(el._shapes.filter((s) => el._sel.has(s.id) && !s.locked).map((s) => s.id));
+
+// ---------------------------------------------------------------- selection, tool and style
+
+function wbSelect(el, ids) {
+  el._sel = UI.wb.expand(el._shapes, ids); // a group is selected whole
+  for (const g of el._world.children) g.setAttribute("aria-pressed", el._sel.has(g.dataset.sid) ? "true" : "false");
+  const first = el._shapes.find((s) => el._sel.has(s.id));
+  if (first && el._sel.size === 1) Object.assign(el, { _color: first.color, _fill: first.fill });
+  wbPalette(el);
+  wbSelBox(el);
+  UI.wb.layers(el);
+}
+
+function wbSetTool(el, tool) {
+  el._tool = tool;
+  el._svg.dataset.tool = tool;
+  for (const [name, btn] of Object.entries(el._toolBtns)) btn.setAttribute("aria-pressed", String(name === tool));
+  wbSelBox(el);
+}
+
+function wbPalette(el) {
+  for (const [name, btn] of Object.entries(el._colorBtns)) btn.setAttribute("aria-pressed", String(name === el._color));
+  el._fillBtn.setAttribute("aria-pressed", String(el._fill));
+}
+
+function wbStyle(el, patch) {
+  Object.assign(el, patch);
+  wbPalette(el);
+  const own = wbOwn(el);
+  if (!own.size || el._p.readonly) return;
+  const before = el._shapes;
+  const props = { ...(patch._color && { color: patch._color }), ...("_fill" in patch && { fill: patch._fill }) };
+  el._shapes = before.map((s) => (own.has(s.id) ? { ...s, ...props } : s));
+  wbRender(el);
+  UI.wb.record(el, before);
+}
+
+function wbDelete(el) {
+  const own = wbOwn(el);
+  if (!own.size) return;
+  const before = el._shapes;
+  el._shapes = before.filter((s) => !own.has(s.id)); // the connectors attached to them are freed by wbRender
+  wbRender(el);
+  UI.wb.record(el, before);
+}
+
+function wbDuplicate(el) {
+  const before = el._shapes;
+  const own = wbOwn(el);
+  const picked = before.filter((s) => own.has(s.id)).slice(0, Math.max(UI.wb.maxShapes - before.length, 0));
+  const ids = new Map(picked.map((s) => [s.id, UI.wb.id()]));
+  const groups = new Map(picked.filter((s) => s.group).map((s) => [s.group, UI.wb.id()]));
+  const copies = picked.map((s) => ({
+    ...s,
+    id: ids.get(s.id),
+    x: s.x + WB_COPY_OFFSET,
+    y: s.y + WB_COPY_OFFSET,
+    points: s.points.map((p) => [...p]),
+    group: groups.get(s.group) || "",
+    start: ids.get(s.start) || "", // an end stays attached only to a shape that was copied too
+    end: ids.get(s.end) || "",
+  }));
+  const points = copies.flatMap((c) => c.points);
+  if (!copies.length || wbPointsFull(before, points) || UI.wb.srcFull(before, copies)) return;
+  el._shapes = [...before, ...copies];
+  wbRender(el);
+  wbSelect(el, new Set(copies.map((s) => s.id)));
+  UI.wb.record(el, before);
+}
+
+function wbNudge(el, dx, dy) {
+  const before = el._shapes;
+  el._shapes = UI.wb.shift(before, UI.wb.moveIds(before, wbOwn(el)), dx, dy);
+  wbRender(el);
+  UI.wb.record(el, before);
+}
+
+// ---------------------------------------------------------------- text editing
+
+function wbEditLayout(el) {
+  const s = el._shapes.find((x) => x.id === el._edit.id);
+  const [v, ta] = [el._view, el._ta];
+  const b = UI.wb.box(s);
+  const [title, plain] = [s.type === "frame", WB_PLAIN.has(s.type)];
+  const [top, height] = title ? [b.y - UI.wb.titleH, UI.wb.titleH] : [b.y, b.h];
+  ta.style.left = `${b.x * v.z + v.x}px`;
+  ta.style.top = `${top * v.z + v.y}px`;
+  ta.style.width = `${Math.max(b.w * v.z, s.type === "text" ? 120 : 0)}px`;
+  ta.style.height = `${Math.max(height * v.z, s.type === "text" ? 28 : 0)}px`;
+  ta.style.fontSize = `${WB_FONT * v.z}px`;
+  ta.classList.toggle("ui-wb-ta-plain", plain);
+  ta.classList.toggle("ui-wb-ta-box", plain && s.type !== "text" && !title);
+}
+
+function wbEditStart(el, id, before = el._shapes) {
+  const s = el._shapes.find((x) => x.id === id);
+  if (!s || s.locked || !WB_EDITABLE.has(s.type) || el._p.readonly) return;
+  el._edit = { id, before };
+  el._ta.value = s.text;
+  el._ta.hidden = false;
+  wbRender(el);
+  wbEditLayout(el);
+  el._ta.focus();
+  el._ta.select();
+}
+
+function wbEditEnd(el) {
+  const edit = el._edit;
+  if (!edit) return;
+  el._edit = null;
+  el._ta.hidden = true;
+  const text = el._ta.value.slice(0, WB_MAX_TEXT);
+  const keep = text.trim() !== "" || el._shapes.find((s) => s.id === edit.id)?.type !== "text";
+  el._shapes = keep
+    ? el._shapes.map((s) => {
+        if (s.id !== edit.id || s.text === text) return s;
+        return { ...s, text, ...(s.type === "text" && UI.wb.textSize(text)) };
+      })
+    : el._shapes.filter((s) => s.id !== edit.id);
+  wbRender(el);
+  UI.wb.record(el, edit.before);
+  wbSettle(el);
+}
+
+function wbEditInput(el) {
+  const edit = el._edit;
+  const text = el._ta.value;
+  el._shapes = el._shapes.map((s) => (s.id === edit.id && s.type === "text" ? { ...s, ...UI.wb.textSize(text) } : s));
+  wbEditLayout(el);
+}
+
+/** Double click: a file card is opened by the app (if it listens); anything else with text is edited. */
+function wbDouble(el, sid) {
+  wbSelect(el, new Set([sid]));
+  const s = el._shapes.find((x) => x.id === sid);
+  if (s?.type !== "file" || !el._node.on?.includes("open")) return wbEditStart(el, sid);
+  UI.wb.sync(el); // the app sees the card before it is asked to open it
+  UI.emit(el._node.id, "open", sid);
+}
+
+// ---------------------------------------------------------------- keyboard
+
+const WB_COMBOS = {
+  z: (el, ev) => (ev.shiftKey ? UI.wb.step(el, el._redo, el._undo) : UI.wb.step(el, el._undo, el._redo)),
+  y: (el) => UI.wb.step(el, el._redo, el._undo),
+  d: wbDuplicate,
+  a: (el) => wbSelect(el, new Set(el._shapes.filter((s) => !s.locked && !s.hidden).map((s) => s.id))),
+  g: (el, ev) => UI.wb.group(el, !ev.shiftKey),
+  "]": (el) => UI.wb.arrange(el, "front"),
+  "[": (el) => UI.wb.arrange(el, "back"),
+};
+
+const WB_ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+
+function wbKeydown(el, ev) {
+  if (ev.target.closest("textarea, .ui-wb-embeds") || ev.altKey) return; // an embedded component keeps its keys
+  const k = ev.key;
+  const mod = ev.ctrlKey || ev.metaKey;
+  if (k === " " && !ev.target.closest("button")) {
+    ev.preventDefault();
+    el._space = true;
+    el._svg.classList.add("panning-ready");
+    return;
+  }
+  if (k === "+" || k === "=") return wbZoomBy(el, WB_ZOOM_STEP);
+  if (k === "-") return wbZoomBy(el, 1 / WB_ZOOM_STEP);
+  if (k === "0" && !mod) {
+    Object.assign(el._view, { x: 0, y: 0, z: 1 });
+    return wbView(el);
+  }
+  if (el._p.readonly) return;
+  if (mod) {
+    const combo = WB_COMBOS[k.toLowerCase()]; // the rest (Ctrl+K etc.) belongs to the app
+    if (!combo) return;
+    ev.preventDefault();
+    return combo(el, ev);
+  }
+  const step = ev.shiftKey ? WB_NUDGE_BIG : WB_NUDGE;
+  if (k in WB_ARROWS && el._sel.size) {
+    ev.preventDefault();
+    return wbNudge(el, WB_ARROWS[k][0] * step, WB_ARROWS[k][1] * step);
+  }
+  if (k === "]" || k === "[") return UI.wb.arrange(el, k === "]" ? "forward" : "backward");
+  if (k === "Delete" || k === "Backspace") return wbDelete(el);
+  if (k === "Escape") return el._tool === "select" ? wbSelect(el, new Set()) : wbSetTool(el, "select");
+  if (k === "Enter" && el._sel.size === 1 && !ev.target.closest("button")) return wbEditStart(el, [...el._sel][0]);
+  if (UI.wb.keys[k.toLowerCase()]) wbSetTool(el, UI.wb.keys[k.toLowerCase()]);
+}
+
+UI.wb = Object.assign(UI.wb ?? {}, {
+  style: wbStyle,
+  editEnd: wbEditEnd,
+  editInput: wbEditInput,
+  double: wbDouble,
+  keydown: wbKeydown,
+});
+
+// ---- src/kinds/whiteboard-embed.js
+// Whiteboard: embedded components. The children of the Whiteboard live in an HTML layer over the board that
+// follows pan and zoom; each one sits inside the `embed` shape whose `embed` is the child's key.
+
+const WB_EMBED_PAD = 10; // screen px between the border of the box and the component: the border stays grabbable
+
+/** The layer is the board's slot: the children Python sends are built into it. */
+function wbEmbedLayer(el) {
+  const layer = UI.h("div", "ui-wb-embeds");
+  layer.addEventListener("wheel", (ev) => wbWheel(el, ev), { passive: false });
+  new MutationObserver(() => wbRender(el)).observe(layer, { childList: true }); // a child came or went
+  el._slot = layer;
+  return layer;
+}
+
+/** Puts the layer on the view and each child in its box (hidden when no shape asks for it). */
+function wbEmbeds(el) {
+  const v = el._view;
+  const layer = el._slot;
+  layer.style.transform = `translate(${v.x}px, ${v.y}px) scale(${v.z})`;
+  const boxes = new Map();
+  for (const s of el._shapes) if (s.type === "embed" && !s.hidden && !boxes.has(s.embed)) boxes.set(s.embed, s);
+  for (const child of layer.children) {
+    const s = boxes.get(child.dataset.key);
+    child.style.display = s ? "" : "none";
+    if (!s) continue;
+    const b = UI.wb.box(s);
+    const pad = Math.min(WB_EMBED_PAD / v.z, b.w / 4, b.h / 4);
+    Object.assign(child.style, {
+      position: "absolute",
+      left: `${b.x + pad}px`,
+      top: `${b.y + pad}px`,
+      width: `${b.w - 2 * pad}px`,
+      height: `${b.h - 2 * pad}px`,
+    });
+  }
+}
+
+UI.wb = Object.assign(UI.wb ?? {}, { embedLayer: wbEmbedLayer, embeds: wbEmbeds });
+
+// ---- src/kinds/whiteboard-layers.js
+// Whiteboard: groups and layers. The order of the list is the order of the layers (last on top): the arrange
+// bar moves the selection through it, groups select and move together, and the layers panel lists the shapes
+// top to bottom with a lock and an eye on each.
+
+const WB_LAYER_TEXT = 32; // characters of a shape's text shown as its name in the panel
+const WB_ARRANGE = [
+  ["group", "Group (Ctrl+G)", (el) => wbGroup(el, true)],
+  ["ungroup", "Ungroup (Ctrl+Shift+G)", (el) => wbGroup(el, false)],
+  ["forward", "Bring forward (])", (el) => wbArrange(el, "forward")],
+  ["backward", "Send backward ([)", (el) => wbArrange(el, "backward")],
+  ["front", "Bring to front (Ctrl+])", (el) => wbArrange(el, "front")],
+  ["back", "Send to back (Ctrl+[)", (el) => wbArrange(el, "back")],
+];
+let wbLayerSeq = 0;
+
+// ---------------------------------------------------------------- groups and order
+
+/** `ids` plus every member of the groups they touch: a group is selected whole. */
+function wbExpand(list, ids) {
+  const groups = new Set(list.filter((s) => ids.has(s.id) && s.group).map((s) => s.group));
+  if (!groups.size) return ids;
+  return new Set([...ids, ...list.filter((s) => groups.has(s.group)).map((s) => s.id)]);
+}
+
+/** `ids` taken out of the list and put back one step up or down (`forward`, `backward`) or at an end (`front`, `back`). */
+function wbReorder(list, ids, mode) {
+  const picked = list.filter((s) => ids.has(s.id));
+  const rest = list.filter((s) => !ids.has(s.id));
+  if (mode === "front") return [...rest, ...picked];
+  if (mode === "back") return [...picked, ...rest];
+  const out = [...list];
+  const step = mode === "forward" ? 1 : -1;
+  const order = [...out.keys()];
+  for (const i of mode === "forward" ? order.reverse() : order) {
+    const next = out[i + step];
+    if (ids.has(out[i].id) && next && !ids.has(next.id)) [out[i], out[i + step]] = [next, out[i]];
+  }
+  return out;
+}
+
+function wbArrange(el, mode) {
+  if (!el._sel.size || el._p.readonly) return;
+  const before = el._shapes;
+  el._shapes = wbReorder(before, el._sel, mode);
+  wbRender(el);
+  UI.wb.record(el, before);
+}
+
+/** Ctrl+G ties the selected shapes in one group; Ctrl+Shift+G (`on` false) frees them. */
+function wbGroup(el, on) {
+  const own = wbOwn(el);
+  if (el._p.readonly || (on ? own.size < 2 : !own.size)) return;
+  const before = el._shapes;
+  const group = on ? UI.wb.id() : "";
+  el._shapes = before.map((s) => (own.has(s.id) ? { ...s, group } : s));
+  wbRender(el);
+  UI.wb.record(el, before);
+}
+
+/** Lock or hide (`key`) one shape; undoable like any edit. */
+function wbToggle(el, id, key) {
+  if (el._p.readonly) return;
+  const before = el._shapes;
+  el._shapes = before.map((s) => (s.id === id ? { ...s, [key]: !s[key] } : s));
+  wbRender(el);
+  UI.wb.record(el, before);
+}
+
+// ---------------------------------------------------------------- the panel
+
+const wbLayerName = (s) => s.text.split("\n")[0].trim().slice(0, WB_LAYER_TEXT) || UI.wb.names[s.type];
+
+function wbLayerButton(el, cls, label, icon, act, onClick) {
+  const b = UI.h("button", `ui-wb-btn ${cls}`);
+  b.type = "button";
+  b.setAttribute("aria-label", label);
+  b.title = label;
+  b.dataset.act = act;
+  if (icon) b.append(UI.icon(icon, 16));
+  b.disabled = !!el._p.readonly && act !== "pick";
+  b.addEventListener("click", onClick);
+  return b;
+}
+
+function wbLayerRow(el, s) {
+  const icons = el._p.icons || {};
+  const name = wbLayerName(s);
+  const li = UI.h("li", `ui-wb-layer${s.hidden ? " ui-wb-layer-off" : ""}`);
+  li.dataset.layer = s.id;
+  const pick = wbLayerButton(el, "ui-wb-layer-name", `Select ${name}`, icons[s.type], "pick", (ev) => {
+    wbSelect(el, ev.shiftKey ? new Set([...el._sel, s.id]) : new Set([s.id]));
+  });
+  pick.setAttribute("aria-pressed", String(el._sel.has(s.id)));
+  pick.append(UI.h("span", "ui-wb-layer-text", name));
+  const lock = s.locked ? ["Unlock", icons.lock] : ["Lock", icons.unlock];
+  const eye = s.hidden ? ["Show", icons.hide] : ["Hide", icons.show];
+  li.append(
+    pick,
+    wbLayerButton(el, "ui-wb-layer-lock", `${lock[0]} ${name}`, lock[1], "lock", () => wbToggle(el, s.id, "locked")),
+    wbLayerButton(el, "ui-wb-layer-eye", `${eye[0]} ${name}`, eye[1], "eye", () => wbToggle(el, s.id, "hidden")),
+  );
+  return li;
+}
+
+/** Fills the list; the focus stays on the same button of the same row (the list is rebuilt on every change). */
+function wbLayersFill(el) {
+  const at = document.activeElement;
+  const [row, act] = el._layers.contains(at) ? [at.closest("[data-layer]")?.dataset.layer, at.dataset.act] : [];
+  const list = UI.h("ul", "ui-wb-layer-list");
+  list.setAttribute("role", "list");
+  list.append(...[...el._shapes].reverse().map((s) => wbLayerRow(el, s)));
+  el._layersBody.replaceChildren(list);
+  if (!row) return;
+  for (const li of list.children) {
+    if (li.dataset.layer === row) li.querySelector(`[data-act="${act}"]`)?.focus({ preventScroll: true });
+  }
+}
+
+/** Redraws the panel if it is open: at once when it holds the focus, otherwise on the next frame. */
+function wbLayers(el) {
+  if (!el._layers || el._layers.hidden) return;
+  if (el._layers.contains(document.activeElement)) return wbLayersFill(el);
+  cancelAnimationFrame(el._layersFrame);
+  el._layersFrame = requestAnimationFrame(() => wbLayersFill(el));
+}
+
+function wbLayersPanel(el) {
+  const panel = UI.h("div", "ui-wb-layers");
+  panel.id = `ui-wb-layers-${++wbLayerSeq}`;
+  panel.hidden = true;
+  panel.setAttribute("role", "region");
+  panel.setAttribute("aria-label", "Layers");
+  el._layersBody = UI.h("div", "ui-wb-layers-body");
+  panel.append(UI.h("div", "ui-wb-layers-head", "Layers"), el._layersBody);
+  el._layers = panel;
+  return panel;
+}
+
+function wbLayersToggle(el, btn) {
+  const open = el._layers.hidden;
+  el._layers.hidden = !open;
+  btn.setAttribute("aria-expanded", String(open));
+  if (open) wbLayersFill(el);
+}
+
+/** The bar with group, order and the layers button. */
+function wbArrangeBar(el, icons) {
+  const panel = wbLayersPanel(el); // the caller puts `el._layers` in the board
+  const bar = UI.h("div", "ui-wb-bar ui-wb-arrange");
+  bar.setAttribute("role", "toolbar");
+  bar.setAttribute("aria-label", "Arrange and layers");
+  for (const [icon, label, run] of WB_ARRANGE) {
+    const b = wbButton(icons[icon], label, () => run(el));
+    b.setAttribute("aria-keyshortcuts", label.match(/\((.+)\)/)[1]);
+    bar.append(b);
+    if (icon === "ungroup" || icon === "back") bar.append(UI.h("span", "ui-wb-sep"));
+  }
+  const toggle = wbButton(icons.layers, "Layers", () => wbLayersToggle(el, toggle));
+  toggle.setAttribute("aria-expanded", "false");
+  toggle.setAttribute("aria-controls", panel.id);
+  bar.append(toggle);
+  return bar;
+}
+
+UI.wb = Object.assign(UI.wb ?? {}, {
+  expand: wbExpand,
+  reorder: wbReorder,
+  arrange: wbArrange,
+  group: wbGroup,
+  layers: wbLayers,
+  arrangeBar: wbArrangeBar,
+});
+
+// ---- src/kinds/whiteboard-media.js
+// Whiteboard: images pasted or dropped on the board. An image file becomes an `image` shape holding a `data:` URL
+// (within the limits Python also enforces); any other file becomes a `file` card with its name. Nothing is read
+// beyond that: the page has no file access.
+
+const WB_MAX_IMAGE = 2_000_000; // bytes of one image, the same limit as Python
+const WB_MAX_SRC = Math.floor((WB_MAX_IMAGE * 4) / 3) + 100; // characters of one `src`, as a base64 `data:` URL
+const WB_MAX_TOTAL_SRC = 5 * WB_MAX_SRC; // characters of all the images on the board, the same limit as Python
+const WB_IMAGE_TYPE = /^image\/(png|jpe?g|gif|webp|svg\+xml)$/; // what Python's `Image` check accepts as `data:`
+const WB_PIC_SIDE = 480; // longest side of a new picture, in board units
+const WB_PIC_FALLBACK = 200; // side of a picture whose size cannot be read
+const WB_FILE_SIZE = [200, 48]; // a file card
+const WB_DROP_STEP = 24; // offset between the shapes of one drop
+
+const wbSrcSize = (list) => list.reduce((n, s) => n + s.src.length, 0);
+
+function wbMediaToast(text, description) {
+  UI.toast({ text, description, tone: "warning" });
+}
+
+/** Would `extra` more images pass the board's image limit? If not, warns and returns `true`. */
+function wbSrcFull(list, extra) {
+  const full = wbSrcSize(list) + wbSrcSize(extra) > WB_MAX_TOTAL_SRC;
+  if (full) wbMediaToast("Board image limit reached", "Remove an image to add another.");
+  return full;
+}
+
+const wbRead = (file) =>
+  new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(file);
+  });
+
+const wbNaturalSize = (src) =>
+  new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => resolve([img.naturalWidth || WB_PIC_FALLBACK, img.naturalHeight || WB_PIC_FALLBACK]);
+    img.onerror = () => resolve([WB_PIC_FALLBACK, WB_PIC_FALLBACK]);
+    img.src = src;
+  });
+
+/** The shape for one file at `at`, or `null` (with a toast) when the file is refused. */
+async function wbFromFile(el, file, at) {
+  const base = (type, size) => ({
+    ...wbNew(el, type, { x: at.x - size[0] / 2, y: at.y - size[1] / 2 }),
+    w: size[0],
+    h: size[1],
+  });
+  if (!file.type.startsWith("image/")) return { ...base("file", WB_FILE_SIZE), text: file.name.slice(0, 200) };
+  if (!WB_IMAGE_TYPE.test(file.type)) return wbMediaToast("Image not supported", "Use PNG, JPEG, GIF, WebP or SVG.");
+  if (file.size > WB_MAX_IMAGE)
+    return wbMediaToast("Image too large", `Up to ${WB_MAX_IMAGE / 1_000_000} MB per image.`);
+  const src = await wbRead(file);
+  if (src.length > WB_MAX_SRC)
+    return wbMediaToast("Image too large", `Up to ${WB_MAX_IMAGE / 1_000_000} MB per image.`);
+  const [w, h] = await wbNaturalSize(src);
+  const k = Math.min(1, WB_PIC_SIDE / Math.max(w, h));
+  return { ...base("image", [Math.round(w * k), Math.round(h * k)]), src };
+}
+
+/** Adds what the files become, around the board point `at`; one step of undo for the whole drop. */
+async function wbAddFiles(el, files, at) {
+  if (el._p.readonly || !files.length) return;
+  const made = [];
+  for (const [i, file] of files.entries()) {
+    const s = await wbFromFile(el, file, { x: at.x + i * WB_DROP_STEP, y: at.y + i * WB_DROP_STEP });
+    if (s) made.push(s);
+  }
+  const before = el._shapes;
+  if (!made.length || before.length + made.length > UI.wb.maxShapes || wbSrcFull(before, made)) return;
+  el._shapes = [...before, ...made];
+  wbRender(el);
+  wbSelect(el, new Set(made.map((s) => s.id)));
+  UI.wb.record(el, before);
+  UI.wb.sync(el);
+}
+
+const wbViewCenter = (el) => {
+  const r = el._svg.getBoundingClientRect();
+  return wbPoint(el, { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 });
+};
+
+/** Paste and drop of files on the board. */
+function wbMedia(el) {
+  el.addEventListener("paste", (ev) => {
+    const files = [...(ev.clipboardData?.files ?? [])];
+    if (ev.target.closest("textarea, .ui-wb-embeds") || !files.length) return;
+    ev.preventDefault();
+    wbAddFiles(el, files, wbViewCenter(el));
+  });
+  el.addEventListener("dragover", (ev) => {
+    if (!el._p.readonly && ev.dataTransfer?.types.includes("Files")) ev.preventDefault();
+  });
+  el.addEventListener("drop", (ev) => {
+    if (el._p.readonly || !ev.dataTransfer?.files.length) return;
+    ev.preventDefault();
+    wbAddFiles(el, [...ev.dataTransfer.files], wbPoint(el, ev));
+  });
+}
+
+UI.wb = Object.assign(UI.wb ?? {}, { media: wbMedia, srcFull: wbSrcFull });
+
 // ---- src/kinds/whiteboard-shapes.js
 // Whiteboard: geometry and drawing of the shapes in SVG, stateless. What whiteboard.js uses lives in UI.wb.
 
@@ -13109,7 +14728,13 @@ const WB_NAMES = {
   pen: "Freehand",
   text: "Text",
   note: "Note",
+  frame: "Frame",
+  image: "Image",
+  markdown: "Markdown",
+  file: "File",
+  embed: "Embed",
 };
+const WB_LABELED = new Set(["rect", "ellipse", "diamond", "text", "note"]); // the text is drawn inside the shape
 const WB_HANDLES = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
 const WB_ROUND = (n) => Math.round(n * 100) / 100;
 
@@ -13203,13 +14828,16 @@ function wbLabel(s) {
   return fo;
 }
 
-/** The `<g>` of a shape. `opts`: selected, editing (the text goes away while the editor is open). */
-function wbDraw(s, opts = {}) {
-  const g = wbEl("g", { class: `ui-wb-shape ui-wb-${s.type} ui-wb-c-${s.color}${s.fill ? " ui-wb-filled" : ""}` });
+/** The `<g>` of a shape. `o`: selected, editing (the text goes away while the editor is open), snap, html, icons, keys. */
+function wbDraw(s, o = {}) {
+  const flags = [s.fill && "ui-wb-filled", s.locked && "ui-wb-locked", o.snap && "ui-wb-snap"];
+  const g = wbEl("g", {
+    class: ["ui-wb-shape", `ui-wb-${s.type}`, `ui-wb-c-${s.color}`, ...flags].filter(Boolean).join(" "),
+  });
   g.dataset.sid = s.id;
-  g.setAttribute("tabindex", "0");
+  g.setAttribute("tabindex", s.locked ? "-1" : "0");
   g.setAttribute("role", "button");
-  g.setAttribute("aria-pressed", opts.selected ? "true" : "false");
+  g.setAttribute("aria-pressed", o.selected ? "true" : "false");
   g.setAttribute("aria-label", s.text ? `${WB_NAMES[s.type]}: ${s.text.slice(0, 60)}` : WB_NAMES[s.type]);
   const body = wbBody(s);
   if (s.type === "line" || s.type === "arrow" || s.type === "pen") {
@@ -13219,15 +14847,23 @@ function wbDraw(s, opts = {}) {
   } else if (s.type === "text") {
     g.append(wbEl("rect", { x: s.x, y: s.y, width: s.w, height: s.h, class: "ui-wb-hit" }));
   }
-  g.append(...body);
-  if (s.text && !opts.editing && s.type !== "line" && s.type !== "arrow" && s.type !== "pen") g.append(wbLabel(s));
+  g.append(...body, ...UI.wb.card(s, o));
+  if (s.text && !o.editing && WB_LABELED.has(s.type)) g.append(wbLabel(s));
   return g;
 }
 
-/** Selection frame and the 8 handles, in screen px (`b` is the box on screen). */
-function wbOverlay(b, handles) {
+/** Selection frame and the 8 handles, in screen px (`b` is the box on screen). `ends`: the two ends of a line instead. */
+function wbOverlay(b, handles, ends = null) {
   const g = wbEl("g");
   g.append(wbEl("rect", { class: "ui-wb-selbox", x: b.x, y: b.y, width: b.w, height: b.h }));
+  if (ends) {
+    for (const [end, p] of Object.entries(ends)) {
+      const h = wbEl("circle", { class: "ui-wb-handle ui-wb-end", cx: p.x, cy: p.y, r: WB_HANDLE / 2 + 1 });
+      h.dataset.end = end;
+      g.append(h);
+    }
+    return g;
+  }
   if (!handles) return g;
   const at = { w: b.x, n: b.y, e: b.x + b.w, s: b.y + b.h, cx: b.x + b.w / 2, cy: b.y + b.h / 2 };
   for (const name of WB_HANDLES) {
@@ -13247,8 +14883,9 @@ function wbOverlay(b, handles) {
   return g;
 }
 
-UI.wb = {
+UI.wb = Object.assign(UI.wb ?? {}, {
   el: wbEl,
+  names: WB_NAMES,
   box: wbBox,
   union: wbUnion,
   intersects: wbIntersects,
@@ -13257,7 +14894,115 @@ UI.wb = {
   draw: wbDraw,
   overlay: wbOverlay,
   round: WB_ROUND,
-};
+});
+
+// ---- src/kinds/whiteboard-sync.js
+// Whiteboard: the shape list as data. The wire format, the undo history and the exchange with Python (send on
+// release, adopt what Python returns). Called by whiteboard.js and whiteboard-tools.js.
+
+const WB_DEBOUNCE = 250; // ms between releasing the pointer and sending the list to Python
+const WB_HISTORY = 100; // steps kept for undo
+const WB_SENT_MAX = 20; // sent lists still waiting for Python's echo
+
+const wbClamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
+
+/** The shape as Python receives it: rounded numbers and within the limit. */
+function wbWire(s) {
+  const n = (v) => wbClamp(UI.wb.round(Number(v) || 0), -UI.wb.maxCoord, UI.wb.maxCoord);
+  return {
+    id: s.id,
+    type: s.type,
+    x: n(s.x),
+    y: n(s.y),
+    w: n(s.w),
+    h: n(s.h),
+    points: (s.points || []).map(([px, py]) => [n(px), n(py)]),
+    text: s.text || "",
+    color: s.color || "default",
+    fill: !!s.fill,
+    src: s.src || "",
+    start: s.start || "",
+    end: s.end || "",
+    group: s.group || "",
+    embed: s.embed || "",
+    locked: !!s.locked,
+    hidden: !!s.hidden,
+  };
+}
+
+const wbKey = (list) => JSON.stringify(list.map(wbWire));
+const wbSame = (a, b) => a === b || (a.length === b.length && a.every((s, i) => s === b[i]));
+const wbShapes = (list) => (list || []).map((s) => ({ ...wbWire(s) }));
+
+function wbFlush(el) {
+  clearTimeout(el._timer);
+  el._timer = 0;
+  if (!el._node || el._held) return; // a Python value is waiting to be adopted: do not cover it with the old list
+  const wire = el._shapes.map(wbWire);
+  el._sent.push(JSON.stringify(wire));
+  if (el._sent.length > WB_SENT_MAX) el._sent.shift();
+  UI.emit(el._node.id, "change", wire);
+}
+
+/** End of gesture, of edit or loss of focus: adopts the Python value that was waiting, or sends what is pending. */
+function wbSync(el) {
+  wbSettle(el);
+  if (el._timer) wbFlush(el);
+}
+
+function wbChanged(el) {
+  clearTimeout(el._timer);
+  el._timer = setTimeout(() => wbFlush(el), WB_DEBOUNCE);
+  wbView(el);
+}
+
+/** Closes a change: `before` (the list from before) becomes an undo step. */
+function wbRecord(el, before) {
+  if (wbSame(before, el._shapes)) return;
+  el._undo.push(before);
+  if (el._undo.length > WB_HISTORY) el._undo.shift();
+  el._redo = [];
+  wbChanged(el);
+}
+
+function wbStep(el, from, to) {
+  if (!from.length) return;
+  to.push(el._shapes);
+  el._shapes = from.pop();
+  wbRender(el);
+  wbChanged(el);
+}
+
+/**
+ * Python returned `shapes`: the echo of what the page sent neither repaints nor loses the selection. A different value is
+ * Python's and wins over the local edit; if a gesture or edit is in progress, waits for the end (`wbSettle`).
+ */
+function wbAdopt(el, value) {
+  const incoming = wbShapes(value);
+  const at = el._sent.indexOf(wbKey(incoming));
+  if (at >= 0) el._sent.splice(0, at + 1);
+  else {
+    el._held = incoming;
+    wbSettle(el);
+  }
+  return true;
+}
+
+function wbSettle(el) {
+  if (!el._held || el._busy || el._edit) return;
+  const incoming = el._held;
+  el._held = null;
+  clearTimeout(el._timer); // the pending local change loses to Python's value
+  el._timer = 0;
+  el._sent = [wbKey(incoming)];
+  if (wbKey(incoming) === wbKey(el._shapes)) return;
+  el._undo.push(el._shapes);
+  el._redo = [];
+  el._shapes = incoming;
+  wbRender(el);
+}
+
+UI.wb = Object.assign(UI.wb ?? {}, { sync: wbSync, record: wbRecord, step: wbStep, adopt: wbAdopt });
 
 // ---- src/kinds/whiteboard-tools.js
 // Whiteboard: pointer gestures (pan, select, move, resize, draw, erase). Called by whiteboard.js.
@@ -13265,7 +15010,14 @@ UI.wb = {
 const WB_DRAG = 3; // px before the click becomes a drag
 const WB_PEN_DIST = 3; // minimum screen px between two points of the freehand stroke
 const WB_MIN_SIZE = 8; // smallest side when resizing, in board units
-const WB_SIZES = { rect: [120, 80], ellipse: [120, 80], diamond: [120, 90], note: [170, 130] }; // click without dragging
+const WB_SIZES = {
+  rect: [120, 80],
+  ellipse: [120, 80],
+  diamond: [120, 90],
+  note: [170, 130],
+  frame: [320, 220],
+  markdown: [260, 160],
+}; // click without dragging
 const WB_FILLABLE = new Set(["rect", "ellipse", "diamond"]);
 const WB_MAX_SHAPES = 2000; // the same limit as Python
 const WB_MAX_POINTS = 2000;
@@ -13315,7 +15067,7 @@ function wbGesture(el, ev, move, up) {
     svg.removeEventListener("pointercancel", end);
     el._busy = false;
     up(e, e.type === "pointercancel");
-    wbSync(el); // sends on release, without waiting for the pause, and adopts what Python stored during the gesture
+    UI.wb.sync(el); // sends on release, without waiting for the pause, and adopts what Python stored during the gesture
   };
   svg.addEventListener("pointermove", move);
   svg.addEventListener("pointerup", end);
@@ -13339,6 +15091,7 @@ function wbPan(el, ev) {
 
 function wbMove(el, ev) {
   const before = el._shapes;
+  const ids = UI.wb.moveIds(before, wbOwn(el)); // a frame takes what is inside it
   const p0 = wbPoint(el, ev);
   let moved = false;
   wbGesture(
@@ -13348,11 +15101,10 @@ function wbMove(el, ev) {
       moved ||= wbFar(e, ev);
       if (!moved) return;
       const p = wbPoint(el, e);
-      const [dx, dy] = [p.x - p0.x, p.y - p0.y];
-      el._shapes = before.map((s) => (el._sel.has(s.id) ? { ...s, x: s.x + dx, y: s.y + dy } : s));
+      el._shapes = UI.wb.shift(before, ids, p.x - p0.x, p.y - p0.y);
       wbRender(el);
     },
-    () => moved && wbRecord(el, before),
+    () => moved && UI.wb.record(el, before),
   );
 }
 
@@ -13375,16 +15127,18 @@ function wbResized(bb, handle, p, keep) {
 
 function wbResize(el, ev, handle) {
   const before = el._shapes;
-  const bb = UI.wb.union(before.filter((s) => el._sel.has(s.id)));
+  const own = wbOwn(el);
+  if (!own.size) return;
+  const bb = UI.wb.union(before.filter((s) => own.has(s.id)));
   wbGesture(
     el,
     ev,
     (e) => {
       const to = wbResized(bb, handle, wbPoint(el, e), e.shiftKey);
-      el._shapes = before.map((s) => (el._sel.has(s.id) ? UI.wb.scale(s, bb, to) : s));
+      el._shapes = before.map((s) => (own.has(s.id) ? UI.wb.scale(s, bb, to) : s));
       wbRender(el);
     },
-    () => wbRecord(el, before),
+    () => UI.wb.record(el, before),
   );
 }
 
@@ -13404,7 +15158,9 @@ function wbMarquee(el, ev) {
       el._marquee = { x, y, w: Math.abs(e.clientX - ev.clientX), h: Math.abs(e.clientY - ev.clientY) };
       const b = wbPoint(el, e);
       const box = { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(a.x - b.x), h: Math.abs(a.y - b.y) };
-      const hits = el._shapes.filter((s) => UI.wb.intersects(box, UI.wb.box(s))).map((s) => s.id);
+      const hits = el._shapes
+        .filter((s) => !s.hidden && !s.locked && UI.wb.intersects(box, UI.wb.box(s)))
+        .map((s) => s.id);
       wbSelect(el, new Set([...base, ...hits]));
     },
     () => {
@@ -13417,31 +15173,26 @@ function wbMarquee(el, ev) {
 function wbDownSelect(el, ev) {
   const handle = ev.target.closest("[data-handle]");
   if (handle) return wbResize(el, ev, handle.dataset.handle);
+  const end = ev.target.closest("[data-end]");
+  if (end) return UI.wb.dragEnd(el, ev, end.dataset.end);
   const sid = ev.target.closest("[data-sid]")?.dataset.sid;
   if (!sid) return wbMarquee(el, ev);
   const next = new Set(el._sel);
-  if (ev.shiftKey && next.delete(sid)) return wbSelect(el, next);
+  if (ev.shiftKey && next.has(sid)) {
+    for (const id of UI.wb.expand(el._shapes, new Set([sid]))) next.delete(id); // a group leaves whole
+    return wbSelect(el, next);
+  }
   wbSelect(el, ev.shiftKey ? next.add(sid) : el._sel.has(sid) ? next : new Set([sid]));
   wbMove(el, ev);
 }
 
-const wbNew = (el, type, p) => ({
-  id: wbId(),
-  type,
-  x: p.x,
-  y: p.y,
-  w: 0,
-  h: 0,
-  points: [],
-  text: "",
-  color: el._color,
-  fill: el._fill && WB_FILLABLE.has(type),
-});
+const wbNew = (el, type, p) =>
+  wbWire({ id: wbId(), type, x: p.x, y: p.y, color: el._color, fill: el._fill && WB_FILLABLE.has(type) });
 
 function wbFinish(el, id, before) {
   wbSelect(el, new Set([id]));
   wbSetTool(el, "select");
-  wbRecord(el, before);
+  UI.wb.record(el, before);
   wbRender(el);
 }
 
@@ -13451,9 +15202,11 @@ function wbDownDraw(el, ev) {
   const p0 = wbPoint(el, ev);
   const type = el._tool;
   const linear = type === "line" || type === "arrow";
-  const s = wbNew(el, type, p0);
+  const margin = UI.wb.snap / el._view.z;
+  const s = { ...wbNew(el, type, p0), start: linear ? (UI.wb.shapeAt(before, p0, margin)?.id ?? "") : "" };
+  const put = (shape) => (type === "frame" ? [shape, ...before] : [...before, shape]); // a frame goes behind
   let moved = false;
-  el._shapes = [...before, s];
+  el._shapes = put(s);
   wbRender(el);
   wbGesture(
     el,
@@ -13462,13 +15215,15 @@ function wbDownDraw(el, ev) {
       const p = wbPoint(el, e);
       moved ||= wbFar(e, ev);
       const [dx, dy] = [p.x - p0.x, p.y - p0.y];
+      el._snap = linear ? (UI.wb.shapeAt(before, p, margin, s.start)?.id ?? "") : "";
       const next = linear
-        ? { ...s, w: dx, h: dy }
+        ? { ...s, w: dx, h: dy, end: el._snap }
         : { ...s, x: Math.min(p0.x, p.x), y: Math.min(p0.y, p.y), w: Math.abs(dx), h: Math.abs(dy) };
-      el._shapes = [...before, next];
+      el._shapes = put(next);
       wbRender(el);
     },
     (_e, cancelled) => {
+      el._snap = "";
       if (cancelled || (linear && !moved)) {
         el._shapes = before;
         wbRender(el);
@@ -13476,7 +15231,7 @@ function wbDownDraw(el, ev) {
       }
       if (!moved) {
         const [w, h] = WB_SIZES[type];
-        el._shapes = [...before, { ...s, w, h }];
+        el._shapes = put({ ...s, w, h });
       }
       wbFinish(el, s.id, before);
     },
@@ -13517,7 +15272,7 @@ function wbDownPen(el, ev) {
       else if (path.length === 1) path.push({ x: path[0].x + 0.1, y: path[0].y });
       if (!cancelled) draw();
       wbSelect(el, new Set());
-      wbRecord(el, before);
+      UI.wb.record(el, before);
     },
   );
 }
@@ -13553,7 +15308,7 @@ function wbDownErase(el, ev) {
     wbRender(el);
   };
   hit(ev);
-  wbGesture(el, ev, hit, () => wbRecord(el, before));
+  wbGesture(el, ev, hit, () => UI.wb.record(el, before));
 }
 
 const WB_DOWN = {
@@ -13566,6 +15321,8 @@ const WB_DOWN = {
   pen: wbDownPen,
   text: wbDownPlace,
   note: wbDownPlace,
+  frame: wbDownDraw,
+  markdown: wbDownDraw,
   eraser: wbDownErase,
 };
 
@@ -13586,12 +15343,12 @@ function wbDown(el, ev) {
 Object.assign(UI.wb, { down: wbDown, id: wbId, maxShapes: WB_MAX_SHAPES, maxCoord: WB_MAX_COORD });
 
 // ---- src/kinds/whiteboard.js
-// Whiteboard: infinite whiteboard. Mount, toolbar, view (pan and zoom), selection, history,
-// keyboard and text editing. Pointer gestures live in whiteboard-tools.js and the drawing of shapes in
-// whiteboard-shapes.js (linked by UI.wb).
+// Whiteboard: infinite whiteboard. Mount, toolbar, view (pan and zoom) and drawing. The data and history live in
+// whiteboard-sync.js, the user's edits and the keyboard in whiteboard-edit.js, pointer gestures in
+// whiteboard-tools.js, connectors in whiteboard-connect.js, groups, layers and the layers panel in
+// whiteboard-layers.js, embedded components in whiteboard-embed.js, pasted and dropped files in
+// whiteboard-media.js and the drawing of shapes in whiteboard-shapes.js and whiteboard-cards.js (linked by UI.wb).
 
-const WB_DEBOUNCE = 250; // ms between releasing the pointer and sending the list to Python
-const WB_HISTORY = 100; // steps kept for undo
 const WB_MIN_ZOOM = 0.1;
 const WB_MAX_ZOOM = 4;
 const WB_ZOOM_STEP = 1.2; // − and + buttons
@@ -13599,12 +15356,6 @@ const WB_WHEEL = 0.01; // zoom per wheel unit with Ctrl
 const WB_GRID = 24; // space between the grid dots, in board units
 const WB_FIT_PAD = 60; // px of slack when fitting
 const WB_FIT_MAX = 2; // maximum zoom when fitting
-const WB_NUDGE = 1;
-const WB_NUDGE_BIG = 10;
-const WB_COPY_OFFSET = 16; // offset of Ctrl+D
-const WB_MAX_TEXT = 2000;
-const WB_SENT_MAX = 20; // sent lists still waiting for Python's echo
-const WB_FONT = 14; // px of the shapes' text (at 100% zoom)
 const WB_COLORS = [
   ["default", "Default"],
   ["primary", "Primary"],
@@ -13624,84 +15375,34 @@ const WB_TOOLS = [
   ["pen", "Pencil", "P"],
   ["text", "Text", "T"],
   ["note", "Note", "N"],
+  ["frame", "Frame", "F"],
+  ["markdown", "Markdown", "M"],
   ["eraser", "Eraser", "E"],
 ];
-const WB_KEYS = Object.fromEntries(WB_TOOLS.map(([tool, , key]) => [key.toLowerCase(), tool]));
-const WB_EDITABLE = new Set(["rect", "ellipse", "diamond", "text", "note"]);
 let wbSeq = 0;
-
-// ---------------------------------------------------------------- data
-
-const wbClamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
-
-/** The shape as Python receives it: rounded numbers and within the limit. */
-function wbWire(s) {
-  const n = (v) => wbClamp(UI.wb.round(Number(v) || 0), -UI.wb.maxCoord, UI.wb.maxCoord);
-  return {
-    id: s.id,
-    type: s.type,
-    x: n(s.x),
-    y: n(s.y),
-    w: n(s.w),
-    h: n(s.h),
-    points: (s.points || []).map(([px, py]) => [n(px), n(py)]),
-    text: s.text || "",
-    color: s.color || "default",
-    fill: !!s.fill,
-  };
-}
-
-const wbKey = (list) => JSON.stringify(list.map(wbWire));
-const wbSame = (a, b) => a === b || (a.length === b.length && a.every((s, i) => s === b[i]));
-
-function wbFlush(el) {
-  clearTimeout(el._timer);
-  el._timer = 0;
-  if (!el._node || el._held) return; // a Python value is waiting to be adopted: do not cover it with the old list
-  const wire = el._shapes.map(wbWire);
-  el._sent.push(JSON.stringify(wire));
-  if (el._sent.length > WB_SENT_MAX) el._sent.shift();
-  UI.emit(el._node.id, "change", wire);
-}
-
-/** End of gesture, of edit or loss of focus: adopts the Python value that was waiting, or sends what is pending. */
-function wbSync(el) {
-  wbSettle(el);
-  if (el._timer) wbFlush(el);
-}
-
-function wbChanged(el) {
-  clearTimeout(el._timer);
-  el._timer = setTimeout(() => wbFlush(el), WB_DEBOUNCE);
-  wbView(el);
-}
-
-/** Closes a change: `before` (the list from before) becomes an undo step. */
-function wbRecord(el, before) {
-  if (wbSame(before, el._shapes)) return;
-  el._undo.push(before);
-  if (el._undo.length > WB_HISTORY) el._undo.shift();
-  el._redo = [];
-  wbChanged(el);
-}
-
-function wbStep(el, from, to) {
-  if (!from.length) return;
-  to.push(el._shapes);
-  el._shapes = from.pop();
-  wbRender(el);
-  wbChanged(el);
-}
 
 // ---------------------------------------------------------------- view and drawing
 
 function wbRender(el) {
+  el._shapes = UI.wb.follow(el._shapes); // connectors follow their shapes; ends left pointing at nothing are freed
   const ids = new Set(el._shapes.map((s) => s.id));
   if ([...el._sel].some((id) => !ids.has(id))) el._sel = new Set([...el._sel].filter((id) => ids.has(id)));
   const held = document.activeElement?.closest?.("[data-sid]")?.dataset.sid;
-  const editing = el._edit?.id;
+  const around = {
+    html: el._html,
+    icons: el._p.icons,
+    keys: new Set([...el._slot.children].map((c) => c.dataset.key)),
+  };
+  const drawn = el._shapes.filter((s) => !s.hidden);
   el._world.replaceChildren(
-    ...el._shapes.map((s) => UI.wb.draw(s, { selected: el._sel.has(s.id), editing: s.id === editing })),
+    ...drawn.map((s) =>
+      UI.wb.draw(s, {
+        ...around,
+        selected: el._sel.has(s.id),
+        editing: s.id === el._edit?.id,
+        snap: s.id === el._snap,
+      }),
+    ),
   );
   if (held) {
     el._quiet = true;
@@ -13709,16 +15410,19 @@ function wbRender(el) {
     el._quiet = false;
   }
   wbView(el);
+  UI.wb.layers(el);
 }
 
 function wbSelBox(el) {
   el._ui.replaceChildren();
   const v = el._view;
-  const sel = el._shapes.filter((s) => el._sel.has(s.id));
+  const sel = el._shapes.filter((s) => el._sel.has(s.id) && !s.hidden);
   if (sel.length && !el._p.readonly) {
     const b = UI.wb.union(sel);
     const box = { x: b.x * v.z + v.x, y: b.y * v.z + v.y, w: b.w * v.z, h: b.h * v.z };
-    el._ui.append(UI.wb.overlay(box, el._tool === "select"));
+    const [one] = sel;
+    const ends = sel.length === 1 && UI.wb.isLinear(one) && !one.locked ? UI.wb.ends(one, v) : null;
+    el._ui.append(UI.wb.overlay(box, el._tool === "select" && sel.every((s) => !s.locked), ends));
   }
   const m = el._marquee;
   if (m) el._ui.append(UI.wb.el("rect", { class: "ui-wb-marquee", x: m.x, y: m.y, width: m.w, height: m.h }));
@@ -13734,6 +15438,7 @@ function wbView(el) {
   el._undoBtn.disabled = !el._undo.length || !!el._p.readonly;
   el._redoBtn.disabled = !el._redo.length || !!el._p.readonly;
   wbSelBox(el);
+  UI.wb.embeds(el);
 }
 
 function wbZoomAt(el, z, cx, cy) {
@@ -13753,9 +15458,10 @@ function wbZoomBy(el, factor) {
 function wbFit(el) {
   const r = el._svg.getBoundingClientRect();
   const v = el._view;
-  if (!el._shapes.length) Object.assign(v, { x: 0, y: 0, z: 1 });
+  const drawn = el._shapes.filter((s) => !s.hidden);
+  if (!drawn.length) Object.assign(v, { x: 0, y: 0, z: 1 });
   else {
-    const b = UI.wb.union(el._shapes);
+    const b = UI.wb.union(drawn);
     const z = (side, size) => (size ? (side - 2 * WB_FIT_PAD) / size : WB_FIT_MAX);
     v.z = wbClamp(Math.min(z(r.width, b.w), z(r.height, b.h), WB_FIT_MAX), WB_MIN_ZOOM, WB_MAX_ZOOM);
     v.x = (r.width - b.w * v.z) / 2 - b.x * v.z;
@@ -13774,180 +15480,6 @@ function wbWheel(el, ev) {
     el._view.y -= ev.deltaY;
     wbView(el);
   }
-}
-
-// ---------------------------------------------------------------- selection, tool and style
-
-function wbSelect(el, ids) {
-  el._sel = ids;
-  for (const g of el._world.children) g.setAttribute("aria-pressed", ids.has(g.dataset.sid) ? "true" : "false");
-  const first = el._shapes.find((s) => ids.has(s.id));
-  if (first && ids.size === 1) Object.assign(el, { _color: first.color, _fill: first.fill });
-  wbPalette(el);
-  wbSelBox(el);
-}
-
-function wbSetTool(el, tool) {
-  el._tool = tool;
-  el._svg.dataset.tool = tool;
-  for (const [name, btn] of Object.entries(el._toolBtns)) btn.setAttribute("aria-pressed", String(name === tool));
-  wbSelBox(el);
-}
-
-function wbPalette(el) {
-  for (const [name, btn] of Object.entries(el._colorBtns)) btn.setAttribute("aria-pressed", String(name === el._color));
-  el._fillBtn.setAttribute("aria-pressed", String(el._fill));
-}
-
-function wbStyle(el, patch) {
-  Object.assign(el, patch);
-  wbPalette(el);
-  if (!el._sel.size || el._p.readonly) return;
-  const before = el._shapes;
-  const props = { ...(patch._color && { color: patch._color }), ...("_fill" in patch && { fill: patch._fill }) };
-  el._shapes = before.map((s) => (el._sel.has(s.id) ? { ...s, ...props } : s));
-  wbRender(el);
-  wbRecord(el, before);
-}
-
-function wbDelete(el) {
-  if (!el._sel.size) return;
-  const before = el._shapes;
-  el._shapes = before.filter((s) => !el._sel.has(s.id));
-  wbRender(el);
-  wbRecord(el, before);
-}
-
-function wbDuplicate(el) {
-  const before = el._shapes;
-  const room = UI.wb.maxShapes - before.length;
-  const copies = before
-    .filter((s) => el._sel.has(s.id))
-    .slice(0, Math.max(room, 0))
-    .map((s) => ({
-      ...s,
-      id: UI.wb.id(),
-      x: s.x + WB_COPY_OFFSET,
-      y: s.y + WB_COPY_OFFSET,
-      points: s.points.map((p) => [...p]),
-    }));
-  if (
-    !copies.length ||
-    wbPointsFull(
-      before,
-      copies.flatMap((c) => c.points),
-    )
-  )
-    return;
-  el._shapes = [...before, ...copies];
-  wbRender(el);
-  wbSelect(el, new Set(copies.map((s) => s.id)));
-  wbRecord(el, before);
-}
-
-function wbNudge(el, dx, dy) {
-  const before = el._shapes;
-  el._shapes = before.map((s) => (el._sel.has(s.id) ? { ...s, x: s.x + dx, y: s.y + dy } : s));
-  wbRender(el);
-  wbRecord(el, before);
-}
-
-// ---------------------------------------------------------------- text editing
-
-function wbEditLayout(el) {
-  const s = el._shapes.find((x) => x.id === el._edit.id);
-  const [v, ta] = [el._view, el._ta];
-  const b = UI.wb.box(s);
-  const text = s.type === "text";
-  ta.style.left = `${b.x * v.z + v.x}px`;
-  ta.style.top = `${b.y * v.z + v.y}px`;
-  ta.style.width = `${Math.max(b.w * v.z, text ? 120 : 0)}px`;
-  ta.style.height = `${Math.max(b.h * v.z, text ? 28 : 0)}px`;
-  ta.style.fontSize = `${WB_FONT * v.z}px`;
-  ta.classList.toggle("ui-wb-ta-plain", text);
-}
-
-function wbEditStart(el, id, before = el._shapes) {
-  const s = el._shapes.find((x) => x.id === id);
-  if (!s || !WB_EDITABLE.has(s.type) || el._p.readonly) return;
-  el._edit = { id, before };
-  el._ta.value = s.text;
-  el._ta.hidden = false;
-  wbRender(el);
-  wbEditLayout(el);
-  el._ta.focus();
-  el._ta.select();
-}
-
-function wbEditEnd(el) {
-  const edit = el._edit;
-  if (!edit) return;
-  el._edit = null;
-  el._ta.hidden = true;
-  const text = el._ta.value.slice(0, WB_MAX_TEXT);
-  const keep = text.trim() !== "" || el._shapes.find((s) => s.id === edit.id)?.type !== "text";
-  el._shapes = keep
-    ? el._shapes.map((s) => {
-        if (s.id !== edit.id || s.text === text) return s;
-        return { ...s, text, ...(s.type === "text" && UI.wb.textSize(text)) };
-      })
-    : el._shapes.filter((s) => s.id !== edit.id);
-  wbRender(el);
-  wbRecord(el, edit.before);
-  wbSettle(el);
-}
-
-function wbEditInput(el) {
-  const edit = el._edit;
-  const text = el._ta.value;
-  el._shapes = el._shapes.map((s) => (s.id === edit.id && s.type === "text" ? { ...s, ...UI.wb.textSize(text) } : s));
-  wbEditLayout(el);
-}
-
-// ---------------------------------------------------------------- keyboard
-
-const WB_COMBOS = ["z", "y", "d", "a"]; // the Ctrl combinations the board handles
-
-function wbCombo(el, ev, k) {
-  if (k === "z") return ev.shiftKey ? wbStep(el, el._redo, el._undo) : wbStep(el, el._undo, el._redo);
-  if (k === "y") return wbStep(el, el._redo, el._undo);
-  if (k === "d") return wbDuplicate(el);
-  if (k === "a") return wbSelect(el, new Set(el._shapes.map((s) => s.id)));
-}
-
-const WB_ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
-
-function wbKeydown(el, ev) {
-  if (ev.target.closest("textarea") || ev.altKey) return;
-  const k = ev.key;
-  const mod = ev.ctrlKey || ev.metaKey;
-  if (k === " " && !ev.target.closest("button")) {
-    ev.preventDefault();
-    el._space = true;
-    el._svg.classList.add("panning-ready");
-    return;
-  }
-  if (k === "+" || k === "=") return wbZoomBy(el, WB_ZOOM_STEP);
-  if (k === "-") return wbZoomBy(el, 1 / WB_ZOOM_STEP);
-  if (k === "0" && !mod) {
-    Object.assign(el._view, { x: 0, y: 0, z: 1 });
-    return wbView(el);
-  }
-  if (el._p.readonly) return;
-  if (mod) {
-    if (!WB_COMBOS.includes(k.toLowerCase())) return; // the rest (Ctrl+K etc.) belongs to the app
-    ev.preventDefault();
-    return wbCombo(el, ev, k.toLowerCase());
-  }
-  const step = ev.shiftKey ? WB_NUDGE_BIG : WB_NUDGE;
-  if (k in WB_ARROWS && el._sel.size) {
-    ev.preventDefault();
-    return wbNudge(el, WB_ARROWS[k][0] * step, WB_ARROWS[k][1] * step);
-  }
-  if (k === "Delete" || k === "Backspace") return wbDelete(el);
-  if (k === "Escape") return el._tool === "select" ? wbSelect(el, new Set()) : wbSetTool(el, "select");
-  if (k === "Enter" && el._sel.size === 1 && !ev.target.closest("button")) return wbEditStart(el, [...el._sel][0]);
-  if (WB_KEYS[k.toLowerCase()]) wbSetTool(el, WB_KEYS[k.toLowerCase()]);
 }
 
 // ---------------------------------------------------------------- mount
@@ -13984,14 +15516,14 @@ function wbColors(el, icons) {
   bar.setAttribute("aria-label", "Color and fill");
   el._colorBtns = {};
   for (const [color, name] of WB_COLORS) {
-    const b = wbButton(null, `Color: ${name}`, () => wbStyle(el, { _color: color }), "ui-wb-btn ui-wb-swatch");
+    const b = wbButton(null, `Color: ${name}`, () => UI.wb.style(el, { _color: color }), "ui-wb-btn ui-wb-swatch");
     b.dataset.color = color;
     b.append(UI.h("span", `ui-wb-dot ui-wb-c-${color}`));
     el._colorBtns[color] = b;
     bar.append(b);
   }
   bar.append(UI.h("span", "ui-wb-sep"));
-  el._fillBtn = wbButton(icons.fill, "Fill", () => wbStyle(el, { _fill: !el._fill }));
+  el._fillBtn = wbButton(icons.fill, "Fill", () => UI.wb.style(el, { _fill: !el._fill }));
   bar.append(el._fillBtn);
   return bar;
 }
@@ -14000,8 +15532,8 @@ function wbZoomBar(el, icons) {
   const bar = UI.h("div", "ui-wb-bar ui-wb-zoom");
   bar.setAttribute("role", "toolbar");
   bar.setAttribute("aria-label", "Zoom and history");
-  el._undoBtn = wbButton(icons.undo, "Undo (Ctrl+Z)", () => wbStep(el, el._undo, el._redo));
-  el._redoBtn = wbButton(icons.redo, "Redo (Ctrl+Shift+Z)", () => wbStep(el, el._redo, el._undo));
+  el._undoBtn = wbButton(icons.undo, "Undo (Ctrl+Z)", () => UI.wb.step(el, el._undo, el._redo));
+  el._redoBtn = wbButton(icons.redo, "Redo (Ctrl+Shift+Z)", () => UI.wb.step(el, el._redo, el._undo));
   el._zoomLabel = wbButton(
     null,
     "Zoom 100%: back to 100%",
@@ -14010,7 +15542,7 @@ function wbZoomBar(el, icons) {
     },
     "ui-wb-btn ui-wb-pct",
   );
-  const minus = wbButton(null, "Diminuir o zoom", () => wbZoomBy(el, 1 / WB_ZOOM_STEP));
+  const minus = wbButton(null, "Zoom out", () => wbZoomBy(el, 1 / WB_ZOOM_STEP));
   minus.append(UI.h("span", "ui-wb-glyph", "−"));
   const plus = wbButton(icons.plus, "Zoom in", () => wbZoomBy(el, WB_ZOOM_STEP));
   const fit = wbButton(icons.fit, "Fit to content", () => wbFit(el));
@@ -14037,37 +15569,37 @@ function wbListen(el) {
   svg.addEventListener("wheel", (ev) => wbWheel(el, ev), { passive: false });
   svg.addEventListener("dblclick", (ev) => {
     const sid = ev.target.closest("[data-sid]")?.dataset.sid;
-    if (!sid) return;
-    wbSelect(el, new Set([sid]));
-    wbEditStart(el, sid);
+    if (sid) UI.wb.double(el, sid);
   });
   svg.addEventListener("focusin", (ev) => {
     const sid = ev.target.closest?.("[data-sid]")?.dataset.sid;
     if (sid && !el._quiet && !el._busy && !el._sel.has(sid)) wbSelect(el, new Set([sid]));
   });
-  el.addEventListener("keydown", (ev) => wbKeydown(el, ev));
+  el.addEventListener("keydown", (ev) => UI.wb.keydown(el, ev));
   el.addEventListener("keyup", (ev) => {
     if (ev.key !== " ") return;
     el._space = false;
     svg.classList.remove("panning-ready");
   });
   el.addEventListener("focusout", (ev) => {
-    if (!el.contains(ev.relatedTarget)) wbSync(el);
+    if (!el.contains(ev.relatedTarget)) UI.wb.sync(el);
   });
-  el._ta.addEventListener("blur", () => wbEditEnd(el));
-  el._ta.addEventListener("input", () => wbEditInput(el));
+  UI.wb.media(el);
+  el._ta.addEventListener("blur", () => UI.wb.editEnd(el));
+  el._ta.addEventListener("input", () => UI.wb.editInput(el));
   el._ta.addEventListener("keydown", (ev) => {
     ev.stopPropagation();
     if (ev.key === "Escape" || (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey))) {
       ev.preventDefault();
-      wbEditEnd(el);
+      UI.wb.editEnd(el);
       svg.focus({ preventScroll: true });
     }
   });
 }
 
+UI.wb.keys = Object.fromEntries(WB_TOOLS.map(([tool, , key]) => [key.toLowerCase(), tool]));
+
 UI.kind("whiteboard", {
-  leaf: true,
   create(node) {
     const p = node.p;
     const icons = p.icons || {};
@@ -14085,6 +15617,8 @@ UI.kind("whiteboard", {
       _space: false,
       _timer: 0,
       _held: null, // the `shapes` Python sent during a gesture, edit or pending send
+      _html: p.html || {}, // the Markdown shapes, already rendered by Python
+      _snap: "", // id of the shape a connector end is about to attach to
     });
     el._sent = [wbKey(el._shapes)];
     const ta = UI.h("textarea", "ui-wb-ta");
@@ -14092,7 +15626,16 @@ UI.kind("whiteboard", {
     ta.maxLength = WB_MAX_TEXT;
     ta.setAttribute("aria-label", "Shape text");
     el._ta = ta;
-    el.append(wbSvg(el, p.label), wbToolbar(el, icons), wbColors(el, icons), wbZoomBar(el, icons), ta);
+    el.append(
+      wbSvg(el, p.label),
+      UI.wb.embedLayer(el),
+      wbToolbar(el, icons),
+      wbColors(el, icons),
+      wbZoomBar(el, icons),
+      UI.wb.arrangeBar(el, icons),
+      el._layers,
+      ta,
+    );
     wbListen(el);
     el.classList.toggle("ui-wb-readonly", !!p.readonly);
     wbSetTool(el, p.tool || "select");
@@ -14101,12 +15644,17 @@ UI.kind("whiteboard", {
     return el;
   },
   removed(el) {
-    wbEditEnd(el);
-    wbSync(el); // the last change goes out before the node
+    UI.wb.editEnd(el);
+    UI.wb.sync(el); // the last change goes out before the node
   },
   update(el, prop, value, node) {
     el._p = node.p;
-    if (prop === "shapes") return wbAdopt(el, value);
+    if (prop === "shapes") return UI.wb.adopt(el, value);
+    if (prop === "html") {
+      el._html = value || {};
+      wbRender(el);
+      return true;
+    }
     if (prop === "tool") wbSetTool(el, value || "select");
     else if (prop === "readonly") el.classList.toggle("ui-wb-readonly", !!value);
     else if (prop === "label") el._svg.setAttribute("aria-label", value ?? "");
@@ -14115,37 +15663,6 @@ UI.kind("whiteboard", {
     return true;
   },
 });
-
-const wbShapes = (list) => (list || []).map((s) => ({ ...wbWire(s) }));
-
-/**
- * Python returned `shapes`: the echo of what the page sent neither repaints nor loses the selection. A different value is
- * Python's and wins over the local edit; if a gesture or edit is in progress, waits for the end (`wbSettle`).
- */
-function wbAdopt(el, value) {
-  const incoming = wbShapes(value);
-  const at = el._sent.indexOf(wbKey(incoming));
-  if (at >= 0) el._sent.splice(0, at + 1);
-  else {
-    el._held = incoming;
-    wbSettle(el);
-  }
-  return true;
-}
-
-function wbSettle(el) {
-  if (!el._held || el._busy || el._edit) return;
-  const incoming = el._held;
-  el._held = null;
-  clearTimeout(el._timer); // the pending local change loses to Python's value
-  el._timer = 0;
-  el._sent = [wbKey(incoming)];
-  if (wbKey(incoming) === wbKey(el._shapes)) return;
-  el._undo.push(el._shapes);
-  el._redo = [];
-  el._shapes = incoming;
-  wbRender(el);
-}
 
 // ---- src/kinds/window.js
 // TitleBar: the bar of a frameless window. The title area drags the window (pywebview class);

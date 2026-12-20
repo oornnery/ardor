@@ -355,13 +355,350 @@
   }
 }
 
-/* BlockEditor: block text editor (paragraph, headings, lists, task, quote, code, callout, divider). */
+/* BlockEditor: marks inside the text (colour, page link, mention) and the colour swatches of the format bar. */
+@layer components {
+  .ui-block-text s {
+    text-decoration-thickness: 1px;
+  }
+  .ui-block-tone.t-muted {
+    color: var(--muted-foreground);
+  }
+  .ui-block-tone.t-destructive {
+    color: var(--destructive);
+  }
+  .ui-block-tone.t-success {
+    color: var(--success);
+  }
+  .ui-block-tone.t-warning {
+    color: var(--warning);
+  }
+  .ui-block-tone.t-info {
+    color: var(--info);
+  }
+  .ui-block-text .ui-block-ref {
+    padding: 0 0.25rem;
+    border-radius: calc(var(--radius) - 6px);
+    background: var(--muted);
+    color: var(--foreground);
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .ui-block-text a.ui-block-ref.page {
+    text-decoration: underline dotted;
+    text-underline-offset: 3px;
+  }
+  .ui-block-text .ui-block-ref.mention {
+    background: var(--accent);
+    color: var(--accent-foreground);
+    cursor: default;
+  }
+  .ui-block-text a.ui-block-ref:focus-visible {
+    outline: none;
+    box-shadow: var(--ring-shadow);
+  }
+  .ui-blocks-bar > .ui-blocks-swatch {
+    display: none;
+    width: 1.75rem;
+    height: 1.75rem;
+    padding: 0;
+    place-content: center;
+    border: 1px solid var(--border);
+    border-radius: calc(var(--radius) - 4px);
+    background: var(--background);
+    color: var(--foreground);
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .ui-blocks-bar > .ui-blocks-swatch:focus-visible {
+    outline: none;
+    box-shadow: var(--ring-shadow);
+  }
+  .ui-blocks-bar.coloring > .ui-blocks-swatch {
+    display: inline-grid;
+  }
+  .ui-blocks-bar.coloring > button:not(.ui-blocks-swatch) {
+    display: none;
+  }
+  .ui-blocks-swatch.t-muted {
+    color: var(--muted-foreground);
+  }
+  .ui-blocks-swatch.t-destructive {
+    color: var(--destructive);
+  }
+  .ui-blocks-swatch.t-success {
+    color: var(--success);
+  }
+  .ui-blocks-swatch.t-warning {
+    color: var(--warning);
+  }
+  .ui-blocks-swatch.t-info {
+    color: var(--info);
+  }
+  .ui-blocks-bar-strike {
+    text-decoration: line-through;
+  }
+}
+
+/* BlockEditor: the image block. */
+@layer components {
+  .ui-block-fig {
+    display: flex;
+    flex: 0 1 var(--w, 100%);
+    flex-direction: column;
+    gap: 0.375rem;
+    min-width: 0;
+    margin: 0;
+  }
+  .ui-block-pic {
+    position: relative;
+    border-radius: calc(var(--radius) - 2px);
+    outline: none;
+  }
+  .ui-block-pic:focus-visible {
+    box-shadow: var(--ring-shadow);
+  }
+  .ui-block-pic img {
+    display: block;
+    width: 100%;
+    height: auto;
+    border-radius: calc(var(--radius) - 2px);
+  }
+  .ui-block-pic-error {
+    display: none;
+  }
+  .ui-block-pic.broken img {
+    display: none;
+  }
+  .ui-block-pic.broken .ui-block-pic-error,
+  .ui-block-pic-empty {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    min-height: 6rem;
+    padding: 1rem;
+    justify-content: center;
+    border: 1px dashed var(--border);
+    border-radius: calc(var(--radius) - 2px);
+    background: var(--muted);
+    color: var(--muted-foreground);
+    font-size: var(--text-sm);
+  }
+  .ui-block-pic-url {
+    height: 2rem;
+    padding: 0 0.5rem;
+    border: 1px solid var(--input);
+    border-radius: calc(var(--radius) - 2px);
+    background: var(--background);
+    color: var(--foreground);
+    font-size: var(--text-sm);
+  }
+  .ui-block-pic-url:focus-visible {
+    outline: none;
+    border-color: var(--ring);
+    box-shadow: var(--ring-shadow);
+  }
+  .ui-block-pic-url[aria-invalid="true"] {
+    border-color: var(--destructive);
+  }
+  .ui-block-picbar {
+    position: absolute;
+    top: 0.5rem;
+    right: 0.5rem;
+    display: flex;
+    gap: 0.125rem;
+    padding: 0.125rem;
+    border: 1px solid var(--border);
+    border-radius: calc(var(--radius) - 2px);
+    background: var(--popover);
+    box-shadow: var(--shadow-md);
+    opacity: 0;
+    transition: opacity var(--duration-fast);
+  }
+  .ui-block-pic:is(:hover, :focus-within) > .ui-block-picbar {
+    opacity: 1;
+  }
+  .ui-block-picbar [aria-pressed="true"] {
+    background: var(--accent);
+    color: var(--accent-foreground);
+  }
+  .ui-block.t-image .ui-block-text {
+    color: var(--muted-foreground);
+    font-size: var(--text-sm);
+    text-align: center;
+  }
+}
+
+/* BlockEditor: the table block. */
+@layer components {
+  .ui-block-table {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+  }
+  .ui-block-grid {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: var(--text-sm);
+  }
+  .ui-block-cell {
+    min-width: 5rem;
+    padding: 0.375rem 0.5rem;
+    border: 1px solid var(--border);
+    outline: none;
+    overflow-wrap: anywhere;
+    text-align: left;
+    vertical-align: top;
+    white-space: pre-wrap;
+  }
+  th.ui-block-cell {
+    background: var(--muted);
+    font-weight: 600;
+  }
+  .ui-block-cell:focus-visible {
+    box-shadow: inset 0 0 0 2px var(--ring);
+  }
+  .ui-block-tablebar {
+    position: absolute;
+    top: -1.75rem;
+    right: 0;
+    z-index: 1;
+    display: flex;
+    gap: 0.125rem;
+    padding: 0.125rem;
+    border: 1px solid var(--border);
+    border-radius: calc(var(--radius) - 2px);
+    background: var(--popover);
+    box-shadow: var(--shadow-md);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--duration-fast);
+  }
+  .ui-block.t-table:is(:hover, :focus-within) .ui-block-tablebar {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .ui-block-tablebar [aria-pressed="true"] {
+    background: var(--accent);
+    color: var(--accent-foreground);
+  }
+}
+
+/* BlockEditor: toggle and columns, the blocks that hold other blocks. */
+@layer components {
+  .ui-block-kids {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
+    min-width: 0;
+  }
+  .ui-block-kids[hidden] {
+    display: none;
+  }
+  .ui-block-chev {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 1.5rem;
+    height: 1.6em;
+    padding: 0;
+    border: 0;
+    border-radius: calc(var(--radius) - 4px);
+    background: transparent;
+    color: var(--muted-foreground);
+    cursor: pointer;
+  }
+  .ui-block-chev svg {
+    transition: transform var(--duration-fast) var(--ease-out);
+  }
+  .ui-block.t-toggle.open > .ui-block-body > .ui-block-chev svg {
+    transform: rotate(90deg);
+  }
+  .ui-block-chev:hover {
+    background: var(--accent);
+    color: var(--accent-foreground);
+  }
+  .ui-block-chev:focus-visible {
+    outline: none;
+    box-shadow: var(--ring-shadow);
+  }
+  .ui-block-kidadd {
+    display: inline-flex;
+    align-items: center;
+    align-self: flex-start;
+    gap: 0.25rem;
+    padding: 0.125rem 0.375rem;
+    border: 0;
+    border-radius: calc(var(--radius) - 4px);
+    background: transparent;
+    color: var(--muted-foreground);
+    opacity: 0;
+    cursor: pointer;
+    transition: opacity var(--duration-fast);
+  }
+  .ui-block-kidadd:hover {
+    background: var(--accent);
+    color: var(--accent-foreground);
+  }
+  .ui-block-kidadd:focus-visible {
+    outline: none;
+    box-shadow: var(--ring-shadow);
+  }
+  .ui-block-kids:not(:has(> .ui-block)) > .ui-block-kidadd,
+  .ui-block-kids:is(:hover, :focus-within) > .ui-block-kidadd {
+    opacity: 1;
+  }
+  .ui-block-cols {
+    display: grid;
+    grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr));
+    gap: 0.5rem 3.25rem; /* the gap holds the handles of the next column */
+    padding: 0.25rem 0;
+  }
+  .ui-block-cols > .ui-block-kids {
+    padding: 0.25rem;
+    border-radius: calc(var(--radius) - 2px);
+    outline: 1px dashed transparent;
+    transition: outline-color var(--duration-fast);
+  }
+  .ui-block.t-toggle > .ui-block-kids {
+    margin-left: 1.75rem;
+  }
+  .ui-block.t-columns:is(:hover, :focus-within) > .ui-block-cols > .ui-block-kids {
+    outline-color: var(--border);
+  }
+  .ui-block-colcount {
+    position: absolute;
+    top: -1.75rem;
+    right: 0;
+    display: flex;
+    gap: 0.125rem;
+    opacity: 0;
+    transition: opacity var(--duration-fast);
+  }
+  .ui-block.t-columns:is(:hover, :focus-within) > .ui-block-colcount {
+    opacity: 1;
+  }
+  .ui-block-colcount [aria-pressed="true"] {
+    background: var(--accent);
+    color: var(--accent-foreground);
+  }
+  @container (max-width: 34rem) {
+    .ui-block-cols {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+}
+
+/* BlockEditor: block text editor (paragraph, headings, lists, task, quote, code, callout, divider). Toggle and columns:
+   blocks-tree.css, table: blocks-table.css, image: blocks-media.css, marks and the bar: blocks-inline.css. */
 @layer components {
   .ui-blocks {
     position: relative;
     width: 100%;
     min-width: 0;
     padding-left: 3.25rem; /* the gutter for the handles (+ and drag) */
+    container-type: inline-size; /* columns stack when the editor is narrow */
   }
   .ui-blocks-list {
     display: flex;
@@ -584,15 +921,15 @@
     cursor: grab;
     touch-action: none;
   }
-  .ui-block:is(:hover, :focus-within) :is(.ui-block-add, .ui-block-grip),
-  .ui-block :is(.ui-block-add, .ui-block-grip):focus-visible {
+  .ui-block:is(:hover, :focus-within) > :is(.ui-block-add, .ui-block-grip),
+  .ui-block > :is(.ui-block-add, .ui-block-grip):focus-visible {
     opacity: 1;
   }
-  .ui-block :is(.ui-block-add, .ui-block-grip):hover {
+  .ui-block > :is(.ui-block-add, .ui-block-grip):hover {
     background: var(--accent);
     color: var(--accent-foreground);
   }
-  .ui-block :is(.ui-block-add, .ui-block-grip):focus-visible {
+  .ui-block > :is(.ui-block-add, .ui-block-grip):focus-visible {
     outline: none;
     box-shadow: var(--ring-shadow);
   }
@@ -7789,6 +8126,201 @@
 }
 
 @layer components {
+  /* Whiteboard: locked and snapping shapes, frame, image, Markdown, file card and the embedded components */
+  /* the HTML layer of the embedded components: it follows pan and zoom and lets the pointer through, except on them */
+  .ui-wb-embeds {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 0;
+    height: 0;
+    overflow: visible;
+    transform-origin: 0 0;
+    pointer-events: none;
+  }
+  .ui-wb-embeds > * {
+    box-sizing: border-box;
+    overflow: hidden;
+    pointer-events: auto;
+  }
+
+  .ui-wb-shape.ui-wb-locked,
+  .ui-wb-shape.ui-wb-locked * {
+    pointer-events: none;
+  }
+  .ui-wb-snap :is(rect, ellipse, polygon) {
+    stroke: var(--ring);
+    stroke-width: 3;
+  }
+  .ui-wb-end {
+    fill: var(--primary);
+    stroke: var(--background);
+    cursor: crosshair;
+  }
+
+  /* frame: a titled backdrop; only its border and title catch the pointer, so what is inside stays selectable */
+  .ui-wb-frame rect {
+    fill: color-mix(in oklab, var(--wb-c) 6%, transparent);
+    stroke: color-mix(in oklab, var(--wb-c) 55%, transparent);
+    stroke-width: 1.5;
+    pointer-events: stroke;
+  }
+  .ui-wb-frame .ui-wb-hit-fill {
+    fill: transparent;
+    stroke: none;
+    pointer-events: all;
+  }
+  .ui-wb-frame-title {
+    box-sizing: border-box;
+    display: flex;
+    align-items: flex-end;
+    width: 100%;
+    height: 100%;
+    padding: 0 2px 3px;
+    overflow: hidden;
+    color: var(--muted-foreground);
+    font-size: var(--text-sm);
+    font-weight: 500;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  /* image, Markdown, file and embed: a box that catches the pointer */
+  :is(.ui-wb-image, .ui-wb-markdown, .ui-wb-file, .ui-wb-embed) rect {
+    fill: var(--card);
+    pointer-events: all;
+  }
+  .ui-wb-image rect {
+    fill: transparent;
+    stroke-opacity: 0.35;
+    stroke-width: 1;
+  }
+  .ui-wb-embed rect {
+    stroke: var(--border);
+  }
+  .ui-wb-embed:has(.ui-wb-embed-empty) rect {
+    stroke-dasharray: 4 3;
+  }
+  .ui-wb-md {
+    box-sizing: border-box;
+    width: 100%;
+    height: 100%;
+    padding: 8px 12px;
+    overflow: hidden;
+    color: var(--card-foreground);
+    font-size: var(--text-sm);
+    text-align: left;
+  }
+  .ui-wb-file {
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    height: 100%;
+    padding: 0 12px;
+    overflow: hidden;
+    color: var(--card-foreground);
+    font-size: var(--text-sm);
+  }
+  .ui-wb-file-icon {
+    display: inline-flex;
+    flex: none;
+    color: var(--wb-c);
+  }
+  .ui-wb-file-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .ui-wb-embed-empty {
+    color: var(--muted-foreground);
+    font-size: var(--text-sm);
+  }
+  .ui-wb-diamond .ui-wb-label {
+    padding: 20% 25%;
+  }
+  .ui-wb-ellipse .ui-wb-label {
+    padding: 8% 14%;
+  }
+}
+
+@layer components {
+  /* Whiteboard: the arrange bar and the layers panel */
+  .ui-wb-arrange {
+    right: 0.75rem;
+    bottom: 0.75rem;
+  }
+  .ui-wb-layers {
+    position: absolute;
+    right: 0.75rem;
+    bottom: 4rem;
+    display: flex;
+    flex-direction: column;
+    width: min(16rem, calc(100% - 1.5rem));
+    max-height: calc(100% - 8rem);
+    border: 1px solid var(--border);
+    border-radius: calc(var(--radius) + 2px);
+    background: var(--popover);
+    color: var(--popover-foreground);
+    box-shadow: var(--shadow-md);
+  }
+  .ui-wb-layers[hidden] {
+    display: none;
+  }
+  .ui-wb-layers-head {
+    padding: 0.5rem 0.75rem;
+    border-bottom: 1px solid var(--border);
+    font-size: var(--text-sm);
+    font-weight: 500;
+  }
+  .ui-wb-layers-body {
+    min-height: 0;
+    padding: 4px;
+    overflow-y: auto;
+  }
+  .ui-wb-layer-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .ui-wb-layer {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+  }
+  .ui-wb-layer-off .ui-wb-layer-name {
+    opacity: 0.5;
+  }
+  .ui-wb-layer .ui-wb-btn {
+    height: 1.75rem;
+    min-width: 1.75rem;
+  }
+  .ui-wb-layer .ui-wb-layer-name {
+    flex: 1;
+    min-width: 0;
+    justify-content: flex-start;
+    gap: 6px;
+    font-size: var(--text-sm);
+  }
+  .ui-wb-layer .ui-wb-layer-name[aria-pressed="true"] {
+    background: var(--accent);
+    color: var(--accent-foreground);
+  }
+  .ui-wb-layer-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .ui-wb-layer svg {
+    flex: none;
+    width: 1rem;
+    height: 1rem;
+  }
+}
+
+@layer components {
   /* Whiteboard: infinite SVG whiteboard; the bars float over it */
   .ui-whiteboard {
     position: relative;
@@ -7992,8 +8524,7 @@
     bottom: 0.75rem;
     left: 0.75rem;
   }
-  .ui-wb-readonly .ui-wb-tools,
-  .ui-wb-readonly .ui-wb-colors {
+  .ui-wb-readonly :is(.ui-wb-tools, .ui-wb-colors, .ui-wb-arrange) {
     display: none;
   }
   .ui-wb-sep {
@@ -8083,6 +8614,9 @@
   .ui-wb-ta.ui-wb-ta-plain {
     padding: 0;
     text-align: left;
+  }
+  .ui-wb-ta.ui-wb-ta-plain.ui-wb-ta-box {
+    padding: 8px 12px;
   }
 }
 

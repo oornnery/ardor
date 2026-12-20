@@ -265,8 +265,11 @@ COVERED: dict[str, str] = {
     "GraphNode": "Graph",
     "GridColumn": "DataGrid", "GridEdit": "DataGrid",
     "Block": "BlockEditor", "blocks_to_markdown": "BlockEditor", "markdown_to_blocks": "BlockEditor",
+    "block_links": "BlockEditor", "block_outline": "BlockEditor",
     "KanbanCard": "Kanban", "KanbanColumn": "Kanban", "KanbanMove": "Kanban", "TourStep": "Tour",
-    "Shape": "Whiteboard",
+    "Shape": "Whiteboard", "snap_connectors": "Whiteboard",
+    "shapes_to_svg": "Whiteboard", "shapes_to_png": "Whiteboard", "shapes_to_pdf": "Whiteboard",
+    "shapes_to_canvas": "Whiteboard", "canvas_to_shapes": "Whiteboard", "canvas_losses": "Whiteboard",
 }  # fmt: skip
 # Public names that are not components (the lib base).
 INFRA = frozenset({"App", "Menu", "State", "Field", "FieldRef", "FrozenStateError", "Node"})
