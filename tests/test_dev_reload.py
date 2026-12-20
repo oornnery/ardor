@@ -131,3 +131,21 @@ def test_only_project_modules_are_watched(project):
     names = set(ardor_reload._project_files(root.resolve()))
     assert {"__main__", "helper_mod"} <= names
     assert not any(n.startswith(("ardor", "pytest", "_pytest")) for n in names)
+
+
+def test_page_errors_reach_the_log_only_in_dev(caplog):
+    from ardor import App, State, Text
+    from ardor.testing import Tester
+
+    class S(State):
+        pass
+
+    def view(s):
+        yield Text("x")
+
+    for dev, logged in ((True, True), (False, False)):
+        caplog.clear()
+        t = Tester(App(S(), view, dev=dev))
+        t.session.event(0, "js_error", "TypeError: boom\x1b[31m\n  at app.js:3")
+        assert ("page error (main): TypeError: boom[31m\n  at app.js:3" in caplog.text) is logged
+        t.close()

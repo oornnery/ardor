@@ -35,6 +35,7 @@ if TYPE_CHECKING:
     from .app import App
 
 log = logging.getLogger("ardor")
+JS_ERROR_MAX = 4000  # characters of a page error that go to the log
 _STOP = object()
 WORKERS = 4  # threads for background() and file dialogs
 
@@ -190,6 +191,11 @@ class Session:
         self.submit(self._mount, window)
 
     def event(self, node_id: int | str, name: str, data: Any = None, window: str = MAIN) -> None:
+        if name == "js_error":  # sent by the page in --dev only; never reaches a handler
+            if self.app.dev and isinstance(data, str):
+                text = "".join(c for c in data[:JS_ERROR_MAX] if c.isprintable() or c == "\n")  # no terminal escapes
+                log.error("page error (%s): %s", window, text)
+            return
         self.submit(self._event, node_id, name, data, window)
 
     def drop(self, node_id: int | str, paths: list[str], window: str = MAIN) -> None:
