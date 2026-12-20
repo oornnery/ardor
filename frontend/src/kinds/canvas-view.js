@@ -1,17 +1,17 @@
-// Tela com pan e zoom, em comum entre FlowEditor e Graph: a vista é { x, y, k } (translação em px e escala).
-// Funções puras e o rastreio do ponteiro; cada componente decide o que desenhar.
+// Pan and zoom canvas shared by FlowEditor and Graph: the view is { x, y, k } (translation in px and scale).
+// Pure functions and pointer tracking; each component decides what to draw.
 
 const VIEW_MIN_K = 0.2;
 const VIEW_MAX_K = 2.5;
-const VIEW_WHEEL_STEP = 1.0015; // fator por unidade de deltaY da roda
-const VIEW_FIT_PAD = 64; // px de folga ao ajustar à tela
+const VIEW_WHEEL_STEP = 1.0015; // factor per unit of wheel deltaY
+const VIEW_FIT_PAD = 64; // px of slack when fitting to the screen
 
 UI.viewport = {
   make: () => ({ x: 0, y: 0, k: 1 }),
 
   clamp: (k) => Math.max(VIEW_MIN_K, Math.min(VIEW_MAX_K, k)),
 
-  /** Muda a escala mantendo parado o ponto (px, py) da tela (coordenadas locais à caixa). */
+  /** Changes the scale keeping the screen point (px, py) still (coordinates local to the box). */
   zoomAt(v, px, py, factor) {
     const k = UI.viewport.clamp(v.k * factor);
     const f = k / v.k;
@@ -20,7 +20,7 @@ UI.viewport = {
     v.k = k;
   },
 
-  /** Roda: com Ctrl (ou `always`) dá zoom no cursor; sem, anda com a vista. Devolve true se mexeu. */
+  /** Wheel: with Ctrl (or `always`) zooms at the cursor; otherwise pans the view. Returns true if it moved. */
   wheel(ev, v, rect, always = false) {
     if (!ev.deltaY && !ev.deltaX) return false;
     if (ev.ctrlKey || always) {
@@ -32,7 +32,7 @@ UI.viewport = {
     return true;
   },
 
-  /** Ajusta a vista para a caixa do mundo { x0, y0, x1, y1 } caber numa tela de w × h (sem passar de `maxK`). */
+  /** Fits the view so the world box { x0, y0, x1, y1 } fits a w × h screen (without going past `maxK`). */
   fit(v, box, w, h, maxK = 1) {
     const bw = Math.max(box.x1 - box.x0, 1);
     const bh = Math.max(box.y1 - box.y0, 1);
@@ -42,7 +42,7 @@ UI.viewport = {
     v.y = (h - bh * k) / 2 - box.y0 * k;
   },
 
-  /** Rastreia o ponteiro no documento (não precisa de captura): move(e, dx, dy) e end(e, cancelado). */
+  /** Tracks the pointer on the document (no capture needed): move(e, dx, dy) and end(e, cancelled). */
   track(ev, move, end) {
     const id = ev.pointerId;
     const x0 = ev.clientX;

@@ -9,7 +9,7 @@
   .ui-row.wrap {
     flex-wrap: wrap;
   }
-  /* painéis ocupam a altura da linha mesmo com o align="center" padrão do Row */
+  /* panels fill the row height even with Row's default align="center" */
   .ui-row > :is(.ui-page, .ui-sidebar, .ui-scroll) {
     align-self: stretch;
   }
@@ -24,7 +24,7 @@
     gap: var(--gap, 1rem);
   }
 
-  /* Estrutura */
+  /* Structure */
   .ui-stack {
     display: grid;
   }
@@ -57,7 +57,7 @@
   .ui-page > * {
     flex-shrink: 0;
   }
-  /* numa coluna, o flex-basis 0 ignoraria a altura dada (height=): ela vira a base */
+  /* in a column, flex-basis 0 would ignore the given height (height=): it becomes the basis */
   :is(.ui-column, .ui-view) > .ui-page[style*="height"] {
     flex-basis: auto;
   }
@@ -129,7 +129,7 @@
     font-weight: 500;
     line-height: 1.5rem;
   }
-  /* preso embaixo: colado no fim quando a lista é curta e fixo (sticky) quando ela rola, como no shadcn */
+  /* pinned at the bottom: stuck to the end when the list is short and fixed (sticky) when it scrolls, as in shadcn */
   .ui-sidebar-footer {
     position: sticky;
     bottom: 0;
@@ -190,7 +190,7 @@
   .ui-sidebar.collapsed .ui-sidebar-footer > :not(.ui-nav-item) {
     display: none;
   }
-  /* recolhida, como o modo "icon" do shadcn: quadrados de 32px centralizados, com o nome numa dica à direita */
+  /* collapsed, like shadcn "icon" mode: centered 32px squares, with the name in a tooltip on the right */
   .ui-sidebar.collapsed .ui-sidebar-body {
     align-items: center;
     padding: 0.5rem 0 0;

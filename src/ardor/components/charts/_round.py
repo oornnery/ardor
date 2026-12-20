@@ -121,5 +121,5 @@ def _radial(data: Mapping[str, Any] | float, *, maximum: float, label: str, cent
     if single and center is None:
         center = f"{_text(100 * pairs[0][1] / maximum)}%"
     body = "".join(parts) + _center(center) + (_legend(names, _PIE, height) if names else "")
-    spoken = "; ".join(f"{name or 'valor'} {_text(value)} de {_text(maximum)}" for name, value in pairs)
+    spoken = "; ".join(f"{name or 'value'} {_text(value)} of {_text(maximum)}" for name, value in pairs)
     return _svg(_PIE, height, f"{label}. {spoken}", body)

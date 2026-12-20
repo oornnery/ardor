@@ -1,19 +1,19 @@
-// Whiteboard: geometria e desenho das formas em SVG, sem estado. O que whiteboard.js usa fica em UI.wb.
+// Whiteboard: geometry and drawing of the shapes in SVG, stateless. What whiteboard.js uses lives in UI.wb.
 
 const WB_NS = "http://www.w3.org/2000/svg";
-const WB_ARROW = 14; // comprimento da ponta da seta
-const WB_HANDLE = 9; // px do lado de uma alça
-const WB_CHAR_W = 8.5; // largura média de uma letra, para o tamanho de um texto solto
-const WB_LINE_H = 21; // altura de uma linha de texto
+const WB_ARROW = 14; // length of the arrow tip
+const WB_HANDLE = 9; // px side of a handle
+const WB_CHAR_W = 8.5; // average width of a letter, for the size of a loose text
+const WB_LINE_H = 21; // height of a line of text
 const WB_NAMES = {
-  rect: "Retângulo",
-  ellipse: "Elipse",
-  diamond: "Losango",
-  line: "Linha",
-  arrow: "Seta",
-  pen: "Traço livre",
-  text: "Texto",
-  note: "Nota",
+  rect: "Rectangle",
+  ellipse: "Ellipse",
+  diamond: "Diamond",
+  line: "Line",
+  arrow: "Arrow",
+  pen: "Freehand",
+  text: "Text",
+  note: "Note",
 };
 const WB_HANDLES = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
 const WB_ROUND = (n) => Math.round(n * 100) / 100;
@@ -24,7 +24,7 @@ function wbEl(tag, attrs = {}) {
   return e;
 }
 
-/** A caixa de uma forma (linhas podem ter w e h negativos). */
+/** The box of a shape (lines may have negative w and h). */
 function wbBox(s) {
   return { x: Math.min(s.x, s.x + s.w), y: Math.min(s.y, s.y + s.h), w: Math.abs(s.w), h: Math.abs(s.h) };
 }
@@ -42,7 +42,7 @@ function wbIntersects(a, b) {
   return a.x <= b.x + b.w && b.x <= a.x + a.w && a.y <= b.y + b.h && b.y <= a.y + a.h;
 }
 
-/** Leva a forma de uma caixa para outra (mover e redimensionar); o traço livre escala os pontos junto. */
+/** Moves the shape from one box to another (move and resize); freehand scales its points along. */
 function wbScale(s, from, to) {
   const sx = from.w ? to.w / from.w : 1;
   const sy = from.h ? to.h / from.h : 1;
@@ -56,7 +56,7 @@ function wbScale(s, from, to) {
   };
 }
 
-/** Tamanho estimado de um texto solto (sem medir no DOM). */
+/** Estimated size of a loose text (without measuring in the DOM). */
 function wbTextSize(text) {
   const lines = text.split("\n");
   return { w: Math.max(40, Math.max(...lines.map((l) => l.length)) * WB_CHAR_W + 4), h: lines.length * WB_LINE_H };
@@ -103,12 +103,12 @@ function wbLabel(s) {
   const fo = wbEl("foreignObject", { x: s.x, y: s.y, width: Math.max(s.w, 1), height: Math.max(s.h, 1) });
   const div = document.createElement("div");
   div.className = "ui-wb-label";
-  div.textContent = s.text; // sempre texto, nunca HTML
+  div.textContent = s.text; // always text, never HTML
   fo.append(div);
   return fo;
 }
 
-/** O `<g>` de uma forma. `opts`: selected, editing (o texto some enquanto o editor está aberto). */
+/** The `<g>` of a shape. `opts`: selected, editing (the text goes away while the editor is open). */
 function wbDraw(s, opts = {}) {
   const g = wbEl("g", { class: `ui-wb-shape ui-wb-${s.type} ui-wb-c-${s.color}${s.fill ? " ui-wb-filled" : ""}` });
   g.dataset.sid = s.id;
@@ -129,7 +129,7 @@ function wbDraw(s, opts = {}) {
   return g;
 }
 
-/** Moldura da seleção e as 8 alças, em px de tela (`b` é a caixa na tela). */
+/** Selection frame and the 8 handles, in screen px (`b` is the box on screen). */
 function wbOverlay(b, handles) {
   const g = wbEl("g");
   g.append(wbEl("rect", { class: "ui-wb-selbox", x: b.x, y: b.y, width: b.w, height: b.h }));

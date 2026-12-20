@@ -63,7 +63,7 @@ class Banner(Node):
         tone: AlertTone = "default",
         icon: str | None = None,
         on_close: Handler | None = None,
-        close_label: str = "Fechar aviso",
+        close_label: str = "Close alert",
         **props: Any,
     ) -> None:
         super().__init__(
@@ -116,18 +116,18 @@ def relative_text(when: datetime, now: datetime) -> str:
     seconds = int((now - when).total_seconds())
     span = abs(seconds)
     if span < _MINUTE:
-        return "agora"
+        return "now"
     if span < _HOUR:
         label = f"{span // _MINUTE} min"
     elif span < _DAY:
         label = f"{span // _HOUR} h"
     elif span < 30 * _DAY:
-        label = _unit(span // _DAY, "dia", "dias")
+        label = _unit(span // _DAY, "day", "days")
     elif span < 365 * _DAY:
-        label = _unit(span // (30 * _DAY), "mês", "meses")
+        label = _unit(span // (30 * _DAY), "month", "months")
     else:
-        label = _unit(span // (365 * _DAY), "ano", "anos")
-    return f"há {label}" if seconds > 0 else f"em {label}"
+        label = _unit(span // (365 * _DAY), "year", "years")
+    return f"{label} ago" if seconds > 0 else f"in {label}"
 
 
 class RelativeTime(Node):
@@ -165,7 +165,7 @@ class FileDrop(Node):
         self,
         *,
         on_pick: Handler,
-        title: str = "Escolher arquivos",
+        title: str = "Choose files",
         description: str | None = None,
         icon: str = "upload",
         types: tuple[str, ...] = (),
@@ -183,9 +183,9 @@ class FileDrop(Node):
                 return
             paths = _accepted(names, types)
             if not paths:
-                toast("Nenhum arquivo aceito", description=_wanted(types))
+                toast("No file accepted", description=_wanted(types))
             elif len(paths) > 1 and not multiple:
-                toast("Solte um arquivo só")
+                toast("Drop a single file")
             else:
                 deliver(on_pick, tuple(paths))
 
@@ -200,7 +200,7 @@ def _suffixes(types: tuple[str, ...]) -> set[str]:
 
 
 def _wanted(types: tuple[str, ...]) -> str | None:
-    return f"Tipos aceitos: {', '.join(sorted(_suffixes(types)))}" if _suffixes(types) else None
+    return f"Accepted types: {', '.join(sorted(_suffixes(types)))}" if _suffixes(types) else None
 
 
 def _accepted(names: Any, types: tuple[str, ...]) -> list[str]:

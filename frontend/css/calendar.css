@@ -1,5 +1,5 @@
 @layer components {
-  /* Calendário: o visual do shadcn (react-day-picker) */
+  /* Calendar: the shadcn look (react-day-picker) */
   .ui-calendar {
     display: inline-flex;
     flex-direction: column;
@@ -110,7 +110,7 @@
     box-shadow: var(--ring-shadow);
   }
 
-  /* intervalo: faixa contínua de accent atrás dos dias, pontas em primary */
+  /* range: continuous accent band behind the days, ends in primary */
   .ui-calendar-grid td.in-range {
     background: var(--accent);
   }
@@ -126,10 +126,10 @@
     color: var(--accent-foreground);
   }
 
-  /* DatePicker: botão outline + popover com o calendário */
+  /* DatePicker: outline button + popover with the calendar */
   .ui-datepicker {
     width: 15rem;
-    max-width: 100%; /* numa célula estreita de Grid não invade a vizinha */
+    max-width: 100%; /* in a narrow Grid cell it does not spill over its neighbor */
   }
   .ui-datepicker.range {
     width: 18.5rem;

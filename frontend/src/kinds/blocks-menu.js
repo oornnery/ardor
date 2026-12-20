@@ -1,26 +1,26 @@
-// BlockEditor, parte 2: o menu "/" de tipos (listbox, teclado e busca) e a barra flutuante de formatação.
-// Os dois painéis são `popover="manual"` (o foco fica no texto) e usam o posicionamento de popover.js.
+// BlockEditor, part 2: the "/" type menu (listbox, keyboard and search) and the floating format bar.
+// Both panels are `popover="manual"` (focus stays in the text) and use popover.js positioning.
 
-const BLOCKS_MENU_MAX_QUERY = 30; // caracteres depois da "/" em que o menu ainda acompanha a busca
-// [tipo, atalho de markdown mostrado à direita, glifo, palavras extras da busca]
+const BLOCKS_MENU_MAX_QUERY = 30; // characters after the "/" for which the menu still follows the search
+// [type, markdown shortcut shown on the right, glyph, extra search words]
 const BLOCKS_MENU = [
-  ["paragraph", "", "Aa", "texto paragrafo normal"],
-  ["h1", "#", "H1", "titulo heading grande"],
-  ["h2", "##", "H2", "titulo heading medio"],
-  ["h3", "###", "H3", "titulo heading pequeno"],
-  ["bullet", "-", "•", "lista marcadores bullet"],
-  ["number", "1.", "1.", "lista numerada ordenada"],
-  ["todo", "[]", "☐", "tarefa checkbox todo"],
-  ["quote", ">", "❝", "citacao quote"],
-  ["code", "```", "</>", "codigo code"],
-  ["callout", "", "i", "aviso callout destaque"],
-  ["divider", "---", "—", "divisor linha separador"],
+  ["paragraph", "", "Aa", "text paragraph plain"],
+  ["h1", "#", "H1", "title heading large"],
+  ["h2", "##", "H2", "title heading medium"],
+  ["h3", "###", "H3", "title heading small"],
+  ["bullet", "-", "•", "list bullets bullet"],
+  ["number", "1.", "1.", "list numbered ordered"],
+  ["todo", "[]", "☐", "task checkbox todo"],
+  ["quote", ">", "❝", "quote blockquote"],
+  ["code", "```", "</>", "code snippet"],
+  ["callout", "", "i", "notice callout highlight"],
+  ["divider", "---", "—", "divider line separator"],
 ];
-const BLOCKS_BAR_GAP = 8; // px entre a barra e a seleção
+const BLOCKS_BAR_GAP = 8; // px between the bar and the selection
 const BLOCKS_BAR_ACTIONS = [
-  ["bold", "B", "Negrito (Ctrl+B)"],
-  ["italic", "I", "Itálico (Ctrl+I)"],
-  ["code", "</>", "Código (Ctrl+E)"],
+  ["bold", "B", "Bold (Ctrl+B)"],
+  ["italic", "I", "Italic (Ctrl+I)"],
+  ["code", "</>", "Code (Ctrl+E)"],
   ["link", "Link", "Link (Ctrl+K)"],
 ];
 
@@ -33,7 +33,7 @@ function blocksMenuItems(query) {
   return BLOCKS_MENU.filter(([type, , , words]) => blocksPlain(`${BLOCK_LABELS[type]} ${words}`).includes(q));
 }
 
-/** Abre, atualiza ou fecha o menu conforme o texto antes do cursor: "/" no começo do bloco e a busca depois dela. */
+/** Opens, updates or closes the menu from the text before the cursor: "/" at the start of the block and the search after it. */
 function blocksMenuCheck(el, t, b) {
   const sel = getSelection();
   if (b.type === "code" || !sel.rangeCount || !t.contains(sel.anchorNode)) return blocksMenuClose(el);
@@ -46,7 +46,7 @@ function blocksMenuCheck(el, t, b) {
     const panel = UI.h("div", "ui-menu ui-blocks-menu");
     panel.setAttribute("popover", "manual");
     panel.setAttribute("role", "listbox");
-    panel.setAttribute("aria-label", "Tipos de bloco");
+    panel.setAttribute("aria-label", "Block types");
     panel.id = `ui-blocks-menu-${el._node.id}`;
     el.append(panel);
     el._panel = panel;
@@ -71,7 +71,7 @@ function blocksMenuDraw(el) {
       item.setAttribute("role", "option");
       item.append(UI.h("span", "ui-blocks-glyph", glyph), UI.h("span", "ui-menu-text", BLOCK_LABELS[type]));
       if (hint) item.append(UI.h("span", "ui-menu-shortcut", hint));
-      item.addEventListener("pointerdown", (ev) => ev.preventDefault()); // o foco fica no texto
+      item.addEventListener("pointerdown", (ev) => ev.preventDefault()); // focus stays in the text
       item.addEventListener("pointerenter", () => {
         m.active = k;
         blocksMenuPaint(el);
@@ -97,7 +97,7 @@ function blocksMenuPaint(el) {
 function blocksMenuPick(el, type) {
   const m = el._menu;
   const b = el._blocks[blocksFind(el, m.id)];
-  const [, tail] = blocksSplit(m.t, b.type); // o que vem depois do cursor fica no bloco; a "/busca" some
+  const [, tail] = blocksSplit(m.t, b.type); // what comes after the cursor stays in the block; the "/search" goes away
   blocksMenuClose(el);
   blocksRetype(el, b, type, tail);
 }
@@ -120,42 +120,42 @@ function blocksMenuKey(el, ev) {
   else if (ev.key === "Escape") {
     el._quiet = m.id;
     blocksMenuClose(el);
-    ev.stopPropagation(); // não fecha o diálogo em volta
+    ev.stopPropagation(); // does not close the surrounding dialog
   } else return false;
   ev.preventDefault();
   return true;
 }
 
-// Setas e Home/End mexem no cursor sem digitar: confere de novo se ele ainda está depois da "/".
+// Arrows and Home/End move the cursor without typing: check again that it is still after the "/".
 function blocksMenuKeyup(el, t, ev) {
   if (!el._menu || !["ArrowLeft", "ArrowRight", "Home", "End"].includes(ev.key)) return;
   blocksMenuCheck(el, t, el._blocks[blocksFind(el, t.closest(".ui-block").dataset.id)]);
 }
 
-// ---------------------------------------------------------------- barra flutuante
+// ---------------------------------------------------------------- floating bar
 
 function blocksBarInit(el) {
   const panel = UI.h("div", "ui-menu ui-blocks-bar");
   panel.setAttribute("popover", "manual");
   panel.setAttribute("role", "toolbar");
-  panel.setAttribute("aria-label", "Formatação do texto");
+  panel.setAttribute("aria-label", "Text formatting");
   const buttons = BLOCKS_BAR_ACTIONS.map(([name, label, tip]) => {
     const btn = UI.h("button", `ui-button ghost sm ui-blocks-bar-${name}`, label);
     btn.type = "button";
     btn.title = tip;
     btn.setAttribute("aria-label", tip);
-    btn.addEventListener("pointerdown", (ev) => ev.preventDefault()); // não tira a seleção do texto
+    btn.addEventListener("pointerdown", (ev) => ev.preventDefault()); // does not clear the text selection
     btn.addEventListener("click", () => blocksBarAct(el, name));
     return btn;
   });
   const input = UI.h("input", "ui-blocks-bar-url");
   input.placeholder = "https://";
-  input.setAttribute("aria-label", "Endereço do link");
+  input.setAttribute("aria-label", "Link address");
   input.addEventListener("keydown", (ev) => blocksLinkKey(el, ev));
   panel.append(...buttons, input);
   el._bar = { panel, buttons, input, t: null, range: null, linking: false };
   el.append(panel);
-  el._onSel = () => el.isConnected && blocksBarSync(el); // `removed` do kind solta o ouvinte
+  el._onSel = () => el.isConnected && blocksBarSync(el); // the kind's `removed` drops the listener
   document.addEventListener("selectionchange", el._onSel);
 }
 
@@ -167,7 +167,7 @@ function blocksBarText(el) {
   return ok ? t : null;
 }
 
-/** Mostra a barra sobre o texto selecionado (só em bloco de texto) e marca o que já está aplicado. */
+/** Shows the bar over the selected text (text blocks only) and marks what is already applied. */
 function blocksBarSync(el) {
   const bar = el._bar;
   if (bar.linking) return;
@@ -218,7 +218,7 @@ function blocksLinkKey(el, ev) {
   let url = bar.input.value.trim();
   if (ev.key === "Enter" && url && !/^[a-z][a-z0-9+.-]*:/i.test(url)) url = `https://${url}`;
   if (ev.key === "Enter" && url && (!BLOCKS_SAFE_LINK.test(url) || /[\s()]/.test(url))) {
-    bar.input.setAttribute("aria-invalid", "true"); // só http, https e mailto, sem espaço nem parêntese
+    bar.input.setAttribute("aria-invalid", "true"); // only http, https and mailto, no spaces or parentheses
     return;
   }
   bar.linking = false;
@@ -234,5 +234,5 @@ function blocksLinkKey(el, ev) {
   blocksBarSync(el);
 }
 
-// usadas por blocks.js: o Biome olha um arquivo por vez e as daria como sem uso
+// used by blocks.js: Biome looks at one file at a time and would flag them as unused
 UI.blocksMenu = { blocksMenuKey, blocksMenuKeyup, blocksBarInit };

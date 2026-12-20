@@ -1,6 +1,6 @@
-// FlowEditor, parte 2: teclado (Tab entre nós, setas movem, Delete, desfazer) e ligar por teclado (tecla C).
+// FlowEditor, part 2: keyboard (Tab between nodes, arrows move, Delete, undo) and linking by keyboard (C key).
 
-const FLOW_BIG_STEP = 5; // quantas casas da grade uma seta com Shift anda
+const FLOW_BIG_STEP = 5; // how many grid cells an arrow with Shift moves
 const FLOW_ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 
 function flowPortEl(el, id, port) {
@@ -24,7 +24,7 @@ function flowNudge(el, card, ev) {
   UI.flow.commit(el, before);
 }
 
-// ---------------------------------------------------------------- ligar por teclado
+// ---------------------------------------------------------------- link by keyboard
 
 function flowLinkShow(el) {
   const { id, sp, cands, i } = el._link;
@@ -35,7 +35,7 @@ function flowLinkShow(el) {
   flowPortEl(el, to.id, to.port)?.classList.add("hot");
   const from = UI.flow.portAt(el, src, src.outputs.indexOf(sp), src.outputs.length, true);
   UI.flow.ghost(el, from, UI.flow.portAt(el, dst, dst.inputs.indexOf(to.port), dst.inputs.length, false));
-  UI.flow.say(el, `Destino ${i + 1} de ${cands.length}: ${dst.title}. Enter liga, Tab troca, Esc cancela`);
+  UI.flow.say(el, `Target ${i + 1} of ${cands.length}: ${dst.title}. Enter links, Tab switches, Esc cancels`);
 }
 
 function flowLinkStart(el, id) {
@@ -48,7 +48,7 @@ function flowLinkStart(el, id) {
       const edge = { source: id, source_port: sp, target: n.id, target_port: port };
       if (sp && !UI.flow.linkError(el._m, edge)) cands.push({ id: n.id, port });
     }
-  if (!cands.length) return UI.flow.say(el, `${src.title} não tem destino possível`);
+  if (!cands.length) return UI.flow.say(el, `${src.title} has no possible target`);
   el._link = { id, sp, cands, i: 0 };
   flowLinkShow(el);
 }
@@ -59,7 +59,7 @@ function flowLinkEnd(el, confirm) {
   for (const p of el._stage.querySelectorAll(".ui-flow-port.hot")) p.classList.remove("hot");
   UI.flow.ghost(el);
   if (confirm) UI.flow.addEdge(el, id, sp, cands[i].id, cands[i].port);
-  else UI.flow.say(el, "Ligação cancelada");
+  else UI.flow.say(el, "Link cancelled");
   el._cards.get(id)?.focus({ preventScroll: true });
 }
 
@@ -74,7 +74,7 @@ function flowLinkKey(el, ev) {
   ev.preventDefault();
 }
 
-// ---------------------------------------------------------------- teclas
+// ---------------------------------------------------------------- keys
 
 function flowCardKey(el, card, ev) {
   const id = card.dataset.node;

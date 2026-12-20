@@ -1,8 +1,8 @@
-"""Regenera os PNGs de docs/img com `--screenshot` (janela nativa sem tela, só Linux/Qt).
+"""Regenerates the PNGs in docs/img with `--screenshot` (headless native window, Linux/Qt only).
 
-uv run python tools/screenshots.py                 # tudo, em docs/img
-uv run python tools/screenshots.py logs todo       # só alguns
-uv run python tools/screenshots.py --out /tmp/img  # em outra pasta
+uv run python tools/screenshots.py                 # everything, into docs/img
+uv run python tools/screenshots.py logs todo       # only some
+uv run python tools/screenshots.py --out /tmp/img  # into another folder
 """
 
 from __future__ import annotations

@@ -1,5 +1,5 @@
 @layer components {
-  /* TimePicker: campo + popover com colunas de hora, minuto e segundo (como o do shadcn) */
+  /* TimePicker: field + popover with hour, minute and second columns (like shadcn's) */
   .ui-timepicker {
     width: 11rem;
     max-width: 100%;

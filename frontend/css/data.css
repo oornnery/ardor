@@ -11,7 +11,7 @@
     background: var(--card);
     color: var(--card-foreground);
   }
-  /* com grow=True a tabela ocupa o espaço que tiver (sem o teto de 24rem) */
+  /* with grow=True the table takes the space available (without the 24rem cap) */
   .ui-table.ui-grow {
     max-height: none;
   }
@@ -37,7 +37,7 @@
     min-width: 0;
     overflow: hidden;
   }
-  /* alça de largura: faixa fina na borda direita do cabeçalho */
+  /* width handle: thin strip on the right edge of the header */
   .ui-table-resize {
     position: absolute;
     top: 0.5rem;
@@ -84,7 +84,7 @@
   .ui-table-arrow.active {
     color: var(--foreground);
   }
-  /* coluna que se arrasta: alça de pontinhos no cabeçalho; a coluna segue o ponteiro e as vizinhas deslizam */
+  /* draggable column: dotted handle in the header; the column follows the pointer and its neighbors slide */
   .ui-table-head-cell.draggable {
     cursor: grab;
     user-select: none;
@@ -117,7 +117,7 @@
     box-shadow: var(--shadow-md);
     transition: none;
   }
-  /* linhas novas (ordenar, filtrar, trocar coluna) entram com um fade curto; rolar não refaz a camada */
+  /* new rows (sort, filter, swap column) enter with a short fade; scrolling does not redo the layer */
   .ui-table-layer {
     animation: ui-table-in var(--duration-base) var(--ease-out);
   }
@@ -297,7 +297,7 @@
     flex-wrap: wrap;
     gap: 0.25rem;
   }
-  /* como no shadcn: itens "ghost", a página atual "outline" */
+  /* as in shadcn: "ghost" items, the current page "outline" */
   .ui-pagination-item {
     display: inline-flex;
     align-items: center;

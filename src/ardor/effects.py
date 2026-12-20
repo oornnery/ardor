@@ -149,8 +149,8 @@ def confirm(
     value: Any = UNSET,
     on_no: Handler | None = None,
     title: str | None = None,
-    yes: str = "Confirmar",
-    no: str = "Cancelar",
+    yes: str = "Confirm",
+    no: str = "Cancel",
     destructive: bool = False,
 ) -> None:
     """Pergunta sim/não. A resposta chama `on_yes` (ou `on_no`) como um handler comum, com `value=`."""
@@ -172,7 +172,7 @@ def prompt(
     initial: str = "",
     placeholder: str = "",
     ok: str = "OK",
-    cancel: str = "Cancelar",
+    cancel: str = "Cancel",
 ) -> None:
     """Pede um texto. `on_submit(state, texto)`; com `value=`, `on_submit(state, value, texto)`."""
     _sink("prompt").actions.append(
@@ -198,7 +198,7 @@ def choose(
     *,
     value: Any = UNSET,
     title: str | None = None,
-    cancel: str = "Cancelar",
+    cancel: str = "Cancel",
 ) -> None:
     """Pede uma opção da lista. `on_pick(state, opção)`; com `value=`, `on_pick(state, value, opção)`. Esc cancela."""
     _sink("choose").actions.append(

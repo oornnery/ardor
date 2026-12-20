@@ -1,5 +1,5 @@
 @layer components {
-  /* TitleBar: barra de uma janela sem moldura; título à esquerda, filhos e botões de janela à direita */
+  /* TitleBar: bar of a frameless window; title on the left, children and window buttons on the right */
   .ui-titlebar {
     display: flex;
     align-items: center;

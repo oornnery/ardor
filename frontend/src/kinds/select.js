@@ -1,9 +1,9 @@
-// Select e Combobox: listbox ARIA à mão (sem biblioteca).
+// Select and Combobox: hand-built ARIA listbox (no library).
 
-// ---------------------------------------------------------------- select (listbox à mão)
+// ---------------------------------------------------------------- select (hand-built listbox)
 
-// ponto de estado ("dot:success") ou ícone antes do rótulo
-// Abre a lista para cima quando não cabe embaixo e cabe em cima.
+// status dot ("dot:success") or icon before the label
+// Opens the list upward when it does not fit below and fits above.
 function formFlip(popup) {
   popup.classList.remove("up");
   const box = popup.getBoundingClientRect();
@@ -23,7 +23,7 @@ function formFindOption(options, value) {
   return options.findIndex((opt) => formSame(opt.value, value));
 }
 
-// Próximo índice habilitado andando `delta` (com volta); sem nenhum habilitado, devolve `from`.
+// Next enabled index stepping `delta` (wrapping); with none enabled, returns `from`.
 function formStep(options, from, delta) {
   const n = options.length;
   let i = from;
@@ -113,7 +113,7 @@ function formSelectController(wrap, trigger, popup, p, labelSpan) {
     syncLabel();
     close(true);
     if (p.onChoose)
-      p.onChoose(opt.value); // select interno de outro componente (calendário)
+      p.onChoose(opt.value); // internal select of another component (calendar)
     else UI.emit(wrap._node.id, "change", opt.value);
   };
   const typeahead = (char) => {
@@ -203,7 +203,7 @@ UI.kind("select", {
     trigger.setAttribute("aria-haspopup", "listbox");
     trigger.setAttribute("aria-expanded", "false");
     trigger.setAttribute("aria-controls", `${id}-list`);
-    trigger.setAttribute("aria-label", p.label || p.placeholder || "Selecionar");
+    trigger.setAttribute("aria-label", p.label || p.placeholder || "Select");
     trigger.disabled = !!p.disabled;
     const labelSpan = UI.h("span", "ui-select-label");
     const caret = UI.glyph("span", "ui-select-caret", "down");
@@ -243,7 +243,7 @@ UI.kind("select", {
   },
 });
 
-// ---------------------------------------------------------------- combobox (select com busca)
+// ---------------------------------------------------------------- combobox (select with search)
 
 function formComboLabel(options, value) {
   const i = formFindOption(options, value);
@@ -269,19 +269,19 @@ function formComboboxController(wrap, input, popup, chips, p) {
     if (st.visible.length) formPaintList(popup, st.visible, selected, st.active);
     else if (loading) popup.replaceChildren();
     else {
-      const empty = UI.h("div", "ui-option-empty", "Nenhuma opção");
+      const empty = UI.h("div", "ui-option-empty", "No options");
       empty.setAttribute("role", "presentation");
       popup.replaceChildren(empty);
     }
     if (loading) {
       const row = UI.h("div", "ui-option-empty ui-option-loading");
       row.setAttribute("role", "presentation");
-      row.append(UI.h("span", "ui-spinner-inline"), "Carregando...");
+      row.append(UI.h("span", "ui-spinner-inline"), "Loading...");
       popup.append(row);
     }
     formSetActive(popup, input, st.open ? st.active : -1);
   };
-  // "Criar «texto»" quando o texto digitado não bate com nenhuma opção
+  // Create "text" when the typed text matches no option
   const creatable = (q) => {
     const same = (opt) => opt.label.toLowerCase() === q.toLowerCase() || formSame(opt.value, q);
     return wrap._node.p.allow_create && q && !st.options.some(same) && !st.values.includes(q);
@@ -289,7 +289,7 @@ function formComboboxController(wrap, input, popup, chips, p) {
   const refresh = () => {
     const q = st.query.trim();
     st.visible = q ? st.options.filter((opt) => opt.label.toLowerCase().includes(q.toLowerCase())) : st.options.slice();
-    if (creatable(q)) st.visible.push({ value: q, label: `Criar «${q}»`, create: true });
+    if (creatable(q)) st.visible.push({ value: q, label: `Create "${q}"`, create: true });
     st.active = st.visible.length ? formStep(st.visible, Math.min(st.active, st.visible.length) - 1, 1) : -1;
     paint();
   };
@@ -297,7 +297,7 @@ function formComboboxController(wrap, input, popup, chips, p) {
     chips.replaceChildren();
     chips.hidden = st.values.length === 0;
     if (!multi) return;
-    input.placeholder = st.values.length ? "" : p.placeholder || ""; // com chips, o placeholder só rouba espaço
+    input.placeholder = st.values.length ? "" : p.placeholder || ""; // with chips, the placeholder only steals space
     for (const v of st.values) {
       const label = formComboLabel(st.options, v) || String(v);
       const chip = UI.h("span", "ui-tag");
@@ -306,7 +306,7 @@ function formComboboxController(wrap, input, popup, chips, p) {
       x.type = "button";
       x.tabIndex = -1;
       x.disabled = !!p.disabled;
-      x.setAttribute("aria-label", `Remover ${label}`);
+      x.setAttribute("aria-label", `Remove ${label}`);
       x.addEventListener("click", (ev) => {
         ev.stopPropagation();
         st.values = st.values.filter((item) => !formSame(item, v));
@@ -479,7 +479,7 @@ UI.kind("combobox", {
     input.setAttribute("aria-expanded", "false");
     input.setAttribute("aria-autocomplete", "list");
     input.setAttribute("aria-controls", `${id}-list`);
-    input.setAttribute("aria-label", p.label || p.placeholder || "Buscar opção");
+    input.setAttribute("aria-label", p.label || p.placeholder || "Search options");
     input.placeholder = p.placeholder || "";
     input.disabled = !!p.disabled;
     const caret = UI.glyph("span", "ui-select-caret", "updown");

@@ -65,7 +65,7 @@ def _clean(data: Mapping[str, Sequence[Any]]) -> list[tuple[str, list[float]]]:
 
 def _summary(label: str, series: list[tuple[str, list[float]]]) -> str:
     """Texto para leitor de tela: faixa de cada série (as primeiras cinco)."""
-    parts = [f"{name or 'valores'}: de {_text(min(v))} a {_text(max(v))}" for name, v in series[:5] if v]
+    parts = [f"{name or 'values'}: from {_text(min(v))} to {_text(max(v))}" for name, v in series[:5] if v]
     return f"{label}. " + "; ".join(parts) if parts else label
 
 

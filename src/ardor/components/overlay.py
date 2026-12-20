@@ -447,7 +447,7 @@ class CommandPalette(Node):
         on_change: Handler | None = None,
         on_query: Handler | None = None,
         on_submit: Handler | None = None,
-        submit_label: str = "Usar «{query}»",
+        submit_label: str = 'Use "{query}"',
         **props: Any,
     ) -> None:
         entries = tuple(items)

@@ -6,7 +6,7 @@
   .ui-item-group > .ui-separator {
     margin: 0;
   }
-  /* ButtonGroup: bordas e raios unidos, como o ButtonGroup do shadcn */
+  /* ButtonGroup: joined borders and radii, like shadcn ButtonGroup */
   .ui-button-group {
     display: flex;
     align-items: stretch;
@@ -71,7 +71,7 @@
     border-bottom-right-radius: 0;
   }
 
-  /* InputGroup: o foco e o erro valem para o grupo inteiro */
+  /* InputGroup: focus and error apply to the whole group */
   .ui-input-group {
     display: flex;
     align-items: center;
@@ -104,7 +104,7 @@
   .ui-input-group-control {
     flex: 1;
     min-width: 0;
-    height: calc(2.25rem - 2px); /* o grupo já tem 1px de borda em cima e embaixo: total 2.25rem como o Input */
+    height: calc(2.25rem - 2px); /* the group already has a 1px border top and bottom: 2.25rem total like Input */
     padding: 0 0.75rem;
     border: 0;
     outline: 0;
@@ -301,7 +301,7 @@
     height: 1px;
     cursor: row-resize;
   }
-  /* área de pegada maior que a linha de 1px */
+  /* grab area larger than the 1px line */
   .ui-resizable-handle::after {
     content: "";
     position: absolute;
@@ -313,7 +313,7 @@
   .ui-resizable.dragging {
     user-select: none;
   }
-  /* stack_below: painéis um sobre o outro, sem divisor; o contêiner rola se não couber */
+  /* stack_below: panels one over the other, no divider; the container scrolls if it does not fit */
   .ui-resizable.stacked {
     flex-direction: column;
     overflow: auto;
@@ -325,7 +325,7 @@
     flex: none;
   }
 
-  /* SidePanel: largura própria; a alça fica na borda de dentro */
+  /* SidePanel: own width; the handle sits on the inner edge */
   .ui-sidepanel {
     position: relative;
     display: flex;

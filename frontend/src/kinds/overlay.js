@@ -1,6 +1,6 @@
-// Sobreposição: diálogos nativos, sheet e drawer.
+// Overlay: native dialogs, sheet and drawer.
 
-// ---------------------------------------------------------------- modal nativo
+// ---------------------------------------------------------------- native modal
 
 function applyModalText(el, p) {
   UI.rich(el._title, p.title, p.title_html);
@@ -12,7 +12,7 @@ function applyModalText(el, p) {
     el.removeAttribute("aria-label");
   } else {
     el.removeAttribute("aria-labelledby");
-    el.setAttribute("aria-label", el.classList.contains("ui-sheet") ? "Painel" : "Diálogo");
+    el.setAttribute("aria-label", el.classList.contains("ui-sheet") ? "Panel" : "Dialog");
   }
 }
 
@@ -26,7 +26,7 @@ function buildModalHeader(el, node) {
   titles.append(title, desc);
   const close = UI.glyph("button", "ui-modal-close", "x");
   close.type = "button";
-  close.setAttribute("aria-label", "Fechar");
+  close.setAttribute("aria-label", "Close");
   close.addEventListener("click", () => el.close("close"));
   head.append(titles, close);
   el._title = title;
@@ -45,11 +45,11 @@ function bindModal(el, onOpen) {
     }
     UI.emit(el._node.id, "change", false);
   });
-  // Clique no fundo: o alvo do clique é o próprio <dialog>.
+  // Click on the backdrop: the click target is the <dialog> itself.
   el.addEventListener("click", (ev) => {
     if (ev.target === el && dismissable(el)) el.close("backdrop");
   });
-  // Esc: o keydown barra o fechar do navegador e o `cancel` cobre o resto (o Chrome fecha no segundo Esc)
+  // Esc: keydown blocks the browser close and `cancel` covers the rest (Chrome closes on the second Esc)
   el.addEventListener("keydown", (ev) => {
     if (ev.key === "Escape" && !dismissable(el)) ev.preventDefault();
   });
@@ -59,7 +59,7 @@ function bindModal(el, onOpen) {
   el._openModal = () => {
     if (el.open) return;
     el.showModal();
-    // como o Radix: foco no primeiro controle do conteúdo, não no X do cabeçalho (autofocus explícito ganha)
+    // like Radix: focus on the first control of the content, not on the header X (explicit autofocus wins)
     const first = el.querySelector(
       "[autofocus], .ui-modal-body :is(input, textarea, select, button, [tabindex]):not([disabled], [tabindex='-1'])",
     );
@@ -86,7 +86,7 @@ function openOnMount(el) {
 const MODAL_TEXT = ["title", "description", "title_html", "description_html"];
 const MODAL_SIZES = ["sm", "md", "lg", "xl", "full"];
 
-// open, textos, tamanho e dismissable (lido na hora do clique ou do Esc) são iguais em todo modal
+// open, texts, size and dismissable (read at click or Esc time) are the same in every modal
 function modalUpdate(el, prop, value, node) {
   if (prop === "open") el._syncOpen(!!value);
   else if (MODAL_TEXT.includes(prop)) applyModalText(el, node.p);
@@ -137,9 +137,9 @@ UI.kind("sheet", {
   mounted: openOnMount,
 });
 
-const DRAWER_CLOSE_PX = 100; // arrastou mais que isso para baixo: fecha (como o vaul)
+const DRAWER_CLOSE_PX = 100; // dragged more than this downward: closes (like vaul)
 
-// Arrastar a gaveta para baixo pela alça ou pelo cabeçalho; soltar antes do limite volta ao lugar.
+// Drag the drawer down by the handle or the header; releasing before the limit goes back in place.
 function dragToClose(el) {
   let startY = null;
   const reset = () => {

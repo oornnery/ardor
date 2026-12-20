@@ -14,28 +14,28 @@ from ._validate import _clean_handler
 
 type Handler = Callable[..., Any]
 
-MODES = (("light", "Claro", "sun"), ("dark", "Escuro", "moon"), ("system", "Sistema", "monitor"))
+MODES = (("light", "Light", "sun"), ("dark", "Dark", "moon"), ("system", "System", "monitor"))
 ACCENT_LABELS = {
-    "blue": "Azul",
-    "violet": "Violeta",
-    "pink": "Rosa",
-    "red": "Vermelho",
-    "orange": "Laranja",
-    "yellow": "Amarelo",
-    "green": "Verde",
+    "blue": "Blue",
+    "violet": "Violet",
+    "pink": "Pink",
+    "red": "Red",
+    "orange": "Orange",
+    "yellow": "Yellow",
+    "green": "Green",
 }
 # Rótulos do painel de aparência: o que `Appearance(labels=...)` pode trocar (chave -> texto padrão).
 APPEARANCE_LABELS = {
-    "title": "Aparência",
-    "description": "Aplica na hora.",
-    "mode": "Modo",
-    "base": "Cor base",
-    "accent": "Destaque",
-    "radius": "Raio",
-    "scale": "Escala",
-    "motion": "Animações",
-    "motion_description": "Desligado, muda na hora.",
-    "default": "Padrão",
+    "title": "Appearance",
+    "description": "Applies instantly.",
+    "mode": "Mode",
+    "base": "Base color",
+    "accent": "Accent",
+    "radius": "Radius",
+    "scale": "Scale",
+    "motion": "Animations",
+    "motion_description": "Off, takes effect instantly.",
+    "default": "Default",
     **{mode: label for mode, label, _ in MODES},
     **ACCENT_LABELS,
 }
@@ -94,7 +94,7 @@ class SearchButton(Node):
 
     def __init__(
         self,
-        text: str = "Buscar...",
+        text: str = "Search...",
         *,
         on_click: Handler | None = None,
         value: Any = UNSET,

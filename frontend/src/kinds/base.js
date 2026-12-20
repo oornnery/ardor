@@ -1,4 +1,4 @@
-// Tipos básicos: a raiz, caixas sem estilo, texto, HTML de t-string e elemento genérico.
+// Basic kinds: the root, unstyled boxes, text, t-string HTML and the generic element.
 
 UI.kind("view", { create: () => UI.h("div", "ui-view") });
 UI.kind("box", { create: () => UI.h("div", "ui-box") });
@@ -26,7 +26,7 @@ UI.kind("text", {
   },
 });
 
-// HTML vindo de uma t-string: o Python já escapou os valores; cliques em data-on-* viram eventos.
+// HTML from a t-string: Python already escaped the values; clicks on data-on-* become events.
 const HTML_EVENTS = ["click", "input", "change", "submit", "keydown", "dblclick"];
 UI.kind("html", {
   leaf: true,

@@ -126,7 +126,7 @@ def _facets(rows: tuple[Any, ...], cols: tuple[TableColumn, ...]) -> dict[str, l
 
 
 def _count_text(picked: int, total: int, select: bool) -> str:
-    return f"{picked} de {total} linha(s) selecionada(s)." if select else f"{total} linha(s)."
+    return f"{picked} of {total} row(s) selected." if select else f"{total} row(s)."
 
 
 class DataTable(Column):
@@ -151,8 +151,8 @@ class DataTable(Column):
         select: bool = True,
         actions: Iterable[MenuEntry] = (),
         on_pick: Handler | None = None,
-        placeholder: str = "Filtrar...",
-        label: str = "Tabela de dados",
+        placeholder: str = "Filter...",
+        label: str = "Data table",
         row_height: int = 44,
         **props: Any,
     ) -> None:
@@ -274,7 +274,7 @@ def _columns_menu(cols: tuple[TableColumn, ...], hidden: tuple[str, ...], update
             update(state, lambda ts: _toggled(cols, ts, name))
 
     items = [MenuItem(c.label, toggle, value=c.name, icon="check" if c.name not in hidden else None) for c in cols]
-    return DropdownMenu("Colunas", items=items, trigger_icon="columns-3")
+    return DropdownMenu("Columns", items=items, trigger_icon="columns-3")
 
 
 def _footer(picked: int, total: int, select: bool, view: _View, update: Any) -> Row:
@@ -285,11 +285,11 @@ def _footer(picked: int, total: int, select: bool, view: _View, update: Any) -> 
     return Row(
         Text(_count_text(picked, total, select), muted=True),
         Spacer(),
-        Text(f"Página {view.page} de {view.pages}", muted=True) if paged else None,
-        Button("Anterior", on_click=go, value=-1, variant="outline", size="sm", disabled=view.page <= 1)
+        Text(f"Page {view.page} of {view.pages}", muted=True) if paged else None,
+        Button("Previous", on_click=go, value=-1, variant="outline", size="sm", disabled=view.page <= 1)
         if paged
         else None,
-        Button("Próxima", on_click=go, value=1, variant="outline", size="sm", disabled=view.page >= view.pages)
+        Button("Next", on_click=go, value=1, variant="outline", size="sm", disabled=view.page >= view.pages)
         if paged
         else None,
         align="center",

@@ -1,4 +1,4 @@
-// Conteúdo: títulos, cartões, etiquetas, ícones, avisos, progresso, listas e gráficos SVG.
+// Content: headings, cards, badges, icons, alerts, progress, lists and SVG charts.
 
 UI.kind("heading", {
   leaf: true,
@@ -46,7 +46,7 @@ UI.kind("card", {
   },
 });
 
-// filho direto do cartão (o patcher conta os filhos); o CSS o põe na linha do título
+// direct child of the card (the patcher counts children); the CSS puts it on the title line
 UI.kind("card-action", { create: () => UI.h("div", "ui-card-action") });
 
 UI.kind("card-footer", { create: () => UI.h("div", "ui-card-footer") });
@@ -79,7 +79,7 @@ UI.kind("stat", {
 function renderBadge(el, p) {
   el.className = `ui-badge ${p.tone || "default"}`;
   el.replaceChildren();
-  // dot=True usa a cor do texto; dot="success" usa a cor do tom
+  // dot=True uses the text color; dot="success" uses the tone color
   if (p.dot) el.append(UI.h("span", `ui-dot${p.dot === true ? "" : ` ${p.dot}`}`));
   el.append(p.text ?? "");
 }
@@ -127,7 +127,7 @@ UI.kind("avatar", {
       el.referrerPolicy = "no-referrer";
       el.src = p.src;
       el.alt = p.name || p.initials || "";
-      // imagem quebrada: troca pelas iniciais
+      // broken image: swaps in the initials
       el.addEventListener("error", () => {
         const fb = UI.h("span", "ui-avatar ui-avatar-fallback", p.initials || "?");
         fb.setAttribute("role", "img");
@@ -141,10 +141,10 @@ UI.kind("avatar", {
       el.setAttribute("role", "img");
       el.setAttribute("aria-label", p.name || p.initials || "avatar");
     }
-    // "sm"/"lg" são classes; um número (ou texto CSS) vai para --avatar-size, que a imagem e as iniciais seguem
+    // "sm"/"lg" are classes; a number (or CSS text) goes to --avatar-size, which the image and initials follow
     if (p.size === "sm" || p.size === "lg") el.classList.add(p.size);
     else if (p.size != null && p.size !== "md") el.style.setProperty("--avatar-size", UI.size(p.size));
-    if (p.focusable) el.tabIndex = 0; // o "+N" do AvatarGroup: a dica com os nomes abre também no foco
+    if (p.focusable) el.tabIndex = 0; // the AvatarGroup "+N": the tip with the names also opens on focus
     return el;
   },
 });
@@ -158,7 +158,7 @@ UI.kind("image", {
   create(node) {
     const p = node.p;
     const img = UI.h("img", "ui-image");
-    img.referrerPolicy = "no-referrer"; // imagem remota não leva o endereço da página
+    img.referrerPolicy = "no-referrer"; // a remote image does not carry the page address
     img.src = p.src;
     img.alt = p.alt ?? "";
     img.style.objectFit = p.fit || "cover";
@@ -201,7 +201,7 @@ UI.kind("kbd", {
   create: (node) => UI.kbd(node.p.text),
 });
 
-/** Liga o botão de copiar dos blocos de código dentro de `el` (o HTML vem escapado do Python). */
+/** Wires up the copy button of the code blocks inside `el` (the HTML comes escaped from Python). */
 function enableCopy(el) {
   for (const btn of el.querySelectorAll(".ui-code-copy")) {
     btn.append(UI.icon(UI.ICONS.copy, 14));
@@ -295,7 +295,7 @@ UI.kind("alert", {
     if ((node.on || []).includes("close")) {
       const close = UI.h("button", "ui-alert-close");
       close.type = "button";
-      close.setAttribute("aria-label", p.close_label || "Fechar aviso");
+      close.setAttribute("aria-label", p.close_label || "Close alert");
       close.append(UI.icon('<path d="M18 6 6 18"/><path d="m6 6 12 12"/>', 16));
       close.addEventListener("click", () => UI.emit(el._node.id, "close"));
       el.append(close);
@@ -354,7 +354,7 @@ UI.kind("spinner", {
   create(node) {
     const el = UI.h("span", "ui-spinner");
     el.setAttribute("role", "status");
-    el.setAttribute("aria-label", node.p.label || "Carregando");
+    el.setAttribute("aria-label", node.p.label || "Loading");
     return el;
   },
 });
@@ -384,7 +384,7 @@ UI.kind("timeline", {
   },
 });
 
-// Estado de cada passo (feito, atual, a fazer, erro) sem refazer a lista.
+// State of each step (done, current, to do, error) without rebuilding the list.
 function syncStepper(el, p) {
   const current = Number(p.current) || 0;
   const error = p.error ?? -1;

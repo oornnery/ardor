@@ -1,4 +1,4 @@
-// Diff: o Python calcula as linhas (ctx, del, add, fold) com o código já escapado e destacado; aqui só se desenha.
+// Diff: Python computes the lines (ctx, del, add, fold) with the code already escaped and highlighted; here it is only drawn.
 
 const DIFF_SIGN = { add: "+", del: "−", ctx: "" };
 
@@ -8,11 +8,11 @@ function diffNum(n, cls) {
 
 function diffCode(row, cls) {
   const td = UI.h("td", `ui-diff-code ${cls}`);
-  td.innerHTML = row.h; // escapado (e só <span>/<mark> da lib) no Python, como o Code
+  td.innerHTML = row.h; // escaped (and only <span>/<mark> from the lib) in Python, like Code
   return td;
 }
 
-/** Uma linha do modo unificado: número antigo, número novo, sinal e código. */
+/** A line in unified mode: old number, new number, sign and code. */
 function unifiedRow(row) {
   const tr = UI.h("tr", `ui-diff-row ${row.k}`);
   const code = diffCode(row, row.k);
@@ -21,7 +21,7 @@ function unifiedRow(row) {
   return tr;
 }
 
-/** Lado a lado: cada bloco de remoções é pareado, linha a linha, com as adições que vêm logo depois. */
+/** Side by side: each block of removals is paired, line by line, with the additions right after it. */
 function splitRows(rows) {
   const out = [];
   for (let i = 0; i < rows.length; ) {
@@ -53,28 +53,25 @@ function splitRow([left, right]) {
   return tr;
 }
 
-/** Linhas <tr> de uma sequência (sem dobras): unificado ou lado a lado. */
+/** <tr> rows of a sequence (without folds): unified or side by side. */
 function diffLines(rows, split) {
   return split ? splitRows(rows).map(splitRow) : rows.map(unifiedRow);
 }
 
-/** A dobra "N linhas iguais": ao clicar vira as próprias linhas. */
+/** The fold "N equal lines": on click it turns into the lines themselves. */
 function foldRow(row, split) {
   const tr = UI.h("tr", "ui-diff-fold");
   const td = UI.h("td");
   td.colSpan = split ? 4 : 3;
   const btn = UI.h("button", "ui-diff-fold-btn");
   btn.type = "button";
-  btn.append(
-    UI.icon(UI.ICONS.updown, 14),
-    UI.h("span", "", `${row.n} ${row.n === 1 ? "linha igual" : "linhas iguais"}`),
-  );
+  btn.append(UI.icon(UI.ICONS.updown, 14), UI.h("span", "", `${row.n} ${row.n === 1 ? "equal line" : "equal lines"}`));
   btn.setAttribute("aria-expanded", "false");
   btn.addEventListener("click", () => {
     const lines = diffLines(row.rows, split);
     tr.replaceWith(...lines);
     lines[0]?.setAttribute("tabindex", "-1");
-    lines[0]?.focus(); // o botão some: o foco vai para a primeira linha revelada
+    lines[0]?.focus(); // the button goes away: focus moves to the first revealed line
   });
   td.append(btn);
   tr.append(td);
@@ -84,11 +81,11 @@ function foldRow(row, split) {
 function diffHeader(p) {
   const head = UI.h("div", "ui-diff-head");
   head.append(UI.h("span", "ui-diff-name", p.filename ?? ""));
-  if (p.note) head.append(UI.h("span", "ui-diff-note", p.note)); // linhas iguais, mas o fim de linha mudou
+  if (p.note) head.append(UI.h("span", "ui-diff-note", p.note)); // equal lines, but the line ending changed
   head.append(UI.h("span", "ui-diff-add", `+${p.added}`), UI.h("span", "ui-diff-del", `−${p.removed}`));
   const btn = UI.glyph("button", "ui-diff-copy", "copy", 14);
   btn.type = "button";
-  btn.setAttribute("aria-label", "Copiar o texto novo");
+  btn.setAttribute("aria-label", "Copy the new text");
   btn.addEventListener("click", () => {
     navigator.clipboard?.writeText(p.copy);
     btn.replaceChildren(UI.icon(UI.ICONS.check, 14));
@@ -108,7 +105,7 @@ UI.kind("diff", {
     if (split) el.classList.add("split");
     const table = UI.h("table", "ui-diff-table");
     const body = UI.h("tbody");
-    let run = []; // linhas seguidas entre dobras: o par remoção/adição do lado a lado precisa vê-las juntas
+    let run = []; // lines between folds: the removal/addition pairing of side by side needs to see them together
     for (const row of [...p.rows, null]) {
       if (row && row.k !== "fold") {
         run.push(row);

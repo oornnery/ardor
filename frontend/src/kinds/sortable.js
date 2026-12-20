@@ -1,8 +1,8 @@
-// SortableList: arrastar reordena (por ponteiro: o arrastar nativo trava o Qt); no teclado, ↑/↓ na alça movem o item.
+// SortableList: dragging reorders (by pointer: native drag freezes Qt); on the keyboard, ↑/↓ on the handle move the item.
 
-const SORT_SLOP = 4; // px antes de virar arrasto
+const SORT_SLOP = 4; // px before it becomes a drag
 
-// A linha segue o ponteiro e as vizinhas abrem espaço; ao soltar, o item vai para onde o meio dela parou.
+// The row follows the pointer and the neighbors make room; on release, the item goes where its middle stopped.
 function sortableDrag(el, row, index, ev) {
   if (ev.button !== 0 || el._props.disabled || ev.target.closest(".ui-sortable-remove")) return;
   const rows = [...el._list.children];
@@ -68,7 +68,7 @@ function sortableRow(el, value, index) {
   grip.type = "button";
   grip.disabled = !!p.disabled;
   grip._value = value;
-  grip.setAttribute("aria-label", `Mover ${label} (${index + 1} de ${el._value.length}); use as setas`);
+  grip.setAttribute("aria-label", `Move ${label} (${index + 1} of ${el._value.length}); use the arrows`);
   grip.append(UI.icon(p.grip_icon, 14));
   grip.addEventListener("keydown", (ev) => {
     if (ev.key !== "ArrowUp" && ev.key !== "ArrowDown") return;
@@ -78,7 +78,7 @@ function sortableRow(el, value, index) {
   const remove = UI.glyph("button", "ui-sortable-remove", "x", 14);
   remove.type = "button";
   remove.disabled = !!p.disabled;
-  remove.setAttribute("aria-label", `Tirar ${label}`);
+  remove.setAttribute("aria-label", `Remove ${label}`);
   remove.addEventListener("click", () =>
     sortableEmit(
       el,
@@ -93,7 +93,7 @@ function sortableRow(el, value, index) {
 
 function sortableRender(el) {
   const p = el._props;
-  // redesenhar troca os botões: a alça focada volta a ter foco no mesmo item, onde quer que ele esteja agora
+  // redrawing swaps the buttons: the focused handle regains focus on the same item, wherever it is now
   const grip = document.activeElement?.closest(".ui-sortable-grip");
   const held = grip && el._list.contains(grip) ? grip._value : undefined;
   el._list.replaceChildren(...el._value.map((value, i) => sortableRow(el, value, i)));
@@ -104,12 +104,12 @@ function sortableRender(el) {
   const rest = (p.options || []).filter((o) => !el._value.some((v) => formSame(v, o.value)));
   el._extra.replaceChildren();
   el._extra.hidden = !rest.length;
-  if (rest.length) el._extra.append(UI.h("span", "ui-sortable-extra-label", "Fora:"));
+  if (rest.length) el._extra.append(UI.h("span", "ui-sortable-extra-label", "Not in list:"));
   for (const opt of rest) {
     const add = UI.h("button", "ui-sortable-add");
     add.type = "button";
     add.disabled = !!p.disabled;
-    add.setAttribute("aria-label", `Pôr ${opt.label}`);
+    add.setAttribute("aria-label", `Add ${opt.label}`);
     add.append(UI.icon(p.plus_icon, 12), opt.label);
     add.addEventListener("click", () => sortableEmit(el, [...el._value, opt.value]));
     el._extra.append(add);

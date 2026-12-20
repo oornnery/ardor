@@ -1,7 +1,7 @@
 {
   "name": "ardor-frontend",
   "private": true,
-  "description": "Ferramentas do renderizador: lint/format (Biome) e os ícones Lucide. Quem usa a lib não precisa de Node.",
+  "description": "Renderer tooling: lint/format (Biome) and the Lucide icons. Library users do not need Node.",
   "scripts": {
     "lint": "biome check frontend",
     "fmt": "biome check --write frontend"

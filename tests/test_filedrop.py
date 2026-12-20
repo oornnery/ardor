@@ -45,14 +45,14 @@ def test_nothing_accepted_toasts_and_skips_on_pick(files):
     t = make(types=("Imagens (*.png)",))
     t.drop("drop", [files["c.txt"]])
     assert t.state.got == ()
-    assert t.toasts == ["Nenhum arquivo aceito"]
+    assert t.toasts == ["No file accepted"]
 
 
 def test_several_files_without_multiple_are_refused(files):
     t = make()
     t.drop("drop", [files["a.png"], files["b.png"]])
     assert t.state.got == ()
-    assert t.toasts == ["Solte um arquivo só"]
+    assert t.toasts == ["Drop a single file"]
 
 
 @pytest.mark.parametrize("bad", ["relativo.png", "/nao/existe.png", "", 42, None])

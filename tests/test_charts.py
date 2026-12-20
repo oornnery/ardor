@@ -143,7 +143,7 @@ def test_empty_and_single_point_do_not_crash():
 
 def test_aria_label_summarizes_series():
     svg = render(LineChart, {"Receita": (10, 12, 9)}, label="Vendas")
-    assert 'aria-label="Vendas. Receita: de 9 a 12"' in svg
+    assert 'aria-label="Vendas. Receita: from 9 to 12"' in svg
 
 
 def test_aspect_makes_the_chart_shorter() -> None:

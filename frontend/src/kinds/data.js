@@ -1,11 +1,11 @@
-// Tabela virtual: só as linhas visíveis, fatias pedidas ao Python.
+// Virtual table: only the visible rows, slices requested from Python.
 
 const DATA_OVERSCAN = 8;
-const DATA_MIN_COL = 56; // menor largura (px) ao arrastar a borda de uma coluna
+const DATA_MIN_COL = 56; // minimum width (px) when dragging a column's edge
 
-// ---------------------------------------------------------------- tabela virtual
+// ---------------------------------------------------------------- virtual table
 
-// Colunas do grid: [caixa de marcar] + colunas + [menu de ações]. `widths` vem do arrasto da borda.
+// Grid columns: [checkbox] + columns + [actions menu]. `widths` comes from dragging the edge.
 function dataCols(p, widths) {
   const columns = p.columns || [];
   const parts = columns.map((col, i) => {
@@ -44,7 +44,7 @@ function dataSortHead(el, cell, col) {
   cell.append(btn);
 }
 
-// Cabeçalho com menu (a tabela tem `filters`): o botão abre ordem, busca na coluna, mover e ocultar.
+// Header with menu (the table has `filters`): the button opens sort, column search, move and hide.
 function dataMenuHead(el, cell, col) {
   const st = el._table.st;
   const sorted = st.sort && st.sort[0] === col.name;
@@ -65,7 +65,7 @@ function dataMenuHead(el, cell, col) {
     mark.append(UI.icon(inner, 14));
     btn.append(mark);
   }
-  if (filtered) btn.setAttribute("aria-description", "Coluna filtrada");
+  if (filtered) btn.setAttribute("aria-description", "Filtered column");
   btn.addEventListener("click", () => dataColMenuOpen(el, col, btn));
   cell.append(btn);
 }
@@ -75,7 +75,7 @@ function dataColMenu() {
   panel.setAttribute("popover", "auto");
   panel.setAttribute("role", "menu");
   panel.addEventListener("keydown", (ev) => {
-    if (ev.target === panel._input && (ev.key === "Home" || ev.key === "End")) return; // são do campo
+    if (ev.target === panel._input && (ev.key === "Home" || ev.key === "End")) return; // those belong to the field
     if (ev.target === panel._input && ev.key === "Enter") panel.hidePopover();
     else menuKeydown(panel, ev);
   });
@@ -89,13 +89,13 @@ function dataColMenu() {
   return panel;
 }
 
-// Os valores da coluna, com caixa de marcar e a contagem de linhas; a busca do menu também estreita esta lista.
+// The column values, with checkbox and row count; the menu search also narrows this list.
 function dataColOptions(el, col, options, input) {
   const st = el._table.st;
   const panel = el._table.colmenu;
   const list = UI.h("div", "ui-table-colopts");
   list.setAttribute("role", "group");
-  list.setAttribute("aria-label", `Valores de ${col.label}`);
+  list.setAttribute("aria-label", `Values of ${col.label}`);
   const picked = new Set(st.picks[col.name] || []);
   const rows = options.map(([text, count]) => {
     const btn = UI.h("button", "ui-menu-item");
@@ -105,12 +105,12 @@ function dataColOptions(el, col, options, input) {
     btn.tabIndex = -1;
     const box = UI.glyph("span", "ui-table-colbox", "check", 12);
     box.setAttribute("aria-hidden", "true");
-    btn.append(box, UI.h("span", "ui-menu-text", text || "(vazio)"), UI.h("span", "ui-menu-shortcut", String(count)));
+    btn.append(box, UI.h("span", "ui-menu-text", text || "(empty)"), UI.h("span", "ui-menu-shortcut", String(count)));
     btn.addEventListener("click", () => {
       if (picked.has(text)) picked.delete(text);
       else picked.add(text);
       btn.setAttribute("aria-checked", String(picked.has(text)));
-      UI.emit(el._node.id, "picks", [col.name, [...picked]]); // o menu fica aberto: dá para marcar várias
+      UI.emit(el._node.id, "picks", [col.name, [...picked]]); // the menu stays open: several can be checked
     });
     list.append(btn);
     panel._items.push(btn);
@@ -120,7 +120,7 @@ function dataColOptions(el, col, options, input) {
     const needle = input.value.trim().toLowerCase();
     for (const [btn, text] of rows) {
       btn.hidden = !!needle && !text.includes(needle);
-      btn.disabled = btn.hidden; // fora da navegação por setas
+      btn.disabled = btn.hidden; // out of arrow-key navigation
     }
   };
   input.addEventListener("input", narrow);
@@ -128,7 +128,7 @@ function dataColOptions(el, col, options, input) {
   return list;
 }
 
-const DATA_FILTER_DELAY = 200; // ms sem digitar antes de mandar o filtro da coluna
+const DATA_FILTER_DELAY = 200; // ms without typing before sending the column filter
 
 function dataColMenuOpen(el, col, trigger) {
   const p = el._node.p;
@@ -153,12 +153,12 @@ function dataColMenuOpen(el, col, trigger) {
     panel._items.push(btn);
     return btn;
   };
-  // uma linha só: a busca da coluna e, ao lado, os dois botões de ordem (só o ícone)
+  // a single row: the column search and, beside it, the two sort buttons (icon only)
   const bar = UI.h("div", "ui-table-colbar");
   const box = UI.h("label", "ui-table-colsearch");
   const input = UI.h("input", "ui-input-control");
-  input.placeholder = `Filtrar ${col.label}...`;
-  input.setAttribute("aria-label", `Filtrar ${col.label}`);
+  input.placeholder = `Filter ${col.label}...`;
+  input.setAttribute("aria-label", `Filter ${col.label}`);
   input.value = st.filters[col.name] || "";
   let timer = null;
   input.addEventListener("input", () => {
@@ -173,8 +173,8 @@ function dataColMenuOpen(el, col, trigger) {
   if (col.sortable) {
     const now = st.sort && st.sort[0] === col.name ? st.sort[1] : null;
     for (const [label, icon, desc] of [
-      ["Ordem crescente", "arrowUp", false],
-      ["Ordem decrescente", "arrowDown", true],
+      ["Sort ascending", "arrowUp", false],
+      ["Sort descending", "arrowDown", true],
     ]) {
       const btn = UI.glyph("button", `ui-table-colsort${now === desc ? " active" : ""}`, icon, 14);
       btn.type = "button";
@@ -192,20 +192,20 @@ function dataColMenuOpen(el, col, trigger) {
   const options = p.facets?.[col.name] || [];
   if (options.length) panel.append(dataColOptions(el, col, options, input));
   if (st.filters[col.name] || st.picks[col.name]?.length) {
-    const clear = item("Limpar filtro", UI.ICONS.x, "filter", [col.name, ""]);
+    const clear = item("Clear filter", UI.ICONS.x, "filter", [col.name, ""]);
     clear.addEventListener("click", () => UI.emit(el._node.id, "picks", [col.name, []]));
   }
   if (p.hide) {
     panel.append(UI.h("div", "ui-menu-sep"));
-    item("Ocultar coluna", p.menu_icons.hide, "hide", col.name, { disabled: names.length < 2 });
+    item("Hide column", p.menu_icons.hide, "hide", col.name, { disabled: names.length < 2 });
   }
   panel.showPopover();
 }
 
-const DATA_DRAG_START = 5; // px que o ponteiro anda antes de o clique virar arrasto
+const DATA_DRAG_START = 5; // px the pointer moves before the click becomes a drag
 
-// Segurar e arrastar o cabeçalho troca a coluna de lugar. A coluna acompanha o ponteiro e as vizinhas abrem
-// espaço deslizando. Com eventos de ponteiro, não o arrastar-e-soltar nativo, que trava a janela do Qt no Wayland.
+// Holding and dragging the header swaps the column's place. The column follows the pointer and the neighbors slide
+// open. With pointer events, not native drag and drop, which freezes the Qt window on Wayland.
 function dataHeadDrag(el, cell, col) {
   const t = el._table;
   cell.classList.add("draggable");
@@ -242,11 +242,11 @@ function dataHeadDrag(el, cell, col) {
       document.removeEventListener("pointerup", stop);
       document.removeEventListener("pointercancel", stop);
       if (!moving) return;
-      t.dragged = true; // o clique que vem depois de soltar não abre o menu nem ordena
+      t.dragged = true; // the click that follows the drop does not open the menu or sort
       setTimeout(() => (t.dragged = false));
       const name = e.type === "pointerup" && to !== from ? el._node.p.columns[to]?.name : null;
       if (name != null) {
-        // encaixa no lugar novo e espera o Python mandar as colunas na ordem nova (o cabeçalho é refeito)
+        // snaps into the new place and waits for Python to send the columns in the new order (the header is rebuilt)
         cell.style.transform = `translateX(${boxes[to].left - boxes[from].left + (to > from ? boxes[to].width - boxes[from].width : 0)}px)`;
         UI.emit(el._node.id, "reorder", [col.name, name]);
         return;
@@ -259,7 +259,7 @@ function dataHeadDrag(el, cell, col) {
     document.addEventListener("pointerup", stop);
     document.addEventListener("pointercancel", stop);
   });
-  // capture: chega antes do botão do cabeçalho
+  // capture: arrives before the header button
   cell.addEventListener("click", (ev) => t.dragged && ev.stopPropagation(), true);
 }
 
@@ -311,7 +311,7 @@ function dataTableHead(el) {
   if (p.checked != null) {
     const cell = UI.h("div", "ui-table-head-cell ui-table-check");
     cell.setAttribute("role", "columnheader");
-    t.all = dataCheckbox("Selecionar todas as linhas");
+    t.all = dataCheckbox("Select all rows");
     t.all.addEventListener("change", () => UI.emit(el._node.id, "check_all", t.all.checked));
     cell.append(t.all);
     t.head.append(cell);
@@ -322,10 +322,10 @@ function dataTableHead(el) {
   if (p.actions) {
     const cell = UI.h("div", "ui-table-head-cell");
     cell.setAttribute("role", "columnheader");
-    cell.setAttribute("aria-label", "Ações");
+    cell.setAttribute("aria-label", "Actions");
     t.head.append(cell);
   }
-  // o menu de coluna aberto continua preso ao botão novo do mesmo nome
+  // the open column menu stays attached to the new button of the same name
   if (t.colmenu?._col != null) {
     t.colmenu._trigger = [...t.head.querySelectorAll("[data-menu-col]")].find(
       (btn) => btn.dataset.menuCol === t.colmenu._col,
@@ -334,7 +334,7 @@ function dataTableHead(el) {
   dataTableSyncAll(el);
 }
 
-// A caixa do cabeçalho: marcada se todas as linhas da tabela estão marcadas, mista se só algumas.
+// The header box: checked if all the table's rows are checked, mixed if only some.
 function dataTableSyncAll(el) {
   const box = el._table.all;
   if (!box) return;
@@ -362,7 +362,7 @@ function dataTableSync(el) {
   } else t.body.removeAttribute("aria-activedescendant");
 }
 
-// Linha escolhida (clique/Enter) e linha marcada (caixa) têm aparência própria; as duas valem aria-selected.
+// The chosen row (click/Enter) and the checked row (box) each have their own look; both count as aria-selected.
 function dataRowFlags(el, row) {
   const st = el._table.st;
   const picked = st.selected === Number(row.dataset.index);
@@ -397,7 +397,7 @@ function dataTableRow(el, index, cells) {
   if (p.checked != null) {
     const cell = UI.h("div", "ui-table-cell ui-table-check");
     cell.setAttribute("role", "gridcell");
-    cell.append(dataCheckbox(`Selecionar linha ${index + 1}`));
+    cell.append(dataCheckbox(`Select row ${index + 1}`));
     row.append(cell);
   }
   for (const col of p.columns || []) row.append(dataTableCell(col, data[col.name]));
@@ -406,7 +406,7 @@ function dataTableRow(el, index, cells) {
     cell.setAttribute("role", "gridcell");
     const btn = UI.h("button", "ui-button ghost icon-only sm ui-table-actions-btn");
     btn.type = "button";
-    btn.setAttribute("aria-label", `Ações da linha ${index + 1}`);
+    btn.setAttribute("aria-label", `Row ${index + 1} actions`);
     btn.setAttribute("aria-haspopup", "menu");
     if (p.actions_icon) btn.append(UI.icon(p.actions_icon, 16));
     cell.append(btn);
@@ -416,7 +416,7 @@ function dataTableRow(el, index, cells) {
   return row;
 }
 
-// Um menu só por tabela: o ⋯ de cada linha o abre e guarda a linha em `panel._row`.
+// One menu per table: the ⋯ of each row opens it and keeps the row in `panel._row`.
 function dataActionsMenu(el, items) {
   const panel = UI.h("div", "ui-menu");
   panel.setAttribute("popover", "auto");
@@ -460,7 +460,7 @@ function dataTableReset(el) {
   UI.replay(t.layer);
 }
 
-// O cabeçalho só reserva o espaço da barra de rolagem quando o corpo tem uma.
+// The header only reserves space for the scrollbar when the body has one.
 function dataTableGutter(t) {
   t.head.style.paddingRight = `${t.body.offsetWidth - t.body.clientWidth}px`;
 }
@@ -496,7 +496,7 @@ function dataTableFill(el) {
       if (gen !== st.gen || !el.isConnected) return;
       st.fetching = false;
       if (data && Number.isInteger(data.count) && data.count !== Number(el._node.p.count)) {
-        // o servidor corrigiu a contagem: espera o próximo patch ou pede de novo com o total certo
+        // the server corrected the count: waits for the next patch or asks again with the right total
         st.count = data.count;
       }
       if (data && Array.isArray(data.rows)) {
@@ -530,7 +530,7 @@ function dataTableSelect(el, index, emitPick, scroll) {
     else if (bottom > t.body.scrollTop + t.body.clientHeight) t.body.scrollTop = bottom - t.body.clientHeight;
   }
   if (emitPick) {
-    // espera o patch de seleção? não: o índice é válido agora; a seleção visual já foi feita
+    // wait for the selection patch? no: the index is valid now; the visual selection was already done
     dataTableSync(el);
     UI.emit(el._node.id, "pick", index);
   } else dataTableFill(el);
@@ -539,7 +539,7 @@ function dataTableSelect(el, index, emitPick, scroll) {
 function dataTableKey(el, ev) {
   const t = el._table;
   const st = t.st;
-  if (ev.target !== t.body) return; // teclas dos botões e caixas dentro das linhas são deles
+  if (ev.target !== t.body) return; // keys of the buttons and boxes inside the rows are theirs
   const count = Math.max(0, Number(el._node.p.count) || 0);
   if (!count) return;
   const page = Math.max(1, Math.floor((t.body.clientHeight || 400) / (Number(el._node.p.row_height) || 40)));
@@ -653,7 +653,7 @@ UI.kind("table", {
   mounted(el) {
     dataTableHead(el);
     dataTableSync(el);
-    // a montagem ainda não ligou o elemento ao documento: mede e pede a fatia no próximo microtask
+    // the mount has not yet attached the element to the document: measure and request the slice in the next microtask
     queueMicrotask(() => dataTableFill(el));
   },
   update(el, prop, value, _node) {

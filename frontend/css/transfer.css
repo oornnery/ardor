@@ -1,4 +1,4 @@
-/* FileUpload e TransferList. */
+/* FileUpload and TransferList. */
 @layer components {
   .ui-file-upload {
     display: flex;
@@ -33,7 +33,7 @@
     background: var(--accent);
   }
   .ui-file-upload[data-over] * {
-    pointer-events: none; /* o alvo do arrasto é sempre a própria área */
+    pointer-events: none; /* the drag target is always the area itself */
   }
   .ui-file-upload[data-disabled] .ui-file-upload-zone {
     cursor: not-allowed;
@@ -100,11 +100,11 @@
     margin-left: auto;
   }
 
-  /* TransferList: dois painéis (título e contagem, busca, lista) e os botões de mover no meio */
+  /* TransferList: two panels (title and count, search, list) and the move buttons in the middle */
   .ui-transfer {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-    align-items: stretch; /* os dois painéis com a mesma altura */
+    align-items: stretch; /* both panels with the same height */
     gap: 0.75rem;
     width: 100%;
   }

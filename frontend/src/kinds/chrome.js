@@ -1,13 +1,13 @@
-// Moldura do app: busca do cabeçalho, botão flutuante, lista de atalhos e painel de aparência.
+// App chrome: header search, floating button, shortcut list and appearance panel.
 
 UI.kind("theme-toggle", {
   leaf: true,
   create(node) {
     const el = UI.h("button", "ui-button ghost md icon-only ui-theme-toggle");
     el.type = "button";
-    el.setAttribute("aria-label", "Trocar tema claro e escuro");
-    el.title = "Trocar tema";
-    // os dois ícones ficam no botão; o CSS mostra o certo para o tema atual
+    el.setAttribute("aria-label", "Toggle light and dark theme");
+    el.title = "Toggle theme";
+    // both icons sit in the button; the CSS shows the right one for the current theme
     const moon = UI.h("span", "ui-theme-moon");
     moon.append(UI.icon(node.p.moon, 16));
     const sun = UI.h("span", "ui-theme-sun");
@@ -33,7 +33,7 @@ UI.kind("search-button", {
     el.append(UI.h("span", "ui-search-button-text", p.text), UI.kbd(p.shortcut));
     el.addEventListener("click", () => {
       if ((el._node.on || []).includes("click")) return UI.emit(el._node.id, "click");
-      // sem handler: abre a CommandPalette montada, como o Ctrl+K
+      // no handler: opens the mounted CommandPalette, like Ctrl+K
       const palette = document.querySelector("dialog.ui-palette");
       if (palette && !palette.open) UI.emit(palette._node.id, "change", true);
     });
@@ -119,7 +119,7 @@ function lookPaint(el, p) {
   }
   el._motion.setAttribute("aria-checked", String(!!p.motion));
   setStyle("ardor-look", p.css);
-  // escala e raio mudam o tamanho do painel aberto: reposiciona para não vazar da tela
+  // scale and radius change the open panel's size: reposition so it does not spill off screen
   const panel = el.closest(".ui-popover-panel:popover-open");
   if (panel) positionPanel(panel, panel.previousElementSibling);
   UI.setTheme(p.mode);
@@ -130,7 +130,7 @@ UI.kind("appearance", {
   create(node) {
     const p = node.p;
     const el = UI.h("div", "ui-appearance");
-    el._id = node.id; // el._node só existe depois do create
+    el._id = node.id; // el._node only exists after create
     const t = p.labels;
     if (p.heading !== false) el.append(UI.h("div", "ui-look-title", t.title), UI.h("p", "ui-look-desc", t.description));
     el.append(lookSection(el, t.mode, "mode", p.modes));

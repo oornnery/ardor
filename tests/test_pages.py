@@ -76,7 +76,7 @@ def test_to_works_in_link_breadcrumb_and_palette():
     t = open_app()
     t.click("link")
     assert t.page == "orders"
-    t.send("Trilha", "click", "home")
+    t.send("Breadcrumb", "click", "home")
     assert t.page == "home"
     t.send("palette", "item:0")
     assert t.page == "orders"

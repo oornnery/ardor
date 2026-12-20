@@ -1,4 +1,4 @@
-// Extras: Fieldset, Banner, DescriptionList, RelativeTime e FileDrop.
+// Extras: Fieldset, Banner, DescriptionList, RelativeTime and FileDrop.
 
 // ---------------------------------------------------------------- Fieldset
 
@@ -46,7 +46,7 @@ UI.kind("banner", {
     if ((node.on || []).includes("close")) {
       const close = UI.h("button", "ui-banner-close");
       close.type = "button";
-      close.setAttribute("aria-label", p.close_label || "Fechar aviso");
+      close.setAttribute("aria-label", p.close_label || "Close alert");
       close.append(UI.icon('<path d="M18 6 6 18"/><path d="m6 6 12 12"/>', 16));
       close.addEventListener("click", () => UI.emit(el._node.id, "close"));
       el.append(close);
@@ -91,17 +91,17 @@ UI.kind("relative-time", {
 
 // ---------------------------------------------------------------- FileDrop
 
-const DROP_NATIVE = location.protocol === "file:"; // só o nativo recebe o caminho real do arquivo solto
+const DROP_NATIVE = location.protocol === "file:"; // only native receives the real path of the dropped file
 
 function paintFileDrop(el, p) {
   const over = el.hasAttribute("data-over");
-  el._title.textContent = over ? "Solte para enviar" : (p.title ?? "");
+  el._title.textContent = over ? "Drop to upload" : (p.title ?? "");
   el._desc.textContent = p.description ?? "";
   el._desc.hidden = over || !p.description;
   el.disabled = !!p.disabled;
 }
 
-// Arquivo solto fora de uma área FileDrop não pode virar navegação para o arquivo (o padrão do navegador).
+// A file dropped outside a FileDrop area must not become navigation to the file (the browser default).
 window.addEventListener("dragover", (ev) => {
   if (ev.defaultPrevented || !ev.dataTransfer?.types.includes("Files")) return;
   ev.preventDefault();
@@ -109,7 +109,7 @@ window.addEventListener("dragover", (ev) => {
 });
 window.addEventListener("drop", (ev) => ev.preventDefault());
 
-/** Realça a área enquanto arrastam arquivos por cima. O Python recebe o caminho pelo transporte nativo (não por aqui). */
+/** Highlights the area while files are dragged over it. Python gets the path through the native transport (not here). */
 function wireFileDrop(el) {
   const carriesFiles = (ev) => [...(ev.dataTransfer?.types || [])].includes("Files");
   const setOver = (on) => {
@@ -118,7 +118,7 @@ function wireFileDrop(el) {
   };
   el.addEventListener("dragover", (ev) => {
     if (!carriesFiles(ev) || el.disabled) return;
-    ev.preventDefault(); // sem isso o navegador não dispara o `drop`
+    ev.preventDefault(); // without this the browser does not fire `drop`
     ev.dataTransfer.dropEffect = DROP_NATIVE ? "copy" : "none";
     if (!el.hasAttribute("data-over")) setOver(true);
   });
@@ -128,7 +128,7 @@ function wireFileDrop(el) {
     ev.preventDefault();
     setOver(false);
     if (!DROP_NATIVE)
-      UI.toast({ text: "Soltar arquivo só funciona no app nativo", description: "Clique para escolher." });
+      UI.toast({ text: "Dropping a file only works in the native app", description: "Click to choose." });
   });
 }
 

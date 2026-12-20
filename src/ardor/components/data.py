@@ -227,7 +227,7 @@ class Table(Node):
         on_pick: Handler | None = None,
         selected: int | None = None,
         row_height: int = 40,
-        empty: str = "Nenhum resultado",
+        empty: str = "No results",
         ids: Sequence[int] | None = None,
         checked: Iterable[int] | None = None,
         on_check: Handler | None = None,
@@ -373,7 +373,7 @@ class List(Node):
         on_pick: Handler | None = None,
         selected: int | None = None,
         disabled: Callable[[Any], bool] | None = None,
-        empty: str = "Nenhum item",
+        empty: str = "No items",
         **props: Any,
     ) -> None:
         data = tuple(items)

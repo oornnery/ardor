@@ -208,13 +208,13 @@ class Reloader:
         if not session.reload(app, state, restarted=reason is not None):
             undo()
             return
-        text, description = ("Recarregado", None) if reason is None else ("Recarregado; o estado recomeçou", reason)
+        text, description = ("Reloaded", None) if reason is None else ("Reloaded; the state restarted", reason)
         session.notify(text, description)
 
     def _fail(self, exc: BaseException) -> None:
         log.error("ardor: erro ao recarregar:\n%s", "".join(traceback.format_exception(exc)))
         self.session.notify(
-            "Erro ao recarregar: a app segue na versão anterior", f"{type(exc).__name__}: {exc}", tone="destructive"
+            "Reload failed: the app keeps the previous version", f"{type(exc).__name__}: {exc}", tone="destructive"
         )
 
 

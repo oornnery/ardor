@@ -1,52 +1,52 @@
-// Whiteboard: quadro branco infinito. Montagem, barra de ferramentas, vista (pan e zoom), seleção, histórico,
-// teclado e edição de texto. Os gestos do ponteiro ficam em whiteboard-tools.js e o desenho das formas em
-// whiteboard-shapes.js (ligados por UI.wb).
+// Whiteboard: infinite whiteboard. Mount, toolbar, view (pan and zoom), selection, history,
+// keyboard and text editing. Pointer gestures live in whiteboard-tools.js and the drawing of shapes in
+// whiteboard-shapes.js (linked by UI.wb).
 
-const WB_DEBOUNCE = 250; // ms entre soltar o ponteiro e mandar a lista ao Python
-const WB_HISTORY = 100; // passos guardados para desfazer
+const WB_DEBOUNCE = 250; // ms between releasing the pointer and sending the list to Python
+const WB_HISTORY = 100; // steps kept for undo
 const WB_MIN_ZOOM = 0.1;
 const WB_MAX_ZOOM = 4;
-const WB_ZOOM_STEP = 1.2; // botões − e +
-const WB_WHEEL = 0.01; // zoom por unidade de roda com Ctrl
-const WB_GRID = 24; // espaço entre os pontos da grade, em unidades do quadro
-const WB_FIT_PAD = 60; // px de folga ao ajustar
-const WB_FIT_MAX = 2; // zoom máximo ao ajustar
+const WB_ZOOM_STEP = 1.2; // − and + buttons
+const WB_WHEEL = 0.01; // zoom per wheel unit with Ctrl
+const WB_GRID = 24; // space between the grid dots, in board units
+const WB_FIT_PAD = 60; // px of slack when fitting
+const WB_FIT_MAX = 2; // maximum zoom when fitting
 const WB_NUDGE = 1;
 const WB_NUDGE_BIG = 10;
-const WB_COPY_OFFSET = 16; // deslocamento de Ctrl+D
+const WB_COPY_OFFSET = 16; // offset of Ctrl+D
 const WB_MAX_TEXT = 2000;
-const WB_SENT_MAX = 20; // listas mandadas que ainda esperam o eco do Python
-const WB_FONT = 14; // px do texto das formas (no zoom 100%)
+const WB_SENT_MAX = 20; // sent lists still waiting for Python's echo
+const WB_FONT = 14; // px of the shapes' text (at 100% zoom)
 const WB_COLORS = [
-  ["default", "Padrão"],
-  ["primary", "Primária"],
-  ["destructive", "Destrutiva"],
-  ["success", "Sucesso"],
-  ["warning", "Aviso"],
+  ["default", "Default"],
+  ["primary", "Primary"],
+  ["destructive", "Destructive"],
+  ["success", "Success"],
+  ["warning", "Warning"],
   ["info", "Info"],
 ];
 const WB_TOOLS = [
-  ["select", "Selecionar", "V"],
-  ["hand", "Mão", "H"],
-  ["rect", "Retângulo", "R"],
-  ["ellipse", "Elipse", "O"],
-  ["diamond", "Losango", "D"],
-  ["line", "Linha", "L"],
-  ["arrow", "Seta", "A"],
-  ["pen", "Lápis", "P"],
-  ["text", "Texto", "T"],
-  ["note", "Nota", "N"],
-  ["eraser", "Borracha", "E"],
+  ["select", "Select", "V"],
+  ["hand", "Hand", "H"],
+  ["rect", "Rectangle", "R"],
+  ["ellipse", "Ellipse", "O"],
+  ["diamond", "Diamond", "D"],
+  ["line", "Line", "L"],
+  ["arrow", "Arrow", "A"],
+  ["pen", "Pencil", "P"],
+  ["text", "Text", "T"],
+  ["note", "Note", "N"],
+  ["eraser", "Eraser", "E"],
 ];
 const WB_KEYS = Object.fromEntries(WB_TOOLS.map(([tool, , key]) => [key.toLowerCase(), tool]));
 const WB_EDITABLE = new Set(["rect", "ellipse", "diamond", "text", "note"]);
 let wbSeq = 0;
 
-// ---------------------------------------------------------------- dados
+// ---------------------------------------------------------------- data
 
 const wbClamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 
-/** A forma como o Python a recebe: números arredondados e dentro do limite. */
+/** The shape as Python receives it: rounded numbers and within the limit. */
 function wbWire(s) {
   const n = (v) => wbClamp(UI.wb.round(Number(v) || 0), -UI.wb.maxCoord, UI.wb.maxCoord);
   return {
@@ -69,14 +69,14 @@ const wbSame = (a, b) => a === b || (a.length === b.length && a.every((s, i) => 
 function wbFlush(el) {
   clearTimeout(el._timer);
   el._timer = 0;
-  if (!el._node || el._held) return; // um valor do Python espera para ser adotado: não o cobre com a lista velha
+  if (!el._node || el._held) return; // a Python value is waiting to be adopted: do not cover it with the old list
   const wire = el._shapes.map(wbWire);
   el._sent.push(JSON.stringify(wire));
   if (el._sent.length > WB_SENT_MAX) el._sent.shift();
   UI.emit(el._node.id, "change", wire);
 }
 
-/** Fim de gesto, de edição ou saída do foco: adota o valor do Python que esperava, ou manda o que está pendente. */
+/** End of gesture, of edit or loss of focus: adopts the Python value that was waiting, or sends what is pending. */
 function wbSync(el) {
   wbSettle(el);
   if (el._timer) wbFlush(el);
@@ -88,7 +88,7 @@ function wbChanged(el) {
   wbView(el);
 }
 
-/** Fecha uma mudança: `before` (a lista de antes) vira um passo de desfazer. */
+/** Closes a change: `before` (the list from before) becomes an undo step. */
 function wbRecord(el, before) {
   if (wbSame(before, el._shapes)) return;
   el._undo.push(before);
@@ -105,7 +105,7 @@ function wbStep(el, from, to) {
   wbChanged(el);
 }
 
-// ---------------------------------------------------------------- vista e desenho
+// ---------------------------------------------------------------- view and drawing
 
 function wbRender(el) {
   const ids = new Set(el._shapes.map((s) => s.id));
@@ -188,7 +188,7 @@ function wbWheel(el, ev) {
   }
 }
 
-// ---------------------------------------------------------------- seleção, ferramenta e estilo
+// ---------------------------------------------------------------- selection, tool and style
 
 function wbSelect(el, ids) {
   el._sel = ids;
@@ -264,7 +264,7 @@ function wbNudge(el, dx, dy) {
   wbRecord(el, before);
 }
 
-// ---------------------------------------------------------------- edição de texto
+// ---------------------------------------------------------------- text editing
 
 function wbEditLayout(el) {
   const s = el._shapes.find((x) => x.id === el._edit.id);
@@ -316,9 +316,9 @@ function wbEditInput(el) {
   wbEditLayout(el);
 }
 
-// ---------------------------------------------------------------- teclado
+// ---------------------------------------------------------------- keyboard
 
-const WB_COMBOS = ["z", "y", "d", "a"]; // as combinações com Ctrl que o quadro trata
+const WB_COMBOS = ["z", "y", "d", "a"]; // the Ctrl combinations the board handles
 
 function wbCombo(el, ev, k) {
   if (k === "z") return ev.shiftKey ? wbStep(el, el._redo, el._undo) : wbStep(el, el._undo, el._redo);
@@ -347,7 +347,7 @@ function wbKeydown(el, ev) {
   }
   if (el._p.readonly) return;
   if (mod) {
-    if (!WB_COMBOS.includes(k.toLowerCase())) return; // o resto (Ctrl+K etc.) é da app
+    if (!WB_COMBOS.includes(k.toLowerCase())) return; // the rest (Ctrl+K etc.) belongs to the app
     ev.preventDefault();
     return wbCombo(el, ev, k.toLowerCase());
   }
@@ -362,7 +362,7 @@ function wbKeydown(el, ev) {
   if (WB_KEYS[k.toLowerCase()]) wbSetTool(el, WB_KEYS[k.toLowerCase()]);
 }
 
-// ---------------------------------------------------------------- montagem
+// ---------------------------------------------------------------- mount
 
 function wbButton(icon, label, onClick, cls = "ui-wb-btn") {
   const b = UI.h("button", cls);
@@ -377,7 +377,7 @@ function wbButton(icon, label, onClick, cls = "ui-wb-btn") {
 function wbToolbar(el, icons) {
   const bar = UI.h("div", "ui-wb-bar ui-wb-tools");
   bar.setAttribute("role", "toolbar");
-  bar.setAttribute("aria-label", "Ferramentas do quadro");
+  bar.setAttribute("aria-label", "Board tools");
   el._toolBtns = {};
   for (const [tool, name, key] of WB_TOOLS) {
     const b = wbButton(icons[tool], `${name} (${key})`, () => wbSetTool(el, tool));
@@ -393,17 +393,17 @@ function wbToolbar(el, icons) {
 function wbColors(el, icons) {
   const bar = UI.h("div", "ui-wb-bar ui-wb-colors");
   bar.setAttribute("role", "toolbar");
-  bar.setAttribute("aria-label", "Cor e preenchimento");
+  bar.setAttribute("aria-label", "Color and fill");
   el._colorBtns = {};
   for (const [color, name] of WB_COLORS) {
-    const b = wbButton(null, `Cor: ${name}`, () => wbStyle(el, { _color: color }), "ui-wb-btn ui-wb-swatch");
+    const b = wbButton(null, `Color: ${name}`, () => wbStyle(el, { _color: color }), "ui-wb-btn ui-wb-swatch");
     b.dataset.color = color;
     b.append(UI.h("span", `ui-wb-dot ui-wb-c-${color}`));
     el._colorBtns[color] = b;
     bar.append(b);
   }
   bar.append(UI.h("span", "ui-wb-sep"));
-  el._fillBtn = wbButton(icons.fill, "Preenchimento", () => wbStyle(el, { _fill: !el._fill }));
+  el._fillBtn = wbButton(icons.fill, "Fill", () => wbStyle(el, { _fill: !el._fill }));
   bar.append(el._fillBtn);
   return bar;
 }
@@ -411,12 +411,12 @@ function wbColors(el, icons) {
 function wbZoomBar(el, icons) {
   const bar = UI.h("div", "ui-wb-bar ui-wb-zoom");
   bar.setAttribute("role", "toolbar");
-  bar.setAttribute("aria-label", "Zoom e histórico");
-  el._undoBtn = wbButton(icons.undo, "Desfazer (Ctrl+Z)", () => wbStep(el, el._undo, el._redo));
-  el._redoBtn = wbButton(icons.redo, "Refazer (Ctrl+Shift+Z)", () => wbStep(el, el._redo, el._undo));
+  bar.setAttribute("aria-label", "Zoom and history");
+  el._undoBtn = wbButton(icons.undo, "Undo (Ctrl+Z)", () => wbStep(el, el._undo, el._redo));
+  el._redoBtn = wbButton(icons.redo, "Redo (Ctrl+Shift+Z)", () => wbStep(el, el._redo, el._undo));
   el._zoomLabel = wbButton(
     null,
-    "Zoom 100%: voltar a 100%",
+    "Zoom 100%: back to 100%",
     () => {
       wbZoomBy(el, 1 / el._view.z);
     },
@@ -424,8 +424,8 @@ function wbZoomBar(el, icons) {
   );
   const minus = wbButton(null, "Diminuir o zoom", () => wbZoomBy(el, 1 / WB_ZOOM_STEP));
   minus.append(UI.h("span", "ui-wb-glyph", "−"));
-  const plus = wbButton(icons.plus, "Aumentar o zoom", () => wbZoomBy(el, WB_ZOOM_STEP));
-  const fit = wbButton(icons.fit, "Ajustar ao conteúdo", () => wbFit(el));
+  const plus = wbButton(icons.plus, "Zoom in", () => wbZoomBy(el, WB_ZOOM_STEP));
+  const fit = wbButton(icons.fit, "Fit to content", () => wbFit(el));
   bar.append(el._undoBtn, el._redoBtn, UI.h("span", "ui-wb-sep"), minus, el._zoomLabel, plus, fit);
   return bar;
 }
@@ -496,13 +496,13 @@ UI.kind("whiteboard", {
       _edit: null,
       _space: false,
       _timer: 0,
-      _held: null, // o `shapes` que o Python mandou durante um gesto, edição ou envio pendente
+      _held: null, // the `shapes` Python sent during a gesture, edit or pending send
     });
     el._sent = [wbKey(el._shapes)];
     const ta = UI.h("textarea", "ui-wb-ta");
     ta.hidden = true;
     ta.maxLength = WB_MAX_TEXT;
-    ta.setAttribute("aria-label", "Texto da forma");
+    ta.setAttribute("aria-label", "Shape text");
     el._ta = ta;
     el.append(wbSvg(el, p.label), wbToolbar(el, icons), wbColors(el, icons), wbZoomBar(el, icons), ta);
     wbListen(el);
@@ -514,7 +514,7 @@ UI.kind("whiteboard", {
   },
   removed(el) {
     wbEditEnd(el);
-    wbSync(el); // a última mudança sai antes do nó
+    wbSync(el); // the last change goes out before the node
   },
   update(el, prop, value, node) {
     el._p = node.p;
@@ -531,8 +531,8 @@ UI.kind("whiteboard", {
 const wbShapes = (list) => (list || []).map((s) => ({ ...wbWire(s) }));
 
 /**
- * O Python devolveu `shapes`: o eco do que a página mandou não repinta nem perde a seleção. Um valor diferente é
- * dele e ganha da edição local; se há gesto ou edição em curso, espera o fim (`wbSettle`).
+ * Python returned `shapes`: the echo of what the page sent neither repaints nor loses the selection. A different value is
+ * Python's and wins over the local edit; if a gesture or edit is in progress, waits for the end (`wbSettle`).
  */
 function wbAdopt(el, value) {
   const incoming = wbShapes(value);
@@ -549,7 +549,7 @@ function wbSettle(el) {
   if (!el._held || el._busy || el._edit) return;
   const incoming = el._held;
   el._held = null;
-  clearTimeout(el._timer); // a mudança local pendente perde para o valor do Python
+  clearTimeout(el._timer); // the pending local change loses to Python's value
   el._timer = 0;
   el._sent = [wbKey(incoming)];
   if (wbKey(incoming) === wbKey(el._shapes)) return;

@@ -43,7 +43,7 @@ def test_markdown_fence_uses_highlight_and_copy():
     assert 'class="tk-c"' in out
     assert 'class="tk-s"' in out
     assert 'class="tk-n"' in out
-    assert 'aria-label="Copiar código"' in out
+    assert 'aria-label="Copy code"' in out
     assert "<p>depois</p>" in out
 
 

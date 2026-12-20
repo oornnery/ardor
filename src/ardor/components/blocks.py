@@ -185,7 +185,7 @@ class BlockEditor(Node):
         blocks: Any,
         *,
         on_change: Handler | None = None,
-        placeholder: str = "Digite “/” para ver os blocos",
+        placeholder: str = "Type “/” to see the blocks",
         readonly: bool = False,
         **props: Any,
     ) -> None:

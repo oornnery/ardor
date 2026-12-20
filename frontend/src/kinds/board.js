@@ -1,7 +1,7 @@
-// Quadros: Kanban (cartões arrastáveis) e Tour (passo a passo sobre a página).
+// Boards: Kanban (draggable cards) and Tour (step by step over the page).
 
-const KANBAN_START = 4; // px de arrasto antes de o cartão sair do lugar
-const KANBAN_SETTLE = 600; // ms até refazer o quadro com os dados do Python, se ele não respondeu ao movimento
+const KANBAN_START = 4; // px of drag before the card leaves its place
+const KANBAN_SETTLE = 600; // ms until the board is rebuilt from Python's data, if it did not answer the move
 
 const kanbanFind = (cols, id) => {
   for (const [ci, col] of cols.entries()) {
@@ -15,7 +15,7 @@ const kanbanCopy = (cols) => cols.map((col) => ({ ...col, cards: col.cards.slice
 
 function kanbanSay(el, text) {
   el._live.textContent = "";
-  // o texto igual ao anterior só é lido de novo se o nó mudar
+  // text equal to the previous one is only read again if the node changes
   requestAnimationFrame(() => {
     el._live.textContent = text;
   });
@@ -39,7 +39,7 @@ function kanbanCardEl(el, card) {
   if (card.description) box.append(UI.h("p", "ui-kanban-card-text", card.description));
   if (card.badge) box.append(UI.h("span", `ui-badge ${card.tone || "secondary"}`, card.badge));
   if (p.movable) {
-    box.setAttribute("aria-roledescription", "cartão arrastável");
+    box.setAttribute("aria-roledescription", "draggable card");
     box.addEventListener("pointerdown", (ev) => kanbanPointer(el, box, ev));
   }
   box.addEventListener("keydown", (ev) => kanbanKey(el, box, ev));
@@ -65,7 +65,7 @@ function kanbanRender(el) {
       list.setAttribute("role", "list");
       list.setAttribute("aria-label", col.title);
       list.append(...col.cards.map((card) => kanbanCardEl(el, card)));
-      if (!col.cards.length) list.append(UI.h("div", "ui-kanban-empty", "Sem cartões"));
+      if (!col.cards.length) list.append(UI.h("div", "ui-kanban-empty", "No cards"));
       sec.append(head, list);
       return sec;
     }),
@@ -77,7 +77,7 @@ function kanbanRender(el) {
   el._rendering = false;
 }
 
-// Se o Python não respondeu ao movimento (handler que ignora), volta ao que ele mandou por último.
+// If Python did not answer the move (a handler that ignores it), go back to what it sent last.
 function kanbanSettle(el) {
   clearTimeout(el._settle);
   el._settle = setTimeout(() => {
@@ -91,11 +91,11 @@ function kanbanEmit(el, id, ci, ki) {
   kanbanSettle(el);
 }
 
-// ---- teclado: Espaço pega e solta, setas movem, Esc cancela
+// ---- keyboard: Space picks up and drops, arrows move, Esc cancels
 
 function kanbanHolds(el, card, [ci, ki]) {
   const col = el._cols[ci];
-  return `Cartão ${card.title}, posição ${ki + 1} de ${col.cards.length} em ${col.title}.`;
+  return `Card ${card.title}, position ${ki + 1} of ${col.cards.length} in ${col.title}.`;
 }
 
 function kanbanGrabMove(el, key) {
@@ -122,11 +122,14 @@ function kanbanDrop(el, cancel) {
   if (cancel || (ci === g.from[0] && ki === g.from[1])) {
     el._cols = kanbanCopy(el._node.p.columns);
     kanbanRender(el);
-    kanbanSay(el, cancel ? `Movimento cancelado. ${card.title} voltou ao lugar.` : `${card.title} não mudou de lugar.`);
+    kanbanSay(
+      el,
+      cancel ? `Move cancelled. ${card.title} returned to its place.` : `${card.title} did not change place.`,
+    );
     return;
   }
   kanbanRender(el);
-  kanbanSay(el, `${kanbanHolds(el, card, [ci, ki])} Solto.`);
+  kanbanSay(el, `${kanbanHolds(el, card, [ci, ki])} Dropped.`);
   kanbanEmit(el, g.id, ci, ki);
 }
 
@@ -155,7 +158,7 @@ function kanbanKey(el, card, ev) {
       card.classList.add("grabbed");
       kanbanSay(
         el,
-        `${kanbanHolds(el, el._cols[at[0]].cards[at[1]], at)} Pego. Setas movem, espaço solta, Esc cancela.`,
+        `${kanbanHolds(el, el._cols[at[0]].cards[at[1]], at)} Picked up. Arrows move, space drops, Esc cancels.`,
       );
     } else if (arrow) {
       ev.preventDefault();
@@ -166,13 +169,13 @@ function kanbanKey(el, card, ev) {
   if (arrow) kanbanGrabMove(el, ev.key);
   else if (ev.key === " " || ev.key === "Enter") kanbanDrop(el, false);
   else if (ev.key === "Escape") {
-    ev.stopPropagation(); // não fecha o diálogo em volta
+    ev.stopPropagation(); // does not close the surrounding dialog
     kanbanDrop(el, true);
   } else return;
   ev.preventDefault();
 }
 
-// ---- ponteiro: o cartão segue o mouse; os vizinhos abrem espaço (sem o arrastar nativo, que trava o Qt)
+// ---- pointer: the card follows the mouse; the neighbors make room (without native drag, which freezes Qt)
 
 function kanbanPointer(el, card, ev) {
   if (ev.button !== 0 || el._grab) return;
@@ -191,7 +194,7 @@ function kanbanPointer(el, card, ev) {
   const move = (e) => {
     if (e.type === "scroll") e = last;
     last = e;
-    // a página rolou no meio do arrasto: as caixas foram medidas no início, então desconta o quanto o quadro andou
+    // the page scrolled mid-drag: boxes were measured at the start, so subtract how far the board moved
     const now = cols[0].getBoundingClientRect();
     const dx = e.clientX - ev.clientX - (now.left - rects[0].left);
     const dy = e.clientY - ev.clientY - (now.top - rects[0].top);
@@ -235,10 +238,10 @@ function kanbanPointer(el, card, ev) {
       card.classList.remove("dragging");
       return;
     }
-    // encaixa no lugar novo e espera o Python mandar o quadro na ordem nova
+    // snaps into the new place and waits for Python to send the board in the new order
     const others = items[to[0]].filter((c) => c !== card);
     const list = lists[to[0]].getBoundingClientRect();
-    const now = cols[0].getBoundingClientRect(); // as caixas são as do início: tira o que a página rolou
+    const now = cols[0].getBoundingClientRect(); // the boxes are the ones from the start: subtract what the page scrolled
     const left = list.left - (now.left - rects[0].left);
     const prev = others[to[1] - 1];
     const top = prev
@@ -266,9 +269,9 @@ UI.kind("kanban", {
     live.setAttribute("aria-atomic", "true");
     el.append(board, live);
     Object.assign(el, { _board: board, _live: live, _cols: kanbanCopy(node.p.columns), _grab: null });
-    el._node = node; // o primeiro desenho já precisa do nó (o núcleo o repõe depois)
+    el._node = node; // the first draw already needs the node (the core restores it later)
     kanbanRender(el);
-    // sai do foco com um cartão pego: solta de volta ao lugar
+    // focus leaves with a card picked up: drops it back in place
     el.addEventListener("focusout", (ev) => {
       if (el._grab && !el._rendering && ev.relatedTarget?.dataset?.card !== el._grab.id) kanbanDrop(el, true);
     });
@@ -286,8 +289,8 @@ UI.kind("kanban", {
 
 // ---------------------------------------------------------------- Tour
 
-const TOUR_PAD = 6; // px de folga do recorte em volta do alvo
-const TOUR_GAP = 14; // px entre o alvo e o balão
+const TOUR_PAD = 6; // px of slack of the cutout around the target
+const TOUR_GAP = 14; // px between the target and the bubble
 
 function tourTarget(name) {
   return document.getElementById(name) || document.querySelector(`[data-key="${CSS.escape(name)}"]`);
@@ -327,16 +330,16 @@ function tourCard(el, step, at, total) {
   text.id = `ui-tour-${id}-text`;
   text.hidden = !step.text;
   const last = at === total - 1;
-  const skip = tourButton("Pular", "ghost", () => UI.emit(id, "close"));
+  const skip = tourButton("Skip", "ghost", () => UI.emit(id, "close"));
   skip.hidden = last;
-  const back = tourButton("Voltar", "outline", () => UI.emit(id, "step", at - 1));
+  const back = tourButton("Back", "outline", () => UI.emit(id, "step", at - 1));
   back.hidden = at === 0;
-  const next = tourButton(last ? "Concluir" : "Próximo", "default", () =>
+  const next = tourButton(last ? "Finish" : "Next", "default", () =>
     last ? UI.emit(id, "close") : UI.emit(id, "step", at + 1),
   );
   next.dataset.primary = "";
   const foot = UI.h("div", "ui-tour-foot");
-  foot.append(UI.h("span", "ui-tour-count", `${at + 1} de ${total}`), UI.h("div", "ui-tour-actions"));
+  foot.append(UI.h("span", "ui-tour-count", `${at + 1} of ${total}`), UI.h("div", "ui-tour-actions"));
   foot.lastChild.append(skip, back, next);
   el._card.replaceChildren(title, text, foot);
   el._card.setAttribute("aria-labelledby", title.id);
@@ -370,12 +373,12 @@ function tourOpen(el) {
   if (!el.matches(":popover-open")) {
     el._prev = document.activeElement;
     el.showPopover();
-    // removido da árvore com o tour aberto: o primeiro resize/scroll/foco solta os ouvintes
+    // removed from the tree with the tour open: the first resize/scroll/focus drops the listeners
     el._watch = () => (el.isConnected ? requestAnimationFrame(() => tourPlace(el)) : tourClose(el));
     window.addEventListener("resize", el._watch);
     window.addEventListener("scroll", el._watch, true);
     document.addEventListener("focusin", el._trap);
-    document.addEventListener("keydown", el._key); // clique no fundo leva o foco ao body: o teclado segue valendo
+    document.addEventListener("keydown", el._key); // a click on the backdrop moves focus to body: the keyboard still works
   }
   el._target?.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
   tourPlace(el);
@@ -410,13 +413,13 @@ UI.kind("tour", {
     el.append(spot, card);
     el._node = node;
     Object.assign(el, { _spot: spot, _card: card });
-    // o foco que escapar do balão (clique no fundo, Tab) volta para ele
+    // focus that escapes the bubble (click on the backdrop, Tab) returns to it
     el._trap = (ev) => {
       if (!el.isConnected) tourClose(el);
       else if (!card.contains(ev.target)) card.querySelector("[data-primary]")?.focus();
     };
     el._key = (ev) => (el.isConnected ? tourKey(el, ev) : tourClose(el));
-    // aberto pela app: espera entrar na página (showPopover pede um elemento conectado)
+    // opened by the app: waits to enter the page (showPopover needs a connected element)
     requestAnimationFrame(() => el.isConnected && tourSync(el));
     return el;
   },

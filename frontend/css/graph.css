@@ -1,4 +1,4 @@
-/* Graph: grafo de notas em canvas; a lista escondida dá teclado e leitor de tela. */
+/* Graph: note graph on a canvas; the hidden list gives keyboard and screen reader access. */
 @layer components {
   .ui-graph {
     position: relative;

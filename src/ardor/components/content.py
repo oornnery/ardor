@@ -346,7 +346,7 @@ class Alert(Node):
         tone: AlertTone = "default",
         icon: str | None = None,
         on_close: Handler | None = None,
-        close_label: str = "Fechar aviso",
+        close_label: str = "Close alert",
         **props: Any,
     ) -> None:
         super().__init__(
@@ -398,7 +398,7 @@ class Spinner(Node):
 
     kind = "spinner"
 
-    def __init__(self, *, label: str = "Carregando", **props: Any) -> None:
+    def __init__(self, *, label: str = "Loading", **props: Any) -> None:
         super().__init__(label=label, **props)
 
 

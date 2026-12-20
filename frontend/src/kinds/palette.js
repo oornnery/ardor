@@ -1,15 +1,15 @@
-// Sobreposição: paleta de comandos.
+// Overlay: command palette.
 
 // ---------------------------------------------------------------- CommandPalette
 
-const PALETTE_QUERY_DEBOUNCE_MS = 150; // pausa na digitação antes de mandar o texto ao Python (`on_query`)
-const PALETTE_QUERY_MAX = 200; // o mesmo limite do Python
+const PALETTE_QUERY_DEBOUNCE_MS = 150; // typing pause before sending the text to Python (`on_query`)
+const PALETTE_QUERY_MAX = 200; // the same limit as Python
 
 function paletteText(value) {
   return String(value).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 }
 
-// MenuLabel abre um grupo; o grupo (e o título) some quando a busca não deixa nenhum item dele
+// MenuLabel opens a group; the group (and its title) goes away when the search leaves none of its items
 function paletteGroups(items, query) {
   const groups = [];
   let group = { label: null, items: [] };
@@ -43,7 +43,7 @@ function renderPalette(el) {
   let filtered = groups.flatMap((g) => g.items);
   const typed = el._input.value.trim();
   if (!filtered.length && typed && el._node.p.submit_label) {
-    // `on_submit`: sem item que case, uma linha usa o texto
+    // `on_submit`: with no matching item, a row uses the text
     const text = el._node.p.submit_label.replace("{query}", typed);
     filtered = [{ i: "submit", text, submit: true }];
     groups = [{ label: null, items: filtered }];
@@ -75,9 +75,9 @@ function paletteFooter() {
   const foot = UI.h("div", "ui-palette-footer");
   foot.setAttribute("aria-hidden", "true");
   for (const [keys, text] of [
-    [["up", "down"], "mover"],
-    [["Enter"], "abrir"],
-    [["Esc"], "fechar"],
+    [["up", "down"], "move"],
+    [["Enter"], "open"],
+    [["Esc"], "close"],
   ]) {
     const hint = UI.h("span", "ui-palette-hint");
     hint.append(...keys.map(UI.kbd), text);
@@ -86,7 +86,7 @@ function paletteFooter() {
   return foot;
 }
 
-// `on_query`: manda o texto depois da pausa; `now` manda já (ao fechar, para o Python não ficar com o texto velho)
+// `on_query`: sends the text after the pause; `now` sends at once (on close, so Python is not left with the old text)
 function queryPalette(el, now = false) {
   clearTimeout(el._queryTimer);
   const send = () => {
@@ -123,7 +123,7 @@ function paletteKey(el, ev) {
   }
 }
 
-// Ctrl+K / ⌘K abre a paleta montada, sem a app registrar nada; um `keys={"ctrl+k": ...}` da app tem prioridade.
+// Ctrl+K / ⌘K opens the mounted palette, without the app registering anything; an app `keys={"ctrl+k": ...}` takes priority.
 document.addEventListener("keydown", (ev) => {
   if (ev.key.toLowerCase() !== "k" || !(ev.ctrlKey || ev.metaKey) || ev.altKey || ev.shiftKey) return;
   if (UI.keys.has("ctrl+k") || UI.keys.has("meta+k")) return;
@@ -137,14 +137,14 @@ UI.kind("command-palette", {
   leave: true,
   create(node) {
     const el = UI.h("dialog", "ui-modal ui-palette");
-    el.setAttribute("aria-label", node.p.placeholder || "Buscar comandos");
+    el.setAttribute("aria-label", node.p.placeholder || "Search commands");
     const search = UI.h("div", "ui-palette-search");
     if (node.p.search_icon) search.append(UI.icon(node.p.search_icon, 16));
     const input = UI.h("input", "ui-palette-input");
     input.type = "text";
-    input.placeholder = node.p.placeholder || "Buscar...";
+    input.placeholder = node.p.placeholder || "Search...";
     input.maxLength = PALETTE_QUERY_MAX;
-    input.setAttribute("aria-label", node.p.placeholder || "Buscar");
+    input.setAttribute("aria-label", node.p.placeholder || "Search");
     input.setAttribute("role", "combobox");
     input.setAttribute("aria-expanded", "true");
     input.setAttribute("aria-controls", `ui-palette-list-${node.id}`);
@@ -153,7 +153,7 @@ UI.kind("command-palette", {
     const list = UI.h("div", "ui-palette-list");
     list.id = `ui-palette-list-${node.id}`;
     list.setAttribute("role", "listbox");
-    const empty = UI.h("div", "ui-palette-empty", "Nenhum resultado");
+    const empty = UI.h("div", "ui-palette-empty", "No results");
     empty.hidden = true;
     el.append(search, list, empty, paletteFooter());
     el._input = input;
@@ -170,7 +170,7 @@ UI.kind("command-palette", {
     });
     el.addEventListener("close", () => {
       input.value = "";
-      queryPalette(el, true); // o Python não fica com o texto de antes
+      queryPalette(el, true); // Python is not left with the earlier text
     });
     input.addEventListener("input", () => {
       el._active = 0;

@@ -72,13 +72,13 @@ def test_description_list_rejects_bad_orientation():
 @pytest.mark.parametrize(
     ("delta", "text"),
     [
-        (timedelta(seconds=10), "agora"),
-        (timedelta(minutes=3), "há 3 min"),
-        (timedelta(hours=2), "há 2 h"),
-        (timedelta(days=1), "há 1 dia"),
-        (timedelta(days=65), "há 2 meses"),
-        (timedelta(days=800), "há 2 anos"),
-        (-timedelta(days=3), "em 3 dias"),
+        (timedelta(seconds=10), "now"),
+        (timedelta(minutes=3), "3 min ago"),
+        (timedelta(hours=2), "2 h ago"),
+        (timedelta(days=1), "1 day ago"),
+        (timedelta(days=65), "2 months ago"),
+        (timedelta(days=800), "2 years ago"),
+        (-timedelta(days=3), "in 3 days"),
     ],
 )
 def test_relative_time_text(delta, text):

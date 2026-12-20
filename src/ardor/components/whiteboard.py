@@ -171,7 +171,7 @@ class Whiteboard(Node):
         readonly: bool = False,
         grid: bool = True,
         height: int | str = "30rem",
-        label: str = "Quadro branco",
+        label: str = "Whiteboard",
         value: Any = UNSET,
         **props: Any,
     ) -> None:

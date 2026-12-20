@@ -1,14 +1,14 @@
-// Componentes que usam lib JS de terceiros (mermaid, leaflet), carregada dos pacotes extras só quando aparecem na tela.
-// O texto do usuário entra só por textContent; o único innerHTML é o SVG que o mermaid gera em modo "strict".
+// Components that use a third-party JS lib (mermaid, leaflet), loaded from the extra packages only when they show up on screen.
+// User text goes in only through textContent; the only innerHTML is the SVG mermaid generates in "strict" mode.
 
 // ---------------------------------------------------------------- mermaid
 
-const diagrams = new Set(); // elementos já desenhados: o tema muda e eles refazem
-let mermaidQueue = Promise.resolve(); // o mermaid.render não é reentrante: um por vez
+const diagrams = new Set(); // elements already drawn: the theme changes and they redraw
+let mermaidQueue = Promise.resolve(); // mermaid.render is not reentrant: one at a time
 let mermaidSeq = 0;
 
-/** Desenha `code` dentro de `el`; erro de sintaxe vira uma linha discreta no lugar do diagrama. */
-// O mermaid não entende oklch: pinta 1 pixel com a variável do tema e lê a cor de volta em hex.
+/** Draws `code` inside `el`; a syntax error becomes a discreet line in place of the diagram. */
+// mermaid does not understand oklch: paints 1 pixel with the theme variable and reads the color back as hex.
 const pixel = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
 function themeHex(name) {
   pixel.clearRect(0, 0, 1, 1);
@@ -34,7 +34,7 @@ function mermaidTheme(dark) {
 }
 
 UI.mermaid = (el, code) => {
-  const run = (el._run = (el._run || 0) + 1); // um código novo invalida o desenho que ainda está na fila
+  const run = (el._run = (el._run || 0) + 1); // new code invalidates a drawing still in the queue
   el._code = code;
   diagrams.add(el);
   mermaidQueue = mermaidQueue.then(async () => {
@@ -54,11 +54,11 @@ UI.mermaid = (el, code) => {
       el.classList.remove("error");
       el.innerHTML = svg;
     } catch (err) {
-      document.getElementById(`d${id}`)?.remove(); // o mermaid deixa um nó de apoio no body quando falha
+      document.getElementById(`d${id}`)?.remove(); // mermaid leaves a helper node in the body when it fails
       if (el._run !== run) return;
       el.classList.add("error");
       el.replaceChildren(
-        UI.h("p", "ui-mermaid-error", `Diagrama inválido: ${String(err.message || err).split("\n")[0]}`),
+        UI.h("p", "ui-mermaid-error", `Invalid diagram: ${String(err.message || err).split("\n")[0]}`),
       );
     }
   });
@@ -90,7 +90,7 @@ UI.kind("mermaid", {
   },
 });
 
-// O Markdown manda ```mermaid como <div class="ui-mermaid" data-mermaid="...">: aqui vira diagrama.
+// Markdown sends ```mermaid as <div class="ui-mermaid" data-mermaid="...">: here it becomes a diagram.
 const markdown = UI.kinds.markdown;
 const mdCreate = markdown.create;
 const mdUpdate = markdown.update;
@@ -108,18 +108,18 @@ markdown.update = (el, prop, value, node) => {
   return handled;
 };
 
-// ---------------------------------------------------------------- mapa (leaflet)
+// ---------------------------------------------------------------- map (leaflet)
 
 const TILES = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
 const ATTRIBUTION =
   '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> contributors';
 
-/** Põe os marcadores de `el._view.markers` no mapa. Cada um: [lat, lon, rótulo]. */
+/** Puts the markers of `el._view.markers` on the map. Each one: [lat, lon, label]. */
 function drawMarkers(el) {
   el._layer.clearLayers();
   el._view.markers.forEach(([lat, lon, label], index) => {
-    const marker = L.marker([lat, lon], { title: label || undefined, alt: label || "Marcador" });
-    if (label) marker.bindPopup(UI.h("span", "", label)); // elemento, não string: o texto não vira HTML
+    const marker = L.marker([lat, lon], { title: label || undefined, alt: label || "Marker" });
+    if (label) marker.bindPopup(UI.h("span", "", label)); // element, not string: the text does not become HTML
     marker.on("click", () => UI.emit(el._node.id, "marker", index));
     el._layer.addLayer(marker);
   });
@@ -143,7 +143,7 @@ UI.kind("map", {
   create(node) {
     const el = UI.h("div", "ui-map");
     el.setAttribute("role", "region");
-    el.setAttribute("aria-label", node.p.label || "Mapa");
+    el.setAttribute("aria-label", node.p.label || "Map");
     el._view = { center: node.p.center, zoom: node.p.zoom, markers: node.p.markers || [] };
     UI.load("leaflet")
       .then(() => startMap(el))
@@ -152,12 +152,12 @@ UI.kind("map", {
   },
   update(el, prop, value) {
     if (prop === "label") {
-      el.setAttribute("aria-label", value || "Mapa");
+      el.setAttribute("aria-label", value || "Map");
       return true;
     }
     if (!["center", "zoom", "markers"].includes(prop)) return false;
     el._view[prop] = prop === "markers" ? value || [] : value;
-    if (!el._map) return true; // a lib ainda carrega: startMap lê o _view atual
+    if (!el._map) return true; // the lib is still loading: startMap reads the current _view
     if (prop === "markers") drawMarkers(el);
     else el._map.setView(el._view.center, el._view.zoom, { animate: false });
     return true;

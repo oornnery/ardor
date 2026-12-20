@@ -45,9 +45,9 @@ def _extensions(accept: tuple[str, ...]) -> set[str]:
 def _refusal(file: dict[str, Any], accept: tuple[str, ...], max_size: int | None) -> str | None:
     """Por que um arquivo não serve (tipo fora de `accept`, maior que `max_size`), ou None."""
     if not _fits(file, accept):
-        return f"tipo não aceito ({', '.join(accept)})"
+        return f"type not accepted ({', '.join(accept)})"
     if max_size is not None and file["size"] > max_size:
-        return f"maior que {_size_text(max_size)}"
+        return f"larger than {_size_text(max_size)}"
     return None
 
 
@@ -85,7 +85,7 @@ class FileUpload(Node):
         multiple: bool = False,
         accept: Iterable[str] = (),
         max_size: int | None = None,
-        title: str = "Solte os arquivos aqui",
+        title: str = "Drop files here",
         description: str | None = None,
         disabled: bool | None = None,
         **props: Any,
@@ -94,7 +94,7 @@ class FileUpload(Node):
         if max_size is not None and (isinstance(max_size, bool) or max_size <= 0):
             raise ValueError("FileUpload: max_size é um número de bytes maior que zero")
         rows = _rows(files)
-        hint = description or ", ".join([*types, *([f"até {_size_text(max_size)}"] if max_size else [])])
+        hint = description or ", ".join([*types, *([f"up to {_size_text(max_size)}"] if max_size else [])])
         super().__init__(
             files=rows or None,
             title=title,
@@ -114,11 +114,11 @@ class FileUpload(Node):
             if off:
                 return
             if len(files) > 1 and not multiple:
-                toast("Escolha um arquivo só")
+                toast("Choose a single file")
                 return
             refused = [(f["name"], why) for f in files if (why := _refusal(f, types, max_size))]
             if refused:
-                toast("Arquivo recusado", description="; ".join(f"{name}: {why}" for name, why in refused))
+                toast("File rejected", description="; ".join(f"{name}: {why}" for name, why in refused))
             if good := tuple(f for f in files if not _refusal(f, types, max_size)):
                 deliver(on_files, good)
 
@@ -126,7 +126,7 @@ class FileUpload(Node):
             receive(state, tuple(_file_info(p) for p in _accepted(paths, ())[:_MAX_FILES]))
 
         extensions = sorted(_extensions(types))
-        filters = (f"Arquivos ({';'.join(f'*{e}' for e in extensions)})",) if extensions else ()
+        filters = (f"Files ({';'.join(f'*{e}' for e in extensions)})",) if extensions else ()
         self.on("files", receive, clean=_clean_files)  # colar/soltar na página: só o que ela sabe, nunca o caminho
         self.on("pick", lambda state: None if off else open_file(picked, types=filters, multiple=multiple))
         self.on("drop", lambda state, paths: picked(state, paths))
@@ -150,7 +150,7 @@ class TransferList(Node):
         value: Any = (),
         *,
         on_change: Handler | None = None,
-        titles: tuple[str, str] = ("Disponíveis", "Escolhidos"),
+        titles: tuple[str, str] = ("Available", "Chosen"),
         searchable: bool = True,
         disabled: bool | None = None,
         **props: Any,

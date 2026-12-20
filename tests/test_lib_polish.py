@@ -15,7 +15,7 @@ class S(State):
 
 
 def view(s: S):
-    yield Appearance(S.look, labels={"title": "Appearance", "light": "Light"}, key="look")
+    yield Appearance(S.look, labels={"title": "Look", "light": "Bright"}, key="look")
     yield Appearance(S.look, key="look-pt")
     yield Resizable(Text("a"), Text("b"), stack_below="40rem", key="split")
     yield Resizable(Text("a"), Text("b"), stack_below=640, key="split-px")
@@ -31,14 +31,14 @@ def make() -> Tester:
     return Tester(App(S(), view))
 
 
-def test_appearance_labels_merge_with_portuguese_defaults():
+def test_appearance_labels_merge_with_defaults():
     t = make()
     labels = t.find("look").props["labels"]
-    assert labels["title"] == "Appearance"
-    assert labels["mode"] == "Modo"
-    assert t.find("look").props["modes"][0][1] == "Light"
-    assert t.find("look").props["modes"][1][1] == "Escuro"
-    assert t.find("look-pt").props["labels"]["title"] == "Aparência"
+    assert labels["title"] == "Look"
+    assert labels["mode"] == "Mode"
+    assert t.find("look").props["modes"][0][1] == "Bright"
+    assert t.find("look").props["modes"][1][1] == "Dark"
+    assert t.find("look-pt").props["labels"]["title"] == "Appearance"
 
 
 def test_appearance_labels_are_validated():

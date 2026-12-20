@@ -1,11 +1,11 @@
-// FlowEditor, parte 3: criar nó (menu "Adicionar"), renomear nó, editar o rótulo do cabo e voltar ao que o Python
-// tem quando ele recusa a mudança. O resto do editor está em flow.js.
+// FlowEditor, part 3: create a node ("Add" menu), rename a node, edit a wire label and go back to what Python
+// has when it refuses the change. The rest of the editor is in flow.js.
 
-const FLOW_SETTLE = 600; // ms até refazer o fluxo com os dados do Python, se ele não confirmou a mudança
-const FLOW_MAX_TEXT = 200; // caracteres de título e de rótulo; o Python recusa mais (MAX_TEXT em components/flow.py)
-const FLOW_NEW_H = 64; // px de altura contada para centrar o nó novo antes de ele ser medido
+const FLOW_SETTLE = 600; // ms until the flow is rebuilt from Python's data, if it did not confirm the change
+const FLOW_MAX_TEXT = 200; // characters of title and label; Python refuses more (MAX_TEXT in components/flow.py)
+const FLOW_NEW_H = 64; // px of height assumed to center the new node before it is measured
 
-/** O JSON com as chaves em ordem fixa: nó criado pela página e o mesmo nó vindo do Python comparam iguais. */
+/** The JSON with keys in a fixed order: a node created by the page and the same node coming from Python compare equal. */
 function flowCanon(m) {
   const sort = (_k, v) =>
     v && typeof v === "object" && !Array.isArray(v)
@@ -14,7 +14,7 @@ function flowCanon(m) {
   return JSON.stringify(m, sort);
 }
 
-/** O fluxo como o Python mandou por último. Os patches chegam um prop por vez: cabo para nó que saiu fica de fora. */
+/** The flow as Python last sent it. Patches arrive one prop at a time: a wire to a node that left stays out. */
 function flowServer(el) {
   const p = el._node.p;
   const ids = new Set(p.nodes.map((n) => n.id));
@@ -22,7 +22,7 @@ function flowServer(el) {
   return { nodes: structuredClone(p.nodes), edges: structuredClone(edges) };
 }
 
-// Se o Python não confirmou a mudança (handler que ignora, ou `ValueError`), volta ao que ele tem e avisa.
+// If Python did not confirm the change (a handler that ignores it, or `ValueError`), go back to what it has and warn.
 function flowSettle(el) {
   clearTimeout(el._settle);
   el._settle = setTimeout(() => {
@@ -34,11 +34,11 @@ function flowSettle(el) {
     el._selN = new Set([...el._selN].filter((id) => el._m.nodes.some((n) => n.id === id)));
     el._selE = new Set([...el._selE].filter((id) => el._m.edges.some((e) => e.id === id)));
     flowRender(el);
-    flowSay(el, "Mudança recusada: o fluxo voltou ao que o Python tem.");
+    flowSay(el, "Change refused: the flow went back to what Python has.");
   }, FLOW_SETTLE);
 }
 
-// ---------------------------------------------------------------- criar nó
+// ---------------------------------------------------------------- create node
 
 function flowNewId(el) {
   const used = new Set([...el._m.nodes, ...el._node.p.nodes].map((n) => n.id));
@@ -47,7 +47,7 @@ function flowNewId(el) {
   return `n${n}`;
 }
 
-/** Cria um nó do modelo `model` com o canto em `at` (mundo); entra no desfazer e é validado no Python. */
+/** Creates a node of model `model` with its corner at `at` (world); enters the undo history and is validated in Python. */
 function flowAddNode(el, model, at) {
   const before = flowSnapshot(el);
   const id = flowNewId(el);
@@ -59,10 +59,10 @@ function flowAddNode(el, model, at) {
   flowCommit(el, before);
   flowSelect(el, [id]);
   el._cards.get(id)?.focus({ preventScroll: true });
-  flowSay(el, `Nó adicionado: ${title}`);
+  flowSay(el, `Node added: ${title}`);
 }
 
-/** O centro da vista, no mundo, menos meio cartão: onde nasce o nó do botão "Adicionar". */
+/** The center of the view, in the world, minus half a card: where the node of the "Add" button is born. */
 function flowCenterAt(el) {
   const v = el._v;
   return {
@@ -71,14 +71,14 @@ function flowCenterAt(el) {
   };
 }
 
-/** Menu de modelos. `at` é o ponto do mundo do nó novo; `point` (tela) abre o menu no clique, senão sob o botão. */
+/** Model menu. `at` is the world point of the new node; `point` (screen) opens the menu at the click, otherwise under the button. */
 function flowAddMenu(el, at, point) {
   const models = el._node.p.palette;
   if (!models?.length || !el._node.p.editable) return;
   const panel = UI.h("div", "ui-menu ui-flow-menu");
   panel.setAttribute("popover", "auto");
   panel.setAttribute("role", "menu");
-  panel.setAttribute("aria-label", "Adicionar nó");
+  panel.setAttribute("aria-label", "Add node");
   panel._trigger = el._addBtn;
   panel._items = models.map((model) => {
     const item = UI.h("button", "ui-menu-item");
@@ -100,9 +100,9 @@ function flowAddMenu(el, at, point) {
   focusFirstItem(panel);
 }
 
-// ---------------------------------------------------------------- renomear
+// ---------------------------------------------------------------- rename
 
-/** Campo de texto que Enter confirma e Esc cancela; `done(valor)` recebe o texto (ou `null` se cancelou). */
+/** Text field that Enter confirms and Esc cancels; `done(value)` receives the text (or `null` if cancelled). */
 function flowField(label, value, done) {
   const input = UI.h("input", "ui-flow-input");
   input.type = "text";
@@ -130,11 +130,11 @@ function flowRename(el, id) {
   const title = el._cards.get(id)?.querySelector(".ui-flow-title");
   const node = el._by.get(id);
   if (!el._node.p.editable || !title) return;
-  const input = flowField(`Título de ${node.title}`, node.title, (value, keys) => {
+  const input = flowField(`Title of ${node.title}`, node.title, (value, keys) => {
     const before = flowSnapshot(el);
     if (value) node.title = value;
     flowRender(el);
-    if (value && flowCommit(el, before)) flowSay(el, `Nó renomeado: ${value}`);
+    if (value && flowCommit(el, before)) flowSay(el, `Node renamed: ${value}`);
     if (keys) el._cards.get(id)?.focus({ preventScroll: true });
   });
   title.replaceWith(input);
@@ -147,12 +147,12 @@ function flowEditLabel(el, edgeId) {
   if (!el._node.p.editable || !edge) return;
   const [a, b] = flowEdgePoints(el, edge);
   const { mid } = flowCurve(a, b);
-  const input = flowField("Rótulo do cabo", edge.label, (value, keys) => {
+  const input = flowField("Wire label", edge.label, (value, keys) => {
     const before = flowSnapshot(el);
     input.remove();
     if (value !== null) edge.label = value;
     flowPaint(el, keys && edgeId);
-    if (value !== null && flowCommit(el, before)) flowSay(el, value ? `Rótulo do cabo: ${value}` : "Rótulo removido");
+    if (value !== null && flowCommit(el, before)) flowSay(el, value ? `Wire label: ${value}` : "Label removed");
   });
   input.classList.add("ui-flow-label-input");
   input.style.left = `${mid.x}px`;

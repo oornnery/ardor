@@ -58,7 +58,7 @@ def test_selection_and_footer():
     assert t.state.table.selected == (1,)
     t.send("dt-table", "check_all", True)
     assert t.state.table.selected == (0, 1, 2, 3)
-    assert "4 de 4 linha(s) selecionada(s)." in t.texts()
+    assert "4 of 4 row(s) selected." in t.texts()
     t.send("dt-table", "check", [99, True])  # linha desconhecida é recusada
     assert t.state.table.selected == (0, 1, 2, 3)
 
@@ -66,7 +66,7 @@ def test_selection_and_footer():
 def test_pagination():
     t = Tester(App(Dash(), view))
     assert names(t, "paged") == ["Bia", "ana"]
-    t.click("Próxima")
+    t.click("Next")
     assert t.state.paged.page == 2
     assert names(t, "paged") == ["Caio", "Dani"]
 

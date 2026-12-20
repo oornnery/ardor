@@ -1,18 +1,18 @@
-// Whiteboard: gestos do ponteiro (pan, selecionar, mover, redimensionar, desenhar, apagar). Chamados por whiteboard.js.
+// Whiteboard: pointer gestures (pan, select, move, resize, draw, erase). Called by whiteboard.js.
 
-const WB_DRAG = 3; // px antes de o clique virar arrasto
-const WB_PEN_DIST = 3; // px de tela mínimos entre dois pontos do traço livre
-const WB_MIN_SIZE = 8; // menor lado ao redimensionar, em unidades do quadro
-const WB_SIZES = { rect: [120, 80], ellipse: [120, 80], diamond: [120, 90], note: [170, 130] }; // clique sem arrastar
+const WB_DRAG = 3; // px before the click becomes a drag
+const WB_PEN_DIST = 3; // minimum screen px between two points of the freehand stroke
+const WB_MIN_SIZE = 8; // smallest side when resizing, in board units
+const WB_SIZES = { rect: [120, 80], ellipse: [120, 80], diamond: [120, 90], note: [170, 130] }; // click without dragging
 const WB_FILLABLE = new Set(["rect", "ellipse", "diamond"]);
-const WB_MAX_SHAPES = 2000; // o mesmo limite do Python
+const WB_MAX_SHAPES = 2000; // the same limit as Python
 const WB_MAX_POINTS = 2000;
-const WB_MAX_TOTAL_POINTS = 200_000; // pontos de todos os traços do quadro, o mesmo limite do Python
+const WB_MAX_TOTAL_POINTS = 200_000; // points of all the board's strokes, the same limit as Python
 const WB_MAX_COORD = 1_000_000;
 
 const wbId = () => `s${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 
-/** O ponto do ponteiro em coordenadas do quadro (limitado ao que o Python aceita). */
+/** The pointer point in board coordinates (clamped to what Python accepts). */
 function wbPoint(el, ev) {
   const r = el._svg.getBoundingClientRect();
   const v = el._view;
@@ -24,12 +24,12 @@ const wbUsed = (list) => list.reduce((n, s) => n + s.points.length, 0);
 
 const wbPointsWarn = () =>
   UI.toast({
-    text: "Limite de pontos do quadro atingido",
-    description: "Apague traços para desenhar mais.",
+    text: "Board point limit reached",
+    description: "Erase strokes to draw more.",
     tone: "warning",
   });
 
-/** Cabem `extra` pontos a mais no quadro? Se não, avisa pela região de avisos (aria-live) e devolve `true`. */
+/** Do `extra` more points fit on the board? If not, warns through the notice region (aria-live) and returns `true`. */
 function wbPointsFull(list, extra) {
   const full = wbUsed(list) + extra.length > WB_MAX_TOTAL_POINTS;
   if (full) wbPointsWarn();
@@ -38,13 +38,13 @@ function wbPointsFull(list, extra) {
 
 const wbFar = (a, b) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) >= WB_DRAG;
 
-/** Segue o ponteiro (capturado no quadro) até soltar; `up(evento, cancelado)` fecha o gesto. */
+/** Follows the pointer (captured on the board) until release; `up(event, cancelled)` closes the gesture. */
 function wbGesture(el, ev, move, up) {
   const svg = el._svg;
   try {
     svg.setPointerCapture(ev.pointerId);
   } catch {
-    // ponteiro sintético: sem captura, os eventos seguem chegando ao quadro
+    // synthetic pointer: without capture, events keep reaching the board
   }
   el._busy = true;
   const end = (e) => {
@@ -53,7 +53,7 @@ function wbGesture(el, ev, move, up) {
     svg.removeEventListener("pointercancel", end);
     el._busy = false;
     up(e, e.type === "pointercancel");
-    wbSync(el); // já manda ao soltar, sem esperar a pausa, e adota o que o Python gravou durante o gesto
+    wbSync(el); // sends on release, without waiting for the pause, and adopts what Python stored during the gesture
   };
   svg.addEventListener("pointermove", move);
   svg.addEventListener("pointerup", end);
@@ -94,7 +94,7 @@ function wbMove(el, ev) {
   );
 }
 
-/** A caixa nova ao arrastar a alça `handle` até `p`; `keep` (Shift) mantém a proporção nos cantos. */
+/** The new box when dragging handle `handle` to `p`; `keep` (Shift) keeps the proportion at the corners. */
 function wbResized(bb, handle, p, keep) {
   let [l, t, r, b] = [bb.x, bb.y, bb.x + bb.w, bb.y + bb.h];
   if (bb.w && handle.includes("w")) l = Math.min(p.x, r - WB_MIN_SIZE);
@@ -243,7 +243,7 @@ function wbDownPen(el, ev) {
       const [p, last] = [wbPoint(el, e), path.at(-1)];
       if (path.length >= WB_MAX_POINTS || Math.hypot(p.x - last.x, p.y - last.y) * el._view.z < WB_PEN_DIST) return;
       if (used + path.length >= WB_MAX_TOTAL_POINTS) {
-        if (!warned) wbPointsWarn(); // o traço para de crescer
+        if (!warned) wbPointsWarn(); // the stroke stops growing
         warned = true;
         return;
       }
@@ -260,7 +260,7 @@ function wbDownPen(el, ev) {
   );
 }
 
-/** Texto e nota: o clique põe a forma e abre o editor. */
+/** Text and note: the click places the shape and opens the editor. */
 function wbDownPlace(el, ev) {
   if (el._shapes.length >= WB_MAX_SHAPES) return;
   const before = el._shapes;

@@ -1,17 +1,17 @@
-// Sobreposição: popover, menus, dicas, hovercard e menubar.
+// Overlay: popover, menus, tips, hovercard and menubar.
 
-/** O atalho à direita de um item de menu ou da paleta, com as teclas separadas. */
+/** The shortcut on the right of a menu or palette item, with the keys separated. */
 function menuShortcut(keys) {
   const box = UI.h("span", "ui-menu-shortcut");
   box.append(UI.kbd(keys));
   return box;
 }
 
-// Posiciona um painel `popover` junto ao gatilho (`side`: lado; `align`: start, center ou end ao longo dele),
-// ou no ponto do clique (menu de contexto). Sem espaço no lado pedido, vira para o oposto.
+// Positions a `popover` panel next to the trigger (`side`: side; `align`: start, center or end along it),
+// or at the click point (context menu). With no room on the requested side, flips to the opposite.
 function positionPanel(panel, trigger, options = {}) {
   const { point = null, gap = 4, side = "bottom", align = "start", shift = 0 } = options;
-  const rect = { width: panel.offsetWidth, height: panel.offsetHeight }; // sem o zoom de entrada
+  const rect = { width: panel.offsetWidth, height: panel.offsetHeight }; // without the enter zoom
   const vw = window.innerWidth;
   const vh = window.innerHeight;
   let left;
@@ -23,7 +23,7 @@ function positionPanel(panel, trigger, options = {}) {
     const r = trigger.getBoundingClientRect();
     const along = (start, size, own) =>
       start + (align === "center" ? (size - own) / 2 : align === "end" ? size - own : 0);
-    // [posição no lado pedido, posição no lado oposto, limite da janela nesse eixo]
+    // [position on the requested side, position on the opposite side, window limit on that axis]
     const across = (before, after, own, limit) => {
       const [want, other] =
         side === "top" || side === "left" ? [before - gap - own, after + gap] : [after + gap, before - gap - own];
@@ -57,7 +57,7 @@ UI.kind("popover", {
     trigger.type = "button";
     if (p.trigger_icon) trigger.append(UI.icon(p.trigger_icon, 16));
     if (p.trigger_text) trigger.append(UI.h("span", "", p.trigger_text));
-    else trigger.setAttribute("aria-label", p.tooltip || "Abrir");
+    else trigger.setAttribute("aria-label", p.tooltip || "Open");
     trigger.setAttribute("aria-haspopup", "dialog");
     trigger.setAttribute("aria-expanded", "false");
     const panel = UI.h("div", "ui-popover-panel");
@@ -85,7 +85,7 @@ UI.kind("popover", {
       panel.hidePopover();
       trigger.focus();
     });
-    // aberto pela app (open=): espera o gatilho entrar na página para posicionar
+    // opened by the app (open=): waits for the trigger to enter the page to position
     if (p.open) requestAnimationFrame(() => panel.isConnected && panel.showPopover());
     return el;
   },
@@ -100,10 +100,10 @@ UI.kind("popover", {
 // ---------------------------------------------------------------- menus
 
 const RADIO_DOT = '<circle cx="12" cy="12" r="5" fill="currentColor"/>';
-const SUB_OPEN_DELAY = 100; // ms com o mouse no item antes de abrir o submenu
-const SUB_CLOSE_DELAY = 150; // ms antes de fechar o submenu ao passar para outro item (dá tempo de ir até ele)
-const SUB_GRACE_MS = 300; // ms que o ponteiro tem para chegar ao submenu cruzando outros itens
-const SUB_GRACE_PX = 8; // folga acima e abaixo do submenu na zona de tolerância
+const SUB_OPEN_DELAY = 100; // ms with the mouse on the item before opening the submenu
+const SUB_CLOSE_DELAY = 150; // ms before closing the submenu when moving to another item (leaves time to reach it)
+const SUB_GRACE_MS = 300; // ms the pointer has to reach the submenu while crossing other items
+const SUB_GRACE_PX = 8; // slack above and below the submenu in the tolerance zone
 const MENU_ROLES = { check: "menuitemcheckbox", radio: "menuitemradio" };
 
 function menuButton(panel, host, item, root) {
@@ -151,7 +151,7 @@ function renderMenu(panel, host, node, root = null) {
   panel._shape = menuShape(node.p.items);
 }
 
-// o formato dos itens sem o estado de marcação: se só ele mudou, basta atualizar os ✓ no lugar
+// the shape of the items without the checked state: if only that changed, just update the ✓ in place
 const menuShape = (items) => JSON.stringify(items, (key, value) => (key === "checked" ? undefined : value));
 
 function syncMenu(panel, host, items) {
@@ -171,7 +171,7 @@ function syncMenu(panel, host, items) {
 
 function menuClick(panel, host, btn, item) {
   if (!item.mode) return activateMenu(panel, host, item);
-  // marcar e escolher não fecham o menu; o novo estado volta do Python
+  // check and choose do not close the menu; the new state comes back from Python
   const data = item.mode === "check" ? btn.getAttribute("aria-checked") !== "true" : undefined;
   UI.emit(host._node.id, `item:${item.i}`, data);
 }
@@ -184,19 +184,19 @@ function activateMenu(panel, host, item) {
   UI.emit(host._node.id, `item:${item.i}`);
 }
 
-// O ponteiro está indo para o submenu aberto? Dentro do triângulo entre o último ponto e a borda do submenu.
+// Is the pointer heading to the open submenu? Inside the triangle between the last point and the submenu edge.
 function towardSub(panel, ev) {
   const from = panel._lastPoint;
   const sub = panel._openSub;
   if (!from || !sub) return false;
   const r = sub.getBoundingClientRect();
-  const x = r.left > from.x ? r.left : r.right; // borda do submenu virada para o ponteiro
+  const x = r.left > from.x ? r.left : r.right; // submenu edge facing the pointer
   const side = (ay, by) => (x - from.x) * (ev.clientY - ay) - (by - ay) * (ev.clientX - from.x);
   const moving = Math.abs(ev.clientX - from.x) > 0 && Math.sign(ev.clientX - from.x) === Math.sign(x - from.x);
   return moving && side(from.y, r.top - SUB_GRACE_PX) >= 0 !== side(from.y, r.bottom + SUB_GRACE_PX) >= 0;
 }
 
-// Painel raiz fechou: nenhum timer de submenu pode abrir nada depois.
+// Root panel closed: no submenu timer may open anything afterward.
 function menuClosed(panel) {
   clearTimeout(panel._subTimer);
   panel._lastPoint = null;
@@ -207,7 +207,7 @@ function menuHover(panel, btn, item, ev) {
   const open = item.sub && !item.disabled;
   if (!open && !panel._openSub) return;
   if (btn._sub !== panel._openSub && towardSub(panel, ev)) {
-    // a caminho do submenu: espera o ponteiro chegar; se parar aqui, vale este item
+    // on the way to the submenu: waits for the pointer to arrive; if it stops here, this item counts
     panel._subTimer = setTimeout(() => menuHover(panel, btn, item, { clientX: NaN, clientY: NaN }), SUB_GRACE_MS);
     return;
   }
@@ -229,7 +229,7 @@ function menuSubOpen(panel, btn, focus) {
 
 function menuSub(panel, host, btn, item, root) {
   const sub = UI.h("div", "ui-menu");
-  sub.setAttribute("popover", "auto"); // dentro do painel pai: abrir o submenu não fecha o pai
+  sub.setAttribute("popover", "auto"); // inside the parent panel: opening the submenu does not close the parent
   sub.setAttribute("role", "menu");
   sub._trigger = btn;
   sub._root = root;
@@ -242,12 +242,12 @@ function menuSub(panel, host, btn, item, root) {
   btn.addEventListener("keydown", (ev) => {
     if (ev.key !== "ArrowRight") return;
     ev.preventDefault();
-    ev.stopPropagation(); // a barra de menus usaria a seta para trocar de menu
+    ev.stopPropagation(); // the menubar would use the arrow to switch menus
     menuSubOpen(panel, btn, true);
   });
   sub.addEventListener("pointerenter", () => clearTimeout(panel._subTimer));
   sub.addEventListener("keydown", (ev) => {
-    ev.stopPropagation(); // o painel pai não pode tratar as teclas do submenu
+    ev.stopPropagation(); // the parent panel must not handle the submenu's keys
     if (ev.key !== "ArrowLeft") return menuKeydown(sub, ev);
     ev.preventDefault();
     sub.hidePopover();
@@ -260,12 +260,12 @@ function menuSub(panel, host, btn, item, root) {
       if (panel._openSub === sub) panel._openSub = null;
       return;
     }
-    positionPanel(sub, btn, { side: "right", gap: 2, shift: -5 }); // -5: a borda e o respiro do painel
+    positionPanel(sub, btn, { side: "right", gap: 2, shift: -5 }); // -5: the panel border and breathing room
     if (sub._focus) focusFirstItem(sub);
   });
 }
 
-// Digitar uma letra foca o próximo item que começa com ela (volta ao primeiro depois do último).
+// Typing a letter focuses the next item that starts with it (wraps to the first after the last).
 function menuTypeahead(items, index, key) {
   const label = (btn) => btn.querySelector(".ui-menu-text")?.textContent.trim().toLowerCase() ?? "";
   for (let step = 1; step <= items.length; step++) {
@@ -294,7 +294,7 @@ function menuKeydown(panel, ev) {
     (panel._root || panel).hidePopover();
     return;
   } else if (ev.key.length === 1 && ev.key !== " " && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
-    if (ev.target.matches?.("input, textarea")) return; // a letra é do campo dentro do painel
+    if (ev.target.matches?.("input, textarea")) return; // the letter belongs to the field inside the panel
     next = menuTypeahead(items, index, ev.key);
     if (next < 0) return;
   } else {
@@ -308,7 +308,7 @@ function focusFirstItem(panel) {
   (panel._items || []).find((b) => !b.disabled)?.focus();
 }
 
-// Itens novos (✓ que muda): atualiza no lugar, sem fechar o menu aberto.
+// New items (a ✓ that changes): updates in place, without closing the open menu.
 function menuUpdate(el, prop, value) {
   if (prop !== "items") return false;
   syncMenu(el._panel, el, value);
@@ -393,7 +393,7 @@ UI.kind("context-menu", {
 
 const TIP_GAP = 6;
 
-// Abre depois de `delay` ao passar o mouse, na hora ao focar pelo teclado; fecha ao sair, clicar, rolar ou com Esc.
+// Opens after `delay` on mouse hover, at once on keyboard focus; closes on leave, click, scroll or Esc.
 function tooltipEvents(el, bubble) {
   let timer = null;
   const isOpen = () => bubble.matches(":popover-open");
@@ -437,7 +437,7 @@ UI.kind("tooltip", {
   },
   update(el, prop, value) {
     if (prop === "text") el.querySelector(".ui-tip-bubble").textContent = value ?? "";
-    else if (!["side", "align", "delay"].includes(prop)) return false; // lidos na hora de abrir
+    else if (!["side", "align", "delay"].includes(prop)) return false; // read at open time
     return true;
   },
   mounted(el) {
@@ -465,7 +465,7 @@ UI.kind("hovercard-content", {
   },
 });
 
-// Abre e fecha com atraso, como o Radix: passar o mouse de ardor não pisca o cartão.
+// Opens and closes with a delay, like Radix: moving the mouse across ardor does not flash the card.
 UI.kind("hovercard", {
   create() {
     const el = UI.h("span", "ui-hovercard");
@@ -502,7 +502,7 @@ function toggleHoverCard(panel, trigger, open) {
 
 // ---------------------------------------------------------------- Menubar
 
-// Um gatilho por menu (`role=menubar`, foco itinerante): só um fica no Tab, as setas andam entre eles.
+// One trigger per menu (`role=menubar`, roving focus): only one is in the Tab order, the arrows move between them.
 UI.kind("menubar", {
   leaf: true,
   create(node) {
@@ -546,7 +546,7 @@ function menubarMenu(el, node, menu, m) {
     positionPanel(panel, trigger);
     focusFirstItem(panel);
   });
-  // com um menu aberto, passar o mouse noutro gatilho troca de menu (como numa barra de menus nativa)
+  // with a menu open, hovering another trigger switches menus (as in a native menu bar)
   trigger.addEventListener("pointerenter", () => {
     if (el._menus.some((x) => x.panel !== panel && x.panel.matches(":popover-open"))) panel.showPopover();
   });

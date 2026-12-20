@@ -69,7 +69,7 @@ def test_saving_a_module_swaps_the_view_and_keeps_the_state(project):
     save(root / "helper_mod.py", 'LABEL = "depois"\n')
     assert reloader.check() is True
     assert t.find("out").props["text"] == "depois 2"
-    assert t.toasts == ["Recarregado"]
+    assert t.toasts == ["Reloaded"]
     t.click("inc")  # o handler novo (classe nova) roda no estado que veio do antigo
     assert t.find("out").props["text"] == "depois 3"
 
@@ -89,7 +89,7 @@ def test_new_state_shape_restarts_from_the_initial_state_and_says_so(project):
     save(root / "app_main.py", MAIN.replace("n: int = 0", "n: int = 0\n    extra: int = 0"))
     reloader.check()
     assert t.state.n == 0
-    assert t.toasts[-1] == "Recarregado; o estado recomeçou"
+    assert t.toasts[-1] == "Reloaded; the state restarted"
     assert "Counter" in t.patches[-1][1]["description"]
 
 

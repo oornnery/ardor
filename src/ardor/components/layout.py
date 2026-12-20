@@ -154,7 +154,7 @@ class SidebarTrigger(Node):
         collapsed: Any = False,
         *,
         on_change: Handler | None = None,
-        label: str = "Recolher a barra lateral",
+        label: str = "Collapse sidebar",
         **props: Any,
     ) -> None:
         current, setter = bind(collapsed, kind="SidebarTrigger")
@@ -330,7 +330,7 @@ class Carousel(Node):
         autoplay: float | None = None,
         indicators: bool = True,
         on_change: Handler | None = None,
-        label: str = "Carrossel",
+        label: str = "Carousel",
         **props: Any,
     ) -> None:
         if autoplay is not None and autoplay <= 0:
@@ -465,7 +465,7 @@ class Breadcrumb(Node):
         *,
         on_click: Handler | None = None,
         to: bool = False,
-        label: str = "Trilha",
+        label: str = "Breadcrumb",
         **props: Any,
     ) -> None:
         entries = [[str(text), value] for text, value in items]
@@ -506,7 +506,7 @@ class NavigationMenu(Node):
 
     kind = "navigation-menu"
 
-    def __init__(self, items: Iterable[NavGroup | NavLink] = (), *, label: str = "Navegação", **props: Any) -> None:
+    def __init__(self, items: Iterable[NavGroup | NavLink] = (), *, label: str = "Navigation", **props: Any) -> None:
         data: list[dict[str, Any]] = []
         links: list[tuple[str, NavLink]] = []  # (evento, link): ligados depois do super().__init__
         for g, item in enumerate(items):

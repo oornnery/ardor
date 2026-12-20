@@ -664,7 +664,7 @@ class Session:
 
     def _report(self, exc: BaseException) -> None:
         log.error("erro na app:\n%s", "".join(traceback.format_exception(exc)))
-        text = f"{type(exc).__name__}: {exc}" if self.app.dev else "Algo deu errado"
+        text = f"{type(exc).__name__}: {exc}" if self.app.dev else "Something went wrong"
         self.screen.transport.send(
             {"op": "patch", "patches": [["toast", {"text": text, "tone": "destructive", "duration": 8}]]}
         )

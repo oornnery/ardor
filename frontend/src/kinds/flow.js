@@ -1,9 +1,9 @@
-// FlowEditor: tela com pan e zoom, cartões de nós, cabos, seleção, arrasto, ligação e desfazer.
-// Regra de ligação, geometria e minimapa: flow-wires.js. Teclado: flow-keys.js. Pan e zoom: canvas-view.js.
+// FlowEditor: canvas with pan and zoom, node cards, wires, selection, drag, linking and undo.
+// Link rule, geometry and minimap: flow-wires.js. Keyboard: flow-keys.js. Pan and zoom: canvas-view.js.
 
-const FLOW_SNAP = 20; // px da grade de encaixe ao mover nós
-const FLOW_DRAG_MIN = 3; // px que o ponteiro anda antes de um clique virar arrasto
-const FLOW_HISTORY = 50; // quantos passos o Ctrl+Z guarda
+const FLOW_SNAP = 20; // px of the snap grid when moving nodes
+const FLOW_DRAG_MIN = 3; // px the pointer moves before a click becomes a drag
+const FLOW_HISTORY = 50; // how many steps Ctrl+Z keeps
 const FLOW_ZOOM_STEP = 1.2;
 const FLOW_STATUS_ICON = { success: "success", error: "destructive" };
 const flowSnapTo = (n) => Math.round(n / FLOW_SNAP) * FLOW_SNAP;
@@ -16,7 +16,7 @@ function flowSay(el, text) {
   });
 }
 
-/** O ponto do ponteiro na tela do editor e no mundo. */
+/** The pointer point on the editor screen and in the world. */
 function flowPoint(el, ev) {
   const r = el._view.getBoundingClientRect();
   const x = ev.clientX - r.left;
@@ -24,7 +24,7 @@ function flowPoint(el, ev) {
   return { x, y, wx: (x - el._v.x) / el._v.k, wy: (y - el._v.y) / el._v.k };
 }
 
-// ---------------------------------------------------------------- vista
+// ---------------------------------------------------------------- view
 
 function flowApplyView(el) {
   const v = el._v;
@@ -48,7 +48,7 @@ function flowZoomBy(el, factor) {
   flowApplyView(el);
 }
 
-// ---------------------------------------------------------------- cartões
+// ---------------------------------------------------------------- cards
 
 function flowStatusIcon(el, n) {
   const icons = el._node.p.icons;
@@ -92,7 +92,7 @@ function flowCard(el, n) {
   if (el._node.p.runnable) {
     const run = UI.h("button", "ui-flow-run");
     run.type = "button";
-    run.setAttribute("aria-label", `Executar ${n.title}`);
+    run.setAttribute("aria-label", `Run ${n.title}`);
     run.append(UI.icon(el._node.p.icons.play, 12));
     run.addEventListener("click", () => UI.emit(el._node.id, "run", n.id));
     head.append(run);
@@ -103,7 +103,7 @@ function flowCard(el, n) {
   return card;
 }
 
-/** Tamanho real dos cartões (só existe depois de o editor entrar na página); os cabos dependem dele. */
+/** Real size of the cards (only exists once the editor enters the page); the wires depend on it. */
 function flowMeasure(el) {
   for (const [id, card] of el._cards) el._size.set(id, { w: card.offsetWidth, h: card.offsetHeight });
 }
@@ -123,17 +123,17 @@ function flowRender(el) {
   flowPaint(el);
 }
 
-/** Cabos, classes de seleção e minimapa (o que muda quando um nó anda ou a seleção troca). */
+/** Wires, selection classes and minimap (what changes when a node moves or the selection changes). */
 function flowPaint(el, focusEdge) {
   const edge = focusEdge ?? document.activeElement?.closest?.(".ui-flow-wire")?.dataset.edge;
   for (const [id, card] of el._cards) card.classList.toggle("selected", el._selN.has(id));
   UI.flow.drawWires(el);
   UI.flow.drawMini(el);
-  // os cabos são redesenhados: o foco que estava num deles volta para o novo
+  // the wires are redrawn: focus that was on one of them returns to the new one
   if (edge) el._wires.querySelector(`[data-edge="${CSS.escape(edge)}"] .ui-flow-hit`)?.focus({ preventScroll: true });
 }
 
-// ---------------------------------------------------------------- seleção e histórico
+// ---------------------------------------------------------------- selection and history
 
 function flowSelect(el, nodes, edges = [], focusEdge) {
   el._selN = new Set(nodes);
@@ -159,7 +159,7 @@ function flowEmit(el) {
   flowSettle(el);
 }
 
-/** Registra `before` no histórico e avisa o Python, se o modelo mudou desde então. */
+/** Records `before` in the history and tells Python, if the model changed since. */
 function flowCommit(el, before) {
   if (flowSnapshot(el) === before) return false;
   el._pend ??= el._undo.length;
@@ -199,7 +199,7 @@ function flowDelete(el) {
 function flowAddEdge(el, source, sp, target, tp) {
   const edge = { id: "", source, target, source_port: sp, target_port: tp, label: "" };
   const why = UI.flow.linkError(el._m, edge);
-  if (why) return flowSay(el, `Ligação recusada: ${why}`);
+  if (why) return flowSay(el, `Link refused: ${why}`);
   const used = new Set(el._m.edges.map((e) => e.id));
   let n = el._m.edges.length + 1;
   while (used.has(`e${n}`)) n++;
@@ -208,10 +208,10 @@ function flowAddEdge(el, source, sp, target, tp) {
   el._m.edges.push(edge);
   flowPaint(el);
   flowCommit(el, before);
-  flowSay(el, `Ligado: ${el._by.get(source).title} a ${el._by.get(target).title}`);
+  flowSay(el, `Linked: ${el._by.get(source).title} to ${el._by.get(target).title}`);
 }
 
-// ---------------------------------------------------------------- ponteiro
+// ---------------------------------------------------------------- pointer
 
 function flowMoveNodes(el, ids, dx, dy, from) {
   for (const id of ids) {
@@ -359,7 +359,7 @@ function flowDown(el, ev) {
   flowPan(el, ev, true);
 }
 
-// ---------------------------------------------------------------- montagem
+// ---------------------------------------------------------------- mount
 
 function flowButton(label, child, onClick) {
   const b = UI.h("button", "ui-flow-btn");
@@ -379,10 +379,10 @@ function flowChrome(el, icons) {
     flowApplyView(el);
   });
   bar.append(
-    flowButton("Diminuir o zoom", UI.icon(icons.minus, 14), () => flowZoomBy(el, 1 / FLOW_ZOOM_STEP)),
+    flowButton("Zoom out", UI.icon(icons.minus, 14), () => flowZoomBy(el, 1 / FLOW_ZOOM_STEP)),
     el._pct,
-    flowButton("Aumentar o zoom", UI.icon(icons.plus, 14), () => flowZoomBy(el, FLOW_ZOOM_STEP)),
-    flowButton("Ajustar à tela", UI.icon(icons.maximize, 14), () => flowFit(el)),
+    flowButton("Zoom in", UI.icon(icons.plus, 14), () => flowZoomBy(el, FLOW_ZOOM_STEP)),
+    flowButton("Fit to screen", UI.icon(icons.maximize, 14), () => flowFit(el)),
   );
   const mini = UI.h("div", "ui-flow-mini");
   el._miniSvg = UI.flow.svg("svg", { width: UI.flow.mini[0], height: UI.flow.mini[1], "aria-hidden": "true" });
@@ -404,13 +404,13 @@ function flowChrome(el, icons) {
   return [bar, mini];
 }
 
-/** Botão "Adicionar" (só com `palette`): abre o menu de modelos; o nó nasce no centro da vista. */
+/** "Add" button (only with `palette`): opens the model menu; the node is born at the center of the view. */
 function flowAddBar(el) {
   const bar = UI.h("div", "ui-flow-addbar");
   const btn = UI.h("button", "ui-flow-btn");
   btn.type = "button";
   btn.setAttribute("aria-haspopup", "menu");
-  btn.append(UI.icon(el._node.p.icons.plus, 14), UI.h("span", "", "Adicionar"));
+  btn.append(UI.icon(el._node.p.icons.plus, 14), UI.h("span", "", "Add"));
   btn.addEventListener("click", () => flowAddMenu(el));
   el._addBtn = btn;
   bar.hidden = !el._node.p.editable;
@@ -439,7 +439,7 @@ function flowBuild(el, node) {
 function flowWatch(el) {
   let first = true;
   const watcher = new ResizeObserver(() => {
-    if (!el.isConnected) return watcher.disconnect(); // o editor saiu da página: o observador sai junto
+    if (!el.isConnected) return watcher.disconnect(); // the editor left the page: the observer goes with it
     el._box = { width: el._view.clientWidth, height: el._view.clientHeight };
     if (first) {
       flowMeasure(el);
@@ -458,7 +458,7 @@ UI.kind("flow", {
   create(node) {
     const el = UI.h("div", "ui-flow");
     const p = node.p;
-    el.setAttribute("aria-label", p.label || "Editor de fluxo");
+    el.setAttribute("aria-label", p.label || "Flow editor");
     Object.assign(el, { _m: { nodes: structuredClone(p.nodes), edges: structuredClone(p.edges) } });
     Object.assign(el, { _v: UI.viewport.make(), _size: new Map(), _box: { width: 0, height: 0 } });
     Object.assign(el, { _selN: new Set(), _selE: new Set(), _undo: [], _redo: [], _lastSel: null });

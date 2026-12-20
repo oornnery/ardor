@@ -1,15 +1,15 @@
-// Graph: grafo de notas ligadas em <canvas>. Simulação de forças em graph-sim.js (UI.graph); pan e zoom em canvas-view.js.
+// Graph: graph of linked notes on <canvas>. Force simulation in graph-sim.js (UI.graph); pan and zoom in canvas-view.js.
 
-const GRAPH_RADIUS = 5; // px do mundo de um nó de size 1
-const GRAPH_LABEL_K = 0.8; // abaixo deste zoom os rótulos somem
+const GRAPH_RADIUS = 5; // world px of a size 1 node
+const GRAPH_LABEL_K = 0.8; // below this zoom the labels vanish
 const GRAPH_FONT_PX = 12;
-const GRAPH_HIT_PAD = 4; // px da tela de folga ao acertar um nó
-const GRAPH_DRAG_MIN = 3; // px antes de um clique virar arrasto
-const GRAPH_REHEAT = 0.3; // calor ao arrastar um nó
-const GRAPH_SETTLE_MS = 250; // tempo máximo dos passos de uma vez (montagem e movimento reduzido)
-const GRAPH_FIT_MAX_K = 1.6; // zoom máximo ao ajustar à tela
-const GRAPH_DIM = 0.14; // opacidade do que não é vizinho do nó sob o ponteiro
-const GRAPH_REFIT_EVERY = 12; // quadros entre reajustes enquanto o usuário não mexeu na vista
+const GRAPH_HIT_PAD = 4; // screen px of slack when hitting a node
+const GRAPH_DRAG_MIN = 3; // px before a click becomes a drag
+const GRAPH_REHEAT = 0.3; // heat when dragging a node
+const GRAPH_SETTLE_MS = 250; // maximum time of the steps at once (mount and reduced motion)
+const GRAPH_FIT_MAX_K = 1.6; // maximum zoom when fitting to the screen
+const GRAPH_DIM = 0.14; // opacity of what is not a neighbor of the node under the pointer
+const GRAPH_REFIT_EVERY = 12; // frames between refits while the user has not touched the view
 const GRAPH_PALETTE = ["--chart-1", "--chart-2", "--chart-3", "--chart-4", "--chart-5"];
 const GRAPH_TOKENS = ["--foreground", "--muted-foreground", "--background", "--primary", "--ring"];
 const graphCalm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -22,7 +22,7 @@ function graphReadColors(el) {
   el._font = `${GRAPH_FONT_PX}px ${css.fontFamily}`;
 }
 
-// ---------------------------------------------------------------- dados
+// ---------------------------------------------------------------- data
 
 function graphLoad(el) {
   const p = el._node.p;
@@ -47,7 +47,7 @@ function graphLoad(el) {
 
 function graphList(el) {
   const items = el._data.map((n, i) => {
-    const li = UI.h("li", "ui-graph-item", `${n.label}, ${el._adj[i].length} ligações`);
+    const li = UI.h("li", "ui-graph-item", `${n.label}, ${el._adj[i].length} links`);
     li.id = `${el._uid}-${i}`;
     li.setAttribute("role", "option");
     li.setAttribute("aria-selected", String(i === el._sel));
@@ -62,7 +62,7 @@ function graphActive(el) {
   else el._list.removeAttribute("aria-activedescendant");
 }
 
-// ---------------------------------------------------------------- desenho
+// ---------------------------------------------------------------- drawing
 
 const graphWorld = (el, ev) => {
   const r = el._canvas.getBoundingClientRect();
@@ -160,7 +160,7 @@ function graphDraw(el) {
   graphLabels(el, lit);
 }
 
-// ---------------------------------------------------------------- laço
+// ---------------------------------------------------------------- loop
 
 function graphFit(el) {
   const { x, y, n } = el._sim;
@@ -179,7 +179,7 @@ function graphFrame(el) {
   el._raf = 0;
   if (!el.isConnected) return;
   if (el._visible && el._sim.alpha > UI.graph.min) {
-    el._hot = UI.graph.step(el._sim); // um passo por quadro: esfria em ~5 s
+    el._hot = UI.graph.step(el._sim); // one step per frame: cools in ~5 s
     el._frames = (el._frames || 0) + 1;
     if (!el._touched && (!el._hot || el._frames % GRAPH_REFIT_EVERY === 0)) graphFit(el);
   }
@@ -191,7 +191,7 @@ function graphSchedule(el) {
   if (!el._raf) el._raf = requestAnimationFrame(() => graphFrame(el));
 }
 
-/** Esquenta a simulação (com movimento reduzido, resolve tudo de uma vez e desenha só o resultado). */
+/** Heats the simulation (with reduced motion, solves everything at once and draws only the result). */
 function graphKick(el, alpha = 1) {
   el._sim.alpha = Math.max(el._sim.alpha, alpha);
   if (graphCalm()) {
@@ -212,7 +212,7 @@ function graphResize(el) {
   graphSchedule(el);
 }
 
-// ---------------------------------------------------------------- ponteiro
+// ---------------------------------------------------------------- pointer
 
 function graphSelect(el, i) {
   el._sel = i;
@@ -270,7 +270,7 @@ function graphHover(el, ev) {
   graphSchedule(el);
 }
 
-// ---------------------------------------------------------------- teclado
+// ---------------------------------------------------------------- keyboard
 
 function graphKey(el, ev) {
   const n = el._sim.n;
@@ -286,7 +286,7 @@ function graphKey(el, ev) {
   graphSchedule(el);
 }
 
-/** Anda com a vista se o nó focado saiu da tela. */
+/** Pans the view if the focused node left the screen. */
 function graphReveal(el) {
   const i = el._focus;
   if (i < 0) return;
@@ -298,10 +298,10 @@ function graphReveal(el) {
   el._v.y = el._h / 2 - el._sim.y[i] * el._v.k;
 }
 
-// ---------------------------------------------------------------- montagem
+// ---------------------------------------------------------------- mount
 
 function graphWatch(el) {
-  // os observadores só começam depois de o elemento entrar na página (antes, o primeiro aviso vem errado)
+  // the observers only start after the element enters the page (before that, the first notice is wrong)
   new ResizeObserver(() => {
     if (!el._watching) {
       el._watching = true;
@@ -330,10 +330,10 @@ UI.kind("graph", {
     el._uid = `ui-graph-${++graphSeq}`;
     el._canvas = UI.h("canvas", "ui-graph-canvas");
     el._canvas.setAttribute("role", "img");
-    el._canvas.setAttribute("aria-label", `${node.p.label || "Grafo de notas"}: ${node.p.nodes.length} nós`);
+    el._canvas.setAttribute("aria-label", `${node.p.label || "Note graph"}: ${node.p.nodes.length} nodes`);
     el._list = UI.h("ul", "ui-graph-list");
     el._list.setAttribute("role", "listbox");
-    el._list.setAttribute("aria-label", node.p.label || "Notas ligadas");
+    el._list.setAttribute("aria-label", node.p.label || "Linked notes");
     el._list.tabIndex = 0;
     el.append(el._canvas, el._list);
     Object.assign(el, { _v: UI.viewport.make(), _w: 0, _h: 0, _dpr: 1, _visible: true, _touched: false });

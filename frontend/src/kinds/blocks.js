@@ -1,25 +1,25 @@
-// BlockEditor: editor de texto em blocos. Cada bloco é um `contenteditable`; o texto vai e volta ao Python como
-// markdown de linha (negrito, itálico, código e link), nunca HTML. O menu "/" e a barra de formatação ficam em blocks-menu.js.
+// BlockEditor: block text editor. Each block is a `contenteditable`; the text goes to Python and back as
+// line markdown (bold, italic, code and link), never HTML. The "/" menu and the format bar live in blocks-menu.js.
 
-const BLOCKS_DEBOUNCE_MS = 300; // ms de pausa na digitação antes de mandar os blocos ao Python
-const BLOCKS_DRAG_START = 4; // px de arrasto antes de o bloco sair do lugar
-const BLOCKS_INFLIGHT_MAX = 20; // envios sem eco guardados (o Python recusando não faz a lista crescer sem fim)
+const BLOCKS_DEBOUNCE_MS = 300; // ms of typing pause before sending the blocks to Python
+const BLOCKS_DRAG_START = 4; // px of drag before the block leaves its place
+const BLOCKS_INFLIGHT_MAX = 20; // sends without an echo kept (Python refusing does not make the list grow forever)
 const BLOCKS_FOCUSABLE = 'a[href],button,input,select,textarea,[tabindex],[contenteditable="true"]';
 const BLOCK_LABELS = {
-  paragraph: "Texto",
-  h1: "Título 1",
-  h2: "Título 2",
-  h3: "Título 3",
-  bullet: "Lista com marcadores",
-  number: "Lista numerada",
-  todo: "Tarefa",
-  quote: "Citação",
-  code: "Código",
-  callout: "Aviso",
-  divider: "Divisor",
+  paragraph: "Text",
+  h1: "Heading 1",
+  h2: "Heading 2",
+  h3: "Heading 3",
+  bullet: "Bulleted list",
+  number: "Numbered list",
+  todo: "To-do",
+  quote: "Quote",
+  code: "Code",
+  callout: "Callout",
+  divider: "Divider",
 };
 const BLOCK_LISTS = ["bullet", "number", "todo"];
-// atalhos de markdown: o que está no bloco (e só isso) vira o tipo
+// markdown shortcuts: what is in the block (and only that) becomes the type
 const BLOCKS_SHORTCUTS = {
   "# ": "h1",
   "## ": "h2",
@@ -36,7 +36,7 @@ const BLOCKS_SHORTCUTS = {
 const BLOCKS_INLINE = /`([^`]+)`|\*\*(.+?)\*\*|\*([^*\s](?:[^*]*[^*\s])?)\*|\[([^\][]{1,500})\]\(([^)\s(]{1,2048})\)/g;
 const BLOCKS_SAFE_LINK = /^(?:https?:|mailto:)/i;
 
-// ---------------------------------------------------------------- markdown de linha <-> DOM
+// ---------------------------------------------------------------- line markdown <-> DOM
 
 function blocksInline(parent, text) {
   let last = 0;
@@ -62,7 +62,7 @@ function blocksInline(parent, text) {
 
 const BLOCKS_WRAP = { B: "**", STRONG: "**", I: "*", EM: "*", CODE: "`" };
 
-/** O markdown de linha do que está dentro de `node` (texto puro, negrito, itálico, código e link seguro). */
+/** The line markdown of what is inside `node` (plain text, bold, italic, code and safe link). */
 function blocksMd(node) {
   let out = "";
   for (const n of node.childNodes) {
@@ -80,7 +80,7 @@ function blocksMd(node) {
   return out;
 }
 
-// Em código o navegador põe um "\n" a mais no fim, para a última linha vazia aparecer: não é do texto.
+// In code the browser adds an extra "\n" at the end, so the last empty line shows up: it is not part of the text.
 const blocksRead = (t, type) => (type === "code" ? t.textContent.replace(/\n$/, "") : blocksMd(t));
 
 function blocksFill(t, b) {
@@ -129,7 +129,7 @@ function blocksRect(range, t) {
   return range.getClientRects()[0] || t.getBoundingClientRect();
 }
 
-/** O texto do bloco antes e depois da seleção, como markdown (a seleção em si some, como ao digitar). */
+/** The block text before and after the selection, as markdown (the selection itself goes away, as when typing). */
 function blocksSplit(t, type) {
   const r = getSelection().getRangeAt(0);
   const head = document.createRange();
@@ -146,7 +146,7 @@ function blocksSplit(t, type) {
   return [read(head), read(tail)];
 }
 
-// ---------------------------------------------------------------- estado local
+// ---------------------------------------------------------------- local state
 
 const blocksFind = (el, id) => el._blocks.findIndex((b) => b.id === id);
 const blocksFocusable = (dom) => dom?.querySelector(".ui-block-text, .ui-block-divider");
@@ -180,20 +180,20 @@ function blocksSay(el, text) {
   });
 }
 
-/** Chegou ao `max_blocks`? Avisa pela região aria-live (quem insere bloco confere antes de mexer em qualquer coisa). */
+/** Reached `max_blocks`? Warns through the aria-live region (whoever inserts a block checks before touching anything). */
 function blocksFull(el) {
   const full = el._blocks.length >= el._node.p.max_blocks;
-  if (full) blocksSay(el, `Limite de ${el._node.p.max_blocks} blocos atingido.`);
+  if (full) blocksSay(el, `Block limit of ${el._node.p.max_blocks} reached.`);
   return full;
 }
 
-/** Manda a lista inteira ao Python; `now` ignora a pausa (mudança de estrutura, sair do foco). */
+/** Sends the whole list to Python; `now` skips the pause (structure change, leaving focus). */
 function blocksCommit(el, now = false) {
   clearTimeout(el._timer);
   const send = () => {
     el._timer = 0;
     const key = blocksKey(el._blocks);
-    if (key === el._sent) return; // o mesmo conteúdo que já foi (e talvez recusado): não manda de novo
+    if (key === el._sent) return; // the same content that already went (and was maybe refused): do not send again
     el._sent = key;
     if (el._inflight.at(-1) !== key) el._inflight.push(key);
     if (el._inflight.length > BLOCKS_INFLIGHT_MAX) el._inflight.shift();
@@ -207,7 +207,7 @@ function blocksCommit(el, now = false) {
   else el._timer = setTimeout(send, BLOCKS_DEBOUNCE_MS);
 }
 
-// ---------------------------------------------------------------- desenho
+// ---------------------------------------------------------------- drawing
 
 function blocksMarker(el, b) {
   if (b.type === "bullet") return UI.h("span", "ui-block-marker", "•");
@@ -217,7 +217,7 @@ function blocksMarker(el, b) {
   const box = UI.h("button", "ui-block-check");
   box.type = "button";
   box.setAttribute("role", "checkbox");
-  box.setAttribute("aria-label", "Concluída");
+  box.setAttribute("aria-label", "Done");
   box.append(UI.icon(UI.ICONS.check, 12));
   box.disabled = !!el._node.p.readonly;
   box.addEventListener("click", () => {
@@ -254,7 +254,7 @@ function blocksTextEl(el, b) {
 function blocksHandles(el, root) {
   const add = UI.h("button", "ui-block-add");
   add.type = "button";
-  add.setAttribute("aria-label", "Inserir bloco abaixo");
+  add.setAttribute("aria-label", "Insert block below");
   add.append(UI.icon(el._node.p.plus_icon, 16));
   add.addEventListener("click", () => {
     if (blocksFull(el)) return;
@@ -267,7 +267,7 @@ function blocksHandles(el, root) {
   });
   const grip = UI.h("button", "ui-block-grip");
   grip.type = "button";
-  grip.setAttribute("aria-label", "Mover bloco (arraste, ou use as setas)");
+  grip.setAttribute("aria-label", "Move block (drag, or use the arrows)");
   grip.append(UI.icon(el._node.p.grip_icon, 16));
   grip.addEventListener("pointerdown", (ev) => blocksDrag(el, root, ev));
   grip.addEventListener("keydown", (ev) => {
@@ -310,9 +310,9 @@ function blocksBuild(el, b) {
 
 function blocksLangInput(el, root, b) {
   const input = UI.h("input", "ui-block-lang");
-  input.placeholder = "linguagem";
+  input.placeholder = "language";
   input.maxLength = 32;
-  input.setAttribute("aria-label", "Linguagem do código");
+  input.setAttribute("aria-label", "Code language");
   input.readOnly = !!el._node.p.readonly;
   input.value = b.language;
   input.addEventListener("input", () => {
@@ -322,7 +322,7 @@ function blocksLangInput(el, root, b) {
   return input;
 }
 
-/** Põe no DOM de um bloco que já existe o que mudou nos dados: marcação de tarefa, texto, realce. */
+/** Applies to the DOM of an existing block what changed in the data: task mark, text, highlight. */
 function blocksRefresh(el, dom, b) {
   const t = dom.querySelector(".ui-block-text");
   dom.classList.toggle("checked", b.checked);
@@ -333,12 +333,12 @@ function blocksRefresh(el, dom, b) {
   blocksHighlight(el, dom, b);
 }
 
-// O realce vem do Python (`hl`: id -> [texto, html]); só vale se o texto ainda for o mesmo e o bloco não estiver em foco.
+// The highlight comes from Python (`hl`: id -> [text, html]); it only applies if the text is still the same and the block is not focused.
 function blocksHighlight(el, dom, b) {
   const t = dom.querySelector(".ui-block-text");
   const hl = el._hl[b.id];
   if (b.type !== "code" || !hl || hl[0] !== b.text || t === document.activeElement || t.dataset.hl === hl[1]) return;
-  t.innerHTML = hl[1]; // html de `highlight` (já escapado pelo Python)
+  t.innerHTML = hl[1]; // html from `highlight` (already escaped by Python)
   t.dataset.hl = hl[1];
 }
 
@@ -356,7 +356,7 @@ function blocksNumbers(el) {
   }
 }
 
-/** Acerta o DOM com `_blocks`: cria, troca, move e tira blocos; o foco volta ao mesmo bloco e posição. */
+/** Syncs the DOM with `_blocks`: creates, swaps, moves and removes blocks; focus returns to the same block and position. */
 function blocksSync(el) {
   if (!el._blocks.length && !el._node.p.readonly) el._blocks.push(blocksNew(el));
   const active = document.activeElement;
@@ -380,7 +380,7 @@ function blocksSync(el) {
   if (own && !el.contains(document.activeElement) && keep.has(own.dataset.id)) blocksFocus(el, own.dataset.id, at);
 }
 
-/** Foco no bloco `id`; em bloco de texto, o cursor vai para `offset` (`null` = fim). */
+/** Focus on block `id`; in a text block, the cursor goes to `offset` (`null` = end). */
 function blocksFocus(el, id, offset = null) {
   const f = blocksFocusable(el._doms.get(id));
   if (!f) return;
@@ -409,11 +409,11 @@ function blocksRetype(el, b, type, text = b.text) {
   blocksCommit(el, true);
 }
 
-// ---------------------------------------------------------------- edição
+// ---------------------------------------------------------------- editing
 
 function blocksInput(el, t) {
   const b = el._blocks[blocksFind(el, t.closest(".ui-block").dataset.id)];
-  if (!t.textContent) t.replaceChildren(); // tira o <br> que o navegador deixa
+  if (!t.textContent) t.replaceChildren(); // removes the <br> the browser leaves
   const shortcut = b.type === "paragraph" && BLOCKS_SHORTCUTS[t.textContent.replaceAll(" ", " ")];
   if (shortcut) {
     blocksRetype(el, b, shortcut, "");
@@ -421,9 +421,9 @@ function blocksInput(el, t) {
   }
   const text = blocksRead(t, b.type);
   if (text.length > el._node.p.max_text) {
-    blocksFill(t, b); // passou do limite: fica o que já valia
+    blocksFill(t, b); // went over the limit: what was valid stays
     blocksPlace(t, null);
-    return blocksSay(el, `Limite de ${el._node.p.max_text} caracteres por bloco atingido.`);
+    return blocksSay(el, `Limit of ${el._node.p.max_text} characters per block reached.`);
   }
   b.text = text;
   blocksMenuCheck(el, t, b);
@@ -437,7 +437,7 @@ function blocksPaste(el, t, ev) {
   const text = code ? raw : raw.replace(/\s*\n\s*/g, " ");
   const room =
     el._node.p.max_text - blocksRead(t, code ? "code" : "paragraph").length + getSelection().toString().length;
-  if (text.length > room) blocksSay(el, `Colagem cortada no limite de ${el._node.p.max_text} caracteres por bloco.`);
+  if (text.length > room) blocksSay(el, `Paste cut at the limit of ${el._node.p.max_text} characters per block.`);
   document.execCommand("insertText", false, text.slice(0, Math.max(room, 0)));
 }
 
@@ -462,7 +462,7 @@ function blocksEnter(el, t, b) {
   blocksCommit(el, true);
 }
 
-// Em código, Enter quebra a linha; Enter numa linha final vazia sai do bloco, para um parágrafo novo.
+// In code, Enter breaks the line; Enter on an empty last line leaves the block, for a new paragraph.
 function blocksCodeEnter(el, t, b) {
   const text = blocksRead(t, "code");
   if (text.endsWith("\n") && blocksCaret(t) === text.length) {
@@ -506,7 +506,7 @@ function blocksBackspace(el, b) {
   blocksCommit(el, true);
 }
 
-/** Tira até dois espaços do começo da linha do cursor, em código; `false` se não havia o que tirar. */
+/** Removes up to two spaces from the start of the cursor line, in code; `false` if there was nothing to remove. */
 function blocksOutdent(t) {
   const at = blocksCaret(t);
   const text = blocksRead(t, "code");
@@ -524,7 +524,7 @@ function blocksOutdent(t) {
   return true;
 }
 
-/** Tab no bloco: recua em lista e em código; só devolve `true` (e o navegador não move o foco) se mudou algo. */
+/** Tab in the block: indents in lists and code; only returns `true` (and the browser does not move focus) if something changed. */
 function blocksTab(el, t, b, ev) {
   if (b.type === "code") {
     if (!ev.shiftKey) return document.execCommand("insertText", false, "  ");
@@ -539,7 +539,7 @@ function blocksTab(el, t, b, ev) {
   return true;
 }
 
-/** Depois de Esc, Tab sai do editor: foco no próximo (ou anterior, com Shift) elemento focável fora dele. */
+/** After Esc, Tab leaves the editor: focus on the next (or previous, with Shift) focusable element outside it. */
 function blocksLeave(el, ev) {
   const pos = ev.shiftKey ? Node.DOCUMENT_POSITION_PRECEDING : Node.DOCUMENT_POSITION_FOLLOWING;
   const out = [...document.querySelectorAll(BLOCKS_FOCUSABLE)].filter(
@@ -550,7 +550,7 @@ function blocksLeave(el, ev) {
   else document.activeElement.blur();
 }
 
-/** Ctrl+B, Ctrl+I, Ctrl+E (código) e Ctrl+K (link): só em bloco de texto, sobre a seleção. */
+/** Ctrl+B, Ctrl+I, Ctrl+E (code) and Ctrl+K (link): only in a text block, over the selection. */
 function blocksFormat(el, t, b, ev) {
   const key = ev.key.toLowerCase();
   if (!(ev.ctrlKey || ev.metaKey) || ev.altKey || !["b", "i", "e", "k"].includes(key)) return false;
@@ -596,7 +596,7 @@ function blocksKeydown(el, t, ev) {
   if (ev.key !== "Tab" && ev.key !== "Shift") el._leave = false;
   if (ev.key === "Escape" && plain) {
     el._leave = true;
-    return blocksSay(el, "Editor em pausa: Tab ou Shift+Tab saem dele.");
+    return blocksSay(el, "Editor paused: Tab or Shift+Tab leave it.");
   }
   if (ev.key === "Tab" && plain && leaving) {
     ev.preventDefault();
@@ -613,9 +613,9 @@ function blocksKeydown(el, t, ev) {
   if (handled) ev.preventDefault();
 }
 
-// ---------------------------------------------------------------- setas entre blocos
+// ---------------------------------------------------------------- arrows between blocks
 
-/** O cursor está na primeira (`up`) ou na última linha visual do bloco? */
+/** Is the cursor on the first (`up`) or last visual line of the block? */
 function blocksAtEdge(t, up) {
   const r = getSelection().getRangeAt(0).cloneRange();
   r.collapse(true);
@@ -633,7 +633,7 @@ function blocksArrow(el, t, b, key) {
   return true;
 }
 
-// Foco no bloco vizinho, na linha de entrada (a última subindo, a primeira descendo) e perto da coluna `x`.
+// Focus on the neighboring block, on the entry line (the last going up, the first going down) and near column `x`.
 function blocksGoto(el, id, up, x) {
   const f = blocksFocusable(el._doms.get(id));
   f.focus();
@@ -667,13 +667,13 @@ function blocksDividerKey(el, root, ev) {
   ev.preventDefault();
 }
 
-// ---------------------------------------------------------------- mover e arrastar
+// ---------------------------------------------------------------- move and drag
 
 function blocksMove(el, from, to) {
   const [b] = el._blocks.splice(from, 1);
   el._blocks.splice(to, 0, b);
   blocksSync(el);
-  blocksSay(el, `${BLOCK_LABELS[b.type]} movido para a posição ${to + 1} de ${el._blocks.length}.`);
+  blocksSay(el, `${BLOCK_LABELS[b.type]} moved to position ${to + 1} of ${el._blocks.length}.`);
   blocksCommit(el, true);
 }
 
@@ -683,7 +683,7 @@ function blocksAltMove(el, b, key) {
   if (el._blocks[to]) blocksMove(el, i, to);
 }
 
-// Arrasto por ponteiro (sem o arrastar nativo, que trava o Qt): o bloco segue o mouse e os vizinhos abrem espaço.
+// Pointer drag (without native drag, which freezes Qt): the block follows the mouse and the neighbors make room.
 function blocksDrag(el, dom, ev) {
   if (ev.button !== 0) return;
   ev.preventDefault();
@@ -704,7 +704,7 @@ function blocksDrag(el, dom, ev) {
     to = rects.filter((r, k) => k !== from && r.top + r.height / 2 < mid).length;
     doms.forEach((d, k) => {
       if (k === from) return;
-      const at = k < from ? k : k - 1; // posição entre os outros
+      const at = k < from ? k : k - 1; // position among the others
       const shift = k < from ? (at >= to ? step : 0) : at < to ? -step : 0;
       d.style.transform = shift ? `translateY(${shift}px)` : "";
     });
@@ -730,7 +730,7 @@ UI.kind("block_editor", {
     const el = UI.h("div", "ui-blocks");
     const list = UI.h("div", "ui-blocks-list");
     list.setAttribute("role", "group");
-    list.setAttribute("aria-label", "Documento (Esc e depois Tab saem do editor)");
+    list.setAttribute("aria-label", "Document (Esc then Tab leave the editor)");
     const tail = UI.h("div", "ui-blocks-tail");
     const live = UI.h("div", "ui-blocks-live");
     live.setAttribute("aria-live", "polite");
@@ -746,7 +746,7 @@ UI.kind("block_editor", {
       _timer: 0,
       _menu: null,
     });
-    el._node = node; // o primeiro desenho já precisa do nó (o núcleo o repõe depois)
+    el._node = node; // the first draw already needs the node (the core restores it later)
     el._blocks = blocksFrom(node.p.blocks);
     blocksSync(el);
     tail.addEventListener("click", () => blocksTailClick(el));
@@ -756,7 +756,7 @@ UI.kind("block_editor", {
   },
   removed(el) {
     document.removeEventListener("selectionchange", el._onSel);
-    if (el._timer) blocksCommit(el, true); // a última mudança não se perde com o nó saindo
+    if (el._timer) blocksCommit(el, true); // the last change is not lost when the node leaves
   },
   update(el, prop, value) {
     if (prop === "hl") {
@@ -768,7 +768,7 @@ UI.kind("block_editor", {
     const key = blocksKey(blocksFrom(value));
     const at = el._inflight.indexOf(key);
     if (at >= 0)
-      el._inflight.splice(0, at + 1); // o eco do que a página mandou: nada a repintar
+      el._inflight.splice(0, at + 1); // the echo of what the page sent: nothing to repaint
     else if (key !== blocksKey(el._blocks)) {
       el._inflight = [];
       el._sent = null;

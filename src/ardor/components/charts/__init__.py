@@ -44,7 +44,7 @@ class LineChart(Node):
         legend: bool = False,
         smooth: bool = False,
         aspect: float = 2.0,
-        label: str = "Gráfico de linhas",
+        label: str = "Line chart",
         **props: Any,
     ) -> None:
         svg = _line_area(
@@ -71,7 +71,7 @@ class AreaChart(Node):
         smooth: bool = True,
         legend: bool = False,
         aspect: float = 2.0,
-        label: str = "Gráfico de área",
+        label: str = "Area chart",
         **props: Any,
     ) -> None:
         svg = _line_area(
@@ -96,7 +96,7 @@ class BarChart(Node):
         stacked: bool = False,
         legend: bool = False,
         aspect: float = 2.0,
-        label: str = "Gráfico de barras",
+        label: str = "Bar chart",
         **props: Any,
     ) -> None:
         if not isinstance(data, Mapping):
@@ -118,7 +118,7 @@ class PieChart(Node):
         donut: bool = False,
         center: Center = None,
         legend: bool = False,
-        label: str = "Gráfico de pizza",
+        label: str = "Pie chart",
         **props: Any,
     ) -> None:
         svg = _pie(data, label=label, donut=donut, center=center, legend=legend)
@@ -138,7 +138,7 @@ class RadialChart(Node):
         maximum: float = 100,
         center: Center = None,
         legend: bool = False,
-        label: str = "Gráfico radial",
+        label: str = "Radial chart",
         **props: Any,
     ) -> None:
         if not maximum > 0:

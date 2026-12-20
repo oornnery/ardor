@@ -102,8 +102,8 @@ def _hidden_change(before: str, after: str) -> str | None:
     if before == after or before.splitlines() != after.splitlines():
         return None
     if before.replace("\r\n", "\n") != after.replace("\r\n", "\n"):
-        return "Só a quebra no fim do arquivo mudou"
-    return "Só o fim das linhas mudou (CRLF e LF)"
+        return "Only the line break at the end of the file changed"
+    return "Only the line endings changed (CRLF and LF)"
 
 
 def diff_rows(before: str, after: str, lang: str = "", context: int = 3) -> list[dict[str, Any]]:

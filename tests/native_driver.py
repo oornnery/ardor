@@ -427,7 +427,7 @@ def filedrop(page: Page) -> dict[str, Any]:
             }})()"""
         )
         assert page.js("window.__dropOver"), "a área deveria ficar realçada durante o arrasto"
-        assert "Solte" in page.js("window.__dropTitle")
+        assert "Drop to upload" in page.js("window.__dropTitle")
         # o .txt não casa com "Imagens (*.png)": só a foto chega a on_pick
         page.until(f"document.querySelector('[data-key=echo]').textContent === {json.dumps(str(good))}")
         assert not page.js("document.querySelector('.ui-file-drop').hasAttribute('data-over')")
@@ -511,7 +511,7 @@ def windows(page: Page) -> dict[str, Any]:
     from qtpy.QtGui import QGuiApplication
 
     labels = page.js("[...document.querySelectorAll('.ui-titlebar-button')].map(b => b.getAttribute('aria-label'))")
-    assert labels == ["Minimizar", "Maximizar", "Fechar"], labels
+    assert labels == ["Minimize", "Maximize", "Close"], labels
     assert page.js("!!document.querySelector('.ui-titlebar-drag.pywebview-drag-region')")
     page.click_text("button", "Open inspector")
     inspector = _other_window(page)

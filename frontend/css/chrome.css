@@ -1,6 +1,6 @@
-/* Moldura do app: busca do cabeçalho, botão flutuante, atalhos, aparência e lista ordenável. */
+/* App chrome: header search, floating button, shortcuts, appearance and sortable list. */
 @layer components {
-  /* ThemeToggle: lua no claro, sol no escuro */
+  /* ThemeToggle: moon in light, sun in dark */
   .ui-theme-toggle > span {
     display: inline-flex;
   }
@@ -9,7 +9,7 @@
     display: none;
   }
 
-  /* SearchButton: parece um campo, abre a paleta */
+  /* SearchButton: looks like a field, opens the palette */
   .ui-search-button {
     display: inline-flex;
     align-items: center;
@@ -36,7 +36,7 @@
     white-space: nowrap;
   }
 
-  /* Fab: redondo, no canto, acima do conteúdo */
+  /* Fab: round, in the corner, above the content */
   .ui-fab {
     position: fixed;
     right: 1.5rem;
@@ -58,7 +58,7 @@
     opacity: 0.9;
   }
 
-  /* Shortcuts: grupos em duas colunas, tecla à esquerda e o que faz à direita */
+  /* Shortcuts: groups in two columns, key on the left and what it does on the right */
   .ui-shortcuts {
     columns: 2 18rem;
     column-gap: 2rem;
@@ -88,7 +88,7 @@
     margin: 0;
   }
 
-  /* Appearance: seções de botões, o escolhido com borda forte */
+  /* Appearance: button sections, the chosen one with a strong border */
   .ui-appearance {
     display: flex;
     flex-direction: column;
@@ -143,7 +143,7 @@
     border-color: var(--foreground);
     box-shadow: inset 0 0 0 1px var(--foreground);
   }
-  /* o foco do shadcn (borda + halo) vale também para a opção marcada: um anel só */
+  /* the shadcn focus (border + halo) also applies to the checked option: a single ring */
   .ui-look-option[aria-pressed="true"]:focus-visible {
     border-color: var(--ring);
     box-shadow: var(--ring-shadow);
@@ -155,7 +155,7 @@
     border-radius: 999px;
   }
 
-  /* SortableList: linhas com alça, número e ×; chips "+" embaixo */
+  /* SortableList: rows with handle, number and ×; "+" chips below */
   .ui-sortable {
     display: flex;
     flex-direction: column;

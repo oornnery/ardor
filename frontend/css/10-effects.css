@@ -9,7 +9,7 @@
     gap: 0.5rem;
     width: min(360px, calc(100vw - 2rem));
   }
-  /* `App(toast_position=...)`: o canto; sem o atributo vale o padrão (embaixo, à direita) */
+  /* `App(toast_position=...)`: the corner; without the attribute the default applies (bottom right) */
   .ui-toasts[data-position^="top"] {
     top: 1rem;
     bottom: auto;
@@ -40,7 +40,7 @@
   .ui-toast-description {
     color: var(--muted-foreground);
   }
-  /* o tom vai no ícone, como no sonner do shadcn: sem faixa colorida na borda */
+  /* the tone goes on the icon, as in shadcn sonner: no colored stripe on the border */
   .ui-toast:has(.ui-toast-icon) {
     padding-left: 2.75rem;
   }

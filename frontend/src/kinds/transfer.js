@@ -1,14 +1,14 @@
-// FileUpload (área de soltar arquivos) e TransferList (duas listas com mover entre elas).
-// `DROP_NATIVE` (extras.js) e `formSame` (form.js) são de topo do mesmo bundle.
+// FileUpload (file drop area) and TransferList (two lists with moving between them).
+// `DROP_NATIVE` (extras.js) and `formSame` (form.js) are top-level in the same bundle.
 
 // ---------------------------------------------------------------- FileUpload
 
-const TL_SETTLE = 600; // ms até repintar com o valor do Python, se ele não respondeu à mudança
-const UPLOAD_MAX_FILES = 10; // o Python recusa mais que isto por vez
+const TL_SETTLE = 600; // ms until repaint with Python's value, if it did not answer the change
+const UPLOAD_MAX_FILES = 10; // Python refuses more than this at a time
 
-/** O `dataTransfer.files` vira o que o Python aceita: só nome, tamanho e tipo (o caminho vem do transporte nativo). */
+/** `dataTransfer.files` becomes what Python accepts: only name, size and type (the path comes from the native transport). */
 const uploadFiles = (list) =>
-  [...list].slice(0, UPLOAD_MAX_FILES).map((f) => ({ name: f.name || "arquivo", size: f.size, type: f.type }));
+  [...list].slice(0, UPLOAD_MAX_FILES).map((f) => ({ name: f.name || "file", size: f.size, type: f.type }));
 
 function uploadPaint(el, p) {
   el._icon.replaceChildren(UI.icon(p.upload_icon, 20));
@@ -28,7 +28,7 @@ function uploadPaint(el, p) {
         const remove = UI.glyph("button", "ui-button ghost icon-only sm ui-file-upload-remove", "x", 14);
         remove.type = "button";
         remove.disabled = !!p.disabled;
-        remove.setAttribute("aria-label", `Remover ${file.name}`);
+        remove.setAttribute("aria-label", `Remove ${file.name}`);
         remove.addEventListener("click", () => {
           UI.emit(el._node.id, "remove", index);
           el._pick.focus();
@@ -40,14 +40,14 @@ function uploadPaint(el, p) {
   );
 }
 
-/** Soltar: no nativo o caminho real chega ao Python pelo transporte (`drop`); na web a página manda nome e tamanho. */
+/** Drop: on native the real path reaches Python through the transport (`drop`); on the web the page sends name and size. */
 function uploadWireDrop(el) {
   const carries = (ev) => [...(ev.dataTransfer?.types || [])].includes("Files");
   el.addEventListener("dragover", (ev) => {
     if (!carries(ev) || el._node.p.disabled) return;
     ev.preventDefault();
     ev.dataTransfer.dropEffect = "copy";
-    el.toggleAttribute("data-over", true); // com isto os filhos largam o mouse e o alvo do `drop` é a própria área
+    el.toggleAttribute("data-over", true); // with this the children let go of the mouse and the `drop` target is the area itself
   });
   el.addEventListener("dragleave", (ev) => {
     if (!el.contains(ev.relatedTarget)) el.toggleAttribute("data-over", false);
@@ -68,7 +68,7 @@ UI.kind("file-upload", {
     el._icon = UI.h("span", "ui-file-upload-icon");
     el._title = UI.h("span", "ui-file-upload-title");
     el._desc = UI.h("span", "ui-file-upload-desc");
-    el._pick = UI.h("button", "ui-button outline sm", "Escolher");
+    el._pick = UI.h("button", "ui-button outline sm", "Choose");
     el._pick.type = "button";
     zone.append(el._icon, el._title, el._desc, el._pick);
     zone.addEventListener("click", () => !el._node.p.disabled && UI.emit(el._node.id, "pick"));
@@ -89,7 +89,7 @@ UI.kind("file-upload", {
 const TL_AVAILABLE = 0;
 const TL_CHOSEN = 1;
 
-/** Os itens de cada lado: disponíveis na ordem das opções, escolhidos na ordem em que entraram. */
+/** The items of each side: available in option order, chosen in the order they entered. */
 function transferSides(el) {
   const options = el._node.p.options || [];
   const chosen = (el._local || el._node.p.value || [])
@@ -117,7 +117,7 @@ function transferItem(el, side, option, tabbable) {
   row.append(box, UI.h("span", "ui-transfer-label", option.label));
   row.addEventListener("focus", () => (el._cur[side] = option.value));
   row.addEventListener("click", (ev) => {
-    ev.preventDefault(); // o clique é da linha toda; o checkbox só mostra o estado
+    ev.preventDefault(); // the click belongs to the whole row; the checkbox only shows the state
     row.focus();
     transferToggle(el, side, option.value);
   });
@@ -131,24 +131,24 @@ function transferToggle(el, side, value) {
   transferPaint(el);
 }
 
-/** Leva `values` para o outro lado e avisa o Python com a lista nova de escolhidos. */
+/** Moves `values` to the other side and tells Python the new list of chosen ones. */
 function transferMove(el, from, values) {
   if (el._node.p.disabled || !values.length) return;
   const chosen = transferSides(el)[TL_CHOSEN].map((o) => o.value);
   const next =
     from === TL_AVAILABLE ? [...chosen, ...values] : chosen.filter((v) => !values.some((m) => formSame(m, v)));
   el._sel[from].clear();
-  el._local = next; // otimista até o Python mandar o valor de volta (`update`)
+  el._local = next; // optimistic until Python sends the value back (`update`)
   transferPaint(el);
   UI.emit(el._node.id, "change", next);
-  clearTimeout(el._settle); // o Python recusou (nenhum `update` chegou): volta ao valor dele
+  clearTimeout(el._settle); // Python refused (no `update` arrived): goes back to its value
   el._settle = setTimeout(() => {
     el._local = null;
     transferPaint(el);
   }, TL_SETTLE);
 }
 
-/** Os marcados (na ordem das opções) ou, sem nenhum marcado, só o item em foco. */
+/** The checked ones (in option order) or, with none checked, only the focused item. */
 function transferMarked(el, side, focused) {
   const items = transferSides(el)[side];
   const marked = items.filter((o) => el._sel[side].has(o.value)).map((o) => o.value);
@@ -191,7 +191,7 @@ function transferPanel(el, side) {
   const search = UI.h("div", "ui-input ui-transfer-search");
   const field = UI.h("input", "ui-input-control");
   field.type = "search";
-  field.placeholder = "Buscar";
+  field.placeholder = "Search";
   field.addEventListener("input", () => {
     el._q[side] = field.value;
     transferPaint(el);
@@ -213,7 +213,7 @@ function transferButton(name, onClick) {
   return btn;
 }
 
-/** O foco sobrevive ao repintar: volta ao mesmo item, ou ao vizinho de quando ele mudou de lado. */
+/** Focus survives the repaint: returns to the same item, or to the neighbor from when it changed side. */
 function transferRefocus(el, side, held) {
   const rows = [...el._panels[side].list.children].filter((r) => r._value !== undefined);
   const row = rows.find((r) => formSame(r._value, held.value)) || rows[Math.min(held.index, rows.length - 1)];
@@ -240,18 +240,18 @@ function transferPaint(el) {
     panel.box.setAttribute("aria-label", p.titles[side]);
     panel.list.setAttribute("aria-label", p.titles[side]);
     panel.title.textContent = p.titles[side];
-    panel.count.textContent = `${marked.size} de ${items.length}`;
+    panel.count.textContent = `${marked.size} of ${items.length}`;
     panel.all.checked = !!visible.length && on === visible.length;
     panel.all.indeterminate = on > 0 && on < visible.length;
     panel.all.disabled = off || !visible.length;
-    panel.all.setAttribute("aria-label", `Marcar tudo em ${p.titles[side]}`);
+    panel.all.setAttribute("aria-label", `Check all in ${p.titles[side]}`);
     panel.search.hidden = !p.searchable;
     panel.field.disabled = off;
-    panel.field.setAttribute("aria-label", `Buscar em ${p.titles[side]}`);
+    panel.field.setAttribute("aria-label", `Search in ${p.titles[side]}`);
     panel.list.replaceChildren(
       ...(visible.length
         ? visible.map((o) => transferItem(el, side, o, formSame(o.value, tabbable)))
-        : [UI.h("p", "ui-transfer-empty", items.length ? "Nada encontrado" : "Vazio")]),
+        : [UI.h("p", "ui-transfer-empty", items.length ? "Nothing found" : "Empty")]),
     );
   }
   if (held) transferRefocus(el, held.side, held);
@@ -262,10 +262,10 @@ function transferButtons(el, sides, p, off) {
   const [from0, from1] = [TL_AVAILABLE, TL_CHOSEN];
   const visible = (side) => transferVisible(sides[side], el._q[side]).map((o) => o.value);
   const rules = [
-    [el._btns.allRight, `Mover todos para ${p.titles[1]}`, visible(from0).length],
-    [el._btns.right, `Mover marcados para ${p.titles[1]}`, transferMarked(el, from0).length],
-    [el._btns.left, `Mover marcados para ${p.titles[0]}`, transferMarked(el, from1).length],
-    [el._btns.allLeft, `Mover todos para ${p.titles[0]}`, visible(from1).length],
+    [el._btns.allRight, `Move all to ${p.titles[1]}`, visible(from0).length],
+    [el._btns.right, `Move checked to ${p.titles[1]}`, transferMarked(el, from0).length],
+    [el._btns.left, `Move checked to ${p.titles[0]}`, transferMarked(el, from1).length],
+    [el._btns.allLeft, `Move all to ${p.titles[0]}`, visible(from1).length],
   ];
   for (const [btn, label, count] of rules) {
     btn.disabled = off || !count;
@@ -293,7 +293,7 @@ UI.kind("transfer-list", {
     const mid = UI.h("div", "ui-transfer-actions");
     mid.append(...Object.values(el._btns));
     el.append(el._panels[TL_AVAILABLE].box, mid, el._panels[TL_CHOSEN].box);
-    el._node = node; // ainda não existe durante o `create`: o desenho precisa de `p`
+    el._node = node; // does not exist yet during `create`: the drawing needs `p`
     transferPaint(el);
     return el;
   },

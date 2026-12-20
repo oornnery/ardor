@@ -1,4 +1,4 @@
-/* FlowEditor: tela com grade de pontos, cartões de nós, cabos em SVG, controles e minimapa. */
+/* FlowEditor: canvas with a dot grid, node cards, SVG wires, controls and minimap. */
 @layer components {
   .ui-flow {
     --flow-w: 224px;
@@ -91,7 +91,7 @@
     stroke-dasharray: 6 4;
   }
 
-  /* ---- nós */
+  /* ---- nodes */
   .ui-flow-node {
     --accent-kind: var(--info);
     position: absolute;
@@ -242,7 +242,7 @@
     cursor: crosshair;
   }
 
-  /* ---- controles, minimapa e seleção */
+  /* ---- controls, minimap and selection */
   .ui-flow-controls {
     position: absolute;
     bottom: 0.75rem;

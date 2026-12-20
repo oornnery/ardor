@@ -1,4 +1,4 @@
-/* Chat: bolhas discretas no estilo dos chats do shadcn (ai-elements). */
+/* Chat: discreet bubbles in the style of shadcn chats (ai-elements). */
 @layer components {
   .ui-chat {
     position: relative;
@@ -33,7 +33,7 @@
     font-size: var(--text-sm);
     text-align: center;
   }
-  /* sem mensagens: o texto e as sugestões ficam no meio */
+  /* no messages: text and suggestions stay in the middle */
   .ui-chat:not(:has(.ui-chat-message)) {
     justify-content: center;
   }
@@ -44,7 +44,7 @@
     align-items: center;
     padding-top: 0.75rem;
   }
-  /* o botão "ir para o fim" não ocupa lugar: um trilho colado ao fim da área visível */
+  /* the "go to end" button takes no space: a rail stuck to the end of the visible area */
   .ui-chat-jump-wrap {
     position: sticky;
     bottom: 0;
@@ -151,7 +151,7 @@
   .ui-chat-message.user .ui-chat-actions {
     justify-content: flex-end;
   }
-  /* os botões prontos aparecem no hover e no foco da mensagem, e ficam sempre na última (e em tela de toque) */
+  /* the ready-made buttons show on hover and on message focus, and always stay on the last one (and on touch screens) */
   .ui-chat-bar {
     display: flex;
     gap: 0.125rem;
@@ -200,7 +200,7 @@
     align-items: flex-end;
   }
 
-  /* Blocos de agente: ChatThinking e ChatTool, discretos como no ai-elements */
+  /* Agent blocks: ChatThinking and ChatTool, discreet as in ai-elements */
   .ui-chat-block {
     max-width: 100%;
     color: var(--muted-foreground);
@@ -331,7 +331,7 @@
     outline-offset: 2px;
   }
 
-  /* Sugestões */
+  /* Suggestions */
   .ui-chat-suggestions {
     display: flex;
     flex-wrap: wrap;
@@ -353,7 +353,7 @@
     color: var(--foreground);
   }
 
-  /* Três pontos: o interruptor Animações (animation: none) e prefers-reduced-motion os deixam parados */
+  /* Three dots: the Animations switch (animation: none) and prefers-reduced-motion leave them still */
   .ui-chat-dots {
     display: inline-flex;
     align-items: center;
@@ -403,7 +403,7 @@
     }
   }
 
-  /* Campo de envio */
+  /* Send field */
   .ui-chat-input {
     display: flex;
     flex-wrap: wrap;
@@ -428,7 +428,7 @@
     background: var(--accent);
   }
   .ui-chat-input[data-over] > * {
-    pointer-events: none; /* o alvo do arrasto é sempre o campo (o nativo lê o data-id dele) */
+    pointer-events: none; /* the drag target is always the field (the native side reads its data-id) */
   }
   .ui-chat-chips {
     display: flex;

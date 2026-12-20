@@ -104,7 +104,7 @@ def test_disabled_ignores_everything(tmp_path):
 
 def test_description_summarizes_the_rules():
     props = FileUpload(accept=(".png",), max_size=2048).props
-    assert props["description"] == ".png, até 2 KB"
+    assert props["description"] == ".png, up to 2 KB"
 
 
 @pytest.mark.parametrize("size", [0, -1, True])
