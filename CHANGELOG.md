@@ -2,6 +2,33 @@
 
 Versões marcadas com tags no git. Até a 0.0.4 o pacote se chamava `leve` (nome provisório).
 
+## 0.0.31 (2026-12-20)
+
+Novo:
+
+- `BlockEditor`: editor de texto em blocos (parágrafo, títulos, listas, tarefa, citação, código, aviso,
+  divisor), com menu `/`, atalhos de markdown, arrastar para reordenar e `blocks_to_markdown` /
+  `markdown_to_blocks`.
+- `DataGrid`: grade editável com tipo por coluna (`GridColumn`: texto, número, caixa, seleção, várias,
+  data, link), teclado de planilha, intervalo, copiar e colar TSV; cada edição chega validada em `GridEdit`.
+- `Whiteboard`: quadro infinito com formas, setas, lápis, texto, notas, pan, zoom e desfazer.
+- `FlowEditor`: nós ligados por cabos (`FlowNode`, `FlowEdge`, `FlowChange`), minimapa, ligação por
+  teclado, `palette=` para criar nós e `auto_layout`.
+- `Graph`: grafo de forças em canvas (`GraphNode`), com lista por teclado ao lado.
+- `ardor-demo`: a vitrine passou a ir dentro do pacote (`ardor.showcase`);
+  `uvx --from "ardor[qt] @ git+https://github.com/oornnery/ardor" ardor-demo` abre sem clonar.
+  `uv run python examples/showcase` deixou de existir.
+- Um tipo de componente pode definir `removed(el)` no JS: roda antes de o nó sair da página.
+
+Corrigido:
+
+- `Select` e `Combobox` marcam a opção escolhida com um check (no múltiplo não dava para ver o que estava
+  escolhido); o placeholder some quando há chips.
+- `SortableList` arrasta por ponteiro: o arrastar nativo travava a janela Qt.
+- `Calendar` e `DatePicker`: mês e ano usam o Select da lib, não o `<select>` do sistema.
+- `Empty` dentro de `Card` não desenha a moldura tracejada.
+- No modo web, uma alteração que o servidor recusa ou que não chega mostra um aviso em vez de sumir.
+
 ## 0.0.30 (2026-12-20)
 
 Fecha o que a auditoria da 0.0.29 tinha deixado de fora.

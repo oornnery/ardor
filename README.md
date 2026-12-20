@@ -6,7 +6,15 @@ UI desktop em Python com o visual do shadcn/ui. A janela é do pywebview, sem se
 app também abre no navegador com `--web`. Você escreve o estado e a view em Python, e a lib cuida do resto: os
 eventos chegam como handlers, a tela muda por diff.
 
-![Dashboard de servidores feito com ardor: barra lateral, cartões de estatística e cartões com gráfico de latência](docs/img/dashboard.png)
+![Vitrine de componentes do ardor no tema escuro: barra lateral com todos os componentes, busca e a página do Kanban com preview e código](docs/img/showcase.png)
+
+A vitrine mostra cada componente com preview, variações e código. Para abrir sem clonar o repositório:
+
+```bash
+uvx --from "ardor[qt] @ git+https://github.com/oornnery/ardor" ardor-demo
+```
+
+No repositório: `uv run ardor-demo` (`--web` abre no navegador).
 
 ```python
 from ardor import App, Button, Column, Row, State, Switch, Text, toast
@@ -135,7 +143,7 @@ pela mesma fila, então o estado nunca é gravado por duas threads ao mesmo temp
 
 ## Componentes
 
-Todos saem de `from ardor import ...` (180 nomes).
+Todos saem de `from ardor import ...` (196 nomes).
 
 | Grupo | Componentes |
 |---|---|
@@ -147,6 +155,7 @@ Todos saem de `from ardor import ...` (180 nomes).
 | Chat | `Chat` (conversa que rola e acompanha o fim), `ChatMessage` (papéis `user`, `assistant` e `system`, texto em Markdown, avatar, hora, `pending=` com os três pontos, ações abaixo), `ChatInput` (Enter envia, Shift+Enter quebra a linha, `loading=` troca enviar por parar) |
 | Sobreposição | `Dialog`, `Sheet`, `Drawer` (arrastar fecha), `Popover`, `Tooltip`, `HoverCard`, `DropdownMenu`, `ContextMenu`, `Menubar` + `MenubarMenu`, `CommandPalette` (abre com Ctrl+K, grupos e rodapé de teclas), `MenuItem`, `MenuSeparator`, `MenuLabel` (título de grupo) |
 | Moldura | `TitleBar` (barra de título de janela sem moldura: arrasta pelo título, minimizar, maximizar e fechar), `ThemeToggle` (a lua/sol do canto; `ThemeToggle(S.dark)` também grava o campo), `SearchButton` (campo do cabeçalho que abre a paleta), `Fab` (botão redondo no canto), `Shortcuts` (lista de atalhos por grupo), `Appearance` (modo, cor base, destaque, raio, escala e animações, ligado a um `Look`) |
+| Editores e quadros | `BlockEditor` (texto em blocos: menu `/`, atalhos de markdown, arrastar, `blocks_to_markdown`), `DataGrid` (grade editável com tipo por coluna, teclado de planilha, copiar e colar TSV), `Whiteboard` (quadro infinito: formas, setas, lápis, texto, zoom, desfazer), `FlowEditor` (nós ligados por cabos, minimapa, `auto_layout`, `palette=`), `Graph` (grafo de forças em canvas, até milhares de nós) |
 | Extras | `Banner` (faixa de aviso com fechar), `Fieldset` (grupo de campos com legenda; `disabled=` desliga os filhos), `DescriptionList` (pares rótulo e valor), `RelativeTime` ("há 3 min", calculado no Python), `FileDrop` (área que abre o diálogo de arquivo no clique e aceita arquivo solto; só no nativo), `FileUpload` (área tracejada de soltar ou escolher, lista dos arquivos, `accept=`, `max_size=`, `multiple=`), `TransferList` (duas listas com marcar, buscar e mover), `Kanban` + `KanbanColumn`/`KanbanCard`/`KanbanMove` (cartões arrastados entre colunas, por mouse ou teclado), `Tour` + `TourStep` (passo a passo que recorta o elemento e põe um balão ao lado), `TimePicker` (hora digitada ou em colunas roláveis; `step=`, `min=`/`max=`, `hour12=`, `seconds=`; guarda `datetime.time`), `Input(mask=)` (`"000.000.000-00"` ou `cpf`, `cnpj`, `phone`, `cep`, `date`) com `unmask()`, `Diff` (diferença de código unificada ou lado a lado, calculada com `difflib`), `AvatarGroup` (avatares sobrepostos com "+N"), `TreeTable` + `TreeRow` (tabela com linhas em árvore: recuo e seta na primeira coluna, teclado de tree grid) |
 | Grupos | `ButtonGroup` (botões colados), `InputGroup` (campo com ícone, texto, botão ou `Kbd` na mesma borda), `Item` + `ItemGroup` (linha com mídia, título, descrição e ações), `Resizable` (N painéis com divisores arrastáveis) |
 | Gráficos | `Sparkline`, `LineChart`, `AreaChart`, `BarChart` (`horizontal=`, `stacked=`), `PieChart` (`donut=`), `RadialChart`: SVG gerado no Python, cores `--chart-1..5`, `legend=`, tooltip no mouse e no teclado |
@@ -221,7 +230,7 @@ uv run python examples/todo.py --web
 
 | Exemplo | Mostra |
 |---|---|
-| `showcase/` | a vitrine da lib, no estilo do site do shadcn: uma página por componente (127), demos com abas Preview e Código, tabela de propriedades, busca com Ctrl+K, personalização do tema ao vivo, páginas de Temas, Atalhos e Ajustes. `uv run python examples/showcase` |
+| `ardor.showcase` (em `src/ardor/showcase/`) | a vitrine da lib, no estilo do site do shadcn: uma página por componente, demos com abas Preview e Código, tabela de propriedades, busca com Ctrl+K, personalização do tema ao vivo, páginas de Temas, Atalhos e Ajustes. `uv run ardor-demo` |
 | `admin.py` | a Aurora, painel de loja completo para servir de ponto de partida: visão geral com métricas e gráficos, pedidos em `DataTable`, clientes com formulário validado, relatório em Markdown com diagrama, ajustes de aparência, Ctrl+K |
 | `projects.py` | o Pilar, gestor de projetos: quadro `Kanban` com filtro e nova tarefa em `Drawer`, equipe com `TransferList` e campos com máscara, revisão de código com `Diff`, anexos com `FileUpload` e `Tour` de boas-vindas |
 | `dashboard.py` | o Pinga: barra lateral recolhível, cartões, gráficos, tabela, diálogo, menu nativo, Ctrl+K, checagem periódica |
@@ -244,7 +253,7 @@ uv run python examples/todo.py --web
 | ![Galeria de layout com abas, alerta, estatísticas, badges e cartões](docs/img/gallery_layout.png) `gallery_layout.py` | ![Galeria de entrada com campos, seleção, slider, calendário e paginação](docs/img/gallery_inputs.png) `gallery_inputs.py` |
 | ![Lista de tarefas com checkbox e filtro Todas, Pendentes e Feitas](docs/img/todo.png) `todo.py` | ![Painel de loja com barra lateral, quatro cartões de métrica, gráfico de área e atividade recente](docs/img/admin.png) `admin.py` |
 | ![Tabela de pedidos com filtro, seleção, status em Badge e paginação](docs/img/datatable.png) `datatable.py` | ![Painel de gráficos: área, linha, barras, pizza, donut e radial](docs/img/charts.png) `charts.py` |
-| ![Gestor de projetos no tema escuro: quadro Kanban de quatro colunas com cartões, responsável e prazo](docs/img/projects.png) `projects.py` | |
+| ![Gestor de projetos no tema escuro: quadro Kanban de quatro colunas com cartões, responsável e prazo](docs/img/projects.png) `projects.py` | ![Dashboard de servidores: barra lateral, cartões de estatística e cartões com gráfico de latência](docs/img/dashboard.png) `dashboard.py` |
 
 Flags de linha de comando em qualquer app: `--web`, `--port N`, `--dev` (erros completos na tela e recarregar ao salvar: vigia os `.py` do projeto, mantém o estado quando
 os campos do `State` não mudaram, recomeça com aviso quando mudaram, e segue na versão anterior se o arquivo
@@ -340,13 +349,13 @@ O desenho completo, com as alternativas pesadas e as medições dos protótipos,
 
 ## Estado do projeto
 
-Versão 0.0.30, ainda não publicada no PyPI. Histórico por versão no [`CHANGELOG.md`](CHANGELOG.md).
+Versão 0.0.31, ainda não publicada no PyPI. Histórico por versão no [`CHANGELOG.md`](CHANGELOG.md).
 
 ### O que já tem
 
 - **Núcleo**: `State` com rascunho, view com `yield`/`with`, diff por key, `lazy()`, handlers síncronos e
   `async`, `background()`, `every()` e os efeitos listados em [Como funciona](#como-funciona).
-- **180 nomes públicos**: todos os componentes das fases MVP e v1 do desenho e boa parte da fase "depois"
+- **196 nomes públicos**: todos os componentes das fases MVP e v1 do desenho e boa parte da fase "depois"
   (Calendar, DatePicker, Drawer, HoverCard, Menubar, Carousel, Tree, Log, gráficos), além de peças que o
   desenho deixava para o futuro, como a `SortableList`.
 - **Dois modos**: janela nativa (pywebview, sem porta) e navegador (`--web`), com o mesmo código da app.
@@ -359,7 +368,7 @@ Versão 0.0.30, ainda não publicada no PyPI. Histórico por versão no [`CHANGE
 - **Tema**: claro, escuro e sistema; tokens próprios; `Appearance` em tempo real; modo compacto; Geist.
 - **Saídas de emergência**: `Html`, `Element`, `JsComponent`, `css=`/`js=` com o CSS do usuário em
   `@layer user`.
-- **Testes**: `Tester` sem janela, 524 testes na rodada padrão e 16 na janela nativa (headless por padrão), que também medem digitação rápida
+- **Testes**: `Tester` sem janela, 697 testes na rodada padrão e 16 na janela nativa (headless por padrão), que também medem digitação rápida
   (30 teclas seguidas, texto e cursor certos, nenhum eco atrasado), memória (2000 cliques: +94 KB no Python,
   DOM estável) e a
   latência.

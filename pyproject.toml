@@ -1,11 +1,14 @@
 [project]
 name = "ardor"
-version = "0.0.30"
+version = "0.0.31"
 description = "UI desktop em Python com visual shadcn: estado no Python, WebView desenhando, sem servidor e sem porta."
 readme = "README.md"
 requires-python = ">=3.14"  # t-strings (PEP 750)
 license = "MIT"
 dependencies = ["pywebview>=6.2"]
+
+[project.scripts]
+ardor-demo = "ardor.showcase.__main__:main"  # a vitrine de componentes
 
 [project.optional-dependencies]
 # Linux sem WebKitGTK: o pywebview usa o Qt WebEngine.
