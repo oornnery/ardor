@@ -10,6 +10,8 @@ from . import (
     board,
     charts,
     chat,
+    chat_assistant,
+    chat_llm,
     choice,
     chrome,
     content,

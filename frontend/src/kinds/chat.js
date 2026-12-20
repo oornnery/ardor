@@ -1,4 +1,5 @@
-// Chat: the conversation (scrolls and sticks to the end), messages, the send field and agent blocks.
+// Chat: the conversation (scrolls and sticks to the end), messages and the send field.
+// Agent blocks are in chat-blocks.js, the composer triggers in chat-compose.js.
 // `enableCopy` (content.js), `typing` (form.js) and `DROP_NATIVE` (extras.js) are top-level in the same bundle.
 
 const CHAT_STICK_PX = 48; // how far from the end still counts as "at the end"
@@ -100,7 +101,12 @@ function chatPaint(el, p) {
   text.innerHTML = p.html || "";
   text.hidden = !p.text || !!el._editing;
   enableCopy(text);
-  el._dots.hidden = !p.pending;
+  const status = typeof p.pending === "string" ? p.pending : "";
+  el._dots.hidden = !p.pending || !!status;
+  el._status.hidden = !status;
+  el._status.textContent = status;
+  el.toggleAttribute("data-streaming", !!p.streaming);
+  UI.chatExtras.paint(el, p);
   el.setAttribute("aria-busy", String(!!p.pending));
   el._bubble.hidden = !p.text && !p.pending && !el._editing;
   el._meta.replaceChildren();
@@ -148,6 +154,7 @@ function chatBar(el, node = el._node) {
   const id = node.id;
   const bar = el._bar;
   bar.replaceChildren();
+  if (p.version) UI.chatExtras.version(bar, p, id);
   if (p.copy) {
     const btn = chatButton("Copy", UI.ICONS.copy, () => {
       navigator.clipboard?.writeText(el._node.p.text || "");
@@ -200,11 +207,15 @@ UI.kind("chat-message", {
     el._dots.setAttribute("role", "status");
     el._dots.setAttribute("aria-label", "Responding");
     el._dots.append(UI.h("i"), UI.h("i"), UI.h("i"));
-    el._bubble.append(el._text, el._dots);
+    el._status = UI.h("span", "ui-chat-status");
+    el._status.setAttribute("role", "status");
+    el._bubble.append(el._text, el._dots, el._status);
+    el._files = UI.h("div", "ui-chat-chips ui-chat-files");
+    el._foot = UI.h("div", "ui-chat-foot");
     const actions = UI.h("div", "ui-chat-actions");
     el._bar = UI.h("div", "ui-chat-bar");
-    actions.append(el._bar);
-    body.append(el._meta, blocks, el._bubble, actions);
+    actions.append(el._foot, el._bar);
+    body.append(el._meta, blocks, el._files, el._bubble, actions);
     el.append(body);
     el._slot = chatSlot(blocks, actions);
     chatPaint(el, p);
@@ -212,11 +223,11 @@ UI.kind("chat-message", {
     return el;
   },
   update(el, prop, _value, node) {
-    if (["text", "html", "pending", "name", "time"].includes(prop)) {
+    if (["text", "html", "pending", "name", "time", "streaming", "meta", "attachments"].includes(prop)) {
       chatPaint(el, node.p);
       return true;
     }
-    if (["copy", "retry", "edit", "rate", "feedback"].includes(prop)) {
+    if (["copy", "retry", "edit", "rate", "feedback", "version", "switch"].includes(prop)) {
       chatBar(el);
       return true;
     }
@@ -224,121 +235,18 @@ UI.kind("chat-message", {
   },
 });
 
-// ---------------------------------------------------------------- agent blocks
-
-/** Collapsible `<details>` with title and body, the skeleton of ChatThinking and ChatTool. */
-function chatBlock(kind) {
-  const el = UI.h("details", `ui-chat-block ${kind}`);
-  const summary = UI.h("summary", "ui-chat-block-summary");
-  el._label = UI.h("span", "ui-chat-block-label");
-  el._body = UI.h("div", "ui-chat-block-body");
-  summary.append(el._label, UI.glyph("span", "ui-chat-chevron", "down", 14));
-  el.append(summary, el._body);
-  el._summary = summary;
-  return el;
-}
-
-function paintThinking(el, p) {
-  el._body.innerHTML = p.html || "";
-  el._body.hidden = !p.html;
-  el.classList.toggle("pending", !!p.pending);
-  let label = "Thought";
-  if (p.pending) label = "Thinking…";
-  else if (p.duration != null) label = `Thought for ${Number(p.duration.toFixed(1))}s`;
-  el._label.textContent = label;
-  const want = !!p.pending || !!p.open; // thinking opens; once done, goes back to what `open` asks
-  if (el._want !== want) el.open = want; // the text grows without closing what the person opened or closed
-  el._want = want;
-}
-
-UI.kind("chat-thinking", {
-  leaf: true,
-  create(node) {
-    const el = chatBlock("ui-chat-thinking");
-    el._body.classList.add("ui-markdown");
-    paintThinking(el, node.p);
-    return el;
-  },
-  update(el, _prop, _value, node) {
-    paintThinking(el, node.p);
-    return true;
-  },
-});
-
-const TOOL_STATE = { running: "Running", done: "Done", error: "Error" };
-
-function toolSection(title, code) {
-  const box = UI.h("div", "ui-chat-tool-section");
-  const pre = UI.h("pre", "ui-chat-tool-code");
-  pre.tabIndex = 0; // the block scrolls: needs focus for keyboard users
-  pre.append(UI.h("code", "", code));
-  box.append(UI.h("div", "ui-chat-tool-title", title), pre);
-  return box;
-}
-
-function paintTool(el, p) {
-  const status = p.status || "running";
-  el.dataset.status = status;
-  const wrench = UI.h("span", "ui-chat-tool-icon");
-  wrench.append(UI.icon(CHAT_ICONS.tool, 14));
-  el._label.replaceChildren(
-    status === "running"
-      ? UI.h("span", "ui-spinner")
-      : UI.glyph("span", "ui-chat-tool-state", status === "done" ? "check" : "destructive", 14),
-    wrench,
-    UI.h("span", "ui-chat-tool-name", p.name || ""),
-    UI.h("span", "ui-chat-tool-status", TOOL_STATE[status]),
-  );
-  el._body.replaceChildren();
-  if (p.input != null) el._body.append(toolSection("Input", p.input));
-  if (p.output != null) el._body.append(toolSection(status === "error" ? "Error" : "Output", p.output));
-  el.classList.toggle("static", !el._body.firstChild); // with no input or output there is nothing to open
-  if (!el._body.firstChild) el.open = false;
-}
-
-UI.kind("chat-tool", {
-  leaf: true,
-  create(node) {
-    const el = chatBlock("ui-chat-tool");
-    paintTool(el, node.p);
-    return el;
-  },
-  update(el, _prop, _value, node) {
-    paintTool(el, node.p);
-    return true;
-  },
-});
-
-UI.kind("chat-suggestions", {
-  leaf: true,
-  create(node) {
-    const el = UI.h("div", "ui-chat-suggestions");
-    el.setAttribute("role", "group");
-    el.setAttribute("aria-label", "Suggestions");
-    paintSuggestions(el, node.p);
-    return el;
-  },
-  update(el, _prop, _value, node) {
-    paintSuggestions(el, node.p);
-    return true;
-  },
-});
-
-function paintSuggestions(el, p) {
-  el.replaceChildren(
-    ...(p.items || []).map((text) => {
-      const btn = UI.h("button", "ui-button outline sm ui-chat-suggestion", text);
-      btn.type = "button";
-      btn.addEventListener("click", () => UI.emit(el._node.id, "pick", text));
-      return btn;
-    }),
-  );
+/** A file chip (icon, name, size); the field adds the remove button, the message leaves it read-only. */
+function chatChip(file) {
+  const chip = UI.h("span", "ui-chat-chip");
+  chip.append(UI.icon(CHAT_ICONS.file, 14), UI.h("span", "ui-chat-chip-name", file.name));
+  if (file.size) chip.append(UI.h("span", "ui-chat-chip-size", file.size));
+  return chip;
 }
 
 function paintChips(el, p) {
   el._chips.replaceChildren();
   (p.attachments || []).forEach((file, index) => {
-    const chip = UI.h("span", "ui-chat-chip");
+    const chip = chatChip(file);
     const remove = UI.h("button", "ui-chat-chip-remove");
     remove.type = "button";
     remove.setAttribute("aria-label", `Remove ${file.name}`);
@@ -347,8 +255,6 @@ function paintChips(el, p) {
       UI.emit(el._node.id, "remove", index);
       el._ta.focus();
     });
-    chip.append(UI.icon(CHAT_ICONS.file, 14), UI.h("span", "ui-chat-chip-name", file.name));
-    if (file.size) chip.append(UI.h("span", "ui-chat-chip-size", file.size));
     chip.append(remove);
     el._chips.append(chip);
   });
@@ -386,7 +292,6 @@ function wireAttach(el) {
 }
 
 UI.kind("chat-input", {
-  leaf: true,
   create(node) {
     const p = node.p;
     const el = UI.h("div", "ui-chat-input");
@@ -406,7 +311,8 @@ UI.kind("chat-input", {
     stop.type = "button";
     stop.append(UI.icon('<rect width="14" height="14" x="5" y="5" rx="2"/>', 16));
     stop.setAttribute("aria-label", "Stop");
-    el.append(el._chips, el._clip, ta, send, stop);
+    el._slot = UI.h("div", "ui-chat-controls"); // the children: model picker, toggles...
+    el.append(el._chips, el._clip, ta, el._slot, send, stop);
     Object.assign(el, { _ta: ta, _send: send, _stop: stop });
     paintChips(el, p);
     wireAttach(el);
@@ -435,6 +341,7 @@ UI.kind("chat-input", {
       out.schedule(); // the state also empties (and the "" echo does not rewrite the field)
       grow();
       sync();
+      UI.chatCompose.refresh(el);
     };
     ta.addEventListener("input", () => {
       grow();
@@ -451,6 +358,7 @@ UI.kind("chat-input", {
       ta.focus();
     });
     stop.addEventListener("click", () => UI.emit(el._node.id, "stop"));
+    UI.chatCompose.wire(el, node);
     queueMicrotask(() => {
       grow();
       sync();
@@ -459,6 +367,7 @@ UI.kind("chat-input", {
   },
   update(el, prop, value) {
     const ta = el._ta;
+    if (UI.chatCompose.update(el, prop)) return true;
     if (prop === "value") {
       if (ta._typing.pending() || ta._typing.isEcho(value ?? "")) return true;
       if (ta.value !== (value ?? "") && value !== ta._sent) ta.value = value ?? "";

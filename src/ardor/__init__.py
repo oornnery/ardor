@@ -8,6 +8,7 @@ from .components.blocks import Block, BlockEditor, blocks_to_markdown, markdown_
 from .components.board import Kanban, KanbanCard, KanbanColumn, KanbanMove, Tour, TourStep
 from .components.charts import AreaChart, BarChart, LineChart, PieChart, RadialChart, Sparkline
 from .components.chat import Chat, ChatInput, ChatMessage, ChatSuggestions, ChatThinking, ChatTool
+from .components.chat_llm import ChatSources, ChatUsage
 from .components.chrome import Appearance, Fab, SearchButton, Shortcuts, ThemeToggle
 from .components.content import (
     Alert,
@@ -193,9 +194,11 @@ __all__ = [
     "Chat",
     "ChatInput",
     "ChatMessage",
+    "ChatSources",
     "ChatSuggestions",
     "ChatThinking",
     "ChatTool",
+    "ChatUsage",
     "Checkbox",
     "Code",
     "Collapsible",

@@ -166,7 +166,7 @@ GROUPS: dict[str, Group] = {
             "Chat",
             "message-square",
             "Conversation, messages and the send field.",
-            ("Chat", "ChatMessage", "ChatInput"),
+            ("Chat", "ChatMessage", "ChatInput", "Assistant"),
         ),
         Group(
             "overlay",
@@ -255,7 +255,8 @@ COVERED: dict[str, str] = {
     "MenuSub": "DropdownMenu", "MenuCheck": "DropdownMenu", "MenuRadio": "DropdownMenu",
     "MenubarMenu": "Menubar", "NavGroup": "NavigationMenu", "NavLink": "NavigationMenu", "TableColumn": "Table",
     "TableState": "DataTable", "ChatThinking": "ChatMessage", "ChatTool": "ChatMessage",
-    "ChatSuggestions": "Chat", "TreeItem": "Tree", "TreeRow": "TreeTable", "Marker": "Map", "Look": "Appearance",
+    "ChatSuggestions": "Chat", "ChatSources": "ChatMessage", "ChatUsage": "ChatInput",
+    "TreeItem": "Tree", "TreeRow": "TreeTable", "Marker": "Map", "Look": "Appearance",
     "close_window": "open_window", "window_open": "open_window",
     "AvatarGroup": "Avatar",
     "reveal_path": "open_path", "focus_window": "window", "keep_open": "quit_app", "ScrollEvent": "Scroll",

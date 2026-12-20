@@ -8,7 +8,7 @@ USAGE = """ardor-demo: the ardor component showcase.
 
   ardor-demo                               opens the window
   ardor-demo --web [--port N]              opens in the browser
-  ardor-demo --screenshot a.png [--size LxA]   screenshot, no window
+  ardor-demo --screenshot a.png [--size WxH]   screenshot, no window
 
 SHOWCASE_PAGE=<page> and SHOWCASE_THEME=light|dark pick where it starts."""
 

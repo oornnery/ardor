@@ -1,9 +1,12 @@
-"""Chat: `Chat`, `ChatMessage`, `ChatInput`, and the agent blocks `ChatThinking`, `ChatTool` and `ChatSuggestions`."""
+"""Chat: `Chat`, `ChatMessage`, `ChatInput`, and the agent blocks `ChatThinking`, `ChatTool` and `ChatSuggestions`.
+
+`ChatUsage` and `ChatSources` live in `chat_llm`."""
 
 from __future__ import annotations
 
 import json
 import mimetypes
+from collections.abc import Iterable
 from html import escape
 from pathlib import Path
 from typing import Any, Literal
@@ -11,15 +14,17 @@ from typing import Any, Literal
 from ..effects import deliver, open_file
 from ..tree import Node, bind
 from ._validate import _clean_handler, _clean_text
+from .chat_llm import _clean_version, _commands, _mentions, _meta, _version
 from .content import _initials
 from .extras import _accepted
 from .form import Handler
 from .markdown import render_markdown
+from .overlay import _clean_query
 
 type ChatRole = Literal["user", "assistant", "system"]
-type ToolStatus = Literal["running", "done", "error"]
+type ToolStatus = Literal["running", "waiting", "done", "error"]
 _ROLES = ("user", "assistant", "system")
-_STATUSES = ("running", "done", "error")
+_STATUSES = ("running", "waiting", "done", "error")
 _FEEDBACK = ("up", "down")
 _MAX_FILES = 10  # attachments per call and in the list
 _MAX_NAME = 255
@@ -87,9 +92,9 @@ def _size_text(size: int) -> str:
     return f"{size / _KILOBYTE**2:.1f} MB".replace(".0 ", " ").replace(".", ",")
 
 
-def _chips(attachments: tuple[Any, ...]) -> list[dict[str, Any]]:
+def _chips(attachments: tuple[Any, ...], owner: str = "ChatInput") -> list[dict[str, Any]]:
     if len(attachments) > _MAX_FILES:
-        raise ValueError(f"ChatInput: at most {_MAX_FILES} attachments")
+        raise ValueError(f"{owner}: at most {_MAX_FILES} attachments")
     chips = []
     for item in attachments:
         name, size = (item, None) if isinstance(item, str) else item
@@ -128,13 +133,17 @@ class ChatMessage(Node):
     the assistant on the left, without a bubble; `system` is a centered notice.
 
     `avatar` is an image (`src`) or `True` for the initials of `name`. `pending=True` shows three animated
-    dots (the reply is on its way).
+    dots (the reply is on its way); `pending="Searching the web…"` shows that status, shimmering, instead.
+    `streaming=True` puts a blinking caret at the end of the text while it grows. `meta=["Sonnet", "1.2k tokens"]`
+    is a muted line under the message (texts, or `(icon, text)`). `attachments=` shows read-only chips (the same
+    format as `ChatInput`). `version=(2, 3)` shows "2/3" with arrows beside the actions; `on_version` receives the
+    new 1-based number.
 
     The children are `ChatThinking` and `ChatTool` (above the text) and loose actions (a ghost `Button`, below).
     Ready-made actions, below the message (on hover/focus; always visible on the last): `on_copy=True` copies the text
     without going to Python; `on_retry` (no data); `on_edit` (only `role="user"`: the bubble becomes a field, Enter
     confirms and the handler receives the new text, Esc cancels); `on_feedback` receives "up" or "down" and
-    `feedback=` marks the current one."""
+    `feedback=` marks the current one. `ChatSources` below the text lists the sources."""
 
     kind = "chat-message"
 
@@ -146,7 +155,12 @@ class ChatMessage(Node):
         name: str | None = None,
         avatar: str | bool | None = None,
         time: str | None = None,
-        pending: bool = False,
+        pending: bool | str = False,
+        streaming: bool = False,
+        meta: Iterable[Any] = (),
+        attachments: Iterable[Any] = (),
+        version: tuple[int, int] | None = None,
+        on_version: Handler | None = None,
         markdown: bool = True,
         on_copy: bool = False,
         on_retry: Handler | None = None,
@@ -163,6 +177,13 @@ class ChatMessage(Node):
             raise ValueError("ChatMessage: on_edit only applies to role='user'")
         if feedback is not None and feedback not in _FEEDBACK:
             raise ValueError(f"ChatMessage: feedback must be 'up' or 'down', got {feedback!r}")
+        if not isinstance(pending, (bool, str)):
+            raise ValueError(f"ChatMessage: pending must be True, False or a status text, got {pending!r}")
+        if not isinstance(streaming, bool):
+            raise ValueError(f"ChatMessage: streaming must be True or False, got {streaming!r}")
+        steps = _version(version)
+        if on_version and not steps:
+            raise ValueError("ChatMessage: on_version needs version=(current, total)")
         super().__init__(
             *actions,
             text=text,
@@ -173,6 +194,11 @@ class ChatMessage(Node):
             initials=_initials(name or "") if avatar is True else None,
             time=time,
             pending=pending or None,
+            streaming=streaming or None,
+            meta=_meta(meta) or None,
+            attachments=_chips(tuple(attachments), "ChatMessage") or None,
+            version=steps,
+            switch=bool(on_version) or None,
             copy=on_copy or None,
             retry=bool(on_retry) or None,
             edit=bool(on_edit) or None,
@@ -183,6 +209,7 @@ class ChatMessage(Node):
         self.on("retry", on_retry)
         self.on("edit", on_edit, clean=_clean_message)
         self.on("feedback", on_feedback, clean=lambda data: _clean_choice(data, _FEEDBACK))
+        self.on("version", on_version, clean=lambda data: _clean_version(data, steps[1] if steps else 0))
 
 
 class ChatInput(Node):
@@ -197,14 +224,23 @@ class ChatInput(Node):
     picker), accepts pasted images and dropped files, and the handler receives a tuple of dicts `{"name", "size",
     "type"}` (plus
     `"path"` when the file came from the dialog or a drag in native mode; pasted images and drags under `--web`
-    have no path). Storing the list is up to the handler. With an attachment, sending works even with empty text."""
+    have no path). Storing the list is up to the handler. With an attachment, sending works even with empty text.
+
+    Children are `controls`, in the bottom row left of the send button: a model `Select`, a `Toggle`, a `ChatUsage`...
+
+    Triggers: `/` at the very start of the text opens `commands` and `@` (at the start or after a space) opens
+    `mentions`, filtered as the person types. Items are `"name"`, `(name, description)` or `(name, description,
+    icon)`, with no spaces in the name. Picking a mention inserts `@value `; picking a command inserts `/name `, or,
+    with `on_command(state, name)` (always one of the offered), removes the typed token and calls it.
+    `on_mention_query(state, text)` receives what follows the `@` (after a pause) so the app can search and update
+    `mentions`; the page then trusts the list and does not filter it."""
 
     kind = "chat-input"
 
     def __init__(
         self,
         target: Any = "",
-        *,
+        *controls: Any,
         on_submit: Handler | None = None,
         placeholder: str | None = None,
         disabled: bool | None = None,
@@ -214,12 +250,24 @@ class ChatInput(Node):
         attachments: tuple[Any, ...] | list[Any] = (),
         on_attach: Handler | None = None,
         on_remove: Handler | None = None,
+        commands: Iterable[Any] = (),
+        mentions: Iterable[Any] = (),
+        on_command: Handler | None = None,
+        on_mention_query: Handler | None = None,
         **props: Any,
     ) -> None:
         current, setter = bind(target, kind="ChatInput")
         chips = _chips(tuple(attachments))
+        offered = _commands(commands)
+        if on_command and not offered:
+            raise ValueError("ChatInput: on_command needs commands")
         super().__init__(
+            *controls,
             value=str(current),
+            commands=offered or None,
+            mentions=_mentions(mentions) or None,
+            run_command=bool(on_command) or None,
+            search_mentions=bool(on_mention_query) or None,
             placeholder=placeholder,
             disabled=disabled,
             loading=loading or None,
@@ -231,6 +279,8 @@ class ChatInput(Node):
         self.on("submit", on_submit, clean=lambda data: _clean_message(data, allow_empty=bool(chips)))
         self.on("stop", on_stop)
         self.on("remove", on_remove, clean=lambda data: _clean_index(data, len(chips)))
+        self.on("command", on_command, clean=lambda data: _clean_choice(data, tuple(c["name"] for c in offered)))
+        self.on("mention_query", on_mention_query, clean=_clean_query)
         if on_attach:
             self._wire_attach(on_attach, disabled)
 
@@ -269,8 +319,11 @@ class ChatThinking(Node):
 
 class ChatTool(Node):
     """An agent tool call, inside a `ChatMessage`: a line with the name and the state icon
-    (`status`: "running", "done" or "error"), collapsible, with `input` and `output` in code blocks (text, or
-    anything that becomes JSON)."""
+    (`status`: "running", "waiting", "done" or "error"), collapsible, with `input` and `output` in code blocks (text,
+    or anything that becomes JSON).
+
+    `status="waiting"` asks for approval: the block opens on the input with Allow and Deny buttons, one for each of
+    `on_approve` and `on_deny` given (handlers take no data); the app then changes the status."""
 
     kind = "chat-tool"
 
@@ -281,11 +334,23 @@ class ChatTool(Node):
         status: ToolStatus = "running",
         input: Any = None,
         output: Any = None,
+        on_approve: Handler | None = None,
+        on_deny: Handler | None = None,
         **props: Any,
     ) -> None:
         if status not in _STATUSES:
-            raise ValueError(f"ChatTool: status must be 'running', 'done' or 'error', got {status!r}")
-        super().__init__(name=name, status=status, input=_text_or_json(input), output=_text_or_json(output), **props)
+            raise ValueError(f"ChatTool: status must be 'running', 'waiting', 'done' or 'error', got {status!r}")
+        super().__init__(
+            name=name,
+            status=status,
+            input=_text_or_json(input),
+            output=_text_or_json(output),
+            approve=bool(on_approve) or None,
+            deny=bool(on_deny) or None,
+            **props,
+        )
+        self.on("approve", on_approve)
+        self.on("deny", on_deny)
 
 
 class ChatSuggestions(Node):

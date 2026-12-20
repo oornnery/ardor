@@ -295,9 +295,10 @@ def page(name: str, description: str, *demos: Demo, props: Mapping[str, str] | N
     """
     state = current_builder().state
     ui: DemoUi = state.ui  # ty: ignore[missing-attribute]
-    names = ", ".join((name, *also))
+    parts = [n for n in (name, *also) if hasattr(ardor, n)]  # a page that is a whole demo has no name of its own
+    names = ", ".join(parts)
     if len(names) > IMPORT_WIDTH:  # many names: one per line, as ruff formats
-        names = "(\n" + "".join(f"    {n},\n" for n in (name, *also)) + ")"
+        names = "(\n" + "".join(f"    {n},\n" for n in parts) + ")"
     with Column(gap=8, css=READING, key=f"page-{current_page()}"):
         with Column(gap=2, key="intro"):
             yield Heading(name, level=1)

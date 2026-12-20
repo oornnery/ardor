@@ -14,6 +14,8 @@ from .pages.blocks import BlocksState
 from .pages.board import BoardState
 from .pages.charts import ChartsState
 from .pages.chat import ChatState
+from .pages.chat_assistant import AssistantState
+from .pages.chat_llm import LlmState
 from .pages.choice import ChoiceState
 from .pages.chrome import ChromeState
 from .pages.content import ContentState
@@ -49,6 +51,8 @@ class Showcase(State):
     inputs: InputsState = InputsState()
     choice: ChoiceState = ChoiceState()
     chat: ChatState = ChatState()
+    llm: LlmState = LlmState()
+    assistant: AssistantState = AssistantState()
     overlay: OverlayState = OverlayState()
     chrome: ChromeState = ChromeState()
     charts: ChartsState = ChartsState()
