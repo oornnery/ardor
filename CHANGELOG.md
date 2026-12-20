@@ -20,7 +20,7 @@ Novo:
   `uv run python examples/showcase` deixou de existir.
 - Um tipo de componente pode definir `removed(el)` no JS: roda antes de o nó sair da página.
 - CI de publicação: uma tag de versão monta `ardor`, `ardor-mermaid` e `ardor-leaflet` e publica no PyPI
-  por Trusted Publishing (`.github/workflows/publish.yml`).
+  por Trusted Publishing (`.github/workflows/release.yml`).
 
 Corrigido:
 
