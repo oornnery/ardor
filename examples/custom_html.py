@@ -12,8 +12,8 @@ class Gauge(JsComponent):
     """Gauge drawn by the JS in `gauge.js`, which lives with the showcase."""
 
     kind = "gauge"
-    script = "../src/ardor/showcase/gauge.js"
-    style = "../src/ardor/showcase/gauge.css"
+    script = "../src/ardor/showcase/pages/custom/gauge.js"
+    style = "../src/ardor/showcase/pages/custom/gauge.css"
 
     def __init__(self, value: float, label: str, *, on_click: Any = None, **props: Any) -> None:
         super().__init__(value=value, label=label, **props)

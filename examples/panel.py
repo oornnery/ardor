@@ -183,40 +183,37 @@ def server(s: Panel):
         )
 
 
-def view(s: Panel):
+def sidebar(s: Panel):
     online = sum(srv.status == "online" for srv in SERVERS)
-    with Column(gap=0, grow=True):
-        with Row(gap=0, grow=True, align="stretch"):
-            with Sidebar(
-                title="Panel",
-                subtitle="v0.1.0",
-                icon="activity",
-                collapsed=s.collapsed,
-            ):
-                with SidebarGroup("Platform"):
-                    yield NavItem("Home", icon="house", active=s.page == "home", on_click=Panel.go, value="home")
-                    yield NavItem("Server", icon="server", active=s.page == "server", on_click=Panel.go, value="server")
-                with SidebarFooter():
-                    yield NavItem("Shortcuts", icon="keyboard", on_click=Panel.show_shortcuts)
-                    with Card(pad=3):
-                        yield Badge(f"{online} of {len(SERVERS)} online", tone="outline", dot="success")
-                        yield Text("last check just now", size="xs", muted=True)
-            with Page(gap=4):
-                with Header():
-                    yield SidebarTrigger(Panel.collapsed)
-                    yield Separator(orientation="vertical", height=4)
-                    yield Text("Home" if s.page == "home" else "Server", weight="semibold")
-                    yield Spacer()
-                    yield Badge("Maintenance in 2", tone="warning", dot=True)
-                    yield Badge("Backup on", tone="outline", dot="success")
-                    yield SearchButton("Search or run...")
-                    yield Popover(Appearance(Panel.look), trigger_icon="moon")
-                yield home(s) if s.page == "home" else server(s)
-        with StatusBar():
-            yield Text(f"{len(SERVERS)} servers", size="xs", muted=True)
-            yield Spacer()
-            yield Text("checks every 30 s", size="xs", muted=True)
-    yield Fab("plus", "New server", on_click=Panel.test)
+    with Sidebar(
+        title="Panel",
+        subtitle="v0.1.0",
+        icon="activity",
+        collapsed=s.collapsed,
+    ):
+        with SidebarGroup("Platform"):
+            yield NavItem("Home", icon="house", active=s.page == "home", on_click=Panel.go, value="home")
+            yield NavItem("Server", icon="server", active=s.page == "server", on_click=Panel.go, value="server")
+        with SidebarFooter():
+            yield NavItem("Shortcuts", icon="keyboard", on_click=Panel.show_shortcuts)
+            with Card(pad=3):
+                yield Badge(f"{online} of {len(SERVERS)} online", tone="outline", dot="success")
+                yield Text("last check just now", size="xs", muted=True)
+
+
+def header(s: Panel):
+    with Header():
+        yield SidebarTrigger(Panel.collapsed)
+        yield Separator(orientation="vertical", height=4)
+        yield Text("Home" if s.page == "home" else "Server", weight="semibold")
+        yield Spacer()
+        yield Badge("Maintenance in 2", tone="warning", dot=True)
+        yield Badge("Backup on", tone="outline", dot="success")
+        yield SearchButton("Search or run...")
+        yield Popover(Appearance(Panel.look), trigger_icon="moon")
+
+
+def palette():
     yield CommandPalette(
         open=Panel.palette,
         placeholder="Page or command...",
@@ -230,6 +227,9 @@ def view(s: Panel):
             MenuItem("Quit", Panel.ask_quit, icon="power", destructive=True),
         ],
     )
+
+
+def shortcuts_dialog():
     yield Dialog(
         Shortcuts(
             {
@@ -245,6 +245,22 @@ def view(s: Panel):
         title="Shortcuts",
         description="Work on any page.",
     )
+
+
+def view(s: Panel):
+    with Column(gap=0, grow=True):
+        with Row(gap=0, grow=True, align="stretch"):
+            yield sidebar(s)
+            with Page(gap=4):
+                yield header(s)
+                yield home(s) if s.page == "home" else server(s)
+        with StatusBar():
+            yield Text(f"{len(SERVERS)} servers", size="xs", muted=True)
+            yield Spacer()
+            yield Text("checks every 30 s", size="xs", muted=True)
+    yield Fab("plus", "New server", on_click=Panel.test)
+    yield palette()
+    yield shortcuts_dialog()
 
 
 if __name__ == "__main__":

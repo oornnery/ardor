@@ -32,6 +32,7 @@ module-name = "ardor"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]  # tests import the example packages (examples.admin ...)
 # the "native" tests open real windows: run with `uv run pytest -m native`
 addopts = "-m 'not native'"
 markers = ["native: abre a janela nativa (pywebview + Qt) e clica pelo JS"]

@@ -86,6 +86,12 @@ def _seed() -> tuple[Host, ...]:
     )
 
 
+def _with_sample(host: Host, value: float | None) -> Host:
+    if value is None:
+        return replace(host, up=False)
+    return replace(host, up=True, latency=(*host.latency, max(1.0, value))[-HISTORY:])
+
+
 class Pinger(State):
     hosts: tuple[Host, ...] = ()
     page: str = "overview"
@@ -156,12 +162,6 @@ class Pinger(State):
 
     def pick(self, row: dict) -> None:
         self.selected = row["name"]
-
-
-def _with_sample(host: Host, value: float | None) -> Host:
-    if value is None:
-        return replace(host, up=False)
-    return replace(host, up=True, latency=(*host.latency, max(1.0, value))[-HISTORY:])
 
 
 # ---------------------------------------------------------------- view
@@ -246,6 +246,22 @@ def add_dialog(s: Pinger):
             yield Button("Add", icon="plus", on_click=Pinger.add, variant="primary")
 
 
+def palette(s: Pinger):
+    yield CommandPalette(
+        open=Pinger.palette,
+        placeholder="Search commands...",
+        items=[
+            MenuItem("Overview", Pinger.go, value="overview", icon="layout-dashboard"),
+            MenuItem("Settings", Pinger.go, value="settings", icon="settings"),
+            MenuSeparator(),
+            MenuItem("New server", Pinger.open_add, icon="plus", shortcut="Ctrl+N"),
+            MenuItem("Check now", Pinger.check, icon="refresh-cw", shortcut="Ctrl+R"),
+            MenuItem("Light theme" if s.dark else "Dark theme", Pinger.toggle_dark, icon="sun-moon", shortcut="Ctrl+D"),
+            MenuItem("Collapse sidebar", Pinger.toggle_sidebar, icon="panel-left", shortcut="Ctrl+B"),
+        ],
+    )
+
+
 def view(s: Pinger):
     with Column(gap=0, grow=True):
         with Row(gap=0, grow=True, align="stretch"):
@@ -282,22 +298,6 @@ def view(s: Pinger):
             yield Text("auto check on" if s.auto else "manual check", size="xs", muted=True)
     yield add_dialog(s)
     yield palette(s)
-
-
-def palette(s: Pinger):
-    yield CommandPalette(
-        open=Pinger.palette,
-        placeholder="Search commands...",
-        items=[
-            MenuItem("Overview", Pinger.go, value="overview", icon="layout-dashboard"),
-            MenuItem("Settings", Pinger.go, value="settings", icon="settings"),
-            MenuSeparator(),
-            MenuItem("New server", Pinger.open_add, icon="plus", shortcut="Ctrl+N"),
-            MenuItem("Check now", Pinger.check, icon="refresh-cw", shortcut="Ctrl+R"),
-            MenuItem("Light theme" if s.dark else "Dark theme", Pinger.toggle_dark, icon="sun-moon", shortcut="Ctrl+D"),
-            MenuItem("Collapse sidebar", Pinger.toggle_sidebar, icon="panel-left", shortcut="Ctrl+B"),
-        ],
-    )
 
 
 MENU = [

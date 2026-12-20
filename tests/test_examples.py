@@ -1,5 +1,6 @@
 """The examples mount and respond to clicks without a window (catches an example broken by a lib change)."""
 
+import importlib
 import importlib.util
 import sys
 from pathlib import Path
@@ -30,13 +31,22 @@ def state_class(module: ModuleType) -> type[State]:
     return [c for c in classes if c.__module__ == module.__name__][-1]
 
 
-@pytest.mark.parametrize("name", sorted(p.stem for p in EXAMPLES.glob("*.py")))
+SINGLE_FILES = sorted(p.stem for p in EXAMPLES.glob("*.py") if p.stem != "__init__")
+PACKAGES = sorted(p.name for p in EXAMPLES.iterdir() if (p / "__main__.py").exists())
+
+
+@pytest.mark.parametrize("name", SINGLE_FILES)
 def test_example_mounts(name):
     module = load(name)
-    state = state_class(module)()
-    t = Tester(
-        App(state, module.view) if hasattr(module, "view") else App(state, pages=module.PAGES, layout=module.shell)
-    )
+    t = Tester(App(state_class(module)(), module.view))
+    assert t.texts()
+    assert not t.toasts, t.toasts  # no error on mount
+    t.close()
+
+
+@pytest.mark.parametrize("name", PACKAGES)
+def test_package_example_mounts(name):
+    t = Tester(importlib.import_module(f"examples.{name}.app").build_app())
     assert t.texts()
     assert not t.toasts, t.toasts  # no error on mount
     t.close()

@@ -14,6 +14,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_SIZE = "1100x720"
+PACKAGES = {"admin", "projects"}  # run with `-m examples.<name>`; the rest are single files
 SIZES = {"todo": "720x300", "admin": "1280x800"}  # the rest use DEFAULT_SIZE
 NAMES = ["admin", "dashboard", "panel", "logs", "datatable", "charts", "gallery_layout", "gallery_inputs", "todo"]
 
@@ -27,9 +28,10 @@ def main() -> int:
     failed = []
     for name in args.names or NAMES:
         target = args.out / f"{name}.png"
-        cmd = [sys.executable, str(ROOT / "examples" / f"{name}.py"), "--screenshot", str(target)]
+        run = ["-m", f"examples.{name}"] if name in PACKAGES else [str(ROOT / "examples" / f"{name}.py")]
+        cmd = [sys.executable, *run, "--screenshot", str(target)]
         cmd += ["--size", SIZES.get(name, DEFAULT_SIZE)]
-        done = subprocess.run(cmd, capture_output=True, text=True, timeout=90, check=False)  # noqa: S603
+        done = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, timeout=90, check=False)  # noqa: S603
         ok = done.returncode == 0 and target.exists()
         print(f"{'ok  ' if ok else 'FAIL'} {target}")
         if not ok:

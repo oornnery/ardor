@@ -391,10 +391,8 @@ def groups_section(s: Gallery):
     )
 
 
-def overlay_section(s: Gallery):
-    yield Heading("Overlay", level=2)
-    yield Text("Buttons and triggers open a dialog, panel, popover, menus and palette.")
-    yield NavigationMenu(
+def navigation_menu() -> NavigationMenu:
+    return NavigationMenu(
         [
             NavGroup(
                 "Getting started",
@@ -415,7 +413,10 @@ def overlay_section(s: Gallery):
             NavLink("Docs", Gallery.set_action, "docs"),
         ]
     )
-    yield Menubar(
+
+
+def menubar() -> Menubar:
+    return Menubar(
         MenubarMenu("File", menu_items()),
         MenubarMenu(
             "Edit",
@@ -426,6 +427,13 @@ def overlay_section(s: Gallery):
         ),
         MenubarMenu("View", [MenuItem("Full screen", Gallery.set_action, value="full screen", icon="maximize")]),
     )
+
+
+def overlay_section(s: Gallery):
+    yield Heading("Overlay", level=2)
+    yield Text("Buttons and triggers open a dialog, panel, popover, menus and palette.")
+    yield navigation_menu()
+    yield menubar()
     with Row(gap=2, wrap=True, align="center"):
         yield Button("Open dialog", icon="maximize", on_click=Gallery.open_dialog)
         yield Button("Open panel", icon="panel-right", on_click=Gallery.open_sheet)
