@@ -6,7 +6,6 @@ from __future__ import annotations
 
 import atexit
 import os
-import shutil
 import signal
 import struct
 import sys
@@ -105,7 +104,7 @@ class Pty:
         one."""
         if not self.pid or pid not in (None, self.pid):
             return
-        with suppress(ProcessLookupError):
+        with suppress(ProcessLookupError, PermissionError):  # macOS says EPERM for a group that already exited
             os.killpg(self.pid, signal.SIGKILL)  # the shell leads its own group (setsid): its jobs go too
         with suppress(ProcessLookupError):
             os.kill(self.pid, signal.SIGKILL)  # stopped before its setsid ran: no group yet
@@ -120,11 +119,8 @@ def _spawn(argv: list[str], tty: str) -> int:
     actions = [(os.POSIX_SPAWN_OPEN, 0, tty, os.O_RDWR, 0), (os.POSIX_SPAWN_DUP2, 0, 1), (os.POSIX_SPAWN_DUP2, 0, 2)]
     try:  # after setsid, opening the terminal makes it the controlling one
         return os.posix_spawnp(argv[0], argv, env, file_actions=actions, setsid=True)
-    except NotImplementedError, PermissionError:  # uv's Linux builds lack it; macOS refuses it
-        if shutil.which("setsid"):  # util-linux
-            return os.posix_spawnp("setsid", ["setsid", "--ctty", *argv], env, file_actions=actions)
-    # shortcut: no session of its own on macOS, so no job control and no Ctrl+C there; upgrade when a Mac can test it
-    return os.posix_spawnp(argv[0], argv, env, file_actions=actions)
+    except NotImplementedError:  # a Python built without it (uv's Linux builds): util-linux `setsid --ctty` does it
+        return os.posix_spawnp("setsid", ["setsid", "--ctty", *argv], env, file_actions=actions)
 
 
 SHELL = Pty()
