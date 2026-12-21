@@ -284,7 +284,7 @@ Tested with `counter.py` (PyInstaller 6.22, PySide6 6.12): the `dist/my-app` fol
 or a venv and opens the window. The weight comes from Qt WebEngine (the embedded Chromium): 639 MB in the folder, 249 MB
 as `tar.gz`. Packaging on Windows and macOS was not tested.
 
-## Agent skill
+## Skill for AI agents
 
 [skills/ardor/](skills/ardor/SKILL.md) is an [Agent Skill](https://agentskills.io): it teaches an agent such as Claude Code to write ardor apps, with the model (state, view, handlers, effects), the component map and how to check an app without opening a window. The agent loads it by itself when a task mentions ardor or a desktop UI in Python.
 
