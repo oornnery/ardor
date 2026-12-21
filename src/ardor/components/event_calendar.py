@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any, Literal, NamedTuple, get_args
 
+from ..l10n import current, pick
 from ..tree import Node
 from .content import Tone
 
@@ -119,20 +120,22 @@ class EventCalendar(Node):
         *,
         view: Literal["month", "week"] = "month",
         day: date | None = None,
-        first_day: int = 0,
+        first_day: int | None = None,
         max_events: int = 3,
         on_move: Handler | None = None,
         on_open: Handler | None = None,
         on_create: Handler | None = None,
-        label: str = "Calendar",
+        label: str | None = None,
         **props: Any,
     ) -> None:
         items = tuple(events)
         by_id = {e.id: e for e in items}
         if len(by_id) != len(items) or len(items) > MAX_EVENTS:
             raise ValueError(f"EventCalendar events need unique ids, at most {MAX_EVENTS}")
-        if view not in VIEWS or first_day not in (0, 1) or max_events < 1:
-            raise ValueError("EventCalendar: view is month or week, first_day 0 or 1, max_events at least 1")
+        if first_day is None:
+            first_day = current().locale.first_day
+        if view not in VIEWS or first_day not in range(7) or max_events < 1:
+            raise ValueError("EventCalendar: view is month or week, first_day 0 (Sunday) to 6, max_events at least 1")
         super().__init__(
             events=[e.to_json() for e in items],
             view=view,
@@ -142,7 +145,7 @@ class EventCalendar(Node):
             movable=True if on_move else None,
             openable=True if on_open else None,
             creatable=True if on_create else None,
-            label=label,
+            label=pick(label, "calendar.label"),
             **props,
         )
         self.on("move", on_move, clean=lambda d: _clean_move(d, by_id))

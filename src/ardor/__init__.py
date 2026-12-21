@@ -14,7 +14,17 @@ from .components.blocks import (
     markdown_to_blocks,
 )
 from .components.board import Kanban, KanbanCard, KanbanColumn, KanbanMove, Tour, TourStep
-from .components.charts import AreaChart, BarChart, LineChart, PieChart, RadialChart, Sparkline
+from .components.charts import (
+    AreaChart,
+    BarChart,
+    ChartPick,
+    LineChart,
+    PieChart,
+    RadialChart,
+    Sparkline,
+    chart_svg,
+    export_chart,
+)
 from .components.chat import Chat, ChatInput, ChatMessage, ChatSuggestions, ChatThinking, ChatTool
 from .components.chat_llm import ChatSources, ChatUsage
 from .components.chrome import Appearance, Fab, SearchButton, Shortcuts, ThemeToggle
@@ -71,7 +81,8 @@ from .components.dataview_formula import formula_error
 from .components.dataview_query import DataFilter, DataQuery, FilterGroup
 from .components.dataview_records import Record, RowChange
 from .components.dataview_spec import ViewSpec
-from .components.diff import Diff
+from .components.diff import Diff, DiffComment, DiffHunk, DiffLine
+from .components.diff_review import apply_hunks
 from .components.embeds import Map, Marker, Mermaid
 from .components.emoji import EmojiPicker
 from .components.event_calendar import CalendarEvent, EventCalendar, EventMove
@@ -159,6 +170,7 @@ from .components.overlay import (
     Sheet,
     Tooltip,
 )
+from .components.pdf_view import PdfHighlight, PdfSelection, PdfView, pdf_find, pdf_goto
 from .components.pickers import (
     Calendar,
     ColorPicker,
@@ -186,6 +198,7 @@ from .components.whiteboard_svg import shapes_to_svg
 from .components.window import TitleBar
 from .components.workspace import Workspace, WorkspaceTab
 from .components.workspace_tree import WorkspaceLayout, WorkspacePane, WorkspaceSplit, close_doc, open_doc, split
+from .desktop import Tray, notify
 from .effects import (
     Outlet,
     alert,
@@ -208,9 +221,11 @@ from .effects import (
     pick_folder,
     prompt,
     quit_app,
+    release_upload,
     reveal_path,
     save_file,
     scroll_to,
+    set_locale,
     set_theme,
     set_title,
     stop_every,
@@ -228,6 +243,18 @@ from .effects_page import (
     terminal_write,
 )
 from .html import Element, Html, raw
+from .l10n import (
+    Locale,
+    format_date,
+    format_datetime,
+    format_money,
+    format_number,
+    format_percent,
+    format_time,
+    parse_number,
+    t,
+)
+from .labels import label_keys
 from .state import Field, FieldRef, FrozenStateError, State
 from .theme import Look
 from .tree import Node, Text, lazy
@@ -258,6 +285,7 @@ __all__ = [
     "CardFooter",
     "Carousel",
     "Center",
+    "ChartPick",
     "Chat",
     "ChatInput",
     "ChatMessage",
@@ -290,6 +318,9 @@ __all__ = [
     "DescriptionList",
     "Dialog",
     "Diff",
+    "DiffComment",
+    "DiffHunk",
+    "DiffLine",
     "Drawer",
     "DropdownMenu",
     "Element",
@@ -339,6 +370,7 @@ __all__ = [
     "LineChart",
     "Link",
     "List",
+    "Locale",
     "Log",
     "Look",
     "Map",
@@ -367,6 +399,9 @@ __all__ = [
     "Page",
     "PageHeader",
     "Pagination",
+    "PdfHighlight",
+    "PdfSelection",
+    "PdfView",
     "PieChart",
     "Popover",
     "Progress",
@@ -428,6 +463,7 @@ __all__ = [
     "Tour",
     "TourStep",
     "TransferList",
+    "Tray",
     "Tree",
     "TreeItem",
     "TreeRow",
@@ -440,6 +476,7 @@ __all__ = [
     "WorkspaceSplit",
     "WorkspaceTab",
     "alert",
+    "apply_hunks",
     "apply_query",
     "auto_layout",
     "background",
@@ -451,6 +488,7 @@ __all__ = [
     "cancellable",
     "canvas_losses",
     "canvas_to_shapes",
+    "chart_svg",
     "chat_append",
     "chat_append_end",
     "choose",
@@ -466,24 +504,36 @@ __all__ = [
     "current_page",
     "evaluate_formula",
     "every",
+    "export_chart",
     "export_png",
     "filters_from_wire",
     "filters_to_wire",
     "focus",
     "focus_window",
+    "format_date",
+    "format_datetime",
+    "format_money",
+    "format_number",
+    "format_percent",
+    "format_time",
     "formula_error",
     "group_records",
     "keep_open",
+    "label_keys",
     "lazy",
     "link_graph",
     "markdown_outline",
     "markdown_to_blocks",
     "media_url",
     "navigate",
+    "notify",
     "open_doc",
     "open_file",
     "open_path",
     "open_window",
+    "parse_number",
+    "pdf_find",
+    "pdf_goto",
     "pick_folder",
     "prompt",
     "qr_matrix",
@@ -492,6 +542,7 @@ __all__ = [
     "raw",
     "read_records",
     "records_to_csv",
+    "release_upload",
     "reveal_path",
     "rollup_values",
     "save_file",
@@ -499,6 +550,7 @@ __all__ = [
     "search_documents",
     "search_snippets",
     "send",
+    "set_locale",
     "set_theme",
     "set_title",
     "shapes_to_canvas",
@@ -508,6 +560,7 @@ __all__ = [
     "snap_connectors",
     "split",
     "stop_every",
+    "t",
     "terminal_clear",
     "terminal_focus",
     "terminal_write",

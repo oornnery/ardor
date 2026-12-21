@@ -330,10 +330,13 @@ UI.kind("graph", {
     el._uid = `ui-graph-${++graphSeq}`;
     el._canvas = UI.h("canvas", "ui-graph-canvas");
     el._canvas.setAttribute("role", "img");
-    el._canvas.setAttribute("aria-label", `${node.p.label || "Note graph"}: ${node.p.nodes.length} nodes`);
+    el._canvas.setAttribute(
+      "aria-label",
+      UI.t("graph.summary", { label: node.p.label || UI.t("graph.default_label"), count: node.p.nodes.length }),
+    );
     el._list = UI.h("ul", "ui-graph-list");
     el._list.setAttribute("role", "listbox");
-    el._list.setAttribute("aria-label", node.p.label || "Linked notes");
+    el._list.setAttribute("aria-label", node.p.label || UI.t("graph.label"));
     el._list.tabIndex = 0;
     el.append(el._canvas, el._list);
     Object.assign(el, { _v: UI.viewport.make(), _w: 0, _h: 0, _dpr: 1, _visible: true, _touched: false });

@@ -39,7 +39,7 @@ function emojiTabs(el, st) {
   const p = el._node.p;
   el._tabs.replaceChildren();
   const tabs = p.groups.map((g, i) => [i, g.icon, g.title]);
-  if (p.recent.length) tabs.unshift(["recent", p.clock, "Recent"]);
+  if (p.recent.length) tabs.unshift(["recent", p.clock, UI.t("emoji.recent")]);
   for (const [id, icon, title] of tabs) {
     const btn = UI.h("button", "ui-emoji-tab");
     btn.type = "button";
@@ -85,15 +85,15 @@ UI.kind("emoji-panel", {
     el._node = node;
     const search = UI.h("input", "ui-emoji-search");
     search.type = "search";
-    search.placeholder = "Search emoji";
+    search.placeholder = UI.t("emoji.search");
     search.maxLength = EMOJI_MAX_QUERY;
-    search.setAttribute("aria-label", "Search emoji");
+    search.setAttribute("aria-label", UI.t("emoji.search"));
     el._tabs = UI.h("div", "ui-emoji-tabs");
     el._tabs.setAttribute("role", "tablist");
     el._grid = UI.h("div", "ui-emoji-grid");
     el._grid.setAttribute("role", "listbox");
     el._grid.setAttribute("aria-label", p.label);
-    el._empty = UI.h("p", "ui-emoji-empty", "No emoji found");
+    el._empty = UI.h("p", "ui-emoji-empty", UI.t("emoji.none"));
     el._empty.setAttribute("role", "status");
     el.append(search, el._tabs, el._grid, el._empty);
     const st = { query: "", tab: p.recent.length ? "recent" : 0 };

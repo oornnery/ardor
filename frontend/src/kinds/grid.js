@@ -151,7 +151,7 @@ function gridHeadCell(el, col, c) {
 function gridCheckAll(el, on) {
   el._checked = on ? new Set(el._rows.map((r) => r.id)) : new Set();
   gridPaintChecks(el);
-  gridSay(el, on ? "All rows checked." : "Row checks removed.");
+  gridSay(el, on ? UI.t("grid.all_checked") : UI.t("grid.none_checked"));
 }
 
 function gridRenderHead(el) {
@@ -163,7 +163,7 @@ function gridRenderHead(el) {
   const all = UI.h("input", "ui-checkbox");
   all.type = "checkbox";
   all.tabIndex = -1;
-  all.setAttribute("aria-label", "Select all rows");
+  all.setAttribute("aria-label", UI.t("table.select_all"));
   all.addEventListener("change", () => gridCheckAll(el, all.checked));
   el._all = all;
   check.append(all);
@@ -200,7 +200,7 @@ function gridRowEl(el, row, r) {
   const box = UI.h("input", "ui-checkbox");
   box.type = "checkbox";
   box.tabIndex = -1;
-  box.setAttribute("aria-label", `Select row ${r + 1}`);
+  box.setAttribute("aria-label", UI.t("table.select_row", { n: r + 1 }));
   box.addEventListener("change", () => {
     el._checked[box.checked ? "add" : "delete"](row.id);
     gridPaintChecks(el);
@@ -271,7 +271,7 @@ function gridKeepEditing(el, render) {
   const r = el._rows.findIndex((row) => row.id === ed.id);
   const c = el._cols.findIndex((col) => col.key === ed.key);
   if (r < 0 || c < 0) {
-    gridSay(el, "The row changed on the server: the edit was discarded.");
+    gridSay(el, UI.t("grid.row_changed"));
     if (ed.pop) return ed.pop.hidePopover();
     el._editing = null;
     return;
@@ -303,7 +303,7 @@ function gridSettle(el) {
     if (JSON.stringify(el._rows) === JSON.stringify(el._node.p.rows)) return;
     el._rows = gridClone(el._node.p.rows);
     gridRenderBody(el);
-    gridSay(el, "Value refused: the cell went back to the previous one.");
+    gridSay(el, UI.t("grid.value_refused"));
   }, GRID_SETTLE);
 }
 
@@ -407,17 +407,17 @@ function gridHeadAlt(el, c, dir, resize) {
     el._w[col.key] = w;
     el._table.style.setProperty("--gcols", gridTemplate(el));
     gridEmitColumns(el);
-    return gridSay(el, `Column ${col.title}: width ${w} px`);
+    return gridSay(el, UI.t("grid.column_width", { name: col.title, width: w }));
   }
   const to = c + dir;
   if (to < 0 || to >= el._cols.length)
-    return gridSay(el, `Column ${col.title} is already ${dir < 0 ? "first" : "last"}`);
+    return gridSay(el, UI.t(dir < 0 ? "grid.column_first" : "grid.column_last", { name: col.title }));
   const [key] = el._order.splice(c, 1);
   el._order.splice(to, 0, key);
   gridRender(el);
   gridEmitColumns(el);
   gridFocusHead(el, to);
-  gridSay(el, `Column ${col.title} moved to position ${to + 1} of ${el._cols.length}`);
+  gridSay(el, UI.t("grid.column_moved", { name: col.title, at: to + 1, total: el._cols.length }));
 }
 
 function gridHeadKey(el, ev) {
@@ -445,7 +445,7 @@ function gridCheckKey(el, ev) {
     const on = !el._checked.has(id);
     el._checked[on ? "add" : "delete"](id);
     gridPaintChecks(el);
-    gridSay(el, `Row ${r + 1} ${on ? "checked" : "unchecked"}`);
+    gridSay(el, UI.t(on ? "grid.row_checked" : "grid.row_unchecked", { n: r + 1 }));
   } else if (ev.key === "Delete") gridDelete(el, [...el._checked]);
   else return;
   ev.preventDefault();
@@ -546,11 +546,9 @@ function gridMenu(el, ev) {
     return btn;
   };
   if (el._node.p.openable)
-    panel.append(entry("Open row", "", () => UI.emit(el._node.id, "open", el._rows[rowEl._r].id)));
+    panel.append(entry(UI.t("grid.open_row"), "", () => UI.emit(el._node.id, "open", el._rows[rowEl._r].id)));
   if (el._node.p.deletable) {
-    panel.append(
-      entry(ids.length > 1 ? `Delete ${ids.length} rows` : "Delete row", "destructive", () => gridDelete(el, ids)),
-    );
+    panel.append(entry(UI.t("grid.delete_rows", { count: ids.length }), "destructive", () => gridDelete(el, ids)));
   }
   const item = panel.firstChild;
   panel.addEventListener("toggle", (e) => {
@@ -587,7 +585,7 @@ function gridMake(node) {
   if (node.p.addable) {
     const add = UI.h("button", "ui-grid-add");
     add.type = "button";
-    add.append(UI.icon(node.p.add_icon, 14), UI.h("span", "", "New"));
+    add.append(UI.icon(node.p.add_icon, 14), UI.h("span", "", UI.t("common.new")));
     add.addEventListener("click", () => {
       el._added = el._rows.length;
       UI.emit(el._node.id, "add");

@@ -137,14 +137,14 @@ UI.kind("command-palette", {
   leave: true,
   create(node) {
     const el = UI.h("dialog", "ui-modal ui-palette");
-    el.setAttribute("aria-label", node.p.placeholder || "Search commands");
+    el.setAttribute("aria-label", node.p.placeholder || UI.t("palette.label"));
     const search = UI.h("div", "ui-palette-search");
     if (node.p.search_icon) search.append(UI.icon(node.p.search_icon, 16));
     const input = UI.h("input", "ui-palette-input");
     input.type = "text";
-    input.placeholder = node.p.placeholder || "Search...";
+    input.placeholder = node.p.placeholder || UI.t("palette.placeholder");
     input.maxLength = PALETTE_QUERY_MAX;
-    input.setAttribute("aria-label", node.p.placeholder || "Search");
+    input.setAttribute("aria-label", node.p.placeholder || UI.t("palette.search"));
     input.setAttribute("role", "combobox");
     input.setAttribute("aria-expanded", "true");
     input.setAttribute("aria-controls", `ui-palette-list-${node.id}`);
@@ -153,7 +153,7 @@ UI.kind("command-palette", {
     const list = UI.h("div", "ui-palette-list");
     list.id = `ui-palette-list-${node.id}`;
     list.setAttribute("role", "listbox");
-    const empty = UI.h("div", "ui-palette-empty", "No results");
+    const empty = UI.h("div", "ui-palette-empty", UI.t("common.no_results"));
     empty.hidden = true;
     el.append(search, list, empty, paletteFooter());
     el._input = input;

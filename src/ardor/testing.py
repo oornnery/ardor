@@ -19,7 +19,9 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any, cast
 
+from . import desktop
 from .app import App, ThemeMode, _normalize_key
+from .components.overlay import MenuCheck, MenuItem, MenuLabel, MenuSeparator, MenuSub
 from .effects import MAIN
 from .session import Session
 from .state import State
@@ -39,6 +41,11 @@ class FakeTransport:
         self.closed = False
         self.file_answers: list[Any] = []
         self.on_close = on_close  # extra window: tells the session, like pywebview's `closed` event
+        self.notifications: list[tuple[desktop.Notice, Callable[..., Any] | None]] = []  # what `notify` asked for
+        self.notifications_available = True  # False: the "system" refuses, so `notify` falls back to a toast
+        self.tray: desktop.Tray | None = None
+        self.tray_items: tuple[desktop.TrayEntry, ...] = ()
+        self.tray_builds = 0  # how many times the menu was handed over (it changes only when the items do)
 
     def send(self, message: dict[str, Any]) -> None:
         self.messages.append(message)
@@ -55,6 +62,17 @@ class FakeTransport:
     def media_url(self, path: Path) -> str:
         return path.as_uri()
 
+    def notify(self, session: Session, note: desktop.Notice, on_click: Callable[..., Any] | None) -> None:
+        if self.notifications_available:
+            self.notifications.append((note, on_click))
+            desktop.report(session, note, "system")
+        else:
+            desktop.notice_fallback(session, note)
+
+    def set_tray(self, session: Session, tray: desktop.Tray, items: tuple[desktop.TrayEntry, ...]) -> None:
+        self.tray, self.tray_items = tray, items
+        self.tray_builds += 1
+
     def open_window(self, session: Session, name: str, options: dict[str, Any]) -> FakeTransport:
         """Another fake window; its "page" is ready at once, as a native window's would be."""
         self.messages.append({"op": "open_window", "name": name, **options})
@@ -65,6 +83,51 @@ class FakeTransport:
         self.closed = True
         if self.on_close is not None:
             self.on_close()
+
+
+class TrayProbe:
+    """The tray as the `Tester` sees it: the menu entries, the left click and a menu pick. Nothing is shown."""
+
+    def __init__(self, tester: Tester[Any]) -> None:
+        self._t = tester
+
+    @property
+    def tooltip(self) -> str | None:
+        return self._t.transport.tray.tooltip if self._t.transport.tray else None
+
+    @property
+    def entries(self) -> tuple[desktop.TrayEntry, ...]:
+        return self._t.transport.tray_items
+
+    @property
+    def items(self) -> list[str]:
+        """The menu's texts, in order; `"-"` is a separator."""
+        return ["-" if isinstance(e, MenuSeparator) else e.text for e in self.entries]
+
+    def click(self) -> None:
+        """Left click on the icon: the tray's `on_click`, or the window coming back."""
+        desktop.tray_clicked(self._t.session)
+        self._t.settle()
+
+    def pick(self, label: str) -> None:
+        """Choose the menu item with this text (also inside a submenu); a check item flips."""
+        entry = _find_entry(self.entries, label)
+        if getattr(entry, "disabled", False):
+            raise LookupError(f"tray item {label!r} is disabled")
+        desktop.tray_picked(self._t.session, entry)
+        self._t.settle()
+
+
+def _find_entry(entries: tuple[Any, ...], label: str) -> Any:
+    for entry in entries:
+        if isinstance(entry, MenuSub):
+            try:
+                return _find_entry(tuple(entry.items), label)
+            except LookupError:
+                continue
+        if isinstance(entry, (MenuItem, MenuCheck, MenuLabel)) and entry.text == label:
+            return entry
+    raise LookupError(f"no tray item {label!r}")
 
 
 class Tester[S: State]:
@@ -123,6 +186,25 @@ class Tester[S: State]:
         """What `open_path`/`reveal_path` asked for, as `("open" | "reveal", path)`; nothing is really opened."""
         asked = [m for m in self.transport.messages if m["op"] == "open_path"]
         return [("reveal" if m["reveal"] else "open", m["path"]) for m in asked]
+
+    @property
+    def notifications(self) -> list[tuple[str, str]]:
+        """What `notify` asked the system for, as `(title, text)`; nothing is really shown."""
+        return [(note.title, note.text) for note, _ in self.transport.notifications]
+
+    def click_notification(self, index: int = -1) -> None:
+        """Click a notification (the last one by default): its `on_click` handler runs."""
+        click = desktop.click_handler(self.session, self.transport.notifications[index][1])
+        if click is not None:
+            click()
+        self.settle()
+
+    @property
+    def tray(self) -> TrayProbe:
+        """The system tray (`App(tray=...)`), for `.items`, `.click()` and `.pick("Label")`."""
+        if self.transport.tray is None:
+            raise LookupError("the app has no tray (App(tray=Tray(...)))")
+        return TrayProbe(self)
 
     @property
     def dialogs(self) -> list[dict[str, Any]]:

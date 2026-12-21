@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from ..effects import confirm, deliver
+from ..l10n import t
 from ..tree import Node, Text
 from .board import Kanban, KanbanCard, KanbanColumn
 from .content import Badge, _image_src
@@ -110,7 +111,11 @@ def ask_delete(handler: Handler) -> Handler:
             deliver(handler, keys)
         else:
             confirm(
-                f"Delete {len(keys)} rows? This cannot be undone.", handler, value=keys, destructive=True, yes="Delete"
+                t("dataview.delete_rows", count=len(keys)),
+                handler,
+                value=keys,
+                destructive=True,
+                yes=t("blocks.delete"),
             )
 
     return ask
@@ -196,7 +201,7 @@ def _item(ctx: Ctx, rec: Record) -> Node:
     ]
     badges = [Badge(ctx.text(rec, n), tone="secondary") for n in picks if ctx.text(rec, n)]
     return Item(
-        title=ctx.text(rec, ctx.title) or "Untitled",
+        title=ctx.text(rec, ctx.title) or t("whiteboard.untitled"),
         description=" · ".join(rest) or None,
         actions=badges,
         size="sm",
@@ -254,7 +259,7 @@ def gallery_view(ctx: Ctx) -> Node:
     items = [
         {
             "id": str(r.key),
-            "title": ctx.text(r, ctx.title) or "Untitled",
+            "title": ctx.text(r, ctx.title) or t("whiteboard.untitled"),
             "cover": _cover(ctx, r),
             "fields": [list(line) for line in ctx.lines(r)[:MAX_LINES]],
         }
@@ -272,7 +277,10 @@ def gallery_view(ctx: Ctx) -> Node:
 def calendar_view(ctx: Ctx) -> Node:
     field = ctx.fields[ctx.spec.date]
     dated = [r for r in ctx.recs if r.values.get(field.name) is not None]
-    events = tuple(CalendarEvent(str(r.key), ctx.text(r, ctx.title) or "Untitled", r.values[field.name]) for r in dated)
+    events = tuple(
+        CalendarEvent(str(r.key), ctx.text(r, ctx.title) or t("whiteboard.untitled"), r.values[field.name])
+        for r in dated
+    )
     ids = ctx.ids()
     movable = ctx.on_change if field.editable else None
     cal = EventCalendar(

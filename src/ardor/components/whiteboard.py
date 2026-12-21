@@ -32,6 +32,7 @@ from dataclasses import dataclass, fields, replace
 from typing import Any, Literal, get_args
 
 from ..icons import icon_svg
+from ..l10n import pick
 from ..transport.web import MAX_BODY
 from ..tree import UNSET, Node, bind
 from ._validate import _clean_handler
@@ -330,7 +331,7 @@ class Whiteboard(Node):
         readonly: bool = False,
         grid: bool = True,
         height: int | str = "30rem",
-        label: str = "Whiteboard",
+        label: str | None = None,
         value: Any = UNSET,
         **props: Any,
     ) -> None:
@@ -346,7 +347,7 @@ class Whiteboard(Node):
             readonly=True if readonly else None,
             grid=grid,
             height=height,
-            label=label,
+            label=pick(label, "whiteboard.label"),
             icons={name: icon_svg(icon) for name, icon in ICONS.items()},
             limits={"body": MAX_BODY, "image": MAX_IMAGE_BYTES, "src": MAX_SRC, "total": MAX_TOTAL_SRC},
             **props,

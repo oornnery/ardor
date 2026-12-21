@@ -18,7 +18,7 @@ import os
 import queue
 import threading
 import traceback
-from collections.abc import Callable, Coroutine, Generator, Hashable, Sequence
+from collections.abc import Callable, Coroutine, Generator, Hashable, Mapping, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, field
 from functools import cache
@@ -26,11 +26,13 @@ from itertools import count
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol
 
-from . import media
+from . import desktop, media
 from .effects import BACK, FORWARD, MAIN, Effects, Frame, _current, _frame, _route
+from .l10n import L10n, Locale, activate, using
+from .labels import Label, check_keys
 from .state import State, field_names, find_path, read_path, write_path
 from .terminals import Streams, Terminals
-from .tree import UNSET, Callback, Node, build, diff, iter_nodes
+from .tree import UNSET, Args, Callback, Node, build, diff, iter_nodes
 
 if TYPE_CHECKING:
     from .app import App
@@ -51,6 +53,8 @@ class Transport(Protocol):
     def close(self) -> None: ...
     def open_path(self, path: str, *, reveal: bool) -> None: ...
     def media_url(self, path: Path) -> str: ...
+    def notify(self, session: Session, note: desktop.Notice, on_click: Callable[..., Any] | None) -> None: ...
+    def set_tray(self, session: Session, tray: desktop.Tray, items: tuple[desktop.TrayEntry, ...]) -> None: ...
 
 
 @dataclass(eq=False)
@@ -150,6 +154,7 @@ class Session:
         self.history: list[str] = []
         self.undone: list[str] = []  # pages we went back from: `navigate(1)` redoes them
         self.theme = app.theme
+        self.l10n = app.l10n
         self.ids = count(1)  # one counter: ids never repeat across windows
         frameless = app.frameless and transport.native
         self.screens: dict[str, Screen] = {MAIN: Screen(MAIN, app.view, transport, app.title, frameless)}
@@ -162,6 +167,8 @@ class Session:
         self.streams = Streams()  # the text `chat_append` added to each streaming `ChatMessage`, by key
         self.keep = False  # `on_close` called `keep_open()`
         self.quitting = False  # `quit_app()`: closing counts even with `keep_open()`
+        self.tray_items: tuple[desktop.TrayEntry, ...] | None = None  # the tray menu last handed to the transport
+        self.tray_on: bool | None = None  # None: no tray asked yet; False: the transport cannot show one
         self.lock = threading.RLock()
         self.jobs: queue.Queue[Any] = queue.Queue()
         self.executor = ThreadPoolExecutor(app.workers, thread_name_prefix="ardor-bg")
@@ -216,7 +223,7 @@ class Session:
         self.submit(self._forget_window, name)
 
     def rows(self, node_id: int, start: int, end: int) -> dict[str, Any]:
-        with self.lock:  # ids never repeat across windows: finding the node in any one is enough
+        with self.lock, using(self.l10n):  # ids never repeat across windows: finding the node in any one is enough
             node = next((s.data_nodes[node_id] for s in self.screens.values() if node_id in s.data_nodes), None)
             if node is None or not hasattr(node, "slice_rows"):
                 return {"rows": [], "count": 0}
@@ -229,6 +236,8 @@ class Session:
     def close(self) -> bool:
         """Run `on_close` through the queue and wait for it. The transports call it when closing the window; returning
         False (the handler called `keep_open()`) cancels the close, and `on_close` runs again on the next attempt."""
+        if desktop.hide_to_tray(self):
+            return False
         if self.closed or self.app.on_close is None:
             return True
         self.keep = False
@@ -288,6 +297,7 @@ class Session:
     # ------------------------------------------------------------ worker thread
 
     def _work(self) -> None:
+        activate(self.l10n)
         while (job := self.jobs.get()) is not _STOP:
             future, fn, args = job
             self.origin = MAIN
@@ -303,6 +313,7 @@ class Session:
     def _show(self, screen: Screen, tree: Node) -> None:
         screen.tree = tree
         config = self.app.page_config(self.theme) | {"title": screen.title}
+        config |= {"l10n": self.l10n.to_json()}
         screen.transport.send({"op": "mount", "tree": tree.to_json(), **config})
 
     def reload(self, app: App[Any], state: State, *, restarted: bool) -> bool:
@@ -310,6 +321,7 @@ class Session:
         main = self.screens[MAIN]
         before = (self.app, self.state, self.page, self.history, main.view, main.tree, main.lazy_cache)
         self.app, self.state, main.view, main.tree, main.lazy_cache = app, state, app.view, None, {}
+        self.l10n = app.l10n
         app._session = self
         main.title = app.title
         if restarted or self.page not in app.pages:
@@ -347,6 +359,7 @@ class Session:
         self._show(screen, tree)
         if window == MAIN and not self.started:
             self.started = True
+            desktop.sync_tray(self)
             if self.app.on_start is not None:
                 self._apply(Callback(self.app.on_start), UNSET)
 
@@ -408,7 +421,8 @@ class Session:
         target, path = self._target(callback.fn, draft)
         args = [] if callback.value is UNSET else [callback.value]
         if data is not UNSET:
-            args.append(callback.clean(data) if callback.clean else data)
+            cleaned = callback.clean(data) if callback.clean else data
+            args.extend(cleaned if isinstance(cleaned, Args) else [cleaned])
         result = fn(target, *args[: max(_positional_count(fn) - 1, 0)])
         if not path:
             return result
@@ -447,6 +461,8 @@ class Session:
         self._refresh(effects.patches, render=changed)
         for action in effects.actions:
             action(self)
+        if changed:
+            desktop.sync_tray(self)
 
     def _refresh(self, effect_patches: Sequence[list[Any]] = (), *, render: bool = True) -> None:
         """Rebuild the view of each mounted window and send each what changed; effects go to the event's window."""
@@ -468,6 +484,7 @@ class Session:
             window=window,
             windows=frozenset(self.screens),
             media=self.media_url,
+            uploads=getattr(self.transport, "uploads", None),
         )
 
     def media_url(self, path: str | os.PathLike[str]) -> str:
@@ -629,6 +646,15 @@ class Session:
         self.theme = mode
         for screen in list(self.screens.values()):
             screen.transport.send({"op": "patch", "patches": [["theme", mode]]})
+
+    def set_locale(self, locale: Locale, labels: Mapping[str, Label] | None = None) -> None:
+        """A new locale applies to all windows: the views run again and each page mounts anew."""
+        self.l10n = L10n.build(locale, self.app.labels if labels is None else check_keys(labels))
+        activate(self.l10n)
+        for screen in list(self.screens.values()):
+            screen.tree, screen.lazy_cache = None, {}
+            if (tree := self._render_tree(screen)) is not None:
+                self._show(screen, tree)
 
     def open_dialog(self, kind: str, props: dict[str, Any], answers: dict[str, tuple[Any, Any]]) -> None:
         dialog_id = f"dialog-{next(self.dialogs)}"

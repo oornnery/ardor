@@ -58,7 +58,7 @@ async function svgExport({ svg, scale, name, format, id }) {
     const url = await svgDataUrl(blob);
     UI.transport.event(id, "done", url.slice(url.indexOf(",") + 1));
   } catch (err) {
-    UI.toast({ text: "Could not export the file", description: err.message, tone: "destructive" });
+    UI.toast({ text: UI.t("export.failed"), description: err.message, tone: "destructive" });
   }
 }
 

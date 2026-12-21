@@ -69,7 +69,7 @@ function sortableRow(el, value, index) {
   grip.type = "button";
   grip.disabled = !!p.disabled;
   grip._value = value;
-  grip.setAttribute("aria-label", `Move ${label} (${index + 1} of ${el._value.length}); use the arrows`);
+  grip.setAttribute("aria-label", UI.t("sortable.grip", { label, at: index + 1, total: el._value.length }));
   grip.append(UI.icon(p.grip_icon, 14));
   grip.addEventListener("keydown", (ev) => {
     if (ev.key !== "ArrowUp" && ev.key !== "ArrowDown") return;
@@ -80,7 +80,7 @@ function sortableRow(el, value, index) {
   const remove = UI.glyph("button", "ui-sortable-remove", "x", 14);
   remove.type = "button";
   remove.disabled = !!p.disabled;
-  remove.setAttribute("aria-label", `Remove ${label}`);
+  remove.setAttribute("aria-label", UI.t("common.remove_item", { label }));
   remove.addEventListener("click", () =>
     sortableEmit(
       el,
@@ -106,12 +106,12 @@ function sortableRender(el) {
   const rest = (p.options || []).filter((o) => !el._value.some((v) => formSame(v, o.value)));
   el._extra.replaceChildren();
   el._extra.hidden = !rest.length;
-  if (rest.length) el._extra.append(UI.h("span", "ui-sortable-extra-label", "Not in list:"));
+  if (rest.length) el._extra.append(UI.h("span", "ui-sortable-extra-label", UI.t("sortable.not_in_list")));
   for (const opt of rest) {
     const add = UI.h("button", "ui-sortable-add");
     add.type = "button";
     add.disabled = !!p.disabled;
-    add.setAttribute("aria-label", `Add ${opt.label}`);
+    add.setAttribute("aria-label", UI.t("common.add_item", { label: opt.label }));
     add.append(UI.icon(p.plus_icon, 12), opt.label);
     add.addEventListener("click", () => sortableEmit(el, [...el._value, opt.value]));
     el._extra.append(add);

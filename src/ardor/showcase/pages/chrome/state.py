@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+from contextlib import suppress
 from pathlib import Path
 
-from ardor import State, notify, quit_app, toast
+from ardor import State, notify, quit_app, release_upload, toast
 
 MAX_LISTED = 5  # files kept in the upload list
 
@@ -20,6 +21,7 @@ class ChromeState(State):
     summary: tuple[str, ...] = ()
     notices: int = 0  # system notifications asked for
     notice_clicks: int = 0  # times one was clicked
+    notice_where: str = "nothing yet"  # where the last one was shown
     paused: bool = False  # the tray example's menu
 
     def search(self) -> None:
@@ -49,6 +51,9 @@ class ChromeState(State):
         self.summary = tuple(
             f"{f['name']}: {f['size']} bytes, {len(Path(f['path']).read_bytes().splitlines())} lines" for f in files
         )
+        for f in files:
+            with suppress(ValueError):  # in the browser the copy is ours to free; in the window the file is the user's
+                release_upload(f["path"])
 
     def set_photo(self, files: tuple[dict, ...]) -> None:
         self.photo = tuple((f["name"], f["size"]) for f in files)
@@ -65,7 +70,11 @@ class ChromeState(State):
             icon="database-backup",
             key="showcase-backup",  # the next one replaces this one where the system allows it
             on_click=ChromeState.notice_clicked,
+            on_result=ChromeState.notice_shown,
         )
+
+    def notice_shown(self, shown: str) -> None:
+        self.notice_where = shown
 
     def notice_clicked(self) -> None:
         self.notice_clicks += 1

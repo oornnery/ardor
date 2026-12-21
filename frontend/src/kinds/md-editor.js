@@ -4,23 +4,23 @@
 // from Python (`render_markdown`). Typing goes through the `typing` helper of the other fields: one for both views.
 
 const MD_MODES = [
-  ["live", "Live"],
-  ["source", "Source"],
-  ["split", "Split"],
-  ["preview", "Preview"],
+  ["live", "md.mode.live"],
+  ["source", "md.mode.source"],
+  ["split", "md.mode.split"],
+  ["preview", "md.mode.preview"],
 ];
 const MD_TOOLS = [
-  ["bold", "Bold (Ctrl+B)"],
-  ["italic", "Italic (Ctrl+I)"],
-  ["strike", "Strikethrough"],
-  ["code", "Code (Ctrl+E)"],
-  ["link", "Link (Ctrl+K)"],
-  ["heading", "Heading"],
-  ["bullet", "Bulleted list"],
-  ["number", "Numbered list"],
-  ["task", "Task list"],
-  ["quote", "Quote"],
-  ["codeblock", "Code block"],
+  ["bold", "md.tool.bold"],
+  ["italic", "md.tool.italic"],
+  ["strike", "md.tool.strike"],
+  ["code", "md.tool.code"],
+  ["link", "md.tool.link"],
+  ["heading", "md.tool.heading"],
+  ["bullet", "md.tool.bullet"],
+  ["number", "md.tool.number"],
+  ["task", "md.tool.task"],
+  ["quote", "md.tool.quote"],
+  ["codeblock", "md.tool.codeblock"],
 ];
 const MD_SPLIT_STEP = 2; // % per arrow key; Shift moves more
 const MD_SPLIT_BIG = 10;
@@ -40,7 +40,7 @@ function mdToolbar(el) {
   bar.setAttribute("role", "toolbar");
   const fmt = UI.h("div", "ui-mdedit-fmt");
   el._tools = MD_TOOLS.map(([name, label]) => {
-    const btn = mdButton(label);
+    const btn = mdButton(UI.t(label));
     btn.classList.add("icon-only");
     btn.append(UI.icon(el._node.p.icons[name], 16));
     btn.addEventListener("click", () => UI.mdEdit.act(mdModel(el), name));
@@ -49,9 +49,9 @@ function mdToolbar(el) {
   fmt.append(...el._tools);
   const modes = UI.h("div", "ui-mdedit-modes");
   modes.setAttribute("role", "group");
-  modes.setAttribute("aria-label", "View");
+  modes.setAttribute("aria-label", UI.t("md.view"));
   el._modes = MD_MODES.map(([mode, text]) => {
-    const btn = mdButton(`${text} view`, text);
+    const btn = mdButton(UI.t("md.mode_view", { mode: UI.t(text) }), UI.t(text));
     btn.dataset.mode = mode;
     btn.addEventListener("click", () => mdSetMode(el, mode, true));
     return btn;
@@ -156,7 +156,7 @@ function mdSplit(el, percent) {
 function mdHandle(el) {
   const h = UI.h("div", "ui-resizable-handle ui-mdedit-handle");
   h.setAttribute("role", "separator");
-  h.setAttribute("aria-label", "Resize the editor and the preview");
+  h.setAttribute("aria-label", UI.t("md.resize"));
   h.setAttribute("aria-orientation", "vertical");
   h.setAttribute("aria-valuemin", String(MD_SPLIT_MIN));
   h.setAttribute("aria-valuemax", String(100 - MD_SPLIT_MIN));
@@ -204,7 +204,7 @@ function mdTextarea(el) {
 }
 
 function mdLive(el) {
-  const live = UI.md.live("Markdown editor");
+  const live = UI.md.live(UI.t("md.label"));
   live.onEdit = () => el._typing.schedule();
   UI.md.wire(live);
   return live;
@@ -237,7 +237,7 @@ function mdReadonly(el, on) {
 }
 
 function mdLabel(el, text) {
-  const label = text || "Markdown editor";
+  const label = text || UI.t("md.label");
   el._ta.setAttribute("aria-label", label);
   el._live.box.setAttribute("aria-label", label);
   el._bar.setAttribute("aria-label", `${label} toolbar`);

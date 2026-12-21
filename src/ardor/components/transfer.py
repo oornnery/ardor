@@ -6,8 +6,9 @@ import mimetypes
 from collections.abc import Iterable
 from typing import Any
 
-from ..effects import deliver, open_file, toast
+from ..effects import _discard, deliver, open_file, toast
 from ..icons import icon_svg
+from ..l10n import pick, t
 from ..tree import Node, bind
 from ..uploads import MAX_READ, read_props
 from ._validate import _choice_cleaner, _options, _values
@@ -46,9 +47,9 @@ def _extensions(accept: tuple[str, ...]) -> set[str]:
 def _refusal(file: dict[str, Any], accept: tuple[str, ...], max_size: int | None) -> str | None:
     """Why a file does not fit (type outside `accept`, larger than `max_size`), or None."""
     if not _fits(file, accept):
-        return f"type not accepted ({', '.join(accept)})"
+        return t("upload.type_refused", types=", ".join(accept))
     if max_size is not None and file["size"] > max_size:
-        return f"larger than {_size_text(max_size)}"
+        return t("upload.too_large", size=_size_text(max_size))
     return None
 
 
@@ -76,8 +77,11 @@ class FileUpload(Node):
 
     Under `--web` the page cannot tell a path. With `read=True` it sends each file (up to `max_read` bytes, at most
     `MAX_SESSION_BYTES` per session, see `uploads.py`) to a temp folder, and `on_files` gets a real `"path"` as in
-    native mode; the same handler works in both. Clicking opens the browser's picker. The files stay until the app
-    ends. Without `read` nothing changes.
+    native mode; the same handler works in both. Clicking opens the browser's picker. A file that `accept` or
+    `max_size` refuses is deleted at once. A file that arrives stays until the app ends, so an app that keeps
+    receiving files should copy each one and then call `release_upload(path)`: that deletes it and gives its bytes
+    back to the session quota (`MAX_SESSION_BYTES`), which otherwise only goes down. A pick that stalls is forgotten
+    after `PENDING_MINUTES`. Without `read` nothing changes.
     """
 
     kind = "file-upload"
@@ -91,7 +95,7 @@ class FileUpload(Node):
         multiple: bool = False,
         accept: Iterable[str] = (),
         max_size: int | None = None,
-        title: str = "Drop files here",
+        title: str | None = None,
         description: str | None = None,
         disabled: bool | None = None,
         read: bool = False,
@@ -102,10 +106,10 @@ class FileUpload(Node):
         if max_size is not None and (isinstance(max_size, bool) or max_size <= 0):
             raise ValueError("FileUpload: max_size is a number of bytes greater than zero")
         rows = _rows(files)
-        hint = description or ", ".join([*types, *([f"up to {_size_text(max_size)}"] if max_size else [])])
+        hint = description or ", ".join([*types, *([t("upload.up_to", size=_size_text(max_size))] if max_size else [])])
         super().__init__(
             files=rows or None,
-            title=title,
+            title=pick(title, "transfer.drop_title"),
             description=hint or None,
             disabled=disabled,
             removable=bool(on_remove) or None,
@@ -120,14 +124,15 @@ class FileUpload(Node):
 
     def _wire(self, on_files: Handler, types: tuple[str, ...], max_size: int | None, multiple: bool, off: bool) -> None:
         def receive(state: Any, files: tuple[dict[str, Any], ...]) -> None:
-            if off:
+            if off or (len(files) > 1 and not multiple):
+                _discard(f.get("path") for f in files)
+                if not off:
+                    toast(t("upload.single"))
                 return
-            if len(files) > 1 and not multiple:
-                toast("Choose a single file")
-                return
-            refused = [(f["name"], why) for f in files if (why := _refusal(f, types, max_size))]
+            refused = [(f, why) for f in files if (why := _refusal(f, types, max_size))]
             if refused:
-                toast("File rejected", description="; ".join(f"{name}: {why}" for name, why in refused))
+                toast(t("upload.rejected"), description="; ".join(f"{f['name']}: {why}" for f, why in refused))
+                _discard(f.get("path") for f, _ in refused)
             if good := tuple(f for f in files if not _refusal(f, types, max_size)):
                 deliver(on_files, good)
 
@@ -135,7 +140,7 @@ class FileUpload(Node):
             receive(state, tuple(_file_info(p) for p in _accepted(paths, ())[:_MAX_FILES]))
 
         extensions = sorted(_extensions(types))
-        filters = (f"Files ({';'.join(f'*{e}' for e in extensions)})",) if extensions else ()
+        filters = (t("upload.filter", types=";".join(f"*{e}" for e in extensions)),) if extensions else ()
         self.on("files", receive, clean=_clean_files)  # paste/drop on the page: only what it knows, never the path
         self.on("pick", lambda state: None if off else open_file(picked, types=filters, multiple=multiple))
         self.on("drop", lambda state, paths: picked(state, paths))
@@ -159,11 +164,12 @@ class TransferList(Node):
         value: Any = (),
         *,
         on_change: Handler | None = None,
-        titles: tuple[str, str] = ("Available", "Chosen"),
+        titles: tuple[str, str] | None = None,
         searchable: bool = True,
         disabled: bool | None = None,
         **props: Any,
     ) -> None:
+        titles = titles or (t("transfer.available"), t("transfer.chosen"))
         if len(titles) != 2:
             raise ValueError("TransferList: titles are two texts (available, chosen)")
         opts = _options(options)

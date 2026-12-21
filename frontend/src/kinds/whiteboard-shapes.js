@@ -5,21 +5,21 @@ const WB_ARROW = 14; // length of the arrow tip
 const WB_HANDLE = 9; // px side of a handle
 const WB_CHAR_W = 8.5; // average width of a letter, for the size of a loose text
 const WB_LINE_H = 21; // height of a line of text
-const WB_NAMES = {
-  rect: "Rectangle",
-  ellipse: "Ellipse",
-  diamond: "Diamond",
-  line: "Line",
-  arrow: "Arrow",
-  pen: "Freehand",
-  text: "Text",
-  note: "Note",
-  frame: "Frame",
-  image: "Image",
-  markdown: "Markdown",
-  file: "File",
-  embed: "Embed",
-};
+const WB_NAMES = UI.tmap({
+  rect: "whiteboard.shape.rect",
+  ellipse: "whiteboard.shape.ellipse",
+  diamond: "whiteboard.shape.diamond",
+  line: "whiteboard.shape.line",
+  arrow: "whiteboard.shape.arrow",
+  pen: "whiteboard.shape.pen",
+  text: "whiteboard.shape.text",
+  note: "whiteboard.shape.note",
+  frame: "whiteboard.shape.frame",
+  image: "whiteboard.shape.image",
+  markdown: "whiteboard.shape.markdown",
+  file: "whiteboard.shape.file",
+  embed: "whiteboard.shape.embed",
+});
 const WB_LABELED = new Set(["rect", "ellipse", "diamond", "text", "note"]); // the text is drawn inside the shape
 const WB_HANDLES = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
 const WB_ROUND = (n) => Math.round(n * 100) / 100;

@@ -54,7 +54,7 @@ function composeSearch(el, text) {
 }
 
 function composeSay(el, count) {
-  el._compose.say.textContent = count ? `${count} ${count === 1 ? "result" : "results"}` : "No results";
+  el._compose.say.textContent = count ? UI.t("chat.results", { count }) : UI.t("common.no_results");
 }
 
 function composePaint(el, items, prefix) {
@@ -63,7 +63,7 @@ function composePaint(el, items, prefix) {
   c.options = options;
   if (options.length) formPaintList(c.popup, options, () => false, c.active);
   else {
-    const empty = UI.h("div", "ui-option-empty", "No results");
+    const empty = UI.h("div", "ui-option-empty", UI.t("common.no_results"));
     empty.setAttribute("role", "presentation");
     c.popup.replaceChildren(empty);
   }
@@ -159,7 +159,7 @@ UI.chatCompose = {
     const popup = UI.h("div", "ui-select-popup ui-chat-picks");
     popup.id = `ui-chat-picks-${node.id}`;
     popup.setAttribute("role", "listbox");
-    popup.setAttribute("aria-label", "Suggestions");
+    popup.setAttribute("aria-label", UI.t("chat.suggestions"));
     popup.hidden = true;
     const say = UI.h("span", "ui-chat-sr");
     say.setAttribute("role", "status");

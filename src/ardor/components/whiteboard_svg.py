@@ -8,6 +8,7 @@ from collections.abc import Iterable
 from html import escape
 from typing import Any
 
+from ..l10n import t
 from .whiteboard_connect import snap_connectors
 
 # Theme tokens as hex (SVG files opened elsewhere have no CSS variables; hex works in every renderer).
@@ -200,7 +201,7 @@ def _card(s: Any, pal: dict[str, str], fill: str, stroke: str, width: float = 2,
 def _file(s: Any, pal: dict[str, str], color: str, text: str) -> str:
     """A file card: icon and name side by side, as the board draws it."""
     x, y, w, h = box(s)
-    text = text or "Untitled"
+    text = text or t("whiteboard.untitled")
     fits = max(1, int((w - 2 * PAD_X - FILE_ICON - 8) // CHAR_W))
     if len(text) > fits:  # one line, cut with an ellipsis like the board
         text = text[: fits - 1] + "…"

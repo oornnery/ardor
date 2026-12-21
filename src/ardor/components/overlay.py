@@ -14,6 +14,7 @@ from typing import Any, Literal, Self
 
 from ..effects import go
 from ..icons import icon_svg
+from ..l10n import pick
 from ..tree import UNSET, Node, bind, current_builder
 from ._validate import _clean_bool, _clean_text, _same
 from .markdown import inline_html
@@ -219,14 +220,14 @@ class Menubar(Node):
 
     kind = "menubar"
 
-    def __init__(self, *menus: MenubarMenu, label: str = "Menu", **props: Any) -> None:
+    def __init__(self, *menus: MenubarMenu, label: str | None = None, **props: Any) -> None:
         data = []
         for m, menu in enumerate(menus):
             if not isinstance(menu, MenubarMenu):
                 raise TypeError(f"Menubar accepts MenubarMenu, got {type(menu).__name__}")
             # the item index carries the menu one ("1:3"): the JS emits `item:1:3` without knowing about bars
             data.append({"label": menu.label, "items": _menu_data(menu.items, f"{m}:")})
-        super().__init__(menus=data, label=label, **props)
+        super().__init__(menus=data, label=pick(label, "menu.label"), **props)
         for m, menu in enumerate(menus):
             _bind_items(self, menu.items, prefix=f"item:{m}")
 

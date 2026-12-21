@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any, Literal
 
+from ..l10n import format_number, t
 from .data import FORMATS
 from .dataview_formula import Err, is_number
 from .grid import GridColumn, _field
@@ -47,10 +48,10 @@ class DataField:
     before it), or a text like `"price * qty"`: see `formula_error` for what it may hold. A cell that cannot be
     computed shows `#ERR` (`#CYCLE` when formulas use each other in a circle).
 
-    Numbers go right in the table, and `money` fields show as `R$ 1.234,50` in every view. A number a rollup or
-    formula computes goes right too; `format` (`"number"`, `"money"` or `"percent"`, rollup and formula only) says
-    how to show it. A rollup `sum`, `avg`, `min` or `max` over `field` is `money` by itself when this view has a
-    money field of that name; an `avg` shows two decimals at most.
+    Numbers go right in the table, and `money` fields show as `$1,234.50` (the app's currency and separators) in every
+    view. A number a rollup or formula computes goes right too; `format` (`"number"`, `"money"` or `"percent"`, rollup
+    and formula only) says how to show it. A rollup `sum`, `avg`, `min` or `max` over `field` is `money` by itself
+    when this view has a money field of that name; an `avg` shows two decimals at most.
     """
 
     name: str
@@ -138,7 +139,7 @@ class DataField:
             case "date":
                 return value.isoformat() if isinstance(value, date) else str(value)
             case "checkbox":
-                return "Yes" if value else "No"
+                return t("common.yes") if value else t("common.no")
             case "multiselect":
                 return ", ".join(map(str, value))
             case "relation":
@@ -269,7 +270,7 @@ def keys_of(value: Any) -> tuple[Any, ...]:
 def _number_text(value: int | float) -> str:
     if isinstance(value, int):
         return str(value)
-    return str(int(value)) if value.is_integer() else f"{value:,.2f}"
+    return str(int(value)) if value.is_integer() else format_number(value)
 
 
 def row_key(row: Any, name: str) -> str | int:

@@ -38,7 +38,7 @@ def names(t: Tester, key: str) -> list[str]:
 def test_formats_and_badge():
     t = Tester(App(Dash(), view))
     row = table_of(t, "dt").slice_rows(0, 1)["rows"][0]
-    assert row["total"] == "R$ 10,50"
+    assert row["total"] == "$10.50"
     assert row["status"] == {"t": "ok", "tone": "success"}
     assert [c["align"] for c in table_of(t, "dt").props["columns"]] == ["left", "right", "left"]
 
@@ -92,7 +92,7 @@ def test_dragging_a_header_reorders_columns_and_rows_keep_their_values():
     t.send("dt-table", "reorder", ["status", "name"])
     assert t.state.table.order == ("status", "name", "total")
     assert [c["name"] for c in table_of(t, "dt").props["columns"]] == ["status", "name", "total"]
-    assert table_of(t, "dt").slice_rows(0, 1)["rows"][0]["total"] == "R$ 10,50"
+    assert table_of(t, "dt").slice_rows(0, 1)["rows"][0]["total"] == "$10.50"
     t.send("dt-table", "reorder", ["status", "nope"])  # column that does not exist: rejected, nothing changes
     assert t.state.table.order == ("status", "name", "total")
 

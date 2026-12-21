@@ -2,42 +2,27 @@
 // The grid itself (mount, selection, keyboard, columns) is in grid.js.
 
 const GRID_TONES = ["info", "success", "warning", "destructive", "secondary", "outline"];
+const GRID_NUMBER_DIGITS = [0, 10]; // a number cell shows up to 10 decimals, no trailing zeros
 const GRID_MAX_PASTE = 2000; // cells of one paste; Python refuses more
 const GRID_URL = /^(https?:\/\/\S+|mailto:\S+)$/i;
 const GRID_YES = new Set(["true", "sim", "1", "x", "s", "yes"]);
 const GRID_NO = new Set(["false", "não", "nao", "0", "", "n", "no"]);
 const GRID_EMPTY = { text: "", url: "", checkbox: false, multi: [] };
 
-const gridPad = (n) => String(n).padStart(2, "0");
 const gridNorm = (v) => (v === "" || (Array.isArray(v) && !v.length) ? null : (v ?? null));
 const gridSame = (a, b) => JSON.stringify(gridNorm(a)) === JSON.stringify(gridNorm(b));
 const gridEmpty = (col) => GRID_EMPTY[col.type] ?? null;
 const gridCanEdit = (el, col) => !!el._node.p.editable && col.editable !== false;
 
-function gridDateText(iso) {
-  const hit = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || "");
-  return hit ? `${hit[3]}/${hit[2]}/${hit[1]}` : "";
-}
+const gridDateText = (iso) => UI.fmt.dateInput(iso);
 
-function gridDateIso(text) {
-  const t = text.trim();
-  let y;
-  let m;
-  let d;
-  const br = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(t);
-  const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(t);
-  if (br) [, d, m, y] = br;
-  else if (iso) [, y, m, d] = iso;
-  else return null;
-  const when = new Date(Date.UTC(+y, +m - 1, +d));
-  const real = when.getUTCFullYear() === +y && when.getUTCMonth() === +m - 1 && when.getUTCDate() === +d;
-  return real ? `${y}-${gridPad(m)}-${gridPad(d)}` : null;
-}
+/** A typed date (the locale's order, or ISO) → ISO, or `null` when it is not a real date. */
+const gridDateIso = (text) => UI.fmt.dateParse(text) || UI.fmt.isoParse(text) || null;
 
 /** The value as text: what the edit field shows and what goes to the clipboard. */
 function gridText(col, v) {
   if (v == null) return "";
-  if (col.type === "number") return String(v).replace(".", ",");
+  if (col.type === "number") return String(v).replace(".", UI.locale.decimal);
   if (col.type === "checkbox") return v ? "true" : "false";
   if (col.type === "multi") return v.join(", ");
   if (col.type === "date") return gridDateText(v);
@@ -45,10 +30,8 @@ function gridText(col, v) {
 }
 
 function gridNumber(text) {
-  const t = text.trim().replace(/\s/g, "");
-  if (!t) return null;
-  const plain = t.includes(",") ? t.replace(/\./g, "").replace(",", ".") : t;
-  return /^[+-]?(\d+\.?\d*|\.\d+)$/.test(plain) ? Number(plain) : Number.NaN;
+  if (!text.trim()) return null;
+  return UI.fmt.parse(text) ?? Number.NaN;
 }
 
 function gridOption(col, text) {
@@ -123,8 +106,8 @@ function gridPaint(cell, col, v) {
   } else if (col.type === "select" && v) kids.push(gridBadge(col, v));
   else if (col.type === "multi" && v?.length) kids.push(...v.map((o) => gridBadge(col, o)));
   else if (col.type === "number" && v != null) {
-    const money = col.format === "money" ? { style: "currency", currency: "BRL" } : { maximumFractionDigits: 10 };
-    kids.push(UI.h("span", "ui-grid-text", v.toLocaleString("pt-BR", money)));
+    const text = col.format === "money" ? UI.fmt.money(v) : UI.fmt.number(v, GRID_NUMBER_DIGITS);
+    kids.push(UI.h("span", "ui-grid-text", text));
   } else if (v != null && v !== "" && col.type !== "select" && col.type !== "multi") {
     kids.push(UI.h("span", col.type === "url" ? "ui-grid-text ui-grid-link" : "ui-grid-text", gridText(col, v)));
   }
@@ -146,7 +129,7 @@ function gridCommit(el, edits) {
   // Python refuses more than GRID_MAX_PASTE cells per event: a large range goes in batches
   const lots = Math.ceil(out.length / GRID_MAX_PASTE);
   for (let i = 0; i < out.length; i += GRID_MAX_PASTE) UI.emit(el._node.id, "edit", out.slice(i, i + GRID_MAX_PASTE));
-  if (lots > 1) gridSay(el, `${out.length} cells changed in ${lots} batches.`);
+  if (lots > 1) gridSay(el, UI.t("grid.cells_changed", { count: out.length, batches: lots }));
   gridSettle(el);
 }
 
@@ -175,7 +158,7 @@ function gridEdit(el, r, c, seed) {
   input.value = seed ?? gridText(col, el._rows[r].v[col.key]);
   input.setAttribute("aria-label", col.title);
   if (col.type === "number") input.inputMode = "decimal";
-  if (col.type === "date") input.placeholder = "dd/mm/aaaa";
+  if (col.type === "date") input.placeholder = UI.fmt.datePlaceholder();
   const ed = { id: el._rows[r].id, key: col.key, r, c, input };
   el._editing = ed;
   cell.classList.add("editing");
@@ -227,7 +210,7 @@ function gridCalButton(el, ed) {
   const b = UI.h("button", "ui-grid-cal");
   b.type = "button";
   b.tabIndex = -1;
-  b.setAttribute("aria-label", "Open calendar");
+  b.setAttribute("aria-label", UI.t("calendar.open"));
   b.setAttribute("aria-haspopup", "dialog");
   b.append(UI.icon(el._node.p.calendar_icon, 14));
   b.addEventListener("pointerdown", (ev) => ev.preventDefault()); // the field keeps focus
@@ -241,7 +224,7 @@ function gridCalendar(el, ed) {
   const pop = UI.h("div", "ui-grid-picker ui-grid-calendar");
   pop.setAttribute("popover", "auto");
   pop.setAttribute("role", "dialog");
-  pop.setAttribute("aria-label", "Pick a date");
+  pop.setAttribute("aria-label", UI.t("calendar.pick_date"));
   const cal = buildCalendar({
     value: gridDateIso(ed.input.value) || "",
     onPick: (iso) => {
@@ -275,8 +258,8 @@ function gridPicker(el, r, c, seed) {
   const pop = UI.h("div", "ui-grid-picker");
   pop.setAttribute("popover", "auto");
   const input = UI.h("input", "ui-grid-search");
-  input.placeholder = multi ? "Search or check…" : "Search…";
-  input.setAttribute("aria-label", `Options for ${col.title}`);
+  input.placeholder = multi ? UI.t("grid.search_check") : UI.t("grid.search");
+  input.setAttribute("aria-label", UI.t("grid.options_for", { name: col.title }));
   input.setAttribute("role", "combobox");
   input.setAttribute("aria-expanded", "true");
   const list = UI.h("div", "ui-grid-options");
@@ -315,7 +298,7 @@ function gridPicker(el, r, c, seed) {
         row.id = `${list.id}-${i}`;
         row.setAttribute("role", "option");
         row.setAttribute("aria-selected", String(opt !== null && picked(opt)));
-        row.append(opt === null ? UI.h("span", "ui-grid-clear", "Clear") : gridBadge(col, opt));
+        row.append(opt === null ? UI.h("span", "ui-grid-clear", UI.t("common.clear")) : gridBadge(col, opt));
         if (opt !== null && picked(opt)) {
           const mark = UI.h("span", "ui-option-check");
           mark.append(UI.icon(UI.ICONS.check, 14));
@@ -328,7 +311,7 @@ function gridPicker(el, r, c, seed) {
         return row;
       }),
     );
-    if (!items.length) list.append(UI.h("div", "ui-option-empty", "No options"));
+    if (!items.length) list.append(UI.h("div", "ui-option-empty", UI.t("common.no_options")));
     input.setAttribute("aria-activedescendant", items.length ? `${list.id}-${active}` : "");
     list.children[active]?.scrollIntoView?.({ block: "nearest" });
   };
@@ -402,8 +385,7 @@ function gridPaste(el, ev) {
     });
   });
   gridCommit(el, edits.slice(0, GRID_MAX_PASTE));
-  if (edits.length > GRID_MAX_PASTE)
-    gridSay(el, `Paste cut: only the first ${GRID_MAX_PASTE} of ${edits.length} cells.`);
+  if (edits.length > GRID_MAX_PASTE) gridSay(el, UI.t("grid.paste_cut", { max: GRID_MAX_PASTE, total: edits.length }));
   if (rows && cols) {
     el._anchor = { ...el._cur };
     gridSetCur(el, el._cur.r + rows - 1, el._cur.c + cols - 1, true);

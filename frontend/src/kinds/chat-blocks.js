@@ -18,9 +18,9 @@ function paintThinking(el, p) {
   el._body.innerHTML = p.html || "";
   el._body.hidden = !p.html;
   el.classList.toggle("pending", !!p.pending);
-  let label = "Thought";
-  if (p.pending) label = "Thinking…";
-  else if (p.duration != null) label = `Thought for ${Number(p.duration.toFixed(1))}s`;
+  let label = UI.t("chat.thought");
+  if (p.pending) label = UI.t("chat.thinking");
+  else if (p.duration != null) label = UI.t("chat.thought_for", { seconds: Number(p.duration.toFixed(1)) });
   el._label.textContent = label;
   const want = !!p.pending || !!p.open; // thinking opens; once done, goes back to what `open` asks
   if (el._want !== want) el.open = want; // the text grows without closing what the person opened or closed
@@ -42,7 +42,12 @@ UI.kind("chat-thinking", {
 });
 
 const TOOL_GLYPH = { waiting: "info", done: "check", error: "destructive" };
-const TOOL_STATE = { running: "Running", waiting: "Waiting for approval", done: "Done", error: "Error" };
+const TOOL_STATE = UI.tmap({
+  running: "chat.state.running",
+  waiting: "chat.state.waiting",
+  done: "chat.state.done",
+  error: "chat.state.error",
+});
 
 function toolSection(title, code) {
   const box = UI.h("div", "ui-chat-tool-section");
@@ -66,8 +71,9 @@ function paintTool(el, p) {
     UI.h("span", "ui-chat-tool-status", TOOL_STATE[status]),
   );
   el._body.replaceChildren();
-  if (p.input != null) el._body.append(toolSection("Input", p.input));
-  if (p.output != null) el._body.append(toolSection(status === "error" ? "Error" : "Output", p.output));
+  if (p.input != null) el._body.append(toolSection(UI.t("chat.tool_input"), p.input));
+  if (p.output != null)
+    el._body.append(toolSection(status === "error" ? UI.t("chat.tool_error") : UI.t("chat.tool_output"), p.output));
   if (status === "waiting" && (p.approve || p.deny)) el._body.append(toolApproval(el, p));
   el.classList.toggle("static", !el._body.firstChild); // with no input or output there is nothing to open
   if (!el._body.firstChild) el.open = false;
@@ -78,10 +84,10 @@ function paintTool(el, p) {
 function toolApproval(el, p) {
   const row = UI.h("div", "ui-chat-tool-approval");
   row.setAttribute("role", "group");
-  row.setAttribute("aria-label", "Approval");
+  row.setAttribute("aria-label", UI.t("chat.approval"));
   for (const [event, label, variant] of [
-    ["approve", "Allow", "default"],
-    ["deny", "Deny", "outline"],
+    ["approve", UI.t("chat.allow"), "default"],
+    ["deny", UI.t("chat.deny"), "outline"],
   ]) {
     if (!p[event]) continue;
     const btn = UI.h("button", `ui-button ${variant} sm`, label);
@@ -110,7 +116,7 @@ UI.kind("chat-suggestions", {
   create(node) {
     const el = UI.h("div", "ui-chat-suggestions");
     el.setAttribute("role", "group");
-    el.setAttribute("aria-label", "Suggestions");
+    el.setAttribute("aria-label", UI.t("chat.suggestions"));
     paintSuggestions(el, node.p);
     return el;
   },
@@ -138,7 +144,7 @@ UI.kind("chat-sources", {
   create(node) {
     const el = UI.h("div", "ui-chat-sources");
     el.setAttribute("role", "list");
-    el.setAttribute("aria-label", "Sources");
+    el.setAttribute("aria-label", UI.t("chat.sources"));
     paintSources(el, node.p);
     return el;
   },
@@ -208,16 +214,16 @@ UI.chatExtras = {
     const [current, total] = p.version;
     const box = UI.h("span", "ui-chat-version");
     box.setAttribute("role", "group");
-    box.setAttribute("aria-label", "Answer versions");
+    box.setAttribute("aria-label", UI.t("chat.versions"));
     const step = (label, glyph, to) => {
       const btn = chatButton(label, UI.ICONS[glyph], () => UI.emit(id, "version", to));
       btn.disabled = !p.switch || to < 1 || to > total;
       return btn;
     };
     box.append(
-      step("Previous version", "left", current - 1),
+      step(UI.t("chat.previous_version"), "left", current - 1),
       UI.h("span", "ui-chat-version-count", `${current}/${total}`),
-      step("Next version", "right", current + 1),
+      step(UI.t("chat.next_version"), "right", current + 1),
     );
     bar.append(box);
   },

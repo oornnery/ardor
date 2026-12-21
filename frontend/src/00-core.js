@@ -120,6 +120,7 @@ const VENDOR = {
   leaflet: ["leaflet.css", "leaflet.js"],
   xterm: ["xterm.css", "xterm.js", "addon-fit.js"],
   codemirror: ["codemirror.js"],
+  pdfjs: [], // ES modules: the PdfView imports them itself (`import()`), so there is no script to inject
 };
 const vendorLoads = new Map();
 
@@ -401,7 +402,8 @@ const ops = {
   },
   toast: (props) => UI.toast(props),
   dialog: (props) => UI.dialog(props),
-  png: (job) => UI.wb.png(job),
+  notify: (props) => UI.notify(props),
+  png: (job) => UI.svgExport(job),
   copy: (text) => navigator.clipboard?.writeText(text),
   focus(key) {
     const el = byKey(key);
@@ -466,6 +468,8 @@ function mount(msg) {
   UI.dev = !!msg.dev;
   if (UI.dev) reportErrors();
   UI.vendor = msg.vendor || {};
+  UI.l10n(msg.l10n);
+  document.documentElement.lang = UI.locale.language;
   UI.setTheme(msg.theme);
   document.documentElement.classList.toggle("compact", msg.density === "compact");
   UI.toastPosition = msg.toast_position || "bottom-right";

@@ -19,20 +19,20 @@ function flowSvg(tag, attrs = {}) {
 function flowLinkError(m, edge) {
   const src = m.nodes.find((n) => n.id === edge.source);
   const dst = m.nodes.find((n) => n.id === edge.target);
-  if (!src || !dst) return "the wire links a node that does not exist";
-  if (!src.outputs.includes(edge.source_port) || !dst.inputs.includes(edge.target_port)) return "port does not exist";
-  if (edge.source === edge.target) return "a node cannot link to itself";
+  if (!src || !dst) return UI.t("flow.error.node");
+  if (!src.outputs.includes(edge.source_port) || !dst.inputs.includes(edge.target_port)) return UI.t("flow.error.port");
+  if (edge.source === edge.target) return UI.t("flow.error.self");
   const same = (e) =>
     e.source === edge.source &&
     e.source_port === edge.source_port &&
     e.target === edge.target &&
     e.target_port === edge.target_port;
-  if (m.edges.some(same)) return "that link already exists";
+  if (m.edges.some(same)) return UI.t("flow.error.dup");
   const seen = new Set();
   const todo = [edge.target];
   while (todo.length) {
     const here = todo.pop();
-    if (here === edge.source) return "that link would close a cycle";
+    if (here === edge.source) return UI.t("flow.error.cycle");
     if (seen.has(here)) continue;
     seen.add(here);
     for (const e of m.edges) if (e.source === here) todo.push(e.target);
@@ -75,7 +75,10 @@ function flowDrawWires(el) {
     wire.classList.toggle("selected", el._selE.has(edge.id));
     const title = `${el._by.get(edge.source).title} → ${el._by.get(edge.target).title}`;
     const hit = flowSvg("path", { d, class: "ui-flow-hit", tabindex: 0, role: "button" });
-    hit.setAttribute("aria-label", `Link from ${title}${edge.label ? `: ${edge.label}` : ""}`);
+    hit.setAttribute(
+      "aria-label",
+      UI.t(edge.label ? "flow.link_from_label" : "flow.link_from", { title, label: edge.label }),
+    );
     wire.append(
       flowSvg("path", { d, class: "ui-flow-line" }),
       flowSvg("path", { d: arrow, class: "ui-flow-tip" }),

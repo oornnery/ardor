@@ -6,6 +6,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
+from ..l10n import t
 from ..tree import Node
 from .dataview_fields import DataField
 from .dataview_spec import ViewSpec
@@ -34,7 +35,7 @@ def properties_popover(spec: ViewSpec, by_name: dict[str, DataField], title: str
     shown = sum(1 for n, f in by_name.items() if not f.hidden and n not in spec.hidden)
     return Popover(
         Column(*rows, gap=3, width="16rem"),
-        trigger_text=f"Properties · {shown}" if spec.hidden else "Properties",
+        trigger_text=t("dataview.properties_count", count=shown) if spec.hidden else t("dataview.properties"),
         trigger_icon="sliders-horizontal",
         variant="outline",
         size="sm",

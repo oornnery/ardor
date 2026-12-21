@@ -66,14 +66,14 @@ function tpColumns(c) {
   const hours = c.h12 ? [12, ...range(11).map((i) => i + 1)] : range(24);
   const cols = [
     {
-      label: "Hours",
+      label: UI.t("time.hours"),
       items: hours.map((v) => [v, tpPad(v)]),
       read: (t) => (c.h12 ? tpHour(t) % 12 || 12 : tpHour(t)),
       write: (t, v) => (c.h12 ? (v % 12) + (tpHour(t) >= 12 ? 12 : 0) : v) * 3600 + (t % 3600),
       unit: tpHour,
     },
     {
-      label: "Minutes",
+      label: UI.t("time.minutes"),
       items: range(60, c.step).map((v) => [v, tpPad(v)]),
       read: tpMinute,
       write: (t, v) => tpHour(t) * 3600 + v * 60 + (t % 60),
@@ -82,7 +82,7 @@ function tpColumns(c) {
   ];
   if (c.seconds) {
     cols.push({
-      label: "Seconds",
+      label: UI.t("time.seconds"),
       items: range(60).map((v) => [v, tpPad(v)]),
       read: (t) => t % 60,
       write: (t, v) => t - (t % 60) + v,
@@ -91,7 +91,7 @@ function tpColumns(c) {
   }
   if (c.h12) {
     cols.push({
-      label: "Period",
+      label: UI.t("time.period"),
       items: [
         [0, "AM"],
         [1, "PM"],
@@ -201,7 +201,7 @@ function tpTrigger(p) {
   const trigger = UI.h("button", "ui-input-action ui-timepicker-trigger");
   trigger.type = "button";
   trigger.disabled = !!p.disabled;
-  trigger.setAttribute("aria-label", "Open time picker");
+  trigger.setAttribute("aria-label", UI.t("time.open"));
   trigger.setAttribute("aria-haspopup", "dialog");
   trigger.setAttribute("aria-expanded", "false");
   if (p.clock_icon) trigger.append(UI.icon(p.clock_icon, 16));
@@ -224,7 +224,7 @@ UI.kind("timepicker", {
     popup.id = `ui-timepicker-${node.id}`;
     popup.setAttribute("popover", "auto");
     popup.setAttribute("role", "dialog");
-    popup.setAttribute("aria-label", "Pick a time");
+    popup.setAttribute("aria-label", UI.t("time.pick"));
     trigger.setAttribute("aria-controls", popup.id);
     trigger.setAttribute("popovertarget", popup.id);
     const st = { v: tpSecs(p.value) };
@@ -232,7 +232,7 @@ UI.kind("timepicker", {
     popup.append(panel);
     const clear = UI.h("button", "ui-input-action");
     clear.type = "button";
-    clear.setAttribute("aria-label", "Clear");
+    clear.setAttribute("aria-label", UI.t("common.clear"));
     clear.append(UI.icon(UI.ICONS.x, 14));
     clear.addEventListener("click", () => {
       tpCommit(wrap, null);

@@ -33,7 +33,7 @@ function pdfBuildBar(el, node) {
   const { icons } = node.p;
   const input = UI.h("input", "ui-pdf-page-input");
   Object.assign(input, { type: "number", min: 1, value: 1 });
-  input.setAttribute("aria-label", "Page");
+  input.setAttribute("aria-label", UI.t("pdf.page"));
   input.addEventListener("keydown", (ev) => {
     ev.stopPropagation(); // typing a page is not a shortcut of the app
     if (ev.key === "Enter" && el._pdf.doc) UI.pdfPages.goto(el, Number(input.value) || 1);
@@ -42,20 +42,20 @@ function pdfBuildBar(el, node) {
   const total = UI.h("span", "ui-pdf-total", "/ 0");
   const zoom = UI.h("span", "ui-pdf-zoom", "100%");
   zoom.setAttribute("aria-live", "polite");
-  const width = pdfButton("Fit width", icons.width, () => UI.pdfPages.zoom(el, "width", true));
-  const page = pdfButton("Fit page", icons.fit, () => UI.pdfPages.zoom(el, "page", true));
+  const width = pdfButton(UI.t("pdf.fit_width"), icons.width, () => UI.pdfPages.zoom(el, "width", true));
+  const page = pdfButton(UI.t("pdf.fit_page"), icons.fit, () => UI.pdfPages.zoom(el, "page", true));
   const bar = UI.h("div", "ui-pdf-bar");
   bar.setAttribute("role", "toolbar");
-  bar.setAttribute("aria-label", "PDF controls");
+  bar.setAttribute("aria-label", UI.t("pdf.controls"));
   bar.append(
-    pdfButton("Previous page", icons.prev, () => pdfStepPage(el, -1)),
+    pdfButton(UI.t("pagination.previous"), icons.prev, () => pdfStepPage(el, -1)),
     input,
     total,
-    pdfButton("Next page", icons.next, () => pdfStepPage(el, 1)),
+    pdfButton(UI.t("pagination.next"), icons.next, () => pdfStepPage(el, 1)),
     pdfDivider(),
-    pdfButton("Zoom out", icons.out, () => pdfStep(el, -1)),
+    pdfButton(UI.t("common.zoom_out"), icons.out, () => pdfStep(el, -1)),
     zoom,
-    pdfButton("Zoom in", icons.in, () => pdfStep(el, 1)),
+    pdfButton(UI.t("common.zoom_in"), icons.in, () => pdfStep(el, 1)),
     pdfDivider(),
     width,
     page,

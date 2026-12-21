@@ -140,7 +140,7 @@ function dataPaginationRender(el) {
     btn.dataset.page = String(target);
     el.append(btn);
   };
-  add("left", page - 1, "Previous page", page <= 1, false);
+  add("left", page - 1, UI.t("pagination.previous"), page <= 1, false);
   for (const item of dataPageList(page, pages)) {
     if (item === "…") {
       const dots = UI.h("span", "ui-page-dots");
@@ -149,14 +149,14 @@ function dataPaginationRender(el) {
       el.append(dots);
     } else add(String(item), item, null, false, item === page);
   }
-  add("right", page + 1, "Next page", page >= pages, false);
+  add("right", page + 1, UI.t("pagination.next"), page >= pages, false);
 }
 
 UI.kind("pagination", {
   leaf: true,
   create(_node) {
     const el = UI.h("nav", "ui-pagination");
-    el.setAttribute("aria-label", "Pagination");
+    el.setAttribute("aria-label", UI.t("pagination.label"));
     el.addEventListener("click", (ev) => {
       const btn = ev.target.closest("button[data-page]");
       if (!btn || btn.disabled) return;

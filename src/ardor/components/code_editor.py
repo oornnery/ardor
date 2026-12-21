@@ -10,6 +10,7 @@ from functools import wraps
 from typing import Any
 
 from ..effects_page import PAGE_KEY_MAX, send
+from ..l10n import pick
 from ..tree import Node, bind
 from ._validate import Handler, _clean_handler
 from .form import _debounce
@@ -357,7 +358,7 @@ class CodeEditor(Node):
         on_hover: Callable[..., Any] | None = None,
         on_complete: Callable[..., Any] | None = None,
         on_definition: Callable[..., Any] | None = None,
-        label: str = "Code editor",
+        label: str | None = None,
         **props: Any,
     ) -> None:
         if target is not None and value is not None:
@@ -379,7 +380,7 @@ class CodeEditor(Node):
             placeholder=placeholder,
             debounce=_debounce(debounce),
             diagnostics=_diagnostics(diagnostics) or None,
-            label=str(label),
+            label=str(pick(label, "code_editor.label")),
             **props,
         )
         if not readonly:

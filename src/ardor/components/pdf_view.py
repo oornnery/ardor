@@ -18,6 +18,7 @@ from urllib.parse import unquote, urlsplit
 from ..effects import media_url
 from ..effects_page import PAGE_KEY_MAX, send
 from ..icons import icon_svg
+from ..l10n import pick
 from ..media import Url
 from ..tree import Node
 from ._validate import Handler
@@ -263,7 +264,7 @@ class PdfView(Node):
         toolbar: bool = True,
         height: float | str | None = None,
         key: str | int | None = None,
-        label: str = "PDF document",
+        label: str | None = None,
         trusted: bool = False,
         **props: Any,
     ) -> None:
@@ -275,7 +276,7 @@ class PdfView(Node):
             highlights=_highlights(highlights) or None,
             toolbar=bool(toolbar),
             height=_css_length(height, "PdfView: height"),
-            label=str(label),
+            label=str(pick(label, "pdf.label")),
             icons={name: icon_svg(icon) for name, icon in _ICONS.items()},
             **props,
         )

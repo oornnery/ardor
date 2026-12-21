@@ -139,7 +139,7 @@ def test_bad_events_are_refused(args):
 def test_calendar_arguments_are_checked():
     with pytest.raises(ValueError, match="unique"):
         EventCalendar((EVENTS[0], EVENTS[0]))
-    bad: list[dict[str, Any]] = [{"view": "year"}, {"first_day": 2}, {"max_events": 0}]
+    bad: list[dict[str, Any]] = [{"view": "year"}, {"first_day": 7}, {"max_events": 0}]
     for args in bad:
         with pytest.raises(ValueError, match="view is month or week"):
             EventCalendar(EVENTS, **args)

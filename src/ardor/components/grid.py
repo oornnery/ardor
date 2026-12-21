@@ -39,8 +39,8 @@ class GridColumn:
     `date` holds `datetime.date` (a `datetime` becomes its date); `number`, int or float; `url`, only `http`, `https`
     and `mailto`.
     `required` rejects the empty value; `editable=False` makes the column read-only; `width` is in px.
-    `format="money"` (number columns) shows `R$ 1.234,50`; editing still takes the plain number. `align` moves the
-    text of a cell (number columns are already on the right).
+    `format="money"` (number columns) shows `$1,234.50` (the app's currency and separators); editing still takes the
+    plain number. `align` moves the text of a cell (number columns are already on the right).
     """
 
     key: str

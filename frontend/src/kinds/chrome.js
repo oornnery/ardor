@@ -5,8 +5,8 @@ UI.kind("theme-toggle", {
   create(node) {
     const el = UI.h("button", "ui-button ghost md icon-only ui-theme-toggle");
     el.type = "button";
-    el.setAttribute("aria-label", "Toggle light and dark theme");
-    el.title = "Toggle theme";
+    el.setAttribute("aria-label", UI.t("theme.toggle_label"));
+    el.title = UI.t("theme.toggle");
     // both icons sit in the button; the CSS shows the right one for the current theme
     const moon = UI.h("span", "ui-theme-moon");
     moon.append(UI.icon(node.p.moon, 16));

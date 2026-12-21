@@ -65,7 +65,7 @@ function dataMenuHead(el, cell, col) {
     mark.append(UI.icon(inner, 14));
     btn.append(mark);
   }
-  if (filtered) btn.setAttribute("aria-description", "Filtered column");
+  if (filtered) btn.setAttribute("aria-description", UI.t("table.filtered"));
   btn.addEventListener("click", () => dataColMenuOpen(el, col, btn));
   cell.append(btn);
 }
@@ -95,7 +95,7 @@ function dataColOptions(el, col, options, input) {
   const panel = el._table.colmenu;
   const list = UI.h("div", "ui-table-colopts");
   list.setAttribute("role", "group");
-  list.setAttribute("aria-label", `Values of ${col.label}`);
+  list.setAttribute("aria-label", UI.t("table.values_of", { name: col.label }));
   const picked = new Set(st.picks[col.name] || []);
   const rows = options.map(([text, count]) => {
     const btn = UI.h("button", "ui-menu-item");
@@ -157,8 +157,8 @@ function dataColMenuOpen(el, col, trigger) {
   const bar = UI.h("div", "ui-table-colbar");
   const box = UI.h("label", "ui-table-colsearch");
   const input = UI.h("input", "ui-input-control");
-  input.placeholder = `Filter ${col.label}...`;
-  input.setAttribute("aria-label", `Filter ${col.label}`);
+  input.placeholder = UI.t("table.filter_placeholder", { name: col.label });
+  input.setAttribute("aria-label", UI.t("table.filter", { name: col.label }));
   input.value = st.filters[col.name] || "";
   let timer = null;
   input.addEventListener("input", () => {
@@ -173,8 +173,8 @@ function dataColMenuOpen(el, col, trigger) {
   if (col.sortable) {
     const now = st.sort && st.sort[0] === col.name ? st.sort[1] : null;
     for (const [label, icon, desc] of [
-      ["Sort ascending", "arrowUp", false],
-      ["Sort descending", "arrowDown", true],
+      [UI.t("table.sort_asc"), "arrowUp", false],
+      [UI.t("table.sort_desc"), "arrowDown", true],
     ]) {
       const btn = UI.glyph("button", `ui-table-colsort${now === desc ? " active" : ""}`, icon, 14);
       btn.type = "button";
@@ -192,12 +192,12 @@ function dataColMenuOpen(el, col, trigger) {
   const options = p.facets?.[col.name] || [];
   if (options.length) panel.append(dataColOptions(el, col, options, input));
   if (st.filters[col.name] || st.picks[col.name]?.length) {
-    const clear = item("Clear filter", UI.ICONS.x, "filter", [col.name, ""]);
+    const clear = item(UI.t("table.clear_filter"), UI.ICONS.x, "filter", [col.name, ""]);
     clear.addEventListener("click", () => UI.emit(el._node.id, "picks", [col.name, []]));
   }
   if (p.hide) {
     panel.append(UI.h("div", "ui-menu-sep"));
-    item("Hide column", p.menu_icons.hide, "hide", col.name, { disabled: names.length < 2 });
+    item(UI.t("table.hide_column"), p.menu_icons.hide, "hide", col.name, { disabled: names.length < 2 });
   }
   panel.showPopover();
 }
@@ -311,7 +311,7 @@ function dataTableHead(el) {
   if (p.checked != null) {
     const cell = UI.h("div", "ui-table-head-cell ui-table-check");
     cell.setAttribute("role", "columnheader");
-    t.all = dataCheckbox("Select all rows");
+    t.all = dataCheckbox(UI.t("table.select_all"));
     t.all.addEventListener("change", () => UI.emit(el._node.id, "check_all", t.all.checked));
     cell.append(t.all);
     t.head.append(cell);
@@ -322,7 +322,7 @@ function dataTableHead(el) {
   if (p.actions) {
     const cell = UI.h("div", "ui-table-head-cell");
     cell.setAttribute("role", "columnheader");
-    cell.setAttribute("aria-label", "Actions");
+    cell.setAttribute("aria-label", UI.t("table.actions"));
     t.head.append(cell);
   }
   // the open column menu stays attached to the new button of the same name
@@ -397,7 +397,7 @@ function dataTableRow(el, index, cells) {
   if (p.checked != null) {
     const cell = UI.h("div", "ui-table-cell ui-table-check");
     cell.setAttribute("role", "gridcell");
-    cell.append(dataCheckbox(`Select row ${index + 1}`));
+    cell.append(dataCheckbox(UI.t("table.select_row", { n: index + 1 })));
     row.append(cell);
   }
   for (const col of p.columns || []) row.append(dataTableCell(col, data[col.name]));
@@ -406,7 +406,7 @@ function dataTableRow(el, index, cells) {
     cell.setAttribute("role", "gridcell");
     const btn = UI.h("button", "ui-button ghost icon-only sm ui-table-actions-btn");
     btn.type = "button";
-    btn.setAttribute("aria-label", `Row ${index + 1} actions`);
+    btn.setAttribute("aria-label", UI.t("table.row_actions", { n: index + 1 }));
     btn.setAttribute("aria-haspopup", "menu");
     if (p.actions_icon) btn.append(UI.icon(p.actions_icon, 16));
     cell.append(btn);

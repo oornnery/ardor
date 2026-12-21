@@ -126,7 +126,7 @@ UI.kind("breadcrumb", {
   create(node) {
     const el = UI.h("nav", "ui-breadcrumb");
     el._node = node;
-    el.setAttribute("aria-label", node.p.label || "Breadcrumb");
+    el.setAttribute("aria-label", node.p.label || UI.t("breadcrumb.label"));
     const list = UI.h("ol", "ui-breadcrumb-list");
     el.append(list);
     el._list = list;
@@ -134,7 +134,7 @@ UI.kind("breadcrumb", {
     return el;
   },
   update(el, prop, _value, node) {
-    if (prop === "label") el.setAttribute("aria-label", node.p.label || "Breadcrumb");
+    if (prop === "label") el.setAttribute("aria-label", node.p.label || UI.t("breadcrumb.label"));
     if (prop === "items" || prop === "label") {
       renderBreadcrumb(el, node.p);
       return true;
@@ -167,7 +167,7 @@ UI.kind("navigation-menu", {
   leaf: true,
   create(node) {
     const el = UI.h("nav", "ui-navmenu");
-    el.setAttribute("aria-label", node.p.label || "Navigation");
+    el.setAttribute("aria-label", node.p.label || UI.t("navigation.label"));
     const list = UI.h("ul", "ui-navmenu-list");
     el._triggers = [];
     list.append(...(node.p.items || []).map((item, g) => navmenuItem(el, node, item, g)));
@@ -319,7 +319,7 @@ function carouselDots(el) {
       ...Array.from({ length: count }, (_, i) => {
         const dot = UI.h("button", "ui-carousel-dot");
         dot.type = "button";
-        dot.setAttribute("aria-label", `Go to slide ${i + 1}`);
+        dot.setAttribute("aria-label", UI.t("carousel.go_to", { n: i + 1 }));
         dot.addEventListener("click", () => carouselGo(el, i, true));
         return dot;
       }),
@@ -337,7 +337,7 @@ UI.kind("carousel", {
     el.tabIndex = 0;
     el.setAttribute("role", "region");
     el.setAttribute("aria-roledescription", "carousel");
-    el.setAttribute("aria-label", node.p.label || "Carousel");
+    el.setAttribute("aria-label", node.p.label || UI.t("carousel.label"));
     const stage = UI.h("div", "ui-carousel-stage");
     const viewport = UI.h("div", "ui-carousel-viewport");
     const track = UI.h("div", "ui-carousel-track");
@@ -345,8 +345,8 @@ UI.kind("carousel", {
     const prev = UI.glyph("button", "ui-carousel-nav prev", "left");
     const next = UI.glyph("button", "ui-carousel-nav next", "right");
     prev.type = next.type = "button";
-    prev.setAttribute("aria-label", "Previous slide");
-    next.setAttribute("aria-label", "Next slide");
+    prev.setAttribute("aria-label", UI.t("carousel.previous"));
+    next.setAttribute("aria-label", UI.t("carousel.next"));
     stage.append(viewport, prev, next);
     const dots = UI.h("div", "ui-carousel-dots");
     el.append(stage, dots);

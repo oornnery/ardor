@@ -12,8 +12,8 @@ from .state import ChromeState
 def notify_basic(s):
     yield Button("Notify me", icon="bell", on_click=ChromeState.notify_me, key="notify-me")
     yield Text(
-        f"{s.chrome.notices} sent, {s.chrome.notice_clicks} clicked. If the system cannot show one, it appears here "
-        "as a toast.",
+        f"{s.chrome.notices} sent, {s.chrome.notice_clicks} clicked, last shown: {s.chrome.notice_where}. If the "
+        "system cannot show one, it appears here as a toast.",
         muted=True,
         size="sm",
     )
@@ -66,6 +66,8 @@ def desktop(s):
             "notify.icon": "A Lucide name or a local image path. The page API ignores it.",
             "notify.key": "A notification with the same key replaces the earlier one (Linux).",
             "notify.on_click": "A handler without arguments, run through the event queue when it is clicked.",
+            "notify.on_result": 'Handler `(state, shown)` once it is known where it went: `"system"`, `"tray"`, '
+            '`"page"` or `"toast"`. A headless run shows nothing and reports nothing.',
             "Tray.icon": "A Lucide name or a local image path.",
             "Tray.tooltip": "Text on hover. At most 128 characters.",
             "Tray.menu": "`MenuItem`, `MenuCheck` (with `on_change`), `MenuLabel`, `MenuSub` and `MenuSeparator`, "

@@ -49,7 +49,7 @@ UI.kind("chat", {
     el.append(el._empty);
     // only follows if the user was at the end: scrolling up lets go; returning to the end sticks again
     let stuck = true;
-    const jump = chatButton("Go to end", UI.ICONS.arrowDown, () => {
+    const jump = chatButton(UI.t("chat.go_to_end"), UI.ICONS.arrowDown, () => {
       el.scrollTo({ top: el.scrollHeight, behavior: reducedMotion() ? "auto" : "smooth" });
     });
     jump.classList.add("ui-chat-jump");
@@ -130,7 +130,7 @@ function chatEdit(el) {
   const id = el._node.id;
   const ta = UI.h("textarea", "ui-input-control ui-chat-edit");
   ta.value = el._node.p.text || "";
-  ta.setAttribute("aria-label", "Edit message");
+  ta.setAttribute("aria-label", UI.t("chat.edit_message"));
   el._editing = ta;
   const close = () => {
     el._editing = null;
@@ -165,18 +165,18 @@ function chatBar(el, node = el._node) {
   bar.replaceChildren();
   if (p.version) UI.chatExtras.version(bar, p, id);
   if (p.copy) {
-    const btn = chatButton("Copy", UI.ICONS.copy, () => {
+    const btn = chatButton(UI.t("common.copy"), UI.ICONS.copy, () => {
       navigator.clipboard?.writeText(el._node.p.text || "");
       btn.replaceChildren(UI.icon(UI.ICONS.check, 14));
       setTimeout(() => btn.replaceChildren(UI.icon(UI.ICONS.copy, 14)), CHAT_COPIED_MS);
     });
     bar.append(btn);
   }
-  if (p.retry) bar.append(chatButton("Try again", CHAT_ICONS.retry, () => UI.emit(id, "retry")));
-  if (p.edit) bar.append(chatButton("Edit", CHAT_ICONS.edit, () => chatEdit(el), "ui-chat-edit-btn"));
+  if (p.retry) bar.append(chatButton(UI.t("chat.retry"), CHAT_ICONS.retry, () => UI.emit(id, "retry")));
+  if (p.edit) bar.append(chatButton(UI.t("common.edit"), CHAT_ICONS.edit, () => chatEdit(el), "ui-chat-edit-btn"));
   if (p.rate) {
     for (const way of ["up", "down"]) {
-      const btn = chatButton(way === "up" ? "Good response" : "Bad response", CHAT_ICONS[way], () =>
+      const btn = chatButton(way === "up" ? UI.t("chat.good") : UI.t("chat.bad"), CHAT_ICONS[way], () =>
         UI.emit(id, "feedback", way),
       );
       btn.setAttribute("aria-pressed", String(p.feedback === way));
@@ -214,7 +214,7 @@ UI.kind("chat-message", {
     el._text = UI.h("div", "ui-markdown ui-chat-text");
     el._dots = UI.h("span", "ui-chat-dots");
     el._dots.setAttribute("role", "status");
-    el._dots.setAttribute("aria-label", "Responding");
+    el._dots.setAttribute("aria-label", UI.t("chat.responding"));
     el._dots.append(UI.h("i"), UI.h("i"), UI.h("i"));
     el._status = UI.h("span", "ui-chat-status");
     el._status.setAttribute("role", "status");
@@ -262,7 +262,7 @@ function paintChips(el, p) {
     const chip = chatChip(file);
     const remove = UI.h("button", "ui-chat-chip-remove");
     remove.type = "button";
-    remove.setAttribute("aria-label", `Remove ${file.name}`);
+    remove.setAttribute("aria-label", UI.t("common.remove_item", { label: file.name }));
     remove.append(UI.icon(UI.ICONS.x, 12));
     remove.addEventListener("click", () => {
       UI.emit(el._node.id, "remove", index);
@@ -314,7 +314,7 @@ UI.kind("chat-input", {
     const el = UI.h("div", "ui-chat-input");
     el._chips = UI.h("div", "ui-chat-chips");
     el._clip = chatButton(
-      "Attach file",
+      UI.t("chat.attach"),
       CHAT_ICONS.clip,
       () => (UI.webRead.on(el) ? UI.webRead.pick(el) : UI.emit(el._node.id, "pick")),
       "ui-chat-clip",
@@ -324,15 +324,15 @@ UI.kind("chat-input", {
     ta.value = p.value ?? "";
     ta.placeholder = p.placeholder || "";
     ta.disabled = !!p.disabled;
-    ta.setAttribute("aria-label", p.placeholder || "Message");
+    ta.setAttribute("aria-label", p.placeholder || UI.t("chat.message"));
     const send = UI.h("button", "ui-button default icon-only md ui-chat-send");
     send.type = "button";
     send.append(UI.icon(UI.ICONS.arrowUp, 16));
-    send.setAttribute("aria-label", "Send");
+    send.setAttribute("aria-label", UI.t("chat.send"));
     const stop = UI.h("button", "ui-button default icon-only md ui-chat-send");
     stop.type = "button";
     stop.append(UI.icon('<rect width="14" height="14" x="5" y="5" rx="2"/>', 16));
-    stop.setAttribute("aria-label", "Stop");
+    stop.setAttribute("aria-label", UI.t("chat.stop"));
     el._slot = UI.h("div", "ui-chat-controls"); // the children: model picker, toggles...
     el.append(el._chips, el._clip, ta, el._slot, send, stop);
     Object.assign(el, { _ta: ta, _send: send, _stop: stop });

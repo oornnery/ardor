@@ -49,7 +49,7 @@ function wbFile(s, o) {
   if (o.icons?.file) icon.append(UI.icon(o.icons.file, 16));
   const name = document.createElement("span");
   name.className = "ui-wb-file-name";
-  name.textContent = s.text || "Untitled"; // always text, never HTML
+  name.textContent = s.text || UI.t("whiteboard.untitled"); // always text, never HTML
   div.append(icon, name);
   return [fo];
 }

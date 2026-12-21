@@ -123,7 +123,7 @@ function inputAction(label, glyph, onClick) {
 /** Eye (password), × (clearable) and right icon; returns the `sync` that shows/hides the ×. */
 function inputExtras(box, input, p, out) {
   const clear = p.clearable
-    ? inputAction("Clear", UI.ICONS.x, () => {
+    ? inputAction(UI.t("common.clear"), UI.ICONS.x, () => {
         input.value = "";
         out.schedule();
         out.flush();
@@ -136,10 +136,10 @@ function inputExtras(box, input, p, out) {
   };
   if (clear) box.append(clear);
   if (p.type === "password") {
-    const eye = inputAction("Show password", EYE.on, () => {
+    const eye = inputAction(UI.t("form.reveal"), EYE.on, () => {
       const show = input.type === "password";
       input.type = show ? "text" : "password";
-      eye.setAttribute("aria-label", show ? "Hide password" : "Show password");
+      eye.setAttribute("aria-label", show ? UI.t("form.conceal") : UI.t("form.reveal"));
       eye.setAttribute("aria-pressed", String(show));
       eye.replaceChildren(UI.icon(show ? EYE.off : EYE.on, 14));
     });

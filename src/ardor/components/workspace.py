@@ -8,6 +8,7 @@ from functools import wraps
 from typing import Any, NamedTuple
 
 from ..icons import icon_svg
+from ..l10n import pick
 from ..tree import Node, coerce
 from .groups import Resizable
 from .workspace_tree import (
@@ -160,8 +161,8 @@ class Workspace(Node):
         *children: Any,
         tabs: Iterable[WorkspaceTab] = (),
         on_change: Handler | None = None,
-        empty: str = "No open documents",
-        label: str = "Documents",
+        empty: str | None = None,
+        label: str | None = None,
         keep_alive: bool = False,
         **props: Any,
     ) -> None:
@@ -174,6 +175,7 @@ class Workspace(Node):
             docs[str(child.key)] = child
         pinned = {doc for pane in layout.panes for doc in pane.tabs if not meta[doc].closable}
 
+        label, empty = pick(label, "workspace.label"), pick(empty, "workspace.empty")
         ctx = _Build(docs, meta, label, keep_alive, _on_split(on_change, layout, meta) if on_change else None)
         super().__init__(
             *([_build(layout.root, (), ctx)] if layout.root is not None else []),

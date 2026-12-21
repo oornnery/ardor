@@ -6,6 +6,7 @@ from collections.abc import Callable, Iterable
 from typing import Any
 
 from ..icons import icon_svg
+from ..l10n import current
 from ..tree import UNSET, Node, bind
 from ._validate import (
     _choice_cleaner,
@@ -47,12 +48,19 @@ def _pick_options(options: Iterable[Iterable[Any]]) -> list[dict[str, Any]]:
     return out
 
 
-def _date_setup(mode: str, first_day: int, lo: str | None, hi: str | None) -> Callable[[Any], Any]:
+def _first_day(first_day: int | None) -> int:
+    """`first_day` (0 Sunday, 1 Monday ... 6 Saturday); left out, the week start of the app's locale."""
+    if first_day is None:
+        return current().locale.first_day
+    if isinstance(first_day, bool) or first_day not in range(7):
+        raise ValueError("first_day is a weekday from 0 (Sunday) to 6 (Saturday)")
+    return first_day
+
+
+def _date_setup(mode: str, lo: str | None, hi: str | None) -> Callable[[Any], Any]:
     """Validate the calendar arguments and return the cleaner of the value that comes from the page."""
     if mode not in _DATE_MODES:
         raise ValueError(f"mode must be one of {_DATE_MODES}")
-    if first_day not in (0, 1):
-        raise ValueError("first_day is 0 (Sunday) or 1 (Monday)")
     low, high = _clean_date(lo or ""), _clean_date(hi or "")
 
     def one(data: Any) -> str:
@@ -286,7 +294,8 @@ class Calendar(Node):
 
     `Calendar(Agenda.day, min="2026-01-01")`. Arrows walk the days, PageUp/PageDown switch the month; the header has
     month and year selectors and the footer the "Today" button. `mode="range"` picks a range: the value is the tuple
-    `(start, end)`, the first click marks the start and the second the end. `first_day=1` starts the week on Monday.
+    `(start, end)`, the first click marks the start and the second the end. `first_day=1` starts the week on Monday;
+    left out, it is the locale's `week_start` (Sunday with no locale).
     """
 
     kind = "calendar"
@@ -298,20 +307,20 @@ class Calendar(Node):
         min: str | None = None,
         max: str | None = None,
         mode: str = "single",
-        first_day: int = 0,
+        first_day: int | None = None,
         on_change: Handler | None = None,
         value: Any = UNSET,
         disabled: bool | None = None,
         **props: Any,
     ) -> None:
-        clean = _date_setup(mode, first_day, min, max)
+        clean = _date_setup(mode, min, max)
         current, setter = bind(target, kind="Calendar")
         super().__init__(
             value=_date_value(current, mode),
             min=min,
             max=max,
             mode=None if mode == "single" else mode,
-            first_day=first_day or None,
+            first_day=_first_day(first_day) or None,
             disabled=disabled,
             **props,
         )
@@ -338,20 +347,20 @@ class DatePicker(Node):
         error: str | None = None,
         placeholder: str | None = None,
         mode: str = "single",
-        first_day: int = 0,
+        first_day: int | None = None,
         on_change: Handler | None = None,
         value: Any = UNSET,
         disabled: bool | None = None,
         **props: Any,
     ) -> None:
-        clean = _date_setup(mode, first_day, min, max)
+        clean = _date_setup(mode, min, max)
         current, setter = bind(target, kind="DatePicker")
         super().__init__(
             value=_date_value(current, mode),
             min=min,
             max=max,
             mode=None if mode == "single" else mode,
-            first_day=first_day or None,
+            first_day=_first_day(first_day) or None,
             label=label,
             description=description,
             description_html=inline_html(description),

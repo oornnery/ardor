@@ -3,14 +3,13 @@
 // PDFs are untrusted: no scripting, no eval, no annotation layer (so no links), text only through pdf.js' text layer.
 
 const PDF_PAGE_MS = 150; // the page must rest this long before `on_page` fires
-const PDF_ERRORS = {
-  MissingPDFException: "The file was not found.",
-  InvalidPDFException: "The file is not a valid PDF.",
-  PasswordException: "The PDF is protected by a password.",
-  ResponseException: "The server did not give the file.",
-  UnexpectedResponseException: "The server did not give the file.",
-};
-const PDF_UNKNOWN_ERROR = "The PDF could not be opened.";
+const PDF_ERRORS = UI.tmap({
+  MissingPDFException: "pdf.error.missing",
+  InvalidPDFException: "pdf.error.invalid",
+  PasswordException: "pdf.error.password",
+  ResponseException: "pdf.error.response",
+  UnexpectedResponseException: "pdf.error.response",
+});
 let pdfLoading = null; // the pdf.js module, imported once
 
 /** The pdf.js module (an ES module: `import()` from the lib folder, which both transports serve). */
@@ -38,7 +37,7 @@ function pdfFail(el, err) {
   box.setAttribute("role", "alert");
   const icon = UI.h("div", "ui-empty-icon");
   icon.append(UI.icon(el._node.p.icons.error, 40));
-  box.append(icon, UI.h("h3", "ui-empty-title", PDF_ERRORS[err?.name] || PDF_UNKNOWN_ERROR));
+  box.append(icon, UI.h("h3", "ui-empty-title", PDF_ERRORS[err?.name] || UI.t("pdf.error.unknown")));
   el._pdf.scroll.replaceChildren(box);
   el._pdf.failed = true;
 }

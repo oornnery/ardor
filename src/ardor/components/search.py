@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from typing import Any
 
+from ..l10n import pick
 from ..tree import Node
 from ._validate import Handler
 from .blocks_model import MAX_ID
@@ -37,8 +38,8 @@ class SearchResults(Node):
         query: str,
         on_open: Handler | None = None,
         *,
-        label: str = "Search results",
-        empty: str = "No results.",
+        label: str | None = None,
+        empty: str | None = None,
         **props: Any,
     ) -> None:
         if not isinstance(query, str):
@@ -47,7 +48,7 @@ class SearchResults(Node):
         ids = [r["id"] for r in rows]
         if len(rows) > MAX_RESULTS or len(set(ids)) != len(ids):
             raise ValueError(f"SearchResults: up to {MAX_RESULTS} results, each id once")
-        super().__init__(items=rows, label=label, empty=empty, **props)
+        super().__init__(items=rows, label=pick(label, "search.label"), empty=pick(empty, "search.empty"), **props)
         self.on("open", on_open, clean=_picked(set(ids)))
 
     @staticmethod

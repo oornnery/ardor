@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from ..effects import _sink, save_file, toast
+from ..l10n import t
 from ..tree import Callback
 
 type ExportFormat = Literal["png", "svg"]
@@ -57,9 +58,9 @@ def _write(path: str, data: bytes, format: str) -> None:
     try:
         Path(path).write_bytes(data)
     except OSError as exc:
-        toast(f"Could not save the {format.upper()}: {exc}", tone="destructive")
+        toast(t("export.save_failed", format=format.upper(), error=exc), tone="destructive")
     else:
-        toast(f"Saved {path}", tone="success")
+        toast(t("export.saved", path=path), tone="success")
 
 
 def _saver(data: bytes, format: str) -> Callable[[Any, str], None]:

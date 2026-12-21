@@ -1,15 +1,16 @@
 """Builds the showcase `App`. Environment variables (for screenshots): SHOWCASE_PAGE, SHOWCASE_THEME, SHOWCASE_TAB,
-SHOWCASE_COLLAPSED=1 (collapsed sidebar) and SHOWCASE_OPEN=themes|shortcuts|palette (opens the floating panel)."""
+SHOWCASE_LOCALE=pt-BR (a locale preset), SHOWCASE_COLLAPSED=1 (collapsed sidebar) and
+SHOWCASE_OPEN=themes|shortcuts|palette (opens the floating panel)."""
 
 from __future__ import annotations
 
 import os
 from typing import Any, Literal, cast
 
-from ardor import App, Look
+from ardor import App, Locale, Look
 
 from .bindings import app_keys
-from .components import DemoUi
+from .components import DemoUi, RegionUi, start_region
 from .data.media import sample_folder
 from .pages.chat.ticker import bind
 from .pages.effects.open_window import INSPECTOR, inspector
@@ -34,6 +35,7 @@ def build_app() -> App[Showcase]:
     state = Showcase(
         look=Look(mode=theme),
         ui=DemoUi(default_tab=tab),
+        region=RegionUi(region=start_region(), clock="12" if Locale.of(start_region()).hour12 else "24"),
         collapsed=bool(os.environ.get("SHOWCASE_COLLAPSED")),
         **opened,
     )
@@ -44,6 +46,7 @@ def build_app() -> App[Showcase]:
         start=page,
         title="ardor · showcase",
         theme=theme,
+        locale=start_region(),
         keys=app_keys(),
         windows={INSPECTOR: inspector},
         media=[sample_folder()],

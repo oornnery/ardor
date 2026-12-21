@@ -46,7 +46,7 @@ UI.kind("banner", {
     if ((node.on || []).includes("close")) {
       const close = UI.h("button", "ui-banner-close");
       close.type = "button";
-      close.setAttribute("aria-label", p.close_label || "Close alert");
+      close.setAttribute("aria-label", p.close_label || UI.t("alert.close"));
       close.append(UI.icon('<path d="M18 6 6 18"/><path d="m6 6 12 12"/>', 16));
       close.addEventListener("click", () => UI.emit(el._node.id, "close"));
       el.append(close);
@@ -95,7 +95,7 @@ const DROP_NATIVE = location.protocol === "file:"; // only native receives the r
 
 function paintFileDrop(el, p) {
   const over = el.hasAttribute("data-over");
-  el._title.textContent = over ? "Drop to upload" : (p.title ?? "");
+  el._title.textContent = over ? UI.t("upload.drop") : (p.title ?? "");
   el._desc.textContent = p.description ?? "";
   el._desc.hidden = over || !p.description;
   el.disabled = !!p.disabled;
@@ -129,7 +129,7 @@ function wireFileDrop(el) {
     setOver(false);
     if (DROP_NATIVE || el.disabled) return;
     if (UI.webRead.on(el)) UI.webRead.send(el, [...ev.dataTransfer.files]);
-    else UI.toast({ text: "Dropping a file only works in the native app", description: "Click to choose." });
+    else UI.toast({ text: UI.t("upload.web_drop"), description: UI.t("upload.web_drop_hint") });
   });
 }
 

@@ -11,7 +11,7 @@ const GANTT_PROPS = ["tasks", "start", "end", "scale", "today", "editable", "ope
 const ganttDay = (iso) => Math.round(Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)) / GANTT_MS);
 const ganttDate = (day) => new Date(day * GANTT_MS);
 const ganttIso = (day) => ganttDate(day).toISOString().slice(0, 10);
-const ganttFmt = (day, options) => ganttDate(day).toLocaleDateString(undefined, { timeZone: "UTC", ...options });
+const ganttFmt = (day, style) => UI.fmt.date(ganttIso(day), style); // days are UTC: the ISO text keeps them
 const ganttMonthKey = (day) => ganttDate(day).getUTCFullYear() * 12 + ganttDate(day).getUTCMonth();
 const ganttWeekend = (day) => [0, 6].includes(ganttDate(day).getUTCDay());
 
@@ -43,20 +43,20 @@ function ganttSegments(frame, key, text) {
 }
 
 function ganttHeadRows(frame, scale) {
-  const month = (day) => ganttFmt(day, { month: "long", year: "numeric" });
+  const month = (day) => ganttFmt(day, "month_year");
   const week = (day) => Math.floor((day - frame.first) / 7);
   const rows = {
     day: [
       [ganttMonthKey, month],
-      [(day) => day, (day) => ganttFmt(day, { day: "numeric" })],
+      [(day) => day, (day) => String(ganttDate(day).getUTCDate())],
     ],
     week: [
       [ganttMonthKey, month],
-      [week, (day) => ganttFmt(day, { month: "short", day: "numeric" })],
+      [week, (day) => ganttFmt(day, "day_month")],
     ],
     month: [
-      [(day) => ganttDate(day).getUTCFullYear(), (day) => ganttFmt(day, { year: "numeric" })],
-      [ganttMonthKey, (day) => ganttFmt(day, { month: "short" })],
+      [(day) => ganttDate(day).getUTCFullYear(), (day) => String(ganttDate(day).getUTCFullYear())],
+      [ganttMonthKey, (day) => UI.locale.months_short[ganttDate(day).getUTCMonth()]],
     ],
   }[scale];
   return rows.map(([key, text]) => ganttSegments(frame, key, text));
@@ -123,16 +123,16 @@ function ganttPlace(el, bar, task, [start, end]) {
   const { first, px } = el._frame;
   bar.style.left = `${(start - first) * px}px`;
   bar.style.width = `${(end - start + 1) * px}px`;
-  const done = task.progress == null ? "" : `, ${Math.round(task.progress)}% done`;
-  const when = { dateStyle: "medium" };
-  bar.setAttribute("aria-label", `${task.title}, ${ganttFmt(start, when)} to ${ganttFmt(end, when)}${done}`);
+  const done = task.progress == null ? "" : `, ${UI.t("gantt.done", { percent: Math.round(task.progress) })}`;
+  const dates = UI.t("gantt.range", { start: ganttFmt(start, "medium"), end: ganttFmt(end, "medium") });
+  bar.setAttribute("aria-label", `${task.title}, ${dates}${done}`);
 }
 
 function ganttBar(el, task, row) {
   const bar = UI.h("div", "ui-gantt-bar");
   bar.dataset.task = task.id;
   bar.setAttribute("role", "listitem");
-  bar.setAttribute("aria-roledescription", "task bar");
+  bar.setAttribute("aria-roledescription", UI.t("gantt.bar"));
   bar.tabIndex = -1;
   bar.style.top = `${row * GANTT_ROW + GANTT_BAR_PAD}px`;
   if (task.color) bar.style.setProperty("--bar", task.color);
@@ -256,7 +256,7 @@ function ganttSkeleton(node) {
     arrows.append(path);
   }
   chart.setAttribute("role", "list");
-  corner.textContent = "Task";
+  corner.textContent = UI.t("gantt.task");
   grid.append(corner, head, labels, chart);
   scroll.append(grid);
   el.append(scroll);
@@ -269,12 +269,12 @@ UI.kind("gantt", {
   leaf: true,
   create(node) {
     const el = ganttSkeleton(node);
-    el._chart.setAttribute("aria-label", node.p.label || "Gantt chart");
+    el._chart.setAttribute("aria-label", node.p.label || UI.t("gantt.label"));
     ganttRender(el);
     return el;
   },
   update(el, prop) {
-    if (prop === "label") el._chart.setAttribute("aria-label", el._node.p.label || "Gantt chart");
+    if (prop === "label") el._chart.setAttribute("aria-label", el._node.p.label || UI.t("gantt.label"));
     else if (GANTT_PROPS.includes(prop)) ganttRender(el);
     else return false;
     return true;

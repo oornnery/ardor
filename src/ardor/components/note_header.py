@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from ..l10n import t
 from ..tree import Node, Text
 from ._validate import Handler
 from .content import Heading, Image
@@ -17,11 +18,11 @@ MAX_TITLE = 200  # characters of the title
 
 
 def _cover(src: str, on_cover: Handler | None) -> Node:
-    items: list[Node] = [Image(src, alt="Cover", fit="cover")]
+    items: list[Node] = [Image(src, alt=t("note.cover"), fit="cover")]
     if on_cover:
         buttons = [
             Button(label, size="sm", variant="secondary", icon=icon).on("click", on_cover, action)
-            for label, icon, action in (("Change cover", "image", "change"), ("Remove", "x", "remove"))
+            for label, icon, action in ((t("note.change_cover"), "image", "change"), (t("note.remove"), "x", "remove"))
         ]
         items.append(Row(*buttons, gap=1, cls="ui-note-cover-actions"))
     return Column(*items, gap=0, cls="ui-note-cover")
@@ -32,7 +33,7 @@ def _icon(icon: str | None, on_icon: Handler | None) -> Node | None:
         if icon:
             return EmojiPicker(icon, on_pick=on_icon, variant="ghost", size="lg", cls="ui-note-icon")
         return EmojiPicker(
-            "", on_pick=on_icon, trigger_text="Add icon", trigger_icon="smile", variant="ghost", size="sm"
+            "", on_pick=on_icon, trigger_text=t("note.add_icon"), trigger_icon="smile", variant="ghost", size="sm"
         )
     return Text(icon, cls="ui-note-icon") if icon else None
 
@@ -72,13 +73,13 @@ class NoteHeader(Column):
             Input(
                 title,
                 on_change=on_title,
-                placeholder="Untitled",
+                placeholder=t("whiteboard.untitled"),
                 max_length=MAX_TITLE,
                 debounce=400,
                 cls="ui-note-title",
             )
             if on_title
-            else Heading(title or "Untitled", level=1, cls="ui-note-title")
+            else Heading(title or t("whiteboard.untitled"), level=1, cls="ui-note-title")
         )
         body = Column(_icon(icon, on_icon), name, *children, gap=2, cls="ui-note-body")
         super().__init__(

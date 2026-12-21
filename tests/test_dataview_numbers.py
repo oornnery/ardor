@@ -63,9 +63,9 @@ def test_table_cells_of_computed_numbers_hold_the_formatted_text_and_money_keeps
     assert rows[1]["v"]["price"] == 1234.5  # sorted, edited and copied as a number
     assert rows[1]["v"]["pay"] == "125.50"
     assert rows[1]["v"]["mean"] == "62.75"
-    assert rows[1]["v"]["total"] == "R$ 2.469,00"
-    assert rows[1]["v"]["share"] == "66,7%"
-    assert rows[2]["v"]["total"] == "R$ 0,00"
+    assert rows[1]["v"]["total"] == "$2,469.00"
+    assert rows[1]["v"]["share"] == "66.7%"
+    assert rows[2]["v"]["total"] == "$0.00"
     assert rows[1]["v"]["double"] == "4"
 
 
@@ -73,15 +73,15 @@ def test_gallery_shows_the_same_text():
     spec = ViewSpec("gallery", fields=("price", "pay", "total"))
     t = Tester(App(State(), lambda s: DataView(ROWS, FIELDS, views=(spec,), view="gallery", key="dv")))
     first = dict(map(tuple, t.find("dv-gallery").props["items"][0]["fields"]))
-    assert first == {"Price": "R$ 1.234,50", "Pay": "125.50", "Total": "R$ 2.469,00"}
+    assert first == {"Price": "$1,234.50", "Pay": "125.50", "Total": "$2,469.00"}
 
 
 def test_list_shows_the_same_text():
     spec = ViewSpec("list", fields=("price", "total"))
     t = Tester(App(State(), lambda s: DataView(ROWS, FIELDS, views=(spec,), view="list", key="dv")))
     text = " ".join(str(n.props.get("text", "")) for n in iter_nodes(t.tree))
-    assert "R$ 1.234,50" in text
-    assert "R$ 2.469,00" in text
+    assert "$1,234.50" in text
+    assert "$2,469.00" in text
 
 
 def test_sorting_and_filtering_still_see_the_raw_values():
@@ -101,26 +101,26 @@ def test_a_rollup_over_a_money_field_of_the_view_is_money_by_itself():
     by_name = check_fields(fields)
     assert by_name["sum"].format == "money"
     assert by_name["count"].format is None
-    assert by_name["sum"].show(1500) == "R$ 1.500,00"
+    assert by_name["sum"].show(1500) == "$1,500.00"
     assert by_name["count"].show(2) == "2"
 
 
 def test_money_and_formats_show_numbers_and_leave_text_alone():
     money = DataField("m", type="money")
-    assert money.show(1234.5) == "R$ 1.234,50"
+    assert money.show(1234.5) == "$1,234.50"
     assert money.show(None) == ""
     assert money.show("#ERR") == "#ERR"
     pct = DataField("p", type="formula", formula="1", format="percent")
-    assert pct.show(12.5) == "12,5%"
+    assert pct.show(12.5) == "12.5%"
     assert pct.show("#CYCLE") == "#CYCLE"
-    assert DataField("n", type="formula", formula="1", format="number").show(1234) == "1.234"
+    assert DataField("n", type="formula", formula="1", format="number").show(1234) == "1,234"
 
 
 def test_avg_shows_two_decimals_at_most():
     avg = DataField("a", type="rollup", relation="r", field="x", fn="avg")
     assert avg.show(10 / 3) == "3.33"
     assert avg.show(4.0) == "4"
-    assert DataField("a", type="rollup", relation="r", field="x", fn="avg", format="number").show(10 / 3) == "3,33"
+    assert DataField("a", type="rollup", relation="r", field="x", fn="avg", format="number").show(10 / 3) == "3.33"
 
 
 @pytest.mark.parametrize(

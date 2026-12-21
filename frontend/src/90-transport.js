@@ -24,7 +24,7 @@ function webTransport() {
     // failed (e.g. 413 above 1 MB): warn once, no resend
     event: (id, name, data) =>
       post("/api/event", { id, name, data: data ?? null }).catch(() =>
-        UI.toast({ text: "Could not send the change", tone: "destructive" }),
+        UI.toast({ text: UI.t("transport.send_failed"), tone: "destructive" }),
       ),
     rows: (id, start, end) => post("/api/rows", { id, start, end }),
     /** One step of `read=True` (uploads.py): JSON, or the bytes of a chunk. The answer carries the error text. */

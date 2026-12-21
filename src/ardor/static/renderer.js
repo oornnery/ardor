@@ -122,6 +122,7 @@ const VENDOR = {
   leaflet: ["leaflet.css", "leaflet.js"],
   xterm: ["xterm.css", "xterm.js", "addon-fit.js"],
   codemirror: ["codemirror.js"],
+  pdfjs: [], // ES modules: the PdfView imports them itself (`import()`), so there is no script to inject
 };
 const vendorLoads = new Map();
 
@@ -403,7 +404,8 @@ const ops = {
   },
   toast: (props) => UI.toast(props),
   dialog: (props) => UI.dialog(props),
-  png: (job) => UI.wb.png(job),
+  notify: (props) => UI.notify(props),
+  png: (job) => UI.svgExport(job),
   copy: (text) => navigator.clipboard?.writeText(text),
   focus(key) {
     const el = byKey(key);
@@ -468,6 +470,8 @@ function mount(msg) {
   UI.dev = !!msg.dev;
   if (UI.dev) reportErrors();
   UI.vendor = msg.vendor || {};
+  UI.l10n(msg.l10n);
+  document.documentElement.lang = UI.locale.language;
   UI.setTheme(msg.theme);
   document.documentElement.classList.toggle("compact", msg.density === "compact");
   UI.toastPosition = msg.toast_position || "bottom-right";
@@ -547,6 +551,256 @@ document.addEventListener("keydown", (ev) => {
   }
 });
 
+// ---- src/05-l10n.js
+// Localisation: the locale and the labels come from Python with each mount; `UI.fmt` gives the same text as Python's
+// `ardor.l10n.format_*` (numbers round half away from zero on the shortest decimal form, like Python's `Decimal`).
+// Intl is used only to round digits (en-US, pinned) and to read the fields of an instant in a time zone.
+
+UI.locale = null;
+UI.labels = {};
+
+/** Takes what Python sent: `{ locale, labels }`. */
+UI.l10n = (data) => {
+  UI.locale = data.locale;
+  UI.labels = data.labels;
+};
+
+const L10N_HOLE = /\{(\w+)\}/g;
+const L10N_FLOAT_DIGITS = 2; // a non-integer with no `digits`
+const L10N_MONEY_DIGITS = 2;
+const L10N_ZERO_DECIMALS = ["JPY", "KRW", "CLP", "VND", "ISK", "PYG", "UGX", "XAF", "XOF", "XPF"];
+const L10N_ISO = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?$/;
+const L10N_ROUNDERS = new Map();
+const L10N_ZONES = new Map();
+
+/** The text of a label: `UI.t("common.cancel")`, `UI.t("grid.delete_rows", { count: 3 })` (`count` picks one/other). */
+UI.t = (key, params = {}) => {
+  let entry = UI.labels[key];
+  if (entry === undefined) return key;
+  if (typeof entry === "object") {
+    const one = params.count === 1 || (params.count === 0 && UI.locale.zero_is_one);
+    entry = one ? entry.one : entry.other;
+  }
+  return entry.replace(L10N_HOLE, (_, name) => params[name] ?? "");
+};
+
+function l10nRound(abs, digits) {
+  let nf = L10N_ROUNDERS.get(digits);
+  if (!nf) {
+    const o = { useGrouping: false, minimumFractionDigits: digits, maximumFractionDigits: digits };
+    L10N_ROUNDERS.set(digits, (nf = new Intl.NumberFormat("en-US", o)));
+  }
+  return nf.format(abs);
+}
+
+function l10nGroup(digits, sep) {
+  const head = digits.length % 3 || 3;
+  const parts = [digits.slice(0, head)];
+  for (let i = head; i < digits.length; i += 3) parts.push(digits.slice(i, i + 3));
+  return parts.join(sep);
+}
+
+function l10nBounds(value, digits) {
+  if (digits == null) return Number.isInteger(value) ? [0, 0] : [L10N_FLOAT_DIGITS, L10N_FLOAT_DIGITS];
+  return typeof digits === "number" ? [digits, digits] : digits;
+}
+
+function l10nNumber(value, digits) {
+  const [low, high] = l10nBounds(value, digits);
+  const [whole, frac = ""] = l10nRound(Math.abs(value), high).split(".");
+  const kept = frac.replace(/0+$/, "").padEnd(low, "0");
+  const text = l10nGroup(whole, UI.locale.group) + (kept ? UI.locale.decimal + kept : "");
+  return /[1-9]/.test(whole + kept) && value < 0 ? `-${text}` : text;
+}
+
+function l10nFill(pattern, fields) {
+  return pattern.replace(L10N_HOLE, (_, name) => fields[name]);
+}
+
+function l10nZoneFields(ms, zone) {
+  let dtf = L10N_ZONES.get(zone);
+  if (!dtf) {
+    const o = { timeZone: zone, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric" };
+    L10N_ZONES.set(
+      zone,
+      (dtf = new Intl.DateTimeFormat("en-US", { ...o, hour: "numeric", minute: "numeric", second: "numeric" })),
+    );
+  }
+  const p = Object.fromEntries(dtf.formatToParts(ms).map((x) => [x.type, Number(x.value)]));
+  return { y: p.year, m: p.month, d: p.day, H: p.hour, M: p.minute, S: p.second };
+}
+
+/** Year, month, day, hour, minute, second of a date. An ISO text keeps its own fields, unless it has an offset and the
+ *  locale has a time zone; a number is an instant (ms). */
+function l10nParts(x) {
+  let ms = null;
+  if (x instanceof Date)
+    return {
+      y: x.getFullYear(),
+      m: x.getMonth() + 1,
+      d: x.getDate(),
+      H: x.getHours(),
+      M: x.getMinutes(),
+      S: x.getSeconds(),
+    };
+  if (typeof x === "number") ms = x;
+  else {
+    const m = L10N_ISO.exec(x);
+    if (!m) return null;
+    const own = { y: +m[1], m: +m[2], d: +m[3], H: +(m[4] || 0), M: +(m[5] || 0), S: +(m[6] || 0) };
+    if (!m[7] || !UI.locale.time_zone) return own;
+    ms = Date.parse(x);
+  }
+  if (UI.locale.time_zone) return l10nZoneFields(ms, UI.locale.time_zone);
+  const u = new Date(ms);
+  return {
+    y: u.getUTCFullYear(),
+    m: u.getUTCMonth() + 1,
+    d: u.getUTCDate(),
+    H: u.getUTCHours(),
+    M: u.getUTCMinutes(),
+    S: u.getUTCSeconds(),
+  };
+}
+
+const l10nPad = (n, size = 2) => String(n).padStart(size, "0");
+
+function l10nDateFields(p) {
+  const L = UI.locale;
+  const wd = (new Date(Date.UTC(p.y, p.m - 1, p.d)).getUTCDay() + 6) % 7; // Monday first
+  return {
+    d: String(p.d),
+    dd: l10nPad(p.d),
+    m: String(p.m),
+    mm: l10nPad(p.m),
+    mmm: L.months_short[p.m - 1],
+    mmmm: L.months[p.m - 1],
+    yyyy: l10nPad(p.y, 4),
+    wd: L.weekdays_short[wd],
+    wwd: L.weekdays[wd],
+  };
+}
+
+function l10nTimeFields(p) {
+  return {
+    H: String(p.H),
+    HH: l10nPad(p.H),
+    h: String(p.H % 12 || 12),
+    mi: l10nPad(p.M),
+    ss: l10nPad(p.S),
+    ap: p.H < 12 ? "AM" : "PM",
+  };
+}
+
+UI.fmt = {
+  number: (value, digits) => l10nNumber(value, digits),
+  money(value, currency) {
+    const L = UI.locale;
+    const code = currency || L.currency;
+    const shown = l10nNumber(value, L10N_ZERO_DECIMALS.includes(code) ? 0 : L10N_MONEY_DIGITS);
+    const negative = shown.startsWith("-");
+    const text = negative ? shown.slice(1) : shown;
+    const sym = L.symbols[code] ?? code;
+    const body = L.money_after ? `${text}${L.money_gap}${sym}` : `${sym}${L.money_gap}${text}`;
+    return negative ? `-${body}` : body;
+  },
+  percent: (value, digits = 1) => `${l10nNumber(value, digits)}${UI.locale.percent_gap}%`,
+  /** `style`: short, medium, long, month_year, day_month, full. `x`: ISO text, Date or ms. */
+  date(x, style = "short") {
+    const p = l10nParts(x);
+    return p ? l10nFill(UI.locale.patterns[style], l10nDateFields(p)) : String(x);
+  },
+  time(x, seconds = false) {
+    const p = l10nParts(x);
+    return p ? l10nFill(UI.locale.patterns[seconds ? "time_seconds" : "time"], l10nTimeFields(p)) : String(x);
+  },
+  datetime(x, style = "short", seconds = false) {
+    const p = l10nParts(x);
+    if (!p) return String(x);
+    return `${l10nFill(UI.locale.patterns[style], l10nDateFields(p))} ${l10nFill(UI.locale.patterns[seconds ? "time_seconds" : "time"], l10nTimeFields(p))}`;
+  },
+  /** The number a person typed, by the locale's separators; `null` when it is not one. */
+  parse(text) {
+    const L = UI.locale;
+    let clean = String(text).trim().replace(/[   ]/g, "");
+    for (const junk of [L.symbol, L.currency, "%"]) clean = clean.split(junk).join("");
+    if (L.group.trim()) clean = clean.split(L.group).join("");
+    clean = clean.split(L.decimal).join(".");
+    return /^[+-]?(\d+\.?\d*|\.\d+)$/.test(clean) ? Number(clean) : null;
+  },
+};
+
+/** A table of label keys that reads as text: `LABELS.paragraph` is `UI.t(keys.paragraph)` at the moment it is read,
+ *  so a module-level table follows the app's language. */
+UI.tmap = (keys) =>
+  new Proxy(keys, { get: (target, name) => (typeof target[name] === "string" ? UI.t(target[name]) : target[name]) });
+
+// ---- typed dates: the order and separator of the locale's short date (`dd/mm/yyyy`, `mm/dd/yyyy`, `yyyy-mm-dd`...)
+
+const L10N_TOKEN = /\{(dd|mm|yyyy)\}/g;
+const L10N_ESCAPE = /[.*+?^$()|[\]\\]/g;
+const L10N_DATE_RE = new Map();
+
+/** `{ re, order }` of the short pattern: the regexp that reads a typed date and the fields it captures in order. */
+function l10nDateRe() {
+  const pattern = UI.locale.patterns.short;
+  let hit = L10N_DATE_RE.get(pattern);
+  if (!hit) {
+    const order = [...pattern.matchAll(L10N_TOKEN)].map((m) => m[1]);
+    const body = pattern.replace(/\{\w+\}|[^{]+/g, (part) => {
+      if (!part.startsWith("{")) return part.replace(L10N_ESCAPE, "\\$&");
+      return part === "{yyyy}" ? "(\\d{4})" : "(\\d{1,2})";
+    });
+    L10N_DATE_RE.set(pattern, (hit = { re: new RegExp(`^${body}$`), order }));
+  }
+  return hit;
+}
+
+function l10nReal(y, m, d) {
+  const real = new Date(Date.UTC(y, m - 1, d));
+  if (real.getUTCFullYear() !== y || real.getUTCMonth() !== m - 1 || real.getUTCDate() !== d) return "";
+  return `${l10nPad(y, 4)}-${l10nPad(m)}-${l10nPad(d)}`;
+}
+
+Object.assign(UI.fmt, {
+  /** An ISO date as the person types it: `21/12/2026`; "" when it is not one. */
+  dateInput: (iso) => (L10N_ISO.test(iso || "") ? UI.fmt.date(iso, "short") : ""),
+  /** What a person typed → ISO date, or "" if it is not a real date in the locale's order. */
+  dateParse(text) {
+    const { re, order } = l10nDateRe();
+    const m = re.exec(String(text).trim());
+    if (!m) return "";
+    const f = Object.fromEntries(order.map((name, i) => [name, Number(m[i + 1])]));
+    return l10nReal(f.yyyy, f.mm, f.dd);
+  },
+  /** `2026-12-21` typed → itself, or "" when it is not a real date. */
+  isoParse(text) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(text).trim());
+    return m ? l10nReal(+m[1], +m[2], +m[3]) : "";
+  },
+  /** `dd/mm/yyyy` in the app's words (`dd/mm/aaaa`): what the field shows while empty. */
+  datePlaceholder: () =>
+    l10nFill(UI.locale.patterns.short, { dd: UI.t("date.dd"), mm: UI.t("date.mm"), yyyy: UI.t("date.yyyy") }),
+  /** Digits typed → the date with the locale's separator and field sizes; `range` allows two dates joined by " - ". */
+  dateMask(text, range) {
+    const { order } = l10nDateRe();
+    const sep = UI.locale.patterns.short.replace(L10N_TOKEN, "").slice(0, 1) || "/";
+    const sizes = order.map((name) => (name === "yyyy" ? 4 : 2));
+    const full = sizes.reduce((a, b) => a + b, 0);
+    const one = (digits) => {
+      const parts = [];
+      let at = 0;
+      for (const size of sizes) {
+        if (digits.length > at) parts.push(digits.slice(at, at + size));
+        at += size;
+      }
+      return parts.join(sep);
+    };
+    const digits = text.replace(/\D/g, "").slice(0, range ? full * 2 : full);
+    return range && digits.length > full ? `${one(digits.slice(0, full))} - ${one(digits.slice(full))}` : one(digits);
+  },
+});
+
 // ---- src/10-effects.js
 // Screen effects requested by Python: toasts and ready-made dialogs (confirm, prompt, choose, alert).
 
@@ -563,7 +817,7 @@ UI.toast = ({ text, tone = "default", description, duration = 4 }) => {
     region = UI.h("section", "ui-toasts");
     region.id = "ui-toasts";
     region.setAttribute("aria-live", "polite");
-    region.setAttribute("aria-label", "Notifications");
+    region.setAttribute("aria-label", UI.t("toast.region"));
     region.dataset.position = UI.toastPosition || "bottom-right";
     document.body.append(region);
   }
@@ -574,7 +828,7 @@ UI.toast = ({ text, tone = "default", description, duration = 4 }) => {
   if (description) toast.append(UI.h("div", "ui-toast-description", description));
   const close = UI.glyph("button", "ui-toast-close", "x", 14);
   close.type = "button";
-  close.setAttribute("aria-label", "Close notification");
+  close.setAttribute("aria-label", UI.t("toast.close"));
   close.addEventListener("click", () => dismiss(toast));
   toast.append(close);
   region.append(toast);
@@ -588,8 +842,8 @@ UI.dialog = ({
   kind,
   title,
   message,
-  yes = "OK",
-  no = "Cancel",
+  yes = UI.t("common.ok"),
+  no = UI.t("common.cancel"),
   destructive,
   initial = "",
   placeholder = "",
@@ -752,13 +1006,16 @@ UI.kind("element", {
 // from the handle, Ctrl+/ or the menu key. Focus stays on the editor: the arrows, Enter and Esc come through its keydown
 // (blocks-select.js calls `blocksActionsKey`).
 
+const BLOCKS_GROUP_BLOCK = "blocks.group.block"; // the menu groups are label keys; the draw reads them
+const BLOCKS_GROUP_TURN = "blocks.group.turn";
+const BLOCKS_GROUP_COLOUR = "blocks.group.colour";
 const BLOCKS_ACTION_TONES = [
-  ["", "Default"],
-  ["muted", "Gray"],
-  ["destructive", "Red"],
-  ["success", "Green"],
-  ["warning", "Yellow"],
-  ["info", "Blue"],
+  ["", "blocks.tone.default"],
+  ["muted", "blocks.tone.muted"],
+  ["destructive", "blocks.tone.destructive"],
+  ["success", "blocks.tone.success"],
+  ["warning", "blocks.tone.warning"],
+  ["info", "blocks.tone.info"],
 ];
 
 /** `[group, label, glyph, hint, run]` for each entry, by what is selected. */
@@ -766,20 +1023,22 @@ function blocksActionItems(el) {
   const list = blocksSelList(el);
   const turn = list.some((b) => BLOCKS_TURN.includes(b.type));
   const items = [
-    ["Block", "Duplicate", "⧉", "Ctrl+D", () => blocksSelDuplicate(el)],
-    ["Block", "Delete", "×", "Del", () => blocksSelDelete(el)],
+    [BLOCKS_GROUP_BLOCK, UI.t("blocks.duplicate"), "⧉", "Ctrl+D", () => blocksSelDuplicate(el)],
+    [BLOCKS_GROUP_BLOCK, UI.t("blocks.delete"), "×", "Del", () => blocksSelDelete(el)],
   ];
   const [only, ...more] = blocksSelRoots(el);
+  if (only && !more.length && only.type !== "synced")
+    items.splice(1, 0, [BLOCKS_GROUP_BLOCK, UI.t("blocks.copy_sync"), "⇄", "", () => blocksSyncedMake(el, only)]);
   if (only && !more.length && BLOCKS_CONTAINERS.includes(only.type))
-    items.splice(1, 0, ["Block", "Focus", "⌖", "", () => blocksSetRoot(el, only.id)]);
+    items.splice(1, 0, [BLOCKS_GROUP_BLOCK, UI.t("blocks.focus"), "⌖", "", () => blocksSetRoot(el, only.id)]);
   if (turn)
     for (const type of BLOCKS_TURN) {
       const glyph = BLOCKS_MENU.find(([t]) => t === type)[2];
-      items.push(["Turn into", BLOCK_LABELS[type], glyph, "", () => blocksSelTurn(el, type)]);
+      items.push([BLOCKS_GROUP_TURN, BLOCK_LABELS[type], glyph, "", () => blocksSelTurn(el, type)]);
     }
   if (list.some((b) => BLOCKS_COLORED.includes(b.type)))
     for (const [tone, name] of BLOCKS_ACTION_TONES)
-      items.push(["Colour", name, tone ? "A" : "–", tone, () => blocksSelColor(el, tone)]);
+      items.push([BLOCKS_GROUP_COLOUR, UI.t(name), tone ? "A" : "–", tone, () => blocksSelColor(el, tone)]);
   return items;
 }
 
@@ -789,7 +1048,7 @@ function blocksActionsOpen(el, anchor = null) {
     const panel = UI.h("div", "ui-menu ui-blocks-menu ui-block-actions");
     panel.setAttribute("popover", "manual");
     panel.setAttribute("role", "menu");
-    panel.setAttribute("aria-label", "Block actions");
+    panel.setAttribute("aria-label", UI.t("blocks.actions"));
     panel.id = `ui-block-actions-${el._node.id}`;
     el.append(panel);
     el._abox = panel;
@@ -808,16 +1067,20 @@ function blocksActionsDraw(el) {
   m.items.forEach(([name, label, glyph, hint, run], k) => {
     if (name !== group) {
       group = name;
-      nodes.push(UI.h("div", "ui-menu-label", name));
+      nodes.push(UI.h("div", "ui-menu-label", UI.t(name)));
     }
     const item = UI.h("button", "ui-menu-item");
     item.type = "button";
     item.id = `${el._abox.id}-${k}`;
     item.tabIndex = -1;
     item.setAttribute("role", "menuitem");
-    const mark = UI.h("span", `ui-blocks-glyph${name === "Colour" && hint ? ` ui-block-tone t-${hint}` : ""}`, glyph);
+    const mark = UI.h(
+      "span",
+      `ui-blocks-glyph${name === BLOCKS_GROUP_COLOUR && hint ? ` ui-block-tone t-${hint}` : ""}`,
+      glyph,
+    );
     item.append(mark, UI.h("span", "ui-menu-text", label));
-    if (hint && name !== "Colour") item.append(UI.h("span", "ui-menu-shortcut", hint));
+    if (hint && name !== BLOCKS_GROUP_COLOUR) item.append(UI.h("span", "ui-menu-shortcut", hint));
     item.addEventListener("pointerdown", (ev) => ev.preventDefault()); // focus stays on the editor
     item.addEventListener("pointerenter", () => {
       m.active = k;
@@ -879,26 +1142,32 @@ UI.blocksActions = { blocksActionsOpen, blocksActionsClose, blocksActionsKey };
 
 const BLOCKS_BAR_GAP = 8; // px between the bar and the selection
 const BLOCKS_BAR_ACTIONS = [
-  ["bold", "B", "Bold (Ctrl+B)", "b"],
-  ["italic", "I", "Italic (Ctrl+I)", "i"],
-  ["strike", "S", "Strikethrough", "s"],
-  ["code", "</>", "Code (Ctrl+E)", "e"],
-  ["color", "A", "Text colour"],
-  ["link", "Link", "Link (Ctrl+K)"],
+  ["bold", "B", "format.bold", "b"],
+  ["italic", "I", "format.italic", "i"],
+  ["strike", "S", "format.strike", "s"],
+  ["code", "</>", "format.code", "e"],
+  ["color", "A", "format.colour"],
+  ["link", "format.link_text", "format.link"],
 ];
-const BLOCKS_TONE_NAMES = { muted: "Gray", destructive: "Red", success: "Green", warning: "Yellow", info: "Blue" };
+const BLOCKS_TONE_NAMES = UI.tmap({
+  muted: "blocks.tone.muted",
+  destructive: "blocks.tone.destructive",
+  success: "blocks.tone.success",
+  warning: "blocks.tone.warning",
+  info: "blocks.tone.info",
+});
 
 function blocksBarInit(el) {
   const panel = UI.h("div", "ui-menu ui-blocks-bar");
   panel.setAttribute("popover", "manual");
   panel.setAttribute("role", "toolbar");
-  panel.setAttribute("aria-label", "Text formatting");
+  panel.setAttribute("aria-label", UI.t("blocks.format"));
   const keep = (btn) => btn.addEventListener("pointerdown", (ev) => ev.preventDefault()); // keeps the text selection
   const buttons = BLOCKS_BAR_ACTIONS.map(([name, label, tip]) => {
-    const btn = UI.h("button", `ui-button ghost sm ui-blocks-bar-${name}`, label);
+    const btn = UI.h("button", `ui-button ghost sm ui-blocks-bar-${name}`, UI.t(label));
     btn.type = "button";
-    btn.title = tip;
-    btn.setAttribute("aria-label", tip);
+    btn.title = UI.t(tip);
+    btn.setAttribute("aria-label", UI.t(tip));
     keep(btn);
     btn.addEventListener("click", () => blocksBarAct(el, name));
     return btn;
@@ -906,14 +1175,14 @@ function blocksBarInit(el) {
   const swatches = ["", ...BLOCKS_TONES].map((tone) => {
     const btn = UI.h("button", `ui-blocks-swatch${tone ? ` t-${tone}` : ""}`, tone ? "A" : "×");
     btn.type = "button";
-    btn.setAttribute("aria-label", tone ? BLOCKS_TONE_NAMES[tone] : "Default colour");
+    btn.setAttribute("aria-label", tone ? BLOCKS_TONE_NAMES[tone] : UI.t("blocks.color_default"));
     keep(btn);
     btn.addEventListener("click", () => blocksBarColor(el, tone));
     return btn;
   });
   const input = UI.h("input", "ui-blocks-bar-url");
   input.placeholder = "https://";
-  input.setAttribute("aria-label", "Link address");
+  input.setAttribute("aria-label", UI.t("blocks.link_address"));
   input.addEventListener("keydown", (ev) => blocksLinkKey(el, ev));
   panel.append(...buttons, ...swatches, input);
   panel.addEventListener("keydown", (ev) => blocksBarKey(el, ev));
@@ -1388,18 +1657,22 @@ function blocksHolderBuild(el, root, b, body) {
 /** The empty state (an address can be typed) or the card; the card is what takes the focus. */
 function blocksCardDraw(el, root, b) {
   const holder = root._holder;
+  blocksPdfDispose(root);
   holder.replaceChildren();
   const bookmark = b.type === "bookmark";
   const empty = bookmark ? !BLOCKS_WEB.test(b.src) : !b.src && !b.name;
   holder.tabIndex = empty ? 0 : -1;
   root._focus = holder;
   if (empty) {
-    const what = bookmark ? "link" : b.type === "pdf" ? "PDF" : "file";
-    return holder.append(blocksSourceInput(el, root, `Address of the ${what}`, `No ${what} yet: enter an address`));
+    const what = bookmark ? UI.t("blocks.what_link") : b.type === "pdf" ? "PDF" : UI.t("blocks.what_file");
+    return holder.append(
+      blocksSourceInput(el, root, UI.t("blocks.address_of", { what }), UI.t("blocks.none_yet", { what })),
+    );
   }
   const card = bookmark ? blocksBookmarkCard(b) : blocksFileCard(el, root, b);
   holder.append(card);
   root._focus = card;
+  if (b.type === "pdf") holder.append(blocksPdfPanel(el, root, b));
 }
 
 function blocksFileCard(el, root, b) {
@@ -1420,7 +1693,10 @@ function blocksFileCard(el, root, b) {
   );
   card.append(blocksFileIcon(el, b), text);
   if (opens) card.append(UI.icon(el._node.p.icons["external-link"], 16));
-  card.setAttribute("aria-label", `${BLOCK_LABELS[b.type]}: ${title}${opens ? ", Enter opens it" : ""}`);
+  card.setAttribute(
+    "aria-label",
+    UI.t(opens ? "blocks.file_opens" : "blocks.file_label", { type: BLOCK_LABELS[b.type], title }),
+  );
   return card;
 }
 
@@ -1452,11 +1728,11 @@ function blocksPlayerBuild(el, root, b, body) {
   const fig = UI.h("figure", "ui-block-fig ui-block-player");
   const box = UI.h("div", "ui-block-pic");
   box.tabIndex = 0;
-  box.setAttribute("aria-label", `${BLOCK_LABELS[b.type]} (Delete removes it)`);
+  box.setAttribute("aria-label", UI.t("blocks.file_remove", { type: BLOCK_LABELS[b.type] }));
   box.addEventListener("keydown", (ev) => blocksPointKey(el, root, ev));
   const t = blocksTextEl(el, b);
-  t.dataset.ph = "Caption";
-  t.setAttribute("aria-label", `${BLOCK_LABELS[b.type]} caption`);
+  t.dataset.ph = UI.t("blocks.caption");
+  t.setAttribute("aria-label", UI.t("blocks.file_caption", { type: BLOCK_LABELS[b.type] }));
   Object.assign(root, { _pic: box, _fig: fig, _text: t, _focus: box });
   fig.append(box, t);
   body.append(fig);
@@ -1466,13 +1742,21 @@ function blocksPlayerBuild(el, root, b, body) {
 function blocksPlayerDraw(el, root, b) {
   const box = root._pic;
   box.replaceChildren();
-  if (!blocksSafeSource(b.src))
-    return box.append(blocksSourceInput(el, root, `Address of the ${b.type}`, `No ${b.type} yet: enter an address`));
+  const src = blocksMediaSrc(el, b);
+  if (!blocksSafeSource(src))
+    return box.append(
+      blocksSourceInput(
+        el,
+        root,
+        UI.t("blocks.address_of", { what: BLOCK_LABELS[b.type].toLowerCase() }),
+        UI.t("blocks.none_yet", { what: BLOCK_LABELS[b.type].toLowerCase() }),
+      ),
+    );
   const media = UI.h(b.type);
   media.controls = true;
   media.preload = "none";
   if (b.type === "video") media.preload = "metadata";
-  media.src = b.src;
+  media.src = src;
   media.setAttribute("aria-label", root._text.textContent || BLOCK_LABELS[b.type]);
   box.append(media);
 }
@@ -1495,8 +1779,18 @@ function blocksPointRefresh(el, root, b) {
   else blocksCardDraw(el, root, b);
 }
 
+/** Python sent other media URLs: the cards and players that depend on them draw again. */
+function blocksPointMedia(el) {
+  for (const b of el._blocks) {
+    const dom = BLOCKS_POINTING.includes(b.type) && el._doms.get(b.id);
+    if (!dom) continue;
+    dom._seen = null;
+    blocksPointRefresh(el, dom, b);
+  }
+}
+
 // used by other files: Biome looks at one file at a time and would flag them as unused
-UI.blocksFiles = { blocksPointBuild, blocksPointRefresh, BLOCKS_POINTING };
+UI.blocksFiles = { blocksPointBuild, blocksPointRefresh, blocksPointMedia, BLOCKS_POINTING };
 
 // ---- src/kinds/blocks-focus.js
 // BlockEditor, focus on one block with its children ("zoom"): only that toggle or columns block and what is inside it
@@ -1523,7 +1817,7 @@ function blocksChain(el, id) {
   return chain;
 }
 
-/** The breadcrumb: "Document", the blocks above the root (buttons) and the root (the current one). */
+/** The breadcrumb: UI.t("blocks.document"), the blocks above the root (buttons) and the root (the current one). */
 function blocksCrumbs(el) {
   const nav = el._crumbs;
   nav.hidden = !el._root;
@@ -1536,7 +1830,7 @@ function blocksCrumbs(el) {
     btn.addEventListener("click", () => blocksSetRoot(el, id));
     return btn;
   };
-  nav.append(step("Document", ""));
+  nav.append(step(UI.t("blocks.document"), ""));
   for (const b of chain.slice(0, -1))
     nav.append(UI.h("span", "ui-blocks-crumb-sep", "/"), step(blocksCrumbLabel(b), b.id));
   const here = UI.h("span", "ui-blocks-crumb here", blocksCrumbLabel(chain.at(-1)));
@@ -1558,7 +1852,9 @@ function blocksSetRoot(el, id, tell = true) {
   if (first) blocksFocus(el, first.id, 0);
   blocksSay(
     el,
-    next ? `Focus on ${blocksCrumbLabel(el._blocks[blocksFind(el, next)])}.` : "Back to the whole document.",
+    next
+      ? UI.t("blocks.focus_on", { name: blocksCrumbLabel(el._blocks[blocksFind(el, next)]) })
+      : UI.t("blocks.back_to_document"),
   );
   if (tell && el._node.on?.includes("root")) UI.emit(el._node.id, "root", next || null);
 }
@@ -1967,7 +2263,10 @@ function blocksEquationDraw(root, b) {
   const math = blocksTexToMathml(b.text);
   out.classList.toggle("plain", !math && !!b.text);
   out.classList.toggle("empty", !b.text);
-  out.setAttribute("aria-label", b.text ? `Equation ${b.text}` : "Equation");
+  out.setAttribute(
+    "aria-label",
+    b.text ? UI.t("blocks.equation_label", { text: b.text }) : UI.t("blocks.type.equation"),
+  );
   if (math) out.replaceChildren(math);
   else out.textContent = b.text;
 }
@@ -1988,11 +2287,11 @@ function blocksImageBuild(el, root, b, body) {
   const fig = UI.h("figure", "ui-block-fig");
   const pic = UI.h("div", "ui-block-pic");
   pic.tabIndex = 0;
-  pic.setAttribute("aria-label", "Image (Delete removes it)");
+  pic.setAttribute("aria-label", UI.t("blocks.image_remove"));
   pic.addEventListener("keydown", (ev) => blocksAtomKey(el, root, ev));
   const t = blocksTextEl(el, b);
-  t.dataset.ph = "Caption";
-  t.setAttribute("aria-label", "Image caption");
+  t.dataset.ph = UI.t("blocks.caption");
+  t.setAttribute("aria-label", UI.t("blocks.image_caption"));
   Object.assign(root, { _pic: pic, _fig: fig, _text: t, _focus: pic });
   fig.append(pic, t);
   body.append(fig);
@@ -2011,18 +2310,18 @@ function blocksImageDraw(el, root, b) {
     img.draggable = false;
     img.addEventListener("error", () => pic.classList.add("broken"));
     pic.classList.remove("broken");
-    pic.append(img, UI.h("span", "ui-block-pic-error", "The image could not load"));
+    pic.append(img, UI.h("span", "ui-block-pic-error", UI.t("blocks.image_load_failed")));
   } else pic.append(blocksImageEmpty(el, root));
   pic.append(...blocksImageWidths(el, root, b));
 }
 
 function blocksImageEmpty(el, root) {
   const box = UI.h("div", "ui-block-pic-empty");
-  box.append(UI.h("span", "", "Paste or drop an image, or enter an address"));
+  box.append(UI.h("span", "", UI.t("blocks.image_prompt")));
   if (el._node.p.readonly) return box;
   const input = UI.h("input", "ui-block-pic-url");
   input.placeholder = "https://";
-  input.setAttribute("aria-label", "Image address");
+  input.setAttribute("aria-label", UI.t("blocks.image_address"));
   input.addEventListener("keydown", (ev) => {
     if (ev.key !== "Enter") return;
     ev.preventDefault();
@@ -2040,7 +2339,7 @@ function blocksImageWidths(el, root, b) {
   if (el._node.p.readonly || !b.src) return [];
   const bar = UI.h("div", "ui-block-picbar");
   bar.setAttribute("role", "group");
-  bar.setAttribute("aria-label", "Image width");
+  bar.setAttribute("aria-label", UI.t("blocks.image_width"));
   for (const w of BLOCKS_WIDTHS) {
     const btn = UI.h("button", "ui-button ghost sm", `${w}%`);
     btn.type = "button";
@@ -2068,7 +2367,11 @@ function blocksImageRefresh(el, root, b) {
 function blocksImageAdd(el, file, after) {
   const max = el._node.p.max_image;
   if (file.size > max) {
-    UI.toast({ text: "Image too large", description: `At most ${Math.round(max / 1_000_000)} MB.`, tone: "warning" });
+    UI.toast({
+      text: UI.t("image.too_large"),
+      description: UI.t("blocks.image_max", { kb: Math.floor(max / 1000) }),
+      tone: "warning",
+    });
     return;
   }
   if (blocksFull(el)) return;
@@ -2083,7 +2386,7 @@ function blocksImageAdd(el, file, after) {
     blocksFocus(el, nb.id);
     blocksCommit(el, true);
   };
-  reader.onerror = () => UI.toast({ text: "The image could not be read", tone: "warning" });
+  reader.onerror = () => UI.toast({ text: UI.t("blocks.image_read_failed"), tone: "warning" });
   reader.readAsDataURL(file);
 }
 
@@ -2093,7 +2396,7 @@ function blocksImages(el, files, from) {
   const at = from ? el._blocks[blocksFind(el, from.dataset.id)] : el._blocks.at(-1);
   for (const f of list) {
     if (BLOCKS_IMAGE_TYPE.test(f.type)) blocksImageAdd(el, f, at);
-    else UI.toast({ text: "Image type not supported", description: "Use PNG, JPEG, GIF or WebP.", tone: "warning" });
+    else UI.toast({ text: UI.t("image.type_unsupported"), description: UI.t("blocks.image_types"), tone: "warning" });
   }
   return list.length > 0;
 }
@@ -2240,7 +2543,10 @@ function blocksMenuCheck(el, t, b) {
   }
   const keep = el._menu?.id === b.id && el._menu.sig === sig ? el._menu.active : 0;
   el._menu = { id: b.id, t, items, hit, sig, active: Math.min(keep, items.length - 1) };
-  el._panel.setAttribute("aria-label", { type: "Block types", page: "Pages", mention: "People and items" }[hit.kind]);
+  el._panel.setAttribute(
+    "aria-label",
+    UI.t({ type: "blocks.menu_types", page: "blocks.menu_pages", mention: "blocks.menu_mentions" }[hit.kind]),
+  );
   blocksMenuDraw(el);
   if (!el._panel.matches(":popover-open")) el._panel.showPopover();
   positionPanel(el._panel, t, { side: "bottom", align: "start" });
@@ -2332,7 +2638,7 @@ function blocksMenuKeyup(el, t, ev) {
 function blocksInsertRef(el, t, hit, item) {
   const kind = hit.kind;
   const label = item.label.replace(/[\][]/g, "").slice(0, 500);
-  if (!BLOCKS_REF.test(item.key)) return blocksSay(el, "This item cannot be linked.");
+  if (!BLOCKS_REF.test(item.key)) return blocksSay(el, UI.t("blocks.cannot_link"));
   const node = blocksMark(kind, item.key);
   node.append(label);
   const end = getSelection().getRangeAt(0);
@@ -2441,7 +2747,7 @@ function blocksSelIndent(el, dir) {
 function blocksMoveGroup(el, roots, targetId, after) {
   const target = el._blocks[blocksFind(el, targetId)];
   if (roots.some((r) => blocksDepth(el, target) + blocksHeight(el, r) > el._node.p.max_depth))
-    return blocksSay(el, "Blocks nest up to 3 levels: it did not move.");
+    return blocksSay(el, UI.t("blocks.nest_limit"));
   el._blocks = el._blocks.filter((b) => !roots.includes(b));
   for (const r of roots) [r.parent, r.col] = [target.parent, target.col];
   el._blocks.splice(blocksFind(el, targetId) + (after ? 1 : 0), 0, ...roots);
@@ -2515,7 +2821,7 @@ function blocksSelTurn(el, type) {
   for (const b of list) blocksTurnOne(el, b, type);
   if (!list.length) return;
   blocksSync(el);
-  blocksSay(el, `${BLOCK_LABELS[type]}.`);
+  blocksSay(el, UI.t("blocks.turned_into", { type: BLOCK_LABELS[type] }));
   blocksCommit(el, true);
 }
 
@@ -2529,7 +2835,7 @@ function blocksSelColor(el, tone) {
     else b.text = text;
   }
   blocksSync(el);
-  if (kept) blocksSay(el, `${kept} blocks have marks or are too long: colour the text itself.`);
+  if (kept) blocksSay(el, UI.t("blocks.too_marked", { count: kept }));
   blocksCommit(el, true);
 }
 
@@ -2546,6 +2852,68 @@ UI.blocksOps = {
   blocksForestHeight,
   blocksMoveGroup,
 };
+
+// ---- src/kinds/blocks-pdf.js
+// BlockEditor, the pdf block: the card has an Open button that shows the file in a `PdfView` right below it. The viewer is
+// made only when opened (pdf.js loads then), so a document with several PDFs loads none until asked. It is the
+// `pdf-view` kind built from a node of its own: no events go to Python (`on` is empty).
+
+const BLOCKS_PDF_HEIGHT = "28rem";
+let blocksPdfNextId = -1; // below zero: never the id of a node Python made
+
+/** The address a viewer or player loads: the media URL Python made for a local file, or the address as it is. */
+const blocksMediaSrc = (el, b) => el._node.p.media?.[b.id] || b.src;
+
+/** Takes the viewer of a pdf block away (when it closes, the file changes or the block goes). */
+function blocksPdfDispose(root) {
+  const view = root._pdfView;
+  if (!view) return;
+  view._spec.removed(view);
+  UI.els.delete(Number(view.dataset.id));
+  view.remove();
+  root._pdfView = null;
+}
+
+function blocksPdfSync(el, root, b, btn) {
+  const open = !!root._pdfOpen;
+  btn.textContent = open ? "Close" : "Open";
+  btn.setAttribute("aria-expanded", String(open));
+  blocksPdfDispose(root);
+  if (!open) return;
+  const label = b.name || blocksBaseName(b.src);
+  const p = {
+    src: blocksMediaSrc(el, b),
+    page: 1,
+    zoom: "width",
+    toolbar: true,
+    height: BLOCKS_PDF_HEIGHT,
+    label,
+    icons: el._node.p.pdf_icons,
+  };
+  root._pdfView = UI.build({ id: blocksPdfNextId--, t: "pdf-view", p, on: [] });
+  root._pdfBox.append(root._pdfView);
+}
+
+/** The Open button and the box the viewer goes in, for the card of a pdf block. */
+function blocksPdfPanel(el, root, b) {
+  const wrap = UI.h("div", "ui-block-pdf");
+  const btn = UI.h("button", "ui-button outline sm ui-block-pdf-toggle");
+  btn.type = "button";
+  const box = UI.h("div", "ui-block-pdf-box");
+  root._pdfBox = box;
+  btn.addEventListener("click", () => blocksPdfToggle(el, root, btn));
+  wrap.append(btn, box);
+  blocksPdfSync(el, root, b, btn);
+  return wrap;
+}
+
+function blocksPdfToggle(el, root, btn) {
+  root._pdfOpen = !root._pdfOpen;
+  blocksPdfSync(el, root, el._blocks[blocksFind(el, root.dataset.id)], btn);
+}
+
+// used by other files: Biome looks at one file at a time and would flag them as unused
+UI.blocksPdf = { blocksMediaSrc, blocksPdfDispose, blocksPdfPanel };
 
 // ---- src/kinds/blocks-preview.js
 // BlockEditor, page preview: hovering or focusing a page link opens a small card with the preview Python sent for that
@@ -2623,7 +2991,6 @@ UI.blocksPreview = { blocksPreviewWire };
 
 const BLOCKS_MARQUEE_MIN = 4; // px of drag before a rectangle starts
 const BLOCKS_CLICK_MS = 60; // the click of a mouseup comes in the same moment
-const BLOCKS_PAUSED = "Editor paused: Tab or Shift+Tab leave it.";
 
 const blocksSelRoots = (el) => el._blocks.filter((b) => el._sel.has(b.id) && !el._sel.has(b.parent));
 const blocksSelList = (el) => el._blocks.filter((b) => el._sel.has(b.id));
@@ -2748,7 +3115,7 @@ function blocksSelKey(el, ev) {
   if (!el._sel.size) {
     if (key !== "Escape") return false;
     el._leave = true;
-    blocksSay(el, BLOCKS_PAUSED);
+    blocksSay(el, UI.t("blocks.editor_paused"));
     return true;
   }
   const arrow = { ArrowUp: -1, ArrowDown: 1 }[key];
@@ -2756,7 +3123,7 @@ function blocksSelKey(el, ev) {
     if (key === "Escape") {
       blocksSelClear(el);
       el._leave = true;
-      blocksSay(el, BLOCKS_PAUSED);
+      blocksSay(el, UI.t("blocks.editor_paused"));
     } else if (arrow && ev.altKey) blocksSelShift(el, arrow);
     else if (arrow) blocksSelMove(el, arrow, ev.shiftKey);
     else if (key === "Enter") blocksSelEdit(el);
@@ -2914,16 +3281,157 @@ UI.blocksSelect = {
   blocksGripClick,
 };
 
+// ---- src/kinds/blocks-synced.js
+// BlockEditor, synced blocks: a `synced` block shows its source block (and what is inside it) in place. The copy is a
+// small editor of its own (`sub`) over the SAME block objects as the source, so a letter typed there is a change of the
+// source: it goes out through the main editor on the source id (`on_blocks`). The copy only edits text, tasks and
+// toggles; adding, removing and moving blocks happens at the source. A source from another document (`sources`) is
+// held here and its edits go to the `source` event. Python checks everything again (`blocks_wire.py`).
+
+/** The source blocks of `ref` (the top block, then what is inside it), or `null` when the source is gone. */
+function blocksSyncedBlocks(el, ref) {
+  if (blocksFind(el, ref) >= 0) {
+    const ids = new Set([ref, ...blocksSubtree(el, ref)]);
+    return el._blocks.filter((b) => ids.has(b.id));
+  }
+  return el._sources.get(ref)?.blocks || null;
+}
+
+/** `{ id: [block, ...] }` from Python as `{ blocks, base }` by id; `base` is what Python holds. */
+const blocksSyncedSources = (data) =>
+  new Map(
+    Object.entries(data || {}).map(([id, list]) => [
+      id,
+      { blocks: blocksFrom(list), base: blocksBaseOf(blocksFrom(list)) },
+    ]),
+  );
+
+/** The element the copy draws in: it works like an editor that cannot change the structure (`readonly`), except in text. */
+function blocksSyncedContext(el) {
+  const sub = UI.h("div", "ui-blocks-list ui-blocks-sub");
+  Object.assign(sub, {
+    _main: el,
+    _synced: true,
+    _node: { ...el._node, p: Object.assign(Object.create(el._node.p), { readonly: true }) }, // p follows the main one
+    _list: sub,
+    _root: "",
+    _live: el._live,
+    _blocks: [],
+    _doms: new Map(),
+    _sel: new Set(),
+    _painted: new Set(),
+    _menu: null,
+    _bmenu: null,
+  });
+  Object.defineProperty(sub, "_hl", { get: () => el._hl });
+  return sub;
+}
+
+function blocksSyncedBuild(el, root, body) {
+  const holder = UI.h("div", "ui-block-synced");
+  holder.tabIndex = 0;
+  holder.setAttribute("role", "group");
+  holder.setAttribute("aria-label", UI.t("blocks.synced_label"));
+  holder.addEventListener("keydown", (ev) => blocksPointKey(el, root, ev));
+  const chip = UI.h("span", "ui-block-synced-chip", UI.t("blocks.synced_chip"));
+  chip.setAttribute("aria-hidden", "true");
+  const gone = UI.h("p", "ui-block-synced-gone", UI.t("blocks.source_removed"));
+  root._sub = blocksSyncedContext(el);
+  root._gone = gone;
+  root._focus = holder;
+  holder.append(chip, root._sub, gone);
+  body.append(holder); // `blocksRefresh` draws it
+}
+
+/** Draws the source in the copy again (or "Source removed"); the source's own place gets the same text. */
+function blocksSyncedDraw(el, root, b) {
+  const blocks = blocksSyncedBlocks(el, b.ref);
+  const sub = root._sub;
+  const local = blocksFind(el, b.ref) >= 0;
+  root._focus.classList.toggle("gone", !blocks);
+  root._gone.hidden = !!blocks;
+  sub.hidden = !blocks;
+  sub._node.p.opens_files = local && el._node.p.opens_files; // Python opens only files of its own document
+  sub._blocks = blocks || [];
+  blocksSync(sub);
+  for (const s of local ? sub._blocks : []) {
+    const dom = el._doms.get(s.id);
+    if (dom) blocksRefresh(el, dom, s);
+  }
+}
+
+/** After an edit: every copy shows the new text (and the source's own place too). */
+function blocksSyncedRefresh(el) {
+  for (const b of el._blocks) {
+    const dom = b.type === "synced" && el._doms.get(b.id);
+    if (dom) blocksSyncedDraw(el, dom, b);
+  }
+}
+
+/** A text block inside a copy: Enter, formatting shortcuts and Alt+arrows would change the structure or need the bar. */
+function blocksSyncedKey(ev, t) {
+  const mod = ev.ctrlKey || ev.metaKey;
+  if (ev.key === "Enter" && !ev.isComposing) {
+    ev.preventDefault();
+    if (t.classList.contains("ui-code")) document.execCommand("insertLineBreak");
+  } else if ((ev.altKey && ev.key.startsWith("Arrow")) || (mod && ["b", "i", "e", "k"].includes(ev.key.toLowerCase())))
+    ev.preventDefault();
+}
+
+/** The block menu action: a synced copy of `src` goes right after it (and what is inside it). */
+function blocksSyncedMake(el, src) {
+  if (blocksFull(el)) return;
+  blocksCommit(el, true); // Python must hold the source before a block points at it
+  const nb = blocksNew(el, "synced", "", 0, src);
+  nb.ref = src.id;
+  const last = Math.max(...[src.id, ...blocksSubtree(el, src.id)].map((id) => blocksFind(el, id)));
+  el._blocks.splice(last + 1, 0, nb);
+  blocksSync(el);
+  blocksFocus(el, nb.id);
+  blocksSay(el, UI.t("blocks.synced_added"));
+  blocksCommit(el, true);
+}
+
+/** Tells Python about edits to the sources of other documents (`source` event), once per change. */
+function blocksSyncedSend(el) {
+  if (!el._node.on?.includes("source")) return;
+  for (const [id, src] of el._sources) {
+    const data = blocksDeltaOf(src.base, src.blocks);
+    if (!data) continue;
+    src.base = blocksBaseOf(structuredClone(src.blocks));
+    const run = () => UI.emit(el._node.id, "source", { id, ...data });
+    el._out = (el._out || Promise.resolve()).then(run).catch(() => {});
+  }
+}
+
+/** Python sent the sources again: they replace the local ones and the copies draw them. */
+function blocksSyncedUpdate(el, data) {
+  el._sources = blocksSyncedSources(data);
+  blocksSyncedRefresh(el);
+}
+
+// used by other files: Biome looks at one file at a time and would flag them as unused
+UI.blocksSynced = {
+  blocksSyncedSources,
+  blocksSyncedBuild,
+  blocksSyncedDraw,
+  blocksSyncedRefresh,
+  blocksSyncedKey,
+  blocksSyncedMake,
+  blocksSyncedSend,
+  blocksSyncedUpdate,
+};
+
 // ---- src/kinds/blocks-table.js
 // BlockEditor, the table block: rows of plain text cells (`contenteditable`), Tab and Enter move between cells and a
 // small bar adds or removes rows and columns. Python checks the sizes again (`max_rows`, `max_cols`, `max_cell`).
 
 const BLOCKS_TABLE_ACTIONS = [
-  ["row-add", "+ Row", "Add a row below"],
-  ["col-add", "+ Column", "Add a column to the right"],
-  ["row-del", "- Row", "Delete the row"],
-  ["col-del", "- Column", "Delete the column"],
-  ["header", "Header", "Header row"],
+  ["row-add", "table.add_row", "table.add_row_tip"],
+  ["col-add", "table.add_col", "table.add_col_tip"],
+  ["row-del", "table.del_row", "table.del_row_tip"],
+  ["col-del", "table.del_col", "table.del_col_tip"],
+  ["header", "table.header", "table.header_tip"],
 ];
 
 const blocksTableKey = (b) => JSON.stringify([b.header, b.rows]);
@@ -2931,18 +3439,18 @@ const blocksTableKey = (b) => JSON.stringify([b.header, b.rows]);
 function blocksTableBuild(el, root, b, body) {
   const wrap = UI.h("div", "ui-block-table");
   const table = UI.h("table", "ui-block-grid");
-  table.setAttribute("aria-label", "Table");
+  table.setAttribute("aria-label", BLOCK_LABELS.table);
   root._table = table;
   root._at = [0, 0];
   if (!el._node.p.readonly) {
     const bar = UI.h("div", "ui-block-tablebar");
     bar.setAttribute("role", "toolbar");
-    bar.setAttribute("aria-label", "Table");
+    bar.setAttribute("aria-label", BLOCK_LABELS.table);
     root._tools = BLOCKS_TABLE_ACTIONS.map(([name, label, tip]) => {
-      const btn = UI.h("button", "ui-button ghost sm", label);
+      const btn = UI.h("button", "ui-button ghost sm", UI.t(label));
       btn.type = "button";
-      btn.title = tip;
-      btn.setAttribute("aria-label", tip);
+      btn.title = UI.t(tip);
+      btn.setAttribute("aria-label", UI.t(tip));
       btn.addEventListener("click", () => blocksTableAct(el, root, name));
       bar.append(btn);
       return btn;
@@ -2967,7 +3475,7 @@ function blocksTableDraw(el, root, b) {
         if (head) cell.scope = "col";
         cell.contentEditable = ro ? "false" : "plaintext-only";
         cell.setAttribute("role", "textbox");
-        cell.setAttribute("aria-label", `Row ${r + 1}, column ${c + 1}`);
+        cell.setAttribute("aria-label", UI.t("blocks.table_cell", { row: r + 1, col: c + 1 }));
         cell.dataset.r = r;
         cell.dataset.c = c;
         cell.addEventListener("input", () => blocksCellInput(el, root, cell));
@@ -3035,7 +3543,7 @@ function blocksCellInput(el, root, cell) {
     cell.textContent = text;
     getSelection().selectAllChildren(cell);
     getSelection().collapseToEnd();
-    blocksSay(el, `Limit of ${max} characters per cell reached.`);
+    blocksSay(el, UI.t("blocks.cell_limit", { max }));
   }
   b.rows[Number(cell.dataset.r)][Number(cell.dataset.c)] = text;
   root._key = blocksTableKey(b);
@@ -3060,7 +3568,7 @@ function blocksCellKey(el, root, cell, ev) {
   let to = null; // [row, column]; a row outside the table goes to the next or previous block
   if (ev.key === "Escape") {
     el._leave = true;
-    return blocksSay(el, "Editor paused: Tab or Shift+Tab leave it.");
+    return blocksSay(el, UI.t("blocks.editor_paused"));
   }
   if (ev.key === "Tab" && leaving) {
     ev.preventDefault();
@@ -3074,7 +3582,7 @@ function blocksCellKey(el, root, cell, ev) {
   else if (ev.key === "Enter") {
     ev.preventDefault();
     if (r === rows - 1 && rows >= el._node.p.max_rows)
-      return blocksSay(el, `Limit of ${el._node.p.max_rows} rows reached.`);
+      return blocksSay(el, UI.t("blocks.row_limit", { max: el._node.p.max_rows }));
     if (r === rows - 1) {
       root._at = [r, c];
       return blocksTableAct(el, root, "row-add");
@@ -3145,7 +3653,7 @@ function blocksKidsBox(el, parent, col) {
   if (!el._node.p.readonly) {
     const add = UI.h("button", "ui-block-kidadd");
     add.type = "button";
-    add.setAttribute("aria-label", "Add a block inside");
+    add.setAttribute("aria-label", UI.t("blocks.add_inside"));
     add.append(UI.icon(el._node.p.plus_icon, 14));
     add.addEventListener("click", () => blocksAddKid(el, parent, col));
     box.append(add);
@@ -3168,7 +3676,7 @@ function blocksAddKid(el, parent, col) {
 function blocksToggleBuild(el, root, b, body) {
   const chev = UI.h("button", "ui-block-chev");
   chev.type = "button";
-  chev.setAttribute("aria-label", "Toggle");
+  chev.setAttribute("aria-label", UI.t("blocks.toggle"));
   chev.append(UI.icon(el._node.p.chevron_icon, 16));
   chev.disabled = !!el._node.p.readonly && !blocksKids(el, b.id).length;
   chev.addEventListener("click", () => {
@@ -3188,7 +3696,7 @@ function blocksColumnsBuild(el, root, b) {
   grid.style.setProperty("--cols", b.cols);
   root._kids = Array.from({ length: b.cols }, (_, c) => {
     const box = blocksKidsBox(el, b.id, c);
-    box.setAttribute("aria-label", `Column ${c + 1} of ${b.cols}`);
+    box.setAttribute("aria-label", UI.t("blocks.column_of", { at: c + 1, total: b.cols }));
     return box;
   });
   grid.append(...root._kids);
@@ -3196,7 +3704,7 @@ function blocksColumnsBuild(el, root, b) {
   if (el._node.p.readonly) return;
   const count = UI.h("div", "ui-block-colcount");
   count.setAttribute("role", "group");
-  count.setAttribute("aria-label", "Number of columns");
+  count.setAttribute("aria-label", UI.t("blocks.columns_count"));
   for (const n of BLOCKS_COLUMN_COUNTS) {
     const btn = UI.h("button", "ui-button ghost sm", String(n));
     btn.type = "button";
@@ -3298,7 +3806,7 @@ function blocksMoveTo(el, id, targetId, after) {
   el._blocks.splice(blocksFind(el, targetId) + (after ? 1 : 0), 0, b);
   const sibs = blocksSiblings(el, b);
   blocksSync(el);
-  blocksSay(el, `${BLOCK_LABELS[b.type]} moved to position ${sibs.indexOf(b) + 1} of ${sibs.length}.`);
+  blocksSay(el, UI.t("blocks.moved", { type: BLOCK_LABELS[b.type], at: sibs.indexOf(b) + 1, total: sibs.length }));
   blocksCommit(el, true);
 }
 
@@ -3387,10 +3895,9 @@ function blocksPatch(old, b) {
   return Object.keys(patch).length > 1 ? patch : null;
 }
 
-/** `{ order, blocks }` for the local list against what Python holds, or `null` when there is nothing to tell. */
-function blocksDelta(el) {
-  const { ids, by } = el._base;
-  const list = el._blocks;
+/** `{ order, blocks }` for `list` against what Python holds (`base`), or `null` when there is nothing to tell. */
+function blocksDeltaOf(base, list) {
+  const { ids, by } = base;
   const blocks = [];
   for (const b of list) {
     const patch = blocksPatch(by.get(b.id), b);
@@ -3402,7 +3909,7 @@ function blocksDelta(el) {
 
 /** Sends the change to each handler the node has (`blocks` first: it must see the document as it was), in order. */
 function blocksEmit(el) {
-  const data = blocksDelta(el);
+  const data = blocksDeltaOf(el._base, el._blocks);
   const names = ["blocks", "change"].filter((name) => el._node.on?.includes(name));
   if (!data || !names.length) return;
   const id = el._node.id;
@@ -3413,7 +3920,7 @@ function blocksEmit(el) {
 }
 
 // used by other files: Biome looks at one file at a time and would flag them as unused
-UI.blocksWire = { blocksBaseOf, blocksEmit };
+UI.blocksWire = { blocksBaseOf, blocksDeltaOf, blocksEmit };
 
 // ---- src/kinds/blocks.js
 // BlockEditor: block text editor. Each block is a `contenteditable`; the text goes to Python and back as
@@ -3424,29 +3931,30 @@ UI.blocksWire = { blocksBaseOf, blocksEmit };
 const BLOCKS_DEBOUNCE_MS = 300; // ms of typing pause before sending the blocks to Python
 const BLOCKS_INFLIGHT_MAX = 20; // sends without an echo kept (Python refusing does not make the list grow forever)
 const BLOCKS_FOCUSABLE = 'a[href],button,input,select,textarea,[tabindex],[contenteditable="true"]';
-const BLOCK_LABELS = {
-  paragraph: "Text",
-  h1: "Heading 1",
-  h2: "Heading 2",
-  h3: "Heading 3",
-  bullet: "Bulleted list",
-  number: "Numbered list",
-  todo: "To-do",
-  quote: "Quote",
-  code: "Code",
-  callout: "Callout",
-  divider: "Divider",
-  toggle: "Toggle",
-  table: "Table",
-  image: "Image",
-  columns: "Columns",
-  file: "File",
-  audio: "Audio",
-  video: "Video",
-  pdf: "PDF",
-  bookmark: "Bookmark",
-  equation: "Equation",
-};
+const BLOCK_LABELS = UI.tmap({
+  paragraph: "blocks.type.paragraph",
+  h1: "blocks.type.h1",
+  h2: "blocks.type.h2",
+  h3: "blocks.type.h3",
+  bullet: "blocks.type.bullet",
+  number: "blocks.type.number",
+  todo: "blocks.type.todo",
+  quote: "blocks.type.quote",
+  code: "blocks.type.code",
+  callout: "blocks.type.callout",
+  divider: "blocks.type.divider",
+  toggle: "blocks.type.toggle",
+  table: "blocks.type.table",
+  image: "blocks.type.image",
+  columns: "blocks.type.columns",
+  file: "blocks.type.file",
+  audio: "blocks.type.audio",
+  video: "blocks.type.video",
+  pdf: "blocks.type.pdf",
+  bookmark: "blocks.type.bookmark",
+  equation: "blocks.type.equation",
+  synced: "blocks.type.synced",
+});
 const BLOCK_LISTS = ["bullet", "number", "todo"];
 const BLOCKS_CONTAINERS = ["toggle", "columns"];
 // markdown shortcuts: what is in the block (and only that) becomes the type
@@ -3487,6 +3995,7 @@ const BLOCK_FIELDS = [
   "size",
   "description",
   "image",
+  "ref",
 ];
 const blocksKey = (list) => JSON.stringify(list.map((b) => BLOCK_FIELDS.map((k) => b[k])));
 // the fields of a block that only some types use, with their defaults and the type that owns them
@@ -3503,8 +4012,9 @@ const BLOCKS_OWN = {
   size: ["file", "pdf"],
   description: ["bookmark"],
   image: ["bookmark"],
+  ref: ["synced"],
 };
-const BLOCKS_ATOMS = ["image", "file", "pdf", "audio", "video", "bookmark"]; // blocks the cursor cannot type in
+const BLOCKS_ATOMS = ["image", "file", "pdf", "audio", "video", "bookmark", "synced"]; // blocks the cursor cannot type in
 const BLOCKS_DEFAULT = {
   checked: false,
   language: "",
@@ -3518,6 +4028,7 @@ const BLOCKS_DEFAULT = {
   size: 0,
   description: "",
   image: "",
+  ref: "",
 };
 const blocksFrom = (list) =>
   list.map((b) => ({
@@ -3539,6 +4050,7 @@ const blocksFrom = (list) =>
     size: b.size || 0,
     description: b.description || "",
     image: b.image || "",
+    ref: b.ref || "",
   }));
 const blocksSig = (b) => `${b.type}|${b.indent}|${b.cols}`;
 
@@ -3564,15 +4076,18 @@ function blocksSay(el, text) {
 /** Reached `max_blocks`? Warns through the aria-live region (whoever inserts a block checks before touching anything). */
 function blocksFull(el, more = 1) {
   const full = el._blocks.length + more > el._node.p.max_blocks;
-  if (full) blocksSay(el, `Block limit of ${el._node.p.max_blocks} reached.`);
+  if (full) blocksSay(el, UI.t("blocks.block_limit", { max: el._node.p.max_blocks }));
   return full;
 }
 
 /** Sends the whole list to Python; `now` skips the pause (structure change, leaving focus). */
 function blocksCommit(el, now = false) {
+  if (el._main) return blocksCommit(el._main, now); // an edit in a synced copy goes out through the main editor
+  blocksSyncedRefresh(el);
   clearTimeout(el._timer);
   const send = () => {
     el._timer = 0;
+    blocksSyncedSend(el);
     const key = blocksKey(el._blocks);
     if (key === el._sent) return; // the same content that already went (and was maybe refused): do not send again
     el._sent = key;
@@ -3594,9 +4109,9 @@ function blocksMarker(el, b) {
   const box = UI.h("button", "ui-block-check");
   box.type = "button";
   box.setAttribute("role", "checkbox");
-  box.setAttribute("aria-label", "Done");
+  box.setAttribute("aria-label", UI.t("blocks.done"));
   box.append(UI.icon(UI.ICONS.check, 12));
-  box.disabled = !!el._node.p.readonly;
+  box.disabled = !!el._node.p.readonly && !el._synced;
   box.addEventListener("click", () => {
     const cur = el._blocks[blocksFind(el, box.closest(".ui-block").dataset.id)];
     cur.checked = !cur.checked;
@@ -3609,17 +4124,18 @@ function blocksMarker(el, b) {
 function blocksTextEl(el, b) {
   const p = el._node.p;
   const t = UI.h("div", `ui-block-text${b.type === "code" ? " ui-code" : ""}`);
-  t.contentEditable = p.readonly ? "false" : BLOCKS_RAW.includes(b.type) ? "plaintext-only" : "true";
+  const ro = p.readonly && !el._synced; // a synced copy is `readonly` for the structure, not for the text
+  t.contentEditable = ro ? "false" : BLOCKS_RAW.includes(b.type) ? "plaintext-only" : "true";
   t.setAttribute("role", "textbox");
   t.setAttribute("aria-label", BLOCK_LABELS[b.type]);
   if (b.type === "code") t.setAttribute("aria-multiline", "true");
-  if (p.readonly) t.setAttribute("aria-readonly", "true");
+  if (ro) t.setAttribute("aria-readonly", "true");
   t.spellcheck = b.type !== "code";
   t.dataset.ph = b.type === "paragraph" ? p.placeholder : BLOCK_LABELS[b.type];
   blocksFill(t, b);
   t.addEventListener("input", () => blocksInput(el, t));
-  t.addEventListener("keydown", (ev) => blocksKeydown(el, t, ev));
-  t.addEventListener("keyup", (ev) => blocksMenuKeyup(el, t, ev));
+  t.addEventListener("keydown", (ev) => (el._synced ? blocksSyncedKey(ev, t) : blocksKeydown(el, t, ev)));
+  t.addEventListener("keyup", (ev) => el._synced || blocksMenuKeyup(el, t, ev));
   t.addEventListener("paste", (ev) => blocksPaste(el, t, ev));
   t.addEventListener("blur", () => {
     const cur = el._blocks[blocksFind(el, b.id)];
@@ -3631,7 +4147,7 @@ function blocksTextEl(el, b) {
 function blocksHandles(el, root) {
   const add = UI.h("button", "ui-block-add");
   add.type = "button";
-  add.setAttribute("aria-label", "Insert block below");
+  add.setAttribute("aria-label", UI.t("blocks.insert_below"));
   add.append(UI.icon(el._node.p.plus_icon, 16));
   add.addEventListener("click", () => {
     if (blocksFull(el)) return;
@@ -3644,10 +4160,7 @@ function blocksHandles(el, root) {
   });
   const grip = UI.h("button", "ui-block-grip");
   grip.type = "button";
-  grip.setAttribute(
-    "aria-label",
-    "Block (Enter picks it and opens its menu; drag or arrows move it; Delete removes it)",
-  );
+  grip.setAttribute("aria-label", UI.t("blocks.block_help"));
   grip.append(UI.icon(el._node.p.grip_icon, 16));
   grip.addEventListener("pointerdown", (ev) => blocksDrag(el, root, ev));
   grip.addEventListener("click", (ev) => ev.detail === 0 && blocksGripClick(el, root, ev)); // Enter or Space on it
@@ -3691,6 +4204,7 @@ function blocksBuild(el, b) {
     root._focus = hr;
   } else if (b.type === "table") blocksTableBuild(el, root, b, body);
   else if (b.type === "image") blocksImageBuild(el, root, b, body);
+  else if (b.type === "synced") blocksSyncedBuild(el, root, body);
   else if (BLOCKS_POINTING.includes(b.type)) blocksPointBuild(el, root, b, body);
   else if (b.type === "equation") blocksEquationBuild(el, root, b, body);
   else if (b.type !== "columns") {
@@ -3707,7 +4221,7 @@ function blocksLangInput(el, root, b) {
   const input = UI.h("input", "ui-block-lang");
   input.placeholder = "language";
   input.maxLength = 32;
-  input.setAttribute("aria-label", "Code language");
+  input.setAttribute("aria-label", UI.t("blocks.code_language"));
   input.readOnly = !!el._node.p.readonly;
   input.value = b.language;
   input.addEventListener("input", () => {
@@ -3719,6 +4233,7 @@ function blocksLangInput(el, root, b) {
 
 /** Applies to the DOM of an existing block what changed in the data: task mark, text, toggle, table, image, highlight. */
 function blocksRefresh(el, dom, b) {
+  if (b.type === "synced") return blocksSyncedDraw(el, dom, b);
   const t = dom._text;
   dom.classList.toggle("checked", b.checked);
   dom.querySelector(".ui-block-check")?.setAttribute("aria-checked", String(b.checked));
@@ -3770,6 +4285,7 @@ function blocksSync(el) {
     else blocksRefresh(el, dom, b);
     keep.set(b.id, dom);
   }
+  for (const [id, dom] of el._doms) if (keep.get(id) !== dom) blocksPdfDispose(dom); // a viewer goes with its block
   el._doms = keep;
   blocksPlaceAll(el, keep);
   blocksNumbers(el);
@@ -3824,7 +4340,7 @@ function blocksRetype(el, b, type, text = b.text) {
 function blocksInput(el, t) {
   const b = el._blocks[blocksFind(el, t.closest(".ui-block").dataset.id)];
   if (!t.textContent) t.replaceChildren(); // removes the <br> the browser leaves
-  const shortcut = b.type === "paragraph" && BLOCKS_SHORTCUTS[t.textContent.replaceAll(" ", " ")];
+  const shortcut = b.type === "paragraph" && !el._synced && BLOCKS_SHORTCUTS[t.textContent.replaceAll(" ", " ")];
   if (shortcut) {
     blocksRetype(el, b, shortcut, "");
     return;
@@ -3833,23 +4349,23 @@ function blocksInput(el, t) {
   if (text.length > el._node.p.max_text) {
     blocksFill(t, b); // went over the limit: what was valid stays
     blocksPlace(t, null);
-    return blocksSay(el, `Limit of ${el._node.p.max_text} characters per block reached.`);
+    return blocksSay(el, UI.t("blocks.text_limit", { max: el._node.p.max_text }));
   }
   b.text = text;
   if (b.type === "equation") blocksEquationDraw(el._doms.get(b.id), b);
-  blocksMenuCheck(el, t, b);
+  if (!el._synced) blocksMenuCheck(el, t, b);
   blocksCommit(el);
 }
 
 function blocksPaste(el, t, ev) {
-  if (blocksClipPaste(el, t, ev)) return;
+  if (!el._synced && blocksClipPaste(el, t, ev)) return;
   ev.preventDefault();
   const code = t.classList.contains("ui-code");
   const raw = ev.clipboardData.getData("text/plain");
   const text = code ? raw : raw.replace(/\s*\n\s*/g, " ");
   const room =
     el._node.p.max_text - blocksRead(t, code ? "code" : "paragraph").length + getSelection().toString().length;
-  if (text.length > room) blocksSay(el, `Paste cut at the limit of ${el._node.p.max_text} characters per block.`);
+  if (text.length > room) blocksSay(el, UI.t("blocks.paste_cut", { max: el._node.p.max_text }));
   document.execCommand("insertText", false, text.slice(0, Math.max(room, 0)));
 }
 
@@ -4068,9 +4584,9 @@ UI.kind("block_editor", {
     const el = UI.h("div", "ui-blocks");
     const list = UI.h("div", "ui-blocks-list");
     list.setAttribute("role", "group");
-    list.setAttribute("aria-label", "Document (Esc, Esc, then Tab leave the editor)");
+    list.setAttribute("aria-label", UI.t("blocks.document_help"));
     const crumbs = UI.h("nav", "ui-blocks-crumbs");
-    crumbs.setAttribute("aria-label", "Focused block");
+    crumbs.setAttribute("aria-label", UI.t("blocks.focused"));
     crumbs.hidden = true;
     const tail = UI.h("div", "ui-blocks-tail");
     const live = UI.h("div", "ui-blocks-live");
@@ -4094,6 +4610,7 @@ UI.kind("block_editor", {
       _anchor: "",
       _head: "",
       _query: { timer: 0, sent: { page: "", mention: "" } },
+      _sources: blocksSyncedSources(node.p.sources),
     });
     el._node = node; // the first draw already needs the node (the core restores it later)
     el._blocks = blocksFrom(node.p.blocks);
@@ -4123,6 +4640,14 @@ UI.kind("block_editor", {
       return true;
     }
     if (prop === "previews") return true; // read when a link opens its card
+    if (prop === "media") {
+      blocksPointMedia(el);
+      return true;
+    }
+    if (prop === "sources") {
+      blocksSyncedUpdate(el, value);
+      return true;
+    }
     if (prop === "root") {
       blocksSetRoot(el, value || "", false);
       return true;
@@ -4217,7 +4742,7 @@ function kanbanCardEl(el, card) {
   if (card.description) box.append(UI.h("p", "ui-kanban-card-text", card.description));
   if (card.badge) box.append(UI.h("span", `ui-badge ${card.tone || "secondary"}`, card.badge));
   if (p.movable) {
-    box.setAttribute("aria-roledescription", "draggable card");
+    box.setAttribute("aria-roledescription", UI.t("board.draggable"));
     box.addEventListener("pointerdown", (ev) => kanbanPointer(el, box, ev));
   }
   if (p.openable) {
@@ -4232,7 +4757,7 @@ function kanbanCardEl(el, card) {
 function kanbanAddEl(el, col) {
   const add = UI.h("button", "ui-kanban-add");
   add.type = "button";
-  add.append(UI.icon(el._node.p.add_icon, 14), UI.h("span", "", "New"));
+  add.append(UI.icon(el._node.p.add_icon, 14), UI.h("span", "", UI.t("common.new")));
   add.addEventListener("click", () => UI.emit(el._node.id, "add", col.id));
   return add;
 }
@@ -4256,7 +4781,7 @@ function kanbanRender(el) {
       list.setAttribute("role", "list");
       list.setAttribute("aria-label", col.title);
       list.append(...col.cards.map((card) => kanbanCardEl(el, card)));
-      if (!col.cards.length) list.append(UI.h("div", "ui-kanban-empty", "No cards"));
+      if (!col.cards.length) list.append(UI.h("div", "ui-kanban-empty", UI.t("board.empty")));
       sec.append(head, list);
       if (el._node.p.addable) sec.append(kanbanAddEl(el, col));
       return sec;
@@ -4288,7 +4813,7 @@ function kanbanEmit(el, id, ci, ki) {
 
 function kanbanHolds(el, card, [ci, ki]) {
   const col = el._cols[ci];
-  return `Card ${card.title}, position ${ki + 1} of ${col.cards.length} in ${col.title}.`;
+  return UI.t("board.holds", { title: card.title, at: ki + 1, total: col.cards.length, column: col.title });
 }
 
 function kanbanGrabMove(el, key) {
@@ -4315,10 +4840,7 @@ function kanbanDrop(el, cancel) {
   if (cancel || (ci === g.from[0] && ki === g.from[1])) {
     el._cols = kanbanCopy(el._node.p.columns);
     kanbanRender(el);
-    kanbanSay(
-      el,
-      cancel ? `Move cancelled. ${card.title} returned to its place.` : `${card.title} did not change place.`,
-    );
+    kanbanSay(el, UI.t(cancel ? "board.move_cancelled" : "board.not_moved", { title: card.title }));
     return;
   }
   kanbanRender(el);
@@ -4352,10 +4874,7 @@ function kanbanKey(el, card, ev) {
       const at = kanbanFind(el._cols, id);
       el._grab = { id, from: at };
       card.classList.add("grabbed");
-      kanbanSay(
-        el,
-        `${kanbanHolds(el, el._cols[at[0]].cards[at[1]], at)} Picked up. Arrows move, space drops, Esc cancels.`,
-      );
+      kanbanSay(el, UI.t("board.picked_up", { holds: kanbanHolds(el, el._cols[at[0]].cards[at[1]], at) }));
     } else if (arrow) {
       ev.preventDefault();
       kanbanFocusNear(el, card, ev.key);
@@ -4528,11 +5047,11 @@ function tourCard(el, step, at, total) {
   text.id = `ui-tour-${id}-text`;
   text.hidden = !step.text;
   const last = at === total - 1;
-  const skip = tourButton("Skip", "ghost", () => UI.emit(id, "close"));
+  const skip = tourButton(UI.t("tour.skip"), "ghost", () => UI.emit(id, "close"));
   skip.hidden = last;
-  const back = tourButton("Back", "outline", () => UI.emit(id, "step", at - 1));
+  const back = tourButton(UI.t("tour.back"), "outline", () => UI.emit(id, "step", at - 1));
   back.hidden = at === 0;
-  const next = tourButton(last ? "Finish" : "Next", "default", () =>
+  const next = tourButton(last ? UI.t("tour.finish") : UI.t("common.next"), "default", () =>
     last ? UI.emit(id, "close") : UI.emit(id, "step", at + 1),
   );
   next.dataset.primary = "";
@@ -4631,10 +5150,7 @@ UI.kind("tour", {
 // ---- src/kinds/calendar.js
 // Calendar (the month as a grid, like shadcn's) and the DatePicker that opens it in a popover.
 
-const CAL_WEEKDAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
-const CAL_MONTH = new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric" });
-const CAL_MONTH_NAME = new Intl.DateTimeFormat("en", { month: "long" });
-const CAL_LONG = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric" });
+const calWeekday = (day) => UI.locale.weekdays_short[(day + 6) % 7].toLowerCase(); // `day`: 0 is Sunday, like `Date.getDay()`
 
 function calIso(d) {
   const pad = (n) => String(n).padStart(2, "0");
@@ -4723,7 +5239,7 @@ function buildCalendar({ value, min, max, disabled, mode, first_day: first, onPi
     max: max || "",
     disabled: !!disabled,
     range: mode === "range",
-    first: first || 0,
+    first: first ?? 0,
     pending: "",
   };
   st.value = calValue(value, st.range);
@@ -4733,25 +5249,22 @@ function buildCalendar({ value, min, max, disabled, mode, first_day: first, onPi
   const prev = UI.glyph("button", "ui-calendar-nav", "left");
   const next = UI.glyph("button", "ui-calendar-nav", "right");
   const caption = UI.h("div", "ui-calendar-caption");
-  const months = Array.from({ length: 12 }, (_, m) => [
-    String(m),
-    calCapital(CAL_MONTH_NAME.format(new Date(2000, m, 1))),
-  ]);
+  const months = Array.from({ length: 12 }, (_, m) => [String(m), calCapital(UI.locale.months[m])]);
   // jumps to another month keeping the focus day (the last day, if the month is shorter)
   const jump = (y, m) => {
     st.focus = new Date(y, m, Math.min(st.focus.getDate(), new Date(y, m + 1, 0).getDate()));
     render();
   };
-  const month = calSelect("Month", months, (m) => jump(st.focus.getFullYear(), Number(m)));
-  const year = calSelect("Year", [], (y) => jump(Number(y), st.focus.getMonth()));
+  const month = calSelect(UI.t("calendar.month"), months, (m) => jump(st.focus.getFullYear(), Number(m)));
+  const year = calSelect(UI.t("calendar.year"), [], (y) => jump(Number(y), st.focus.getMonth()));
   caption.append(month, year);
   prev.type = next.type = "button";
-  prev.setAttribute("aria-label", "Previous month");
-  next.setAttribute("aria-label", "Next month");
+  prev.setAttribute("aria-label", UI.t("calendar.previous_month"));
+  next.setAttribute("aria-label", UI.t("calendar.next_month"));
   head.append(prev, caption, next);
   const grid = UI.h("table", "ui-calendar-grid");
   grid.setAttribute("role", "grid");
-  const today = UI.h("button", "ui-button ghost sm ui-calendar-today", "Today");
+  const today = UI.h("button", "ui-button ghost sm ui-calendar-today", UI.t("calendar.today"));
   today.type = "button";
   el.append(head, grid, today);
 
@@ -4760,7 +5273,7 @@ function buildCalendar({ value, min, max, disabled, mode, first_day: first, onPi
   const render = () => {
     const first = new Date(st.focus.getFullYear(), st.focus.getMonth(), 1);
     calSyncCaption(st, month, year);
-    grid.setAttribute("aria-label", calCapital(CAL_MONTH.format(first)));
+    grid.setAttribute("aria-label", calCapital(UI.fmt.date(first, "month_year")));
     grid.replaceChildren(calHead(st.first), calBody(first, st, outOfRange, pick));
     today.disabled = st.disabled;
   };
@@ -4805,7 +5318,7 @@ function buildCalendar({ value, min, max, disabled, mode, first_day: first, onPi
     setOptions(p) {
       const range = p.mode === "range";
       if (range !== st.range) st.value = calValue(st.value, range);
-      Object.assign(st, { min: p.min || "", max: p.max || "", disabled: !!p.disabled, range, first: p.first_day || 0 });
+      Object.assign(st, { min: p.min || "", max: p.max || "", disabled: !!p.disabled, range, first: p.first_day ?? 0 });
       render();
     },
     focus: focusDay,
@@ -4818,7 +5331,7 @@ function calHead(first) {
   const thead = UI.h("thead");
   const row = UI.h("tr");
   for (let i = 0; i < 7; i++) {
-    const th = UI.h("th", "ui-calendar-weekday", CAL_WEEKDAYS[(i + first) % 7]);
+    const th = UI.h("th", "ui-calendar-weekday", calWeekday((i + first) % 7));
     th.scope = "col";
     row.append(th);
   }
@@ -4855,7 +5368,7 @@ function calBody(first, st, outOfRange, pick) {
       btn.dataset.iso = iso;
       btn.tabIndex = iso === focus ? 0 : -1;
       btn.disabled = !!outOfRange(iso);
-      btn.setAttribute("aria-label", CAL_LONG.format(date));
+      btn.setAttribute("aria-label", UI.fmt.date(date, "long"));
       btn.classList.toggle("outside", date.getMonth() !== first.getMonth());
       btn.classList.toggle("today", iso === today);
       btn.classList.toggle("selected", mark.on);
@@ -4915,28 +5428,11 @@ UI.kind("calendar", {
 
 // ---------------------------------------------------------------- DatePicker
 
-const CAL_BR = /^(\d{2})\/(\d{2})\/(\d{4})$/;
+const calBr = (iso) => (calParse(iso) ? UI.fmt.dateInput(iso) : "");
+const calFromBr = (text) => UI.fmt.dateParse(text) || UI.fmt.isoParse(text);
 
-function calBr(iso) {
-  const d = calParse(iso);
-  return d ? `${iso.slice(8)}/${iso.slice(5, 7)}/${d.getFullYear()}` : "";
-}
-
-// "dd/mm/yyyy" → ISO, or "" if it is not a real date
-function calFromBr(text) {
-  const m = CAL_BR.exec(text.trim());
-  if (!m) return "";
-  const iso = `${m[3]}-${m[2]}-${m[1]}`;
-  const d = calParse(iso);
-  return d && calIso(d) === iso ? iso : "";
-}
-
-// Typing only digits: the slashes and the " - " of the range come in on their own.
-function calMask(text, range) {
-  const digits = text.replace(/\D/g, "").slice(0, range ? 16 : 8);
-  const one = (d) => [d.slice(0, 2), d.slice(2, 4), d.slice(4)].filter(Boolean).join("/");
-  return range && digits.length > 8 ? `${one(digits.slice(0, 8))} - ${one(digits.slice(8))}` : one(digits);
-}
+// Typing only digits: the separators and the " - " of the range come in on their own.
+const calMask = (text, range) => UI.fmt.dateMask(text, range);
 
 function datepickerText(p) {
   const range = p.mode === "range";
@@ -4959,7 +5455,9 @@ function datepickerSync(dp, p) {
   const text = datepickerText(p);
   dp.input.value = text;
   dp.input.removeAttribute("aria-invalid");
-  dp.input.placeholder = p.placeholder || (p.mode === "range" ? "dd/mm/yyyy - dd/mm/yyyy" : "dd/mm/yyyy");
+  dp.input.placeholder =
+    p.placeholder ||
+    (p.mode === "range" ? `${UI.fmt.datePlaceholder()} - ${UI.fmt.datePlaceholder()}` : UI.fmt.datePlaceholder());
 }
 
 function datepickerCommit(wrap) {
@@ -4995,7 +5493,7 @@ UI.kind("datepicker", {
     const trigger = UI.h("button", "ui-input-action ui-datepicker-trigger");
     trigger.type = "button";
     trigger.disabled = !!p.disabled;
-    trigger.setAttribute("aria-label", "Open calendar");
+    trigger.setAttribute("aria-label", UI.t("calendar.open"));
     trigger.setAttribute("aria-haspopup", "dialog");
     trigger.setAttribute("aria-expanded", "false");
     if (p.calendar_icon) trigger.append(UI.icon(p.calendar_icon, 16));
@@ -5003,7 +5501,7 @@ UI.kind("datepicker", {
     panel.id = `ui-datepicker-${node.id}`;
     panel.setAttribute("popover", "auto");
     panel.setAttribute("role", "dialog");
-    panel.setAttribute("aria-label", "Pick a date");
+    panel.setAttribute("aria-label", UI.t("calendar.pick_date"));
     trigger.setAttribute("aria-controls", panel.id);
     trigger.setAttribute("popovertarget", panel.id);
     const cal = buildCalendar({
@@ -5130,13 +5628,15 @@ UI.viewport = {
 // ---- src/kinds/charts.js
 // Python sends the finished SVG; only the SVG generated by the lib uses innerHTML here (labels already escaped).
 // The tooltip is the chart's only JS: reads `data-tip` = [title, [[name, value, color 1..5], ...]] from the target
-// under the mouse or with focus and builds the box with textContent.
+// under the mouse or with focus and builds the box with textContent. With `on_pick` the marks carry `data-pick` =
+// [series, index]: click or Enter sends it to Python, which looks the mark up (label and value never come from here).
 UI.kind("chart", {
   leaf: true,
   create(node) {
     const el = UI.h("div", `ui-chart ${node.p.chart || ""} enter`);
     el.innerHTML = node.p.svg || "";
     UI.chartTips(el);
+    UI.chartPicks(el);
     // the SVG scales with the width: above the viewBox width the text shrinks in the same proportion and keeps its usual size
     new ResizeObserver(() => {
       const box = el.querySelector("svg")?.viewBox.baseVal.width;
@@ -5202,6 +5702,40 @@ UI.chartTips = (el) => {
   });
 };
 
+const CHART_ARROWS = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
+
+/** The mark of `group` nearest to a point: a click in the free space of a column picks the closest mark. */
+function chartNearest(group, x, y) {
+  const distance = (mark) => {
+    const r = mark.getBoundingClientRect();
+    return Math.hypot(r.left + r.width / 2 - x, r.top + r.height / 2 - y);
+  };
+  return [...group.querySelectorAll("[data-pick]")].sort((a, b) => distance(a) - distance(b))[0];
+}
+
+UI.chartPicks = (el) => {
+  const pick = (mark) => mark && UI.emit(el._node.id, "pick", JSON.parse(mark.dataset.pick));
+  el.addEventListener("click", (event) => {
+    const mark = event.target.closest?.("[data-pick]");
+    if (mark) return pick(mark);
+    const group = event.target.closest?.(".col");
+    if (group) pick(chartNearest(group, event.clientX, event.clientY));
+  });
+  el.addEventListener("keydown", (event) => {
+    const mark = event.target.closest?.("[data-pick]");
+    if (!mark) return;
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      pick(mark);
+    }
+    const step = CHART_ARROWS[event.key];
+    if (!step) return;
+    event.preventDefault();
+    const marks = [...el.querySelectorAll("[data-pick]")];
+    marks[(marks.indexOf(mark) + step + marks.length) % marks.length].focus();
+  });
+};
+
 // ---- src/kinds/chat-blocks.js
 // Chat agent and answer blocks: thinking, tools (with approval), suggestions, sources, usage and message extras.
 
@@ -5223,9 +5757,9 @@ function paintThinking(el, p) {
   el._body.innerHTML = p.html || "";
   el._body.hidden = !p.html;
   el.classList.toggle("pending", !!p.pending);
-  let label = "Thought";
-  if (p.pending) label = "Thinking…";
-  else if (p.duration != null) label = `Thought for ${Number(p.duration.toFixed(1))}s`;
+  let label = UI.t("chat.thought");
+  if (p.pending) label = UI.t("chat.thinking");
+  else if (p.duration != null) label = UI.t("chat.thought_for", { seconds: Number(p.duration.toFixed(1)) });
   el._label.textContent = label;
   const want = !!p.pending || !!p.open; // thinking opens; once done, goes back to what `open` asks
   if (el._want !== want) el.open = want; // the text grows without closing what the person opened or closed
@@ -5247,7 +5781,12 @@ UI.kind("chat-thinking", {
 });
 
 const TOOL_GLYPH = { waiting: "info", done: "check", error: "destructive" };
-const TOOL_STATE = { running: "Running", waiting: "Waiting for approval", done: "Done", error: "Error" };
+const TOOL_STATE = UI.tmap({
+  running: "chat.state.running",
+  waiting: "chat.state.waiting",
+  done: "chat.state.done",
+  error: "chat.state.error",
+});
 
 function toolSection(title, code) {
   const box = UI.h("div", "ui-chat-tool-section");
@@ -5271,8 +5810,9 @@ function paintTool(el, p) {
     UI.h("span", "ui-chat-tool-status", TOOL_STATE[status]),
   );
   el._body.replaceChildren();
-  if (p.input != null) el._body.append(toolSection("Input", p.input));
-  if (p.output != null) el._body.append(toolSection(status === "error" ? "Error" : "Output", p.output));
+  if (p.input != null) el._body.append(toolSection(UI.t("chat.tool_input"), p.input));
+  if (p.output != null)
+    el._body.append(toolSection(status === "error" ? UI.t("chat.tool_error") : UI.t("chat.tool_output"), p.output));
   if (status === "waiting" && (p.approve || p.deny)) el._body.append(toolApproval(el, p));
   el.classList.toggle("static", !el._body.firstChild); // with no input or output there is nothing to open
   if (!el._body.firstChild) el.open = false;
@@ -5283,10 +5823,10 @@ function paintTool(el, p) {
 function toolApproval(el, p) {
   const row = UI.h("div", "ui-chat-tool-approval");
   row.setAttribute("role", "group");
-  row.setAttribute("aria-label", "Approval");
+  row.setAttribute("aria-label", UI.t("chat.approval"));
   for (const [event, label, variant] of [
-    ["approve", "Allow", "default"],
-    ["deny", "Deny", "outline"],
+    ["approve", UI.t("chat.allow"), "default"],
+    ["deny", UI.t("chat.deny"), "outline"],
   ]) {
     if (!p[event]) continue;
     const btn = UI.h("button", `ui-button ${variant} sm`, label);
@@ -5315,7 +5855,7 @@ UI.kind("chat-suggestions", {
   create(node) {
     const el = UI.h("div", "ui-chat-suggestions");
     el.setAttribute("role", "group");
-    el.setAttribute("aria-label", "Suggestions");
+    el.setAttribute("aria-label", UI.t("chat.suggestions"));
     paintSuggestions(el, node.p);
     return el;
   },
@@ -5343,7 +5883,7 @@ UI.kind("chat-sources", {
   create(node) {
     const el = UI.h("div", "ui-chat-sources");
     el.setAttribute("role", "list");
-    el.setAttribute("aria-label", "Sources");
+    el.setAttribute("aria-label", UI.t("chat.sources"));
     paintSources(el, node.p);
     return el;
   },
@@ -5413,16 +5953,16 @@ UI.chatExtras = {
     const [current, total] = p.version;
     const box = UI.h("span", "ui-chat-version");
     box.setAttribute("role", "group");
-    box.setAttribute("aria-label", "Answer versions");
+    box.setAttribute("aria-label", UI.t("chat.versions"));
     const step = (label, glyph, to) => {
       const btn = chatButton(label, UI.ICONS[glyph], () => UI.emit(id, "version", to));
       btn.disabled = !p.switch || to < 1 || to > total;
       return btn;
     };
     box.append(
-      step("Previous version", "left", current - 1),
+      step(UI.t("chat.previous_version"), "left", current - 1),
       UI.h("span", "ui-chat-version-count", `${current}/${total}`),
-      step("Next version", "right", current + 1),
+      step(UI.t("chat.next_version"), "right", current + 1),
     );
     bar.append(box);
   },
@@ -5485,7 +6025,7 @@ function composeSearch(el, text) {
 }
 
 function composeSay(el, count) {
-  el._compose.say.textContent = count ? `${count} ${count === 1 ? "result" : "results"}` : "No results";
+  el._compose.say.textContent = count ? UI.t("chat.results", { count }) : UI.t("common.no_results");
 }
 
 function composePaint(el, items, prefix) {
@@ -5494,7 +6034,7 @@ function composePaint(el, items, prefix) {
   c.options = options;
   if (options.length) formPaintList(c.popup, options, () => false, c.active);
   else {
-    const empty = UI.h("div", "ui-option-empty", "No results");
+    const empty = UI.h("div", "ui-option-empty", UI.t("common.no_results"));
     empty.setAttribute("role", "presentation");
     c.popup.replaceChildren(empty);
   }
@@ -5590,7 +6130,7 @@ UI.chatCompose = {
     const popup = UI.h("div", "ui-select-popup ui-chat-picks");
     popup.id = `ui-chat-picks-${node.id}`;
     popup.setAttribute("role", "listbox");
-    popup.setAttribute("aria-label", "Suggestions");
+    popup.setAttribute("aria-label", UI.t("chat.suggestions"));
     popup.hidden = true;
     const say = UI.h("span", "ui-chat-sr");
     say.setAttribute("role", "status");
@@ -5741,7 +6281,7 @@ UI.kind("chat", {
     el.append(el._empty);
     // only follows if the user was at the end: scrolling up lets go; returning to the end sticks again
     let stuck = true;
-    const jump = chatButton("Go to end", UI.ICONS.arrowDown, () => {
+    const jump = chatButton(UI.t("chat.go_to_end"), UI.ICONS.arrowDown, () => {
       el.scrollTo({ top: el.scrollHeight, behavior: reducedMotion() ? "auto" : "smooth" });
     });
     jump.classList.add("ui-chat-jump");
@@ -5822,7 +6362,7 @@ function chatEdit(el) {
   const id = el._node.id;
   const ta = UI.h("textarea", "ui-input-control ui-chat-edit");
   ta.value = el._node.p.text || "";
-  ta.setAttribute("aria-label", "Edit message");
+  ta.setAttribute("aria-label", UI.t("chat.edit_message"));
   el._editing = ta;
   const close = () => {
     el._editing = null;
@@ -5857,18 +6397,18 @@ function chatBar(el, node = el._node) {
   bar.replaceChildren();
   if (p.version) UI.chatExtras.version(bar, p, id);
   if (p.copy) {
-    const btn = chatButton("Copy", UI.ICONS.copy, () => {
+    const btn = chatButton(UI.t("common.copy"), UI.ICONS.copy, () => {
       navigator.clipboard?.writeText(el._node.p.text || "");
       btn.replaceChildren(UI.icon(UI.ICONS.check, 14));
       setTimeout(() => btn.replaceChildren(UI.icon(UI.ICONS.copy, 14)), CHAT_COPIED_MS);
     });
     bar.append(btn);
   }
-  if (p.retry) bar.append(chatButton("Try again", CHAT_ICONS.retry, () => UI.emit(id, "retry")));
-  if (p.edit) bar.append(chatButton("Edit", CHAT_ICONS.edit, () => chatEdit(el), "ui-chat-edit-btn"));
+  if (p.retry) bar.append(chatButton(UI.t("chat.retry"), CHAT_ICONS.retry, () => UI.emit(id, "retry")));
+  if (p.edit) bar.append(chatButton(UI.t("common.edit"), CHAT_ICONS.edit, () => chatEdit(el), "ui-chat-edit-btn"));
   if (p.rate) {
     for (const way of ["up", "down"]) {
-      const btn = chatButton(way === "up" ? "Good response" : "Bad response", CHAT_ICONS[way], () =>
+      const btn = chatButton(way === "up" ? UI.t("chat.good") : UI.t("chat.bad"), CHAT_ICONS[way], () =>
         UI.emit(id, "feedback", way),
       );
       btn.setAttribute("aria-pressed", String(p.feedback === way));
@@ -5906,7 +6446,7 @@ UI.kind("chat-message", {
     el._text = UI.h("div", "ui-markdown ui-chat-text");
     el._dots = UI.h("span", "ui-chat-dots");
     el._dots.setAttribute("role", "status");
-    el._dots.setAttribute("aria-label", "Responding");
+    el._dots.setAttribute("aria-label", UI.t("chat.responding"));
     el._dots.append(UI.h("i"), UI.h("i"), UI.h("i"));
     el._status = UI.h("span", "ui-chat-status");
     el._status.setAttribute("role", "status");
@@ -5954,7 +6494,7 @@ function paintChips(el, p) {
     const chip = chatChip(file);
     const remove = UI.h("button", "ui-chat-chip-remove");
     remove.type = "button";
-    remove.setAttribute("aria-label", `Remove ${file.name}`);
+    remove.setAttribute("aria-label", UI.t("common.remove_item", { label: file.name }));
     remove.append(UI.icon(UI.ICONS.x, 12));
     remove.addEventListener("click", () => {
       UI.emit(el._node.id, "remove", index);
@@ -6006,7 +6546,7 @@ UI.kind("chat-input", {
     const el = UI.h("div", "ui-chat-input");
     el._chips = UI.h("div", "ui-chat-chips");
     el._clip = chatButton(
-      "Attach file",
+      UI.t("chat.attach"),
       CHAT_ICONS.clip,
       () => (UI.webRead.on(el) ? UI.webRead.pick(el) : UI.emit(el._node.id, "pick")),
       "ui-chat-clip",
@@ -6016,15 +6556,15 @@ UI.kind("chat-input", {
     ta.value = p.value ?? "";
     ta.placeholder = p.placeholder || "";
     ta.disabled = !!p.disabled;
-    ta.setAttribute("aria-label", p.placeholder || "Message");
+    ta.setAttribute("aria-label", p.placeholder || UI.t("chat.message"));
     const send = UI.h("button", "ui-button default icon-only md ui-chat-send");
     send.type = "button";
     send.append(UI.icon(UI.ICONS.arrowUp, 16));
-    send.setAttribute("aria-label", "Send");
+    send.setAttribute("aria-label", UI.t("chat.send"));
     const stop = UI.h("button", "ui-button default icon-only md ui-chat-send");
     stop.type = "button";
     stop.append(UI.icon('<rect width="14" height="14" x="5" y="5" rx="2"/>', 16));
-    stop.setAttribute("aria-label", "Stop");
+    stop.setAttribute("aria-label", UI.t("chat.stop"));
     el._slot = UI.h("div", "ui-chat-controls"); // the children: model picker, toggles...
     el.append(el._chips, el._clip, ta, el._slot, send, stop);
     Object.assign(el, { _ta: ta, _send: send, _stop: stop });
@@ -6106,8 +6646,8 @@ UI.kind("theme-toggle", {
   create(node) {
     const el = UI.h("button", "ui-button ghost md icon-only ui-theme-toggle");
     el.type = "button";
-    el.setAttribute("aria-label", "Toggle light and dark theme");
-    el.title = "Toggle theme";
+    el.setAttribute("aria-label", UI.t("theme.toggle_label"));
+    el.title = UI.t("theme.toggle");
     // both icons sit in the button; the CSS shows the right one for the current theme
     const moon = UI.h("span", "ui-theme-moon");
     moon.append(UI.icon(node.p.moon, 16));
@@ -6553,7 +7093,7 @@ UI.codeTheme = { look: codeLook, dark: codeDarkness };
 const CODE_CURSOR_MS = 150; // the caret must rest this long before `on_cursor` fires
 const CODE_SELECTED_MAX = 10000; // same as `SELECTED_MAX` in components/code_editor.py
 const CODE_ECHO_MAX = 4; // texts sent and not yet echoed back by Python
-const CODE_LABEL = "Code editor";
+const CODE_LABEL = UI.t("code_editor.label");
 const CODE_SETTINGS = ["readonly", "line_numbers", "wrap", "tab_size", "indent_with_tabs", "placeholder", "label"];
 const codeEditors = new Set(); // elements, for the theme
 let codeRemoteNote = null; // marks a change that came from Python: it is not sent back
@@ -7147,7 +7687,7 @@ UI.kind("alert", {
     if ((node.on || []).includes("close")) {
       const close = UI.h("button", "ui-alert-close");
       close.type = "button";
-      close.setAttribute("aria-label", p.close_label || "Close alert");
+      close.setAttribute("aria-label", p.close_label || UI.t("alert.close"));
       close.append(UI.icon('<path d="M18 6 6 18"/><path d="m6 6 12 12"/>', 16));
       close.addEventListener("click", () => UI.emit(el._node.id, "close"));
       el.append(close);
@@ -7206,7 +7746,7 @@ UI.kind("spinner", {
   create(node) {
     const el = UI.h("span", "ui-spinner");
     el.setAttribute("role", "status");
-    el.setAttribute("aria-label", node.p.label || "Loading");
+    el.setAttribute("aria-label", node.p.label || UI.t("common.loading"));
     return el;
   },
 });
@@ -7351,7 +7891,7 @@ function dataMenuHead(el, cell, col) {
     mark.append(UI.icon(inner, 14));
     btn.append(mark);
   }
-  if (filtered) btn.setAttribute("aria-description", "Filtered column");
+  if (filtered) btn.setAttribute("aria-description", UI.t("table.filtered"));
   btn.addEventListener("click", () => dataColMenuOpen(el, col, btn));
   cell.append(btn);
 }
@@ -7381,7 +7921,7 @@ function dataColOptions(el, col, options, input) {
   const panel = el._table.colmenu;
   const list = UI.h("div", "ui-table-colopts");
   list.setAttribute("role", "group");
-  list.setAttribute("aria-label", `Values of ${col.label}`);
+  list.setAttribute("aria-label", UI.t("table.values_of", { name: col.label }));
   const picked = new Set(st.picks[col.name] || []);
   const rows = options.map(([text, count]) => {
     const btn = UI.h("button", "ui-menu-item");
@@ -7443,8 +7983,8 @@ function dataColMenuOpen(el, col, trigger) {
   const bar = UI.h("div", "ui-table-colbar");
   const box = UI.h("label", "ui-table-colsearch");
   const input = UI.h("input", "ui-input-control");
-  input.placeholder = `Filter ${col.label}...`;
-  input.setAttribute("aria-label", `Filter ${col.label}`);
+  input.placeholder = UI.t("table.filter_placeholder", { name: col.label });
+  input.setAttribute("aria-label", UI.t("table.filter", { name: col.label }));
   input.value = st.filters[col.name] || "";
   let timer = null;
   input.addEventListener("input", () => {
@@ -7459,8 +7999,8 @@ function dataColMenuOpen(el, col, trigger) {
   if (col.sortable) {
     const now = st.sort && st.sort[0] === col.name ? st.sort[1] : null;
     for (const [label, icon, desc] of [
-      ["Sort ascending", "arrowUp", false],
-      ["Sort descending", "arrowDown", true],
+      [UI.t("table.sort_asc"), "arrowUp", false],
+      [UI.t("table.sort_desc"), "arrowDown", true],
     ]) {
       const btn = UI.glyph("button", `ui-table-colsort${now === desc ? " active" : ""}`, icon, 14);
       btn.type = "button";
@@ -7478,12 +8018,12 @@ function dataColMenuOpen(el, col, trigger) {
   const options = p.facets?.[col.name] || [];
   if (options.length) panel.append(dataColOptions(el, col, options, input));
   if (st.filters[col.name] || st.picks[col.name]?.length) {
-    const clear = item("Clear filter", UI.ICONS.x, "filter", [col.name, ""]);
+    const clear = item(UI.t("table.clear_filter"), UI.ICONS.x, "filter", [col.name, ""]);
     clear.addEventListener("click", () => UI.emit(el._node.id, "picks", [col.name, []]));
   }
   if (p.hide) {
     panel.append(UI.h("div", "ui-menu-sep"));
-    item("Hide column", p.menu_icons.hide, "hide", col.name, { disabled: names.length < 2 });
+    item(UI.t("table.hide_column"), p.menu_icons.hide, "hide", col.name, { disabled: names.length < 2 });
   }
   panel.showPopover();
 }
@@ -7597,7 +8137,7 @@ function dataTableHead(el) {
   if (p.checked != null) {
     const cell = UI.h("div", "ui-table-head-cell ui-table-check");
     cell.setAttribute("role", "columnheader");
-    t.all = dataCheckbox("Select all rows");
+    t.all = dataCheckbox(UI.t("table.select_all"));
     t.all.addEventListener("change", () => UI.emit(el._node.id, "check_all", t.all.checked));
     cell.append(t.all);
     t.head.append(cell);
@@ -7608,7 +8148,7 @@ function dataTableHead(el) {
   if (p.actions) {
     const cell = UI.h("div", "ui-table-head-cell");
     cell.setAttribute("role", "columnheader");
-    cell.setAttribute("aria-label", "Actions");
+    cell.setAttribute("aria-label", UI.t("table.actions"));
     t.head.append(cell);
   }
   // the open column menu stays attached to the new button of the same name
@@ -7683,7 +8223,7 @@ function dataTableRow(el, index, cells) {
   if (p.checked != null) {
     const cell = UI.h("div", "ui-table-cell ui-table-check");
     cell.setAttribute("role", "gridcell");
-    cell.append(dataCheckbox(`Select row ${index + 1}`));
+    cell.append(dataCheckbox(UI.t("table.select_row", { n: index + 1 })));
     row.append(cell);
   }
   for (const col of p.columns || []) row.append(dataTableCell(col, data[col.name]));
@@ -7692,7 +8232,7 @@ function dataTableRow(el, index, cells) {
     cell.setAttribute("role", "gridcell");
     const btn = UI.h("button", "ui-button ghost icon-only sm ui-table-actions-btn");
     btn.type = "button";
-    btn.setAttribute("aria-label", `Row ${index + 1} actions`);
+    btn.setAttribute("aria-label", UI.t("table.row_actions", { n: index + 1 }));
     btn.setAttribute("aria-haspopup", "menu");
     if (p.actions_icon) btn.append(UI.icon(p.actions_icon, 16));
     cell.append(btn);
@@ -8119,7 +8659,7 @@ function dataPaginationRender(el) {
     btn.dataset.page = String(target);
     el.append(btn);
   };
-  add("left", page - 1, "Previous page", page <= 1, false);
+  add("left", page - 1, UI.t("pagination.previous"), page <= 1, false);
   for (const item of dataPageList(page, pages)) {
     if (item === "…") {
       const dots = UI.h("span", "ui-page-dots");
@@ -8128,14 +8668,14 @@ function dataPaginationRender(el) {
       el.append(dots);
     } else add(String(item), item, null, false, item === page);
   }
-  add("right", page + 1, "Next page", page >= pages, false);
+  add("right", page + 1, UI.t("pagination.next"), page >= pages, false);
 }
 
 UI.kind("pagination", {
   leaf: true,
   create(_node) {
     const el = UI.h("nav", "ui-pagination");
-    el.setAttribute("aria-label", "Pagination");
+    el.setAttribute("aria-label", UI.t("pagination.label"));
     el.addEventListener("click", (ev) => {
       const btn = ev.target.closest("button[data-page]");
       if (!btn || btn.disabled) return;
@@ -8382,13 +8922,106 @@ UI.kind("tree", {
   },
 });
 
+// ---- src/kinds/diff-review.js
+// Diff review: the hunk header (Accept and Reject), the "+" button of a line and the comment threads. Python decides
+// what exists (hunks, comments) and checks every event; here it is only drawn. Used by diff.js through `UI.diffReview`.
+
+const DIFF_PLUS = '<path d="M5 12h14"/><path d="M12 5v14"/>';
+const DIFF_BADGE = { accepted: "Accepted", rejected: "Rejected" };
+
+/** The decision button of a hunk header: an icon with a name for assistive technology. */
+function diffDecide(ctx, row, name, icon, label) {
+  const btn = UI.glyph("button", `ui-diff-decide ${name}`, icon, 14);
+  btn.type = "button";
+  btn.title = label;
+  btn.setAttribute("aria-label", `${label} hunk ${row.g + 1}`);
+  btn.setAttribute("aria-pressed", String(row.state === `${name}ed`));
+  btn.addEventListener("click", () => UI.emit(ctx.id, name, row.g));
+  return btn;
+}
+
+/** Shows or hides the lines of a decided hunk (they start hidden). */
+function diffFold(ctx, row, bar) {
+  const toggle = UI.glyph("button", "ui-diff-hunk-toggle", "right", 14);
+  toggle.type = "button";
+  toggle.setAttribute("aria-label", `Show hunk ${row.g + 1}`);
+  toggle.setAttribute("aria-expanded", "false");
+  toggle.addEventListener("click", () => {
+    const open = toggle.getAttribute("aria-expanded") !== "true";
+    toggle.setAttribute("aria-expanded", String(open));
+    toggle.classList.toggle("open", open);
+    for (const tr of ctx.body.querySelectorAll(`[data-hunk="${row.g}"]`)) tr.hidden = !open;
+  });
+  bar.append(toggle);
+}
+
+/** The hunk header row: `@@ -a,b +c,d @@`, the decision badge and the buttons Python asked for. */
+function diffHunkRow(row, ctx) {
+  const tr = UI.h("tr", "ui-diff-hunk");
+  const td = UI.h("td");
+  td.colSpan = ctx.split ? 4 : 3;
+  const bar = UI.h("div", "ui-diff-hunk-bar");
+  if (row.state) diffFold(ctx, row, bar);
+  bar.append(UI.h("span", "ui-diff-hunk-head", row.head));
+  if (row.state) bar.append(UI.h("span", `ui-diff-badge ${row.state}`, DIFF_BADGE[row.state]));
+  const buttons = UI.h("span", "ui-diff-hunk-actions");
+  if (ctx.accept) buttons.append(diffDecide(ctx, row, "accept", "check", "Accept"));
+  if (ctx.reject) buttons.append(diffDecide(ctx, row, "reject", "x", "Reject"));
+  bar.append(buttons);
+  td.append(bar);
+  tr.append(td);
+  return tr;
+}
+
+/** The "+" of a line, shown on hover and on focus; `null` when the app has no `on_comment`. */
+function diffAdd(ctx, side, line) {
+  if (!ctx.comment || line == null) return null;
+  const btn = UI.h("button", "ui-diff-add-comment");
+  btn.type = "button";
+  btn.setAttribute("aria-label", `Comment on ${side} line ${line}`);
+  btn.append(UI.icon(DIFF_PLUS, 12));
+  btn.addEventListener("click", () => UI.emit(ctx.id, "comment", [side, line]));
+  return btn;
+}
+
+function diffComment(item) {
+  const box = UI.h("div", "ui-diff-comment");
+  const head = UI.h("div", "ui-diff-comment-head");
+  if (item.author) head.append(UI.h("span", "ui-diff-comment-author", item.author));
+  if (item.time) head.append(UI.h("span", "ui-diff-comment-time", item.time));
+  const body = UI.h("div", "ui-diff-comment-body");
+  if (item.html)
+    body.innerHTML = item.html; // the lib's sanitised Markdown
+  else body.textContent = item.text;
+  box.append(head, body);
+  return box;
+}
+
+/** The row under a line with its comments. `cells`: [colspan, side or null] per cell (null takes every side). */
+function diffThread(items, cells, hunk) {
+  if (!items?.length) return [];
+  const tr = UI.h("tr", "ui-diff-thread");
+  for (const [span, side] of cells) {
+    const td = UI.h("td");
+    td.colSpan = span;
+    td.append(...items.filter((c) => !side || c.side === side).map(diffComment));
+    tr.append(td);
+  }
+  if (hunk != null) tr.dataset.hunk = hunk;
+  return [tr];
+}
+
+UI.diffReview = { hunkRow: diffHunkRow, add: diffAdd, thread: diffThread };
+
 // ---- src/kinds/diff.js
 // Diff: Python computes the lines (ctx, del, add, fold) with the code already escaped and highlighted; here it is only drawn.
 
 const DIFF_SIGN = { add: "+", del: "−", ctx: "" };
 
-function diffNum(n, cls) {
-  return UI.h("td", `ui-diff-num ${cls}`, n == null ? "" : String(n));
+function diffNum(n, cls, add = null) {
+  const td = UI.h("td", `ui-diff-num ${cls}`, n == null ? "" : String(n));
+  if (add) td.append(add);
+  return td;
 }
 
 function diffCode(row, cls) {
@@ -8397,13 +9030,17 @@ function diffCode(row, cls) {
   return td;
 }
 
-/** A line in unified mode: old number, new number, sign and code. */
-function unifiedRow(row) {
+/** A line in unified mode: old number, new number, sign and code, then its comments. The "+" is on the side it names. */
+function unifiedRow(row, ctx) {
+  if (row.k === "hunk") return [UI.diffReview.hunkRow(row, ctx)];
   const tr = UI.h("tr", `ui-diff-row ${row.k}`);
   const code = diffCode(row, row.k);
   code.dataset.sign = DIFF_SIGN[row.k];
-  tr.append(diffNum(row.a, row.k), diffNum(row.b, row.k), code);
-  return tr;
+  const side = row.k === "del" ? "old" : "new";
+  const num = (n, of) => diffNum(n, row.k, of === side ? UI.diffReview.add(ctx, side, n) : null);
+  tr.append(num(row.a, "old"), num(row.b, "new"), code);
+  if (row.g != null) tr.dataset.hunk = row.g;
+  return [tr, ...UI.diffReview.thread(row.t, [[3, null]], row.g)];
 }
 
 /** Side by side: each block of removals is paired, line by line, with the additions right after it. */
@@ -8411,8 +9048,8 @@ function splitRows(rows) {
   const out = [];
   for (let i = 0; i < rows.length; ) {
     const row = rows[i];
-    if (row.k === "ctx") {
-      out.push([row, row]);
+    if (row.k === "ctx" || row.k === "hunk") {
+      out.push(row.k === "hunk" ? row : [row, row]);
       i++;
       continue;
     }
@@ -8425,35 +9062,55 @@ function splitRows(rows) {
   return out;
 }
 
-function splitCell(row, side) {
+function splitCell(row, side, ctx) {
   const kind = row ? (row.k === "ctx" ? "ctx" : row.k) : "empty";
-  const cells = [diffNum(row && (side === 0 ? row.a : row.b), kind), diffCode(row ?? { h: "" }, kind)];
+  const n = row && (side === 0 ? row.a : row.b);
+  const add = row && UI.diffReview.add(ctx, side === 0 ? "old" : "new", n);
+  const cells = [diffNum(n, kind, add), diffCode(row ?? { h: "" }, kind)];
   if (row) cells[1].dataset.sign = DIFF_SIGN[row.k];
   return cells;
 }
 
-function splitRow([left, right]) {
+/** A pair of lines side by side, then the comments of each side under its half. */
+function splitRow(pair, ctx) {
+  if (!Array.isArray(pair)) return [UI.diffReview.hunkRow(pair, ctx)];
+  const [left, right] = pair;
   const tr = UI.h("tr", "ui-diff-row");
-  tr.append(...splitCell(left, 0), ...splitCell(right, 1));
-  return tr;
+  tr.append(...splitCell(left, 0, ctx), ...splitCell(right, 1, ctx));
+  const hunk = (left ?? right).g;
+  if (hunk != null) tr.dataset.hunk = hunk;
+  const notes = [...(left?.t ?? []), ...(left === right ? [] : (right?.t ?? []))];
+  return [
+    tr,
+    ...UI.diffReview.thread(
+      notes,
+      [
+        [2, "old"],
+        [2, "new"],
+      ],
+      hunk,
+    ),
+  ];
 }
 
 /** <tr> rows of a sequence (without folds): unified or side by side. */
-function diffLines(rows, split) {
-  return split ? splitRows(rows).map(splitRow) : rows.map(unifiedRow);
+function diffLines(rows, ctx) {
+  return ctx.split
+    ? splitRows(rows).flatMap((pair) => splitRow(pair, ctx))
+    : rows.flatMap((row) => unifiedRow(row, ctx));
 }
 
 /** The fold "N equal lines": on click it turns into the lines themselves. */
-function foldRow(row, split) {
+function foldRow(row, ctx) {
   const tr = UI.h("tr", "ui-diff-fold");
   const td = UI.h("td");
-  td.colSpan = split ? 4 : 3;
+  td.colSpan = ctx.split ? 4 : 3;
   const btn = UI.h("button", "ui-diff-fold-btn");
   btn.type = "button";
   btn.append(UI.icon(UI.ICONS.updown, 14), UI.h("span", "", `${row.n} ${row.n === 1 ? "equal line" : "equal lines"}`));
   btn.setAttribute("aria-expanded", "false");
   btn.addEventListener("click", () => {
-    const lines = diffLines(row.rows, split);
+    const lines = diffLines(row.rows, ctx);
     tr.replaceWith(...lines);
     lines[0]?.setAttribute("tabindex", "-1");
     lines[0]?.focus(); // the button goes away: focus moves to the first revealed line
@@ -8484,21 +9141,26 @@ UI.kind("diff", {
   leaf: true,
   create(node) {
     const p = node.p;
-    const split = p.mode === "split";
+    const ctx = { split: p.mode === "split", id: node.id, accept: p.accept, reject: p.reject, comment: p.comment };
     const el = UI.h("div", "ui-diff");
     if (p.wrap) el.classList.add("wrap");
-    if (split) el.classList.add("split");
+    if (ctx.split) el.classList.add("split");
     const table = UI.h("table", "ui-diff-table");
     const body = UI.h("tbody");
+    ctx.body = body;
     let run = []; // lines between folds: the removal/addition pairing of side by side needs to see them together
     for (const row of [...p.rows, null]) {
       if (row && row.k !== "fold") {
         run.push(row);
         continue;
       }
-      body.append(...diffLines(run, split));
+      body.append(...diffLines(run, ctx));
       run = [];
-      if (row) body.append(foldRow(row, split));
+      if (row) body.append(foldRow(row, ctx));
+    }
+    for (const row of p.rows) {
+      if (row.k === "hunk" && row.state)
+        for (const tr of body.querySelectorAll(`[data-hunk="${row.g}"]`)) tr.hidden = true;
     }
     table.append(body);
     const scroll = UI.h("div", "ui-diff-scroll");
@@ -8518,7 +9180,7 @@ function renderTabButtons(el, node) {
   const p = node.p;
   const tabs = p.tabs || [];
   el._tablist.replaceChildren();
-  el._tablist.setAttribute("aria-label", p.label || "Tabs");
+  el._tablist.setAttribute("aria-label", p.label || UI.t("tabs.label"));
   tabs.forEach(([id, label, opts], index) => {
     const btn = UI.h("button", "ui-tab");
     if (opts?.icon) btn.append(UI.icon(opts.icon, 16));
@@ -8834,7 +9496,7 @@ const ATTRIBUTION =
 function drawMarkers(el) {
   el._layer.clearLayers();
   el._view.markers.forEach(([lat, lon, label], index) => {
-    const marker = L.marker([lat, lon], { title: label || undefined, alt: label || "Marker" });
+    const marker = L.marker([lat, lon], { title: label || undefined, alt: label || UI.t("map.marker") });
     if (label) marker.bindPopup(UI.h("span", "", label)); // element, not string: the text does not become HTML
     marker.on("click", () => UI.emit(el._node.id, "marker", index));
     el._layer.addLayer(marker);
@@ -8859,7 +9521,7 @@ UI.kind("map", {
   create(node) {
     const el = UI.h("div", "ui-map");
     el.setAttribute("role", "region");
-    el.setAttribute("aria-label", node.p.label || "Map");
+    el.setAttribute("aria-label", node.p.label || UI.t("map.label"));
     el._view = { center: node.p.center, zoom: node.p.zoom, markers: node.p.markers || [] };
     UI.load("leaflet")
       .then(() => startMap(el))
@@ -8868,7 +9530,7 @@ UI.kind("map", {
   },
   update(el, prop, value) {
     if (prop === "label") {
-      el.setAttribute("aria-label", value || "Map");
+      el.setAttribute("aria-label", value || UI.t("map.label"));
       return true;
     }
     if (!["center", "zoom", "markers"].includes(prop)) return false;
@@ -8922,7 +9584,7 @@ function emojiTabs(el, st) {
   const p = el._node.p;
   el._tabs.replaceChildren();
   const tabs = p.groups.map((g, i) => [i, g.icon, g.title]);
-  if (p.recent.length) tabs.unshift(["recent", p.clock, "Recent"]);
+  if (p.recent.length) tabs.unshift(["recent", p.clock, UI.t("emoji.recent")]);
   for (const [id, icon, title] of tabs) {
     const btn = UI.h("button", "ui-emoji-tab");
     btn.type = "button";
@@ -8968,15 +9630,15 @@ UI.kind("emoji-panel", {
     el._node = node;
     const search = UI.h("input", "ui-emoji-search");
     search.type = "search";
-    search.placeholder = "Search emoji";
+    search.placeholder = UI.t("emoji.search");
     search.maxLength = EMOJI_MAX_QUERY;
-    search.setAttribute("aria-label", "Search emoji");
+    search.setAttribute("aria-label", UI.t("emoji.search"));
     el._tabs = UI.h("div", "ui-emoji-tabs");
     el._tabs.setAttribute("role", "tablist");
     el._grid = UI.h("div", "ui-emoji-grid");
     el._grid.setAttribute("role", "listbox");
     el._grid.setAttribute("aria-label", p.label);
-    el._empty = UI.h("p", "ui-emoji-empty", "No emoji found");
+    el._empty = UI.h("p", "ui-emoji-empty", UI.t("emoji.none"));
     el._empty.setAttribute("role", "status");
     el.append(search, el._tabs, el._grid, el._empty);
     const st = { query: "", tab: p.recent.length ? "recent" : 0 };
@@ -9049,16 +9711,16 @@ UI.evcPointer = (el, chip, down) => {
 // EventCalendar: a month or a week of days with events that open, move to another day and add.
 // The pointer drag is in event-calendar-drag.js.
 
-const EVC_TITLE = new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric" });
-const EVC_SHORT = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" });
-const EVC_WEEKDAY = new Intl.DateTimeFormat("en-GB", { weekday: "short" });
-const EVC_LONG = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+const EVC_TITLE = (date) => UI.fmt.date(date, "month_year");
+const EVC_SHORT = (date) => UI.fmt.date(date, "day_month");
+const EVC_WEEKDAY = (date) => UI.locale.weekdays_short[(date.getDay() + 6) % 7];
+const EVC_LONG = (date) => UI.fmt.date(date, "full");
 const EVC_MAX_SPAN = 62; // days of a long event that are drawn
 const EVC_SETTLE = 600; // ms until the calendar goes back to Python's events, if it did not answer a move
 const EVC_STEPS = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 };
 
 const evcDay = (text) => calParse(text.slice(0, 10));
-const evcTime = (text) => (text.length > 10 ? text.slice(11, 16) : "");
+const evcTime = (text) => (text.length > 10 ? UI.fmt.time(text) : "");
 const evcShift = (text, days) => calIso(calAddDays(evcDay(text), days)) + text.slice(10);
 
 // The first day drawn and how many weeks: the month with its edge days, or the week of the focus day.
@@ -9083,7 +9745,7 @@ function evcByDay(events, range) {
       if (iso >= first && iso <= last) map.set(iso, [...(map.get(iso) || []), ev]);
     }
   }
-  const order = (ev) => `${ev.start.length > 10 ? `1${evcTime(ev.start)}` : "0"}${ev.title}`;
+  const order = (ev) => `${ev.start.length > 10 ? `1${ev.start.slice(11, 16)}` : "0"}${ev.title}`;
   for (const list of map.values()) list.sort((a, b) => order(a).localeCompare(order(b)));
   return map;
 }
@@ -9098,9 +9760,9 @@ function evcChip(el, ev, iso) {
   const time = evcTime(ev.start);
   if (time) chip.append(UI.h("span", "ui-evcal-time", time));
   chip.append(UI.h("span", "ui-evcal-name", ev.title));
-  chip.setAttribute("aria-label", `${ev.title}, ${EVC_LONG.format(calParse(iso))}${time ? `, ${time}` : ""}`);
+  chip.setAttribute("aria-label", `${ev.title}, ${EVC_LONG(calParse(iso))}${time ? `, ${time}` : ""}`);
   if (p.movable) {
-    chip.setAttribute("aria-roledescription", "draggable event");
+    chip.setAttribute("aria-roledescription", UI.t("calendar.draggable"));
     chip.addEventListener("pointerdown", (down) => UI.evcPointer(el, chip, down));
   }
   chip.addEventListener("click", (e) => {
@@ -9132,8 +9794,11 @@ function evcCell(el, date, evs) {
   cell.dataset.iso = iso;
   cell.tabIndex = iso === calIso(st.focus) ? 0 : -1;
   cell.classList.toggle("outside", st.view === "month" && date.getMonth() !== st.focus.getMonth());
-  cell.setAttribute("aria-label", `${EVC_LONG.format(date)}${evs.length ? `, ${evs.length} events` : ""}`);
-  const num = UI.h("span", "ui-evcal-num", date.getDate() === 1 ? EVC_SHORT.format(date) : String(date.getDate()));
+  cell.setAttribute(
+    "aria-label",
+    `${EVC_LONG(date)}${evs.length ? `, ${UI.t("calendar.events", { count: evs.length })}` : ""}`,
+  );
+  const num = UI.h("span", "ui-evcal-num", date.getDate() === 1 ? EVC_SHORT(date) : String(date.getDate()));
   if (iso === calIso(new Date())) {
     num.classList.add("today");
     cell.setAttribute("aria-current", "date");
@@ -9143,7 +9808,8 @@ function evcCell(el, date, evs) {
   const list = UI.h("div", "ui-evcal-events");
   list.append(...shown.map((ev) => evcChip(el, ev, iso)));
   if (evs.length > shown.length) list.append(evcMore(el, iso, `+${evs.length - shown.length} more`));
-  else if (st.view === "month" && open && evs.length > p.max_events) list.append(evcMore(el, iso, "Show less"));
+  else if (st.view === "month" && open && evs.length > p.max_events)
+    list.append(evcMore(el, iso, UI.t("calendar.show_less")));
   cell.append(num, list);
   cell.addEventListener("click", () => {
     st.focus = date;
@@ -9154,9 +9820,9 @@ function evcCell(el, date, evs) {
 }
 
 function evcTitle(st, range) {
-  if (st.view === "month") return EVC_TITLE.format(st.focus);
+  if (st.view === "month") return EVC_TITLE(st.focus);
   const end = calAddDays(range.start, 6);
-  return `${EVC_SHORT.format(range.start)} – ${EVC_SHORT.format(end)} ${end.getFullYear()}`;
+  return `${EVC_SHORT(range.start)} – ${EVC_SHORT(end)} ${end.getFullYear()}`;
 }
 
 function evcFocused(el) {
@@ -9177,7 +9843,7 @@ function evcRender(el, want = evcFocused(el)) {
   for (const btn of el._views) btn.setAttribute("aria-pressed", String(btn.dataset.view === st.view));
   el._body.dataset.view = st.view;
   const heads = Array.from({ length: 7 }, (_, i) => {
-    const th = UI.h("div", "ui-evcal-weekday", EVC_WEEKDAY.format(calAddDays(range.start, i)));
+    const th = UI.h("div", "ui-evcal-weekday", EVC_WEEKDAY(calAddDays(range.start, i)));
     th.setAttribute("role", "columnheader");
     return th;
   });
@@ -9257,7 +9923,7 @@ function evcMoveBy(el, id, fromIso, days) {
   );
   st.focus = calParse(toIso);
   evcRender(el, { id, iso: toIso });
-  el._live.textContent = `${ev.title} moved to ${EVC_LONG.format(calParse(toIso))}.`;
+  el._live.textContent = UI.t("calendar.event_moved", { title: ev.title, date: UI.fmt.date(toIso, "full") });
   clearTimeout(el._settle);
   el._settle = setTimeout(() => {
     st.events = el._node.p.events;
@@ -9270,20 +9936,24 @@ function evcHead(el) {
   const prev = UI.glyph("button", "ui-calendar-nav", "left");
   const next = UI.glyph("button", "ui-calendar-nav", "right");
   prev.type = next.type = "button";
-  prev.setAttribute("aria-label", "Previous");
-  next.setAttribute("aria-label", "Next");
+  prev.setAttribute("aria-label", UI.t("common.previous"));
+  next.setAttribute("aria-label", UI.t("common.next"));
   prev.addEventListener("click", () => evcNav(el, -1));
   next.addEventListener("click", () => evcNav(el, 1));
-  const today = UI.h("button", "ui-button outline sm", "Today");
+  const today = UI.h("button", "ui-button outline sm", UI.t("calendar.today"));
   today.type = "button";
   today.addEventListener("click", () => evcGo(el, new Date()));
   el._title = UI.h("h2", "ui-evcal-heading");
   el._title.setAttribute("aria-live", "polite");
   const views = UI.h("div", "ui-evcal-views");
   views.setAttribute("role", "group");
-  views.setAttribute("aria-label", "View");
+  views.setAttribute("aria-label", UI.t("calendar.view"));
   el._views = ["month", "week"].map((view) => {
-    const btn = UI.h("button", "ui-button outline sm", view === "month" ? "Month" : "Week");
+    const btn = UI.h(
+      "button",
+      "ui-button outline sm",
+      view === "month" ? UI.t("calendar.month_view") : UI.t("calendar.week_view"),
+    );
     btn.type = "button";
     btn.dataset.view = view;
     btn.addEventListener("click", () => {
@@ -9306,14 +9976,14 @@ UI.kind("eventcalendar", {
     el._evc = {
       events: p.events,
       view: p.view,
-      first: p.first_day || 0,
+      first: p.first_day ?? 0,
       focus: (p.day && calParse(p.day)) || new Date(),
       expanded: new Set(),
       byDay: new Map(),
     };
     el._body = UI.h("div", "ui-evcal-grid");
     el._body.setAttribute("role", "grid");
-    el._body.setAttribute("aria-label", p.label || "Calendar");
+    el._body.setAttribute("aria-label", p.label || UI.t("calendar.label"));
     el._live = UI.h("div", "ui-evcal-live");
     el._live.setAttribute("aria-live", "assertive");
     el.append(evcHead(el), el._body, el._live);
@@ -9328,9 +9998,9 @@ UI.kind("eventcalendar", {
       st.events = value;
     } else if (prop === "view") st.view = value;
     else if (prop === "day") st.focus = (value && calParse(value)) || st.focus;
-    else if (prop === "first_day") st.first = value || 0;
+    else if (prop === "first_day") st.first = value ?? 0;
     else if (!["max_events", "movable", "openable", "creatable", "label"].includes(prop)) return false;
-    el._body.setAttribute("aria-label", node.p.label || "Calendar");
+    el._body.setAttribute("aria-label", node.p.label || UI.t("calendar.label"));
     evcRender(el);
     return true;
   },
@@ -9385,7 +10055,7 @@ UI.kind("banner", {
     if ((node.on || []).includes("close")) {
       const close = UI.h("button", "ui-banner-close");
       close.type = "button";
-      close.setAttribute("aria-label", p.close_label || "Close alert");
+      close.setAttribute("aria-label", p.close_label || UI.t("alert.close"));
       close.append(UI.icon('<path d="M18 6 6 18"/><path d="m6 6 12 12"/>', 16));
       close.addEventListener("click", () => UI.emit(el._node.id, "close"));
       el.append(close);
@@ -9434,7 +10104,7 @@ const DROP_NATIVE = location.protocol === "file:"; // only native receives the r
 
 function paintFileDrop(el, p) {
   const over = el.hasAttribute("data-over");
-  el._title.textContent = over ? "Drop to upload" : (p.title ?? "");
+  el._title.textContent = over ? UI.t("upload.drop") : (p.title ?? "");
   el._desc.textContent = p.description ?? "";
   el._desc.hidden = over || !p.description;
   el.disabled = !!p.disabled;
@@ -9468,7 +10138,7 @@ function wireFileDrop(el) {
     setOver(false);
     if (DROP_NATIVE || el.disabled) return;
     if (UI.webRead.on(el)) UI.webRead.send(el, [...ev.dataTransfer.files]);
-    else UI.toast({ text: "Dropping a file only works in the native app", description: "Click to choose." });
+    else UI.toast({ text: UI.t("upload.web_drop"), description: UI.t("upload.web_drop_hint") });
   });
 }
 
@@ -9531,7 +10201,7 @@ function flowSettle(el) {
     el._selN = new Set([...el._selN].filter((id) => el._m.nodes.some((n) => n.id === id)));
     el._selE = new Set([...el._selE].filter((id) => el._m.edges.some((e) => e.id === id)));
     flowRender(el);
-    flowSay(el, "Change refused: the flow went back to what Python has.");
+    flowSay(el, UI.t("flow.change_refused"));
   }, FLOW_SETTLE);
 }
 
@@ -9556,7 +10226,7 @@ function flowAddNode(el, model, at) {
   flowCommit(el, before);
   flowSelect(el, [id]);
   el._cards.get(id)?.focus({ preventScroll: true });
-  flowSay(el, `Node added: ${title}`);
+  flowSay(el, UI.t("flow.node_added", { title }));
 }
 
 /** The center of the view, in the world, minus half a card: where the node of the "Add" button is born. */
@@ -9575,7 +10245,7 @@ function flowAddMenu(el, at, point) {
   const panel = UI.h("div", "ui-menu ui-flow-menu");
   panel.setAttribute("popover", "auto");
   panel.setAttribute("role", "menu");
-  panel.setAttribute("aria-label", "Add node");
+  panel.setAttribute("aria-label", UI.t("flow.add_node"));
   panel._trigger = el._addBtn;
   panel._items = models.map((model) => {
     const item = UI.h("button", "ui-menu-item");
@@ -9627,11 +10297,11 @@ function flowRename(el, id) {
   const title = el._cards.get(id)?.querySelector(".ui-flow-title");
   const node = el._by.get(id);
   if (!el._node.p.editable || !title) return;
-  const input = flowField(`Title of ${node.title}`, node.title, (value, keys) => {
+  const input = flowField(UI.t("flow.title_of", { title: node.title }), node.title, (value, keys) => {
     const before = flowSnapshot(el);
     if (value) node.title = value;
     flowRender(el);
-    if (value && flowCommit(el, before)) flowSay(el, `Node renamed: ${value}`);
+    if (value && flowCommit(el, before)) flowSay(el, UI.t("flow.node_renamed", { title: value }));
     if (keys) el._cards.get(id)?.focus({ preventScroll: true });
   });
   title.replaceWith(input);
@@ -9644,12 +10314,13 @@ function flowEditLabel(el, edgeId) {
   if (!el._node.p.editable || !edge) return;
   const [a, b] = flowEdgePoints(el, edge);
   const { mid } = flowCurve(a, b);
-  const input = flowField("Wire label", edge.label, (value, keys) => {
+  const input = flowField(UI.t("flow.wire_label"), edge.label, (value, keys) => {
     const before = flowSnapshot(el);
     input.remove();
     if (value !== null) edge.label = value;
     flowPaint(el, keys && edgeId);
-    if (value !== null && flowCommit(el, before)) flowSay(el, value ? `Wire label: ${value}` : "Label removed");
+    if (value !== null && flowCommit(el, before))
+      flowSay(el, value ? UI.t("flow.wire_labelled", { label: value }) : UI.t("flow.label_removed"));
   });
   input.classList.add("ui-flow-label-input");
   input.style.left = `${mid.x}px`;
@@ -9718,7 +10389,7 @@ function flowLinkShow(el) {
   flowPortEl(el, to.id, to.port)?.classList.add("hot");
   const from = UI.flow.portAt(el, src, src.outputs.indexOf(sp), src.outputs.length, true);
   UI.flow.ghost(el, from, UI.flow.portAt(el, dst, dst.inputs.indexOf(to.port), dst.inputs.length, false));
-  UI.flow.say(el, `Target ${i + 1} of ${cands.length}: ${dst.title}. Enter links, Tab switches, Esc cancels`);
+  UI.flow.say(el, UI.t("flow.target", { at: i + 1, total: cands.length, title: dst.title }));
 }
 
 function flowLinkStart(el, id) {
@@ -9731,7 +10402,7 @@ function flowLinkStart(el, id) {
       const edge = { source: id, source_port: sp, target: n.id, target_port: port };
       if (sp && !UI.flow.linkError(el._m, edge)) cands.push({ id: n.id, port });
     }
-  if (!cands.length) return UI.flow.say(el, `${src.title} has no possible target`);
+  if (!cands.length) return UI.flow.say(el, UI.t("flow.no_target", { title: src.title }));
   el._link = { id, sp, cands, i: 0 };
   flowLinkShow(el);
 }
@@ -9742,7 +10413,7 @@ function flowLinkEnd(el, confirm) {
   for (const p of el._stage.querySelectorAll(".ui-flow-port.hot")) p.classList.remove("hot");
   UI.flow.ghost(el);
   if (confirm) UI.flow.addEdge(el, id, sp, cands[i].id, cands[i].port);
-  else UI.flow.say(el, "Link cancelled");
+  else UI.flow.say(el, UI.t("flow.link_cancelled"));
   el._cards.get(id)?.focus({ preventScroll: true });
 }
 
@@ -9819,20 +10490,20 @@ function flowSvg(tag, attrs = {}) {
 function flowLinkError(m, edge) {
   const src = m.nodes.find((n) => n.id === edge.source);
   const dst = m.nodes.find((n) => n.id === edge.target);
-  if (!src || !dst) return "the wire links a node that does not exist";
-  if (!src.outputs.includes(edge.source_port) || !dst.inputs.includes(edge.target_port)) return "port does not exist";
-  if (edge.source === edge.target) return "a node cannot link to itself";
+  if (!src || !dst) return UI.t("flow.error.node");
+  if (!src.outputs.includes(edge.source_port) || !dst.inputs.includes(edge.target_port)) return UI.t("flow.error.port");
+  if (edge.source === edge.target) return UI.t("flow.error.self");
   const same = (e) =>
     e.source === edge.source &&
     e.source_port === edge.source_port &&
     e.target === edge.target &&
     e.target_port === edge.target_port;
-  if (m.edges.some(same)) return "that link already exists";
+  if (m.edges.some(same)) return UI.t("flow.error.dup");
   const seen = new Set();
   const todo = [edge.target];
   while (todo.length) {
     const here = todo.pop();
-    if (here === edge.source) return "that link would close a cycle";
+    if (here === edge.source) return UI.t("flow.error.cycle");
     if (seen.has(here)) continue;
     seen.add(here);
     for (const e of m.edges) if (e.source === here) todo.push(e.target);
@@ -9875,7 +10546,10 @@ function flowDrawWires(el) {
     wire.classList.toggle("selected", el._selE.has(edge.id));
     const title = `${el._by.get(edge.source).title} → ${el._by.get(edge.target).title}`;
     const hit = flowSvg("path", { d, class: "ui-flow-hit", tabindex: 0, role: "button" });
-    hit.setAttribute("aria-label", `Link from ${title}${edge.label ? `: ${edge.label}` : ""}`);
+    hit.setAttribute(
+      "aria-label",
+      UI.t(edge.label ? "flow.link_from_label" : "flow.link_from", { title, label: edge.label }),
+    );
     wire.append(
       flowSvg("path", { d, class: "ui-flow-line" }),
       flowSvg("path", { d: arrow, class: "ui-flow-tip" }),
@@ -10043,7 +10717,7 @@ function flowCard(el, n) {
   if (el._node.p.runnable) {
     const run = UI.h("button", "ui-flow-run");
     run.type = "button";
-    run.setAttribute("aria-label", `Run ${n.title}`);
+    run.setAttribute("aria-label", UI.t("flow.run", { title: n.title }));
     run.append(UI.icon(el._node.p.icons.play, 12));
     run.addEventListener("click", () => UI.emit(el._node.id, "run", n.id));
     head.append(run);
@@ -10150,7 +10824,7 @@ function flowDelete(el) {
 function flowAddEdge(el, source, sp, target, tp) {
   const edge = { id: "", source, target, source_port: sp, target_port: tp, label: "" };
   const why = UI.flow.linkError(el._m, edge);
-  if (why) return flowSay(el, `Link refused: ${why}`);
+  if (why) return flowSay(el, UI.t("flow.refused", { why }));
   const used = new Set(el._m.edges.map((e) => e.id));
   let n = el._m.edges.length + 1;
   while (used.has(`e${n}`)) n++;
@@ -10159,7 +10833,7 @@ function flowAddEdge(el, source, sp, target, tp) {
   el._m.edges.push(edge);
   flowPaint(el);
   flowCommit(el, before);
-  flowSay(el, `Linked: ${el._by.get(source).title} to ${el._by.get(target).title}`);
+  flowSay(el, UI.t("flow.linked", { from: el._by.get(source).title, to: el._by.get(target).title }));
 }
 
 // ---------------------------------------------------------------- pointer
@@ -10324,16 +10998,16 @@ function flowButton(label, child, onClick) {
 
 function flowChrome(el, icons) {
   const bar = UI.h("div", "ui-flow-controls");
-  el._pct = flowButton("Zoom 100%", "100%", () => {
+  el._pct = flowButton(UI.t("flow.zoom_reset"), "100%", () => {
     el._touched = true;
     UI.viewport.zoomAt(el._v, el._box.width / 2, el._box.height / 2, 1 / el._v.k);
     flowApplyView(el);
   });
   bar.append(
-    flowButton("Zoom out", UI.icon(icons.minus, 14), () => flowZoomBy(el, 1 / FLOW_ZOOM_STEP)),
+    flowButton(UI.t("common.zoom_out"), UI.icon(icons.minus, 14), () => flowZoomBy(el, 1 / FLOW_ZOOM_STEP)),
     el._pct,
-    flowButton("Zoom in", UI.icon(icons.plus, 14), () => flowZoomBy(el, FLOW_ZOOM_STEP)),
-    flowButton("Fit to screen", UI.icon(icons.maximize, 14), () => flowFit(el)),
+    flowButton(UI.t("common.zoom_in"), UI.icon(icons.plus, 14), () => flowZoomBy(el, FLOW_ZOOM_STEP)),
+    flowButton(UI.t("flow.fit"), UI.icon(icons.maximize, 14), () => flowFit(el)),
   );
   const mini = UI.h("div", "ui-flow-mini");
   el._miniSvg = UI.flow.svg("svg", { width: UI.flow.mini[0], height: UI.flow.mini[1], "aria-hidden": "true" });
@@ -10355,13 +11029,13 @@ function flowChrome(el, icons) {
   return [bar, mini];
 }
 
-/** "Add" button (only with `palette`): opens the model menu; the node is born at the center of the view. */
+/** UI.t("common.add") button (only with `palette`): opens the model menu; the node is born at the center of the view. */
 function flowAddBar(el) {
   const bar = UI.h("div", "ui-flow-addbar");
   const btn = UI.h("button", "ui-flow-btn");
   btn.type = "button";
   btn.setAttribute("aria-haspopup", "menu");
-  btn.append(UI.icon(el._node.p.icons.plus, 14), UI.h("span", "", "Add"));
+  btn.append(UI.icon(el._node.p.icons.plus, 14), UI.h("span", "", UI.t("common.add")));
   btn.addEventListener("click", () => flowAddMenu(el));
   el._addBtn = btn;
   bar.hidden = !el._node.p.editable;
@@ -10409,7 +11083,7 @@ UI.kind("flow", {
   create(node) {
     const el = UI.h("div", "ui-flow");
     const p = node.p;
-    el.setAttribute("aria-label", p.label || "Flow editor");
+    el.setAttribute("aria-label", p.label || UI.t("flow.label"));
     Object.assign(el, { _m: { nodes: structuredClone(p.nodes), edges: structuredClone(p.edges) } });
     Object.assign(el, { _v: UI.viewport.make(), _size: new Map(), _box: { width: 0, height: 0 } });
     Object.assign(el, { _selN: new Set(), _selE: new Set(), _undo: [], _redo: [], _lastSel: null });
@@ -10591,7 +11265,7 @@ function inputAction(label, glyph, onClick) {
 /** Eye (password), × (clearable) and right icon; returns the `sync` that shows/hides the ×. */
 function inputExtras(box, input, p, out) {
   const clear = p.clearable
-    ? inputAction("Clear", UI.ICONS.x, () => {
+    ? inputAction(UI.t("common.clear"), UI.ICONS.x, () => {
         input.value = "";
         out.schedule();
         out.flush();
@@ -10604,10 +11278,10 @@ function inputExtras(box, input, p, out) {
   };
   if (clear) box.append(clear);
   if (p.type === "password") {
-    const eye = inputAction("Show password", EYE.on, () => {
+    const eye = inputAction(UI.t("form.reveal"), EYE.on, () => {
       const show = input.type === "password";
       input.type = show ? "text" : "password";
-      eye.setAttribute("aria-label", show ? "Hide password" : "Show password");
+      eye.setAttribute("aria-label", show ? UI.t("form.conceal") : UI.t("form.reveal"));
       eye.setAttribute("aria-pressed", String(show));
       eye.replaceChildren(UI.icon(show ? EYE.off : EYE.on, 14));
     });
@@ -11328,7 +12002,7 @@ function galleryCard(el, item) {
 
 function galleryRender(el) {
   const p = el._node.p;
-  el.setAttribute("aria-label", p.label || "Gallery");
+  el.setAttribute("aria-label", p.label || UI.t("gallery.label"));
   el.replaceChildren(...p.items.map((item) => galleryCard(el, item)));
 }
 
@@ -11450,7 +12124,7 @@ const GANTT_PROPS = ["tasks", "start", "end", "scale", "today", "editable", "ope
 const ganttDay = (iso) => Math.round(Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)) / GANTT_MS);
 const ganttDate = (day) => new Date(day * GANTT_MS);
 const ganttIso = (day) => ganttDate(day).toISOString().slice(0, 10);
-const ganttFmt = (day, options) => ganttDate(day).toLocaleDateString(undefined, { timeZone: "UTC", ...options });
+const ganttFmt = (day, style) => UI.fmt.date(ganttIso(day), style); // days are UTC: the ISO text keeps them
 const ganttMonthKey = (day) => ganttDate(day).getUTCFullYear() * 12 + ganttDate(day).getUTCMonth();
 const ganttWeekend = (day) => [0, 6].includes(ganttDate(day).getUTCDay());
 
@@ -11482,20 +12156,20 @@ function ganttSegments(frame, key, text) {
 }
 
 function ganttHeadRows(frame, scale) {
-  const month = (day) => ganttFmt(day, { month: "long", year: "numeric" });
+  const month = (day) => ganttFmt(day, "month_year");
   const week = (day) => Math.floor((day - frame.first) / 7);
   const rows = {
     day: [
       [ganttMonthKey, month],
-      [(day) => day, (day) => ganttFmt(day, { day: "numeric" })],
+      [(day) => day, (day) => String(ganttDate(day).getUTCDate())],
     ],
     week: [
       [ganttMonthKey, month],
-      [week, (day) => ganttFmt(day, { month: "short", day: "numeric" })],
+      [week, (day) => ganttFmt(day, "day_month")],
     ],
     month: [
-      [(day) => ganttDate(day).getUTCFullYear(), (day) => ganttFmt(day, { year: "numeric" })],
-      [ganttMonthKey, (day) => ganttFmt(day, { month: "short" })],
+      [(day) => ganttDate(day).getUTCFullYear(), (day) => String(ganttDate(day).getUTCFullYear())],
+      [ganttMonthKey, (day) => UI.locale.months_short[ganttDate(day).getUTCMonth()]],
     ],
   }[scale];
   return rows.map(([key, text]) => ganttSegments(frame, key, text));
@@ -11562,16 +12236,16 @@ function ganttPlace(el, bar, task, [start, end]) {
   const { first, px } = el._frame;
   bar.style.left = `${(start - first) * px}px`;
   bar.style.width = `${(end - start + 1) * px}px`;
-  const done = task.progress == null ? "" : `, ${Math.round(task.progress)}% done`;
-  const when = { dateStyle: "medium" };
-  bar.setAttribute("aria-label", `${task.title}, ${ganttFmt(start, when)} to ${ganttFmt(end, when)}${done}`);
+  const done = task.progress == null ? "" : `, ${UI.t("gantt.done", { percent: Math.round(task.progress) })}`;
+  const dates = UI.t("gantt.range", { start: ganttFmt(start, "medium"), end: ganttFmt(end, "medium") });
+  bar.setAttribute("aria-label", `${task.title}, ${dates}${done}`);
 }
 
 function ganttBar(el, task, row) {
   const bar = UI.h("div", "ui-gantt-bar");
   bar.dataset.task = task.id;
   bar.setAttribute("role", "listitem");
-  bar.setAttribute("aria-roledescription", "task bar");
+  bar.setAttribute("aria-roledescription", UI.t("gantt.bar"));
   bar.tabIndex = -1;
   bar.style.top = `${row * GANTT_ROW + GANTT_BAR_PAD}px`;
   if (task.color) bar.style.setProperty("--bar", task.color);
@@ -11695,7 +12369,7 @@ function ganttSkeleton(node) {
     arrows.append(path);
   }
   chart.setAttribute("role", "list");
-  corner.textContent = "Task";
+  corner.textContent = UI.t("gantt.task");
   grid.append(corner, head, labels, chart);
   scroll.append(grid);
   el.append(scroll);
@@ -11708,12 +12382,12 @@ UI.kind("gantt", {
   leaf: true,
   create(node) {
     const el = ganttSkeleton(node);
-    el._chart.setAttribute("aria-label", node.p.label || "Gantt chart");
+    el._chart.setAttribute("aria-label", node.p.label || UI.t("gantt.label"));
     ganttRender(el);
     return el;
   },
   update(el, prop) {
-    if (prop === "label") el._chart.setAttribute("aria-label", el._node.p.label || "Gantt chart");
+    if (prop === "label") el._chart.setAttribute("aria-label", el._node.p.label || UI.t("gantt.label"));
     else if (GANTT_PROPS.includes(prop)) ganttRender(el);
     else return false;
     return true;
@@ -12181,10 +12855,13 @@ UI.kind("graph", {
     el._uid = `ui-graph-${++graphSeq}`;
     el._canvas = UI.h("canvas", "ui-graph-canvas");
     el._canvas.setAttribute("role", "img");
-    el._canvas.setAttribute("aria-label", `${node.p.label || "Note graph"}: ${node.p.nodes.length} nodes`);
+    el._canvas.setAttribute(
+      "aria-label",
+      UI.t("graph.summary", { label: node.p.label || UI.t("graph.default_label"), count: node.p.nodes.length }),
+    );
     el._list = UI.h("ul", "ui-graph-list");
     el._list.setAttribute("role", "listbox");
-    el._list.setAttribute("aria-label", node.p.label || "Linked notes");
+    el._list.setAttribute("aria-label", node.p.label || UI.t("graph.label"));
     el._list.tabIndex = 0;
     el.append(el._canvas, el._list);
     Object.assign(el, { _v: UI.viewport.make(), _w: 0, _h: 0, _dpr: 1, _visible: true, _touched: false });
@@ -12247,42 +12924,27 @@ UI.kind("graph", {
 // The grid itself (mount, selection, keyboard, columns) is in grid.js.
 
 const GRID_TONES = ["info", "success", "warning", "destructive", "secondary", "outline"];
+const GRID_NUMBER_DIGITS = [0, 10]; // a number cell shows up to 10 decimals, no trailing zeros
 const GRID_MAX_PASTE = 2000; // cells of one paste; Python refuses more
 const GRID_URL = /^(https?:\/\/\S+|mailto:\S+)$/i;
 const GRID_YES = new Set(["true", "sim", "1", "x", "s", "yes"]);
 const GRID_NO = new Set(["false", "não", "nao", "0", "", "n", "no"]);
 const GRID_EMPTY = { text: "", url: "", checkbox: false, multi: [] };
 
-const gridPad = (n) => String(n).padStart(2, "0");
 const gridNorm = (v) => (v === "" || (Array.isArray(v) && !v.length) ? null : (v ?? null));
 const gridSame = (a, b) => JSON.stringify(gridNorm(a)) === JSON.stringify(gridNorm(b));
 const gridEmpty = (col) => GRID_EMPTY[col.type] ?? null;
 const gridCanEdit = (el, col) => !!el._node.p.editable && col.editable !== false;
 
-function gridDateText(iso) {
-  const hit = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || "");
-  return hit ? `${hit[3]}/${hit[2]}/${hit[1]}` : "";
-}
+const gridDateText = (iso) => UI.fmt.dateInput(iso);
 
-function gridDateIso(text) {
-  const t = text.trim();
-  let y;
-  let m;
-  let d;
-  const br = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(t);
-  const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(t);
-  if (br) [, d, m, y] = br;
-  else if (iso) [, y, m, d] = iso;
-  else return null;
-  const when = new Date(Date.UTC(+y, +m - 1, +d));
-  const real = when.getUTCFullYear() === +y && when.getUTCMonth() === +m - 1 && when.getUTCDate() === +d;
-  return real ? `${y}-${gridPad(m)}-${gridPad(d)}` : null;
-}
+/** A typed date (the locale's order, or ISO) → ISO, or `null` when it is not a real date. */
+const gridDateIso = (text) => UI.fmt.dateParse(text) || UI.fmt.isoParse(text) || null;
 
 /** The value as text: what the edit field shows and what goes to the clipboard. */
 function gridText(col, v) {
   if (v == null) return "";
-  if (col.type === "number") return String(v).replace(".", ",");
+  if (col.type === "number") return String(v).replace(".", UI.locale.decimal);
   if (col.type === "checkbox") return v ? "true" : "false";
   if (col.type === "multi") return v.join(", ");
   if (col.type === "date") return gridDateText(v);
@@ -12290,10 +12952,8 @@ function gridText(col, v) {
 }
 
 function gridNumber(text) {
-  const t = text.trim().replace(/\s/g, "");
-  if (!t) return null;
-  const plain = t.includes(",") ? t.replace(/\./g, "").replace(",", ".") : t;
-  return /^[+-]?(\d+\.?\d*|\.\d+)$/.test(plain) ? Number(plain) : Number.NaN;
+  if (!text.trim()) return null;
+  return UI.fmt.parse(text) ?? Number.NaN;
 }
 
 function gridOption(col, text) {
@@ -12368,8 +13028,8 @@ function gridPaint(cell, col, v) {
   } else if (col.type === "select" && v) kids.push(gridBadge(col, v));
   else if (col.type === "multi" && v?.length) kids.push(...v.map((o) => gridBadge(col, o)));
   else if (col.type === "number" && v != null) {
-    const money = col.format === "money" ? { style: "currency", currency: "BRL" } : { maximumFractionDigits: 10 };
-    kids.push(UI.h("span", "ui-grid-text", v.toLocaleString("pt-BR", money)));
+    const text = col.format === "money" ? UI.fmt.money(v) : UI.fmt.number(v, GRID_NUMBER_DIGITS);
+    kids.push(UI.h("span", "ui-grid-text", text));
   } else if (v != null && v !== "" && col.type !== "select" && col.type !== "multi") {
     kids.push(UI.h("span", col.type === "url" ? "ui-grid-text ui-grid-link" : "ui-grid-text", gridText(col, v)));
   }
@@ -12391,7 +13051,7 @@ function gridCommit(el, edits) {
   // Python refuses more than GRID_MAX_PASTE cells per event: a large range goes in batches
   const lots = Math.ceil(out.length / GRID_MAX_PASTE);
   for (let i = 0; i < out.length; i += GRID_MAX_PASTE) UI.emit(el._node.id, "edit", out.slice(i, i + GRID_MAX_PASTE));
-  if (lots > 1) gridSay(el, `${out.length} cells changed in ${lots} batches.`);
+  if (lots > 1) gridSay(el, UI.t("grid.cells_changed", { count: out.length, batches: lots }));
   gridSettle(el);
 }
 
@@ -12420,7 +13080,7 @@ function gridEdit(el, r, c, seed) {
   input.value = seed ?? gridText(col, el._rows[r].v[col.key]);
   input.setAttribute("aria-label", col.title);
   if (col.type === "number") input.inputMode = "decimal";
-  if (col.type === "date") input.placeholder = "dd/mm/aaaa";
+  if (col.type === "date") input.placeholder = UI.fmt.datePlaceholder();
   const ed = { id: el._rows[r].id, key: col.key, r, c, input };
   el._editing = ed;
   cell.classList.add("editing");
@@ -12472,7 +13132,7 @@ function gridCalButton(el, ed) {
   const b = UI.h("button", "ui-grid-cal");
   b.type = "button";
   b.tabIndex = -1;
-  b.setAttribute("aria-label", "Open calendar");
+  b.setAttribute("aria-label", UI.t("calendar.open"));
   b.setAttribute("aria-haspopup", "dialog");
   b.append(UI.icon(el._node.p.calendar_icon, 14));
   b.addEventListener("pointerdown", (ev) => ev.preventDefault()); // the field keeps focus
@@ -12486,7 +13146,7 @@ function gridCalendar(el, ed) {
   const pop = UI.h("div", "ui-grid-picker ui-grid-calendar");
   pop.setAttribute("popover", "auto");
   pop.setAttribute("role", "dialog");
-  pop.setAttribute("aria-label", "Pick a date");
+  pop.setAttribute("aria-label", UI.t("calendar.pick_date"));
   const cal = buildCalendar({
     value: gridDateIso(ed.input.value) || "",
     onPick: (iso) => {
@@ -12520,8 +13180,8 @@ function gridPicker(el, r, c, seed) {
   const pop = UI.h("div", "ui-grid-picker");
   pop.setAttribute("popover", "auto");
   const input = UI.h("input", "ui-grid-search");
-  input.placeholder = multi ? "Search or check…" : "Search…";
-  input.setAttribute("aria-label", `Options for ${col.title}`);
+  input.placeholder = multi ? UI.t("grid.search_check") : UI.t("grid.search");
+  input.setAttribute("aria-label", UI.t("grid.options_for", { name: col.title }));
   input.setAttribute("role", "combobox");
   input.setAttribute("aria-expanded", "true");
   const list = UI.h("div", "ui-grid-options");
@@ -12560,7 +13220,7 @@ function gridPicker(el, r, c, seed) {
         row.id = `${list.id}-${i}`;
         row.setAttribute("role", "option");
         row.setAttribute("aria-selected", String(opt !== null && picked(opt)));
-        row.append(opt === null ? UI.h("span", "ui-grid-clear", "Clear") : gridBadge(col, opt));
+        row.append(opt === null ? UI.h("span", "ui-grid-clear", UI.t("common.clear")) : gridBadge(col, opt));
         if (opt !== null && picked(opt)) {
           const mark = UI.h("span", "ui-option-check");
           mark.append(UI.icon(UI.ICONS.check, 14));
@@ -12573,7 +13233,7 @@ function gridPicker(el, r, c, seed) {
         return row;
       }),
     );
-    if (!items.length) list.append(UI.h("div", "ui-option-empty", "No options"));
+    if (!items.length) list.append(UI.h("div", "ui-option-empty", UI.t("common.no_options")));
     input.setAttribute("aria-activedescendant", items.length ? `${list.id}-${active}` : "");
     list.children[active]?.scrollIntoView?.({ block: "nearest" });
   };
@@ -12647,8 +13307,7 @@ function gridPaste(el, ev) {
     });
   });
   gridCommit(el, edits.slice(0, GRID_MAX_PASTE));
-  if (edits.length > GRID_MAX_PASTE)
-    gridSay(el, `Paste cut: only the first ${GRID_MAX_PASTE} of ${edits.length} cells.`);
+  if (edits.length > GRID_MAX_PASTE) gridSay(el, UI.t("grid.paste_cut", { max: GRID_MAX_PASTE, total: edits.length }));
   if (rows && cols) {
     el._anchor = { ...el._cur };
     gridSetCur(el, el._cur.r + rows - 1, el._cur.c + cols - 1, true);
@@ -12812,7 +13471,7 @@ function gridHeadCell(el, col, c) {
 function gridCheckAll(el, on) {
   el._checked = on ? new Set(el._rows.map((r) => r.id)) : new Set();
   gridPaintChecks(el);
-  gridSay(el, on ? "All rows checked." : "Row checks removed.");
+  gridSay(el, on ? UI.t("grid.all_checked") : UI.t("grid.none_checked"));
 }
 
 function gridRenderHead(el) {
@@ -12824,7 +13483,7 @@ function gridRenderHead(el) {
   const all = UI.h("input", "ui-checkbox");
   all.type = "checkbox";
   all.tabIndex = -1;
-  all.setAttribute("aria-label", "Select all rows");
+  all.setAttribute("aria-label", UI.t("table.select_all"));
   all.addEventListener("change", () => gridCheckAll(el, all.checked));
   el._all = all;
   check.append(all);
@@ -12861,7 +13520,7 @@ function gridRowEl(el, row, r) {
   const box = UI.h("input", "ui-checkbox");
   box.type = "checkbox";
   box.tabIndex = -1;
-  box.setAttribute("aria-label", `Select row ${r + 1}`);
+  box.setAttribute("aria-label", UI.t("table.select_row", { n: r + 1 }));
   box.addEventListener("change", () => {
     el._checked[box.checked ? "add" : "delete"](row.id);
     gridPaintChecks(el);
@@ -12932,7 +13591,7 @@ function gridKeepEditing(el, render) {
   const r = el._rows.findIndex((row) => row.id === ed.id);
   const c = el._cols.findIndex((col) => col.key === ed.key);
   if (r < 0 || c < 0) {
-    gridSay(el, "The row changed on the server: the edit was discarded.");
+    gridSay(el, UI.t("grid.row_changed"));
     if (ed.pop) return ed.pop.hidePopover();
     el._editing = null;
     return;
@@ -12964,7 +13623,7 @@ function gridSettle(el) {
     if (JSON.stringify(el._rows) === JSON.stringify(el._node.p.rows)) return;
     el._rows = gridClone(el._node.p.rows);
     gridRenderBody(el);
-    gridSay(el, "Value refused: the cell went back to the previous one.");
+    gridSay(el, UI.t("grid.value_refused"));
   }, GRID_SETTLE);
 }
 
@@ -13068,17 +13727,17 @@ function gridHeadAlt(el, c, dir, resize) {
     el._w[col.key] = w;
     el._table.style.setProperty("--gcols", gridTemplate(el));
     gridEmitColumns(el);
-    return gridSay(el, `Column ${col.title}: width ${w} px`);
+    return gridSay(el, UI.t("grid.column_width", { name: col.title, width: w }));
   }
   const to = c + dir;
   if (to < 0 || to >= el._cols.length)
-    return gridSay(el, `Column ${col.title} is already ${dir < 0 ? "first" : "last"}`);
+    return gridSay(el, UI.t(dir < 0 ? "grid.column_first" : "grid.column_last", { name: col.title }));
   const [key] = el._order.splice(c, 1);
   el._order.splice(to, 0, key);
   gridRender(el);
   gridEmitColumns(el);
   gridFocusHead(el, to);
-  gridSay(el, `Column ${col.title} moved to position ${to + 1} of ${el._cols.length}`);
+  gridSay(el, UI.t("grid.column_moved", { name: col.title, at: to + 1, total: el._cols.length }));
 }
 
 function gridHeadKey(el, ev) {
@@ -13106,7 +13765,7 @@ function gridCheckKey(el, ev) {
     const on = !el._checked.has(id);
     el._checked[on ? "add" : "delete"](id);
     gridPaintChecks(el);
-    gridSay(el, `Row ${r + 1} ${on ? "checked" : "unchecked"}`);
+    gridSay(el, UI.t(on ? "grid.row_checked" : "grid.row_unchecked", { n: r + 1 }));
   } else if (ev.key === "Delete") gridDelete(el, [...el._checked]);
   else return;
   ev.preventDefault();
@@ -13207,11 +13866,9 @@ function gridMenu(el, ev) {
     return btn;
   };
   if (el._node.p.openable)
-    panel.append(entry("Open row", "", () => UI.emit(el._node.id, "open", el._rows[rowEl._r].id)));
+    panel.append(entry(UI.t("grid.open_row"), "", () => UI.emit(el._node.id, "open", el._rows[rowEl._r].id)));
   if (el._node.p.deletable) {
-    panel.append(
-      entry(ids.length > 1 ? `Delete ${ids.length} rows` : "Delete row", "destructive", () => gridDelete(el, ids)),
-    );
+    panel.append(entry(UI.t("grid.delete_rows", { count: ids.length }), "destructive", () => gridDelete(el, ids)));
   }
   const item = panel.firstChild;
   panel.addEventListener("toggle", (e) => {
@@ -13248,7 +13905,7 @@ function gridMake(node) {
   if (node.p.addable) {
     const add = UI.h("button", "ui-grid-add");
     add.type = "button";
-    add.append(UI.icon(node.p.add_icon, 14), UI.h("span", "", "New"));
+    add.append(UI.icon(node.p.add_icon, 14), UI.h("span", "", UI.t("common.new")));
     add.addEventListener("click", () => {
       el._added = el._rows.length;
       UI.emit(el._node.id, "add");
@@ -13575,7 +14232,7 @@ function makeHandle(el) {
   const h = UI.h("div", "ui-resizable-handle");
   h.setAttribute("role", "separator");
   h.tabIndex = 0;
-  h.setAttribute("aria-label", "Resize panels");
+  h.setAttribute("aria-label", UI.t("groups.resize"));
   if (el._node.p.grip) {
     const grip = UI.h("span", "ui-resizable-grip");
     grip.append(UI.icon(el._node.p.grip, 10));
@@ -13706,7 +14363,7 @@ UI.kind("sidepanel", {
     const h = UI.h("div", "ui-sidepanel-handle");
     h.setAttribute("role", "separator");
     h.setAttribute("aria-orientation", "vertical");
-    h.setAttribute("aria-label", "Resize side panel");
+    h.setAttribute("aria-label", UI.t("groups.resize_side"));
     h.tabIndex = 0;
     el.append(body, h);
     el._slot = body;
@@ -13818,7 +14475,7 @@ UI.kind("sidebar", {
   create(node) {
     const p = node.p;
     const el = UI.h("aside", "ui-sidebar");
-    el.setAttribute("aria-label", p.title || "Sidebar");
+    el.setAttribute("aria-label", p.title || UI.t("layout.sidebar"));
     el.id = `ui-sidebar-${node.id}`;
     el.classList.toggle("collapsed", !!p.collapsed);
     const head = UI.h("div", "ui-sidebar-header");
@@ -14150,23 +14807,23 @@ UI.mdEdit = { act: mdAct, key: mdKey, paste: mdPaste };
 // from Python (`render_markdown`). Typing goes through the `typing` helper of the other fields: one for both views.
 
 const MD_MODES = [
-  ["live", "Live"],
-  ["source", "Source"],
-  ["split", "Split"],
-  ["preview", "Preview"],
+  ["live", "md.mode.live"],
+  ["source", "md.mode.source"],
+  ["split", "md.mode.split"],
+  ["preview", "md.mode.preview"],
 ];
 const MD_TOOLS = [
-  ["bold", "Bold (Ctrl+B)"],
-  ["italic", "Italic (Ctrl+I)"],
-  ["strike", "Strikethrough"],
-  ["code", "Code (Ctrl+E)"],
-  ["link", "Link (Ctrl+K)"],
-  ["heading", "Heading"],
-  ["bullet", "Bulleted list"],
-  ["number", "Numbered list"],
-  ["task", "Task list"],
-  ["quote", "Quote"],
-  ["codeblock", "Code block"],
+  ["bold", "md.tool.bold"],
+  ["italic", "md.tool.italic"],
+  ["strike", "md.tool.strike"],
+  ["code", "md.tool.code"],
+  ["link", "md.tool.link"],
+  ["heading", "md.tool.heading"],
+  ["bullet", "md.tool.bullet"],
+  ["number", "md.tool.number"],
+  ["task", "md.tool.task"],
+  ["quote", "md.tool.quote"],
+  ["codeblock", "md.tool.codeblock"],
 ];
 const MD_SPLIT_STEP = 2; // % per arrow key; Shift moves more
 const MD_SPLIT_BIG = 10;
@@ -14186,7 +14843,7 @@ function mdToolbar(el) {
   bar.setAttribute("role", "toolbar");
   const fmt = UI.h("div", "ui-mdedit-fmt");
   el._tools = MD_TOOLS.map(([name, label]) => {
-    const btn = mdButton(label);
+    const btn = mdButton(UI.t(label));
     btn.classList.add("icon-only");
     btn.append(UI.icon(el._node.p.icons[name], 16));
     btn.addEventListener("click", () => UI.mdEdit.act(mdModel(el), name));
@@ -14195,9 +14852,9 @@ function mdToolbar(el) {
   fmt.append(...el._tools);
   const modes = UI.h("div", "ui-mdedit-modes");
   modes.setAttribute("role", "group");
-  modes.setAttribute("aria-label", "View");
+  modes.setAttribute("aria-label", UI.t("md.view"));
   el._modes = MD_MODES.map(([mode, text]) => {
-    const btn = mdButton(`${text} view`, text);
+    const btn = mdButton(UI.t("md.mode_view", { mode: UI.t(text) }), UI.t(text));
     btn.dataset.mode = mode;
     btn.addEventListener("click", () => mdSetMode(el, mode, true));
     return btn;
@@ -14302,7 +14959,7 @@ function mdSplit(el, percent) {
 function mdHandle(el) {
   const h = UI.h("div", "ui-resizable-handle ui-mdedit-handle");
   h.setAttribute("role", "separator");
-  h.setAttribute("aria-label", "Resize the editor and the preview");
+  h.setAttribute("aria-label", UI.t("md.resize"));
   h.setAttribute("aria-orientation", "vertical");
   h.setAttribute("aria-valuemin", String(MD_SPLIT_MIN));
   h.setAttribute("aria-valuemax", String(100 - MD_SPLIT_MIN));
@@ -14350,7 +15007,7 @@ function mdTextarea(el) {
 }
 
 function mdLive(el) {
-  const live = UI.md.live("Markdown editor");
+  const live = UI.md.live(UI.t("md.label"));
   live.onEdit = () => el._typing.schedule();
   UI.md.wire(live);
   return live;
@@ -14383,7 +15040,7 @@ function mdReadonly(el, on) {
 }
 
 function mdLabel(el, text) {
-  const label = text || "Markdown editor";
+  const label = text || UI.t("md.label");
   el._ta.setAttribute("aria-label", label);
   el._live.box.setAttribute("aria-label", label);
   el._bar.setAttribute("aria-label", `${label} toolbar`);
@@ -15302,7 +15959,7 @@ UI.kind("breadcrumb", {
   create(node) {
     const el = UI.h("nav", "ui-breadcrumb");
     el._node = node;
-    el.setAttribute("aria-label", node.p.label || "Breadcrumb");
+    el.setAttribute("aria-label", node.p.label || UI.t("breadcrumb.label"));
     const list = UI.h("ol", "ui-breadcrumb-list");
     el.append(list);
     el._list = list;
@@ -15310,7 +15967,7 @@ UI.kind("breadcrumb", {
     return el;
   },
   update(el, prop, _value, node) {
-    if (prop === "label") el.setAttribute("aria-label", node.p.label || "Breadcrumb");
+    if (prop === "label") el.setAttribute("aria-label", node.p.label || UI.t("breadcrumb.label"));
     if (prop === "items" || prop === "label") {
       renderBreadcrumb(el, node.p);
       return true;
@@ -15343,7 +16000,7 @@ UI.kind("navigation-menu", {
   leaf: true,
   create(node) {
     const el = UI.h("nav", "ui-navmenu");
-    el.setAttribute("aria-label", node.p.label || "Navigation");
+    el.setAttribute("aria-label", node.p.label || UI.t("navigation.label"));
     const list = UI.h("ul", "ui-navmenu-list");
     el._triggers = [];
     list.append(...(node.p.items || []).map((item, g) => navmenuItem(el, node, item, g)));
@@ -15495,7 +16152,7 @@ function carouselDots(el) {
       ...Array.from({ length: count }, (_, i) => {
         const dot = UI.h("button", "ui-carousel-dot");
         dot.type = "button";
-        dot.setAttribute("aria-label", `Go to slide ${i + 1}`);
+        dot.setAttribute("aria-label", UI.t("carousel.go_to", { n: i + 1 }));
         dot.addEventListener("click", () => carouselGo(el, i, true));
         return dot;
       }),
@@ -15513,7 +16170,7 @@ UI.kind("carousel", {
     el.tabIndex = 0;
     el.setAttribute("role", "region");
     el.setAttribute("aria-roledescription", "carousel");
-    el.setAttribute("aria-label", node.p.label || "Carousel");
+    el.setAttribute("aria-label", node.p.label || UI.t("carousel.label"));
     const stage = UI.h("div", "ui-carousel-stage");
     const viewport = UI.h("div", "ui-carousel-viewport");
     const track = UI.h("div", "ui-carousel-track");
@@ -15521,8 +16178,8 @@ UI.kind("carousel", {
     const prev = UI.glyph("button", "ui-carousel-nav prev", "left");
     const next = UI.glyph("button", "ui-carousel-nav next", "right");
     prev.type = next.type = "button";
-    prev.setAttribute("aria-label", "Previous slide");
-    next.setAttribute("aria-label", "Next slide");
+    prev.setAttribute("aria-label", UI.t("carousel.previous"));
+    next.setAttribute("aria-label", UI.t("carousel.next"));
     stage.append(viewport, prev, next);
     const dots = UI.h("div", "ui-carousel-dots");
     el.append(stage, dots);
@@ -15582,6 +16239,34 @@ function carouselGo(el, target, emit) {
   carouselDots(el);
   if (emit && changed) UI.emit(el._node.id, "change", index);
 }
+
+// ---- src/kinds/notify.js
+// `notify` through the page's Notification API (--web, and the native backends that are not Qt). Where the page cannot
+// show one (no API, permission denied, a webview that blocks it) a toast says it instead. A click goes back to Python
+// as the `done` event of the job, when Python gave it an `id`; `result` is a job that hears `"page"` or `"toast"`.
+
+const NOTIFY_TOAST_S = 6; // how long the fallback toast stays
+
+UI.notify = ({ title, text, key, id, result }) => {
+  const said = (shown) => result && UI.transport.event(result, "done", shown); // where it went, if Python asked
+  const fallback = () => {
+    UI.toast({ text: title, description: text || undefined, duration: NOTIFY_TOAST_S });
+    said("toast");
+  };
+  const show = () => {
+    const note = new Notification(title, { body: text, tag: key || undefined });
+    said("page");
+    note.onclick = () => {
+      window.focus();
+      if (id) UI.transport.event(id, "done", null);
+    };
+  };
+  if (typeof Notification === "undefined" || Notification.permission === "denied") return fallback();
+  if (Notification.permission === "granted") return show();
+  Notification.requestPermission()
+    .then((answer) => (answer === "granted" ? show() : fallback()))
+    .catch(fallback);
+};
 
 // ---- src/kinds/outline.js
 // Outline: table of contents. A click scrolls the heading into view inside `target`; the page itself follows the
@@ -15745,7 +16430,7 @@ function applyModalText(el, p) {
     el.removeAttribute("aria-label");
   } else {
     el.removeAttribute("aria-labelledby");
-    el.setAttribute("aria-label", el.classList.contains("ui-sheet") ? "Panel" : "Dialog");
+    el.setAttribute("aria-label", el.classList.contains("ui-sheet") ? UI.t("overlay.panel") : UI.t("overlay.dialog"));
   }
 }
 
@@ -15759,7 +16444,7 @@ function buildModalHeader(el, node) {
   titles.append(title, desc);
   const close = UI.glyph("button", "ui-modal-close", "x");
   close.type = "button";
-  close.setAttribute("aria-label", "Close");
+  close.setAttribute("aria-label", UI.t("common.close"));
   close.addEventListener("click", () => el.close("close"));
   head.append(titles, close);
   el._title = title;
@@ -16060,14 +16745,14 @@ UI.kind("command-palette", {
   leave: true,
   create(node) {
     const el = UI.h("dialog", "ui-modal ui-palette");
-    el.setAttribute("aria-label", node.p.placeholder || "Search commands");
+    el.setAttribute("aria-label", node.p.placeholder || UI.t("palette.label"));
     const search = UI.h("div", "ui-palette-search");
     if (node.p.search_icon) search.append(UI.icon(node.p.search_icon, 16));
     const input = UI.h("input", "ui-palette-input");
     input.type = "text";
-    input.placeholder = node.p.placeholder || "Search...";
+    input.placeholder = node.p.placeholder || UI.t("palette.placeholder");
     input.maxLength = PALETTE_QUERY_MAX;
-    input.setAttribute("aria-label", node.p.placeholder || "Search");
+    input.setAttribute("aria-label", node.p.placeholder || UI.t("palette.search"));
     input.setAttribute("role", "combobox");
     input.setAttribute("aria-expanded", "true");
     input.setAttribute("aria-controls", `ui-palette-list-${node.id}`);
@@ -16076,7 +16761,7 @@ UI.kind("command-palette", {
     const list = UI.h("div", "ui-palette-list");
     list.id = `ui-palette-list-${node.id}`;
     list.setAttribute("role", "listbox");
-    const empty = UI.h("div", "ui-palette-empty", "No results");
+    const empty = UI.h("div", "ui-palette-empty", UI.t("common.no_results"));
     empty.hidden = true;
     el.append(search, list, empty, paletteFooter());
     el._input = input;
@@ -16121,6 +16806,695 @@ UI.kind("command-palette", {
   mounted: openOnMount,
 });
 
+// ---- src/kinds/pdf-view-bar.js
+// PdfView: the toolbar (page box, previous and next, zoom, fit) and the keys of the scroll area.
+// PgUp, PgDn, Home, End and the arrows are the scroll area's own: it is focusable.
+
+const PDF_STEPS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4, 5]; // zoom levels of the buttons and Ctrl + / Ctrl -
+const PDF_ZOOM_KEYS = { "+": 1, "=": 1, "-": -1 };
+
+function pdfButton(label, icon, run, size = 16) {
+  const btn = UI.h("button", "ui-button ghost sm icon-only");
+  btn.type = "button";
+  btn.setAttribute("aria-label", label);
+  btn.title = label;
+  btn.append(UI.icon(icon, size));
+  btn.addEventListener("click", run);
+  return btn;
+}
+
+const pdfDivider = () => UI.h("span", "ui-pdf-divider");
+
+/** The next zoom level up (`way` 1) or down (-1) from what is shown now. */
+function pdfStep(el, way) {
+  const now = el._pdf.scale / PDF_UNITS;
+  const eps = 0.005;
+  const next = way > 0 ? PDF_STEPS.find((z) => z > now + eps) : PDF_STEPS.findLast((z) => z < now - eps);
+  UI.pdfPages.zoom(el, next ?? (way > 0 ? PDF_STEPS.at(-1) : PDF_STEPS[0]), true);
+}
+
+function pdfStepPage(el, way) {
+  const st = el._pdf;
+  if (st.doc) UI.pdfPages.goto(el, (st.current || 1) + way);
+}
+
+function pdfBuildBar(el, node) {
+  const { icons } = node.p;
+  const input = UI.h("input", "ui-pdf-page-input");
+  Object.assign(input, { type: "number", min: 1, value: 1 });
+  input.setAttribute("aria-label", UI.t("pdf.page"));
+  input.addEventListener("keydown", (ev) => {
+    ev.stopPropagation(); // typing a page is not a shortcut of the app
+    if (ev.key === "Enter" && el._pdf.doc) UI.pdfPages.goto(el, Number(input.value) || 1);
+  });
+  input.addEventListener("change", () => el._pdf.doc && UI.pdfPages.goto(el, Number(input.value) || 1));
+  const total = UI.h("span", "ui-pdf-total", "/ 0");
+  const zoom = UI.h("span", "ui-pdf-zoom", "100%");
+  zoom.setAttribute("aria-live", "polite");
+  const width = pdfButton(UI.t("pdf.fit_width"), icons.width, () => UI.pdfPages.zoom(el, "width", true));
+  const page = pdfButton(UI.t("pdf.fit_page"), icons.fit, () => UI.pdfPages.zoom(el, "page", true));
+  const bar = UI.h("div", "ui-pdf-bar");
+  bar.setAttribute("role", "toolbar");
+  bar.setAttribute("aria-label", UI.t("pdf.controls"));
+  bar.append(
+    pdfButton(UI.t("pagination.previous"), icons.prev, () => pdfStepPage(el, -1)),
+    input,
+    total,
+    pdfButton(UI.t("pagination.next"), icons.next, () => pdfStepPage(el, 1)),
+    pdfDivider(),
+    pdfButton(UI.t("common.zoom_out"), icons.out, () => pdfStep(el, -1)),
+    zoom,
+    pdfButton(UI.t("common.zoom_in"), icons.in, () => pdfStep(el, 1)),
+    pdfDivider(),
+    width,
+    page,
+  );
+  Object.assign(el._pdf, { bar, input, total, zoomLabel: zoom, fit: { width, page } });
+  bar.hidden = node.p.toolbar === false;
+  return bar;
+}
+
+/** Shows what the view is at: the page, the page count, the zoom and which fit is on. */
+function pdfShowBar(el) {
+  const st = el._pdf;
+  if (!st.bar) return;
+  st.bar.hidden = el._node.p.toolbar === false;
+  if (document.activeElement !== st.input) st.input.value = st.current || 1;
+  const count = st.pages.length;
+  st.input.max = count || 1;
+  st.total.textContent = `/ ${count}`;
+  st.zoomLabel.textContent = `${Math.round((st.scale / PDF_UNITS) * 100)}%`;
+  for (const mode of ["width", "page"]) st.fit[mode].setAttribute("aria-pressed", String(st.zoom === mode));
+}
+
+function pdfKeys(el) {
+  el._pdf.scroll.addEventListener("keydown", (ev) => {
+    if (!(ev.ctrlKey || ev.metaKey) || !el._pdf.doc) return;
+    if (ev.key in PDF_ZOOM_KEYS) pdfStep(el, PDF_ZOOM_KEYS[ev.key]);
+    else if (ev.key === "0") UI.pdfPages.zoom(el, "width", true);
+    else return;
+    ev.preventDefault(); // not the browser's own zoom
+    ev.stopPropagation();
+  });
+}
+
+UI.pdfBar = { build: pdfBuildBar, show: pdfShowBar, keys: pdfKeys };
+
+// ---- src/kinds/pdf-view-find.js
+// PdfView: `pdf_find`. Each call goes to the next match (case does not matter), over the whole document, and marks it.
+// The match is looked for in the text pdf.js reads from the page, the mark is drawn on the text layer's text.
+// shortcut: case is folded with `toLowerCase`; the few letters whose lowercase has another length may shift the mark.
+
+const PDF_FIND_NAME = "ardor-pdf-find"; // the CSS highlight: `::highlight(ardor-pdf-find)` in pdf-view.css
+const PDF_FIND_WAIT = 60; // frames to wait for the page to be drawn
+
+/** The text of a page the way the text layer holds it: the strings of the items, one after the other. */
+async function pdfPageText(st, n) {
+  const page = await st.doc.getPage(n);
+  const { items } = await page.getTextContent();
+  page.cleanup();
+  return items.map((item) => item.str ?? "").join("");
+}
+
+/** Where the `k`-th match (from 0) of `needle` starts in `text`, or -1. */
+function pdfNth(text, needle, k) {
+  let at = -1;
+  for (let i = 0; i <= k; i++) {
+    at = text.indexOf(needle, at + 1);
+    if (at < 0) return -1;
+  }
+  return at;
+}
+
+/** The range of `length` characters from `start` in the text nodes of the page's text layer. */
+function pdfFindRange(layer, start, length) {
+  const range = document.createRange();
+  const walker = document.createTreeWalker(layer, NodeFilter.SHOW_TEXT);
+  let seen = 0;
+  let began = false;
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const end = seen + node.length;
+    if (!began && start < end) {
+      range.setStart(node, start - seen);
+      began = true;
+    }
+    if (began && start + length <= end) {
+      range.setEnd(node, start + length - seen);
+      return range;
+    }
+    seen = end;
+  }
+  return null;
+}
+
+/** The range of the match once the page has its text layer (a zoom or resize may draw the page again meanwhile). */
+async function pdfDrawn(pg, start, length) {
+  for (let i = 0; i < PDF_FIND_WAIT; i++) {
+    await pg.ready;
+    const layer = pg.box.querySelector(".ui-pdf-text");
+    const range = layer?.firstChild && pdfFindRange(layer, start, length);
+    if (range) return { layer, range };
+    await new Promise(requestAnimationFrame);
+  }
+  return null;
+}
+
+async function pdfShowMatch(el, n, start, length) {
+  const st = el._pdf;
+  UI.pdfPages.goto(el, n);
+  const drawn = await pdfDrawn(st.pages[n - 1], start, length);
+  if (!drawn || el._dead) return;
+  const { layer, range } = drawn;
+  if (window.Highlight && CSS.highlights) CSS.highlights.set(PDF_FIND_NAME, new Highlight(range));
+  const box = layer.getBoundingClientRect();
+  const at = range.getBoundingClientRect();
+  UI.pdfPages.goto(el, n, [(at.left - box.left) / st.scale, (at.top - box.top) / st.scale, 0, 0]);
+}
+
+/** Goes to the next match of `text`, from the last one found; at the end, back to the first. */
+async function pdfFindNext(el, text) {
+  const st = el._pdf;
+  const needle = text.toLowerCase();
+  const last = st.find?.needle === needle ? st.find : null;
+  const count = st.pages.length;
+  for (let i = 0; i <= count; i++) {
+    const n = (((last ? last.n : 1) - 1 + i) % count) + 1;
+    const k = i === 0 && last ? last.k + 1 : 0;
+    const at = pdfNth((await pdfPageText(st, n)).toLowerCase(), needle, k);
+    if (el._dead || !st.doc) return;
+    if (at >= 0) {
+      st.find = { needle, n, k };
+      await pdfShowMatch(el, n, at, needle.length);
+      return;
+    }
+  }
+  CSS.highlights?.delete(PDF_FIND_NAME);
+  st.find = null;
+}
+
+UI.pdfFind = { next: pdfFindNext };
+
+// ---- src/kinds/pdf-view-marks.js
+// PdfView: highlights drawn over the pages (and their clicks) and the user's text selection as `on_select`.
+// Rectangles are `[x, y, width, height]` in points from the top left of the page: the zoom does not change them.
+
+const PDF_SELECT_MS = 250; // the selection must rest this long before `on_select` fires
+const PDF_SELECT_MAX = 10000; // same as `SELECTED_MAX` in components/pdf_view.py
+const PDF_RECTS_MAX = 200; // same as `RECTS_MAX`
+const PDF_LINE_SLACK = 2; // points: boxes this close on one line are joined into one
+const PDF_TONES = { yellow: "--warning", green: "--success", blue: "--info", red: "--destructive" };
+const pdfViews = new Set();
+
+function pdfMarkEl(item, rect) {
+  const mark = UI.h("div", "ui-pdf-mark");
+  if (item.color.startsWith("#")) mark.style.setProperty("--pdf-mark", item.color);
+  else mark.style.setProperty("--pdf-mark", `var(${PDF_TONES[item.color] || PDF_TONES.yellow})`);
+  const [x, y, w, h] = rect;
+  const unit = (n) => `calc(var(--total-scale-factor) * ${n}px)`;
+  Object.assign(mark.style, { left: unit(x), top: unit(y), width: unit(w), height: unit(h) });
+  return mark;
+}
+
+/** Draws the highlights of a page (or of every drawn page). */
+function pdfDraw(el, only) {
+  for (const pg of only ? [only] : el._pdf.pages) {
+    if (!pg.marks) continue;
+    const items = (el._node.p.highlights || []).filter((item) => item.page === pg.n);
+    pg.marks.replaceChildren(...items.flatMap((item) => item.rects.map((rect) => pdfMarkEl(item, rect))));
+  }
+}
+
+/** The highlight under a click or the pointer, the last drawn first. */
+function pdfHit(el, ev) {
+  const box = ev.target.closest?.(".ui-pdf-page");
+  if (!box) return null;
+  const at = box.getBoundingClientRect();
+  const x = (ev.clientX - at.left) / el._pdf.scale;
+  const y = (ev.clientY - at.top) / el._pdf.scale;
+  const inside = ([rx, ry, w, h]) => x >= rx && x <= rx + w && y >= ry && y <= ry + h;
+  const items = (el._node.p.highlights || []).filter((it) => it.page === Number(box.dataset.page));
+  return { box, item: items.findLast((it) => it.rects.some(inside)) ?? null };
+}
+
+function pdfPointer(el) {
+  const { scroll } = el._pdf;
+  scroll.addEventListener("click", (ev) => {
+    const hit = pdfHit(el, ev);
+    if (hit?.item && getSelection().isCollapsed) UI.pdfView.emit(el, "highlight", hit.item.id);
+  });
+  scroll.addEventListener("mousemove", (ev) => {
+    const hit = pdfHit(el, ev);
+    if (hit) hit.box.title = hit.item?.note || "";
+  });
+}
+
+// ---------------------------------------------------------------- the selection
+
+/** Joins the boxes of one line that touch, so a highlight of a sentence is a few strips, not one per word. */
+function pdfJoin(rects) {
+  const out = [];
+  for (const r of rects) {
+    const last = out.at(-1);
+    const sameLine = last && Math.abs(last[1] - r[1]) < PDF_LINE_SLACK && Math.abs(last[3] - r[3]) < PDF_LINE_SLACK;
+    if (sameLine && r[0] <= last[0] + last[2] + PDF_LINE_SLACK) {
+      last[2] = Math.max(last[0] + last[2], r[0] + r[2]) - last[0];
+      last[3] = Math.max(last[3], r[3]);
+    } else out.push([...r]);
+  }
+  return out;
+}
+
+/** The part of `range` inside `layer`, as rects in points. */
+function pdfRangeRects(range, layer, scale) {
+  const base = layer.getBoundingClientRect();
+  const rects = [];
+  const walker = document.createTreeWalker(layer, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (!range.intersectsNode(node)) continue;
+    const part = document.createRange();
+    part.selectNodeContents(node);
+    if (node === range.startContainer) part.setStart(node, range.startOffset);
+    if (node === range.endContainer) part.setEnd(node, range.endOffset);
+    const b = part.getBoundingClientRect();
+    if (b.width > 0 && b.height > 0)
+      rects.push([(b.left - base.left) / scale, (b.top - base.top) / scale, b.width / scale, b.height / scale]);
+  }
+  return pdfJoin(rects)
+    .slice(0, PDF_RECTS_MAX)
+    .map((r) => r.map((n) => Math.round(n * 100) / 100));
+}
+
+function pdfReport(el) {
+  const sel = getSelection();
+  const text = sel.toString().trim();
+  if (!text || !sel.rangeCount || !(el.contains(sel.anchorNode) || el.contains(sel.focusNode))) return;
+  const range = sel.getRangeAt(0);
+  const layer = [...el.querySelectorAll(".ui-pdf-text")].find((l) => range.intersectsNode(l));
+  if (!layer) return;
+  const page = Number(layer.parentElement.dataset.page);
+  const rects = pdfRangeRects(range, layer, el._pdf.scale);
+  UI.pdfView.emit(el, "select", { page, text: text.slice(0, PDF_SELECT_MAX), rects });
+}
+
+function pdfSelectionChanged() {
+  for (const el of pdfViews) {
+    clearTimeout(el._pdf.selectTimer);
+    el._pdf.selectTimer = setTimeout(() => (el._node.on || []).includes("select") && pdfReport(el), PDF_SELECT_MS);
+  }
+}
+
+function pdfWatch(el) {
+  if (!pdfViews.size) document.addEventListener("selectionchange", pdfSelectionChanged);
+  pdfViews.add(el);
+  pdfPointer(el);
+}
+
+function pdfUnwatch(el) {
+  clearTimeout(el._pdf.selectTimer);
+  pdfViews.delete(el);
+  if (!pdfViews.size) document.removeEventListener("selectionchange", pdfSelectionChanged);
+}
+
+UI.pdfMarks = { draw: pdfDraw, watch: pdfWatch, unwatch: pdfUnwatch };
+
+// ---- src/kinds/pdf-view-pages.js
+// PdfView: the page boxes, the zoom, the scroll and the drawing of the pages that are near the screen.
+// A page is drawn (canvas + text layer + marks) when it comes within `PDF_MARGIN` of the viewport and released when it
+// leaves, so a long document keeps only a few canvases in memory.
+
+const PDF_PAD = 12; // px around and between the pages
+const PDF_UNITS = 96 / 72; // CSS px per point at zoom 1 (100%)
+const PDF_MARGIN = "100% 0px"; // pages within one screen height of the viewport stay drawn
+const PDF_MAX_PIXELS = 16_000_000; // the most a canvas may hold; a bigger page is drawn at a lower resolution
+const PDF_SIZE_BATCH = 25; // page sizes read at a time in the background
+const PDF_SIZES_MAX = 500; // pages whose size is read ahead; past this every page is taken to be like the first until drawn
+const PDF_ZOOM_LOW = 0.25; // same limits as `ZOOM_RANGE` in components/pdf_view.py
+const PDF_ZOOM_HIGH = 5;
+const PDF_SAME_SIZE = 0.5; // points of difference that count as another page size
+
+const pdfClamp = (n, low, high) => Math.min(Math.max(n, low), high);
+
+function pdfScale(st) {
+  const ref = st.pages[(st.current || 1) - 1];
+  const wide = (st.scroll.clientWidth - 2 * PDF_PAD) / ref.w;
+  const high = (st.scroll.clientHeight - 2 * PDF_PAD) / ref.h;
+  const want = typeof st.zoom === "number" ? st.zoom * PDF_UNITS : st.zoom === "page" ? Math.min(wide, high) : wide;
+  return pdfClamp(want, PDF_ZOOM_LOW * PDF_UNITS, PDF_ZOOM_HIGH * PDF_UNITS);
+}
+
+/** Sizes every box for the current zoom and keeps the page in view where it was. */
+function pdfLayout(el) {
+  const st = el._pdf;
+  if (!st.pages.length || !st.scroll.clientWidth) return;
+  const here = st.pages[(st.current || 1) - 1];
+  const inside = st.tops ? (st.scroll.scrollTop - st.tops[here.n - 1]) / (here.h * st.scale) : 0;
+  st.scale = pdfScale(st);
+  st.scroll.style.setProperty("--total-scale-factor", st.scale);
+  let top = PDF_PAD;
+  st.tops = st.pages.map((pg) => {
+    pg.box.style.width = `${pg.w * st.scale}px`;
+    pg.box.style.height = `${pg.h * st.scale}px`;
+    const at = top;
+    top += pg.h * st.scale + PDF_PAD;
+    return at;
+  });
+  if (st.current) st.scroll.scrollTop = st.tops[here.n - 1] + inside * here.h * st.scale;
+  for (const n of st.live) pdfRender(el, n);
+  UI.pdfBar.show(el);
+}
+
+/** The page at `y` px from the top of the scrolled content. */
+function pdfPageAt(st, y) {
+  let low = 0;
+  let high = st.tops.length - 1;
+  while (low < high) {
+    const mid = (low + high + 1) >> 1;
+    if (st.tops[mid] <= y) low = mid;
+    else high = mid - 1;
+  }
+  return low + 1;
+}
+
+/** The page that fills most of the viewport. */
+function pdfScrolled(el) {
+  const st = el._pdf;
+  st.frame = 0;
+  if (!st.tops) return;
+  const top = st.scroll.scrollTop;
+  const bottom = top + st.scroll.clientHeight;
+  let best = 0;
+  let most = -Infinity;
+  for (let n = pdfPageAt(st, top); n <= st.pages.length && st.tops[n - 1] < bottom; n++) {
+    const pg = st.pages[n - 1];
+    const seen = Math.min(bottom, st.tops[n - 1] + pg.h * st.scale) - Math.max(top, st.tops[n - 1]);
+    if (seen > most) [best, most] = [n, seen];
+  }
+  if (best) UI.pdfView.current(el, best);
+}
+
+function pdfGoto(el, n, rect) {
+  const st = el._pdf;
+  if (!st.tops) return;
+  const at = pdfClamp(Math.round(n), 1, st.pages.length);
+  const y = rect ? st.tops[at - 1] + rect[1] * st.scale - st.scroll.clientHeight / 3 : st.tops[at - 1] - PDF_PAD;
+  st.scroll.scrollTop = Math.max(y, 0);
+  UI.pdfView.current(el, pdfPageAt(st, st.scroll.scrollTop + (rect ? st.scroll.clientHeight / 3 : PDF_PAD)));
+}
+
+/** The zoom the user chose (`"width"`, `"page"` or a number) or Python sent. */
+function pdfZoom(el, zoom, byUser) {
+  const st = el._pdf;
+  if (zoom === st.zoom && !byUser) return;
+  st.zoom = zoom;
+  pdfLayout(el);
+  if (byUser) UI.pdfView.emit(el, "zoom", typeof zoom === "number" ? Math.round(zoom * 100) / 100 : zoom);
+}
+
+// ---------------------------------------------------------------- drawing one page
+
+function pdfRelease(pg) {
+  pg.gen++;
+  pg.task?.cancel();
+  pg.text?.cancel();
+  pg.task = pg.text = pg.ready = null;
+  for (const canvas of pg.box.querySelectorAll("canvas")) canvas.width = canvas.height = 0; // frees the bitmap now
+  pg.box.replaceChildren();
+  pg.proxy?.cleanup();
+  pg.proxy = null;
+}
+
+/** The real size of a page, when it is not the one the layout assumed. */
+function pdfResize(pg, view) {
+  if (Math.abs(view.width - pg.w) < PDF_SAME_SIZE && Math.abs(view.height - pg.h) < PDF_SAME_SIZE) return false;
+  [pg.w, pg.h] = [view.width, view.height];
+  return true;
+}
+
+async function pdfPaint(el, pg, gen) {
+  const st = el._pdf;
+  const page = await st.doc.getPage(pg.n);
+  if (gen !== pg.gen) return;
+  pg.proxy = page;
+  if (pdfResize(pg, page.getViewport({ scale: 1 }))) return void pdfLayout(el); // draws again at the new size
+  const viewport = page.getViewport({ scale: st.scale });
+  const canvas = UI.h("canvas", "ui-pdf-canvas");
+  const dpr = Math.min(window.devicePixelRatio || 1, Math.sqrt(PDF_MAX_PIXELS / (viewport.width * viewport.height)));
+  canvas.width = Math.floor(viewport.width * dpr);
+  canvas.height = Math.floor(viewport.height * dpr);
+  const marks = UI.h("div", "ui-pdf-marks");
+  const layer = UI.h("div", "ui-pdf-text");
+  pg.box.replaceChildren(canvas, marks, layer);
+  pg.marks = marks;
+  UI.pdfMarks.draw(el, pg);
+  pg.task = page.render({ canvas, viewport, transform: dpr === 1 ? null : [dpr, 0, 0, dpr, 0, 0] });
+  await pg.task.promise;
+  if (gen !== pg.gen) return;
+  pg.text = new st.lib.TextLayer({ textContentSource: page.streamTextContent(), container: layer, viewport });
+  await pg.text.render();
+}
+
+function pdfRender(el, n) {
+  const pg = el._pdf.pages[n - 1];
+  pdfRelease(pg);
+  const gen = pg.gen;
+  pg.ready = pdfPaint(el, pg, gen).catch((err) => {
+    if (err?.name !== "RenderingCancelledException" && gen === pg.gen) console.error("ardor: PdfView:", err);
+  });
+}
+
+function pdfVisible(el, entries) {
+  const st = el._pdf;
+  for (const entry of entries) {
+    const n = Number(entry.target.dataset.page);
+    if (entry.isIntersecting) {
+      st.live.add(n);
+      pdfRender(el, n);
+    } else {
+      st.live.delete(n);
+      pdfRelease(st.pages[n - 1]);
+    }
+  }
+}
+
+// ---------------------------------------------------------------- the whole document
+
+/** Reads the size of the other pages in the background, so the scroll positions are right before they are drawn.
+ *  Documents of more pages skip it: a page of another size is found when it is drawn. */
+async function pdfSizes(el, from) {
+  const st = el._pdf;
+  for (let n = from; n <= st.pages.length && !el._dead; n += PDF_SIZE_BATCH) {
+    const batch = st.pages.slice(n - 1, n - 1 + PDF_SIZE_BATCH);
+    const views = await Promise.all(
+      batch.map((pg) =>
+        st.doc.getPage(pg.n).then((page) => {
+          const view = page.getViewport({ scale: 1 });
+          page.cleanup();
+          return view;
+        }),
+      ),
+    );
+    if (el._dead || !st.doc) return;
+    const changed = batch.map((pg, i) => pdfResize(pg, views[i]));
+    if (changed.includes(true)) pdfLayout(el);
+    await new Promise(requestAnimationFrame);
+  }
+}
+
+async function pdfBuild(el) {
+  const st = el._pdf;
+  const size = (await st.doc.getPage(1)).getViewport({ scale: 1 });
+  st.pages = Array.from({ length: st.doc.numPages }, (_, i) => {
+    const box = UI.h("div", "ui-pdf-page");
+    box.dataset.page = i + 1;
+    box.setAttribute("role", "group");
+    box.setAttribute("aria-label", UI.t("pdf.page_n", { n: i + 1 }));
+    return { n: i + 1, box, w: size.width, h: size.height, gen: 0 };
+  });
+  st.scroll.replaceChildren(UI.h("div", "ui-pdf-pages"));
+  st.scroll.firstChild.append(...st.pages.map((pg) => pg.box));
+  st.io = new IntersectionObserver((entries) => pdfVisible(el, entries), { root: st.scroll, rootMargin: PDF_MARGIN });
+  st.ro = new ResizeObserver(() => st.doc && typeof st.zoom === "string" && requestAnimationFrame(() => pdfLayout(el)));
+  st.ro.observe(st.scroll);
+  pdfLayout(el);
+  pdfGoto(el, el._node.p.page);
+  for (const pg of st.pages) st.io.observe(pg.box);
+  for (const [name, data] of st.early.splice(0)) UI.pdfView.receive(el, name, data);
+  if (st.pages.length <= PDF_SIZES_MAX) pdfSizes(el, 2); // shortcut: the pass costs memory in the worker, ~0.1 MB a page
+}
+
+function pdfClear(el) {
+  const st = el._pdf;
+  st.io?.disconnect();
+  st.ro?.disconnect();
+  cancelAnimationFrame(st.frame);
+  for (const pg of st.pages) pdfRelease(pg);
+  st.doc?.destroy();
+  Object.assign(st, { io: null, ro: null, tops: null, frame: 0, current: 0 });
+  st.live.clear();
+}
+
+/** A scroll of the area: the page in view is worked out once per frame. */
+function pdfOnScroll(el) {
+  const st = el._pdf;
+  st.frame ||= requestAnimationFrame(() => pdfScrolled(el));
+}
+
+UI.pdfPages = {
+  scroll: pdfOnScroll,
+  build: pdfBuild,
+  clear: pdfClear,
+  goto: pdfGoto,
+  zoom: pdfZoom,
+  layout: pdfLayout,
+};
+
+// ---- src/kinds/pdf-view.js
+// PdfView on pdf.js, loaded from libs/pdfjs only when one is on screen. The pages and layers are in pdf-view-pages.js,
+// the toolbar and keys in pdf-view-bar.js, marks and selection in pdf-view-marks.js, search in pdf-view-find.js.
+// PDFs are untrusted: no scripting, no eval, no annotation layer (so no links), text only through pdf.js' text layer.
+
+const PDF_PAGE_MS = 150; // the page must rest this long before `on_page` fires
+const PDF_ERRORS = UI.tmap({
+  MissingPDFException: "pdf.error.missing",
+  InvalidPDFException: "pdf.error.invalid",
+  PasswordException: "pdf.error.password",
+  ResponseException: "pdf.error.response",
+  UnexpectedResponseException: "pdf.error.response",
+});
+let pdfLoading = null; // the pdf.js module, imported once
+
+/** The pdf.js module (an ES module: `import()` from the lib folder, which both transports serve). */
+function pdfLib() {
+  pdfLoading ??= UI.load("pdfjs")
+    .then(() => import(new URL(`${UI.vendor.pdfjs}/pdf.min.mjs`, document.baseURI).href))
+    .then((lib) => {
+      lib.GlobalWorkerOptions.workerSrc = new URL(`${UI.vendor.pdfjs}/pdf.worker.min.mjs`, document.baseURI).href;
+      return lib;
+    });
+  pdfLoading.catch(() => {
+    pdfLoading = null; // retry next time
+  });
+  return pdfLoading;
+}
+
+function pdfEmit(el, name, data) {
+  if (!(el._node.on || []).includes(name)) return;
+  UI.emit(el._node.id, name, data);
+}
+
+function pdfFail(el, err) {
+  if (el._dead) return;
+  const box = UI.h("div", "ui-empty ui-pdf-error");
+  box.setAttribute("role", "alert");
+  const icon = UI.h("div", "ui-empty-icon");
+  icon.append(UI.icon(el._node.p.icons.error, 40));
+  box.append(icon, UI.h("h3", "ui-empty-title", PDF_ERRORS[err?.name] || UI.t("pdf.error.unknown")));
+  el._pdf.scroll.replaceChildren(box);
+  el._pdf.failed = true;
+}
+
+async function pdfOpen(el) {
+  const st = el._pdf;
+  try {
+    if (!el._node.p.src) throw Object.assign(new Error("no file"), { name: "MissingPDFException" });
+    const lib = await pdfLib();
+    if (el._dead) return;
+    st.lib = lib;
+    st.task = lib.getDocument({
+      url: el._node.p.src,
+      isEvalSupported: false, // no code made from the file's data
+      enableScripting: false, // no JavaScript of the PDF
+      disableAutoFetch: true, // only the ranges that are shown
+      verbosity: lib.VerbosityLevel.ERRORS,
+    });
+    const doc = await st.task.promise;
+    if (el._dead) return void doc.destroy();
+    st.doc = doc;
+    await UI.pdfPages.build(el);
+  } catch (err) {
+    pdfFail(el, err);
+  }
+}
+
+/** Drops the document and its pages, so `pdfOpen` can start again (the `src` changed). */
+function pdfClose(el) {
+  const st = el._pdf;
+  UI.pdfPages.clear(el);
+  st.task?.destroy();
+  Object.assign(st, { task: null, doc: null, pages: [], failed: false });
+  st.scroll.replaceChildren();
+}
+
+/** Page `n` is now the one in view: the box shows it and Python hears of it after a pause. */
+function pdfCurrent(el, n) {
+  const st = el._pdf;
+  if (n === st.current) return;
+  st.current = n;
+  UI.pdfBar.show(el);
+  clearTimeout(st.pageTimer);
+  st.pageTimer = setTimeout(() => {
+    if (st.reported === st.current) return; // Python already has it (it set `page` itself, or it is the start)
+    st.reported = st.current;
+    pdfEmit(el, "page", st.current);
+  }, PDF_PAGE_MS);
+}
+
+function pdfReceive(el, name, data) {
+  const st = el._pdf;
+  if (!st.doc) {
+    st.early.push([name, data]); // still loading
+    return;
+  }
+  if (name === "goto") UI.pdfPages.goto(el, data.page, data.rect);
+  else if (name === "find") UI.pdfFind.next(el, data.text);
+}
+
+UI.pdfView = { emit: pdfEmit, current: pdfCurrent, receive: pdfReceive };
+
+UI.kind("pdf-view", {
+  leaf: true,
+  create(node) {
+    const p = node.p;
+    const el = UI.h("div", "ui-pdf-view");
+    el.setAttribute("role", "region");
+    el.setAttribute("aria-label", p.label);
+    el.style.height = p.height || "";
+    const scroll = UI.h("div", "ui-pdf-scroll");
+    scroll.tabIndex = 0;
+    scroll.setAttribute("aria-label", p.label);
+    el._pdf = { scroll, pages: [], live: new Set(), early: [], zoom: p.zoom, current: 0, scale: 1, reported: p.page };
+    scroll.addEventListener("scroll", () => UI.pdfPages.scroll(el));
+    el.append(UI.pdfBar.build(el, node), scroll);
+    UI.pdfBar.keys(el);
+    UI.pdfMarks.watch(el);
+    return el;
+  },
+  mounted: pdfOpen, // the node is known to the element only now
+  receive: pdfReceive,
+  update(el, prop, value) {
+    const st = el._pdf;
+    if (prop === "height") el.style.height = value || "";
+    else if (prop === "toolbar") UI.pdfBar.show(el);
+    else if (prop === "label") el.setAttribute("aria-label", value);
+    else if (prop === "src") {
+      pdfClose(el);
+      pdfOpen(el);
+    } else if (prop === "page") {
+      st.reported = value;
+      if (st.doc && value !== st.current) UI.pdfPages.goto(el, value);
+    } else if (prop === "zoom") UI.pdfPages.zoom(el, value, false);
+    else if (prop === "highlights") UI.pdfMarks.draw(el);
+    else return false;
+    return true;
+  },
+  removed(el) {
+    el._dead = true;
+    clearTimeout(el._pdf.pageTimer);
+    UI.pdfMarks.unwatch(el);
+    pdfClose(el);
+  },
+});
+
 // ---- src/kinds/pickers.js
 // Tags, date, color, code (OTP) and rating.
 
@@ -16135,7 +17509,7 @@ function formPaintTags(chips, values, disabled, onRemove) {
     x.type = "button";
     x.tabIndex = -1;
     x.disabled = disabled;
-    x.setAttribute("aria-label", `Remove ${tag}`);
+    x.setAttribute("aria-label", UI.t("common.remove_item", { label: tag }));
     x.addEventListener("click", (ev) => {
       ev.stopPropagation();
       onRemove(i);
@@ -16162,7 +17536,7 @@ UI.kind("tags", {
     input.id = id;
     input.placeholder = p.placeholder || "";
     input.disabled = !!p.disabled;
-    input.setAttribute("aria-label", p.label || p.placeholder || "Tags");
+    input.setAttribute("aria-label", p.label || p.placeholder || UI.t("tags.label"));
     box.append(chips, input);
     wrap.append(box);
     const help = UI.h("p", "ui-field-help");
@@ -16253,7 +17627,7 @@ UI.kind("colorpicker", {
     input.type = "color";
     input.value = colorHex(p.value) || "#000000";
     input.disabled = !!p.disabled;
-    input.setAttribute("aria-label", p.label ? `${p.label} (picker)` : "Color picker");
+    input.setAttribute("aria-label", p.label ? UI.t("color.picker_of", { label: p.label }) : UI.t("color.label"));
     const hex = UI.h("input", "ui-input-control ui-color-hex");
     hex.type = "text";
     hex.value = input.value;
@@ -16261,7 +17635,7 @@ UI.kind("colorpicker", {
     hex.spellcheck = false;
     hex.autocomplete = "off";
     hex.disabled = !!p.disabled;
-    hex.setAttribute("aria-label", p.label ? `${p.label} (hex)` : "Hex color");
+    hex.setAttribute("aria-label", p.label ? UI.t("color.hex_of", { label: p.label }) : UI.t("color.hex"));
     const wrap = formBox(node, input, "ui-color-box");
     input.parentElement.append(hex);
     wrap._hex = hex;
@@ -16393,7 +17767,7 @@ UI.kind("otp", {
       input.maxLength = 1;
       input.disabled = !!p.disabled;
       if (i === 0) input.id = `ui-control-${node.id}`;
-      input.setAttribute("aria-label", `Digit ${i + 1} of ${length}`);
+      input.setAttribute("aria-label", UI.t("otp.digit", { at: i + 1, total: length }));
       inputs.push(input);
       group.append(input);
     }
@@ -16429,7 +17803,7 @@ UI.kind("rating", {
     if (p.label) wrap.append(UI.label(p));
     const group = UI.h("div", "ui-rating");
     group.setAttribute("role", "radiogroup");
-    group.setAttribute("aria-label", p.label || "Rating");
+    group.setAttribute("aria-label", p.label || UI.t("rating.label"));
     const st = { value: Number(p.value) || 0 };
     const stars = [];
     const sync = () => {
@@ -16559,14 +17933,14 @@ UI.kind("popover", {
     trigger.type = "button";
     if (p.trigger_icon) trigger.append(UI.icon(p.trigger_icon, 16));
     if (p.trigger_text) trigger.append(UI.h("span", "", p.trigger_text));
-    else trigger.setAttribute("aria-label", p.tooltip || "Open");
+    else trigger.setAttribute("aria-label", p.tooltip || UI.t("common.open"));
     trigger.setAttribute("aria-haspopup", "dialog");
     trigger.setAttribute("aria-expanded", "false");
     const panel = UI.h("div", "ui-popover-panel");
     panel.id = `ui-popover-${node.id}`;
     panel.setAttribute("popover", "auto");
     panel.setAttribute("role", "dialog");
-    panel.setAttribute("aria-label", p.trigger_text || "Popover");
+    panel.setAttribute("aria-label", p.trigger_text || UI.t("popover.label"));
     trigger.setAttribute("aria-controls", panel.id);
     trigger.setAttribute("popovertarget", panel.id);
     el.append(trigger, panel);
@@ -16593,7 +17967,8 @@ UI.kind("popover", {
   },
   update(el, prop, value, node) {
     // icon-only: the name follows the tooltip; `title` comes from the common props
-    if (prop === "tooltip" && !node.p.trigger_text) el.firstChild.setAttribute("aria-label", value || "Open");
+    if (prop === "tooltip" && !node.p.trigger_text)
+      el.firstChild.setAttribute("aria-label", value || UI.t("common.open"));
     if (prop !== "open") return false;
     const panel = el._slot;
     if (value !== panel.matches(":popover-open")) value ? panel.showPopover() : panel.hidePopover();
@@ -16828,7 +18203,7 @@ UI.kind("dropdown-menu", {
     trigger.type = "button";
     if (p.trigger_icon) trigger.append(UI.icon(p.trigger_icon, 16));
     if (p.trigger) trigger.append(UI.h("span", "", p.trigger));
-    else trigger.setAttribute("aria-label", p.tooltip || "Menu");
+    else trigger.setAttribute("aria-label", p.tooltip || UI.t("menu.label"));
     trigger.setAttribute("aria-haspopup", "menu");
     trigger.setAttribute("aria-expanded", "false");
     const panel = UI.h("div", "ui-menu");
@@ -16854,7 +18229,7 @@ UI.kind("dropdown-menu", {
   },
   update(el, prop, value, node) {
     // icon-only: the name follows the tooltip; `title` comes from the common props
-    if (prop === "tooltip" && !node.p.trigger) el._trigger.setAttribute("aria-label", value || "Menu");
+    if (prop === "tooltip" && !node.p.trigger) el._trigger.setAttribute("aria-label", value || UI.t("menu.label"));
     return menuUpdate(el, prop, value);
   },
 });
@@ -17016,7 +18391,7 @@ UI.kind("menubar", {
   create(node) {
     const el = UI.h("div", "ui-menubar");
     el.setAttribute("role", "menubar");
-    el.setAttribute("aria-label", node.p.label || "Menu");
+    el.setAttribute("aria-label", node.p.label || UI.t("menu.label"));
     el._menus = (node.p.menus || []).map((menu, m) => menubarMenu(el, node, menu, m));
     return el;
   },
@@ -17364,7 +18739,7 @@ UI.kind("select", {
     trigger.setAttribute("aria-haspopup", "listbox");
     trigger.setAttribute("aria-expanded", "false");
     trigger.setAttribute("aria-controls", `${id}-list`);
-    trigger.setAttribute("aria-label", p.label || p.placeholder || "Select");
+    trigger.setAttribute("aria-label", p.label || p.placeholder || UI.t("select.label"));
     trigger.disabled = !!p.disabled;
     const labelSpan = UI.h("span", "ui-select-label");
     const caret = UI.glyph("span", "ui-select-caret", "down");
@@ -17430,14 +18805,14 @@ function formComboboxController(wrap, input, popup, chips, p) {
     if (st.visible.length) formPaintList(popup, st.visible, selected, st.active);
     else if (loading) popup.replaceChildren();
     else {
-      const empty = UI.h("div", "ui-option-empty", "No options");
+      const empty = UI.h("div", "ui-option-empty", UI.t("common.no_options"));
       empty.setAttribute("role", "presentation");
       popup.replaceChildren(empty);
     }
     if (loading) {
       const row = UI.h("div", "ui-option-empty ui-option-loading");
       row.setAttribute("role", "presentation");
-      row.append(UI.h("span", "ui-spinner-inline"), "Loading...");
+      row.append(UI.h("span", "ui-spinner-inline"), UI.t("select.loading"));
       popup.append(row);
     }
     formSetActive(popup, input, st.open ? st.active : -1);
@@ -17467,7 +18842,7 @@ function formComboboxController(wrap, input, popup, chips, p) {
       x.type = "button";
       x.tabIndex = -1;
       x.disabled = !!p.disabled;
-      x.setAttribute("aria-label", `Remove ${label}`);
+      x.setAttribute("aria-label", UI.t("common.remove_item", { label }));
       x.addEventListener("click", (ev) => {
         ev.stopPropagation();
         st.values = st.values.filter((item) => !formSame(item, v));
@@ -17640,7 +19015,7 @@ UI.kind("combobox", {
     input.setAttribute("aria-expanded", "false");
     input.setAttribute("aria-autocomplete", "list");
     input.setAttribute("aria-controls", `${id}-list`);
-    input.setAttribute("aria-label", p.label || p.placeholder || "Search options");
+    input.setAttribute("aria-label", p.label || p.placeholder || UI.t("select.search"));
     input.placeholder = p.placeholder || "";
     input.disabled = !!p.disabled;
     const caret = UI.glyph("span", "ui-select-caret", "updown");
@@ -17752,7 +19127,7 @@ function sortableRow(el, value, index) {
   grip.type = "button";
   grip.disabled = !!p.disabled;
   grip._value = value;
-  grip.setAttribute("aria-label", `Move ${label} (${index + 1} of ${el._value.length}); use the arrows`);
+  grip.setAttribute("aria-label", UI.t("sortable.grip", { label, at: index + 1, total: el._value.length }));
   grip.append(UI.icon(p.grip_icon, 14));
   grip.addEventListener("keydown", (ev) => {
     if (ev.key !== "ArrowUp" && ev.key !== "ArrowDown") return;
@@ -17763,7 +19138,7 @@ function sortableRow(el, value, index) {
   const remove = UI.glyph("button", "ui-sortable-remove", "x", 14);
   remove.type = "button";
   remove.disabled = !!p.disabled;
-  remove.setAttribute("aria-label", `Remove ${label}`);
+  remove.setAttribute("aria-label", UI.t("common.remove_item", { label }));
   remove.addEventListener("click", () =>
     sortableEmit(
       el,
@@ -17789,12 +19164,12 @@ function sortableRender(el) {
   const rest = (p.options || []).filter((o) => !el._value.some((v) => formSame(v, o.value)));
   el._extra.replaceChildren();
   el._extra.hidden = !rest.length;
-  if (rest.length) el._extra.append(UI.h("span", "ui-sortable-extra-label", "Not in list:"));
+  if (rest.length) el._extra.append(UI.h("span", "ui-sortable-extra-label", UI.t("sortable.not_in_list")));
   for (const opt of rest) {
     const add = UI.h("button", "ui-sortable-add");
     add.type = "button";
     add.disabled = !!p.disabled;
-    add.setAttribute("aria-label", `Add ${opt.label}`);
+    add.setAttribute("aria-label", UI.t("common.add_item", { label: opt.label }));
     add.append(UI.icon(p.plus_icon, 12), opt.label);
     add.addEventListener("click", () => sortableEmit(el, [...el._value, opt.value]));
     el._extra.append(add);
@@ -17823,6 +19198,73 @@ UI.kind("sortable-list", {
     return true;
   },
 });
+
+// ---- src/kinds/svg-export.js
+// SVG export in the page: Python sends a standalone SVG (resolved colours, nothing remote, no foreignObject, so the
+// canvas stays clean); the page draws it and hands the PNG back: to Python when the job has an `id` (native mode, which
+// asks where to save), as a download otherwise (browser). Used by the Whiteboard and by the charts (`export_chart`).
+
+const SVG_PNG_PIXELS = 36_000_000; // most pixels of the canvas; a larger drawing is drawn at a smaller scale
+const SVG_PNG_SIDE = 16_384; // most pixels of one side, the same limit as Python
+const SVG_REVOKE_MS = 10_000; // how long a download link lives
+
+const svgImage = (url) =>
+  new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error("the SVG could not be drawn"));
+    img.src = url;
+  });
+
+const svgDataUrl = (blob) =>
+  new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
+
+/** The SVG drawn at `scale` pixels per unit (less when it would not fit the canvas), as a PNG blob. */
+async function svgRaster(svg, scale) {
+  const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
+  try {
+    const img = await svgImage(url);
+    const [w, h] = [img.naturalWidth || 1, img.naturalHeight || 1];
+    const k = Math.min(scale, Math.sqrt(SVG_PNG_PIXELS / (w * h)), SVG_PNG_SIDE / Math.max(w, h));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(w * k));
+    canvas.height = Math.max(1, Math.round(h * k));
+    canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+    return await new Promise((resolve, reject) =>
+      canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("the canvas gave no image"))), "image/png"),
+    );
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+function svgDownload(blob, name) {
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), SVG_REVOKE_MS);
+}
+
+/** The `png` patch: `{svg, scale, name, format, id?}`; `format` "svg" downloads the text as it is. */
+async function svgExport({ svg, scale, name, format, id }) {
+  try {
+    if (format === "svg") return svgDownload(new Blob([svg], { type: "image/svg+xml" }), name);
+    const blob = await svgRaster(svg, scale);
+    if (!id) return svgDownload(blob, name);
+    const url = await svgDataUrl(blob);
+    UI.transport.event(id, "done", url.slice(url.indexOf(",") + 1));
+  } catch (err) {
+    UI.toast({ text: UI.t("export.failed"), description: err.message, tone: "destructive" });
+  }
+}
+
+UI.svgExport = svgExport;
 
 // ---- src/kinds/terminal.js
 // Terminal on xterm.js (+ fit addon), loaded from libs/xterm only when one is on screen.
@@ -18018,6 +19460,12 @@ function termKeys(el, term) {
   term.attachCustomKeyEventHandler((ev) => {
     if (ev.type !== "keydown") return true;
     if (termForApp(ev)) return false; // xterm sends nothing; the page's listeners still see it
+    if (ev.key === "F6" && ev.ctrlKey) {
+      // Tab belongs to the shell, so this is the keyboard's way out: forward, or back with Shift
+      ev.preventDefault();
+      termLeave(el, ev.shiftKey);
+      return false;
+    }
     if (ev.ctrlKey && ev.shiftKey && !ev.altKey && ["c", "v"].includes(ev.key.toLowerCase())) {
       // copy goes through the clipboard path the other components use; paste is the browser's paste event
       if (ev.key.toLowerCase() === "c" && term.hasSelection()) {
@@ -18034,6 +19482,17 @@ function termKeys(el, term) {
   });
 }
 
+/** Moves the focus to what comes after the terminal in the page (before it when `back`). */
+function termLeave(el, back) {
+  const all = [
+    ...document.querySelectorAll('a[href], button, input, select, textarea, [tabindex]:not([tabindex="-1"])'),
+  ];
+  const outside = all.filter((n) => !el.contains(n) && !n.disabled && n.getClientRects().length);
+  const after = outside.filter((n) => el.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_FOLLOWING);
+  const before = outside.filter((n) => el.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_PRECEDING);
+  (back ? (before.at(-1) ?? after.at(-1)) : (after[0] ?? before[0]))?.focus();
+}
+
 // ---------------------------------------------------------------- start and stop
 
 function termStart(el) {
@@ -18047,7 +19506,7 @@ function termStart(el) {
   const fit = new window.FitAddon.FitAddon();
   term.loadAddon(fit);
   term.open(el);
-  term.textarea?.setAttribute("aria-label", el._node.p.label || "Terminal");
+  term.textarea?.setAttribute("aria-label", el._node.p.label || UI.t("terminal.label"));
   el._x = { term, fit };
   termKeys(el, term);
   term.onData((data) => termEmit(el, "input", data));
@@ -18072,7 +19531,7 @@ UI.kind("terminal", {
   create(node) {
     const el = UI.h("div", "ui-terminal");
     el.setAttribute("role", "group");
-    el.setAttribute("aria-label", node.p.label || "Terminal");
+    el.setAttribute("aria-label", node.p.label || UI.t("terminal.label"));
     Object.assign(el, { _q: [], _qSize: 0, _events: [], _timer: 0, _busy: false, _dropped: false, _dead: false });
     terminals.set(node.k, el);
     UI.load("xterm")
@@ -18083,8 +19542,8 @@ UI.kind("terminal", {
   receive: termReceive,
   update(el, prop, value, node) {
     if (prop === "label") {
-      el.setAttribute("aria-label", value || "Terminal");
-      el._x?.term.textarea?.setAttribute("aria-label", value || "Terminal");
+      el.setAttribute("aria-label", value || UI.t("terminal.label"));
+      el._x?.term.textarea?.setAttribute("aria-label", value || UI.t("terminal.label"));
     } else if (["font_size", "scrollback", "cursor_blink", "readonly"].includes(prop)) {
       if (el._x) Object.assign(el._x.term.options, termOptions(node.p));
     } else if (!["rows", "cols"].includes(prop)) return false;
@@ -18171,14 +19630,14 @@ function tpColumns(c) {
   const hours = c.h12 ? [12, ...range(11).map((i) => i + 1)] : range(24);
   const cols = [
     {
-      label: "Hours",
+      label: UI.t("time.hours"),
       items: hours.map((v) => [v, tpPad(v)]),
       read: (t) => (c.h12 ? tpHour(t) % 12 || 12 : tpHour(t)),
       write: (t, v) => (c.h12 ? (v % 12) + (tpHour(t) >= 12 ? 12 : 0) : v) * 3600 + (t % 3600),
       unit: tpHour,
     },
     {
-      label: "Minutes",
+      label: UI.t("time.minutes"),
       items: range(60, c.step).map((v) => [v, tpPad(v)]),
       read: tpMinute,
       write: (t, v) => tpHour(t) * 3600 + v * 60 + (t % 60),
@@ -18187,7 +19646,7 @@ function tpColumns(c) {
   ];
   if (c.seconds) {
     cols.push({
-      label: "Seconds",
+      label: UI.t("time.seconds"),
       items: range(60).map((v) => [v, tpPad(v)]),
       read: (t) => t % 60,
       write: (t, v) => t - (t % 60) + v,
@@ -18196,7 +19655,7 @@ function tpColumns(c) {
   }
   if (c.h12) {
     cols.push({
-      label: "Period",
+      label: UI.t("time.period"),
       items: [
         [0, "AM"],
         [1, "PM"],
@@ -18306,7 +19765,7 @@ function tpTrigger(p) {
   const trigger = UI.h("button", "ui-input-action ui-timepicker-trigger");
   trigger.type = "button";
   trigger.disabled = !!p.disabled;
-  trigger.setAttribute("aria-label", "Open time picker");
+  trigger.setAttribute("aria-label", UI.t("time.open"));
   trigger.setAttribute("aria-haspopup", "dialog");
   trigger.setAttribute("aria-expanded", "false");
   if (p.clock_icon) trigger.append(UI.icon(p.clock_icon, 16));
@@ -18329,7 +19788,7 @@ UI.kind("timepicker", {
     popup.id = `ui-timepicker-${node.id}`;
     popup.setAttribute("popover", "auto");
     popup.setAttribute("role", "dialog");
-    popup.setAttribute("aria-label", "Pick a time");
+    popup.setAttribute("aria-label", UI.t("time.pick"));
     trigger.setAttribute("aria-controls", popup.id);
     trigger.setAttribute("popovertarget", popup.id);
     const st = { v: tpSecs(p.value) };
@@ -18337,7 +19796,7 @@ UI.kind("timepicker", {
     popup.append(panel);
     const clear = UI.h("button", "ui-input-action");
     clear.type = "button";
-    clear.setAttribute("aria-label", "Clear");
+    clear.setAttribute("aria-label", UI.t("common.clear"));
     clear.append(UI.icon(UI.ICONS.x, 14));
     clear.addEventListener("click", () => {
       tpCommit(wrap, null);
@@ -18419,7 +19878,7 @@ function uploadPaint(el, p) {
         const remove = UI.glyph("button", "ui-button ghost icon-only sm ui-file-upload-remove", "x", 14);
         remove.type = "button";
         remove.disabled = !!p.disabled;
-        remove.setAttribute("aria-label", `Remove ${file.name}`);
+        remove.setAttribute("aria-label", UI.t("common.remove_item", { label: file.name }));
         remove.addEventListener("click", () => {
           UI.emit(el._node.id, "remove", index);
           el._pick.focus();
@@ -18461,7 +19920,7 @@ UI.kind("file-upload", {
     el._icon = UI.h("span", "ui-file-upload-icon");
     el._title = UI.h("span", "ui-file-upload-title");
     el._desc = UI.h("span", "ui-file-upload-desc");
-    el._pick = UI.h("button", "ui-button outline sm", "Choose");
+    el._pick = UI.h("button", "ui-button outline sm", UI.t("transfer.choose"));
     el._pick.type = "button";
     zone.append(el._icon, el._title, el._desc, el._pick);
     zone.addEventListener("click", () => {
@@ -18588,7 +20047,7 @@ function transferPanel(el, side) {
   const search = UI.h("div", "ui-input ui-transfer-search");
   const field = UI.h("input", "ui-input-control");
   field.type = "search";
-  field.placeholder = "Search";
+  field.placeholder = UI.t("common.search");
   field.addEventListener("input", () => {
     el._q[side] = field.value;
     transferPaint(el);
@@ -18641,14 +20100,14 @@ function transferPaint(el) {
     panel.all.checked = !!visible.length && on === visible.length;
     panel.all.indeterminate = on > 0 && on < visible.length;
     panel.all.disabled = off || !visible.length;
-    panel.all.setAttribute("aria-label", `Check all in ${p.titles[side]}`);
+    panel.all.setAttribute("aria-label", UI.t("transfer.check_all", { title: p.titles[side] }));
     panel.search.hidden = !p.searchable;
     panel.field.disabled = off;
-    panel.field.setAttribute("aria-label", `Search in ${p.titles[side]}`);
+    panel.field.setAttribute("aria-label", UI.t("transfer.search_in", { title: p.titles[side] }));
     panel.list.replaceChildren(
       ...(visible.length
         ? visible.map((o) => transferItem(el, side, o, formSame(o.value, tabbable)))
-        : [UI.h("p", "ui-transfer-empty", items.length ? "Nothing found" : "Empty")]),
+        : [UI.h("p", "ui-transfer-empty", items.length ? UI.t("transfer.nothing_found") : UI.t("transfer.empty"))]),
     );
   }
   if (held) transferRefocus(el, held.side, held);
@@ -18659,10 +20118,10 @@ function transferButtons(el, sides, p, off) {
   const [from0, from1] = [TL_AVAILABLE, TL_CHOSEN];
   const visible = (side) => transferVisible(sides[side], el._q[side]).map((o) => o.value);
   const rules = [
-    [el._btns.allRight, `Move all to ${p.titles[1]}`, visible(from0).length],
-    [el._btns.right, `Move checked to ${p.titles[1]}`, transferMarked(el, from0).length],
-    [el._btns.left, `Move checked to ${p.titles[0]}`, transferMarked(el, from1).length],
-    [el._btns.allLeft, `Move all to ${p.titles[0]}`, visible(from1).length],
+    [el._btns.allRight, UI.t("transfer.all_to", { title: p.titles[1] }), visible(from0).length],
+    [el._btns.right, UI.t("transfer.checked_to", { title: p.titles[1] }), transferMarked(el, from0).length],
+    [el._btns.left, UI.t("transfer.checked_to", { title: p.titles[0] }), transferMarked(el, from1).length],
+    [el._btns.allLeft, UI.t("transfer.all_to", { title: p.titles[0] }), visible(from1).length],
   ];
   for (const [btn, label, count] of rules) {
     btn.disabled = off || !count;
@@ -18897,10 +20356,10 @@ async function webReadSend(el, files) {
   const list = files.slice(0, WEB_READ_FILES);
   const fail = (text) => UI.toast({ text, tone: "destructive" });
   const ask = await UI.transport.upload("begin", { node, files: list.map(({ name, size }) => ({ name, size })) });
-  if (!ask.ok) return fail(ask.error || "Could not read the files");
+  if (!ask.ok) return fail(ask.error || UI.t("upload.read_failed"));
   const cancel = (error) => {
     UI.transport.upload("cancel", { node, ids: ask.ids });
-    fail(error || "Upload failed");
+    fail(error || UI.t("upload.failed"));
   };
   for (const [i, file] of list.entries()) {
     for (let at = 0, seq = 0; at < file.size; at += WEB_READ_CHUNK, seq++) {
@@ -18912,7 +20371,7 @@ async function webReadSend(el, files) {
     }
   }
   const done = await UI.transport.upload("done", { node, ids: ask.ids });
-  if (!done.ok) fail(done.error || "Upload failed");
+  if (!done.ok) fail(done.error || UI.t("upload.failed"));
 }
 
 /** The browser's own picker, for the click that native mode answers with a dialog. */
@@ -18979,7 +20438,7 @@ function wbFile(s, o) {
   if (o.icons?.file) icon.append(UI.icon(o.icons.file, 16));
   const name = document.createElement("span");
   name.className = "ui-wb-file-name";
-  name.textContent = s.text || "Untitled"; // always text, never HTML
+  name.textContent = s.text || UI.t("whiteboard.untitled"); // always text, never HTML
   div.append(icon, name);
   return [fo];
 }
@@ -19387,64 +20846,6 @@ function wbEmbeds(el) {
 
 UI.wb = Object.assign(UI.wb ?? {}, { embedLayer: wbEmbedLayer, embeds: wbEmbeds });
 
-// ---- src/kinds/whiteboard-export.js
-// Whiteboard: PNG export in the page. Python sends the board as a standalone SVG (`shapes_to_svg`: resolved colours, no
-// remote images, no foreignObject, so the canvas stays clean); the page draws it and hands the PNG back: to Python
-// when the job has an `id` (native mode, which asks where to save), as a download otherwise (browser).
-
-const WB_PNG_PIXELS = 36_000_000; // most pixels of the canvas; a larger board is drawn at a smaller scale
-const WB_PNG_SIDE = 16_384; // most pixels of one side, the same limit as Python
-const WB_REVOKE_MS = 10_000; // how long a download link lives
-
-const wbImage = (url) =>
-  new Promise((resolve, reject) => {
-    const img = new Image();
-    img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error("the board could not be drawn"));
-    img.src = url;
-  });
-
-/** The board SVG drawn at `scale` pixels per unit (less when it would not fit the canvas), as a PNG blob. */
-async function wbRaster(svg, scale) {
-  const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
-  try {
-    const img = await wbImage(url);
-    const [w, h] = [img.naturalWidth || 1, img.naturalHeight || 1];
-    const k = Math.min(scale, Math.sqrt(WB_PNG_PIXELS / (w * h)), WB_PNG_SIDE / Math.max(w, h));
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.max(1, Math.round(w * k));
-    canvas.height = Math.max(1, Math.round(h * k));
-    canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
-    return await new Promise((resolve, reject) =>
-      canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("the canvas gave no image"))), "image/png"),
-    );
-  } finally {
-    URL.revokeObjectURL(url);
-  }
-}
-
-function wbDownload(blob, name) {
-  const link = document.createElement("a");
-  link.href = URL.createObjectURL(blob);
-  link.download = name;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(link.href), WB_REVOKE_MS);
-}
-
-/** The `png` patch: `{svg, scale, name, id?}`. */
-async function wbPng({ svg, scale, name, id }) {
-  try {
-    const blob = await wbRaster(svg, scale);
-    if (!id) return wbDownload(blob, name);
-    const url = await UI.wb.read(blob);
-    UI.transport.event(id, "done", url.slice(url.indexOf(",") + 1));
-  } catch (err) {
-    UI.toast({ text: "Could not export the PNG", description: err.message, tone: "destructive" });
-  }
-}
-
-UI.wb = Object.assign(UI.wb ?? {}, { png: wbPng });
-
 // ---- src/kinds/whiteboard-layers.js
 // Whiteboard: groups and layers. The order of the list is the order of the layers (last on top): the arrange
 // bar moves the selection through it, groups select and move together, and the layers panel lists the shapes
@@ -19452,12 +20853,12 @@ UI.wb = Object.assign(UI.wb ?? {}, { png: wbPng });
 
 const WB_LAYER_TEXT = 32; // characters of a shape's text shown as its name in the panel
 const WB_ARRANGE = [
-  ["group", "Group (Ctrl+G)", (el) => wbGroup(el, true)],
-  ["ungroup", "Ungroup (Ctrl+Shift+G)", (el) => wbGroup(el, false)],
-  ["forward", "Bring forward (])", (el) => wbArrange(el, "forward")],
-  ["backward", "Send backward ([)", (el) => wbArrange(el, "backward")],
-  ["front", "Bring to front (Ctrl+])", (el) => wbArrange(el, "front")],
-  ["back", "Send to back (Ctrl+[)", (el) => wbArrange(el, "back")],
+  ["group", "whiteboard.arrange_group", (el) => wbGroup(el, true)],
+  ["ungroup", "whiteboard.arrange_ungroup", (el) => wbGroup(el, false)],
+  ["forward", "whiteboard.arrange_forward", (el) => wbArrange(el, "forward")],
+  ["backward", "whiteboard.arrange_backward", (el) => wbArrange(el, "backward")],
+  ["front", "whiteboard.arrange_front", (el) => wbArrange(el, "front")],
+  ["back", "whiteboard.arrange_back", (el) => wbArrange(el, "back")],
 ];
 let wbLayerSeq = 0;
 
@@ -19540,8 +20941,8 @@ function wbLayerRow(el, s) {
   });
   pick.setAttribute("aria-pressed", String(el._sel.has(s.id)));
   pick.append(UI.h("span", "ui-wb-layer-text", name));
-  const lock = s.locked ? ["Unlock", icons.lock] : ["Lock", icons.unlock];
-  const eye = s.hidden ? ["Show", icons.hide] : ["Hide", icons.show];
+  const lock = s.locked ? [UI.t("whiteboard.unlock"), icons.lock] : [UI.t("whiteboard.lock"), icons.unlock];
+  const eye = s.hidden ? [UI.t("whiteboard.show"), icons.hide] : [UI.t("whiteboard.hide"), icons.show];
   li.append(
     pick,
     wbLayerButton(el, "ui-wb-layer-lock", `${lock[0]} ${name}`, lock[1], "lock", () => wbToggle(el, s.id, "locked")),
@@ -19577,9 +20978,9 @@ function wbLayersPanel(el) {
   panel.id = `ui-wb-layers-${++wbLayerSeq}`;
   panel.hidden = true;
   panel.setAttribute("role", "region");
-  panel.setAttribute("aria-label", "Layers");
+  panel.setAttribute("aria-label", UI.t("whiteboard.layers"));
   el._layersBody = UI.h("div", "ui-wb-layers-body");
-  panel.append(UI.h("div", "ui-wb-layers-head", "Layers"), el._layersBody);
+  panel.append(UI.h("div", "ui-wb-layers-head", UI.t("whiteboard.layers")), el._layersBody);
   el._layers = panel;
   return panel;
 }
@@ -19596,14 +20997,14 @@ function wbArrangeBar(el, icons) {
   const panel = wbLayersPanel(el); // the caller puts `el._layers` in the board
   const bar = UI.h("div", "ui-wb-bar ui-wb-arrange");
   bar.setAttribute("role", "toolbar");
-  bar.setAttribute("aria-label", "Arrange and layers");
+  bar.setAttribute("aria-label", UI.t("whiteboard.arrange"));
   for (const [icon, label, run] of WB_ARRANGE) {
-    const b = wbButton(icons[icon], label, () => run(el));
-    b.setAttribute("aria-keyshortcuts", label.match(/\((.+)\)/)[1]);
+    const b = wbButton(icons[icon], UI.t(label), () => run(el));
+    b.setAttribute("aria-keyshortcuts", UI.t(label).match(/\((.+)\)/)[1]);
     bar.append(b);
     if (icon === "ungroup" || icon === "back") bar.append(UI.h("span", "ui-wb-sep"));
   }
-  const toggle = wbButton(icons.layers, "Layers", () => wbLayersToggle(el, toggle));
+  const toggle = wbButton(icons.layers, UI.t("whiteboard.layers"), () => wbLayersToggle(el, toggle));
   toggle.setAttribute("aria-expanded", "false");
   toggle.setAttribute("aria-controls", panel.id);
   bar.append(toggle);
@@ -19639,7 +21040,7 @@ function wbMediaToast(text, description) {
 /** Would `extra` more images pass the board's image limit? If not, warns and returns `true`. */
 function wbSrcFull(el, list, extra) {
   const full = wbSrcSize(list) + wbSrcSize(extra) > el._p.limits.total;
-  if (full) wbMediaToast("Board image limit reached", "Remove an image to add another.");
+  if (full) wbMediaToast(UI.t("whiteboard.image_limit"), UI.t("whiteboard.image_limit_hint"));
   return full;
 }
 
@@ -19667,9 +21068,11 @@ async function wbFromFile(el, file, at) {
     h: size[1],
   });
   if (!file.type.startsWith("image/")) return { ...base("file", WB_FILE_SIZE), text: file.name.slice(0, 200) };
-  if (!WB_IMAGE_TYPE.test(file.type)) return wbMediaToast("Image not supported", "Use PNG, JPEG, GIF, WebP or SVG.");
+  if (!WB_IMAGE_TYPE.test(file.type))
+    return wbMediaToast(UI.t("whiteboard.image_unsupported"), UI.t("whiteboard.image_types"));
   const { image, src: most } = el._p.limits;
-  const tooLarge = () => wbMediaToast("Image too large", `Up to ${Math.floor(image / 1000)} KB per image.`);
+  const tooLarge = () =>
+    wbMediaToast(UI.t("image.too_large"), UI.t("whiteboard.image_max", { kb: Math.floor(image / 1000) }));
   if (file.size > image) return tooLarge();
   const src = await wbRead(file);
   if (src.length > most) return tooLarge();
@@ -19728,21 +21131,21 @@ const WB_ARROW = 14; // length of the arrow tip
 const WB_HANDLE = 9; // px side of a handle
 const WB_CHAR_W = 8.5; // average width of a letter, for the size of a loose text
 const WB_LINE_H = 21; // height of a line of text
-const WB_NAMES = {
-  rect: "Rectangle",
-  ellipse: "Ellipse",
-  diamond: "Diamond",
-  line: "Line",
-  arrow: "Arrow",
-  pen: "Freehand",
-  text: "Text",
-  note: "Note",
-  frame: "Frame",
-  image: "Image",
-  markdown: "Markdown",
-  file: "File",
-  embed: "Embed",
-};
+const WB_NAMES = UI.tmap({
+  rect: "whiteboard.shape.rect",
+  ellipse: "whiteboard.shape.ellipse",
+  diamond: "whiteboard.shape.diamond",
+  line: "whiteboard.shape.line",
+  arrow: "whiteboard.shape.arrow",
+  pen: "whiteboard.shape.pen",
+  text: "whiteboard.shape.text",
+  note: "whiteboard.shape.note",
+  frame: "whiteboard.shape.frame",
+  image: "whiteboard.shape.image",
+  markdown: "whiteboard.shape.markdown",
+  file: "whiteboard.shape.file",
+  embed: "whiteboard.shape.embed",
+});
 const WB_LABELED = new Set(["rect", "ellipse", "diamond", "text", "note"]); // the text is drawn inside the shape
 const WB_HANDLES = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
 const WB_ROUND = (n) => Math.round(n * 100) / 100;
@@ -20054,8 +21457,8 @@ const wbUsed = (list) => list.reduce((n, s) => n + s.points.length, 0);
 
 const wbPointsWarn = () =>
   UI.toast({
-    text: "Board point limit reached",
-    description: "Erase strokes to draw more.",
+    text: UI.t("whiteboard.point_limit"),
+    description: UI.t("whiteboard.point_limit_hint"),
     tone: "warning",
   });
 
@@ -20467,27 +21870,27 @@ const WB_GRID = 24; // space between the grid dots, in board units
 const WB_FIT_PAD = 60; // px of slack when fitting
 const WB_FIT_MAX = 2; // maximum zoom when fitting
 const WB_COLORS = [
-  ["default", "Default"],
-  ["primary", "Primary"],
-  ["destructive", "Destructive"],
-  ["success", "Success"],
-  ["warning", "Warning"],
-  ["info", "Info"],
+  ["default", "whiteboard.color.default"],
+  ["primary", "whiteboard.color.primary"],
+  ["destructive", "whiteboard.color.destructive"],
+  ["success", "whiteboard.color.success"],
+  ["warning", "whiteboard.color.warning"],
+  ["info", "whiteboard.color.info"],
 ];
 const WB_TOOLS = [
-  ["select", "Select", "V"],
-  ["hand", "Hand", "H"],
-  ["rect", "Rectangle", "R"],
-  ["ellipse", "Ellipse", "O"],
-  ["diamond", "Diamond", "D"],
-  ["line", "Line", "L"],
-  ["arrow", "Arrow", "A"],
-  ["pen", "Pencil", "P"],
-  ["text", "Text", "T"],
-  ["note", "Note", "N"],
-  ["frame", "Frame", "F"],
-  ["markdown", "Markdown", "M"],
-  ["eraser", "Eraser", "E"],
+  ["select", "whiteboard.tool.select", "V"],
+  ["hand", "whiteboard.tool.hand", "H"],
+  ["rect", "whiteboard.tool.rect", "R"],
+  ["ellipse", "whiteboard.tool.ellipse", "O"],
+  ["diamond", "whiteboard.tool.diamond", "D"],
+  ["line", "whiteboard.tool.line", "L"],
+  ["arrow", "whiteboard.tool.arrow", "A"],
+  ["pen", "whiteboard.tool.pen", "P"],
+  ["text", "whiteboard.tool.text", "T"],
+  ["note", "whiteboard.tool.note", "N"],
+  ["frame", "whiteboard.tool.frame", "F"],
+  ["markdown", "whiteboard.tool.markdown", "M"],
+  ["eraser", "whiteboard.tool.eraser", "E"],
 ];
 let wbSeq = 0;
 
@@ -20607,10 +22010,10 @@ function wbButton(icon, label, onClick, cls = "ui-wb-btn") {
 function wbToolbar(el, icons) {
   const bar = UI.h("div", "ui-wb-bar ui-wb-tools");
   bar.setAttribute("role", "toolbar");
-  bar.setAttribute("aria-label", "Board tools");
+  bar.setAttribute("aria-label", UI.t("whiteboard.tools"));
   el._toolBtns = {};
   for (const [tool, name, key] of WB_TOOLS) {
-    const b = wbButton(icons[tool], `${name} (${key})`, () => wbSetTool(el, tool));
+    const b = wbButton(icons[tool], `${UI.t(name)} (${key})`, () => wbSetTool(el, tool));
     b.setAttribute("aria-pressed", "false");
     b.setAttribute("aria-keyshortcuts", key);
     el._toolBtns[tool] = b;
@@ -20623,7 +22026,7 @@ function wbToolbar(el, icons) {
 function wbColors(el, icons) {
   const bar = UI.h("div", "ui-wb-bar ui-wb-colors");
   bar.setAttribute("role", "toolbar");
-  bar.setAttribute("aria-label", "Color and fill");
+  bar.setAttribute("aria-label", UI.t("whiteboard.color_fill"));
   el._colorBtns = {};
   for (const [color, name] of WB_COLORS) {
     const b = wbButton(null, `Color: ${name}`, () => UI.wb.style(el, { _color: color }), "ui-wb-btn ui-wb-swatch");
@@ -20633,7 +22036,7 @@ function wbColors(el, icons) {
     bar.append(b);
   }
   bar.append(UI.h("span", "ui-wb-sep"));
-  el._fillBtn = wbButton(icons.fill, "Fill", () => UI.wb.style(el, { _fill: !el._fill }));
+  el._fillBtn = wbButton(icons.fill, UI.t("whiteboard.fill"), () => UI.wb.style(el, { _fill: !el._fill }));
   bar.append(el._fillBtn);
   return bar;
 }
@@ -20641,21 +22044,21 @@ function wbColors(el, icons) {
 function wbZoomBar(el, icons) {
   const bar = UI.h("div", "ui-wb-bar ui-wb-zoom");
   bar.setAttribute("role", "toolbar");
-  bar.setAttribute("aria-label", "Zoom and history");
-  el._undoBtn = wbButton(icons.undo, "Undo (Ctrl+Z)", () => UI.wb.step(el, el._undo, el._redo));
-  el._redoBtn = wbButton(icons.redo, "Redo (Ctrl+Shift+Z)", () => UI.wb.step(el, el._redo, el._undo));
+  bar.setAttribute("aria-label", UI.t("whiteboard.zoom_history"));
+  el._undoBtn = wbButton(icons.undo, UI.t("whiteboard.undo"), () => UI.wb.step(el, el._undo, el._redo));
+  el._redoBtn = wbButton(icons.redo, UI.t("whiteboard.redo"), () => UI.wb.step(el, el._redo, el._undo));
   el._zoomLabel = wbButton(
     null,
-    "Zoom 100%: back to 100%",
+    UI.t("whiteboard.zoom_reset"),
     () => {
       wbZoomBy(el, 1 / el._view.z);
     },
     "ui-wb-btn ui-wb-pct",
   );
-  const minus = wbButton(null, "Zoom out", () => wbZoomBy(el, 1 / WB_ZOOM_STEP));
+  const minus = wbButton(null, UI.t("common.zoom_out"), () => wbZoomBy(el, 1 / WB_ZOOM_STEP));
   minus.append(UI.h("span", "ui-wb-glyph", "−"));
-  const plus = wbButton(icons.plus, "Zoom in", () => wbZoomBy(el, WB_ZOOM_STEP));
-  const fit = wbButton(icons.fit, "Fit to content", () => wbFit(el));
+  const plus = wbButton(icons.plus, UI.t("common.zoom_in"), () => wbZoomBy(el, WB_ZOOM_STEP));
+  const fit = wbButton(icons.fit, UI.t("whiteboard.fit"), () => wbFit(el));
   bar.append(el._undoBtn, el._redoBtn, UI.h("span", "ui-wb-sep"), minus, el._zoomLabel, plus, fit);
   return bar;
 }
@@ -20734,7 +22137,7 @@ UI.kind("whiteboard", {
     const ta = UI.h("textarea", "ui-wb-ta");
     ta.hidden = true;
     ta.maxLength = WB_MAX_TEXT;
-    ta.setAttribute("aria-label", "Shape text");
+    ta.setAttribute("aria-label", UI.t("whiteboard.shape_text"));
     el._ta = ta;
     el.append(
       wbSvg(el, p.label),
@@ -20779,9 +22182,9 @@ UI.kind("whiteboard", {
 // the children and the window buttons stay outside it, so the click does not become a drag.
 
 const TITLEBAR_BUTTONS = [
-  ["minimize", "Minimize"],
-  ["maximize", "Maximize"],
-  ["close", "Close"],
+  ["minimize", "window.minimize"],
+  ["maximize", "window.maximize"],
+  ["close", "common.close"],
 ];
 
 UI.kind("titlebar", {
@@ -20811,8 +22214,8 @@ function titlebarControls(el, p) {
   for (const [action, label] of TITLEBAR_BUTTONS) {
     const button = UI.h("button", `ui-titlebar-button ${action}`);
     button.type = "button";
-    button.setAttribute("aria-label", label);
-    button.title = label;
+    button.setAttribute("aria-label", UI.t(label));
+    button.title = UI.t(label);
     button.append(UI.icon(p[`icon_${action}`], 14));
     button.addEventListener("click", () => UI.emit(el._node.id, "window", action));
     if (action === "maximize") button._icons = [p.icon_maximize, p.icon_restore];
@@ -20828,7 +22231,7 @@ function syncMaximized() {
   for (const button of document.querySelectorAll(".ui-titlebar-button.maximize")) {
     if (button._full === full) continue;
     button._full = full;
-    const label = full ? "Restore" : "Maximize";
+    const label = UI.t(full ? "window.restore" : "window.maximize");
     button.setAttribute("aria-label", label);
     button.title = label;
     button.replaceChildren(UI.icon(button._icons[full ? 1 : 0], 14));
@@ -20842,8 +22245,8 @@ window.addEventListener("resize", syncMaximized);
 const WS_DRAG_START = 4; // px of movement before a press becomes a drag
 const WS_EDGE = 0.7; // beyond this fraction of a pane's width (or height) a drop splits it
 const WS_SPLITS = [
-  ["Split right", "horizontal"],
-  ["Split down", "vertical"],
+  ["workspace.split_right", "horizontal"],
+  ["workspace.split_down", "vertical"],
 ];
 
 /** Where a drop at (x, y) would go: a tab strip (pane and position) or the right or bottom edge of a pane. */
@@ -20942,8 +22345,8 @@ function wsMenu(pane, tabEl, tab, ev) {
   };
   const many = pane._node.p.tabs.length > 1;
   const path = UI.ws.path(pane);
-  panel.append(...WS_SPLITS.map(([text, dir]) => entry(text, many, () => UI.ws.split(pane, tab.id, path, dir))));
-  if (tab.closable !== false) panel.append(entry("Close", true, () => UI.ws.close(pane, tab.id)));
+  panel.append(...WS_SPLITS.map(([text, dir]) => entry(UI.t(text), many, () => UI.ws.split(pane, tab.id, path, dir))));
+  if (tab.closable !== false) panel.append(entry(UI.t("common.close"), true, () => UI.ws.close(pane, tab.id)));
   panel.addEventListener("keydown", (e) => {
     const items = [...panel.querySelectorAll(".ui-menu-item:not(:disabled)")];
     const by = { ArrowDown: 1, ArrowUp: -1 }[e.key];
@@ -21076,7 +22479,7 @@ function wsTab(pane, tab) {
   el.dataset.doc = tab.id;
   el.setAttribute("role", "tab");
   el.setAttribute("aria-selected", String(selected));
-  el.setAttribute("aria-label", tab.dirty ? `${tab.title}, unsaved changes` : tab.title);
+  el.setAttribute("aria-label", tab.dirty ? UI.t("workspace.unsaved", { title: tab.title }) : tab.title);
   if (selected) el.setAttribute("aria-controls", pane._slot.id);
   el.tabIndex = selected ? 0 : -1;
   if (tab.icon) el.append(UI.icon(tab.icon, 14));
@@ -21101,7 +22504,7 @@ function wsTabs(pane) {
   const p = pane._node.p;
   const bar = pane._bar;
   const had = pane._refocus || bar.contains(document.activeElement);
-  bar.setAttribute("aria-label", p.label || "Documents");
+  bar.setAttribute("aria-label", p.label || UI.t("workspace.label"));
   bar.replaceChildren(...p.tabs.map((tab) => wsTab(pane, tab)));
   const active = bar.querySelector(".active");
   const wanted = bar.querySelector(`[data-doc="${CSS.escape(UI.ws.focus ?? "")}"]`);
@@ -21200,13 +22603,13 @@ UI.kind("workspace", {
   create(node) {
     const el = UI.h("div", "ui-workspace");
     el.setAttribute("role", "group");
-    el.setAttribute("aria-label", node.p.label || "Documents");
+    el.setAttribute("aria-label", node.p.label || UI.t("workspace.label"));
     el.dataset.empty = node.p.empty || "";
     return el;
   },
   update(el, prop, value) {
     if (prop === "empty") el.dataset.empty = value || "";
-    else if (prop === "label") el.setAttribute("aria-label", value || "Documents");
+    else if (prop === "label") el.setAttribute("aria-label", value || UI.t("workspace.label"));
     else if (prop !== "layout") return false;
     return true;
   },
@@ -21249,7 +22652,7 @@ function webTransport() {
     // failed (e.g. 413 above 1 MB): warn once, no resend
     event: (id, name, data) =>
       post("/api/event", { id, name, data: data ?? null }).catch(() =>
-        UI.toast({ text: "Could not send the change", tone: "destructive" }),
+        UI.toast({ text: UI.t("transport.send_failed"), tone: "destructive" }),
       ),
     rows: (id, start, end) => post("/api/rows", { id, start, end }),
     /** One step of `read=True` (uploads.py): JSON, or the bytes of a chunk. The answer carries the error text. */

@@ -187,7 +187,7 @@ async function pdfBuild(el) {
     const box = UI.h("div", "ui-pdf-page");
     box.dataset.page = i + 1;
     box.setAttribute("role", "group");
-    box.setAttribute("aria-label", `Page ${i + 1}`);
+    box.setAttribute("aria-label", UI.t("pdf.page_n", { n: i + 1 }));
     return { n: i + 1, box, w: size.width, h: size.height, gen: 0 };
   });
   st.scroll.replaceChildren(UI.h("div", "ui-pdf-pages"));
