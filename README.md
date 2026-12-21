@@ -284,6 +284,15 @@ Tested with `counter.py` (PyInstaller 6.22, PySide6 6.12): the `dist/my-app` fol
 or a venv and opens the window. The weight comes from Qt WebEngine (the embedded Chromium): 639 MB in the folder, 249 MB
 as `tar.gz`. Packaging on Windows and macOS was not tested.
 
+## Agent skill
+
+[`skills/ardor/SKILL.md`](skills/ardor/SKILL.md) teaches a coding agent the model, the component map and how to
+check an app headless. Install it with:
+
+```bash
+npx skills add oornnery/ardor
+```
+
 ## Font
 
 The default stack starts with Geist, shadcn's font, and falls back to the system font when it is not installed.
@@ -422,8 +431,6 @@ The long list of ideas for later (code editor, terminal, PDF view, form generato
 is in appendix B of the [design](docs/design.md#appendix-b-full-catalog-map).
 
 How to write a component: [`CONTRIBUTING.md`](src/ardor/showcase/CONTRIBUTING.md).
-
-For coding agents: [`skills/ardor/SKILL.md`](skills/ardor/SKILL.md) teaches the model, the component map and how to check an app headless.
 
 The showcase and the two example apps (`examples/admin/`, `examples/projects/`) are laid out as a reference for a
 real project: `state.py`, `data.py`, `components/` for shared pieces and `pages/` with one page per file. See
