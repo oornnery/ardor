@@ -18,6 +18,7 @@ from ardor.transport import web
 from ardor.uploads import PENDING_MINUTES
 
 RUN_KEY = "t0ken"
+STRANGER = __file__  # a real file on every system that this run never received
 
 
 class Files(State):
@@ -32,7 +33,7 @@ class Files(State):
             release_upload(file["path"])
 
     def release_a_stranger(self, files: tuple[dict[str, Any], ...]) -> None:
-        release_upload("/etc/hostname")
+        release_upload(STRANGER)
 
 
 def view(s: Files):
@@ -69,6 +70,7 @@ class Server:
         if data:
             assert self.post(f"chunk?id={upload}&seq=0", data)[0] == 200
         assert self.post("done", {"node": node, "ids": [upload]})[0] == 200
+        self.session.drain()  # the component's own handler ran and queued the app's
         self.session.drain()
         return upload
 
@@ -134,7 +136,7 @@ def test_a_file_that_was_not_received_in_this_run_is_refused(server: Server, tmp
     with pytest.raises(ValueError, match="not a file received"):
         server.uploads.owned(mine)
     with pytest.raises(ValueError, match="not a file received"):
-        server.uploads.owned("/etc/hostname")
+        server.uploads.owned(STRANGER)
     server.upload("keep", "a.txt", b"x")
     path = server.got()[0]["path"]
     server.uploads.release(server.uploads.owned(path))
@@ -145,7 +147,7 @@ def test_a_file_that_was_not_received_in_this_run_is_refused(server: Server, tmp
 
 def test_a_handler_that_releases_a_stranger_changes_nothing(server: Server) -> None:
     server.upload("stranger", "a.txt", b"x")
-    assert Path("/etc/hostname").exists()
+    assert Path(STRANGER).exists()
     assert server.uploads._total == 1  # the handler raised: the file it received is still held
 
 
