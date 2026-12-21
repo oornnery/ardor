@@ -22,6 +22,7 @@ import threading
 import traceback
 import types
 from collections.abc import Callable
+from importlib.machinery import SourceFileLoader
 from importlib.util import cache_from_source
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -77,7 +78,6 @@ def import_app(root: Path) -> tuple[App[Any], Callable[[], None]]:
     registry = list(JsComponent.registry)
     main = saved["__main__"]
     entry = str(main.__file__)
-    source = Path(entry).read_text(encoding="utf-8")
     for path in old.values():
         Path(cache_from_source(str(path))).unlink(missing_ok=True)  # a stale .pyc (mtime in seconds) would mislead
 
@@ -95,7 +95,7 @@ def import_app(root: Path) -> tuple[App[Any], Callable[[], None]]:
     sys.modules["__main__"] = fresh
     _captured = []
     try:
-        exec(compile(source, entry, "exec"), fresh.__dict__)  # noqa: S102  the app's own script, in --dev  # nosec B102
+        SourceFileLoader("__main__", entry).exec_module(fresh)  # the app's own script, run as Python runs it
         if not _captured:
             raise RuntimeError("the main script did not call App(...).run(); there is no app to reload")
         app = _captured[-1]
