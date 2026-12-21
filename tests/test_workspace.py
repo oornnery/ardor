@@ -299,7 +299,7 @@ def test_only_the_active_document_of_each_pane_is_in_the_tree():
     t = Tester(App(Docs(), view))
     panes = sorted((n for n in iter_nodes(t.tree) if n.kind == "workspace-pane"), key=lambda n: n.props["path"])
     assert [p.props["path"] for p in panes] == [[0], [1, 0], [1, 1]]
-    assert [[c.key for c in p.children] for p in panes] == [["a"], ["c"], ["d"]]
+    assert [[c.children[0].key for c in p.children] for p in panes] == [["a"], ["c"], ["d"]]
     assert [tab["title"] for tab in panes[0].props["tabs"]] == ["Notes", "Data"]
     assert panes[0].props["tabs"][1]["dirty"] is True
     assert panes[1].props["tabs"][0]["closable"] is False
@@ -407,3 +407,52 @@ def test_an_empty_layout_has_no_children():
     ws = next(n for n in iter_nodes(t.tree) if n.kind == "workspace")
     assert ws.children == []
     assert ws.props["layout"] == {"root": None}
+
+
+def doc_keys(t: Tester) -> list[tuple[str | int | None, bool]]:
+    pane = next(n for n in iter_nodes(t.tree) if n.kind == "workspace-pane")
+    return [(d.children[0].key, d.props["active"]) for d in pane.children]
+
+
+def keep_view(workspace_keep: bool, tab_keep: bool | None = None):
+    def build(s):
+        yield Workspace(
+            s.layout,
+            Text("a", key="a"),
+            Text("b", key="b"),
+            tabs=[WorkspaceTab("a", "A"), WorkspaceTab("b", "B", keep_alive=tab_keep)],
+            keep_alive=workspace_keep,
+            on_change=Docs.change,
+            key="ws",
+        )
+
+    return build
+
+
+def keep_tester(workspace_keep: bool, tab_keep: bool | None = None) -> Tester:
+    return Tester(App(Docs(layout=WorkspaceLayout(pane_of("a", "b"))), keep_view(workspace_keep, tab_keep)))
+
+
+def test_inactive_tab_is_not_mounted_by_default():
+    assert doc_keys(keep_tester(False)) == [("a", True)]
+
+
+def test_keep_alive_mounts_inactive_tabs_hidden_and_switching_keeps_them():
+    t = keep_tester(True)
+    assert doc_keys(t) == [("a", True), ("b", False)]
+    t.send("ws", "change", wire(pane("a", "b", active="b")))
+    assert doc_keys(t) == [("a", False), ("b", True)]
+
+
+def test_a_tab_can_opt_in_to_keep_alive_alone():
+    assert doc_keys(keep_tester(False, True)) == [("a", True), ("b", False)]
+
+
+def test_a_tab_can_opt_out_of_a_keep_alive_workspace():
+    assert doc_keys(keep_tester(True, False)) == [("a", True)]
+
+
+def test_closing_a_kept_alive_tab_unmounts_it():
+    t = keep_tester(True)
+    t.send("ws", "change", wire(pane("a")))
+    assert doc_keys(t) == [("a", True)]

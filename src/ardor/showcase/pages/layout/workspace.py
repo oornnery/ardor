@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from ardor import BarChart, Button, Markdown, Row, Table, TableColumn, Text, Workspace
+from ardor import BarChart, Button, Markdown, Row, Table, TableColumn, Text, TextArea, Workspace
 
 from ...components import demo, page
 from ...registry import docs
-from .state import DOC_ORDER, DOCS, SALES, WorkspaceState
+from .state import DOC_ORDER, DOCS, KEEP_DOCS, SALES, WorkspaceState
 
 NOTES = """# Release notes
 
@@ -45,11 +45,24 @@ def workspace_docs(s):
         BarChart([(row.month, row.revenue) for row in SALES], key="chart", label="Revenue by month"),
         tabs=DOCS.values(),
         on_change=WorkspaceState.change,
-        height=72,
+        height=130,
         width="100%",
     )
     panes = " | ".join(", ".join(pane.tabs) + f" (showing {pane.active})" for pane in layout.panes)
     yield Text(f"Panes: {panes or 'none'}", muted=True, size="sm")
+
+
+def workspace_keep_alive(s):
+    yield Workspace(
+        s.workspace.keep_layout,
+        Markdown("\n\n".join(f"## Section {n}\n\nScroll down, then switch tabs." for n in range(1, 13)), key="long"),
+        TextArea(s.workspace.note, label="Draft", rows=6, key="draft"),
+        tabs=KEEP_DOCS,
+        keep_alive=True,
+        on_change=WorkspaceState.keep_change,
+        height=56,
+        width="100%",
+    )
 
 
 def workspace_read_only(s):
@@ -60,7 +73,7 @@ def workspace_read_only(s):
         Text("A table lives here.", key="table"),
         Text("A chart lives here.", key="chart"),
         tabs=DOCS.values(),
-        height=40,
+        height=80,
         width="100%",
     )
 
@@ -78,15 +91,24 @@ def workspace(s):
             "`WorkspaceLayout`; buttons call `open_doc` for a closed document.",
             width=56,
         ),
+        demo(
+            workspace_keep_alive,
+            "Keep alive",
+            "Scroll the text, type in the draft and switch tabs: the scroll and the caret stay where they were.",
+            width=56,
+        ),
         demo(workspace_read_only, "Read only", "Without `on_change` the tabs do not react.", width=56),
         props={
             "layout": "A `WorkspaceLayout(root)`: `root` is a `WorkspacePane(tabs, active)`, a "
             "`WorkspaceSplit(direction, children, sizes)` of panes and splits, or None. "
             "`WorkspaceLayout.flat(panes, direction, sizes)` is the row or column case. Kept in the state.",
             "children": "One node per document, with `key=<document id>`; the pane shows the child of its active tab.",
-            "tabs": "`WorkspaceTab(id, title, icon, dirty, closable)` for every document that exists, open or not.",
+            "tabs": "`WorkspaceTab(id, title, icon, dirty, closable, keep_alive)` for each document, open or not.",
             "on_change": "Handler `(state, layout)` for activate, close, reorder, move, split and resize of "
             "any divider. Without it the workspace is read-only.",
+            "keep_alive": "True keeps the documents of inactive tabs mounted but hidden, so scroll, caret and undo "
+            "survive a tab switch. Off by default: every open document is built and sent on each change. "
+            "`WorkspaceTab(keep_alive=...)` sets it for one document.",
             "empty": "Text shown when no document is open.",
             "label": "Name of the tab strips for screen readers.",
         },

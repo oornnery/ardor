@@ -27,13 +27,15 @@ type Handler = Callable[..., Any]
 @dataclass(frozen=True, slots=True)
 class WorkspaceTab:
     """Describes a document for `Workspace`: unique `id`, `title`, an optional Lucide `icon`, a `dirty` dot for
-    unsaved changes and whether the tab can be closed."""
+    unsaved changes and whether the tab can be closed. `keep_alive` overrides the workspace's: True keeps the
+    document mounted, hidden, while its tab is not the active one; None follows `Workspace(keep_alive=...)`."""
 
     id: str
     title: str
     icon: str | None = None
     dirty: bool = False
     closable: bool = True
+    keep_alive: bool | None = None
 
     def to_json(self) -> dict[str, Any]:
         out: dict[str, Any] = {"id": self.id, "title": self.title}
@@ -62,11 +64,31 @@ class _Pane(Node):
     kind = "workspace-pane"
 
 
+class _Doc(Node):
+    """One document inside its pane. It scrolls on its own, and stays mounted but hidden while it is not active."""
+
+    kind = "workspace-doc"
+
+
 class _Build(NamedTuple):
     docs: dict[str, Node]
     meta: dict[str, WorkspaceTab]
     label: str
+    keep: bool
     on_split: Callable[[Resizable, tuple[int, ...]], None] | None  # None: read-only
+
+
+def _pane_docs(pane: WorkspacePane, ctx: _Build) -> list[Node]:
+    """The active document, plus the kept-alive ones of the pane's tabs (in the order they were given, which does
+    not change when tabs are reordered, so their elements are never moved)."""
+    out = []
+    for doc, child in ctx.docs.items():
+        if doc not in pane.tabs:
+            continue
+        keep = ctx.meta[doc].keep_alive
+        if doc == pane.active or (ctx.keep if keep is None else keep):
+            out.append(_Doc(child, key=f"doc-{doc}", active=doc == pane.active))
+    return out
 
 
 def _build(node: WorkspaceNode, path: tuple[int, ...], ctx: _Build) -> Node:
@@ -74,7 +96,7 @@ def _build(node: WorkspaceNode, path: tuple[int, ...], ctx: _Build) -> Node:
     name = "".join(f"-{i}" for i in path)
     if isinstance(node, WorkspacePane):
         return _Pane(
-            *([ctx.docs[node.active]] if node.active in ctx.docs else []),
+            *_pane_docs(node, ctx),
             key=f"pane{name}",
             path=list(path),
             tabs=[ctx.meta[doc].to_json() for doc in node.tabs],
@@ -121,6 +143,10 @@ class Workspace(Node):
     Every change calls `on_change(state, layout)` with the whole new `WorkspaceLayout`, already checked: known
     documents, none twice, active tab in its pane, at most `MAX_PANES` panes and `MAX_DEPTH` splits deep, tabs
     marked not closable kept. An empty pane goes away and a split left with one child becomes that child.
+    `keep_alive=True` (or `WorkspaceTab(keep_alive=True)` for one document) keeps the documents of inactive tabs
+    mounted but hidden, so their scroll, caret and undo survive a tab switch; it costs the render and the
+    memory of every open document, so it is off by default. A document moved to another pane or split is
+    mounted again (the tree diff matches children of the same parent only); closing a tab unmounts it.
     Without `on_change` the workspace is read-only. Keyboard on a tab: arrows, Home and End move between tabs,
     Delete or Ctrl+W closes, Ctrl+Tab and Ctrl+Shift+Tab cycle the tabs of the pane.
     `open_doc`, `close_doc` and `split` give the new layout for buttons and menus of your own.
@@ -136,6 +162,7 @@ class Workspace(Node):
         on_change: Handler | None = None,
         empty: str = "No open documents",
         label: str = "Documents",
+        keep_alive: bool = False,
         **props: Any,
     ) -> None:
         meta = {t.id: t for t in tabs}
@@ -147,7 +174,7 @@ class Workspace(Node):
             docs[str(child.key)] = child
         pinned = {doc for pane in layout.panes for doc in pane.tabs if not meta[doc].closable}
 
-        ctx = _Build(docs, meta, label, _on_split(on_change, layout, meta) if on_change else None)
+        ctx = _Build(docs, meta, label, keep_alive, _on_split(on_change, layout, meta) if on_change else None)
         super().__init__(
             *([_build(layout.root, (), ctx)] if layout.root is not None else []),
             layout={"root": to_wire(layout.root)},

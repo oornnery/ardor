@@ -195,6 +195,31 @@ UI.kind("workspace-pane", {
   },
 });
 
+/** A document stays mounted when its tab is not active: hidden, not focusable, not read out, with its scroll kept
+ * (some engines drop the scroll of a box that goes display:none). */
+function wsDocShow(el, active) {
+  if (!active && !el.hidden) el._scroll = [el.scrollLeft, el.scrollTop];
+  el.hidden = !active;
+  el.inert = !active;
+  if (active && el._scroll) {
+    [el.scrollLeft, el.scrollTop] = el._scroll;
+    el._scroll = null;
+  }
+}
+
+UI.kind("workspace-doc", {
+  create(node) {
+    const el = UI.h("div", "ui-ws-doc");
+    wsDocShow(el, node.p.active !== false);
+    return el;
+  },
+  update(el, prop, value) {
+    if (prop !== "active") return false;
+    wsDocShow(el, value !== false);
+    return true;
+  },
+});
+
 UI.kind("workspace", {
   create(node) {
     const el = UI.h("div", "ui-workspace");

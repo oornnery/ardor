@@ -29,6 +29,7 @@ DOCS = {
     "chart": WorkspaceTab("chart", "Revenue chart", "chart-column"),
     "todo": WorkspaceTab("todo", "To do", "list-todo"),
 }
+KEEP_DOCS = (WorkspaceTab("long", "Long text", "file-text"), WorkspaceTab("draft", "Draft", "pencil"))
 DOC_ORDER = tuple(DOCS)
 
 
@@ -106,8 +107,14 @@ class WorkspaceState(State):
         )
     )
 
+    keep_layout: WorkspaceLayout = WorkspaceLayout(WorkspacePane(("long", "draft"), "long"))
+    note: Field = Field()
+
     def change(self, layout: WorkspaceLayout) -> None:
         self.layout = layout
+
+    def keep_change(self, layout: WorkspaceLayout) -> None:
+        self.keep_layout = layout
 
     def open(self, doc: str) -> None:
         self.layout = open_doc(self.layout, doc)
