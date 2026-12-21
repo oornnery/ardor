@@ -74,6 +74,8 @@ if __name__ == "__main__":
 | One dataset, several views    | `DataView` + `DataField` + `ViewSpec`; relations, rollups, formulas (`formula_error`)           |
 | Dates and plans               | `Calendar`, `EventCalendar`, `Gantt`, `Timeline`                                                |
 | Boards and canvases           | `Kanban`, `Whiteboard`, `FlowEditor`, `Graph`                                                   |
+| Code, terminal, QR            | `CodeEditor` (`code_goto`), `Terminal` (`terminal_write`), `QRCode`                             |
+| Push from a thread, streaming | `App.post(handler, value)`, `send(key, name, data)`, `chat_append(key, delta)`                  |
 | Writing                       | `BlockEditor`, `MarkdownEditor`, `Outline`, `Backlinks`, `NoteHeader`, `Properties`             |
 | Documents side by side        | `Workspace` + `WorkspaceTab` + `WorkspaceLayout`                                                |
 | Overlays                      | `Dialog`, `Sheet`, `Drawer`, `Popover`, `DropdownMenu`, `ContextMenu`, `CommandPalette`         |

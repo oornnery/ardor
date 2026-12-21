@@ -55,14 +55,17 @@ Needs Python 3.14+ (t-strings, PEP 750). On Linux the window uses Qt: `pip insta
   `yield sub_view(x)` also works. The whole view runs on every change and a diff by `key=` sends only what
   changed. `lazy(fn, *args)` reuses an expensive subtree.
 - **Handlers**: `on_click=Dash.save` (a method of the class). For list items, `on_click=Dash.remove, value=item`
-  or the item's own method, `on_change=item.toggle`. An `async def` handler writes the state at each `await`.
+  or the item's own method, `on_change=item.toggle`. An `async def` handler writes the state at each `await`; with
+  `cancellable(key)` on its first line, `cancel(key)` stops it.
 - **Controls with a value**: `Switch(Dash.dark)` binds to a class field, `Input(s.name)` to a `Field`, or
   `Slider(50, on_change=Dash.set_volume)`.
 - **Effects** (inside handlers): `toast`, `confirm`, `prompt`, `choose`, `alert`, `background`, `cancel`, `every`, `stop_every`,
   `set_theme`, `copy`, `focus`, `scroll_to`, `open_file`, `save_file`, `pick_folder`, `set_title`, `window`, `open_window`, `close_window`, `window_open`,
-  `quit_app`.
+  `quit_app`, `send`, `chat_append`, `chat_append_end`, `terminal_write`, `terminal_clear`, `terminal_focus`, `code_goto`,
+  `code_select`, `code_focus`, `export_png`.
 - **Your HTML/CSS/JS**: `Html(t"<p>{name}</p>")` escapes everything that comes from `{...}` and only accepts a
-  Python function in `onclick=`; `App(css=[...], js=[...])`; `JsComponent` registers a new type in the renderer
+  Python function in `onclick=`; `App(css=[...], js=[...])`; `JsComponent` registers a new type in the renderer,
+  and `send(key, name, data)` reaches its `receive(el, name, data)`
   (`examples/custom_html.py`). User CSS lives in `@layer user` and beats the lib's without `!important`.
 - **Theme**: shadcn tokens (`theme.py`), `theme="light" | "dark" | "system"`, `tokens={...}` to change
   colors; contrast below AA becomes a warning in the log.
@@ -138,12 +141,13 @@ one that replies, with a slice of a virtual table.
 
 **Threads.** Events are handled one at a time on a thread of their own (`ardor-worker`), in the order they
 arrive. `async def` handlers run on a separate `asyncio` loop and write the state at each `await`.
-`background()` and the file dialogs use a pool of 4 threads. The result of any of them comes back through the
-same queue, so the state is never written by two threads at once.
+`background()` uses a pool of threads (`App(workers=4)`); the file dialogs have their own.
+`App.post(handler, value)` queues a handler from any other thread or loop. The result of any of them comes back
+through the same queue, so the state is never written by two threads at once.
 
 ## Components
 
-All of them come from `from ardor import ...` (249 names).
+All of them come from `from ardor import ...` (284 names).
 
 | Group | Components |
 |---|---|
@@ -157,10 +161,10 @@ All of them come from `from ardor import ...` (249 names).
 | Frame | `TitleBar` (title bar for a frameless window: drag by the title, minimize, maximize and close), `ThemeToggle` (the moon/sun in the corner; `ThemeToggle(S.dark)` also writes the field), `SearchButton` (header field that opens the palette), `Fab` (round button in the corner), `Shortcuts` (list of shortcuts by group), `Appearance` (mode, base color, accent, radius, scale and animations, bound to a `Look`) |
 | Editors and boards | `BlockEditor` (block text: `/` menu, markdown shortcuts, drag, toggle, table, image and columns blocks, a formatting bar on selection, `[[` page links and `@` mentions, `blocks_to_markdown`), `DataGrid` (editable grid with a type per column, spreadsheet keyboard, TSV copy and paste), `Whiteboard` (infinite board: shapes, connectors that follow the shapes, pencil, text, notes, frames, images, Markdown, file cards, any component embedded, groups, layers, zoom, undo; export with `shapes_to_svg`, `shapes_to_png`, `shapes_to_pdf` and `shapes_to_canvas`), `FlowEditor` (nodes joined by cables, minimap, `auto_layout`, `palette=`), `Graph` (force graph on canvas, up to thousands of nodes) |
 | Notes and databases | `DataView` (the same rows as table, board, list, gallery or calendar, with shared search, filter, sort and group; `DataField` types include `relation`, `rollup` and `formula`, checked by `formula_error`), `EventCalendar` (month and week, draggable events), `Gantt` + `GanttTask`, `Workspace` (document tabs in split panes) + `open_doc`/`close_doc`/`split`, `MarkdownEditor` (live, source, split and preview), `Outline` + `markdown_outline`/`block_outline`, `Backlinks` + `backlinks`/`link_graph`/`block_links`, `NoteHeader` (cover, emoji icon, editable title), `Properties` + `Property`, `EmojiPicker`, `TagList` + `count_tags`, `SearchResults` + `search_documents`/`search_snippets`, `text_stats` |
-| Extras | `Banner` (notice strip with close), `Fieldset` (group of fields with a legend; `disabled=` turns the children off), `DescriptionList` (label and value pairs), `RelativeTime` ("3 min ago", computed in Python), `FileDrop` (area that opens the file dialog on click and accepts a dropped file; native only), `FileUpload` (dashed drop-or-choose area, file list, `accept=`, `max_size=`, `multiple=`), `TransferList` (two lists with check, search and move), `Kanban` + `KanbanColumn`/`KanbanCard`/`KanbanMove` (cards dragged between columns, by mouse or keyboard), `Tour` + `TourStep` (step by step that cuts out the element and puts a bubble beside it), `TimePicker` (time typed or in scrollable columns; `step=`, `min=`/`max=`, `hour12=`, `seconds=`; stores `datetime.time`), `Input(mask=)` (`"000.000.000-00"` or `cpf`, `cnpj`, `phone`, `cep`, `date`) with `unmask()`, `Diff` (unified or side-by-side code diff, computed with `difflib`), `AvatarGroup` (overlapping avatars with "+N"), `TreeTable` + `TreeRow` (table with tree rows: indent and arrow in the first column, tree grid keyboard) |
+| Extras | `QRCode` (drawn in Python as SVG; `wifi_qr`), `Banner` (notice strip with close), `Fieldset` (group of fields with a legend; `disabled=` turns the children off), `DescriptionList` (label and value pairs), `RelativeTime` ("3 min ago", computed in Python), `FileDrop` (area that opens the file dialog on click and accepts a dropped file; native only), `FileUpload` (dashed drop-or-choose area, file list, `accept=`, `max_size=`, `multiple=`), `TransferList` (two lists with check, search and move), `Kanban` + `KanbanColumn`/`KanbanCard`/`KanbanMove` (cards dragged between columns, by mouse or keyboard), `Tour` + `TourStep` (step by step that cuts out the element and puts a bubble beside it), `TimePicker` (time typed or in scrollable columns; `step=`, `min=`/`max=`, `hour12=`, `seconds=`; stores `datetime.time`), `Input(mask=)` (`"000.000.000-00"` or `cpf`, `cnpj`, `phone`, `cep`, `date`) with `unmask()`, `Diff` (unified or side-by-side code diff, computed with `difflib`), `AvatarGroup` (overlapping avatars with "+N"), `TreeTable` + `TreeRow` (table with tree rows: indent and arrow in the first column, tree grid keyboard) |
 | Groups | `ButtonGroup` (joined buttons), `InputGroup` (field with icon, text, button or `Kbd` on the same border), `Item` + `ItemGroup` (row with media, title, description and actions), `SidePanel` (one panel resized by its inner edge), `Resizable` (N panels with draggable dividers) |
 | Charts | `Sparkline`, `LineChart`, `AreaChart`, `BarChart` (`horizontal=`, `stacked=`), `PieChart` (`donut=`), `RadialChart`: SVG generated in Python, colors `--chart-1..5`, `legend=`, tooltip on mouse and keyboard |
-| Bundled JS libs | `Mermaid` (diagrams; the ` ```mermaid ` block of `Markdown` too), `Map` + `Marker` (Leaflet with OpenStreetMap, click on the map and on markers) |
+| Bundled JS libs | `Mermaid` (diagrams; the ` ```mermaid ` block of `Markdown` too), `Map` + `Marker` (Leaflet with OpenStreetMap, click on the map and on markers), `Terminal` (xterm.js; `terminal_write` streams output past the state), `CodeEditor` (CodeMirror 6 with 15 languages, diagnostics, go to line and hover, completion and definition hooks) |
 | Your own | `Html` (t-strings), `Element`, `JsComponent` |
 
 Every field accepts `info="..."`, which puts an ⓘ with the hint beside the label; `Switch(..., description=)` becomes
@@ -181,8 +185,8 @@ Effects beyond the dialogs: `open_path(path)` and `reveal_path(path)` hand a fil
 `CommandPalette(on_query=, on_submit=)` sends the typed text to Python; `Scroll(on_scroll=)` and
 `Log(on_scroll=)` receive a `ScrollEvent`; `App(toast_position=)` moves the toasts.
 
-Mermaid and Leaflet ship inside the package (`src/ardor/libs/`) and load only when a `Mermaid` or `Map` appears
-on screen. There is nothing extra to install. The map fetches its images from OpenStreetMap over the network.
+Mermaid, Leaflet, xterm.js and CodeMirror ship inside the package (`src/ardor/libs/`) and load only when their
+component appears on screen. xterm.js adds about 72 KB to the wheel and CodeMirror about 326 KB. There is nothing extra to install. The map fetches its images from OpenStreetMap over the network.
 
 ## Pages
 
@@ -362,7 +366,7 @@ The full design, with the heavy alternatives and the prototype measurements, is 
 
 ## Project status
 
-Version 0.0.37. On PyPI the package is called `pyardor` (`pip install 'pyardor[qt]'`); the import is `ardor`. History by version in [`CHANGELOG.md`](CHANGELOG.md).
+Version 0.0.38. On PyPI the package is called `pyardor` (`pip install 'pyardor[qt]'`); the import is `ardor`. History by version in [`CHANGELOG.md`](CHANGELOG.md).
 
 ### What exists
 
@@ -384,7 +388,7 @@ Version 0.0.37. On PyPI the package is called `pyardor` (`pip install 'pyardor[q
 - **Theme**: light, dark and system; own tokens; live `Appearance`; compact mode; Geist.
 - **Escape hatches**: `Html`, `Element`, `JsComponent`, `css=`/`js=` with the user CSS in
   `@layer user`.
-- **Tests**: `Tester` without a window, 1264 tests in the default run and 22 in the native window (headless by default), which also measure fast typing
+- **Tests**: `Tester` without a window, 1877 tests in the default run and 37 in the native window (headless by default), which also measure fast typing
   (30 keys in a row, correct text and cursor, no late echo), memory (2000 clicks: +94 KB in Python,
   stable DOM) and
   latency.
@@ -401,9 +405,11 @@ Version 0.0.37. On PyPI the package is called `pyardor` (`pip install 'pyardor[q
   (pywebview has neither of the last two). Dropping a file on `FileDrop` is ready and tested with synthetic events,
   but there is no test with a real drag from the file manager.
 - **Known limits in the code**: `Input` sends every key to Python unless it gets `debounce=`; the virtual table only has fixed-height rows; web mode
-  serves one user per process, with no login. `shapes_to_png` and `shapes_to_pdf` draw with Qt, so they only work in native mode on Linux; the
-  `Whiteboard` sends the whole board on each change, and web mode refuses a body over 1 MB (a few pasted images reach it);
-  `Workspace` panes all split in one direction; `MarkdownEditor` uses a monospaced font and dims the markers instead of hiding them;
+  serves one user per process, with no login. `shapes_to_pdf` draws with Qt, so it only works in native mode on Linux
+  (`export_png` works everywhere); a `Whiteboard` image is capped at about 641 KB; the `MarkdownEditor` live mode loses
+  its undo when the text changes from Python; `Terminal` keeps Tab, so the keyboard cannot leave it; files a
+  `read=True` component receives in web mode stay on disk until the app closes, 500 MB at most per run; a `DataView`
+  table is not virtualized, so 10,000 rows resend about 630 KB on each filter change; `BlockEditor` has no synced blocks;
   a `DataView` rollup cannot read a formula column of another table.
 - **Measurement the design asked for and not yet done**: a test with a screen reader.
 
