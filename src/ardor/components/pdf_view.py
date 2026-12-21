@@ -30,6 +30,7 @@ __all__ = [
     "PAGES_MAX",
     "PdfHighlight",
     "PdfSelection",
+    "PdfSelectionPage",
     "PdfView",
     "pdf_find",
     "pdf_goto",
@@ -37,7 +38,8 @@ __all__ = [
 PAGES_MAX = 100_000
 SRC_MAX = 2048  # characters of the address or path
 SELECTED_MAX = 10_000  # characters of `PdfSelection.text`
-RECTS_MAX = 200  # rectangles of one selection or highlight
+RECTS_MAX = 200  # rectangles of one selection or highlight, per page
+SELECTION_PAGES_MAX = 50  # pages one selection reports
 HIGHLIGHTS_MAX = 1_000  # the view draws the first ones
 NOTE_MAX = 500
 ID_MAX = 64
@@ -90,19 +92,39 @@ def _text(value: Any, what: str, limit: int, who: str) -> str:
 
 
 @dataclass(frozen=True, slots=True)
+class PdfSelectionPage:
+    """The part of a selection on one page: the `page` (from 1) and its `rects`, in the units of `PdfSelection`."""
+
+    page: int
+    rects: Rects = ()
+
+    def __post_init__(self) -> None:
+        _page_number(self.page, "PdfSelection")
+        object.__setattr__(self, "rects", _rects(self.rects, "PdfSelection"))
+
+
+@dataclass(frozen=True, slots=True)
 class PdfSelection:
     """What `on_select` gets: the `page` where the selection starts (from 1), the selected `text` (up to
     `SELECTED_MAX` characters) and its `rects` on that page: `(x, y, width, height)` in points (1/72 inch), origin at
-    the top left of the page as displayed, whatever the zoom."""
+    the top left of the page as displayed, whatever the zoom. A selection that spans pages lists each one drawn in
+    `pages` (`PdfSelectionPage(page, rects)`, in order, up to `SELECTION_PAGES_MAX`); `page` and `rects` are those of
+    the first."""
 
     page: int
     text: str
     rects: Rects = ()
+    pages: Sequence[PdfSelectionPage] = ()
 
     def __post_init__(self) -> None:
         _page_number(self.page, "PdfSelection")
         _text(self.text, "text", SELECTED_MAX, "PdfSelection")
         object.__setattr__(self, "rects", _rects(self.rects, "PdfSelection"))
+        pages = tuple(self.pages)
+        ok = len(pages) <= SELECTION_PAGES_MAX and all(isinstance(item, PdfSelectionPage) for item in pages)
+        if not ok:
+            raise ValueError(f"PdfSelection: pages must be up to {SELECTION_PAGES_MAX} PdfSelectionPage")
+        object.__setattr__(self, "pages", pages or (PdfSelectionPage(self.page, self.rects),))
 
 
 @dataclass(frozen=True, slots=True)
@@ -190,7 +212,11 @@ def _clean_zoom(data: Any) -> str | float:
 def _clean_select(data: Any) -> PdfSelection:
     if not isinstance(data, dict) or not isinstance(data.get("text"), str):
         raise ValueError("PdfView: selection must be a dict with page, text and rects")
-    return PdfSelection(data.get("page"), data["text"][:SELECTED_MAX], data.get("rects", ()))
+    pages = data.get("pages", ())
+    if not isinstance(pages, list | tuple) or not all(isinstance(item, dict) for item in pages):
+        raise ValueError("PdfView: selection pages must be a list of dicts with page and rects")
+    parts = tuple(PdfSelectionPage(item.get("page"), item.get("rects", ())) for item in pages[:SELECTION_PAGES_MAX])
+    return PdfSelection(data.get("page"), data["text"][:SELECTED_MAX], data.get("rects", ()), parts)
 
 
 def _clean_highlight(data: Any) -> str:
@@ -237,7 +263,8 @@ class PdfView(Node):
       `page` to another number scrolls there; the same number changes nothing.
     - `zoom`: `"width"` (fit the width), `"page"` (fit a whole page) or a number from 0.25 to 5 (1 is 100%).
       `on_zoom(state, zoom)` gets what the user chose: the same words or a number.
-    - `on_select(state, PdfSelection)`: the user selected text (after a short pause).
+    - `on_select(state, PdfSelection)`: the user selected text (after a short pause); `selection.pages` has the
+      rects of each page a selection spans.
     - `highlights`: `PdfHighlight`s drawn over the pages (the first `HIGHLIGHTS_MAX`); `on_highlight(state, id)`
       fires on a click on one.
     - `toolbar`: page box, previous and next, zoom out and in, fit width and fit page. Keys with the view focused:

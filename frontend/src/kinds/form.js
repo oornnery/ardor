@@ -621,8 +621,11 @@ UI.kind("slider", {
       input.step = String(step);
       input.value = String(cur[i]);
       input.disabled = !!p.disabled;
-      const side = span ? (i === 0 ? "minimum" : "maximum") : "";
-      input.setAttribute("aria-label", p.label ? `${p.label}${side ? ` (${side})` : ""}` : side || "value");
+      const side = span ? UI.t(i === 0 ? "form.minimum" : "form.maximum") : "";
+      input.setAttribute(
+        "aria-label",
+        p.label ? (side ? UI.t("form.side_of", { label: p.label, side }) : p.label) : side || UI.t("form.value"),
+      );
       input.addEventListener("input", () => {
         let v = Number(input.value);
         if (span) {
@@ -683,7 +686,7 @@ function formToggleContent(el, p) {
   el.replaceChildren();
   if (p.icon) el.append(UI.icon(p.icon));
   if (p.label) el.append(UI.h("span", "", p.label));
-  el.setAttribute("aria-label", p.label || p.tooltip || "toggle");
+  el.setAttribute("aria-label", p.label || p.tooltip || UI.t("form.toggle"));
 }
 
 UI.kind("toggle", {
@@ -769,7 +772,7 @@ UI.kind("togglegroup", {
       btn.disabled = !!p.disabled;
       if (opt.icon) btn.append(UI.icon(opt.icon));
       if (opt.label) btn.append(UI.h("span", "", opt.label));
-      btn.setAttribute("aria-label", opt.label || "option");
+      btn.setAttribute("aria-label", opt.label || UI.t("form.option"));
       btn.addEventListener("click", () => {
         if (multi) {
           const cur = Array.isArray(st.value) ? [...st.value] : [];

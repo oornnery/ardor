@@ -131,7 +131,7 @@ UI.kind("avatar", {
       el.addEventListener("error", () => {
         const fb = UI.h("span", "ui-avatar ui-avatar-fallback", p.initials || "?");
         fb.setAttribute("role", "img");
-        fb.setAttribute("aria-label", p.name || p.initials || "avatar");
+        fb.setAttribute("aria-label", p.name || p.initials || UI.t("avatar.label"));
         fb.className = `${el.className} ui-avatar-fallback`;
         fb.style.cssText = el.style.cssText;
         el.replaceWith(fb);
@@ -139,7 +139,7 @@ UI.kind("avatar", {
     } else {
       el = UI.h("span", "ui-avatar ui-avatar-fallback", p.initials || "?");
       el.setAttribute("role", "img");
-      el.setAttribute("aria-label", p.name || p.initials || "avatar");
+      el.setAttribute("aria-label", p.name || p.initials || UI.t("avatar.label"));
     }
     // "sm"/"lg" are classes; a number (or CSS text) goes to --avatar-size, which the image and initials follow
     if (p.size === "sm" || p.size === "lg") el.classList.add(p.size);

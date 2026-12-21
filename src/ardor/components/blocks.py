@@ -101,6 +101,7 @@ FILE_ICONS = (  # the icons a file card picks from, by the type of the file
 )
 MAX_PICKS = 200  # pages or people listed in the `[[` and `@` lists
 MAX_PREVIEW = 1_000  # characters of the Markdown of a page preview
+ECHO_FREE_MAX = 8  # blocks of a change the page sent that Python does not send back (see `_page_holds`)
 MAX_SOURCES = 200  # blocks from other documents a document may show as synced
 
 
@@ -270,6 +271,21 @@ class BlockEditor(Node):
         self.on("open", on_open, clean=lambda data: _clean_open(data, items))
         self.on("root", on_root, clean=lambda data: _clean_focus(data, items))
         if not readonly:
-            self.on("change", on_change or setter, clean=page_cleaner(items, held.keys()))
+            self.on("change", on_change or setter, clean=self._page_holds(page_cleaner(items, held.keys())))
             self.on("blocks", on_blocks, clean=changes_cleaner(items, held.keys()))
             self.on("source", on_source, clean=source_cleaner(held))
+
+    def _page_holds(self, clean: Callable[[Any], tuple[Block, ...]]) -> Callable[[Any], tuple[Block, ...]]:
+        """What the page sends and Python accepts is already on the page: the `blocks` prop of this node becomes that
+        document, so the render that follows sends it back only if the app changed it. Only for typing in blocks that
+        exist (no `order`, up to `ECHO_FREE_MAX` blocks; the page makes the same test, `BLOCKS_ECHO_FREE_MAX`): a change
+        of structure, or of more blocks, goes back whole, which is what tells the page what Python holds (`el._base`
+        in blocks-wire.js). Until then the page tells each change against the older base: a few blocks more."""
+
+        def run(data: Any) -> tuple[Block, ...]:
+            merged = clean(data)
+            if isinstance(data, dict) and data["order"] is None and len(data["blocks"]) <= ECHO_FREE_MAX:
+                self.props["blocks"] = [block_json(b) for b in merged]
+            return merged
+
+        return run

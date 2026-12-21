@@ -2876,7 +2876,7 @@ function blocksPdfDispose(root) {
 
 function blocksPdfSync(el, root, b, btn) {
   const open = !!root._pdfOpen;
-  btn.textContent = open ? "Close" : "Open";
+  btn.textContent = UI.t(open ? "common.close" : "common.open");
   btn.setAttribute("aria-expanded", String(open));
   blocksPdfDispose(root);
   if (!open) return;
@@ -3907,16 +3907,23 @@ function blocksDeltaOf(base, list) {
   return blocks.length || !same ? { order: same ? null : list.map((b) => b.id), blocks } : null;
 }
 
-/** Sends the change to each handler the node has (`blocks` first: it must see the document as it was), in order. */
+const BLOCKS_ECHO_FREE_MAX = 8; // same as `ECHO_FREE_MAX` in components/blocks.py
+
+/** Python takes a change of this size without sending the document back (typing in blocks that exist). */
+const blocksEchoFree = (data) => data.order === null && data.blocks.length <= BLOCKS_ECHO_FREE_MAX;
+
+/** Sends the change to each handler the node has (`blocks` first: it must see the document as it was), in order.
+ *  Returns whether Python will send the document back (the page then recognises the echo: `el._inflight`). */
 function blocksEmit(el) {
   const data = blocksDeltaOf(el._base, el._blocks);
   const names = ["blocks", "change"].filter((name) => el._node.on?.includes(name));
-  if (!data || !names.length) return;
+  if (!data || !names.length) return false;
   const id = el._node.id;
   const run = async () => {
     for (const name of names) await UI.emit(id, name, data);
   };
   el._out = (el._out || Promise.resolve()).then(run).catch(() => {});
+  return !(names.includes("change") && blocksEchoFree(data));
 }
 
 // used by other files: Biome looks at one file at a time and would flag them as unused
@@ -4091,9 +4098,9 @@ function blocksCommit(el, now = false) {
     const key = blocksKey(el._blocks);
     if (key === el._sent) return; // the same content that already went (and was maybe refused): do not send again
     el._sent = key;
+    if (!blocksEmit(el)) return; // Python keeps the document it holds and sends nothing back
     if (el._inflight.at(-1) !== key) el._inflight.push(key);
     if (el._inflight.length > BLOCKS_INFLIGHT_MAX) el._inflight.shift();
-    blocksEmit(el);
   };
   if (now) send();
   else el._timer = setTimeout(send, BLOCKS_DEBOUNCE_MS);
@@ -4219,7 +4226,7 @@ function blocksBuild(el, b) {
 
 function blocksLangInput(el, root, b) {
   const input = UI.h("input", "ui-block-lang");
-  input.placeholder = "language";
+  input.placeholder = UI.t("blocks.code_language");
   input.maxLength = 32;
   input.setAttribute("aria-label", UI.t("blocks.code_language"));
   input.readOnly = !!el._node.p.readonly;
@@ -5056,7 +5063,7 @@ function tourCard(el, step, at, total) {
   );
   next.dataset.primary = "";
   const foot = UI.h("div", "ui-tour-foot");
-  foot.append(UI.h("span", "ui-tour-count", `${at + 1} of ${total}`), UI.h("div", "ui-tour-actions"));
+  foot.append(UI.h("span", "ui-tour-count", UI.t("common.n_of", { n: at + 1, total })), UI.h("div", "ui-tour-actions"));
   foot.lastChild.append(skip, back, next);
   el._card.replaceChildren(title, text, foot);
   el._card.setAttribute("aria-labelledby", title.id);
@@ -7523,7 +7530,7 @@ UI.kind("avatar", {
       el.addEventListener("error", () => {
         const fb = UI.h("span", "ui-avatar ui-avatar-fallback", p.initials || "?");
         fb.setAttribute("role", "img");
-        fb.setAttribute("aria-label", p.name || p.initials || "avatar");
+        fb.setAttribute("aria-label", p.name || p.initials || UI.t("avatar.label"));
         fb.className = `${el.className} ui-avatar-fallback`;
         fb.style.cssText = el.style.cssText;
         el.replaceWith(fb);
@@ -7531,7 +7538,7 @@ UI.kind("avatar", {
     } else {
       el = UI.h("span", "ui-avatar ui-avatar-fallback", p.initials || "?");
       el.setAttribute("role", "img");
-      el.setAttribute("aria-label", p.name || p.initials || "avatar");
+      el.setAttribute("aria-label", p.name || p.initials || UI.t("avatar.label"));
     }
     // "sm"/"lg" are classes; a number (or CSS text) goes to --avatar-size, which the image and initials follow
     if (p.size === "sm" || p.size === "lg") el.classList.add(p.size);
@@ -7931,7 +7938,7 @@ function dataColOptions(el, col, options, input) {
     btn.tabIndex = -1;
     const box = UI.glyph("span", "ui-table-colbox", "check", 12);
     box.setAttribute("aria-hidden", "true");
-    btn.append(box, UI.h("span", "ui-menu-text", text || "(empty)"), UI.h("span", "ui-menu-shortcut", String(count)));
+    btn.append(box, UI.h("span", "ui-menu-text", text || UI.t("table.no_value")), UI.h("span", "ui-menu-shortcut", String(count)));
     btn.addEventListener("click", () => {
       if (picked.has(text)) picked.delete(text);
       else picked.add(text);
@@ -8927,14 +8934,19 @@ UI.kind("tree", {
 // what exists (hunks, comments) and checks every event; here it is only drawn. Used by diff.js through `UI.diffReview`.
 
 const DIFF_PLUS = '<path d="M5 12h14"/><path d="M12 5v14"/>';
-const DIFF_BADGE = { accepted: "Accepted", rejected: "Rejected" };
+const DIFF_BADGE = { accepted: "diff.accepted", rejected: "diff.rejected" };
+const DIFF_DECISION = {
+  accept: { label: "diff.accept", hunk: "diff.accept_hunk" },
+  reject: { label: "diff.reject", hunk: "diff.reject_hunk" },
+};
+const DIFF_COMMENT = { old: "diff.comment_old", new: "diff.comment_new" };
 
 /** The decision button of a hunk header: an icon with a name for assistive technology. */
-function diffDecide(ctx, row, name, icon, label) {
+function diffDecide(ctx, row, name, icon) {
   const btn = UI.glyph("button", `ui-diff-decide ${name}`, icon, 14);
   btn.type = "button";
-  btn.title = label;
-  btn.setAttribute("aria-label", `${label} hunk ${row.g + 1}`);
+  btn.title = UI.t(DIFF_DECISION[name].label);
+  btn.setAttribute("aria-label", UI.t(DIFF_DECISION[name].hunk, { n: row.g + 1 }));
   btn.setAttribute("aria-pressed", String(row.state === `${name}ed`));
   btn.addEventListener("click", () => UI.emit(ctx.id, name, row.g));
   return btn;
@@ -8944,7 +8956,7 @@ function diffDecide(ctx, row, name, icon, label) {
 function diffFold(ctx, row, bar) {
   const toggle = UI.glyph("button", "ui-diff-hunk-toggle", "right", 14);
   toggle.type = "button";
-  toggle.setAttribute("aria-label", `Show hunk ${row.g + 1}`);
+  toggle.setAttribute("aria-label", UI.t("diff.show_hunk", { n: row.g + 1 }));
   toggle.setAttribute("aria-expanded", "false");
   toggle.addEventListener("click", () => {
     const open = toggle.getAttribute("aria-expanded") !== "true";
@@ -8963,10 +8975,10 @@ function diffHunkRow(row, ctx) {
   const bar = UI.h("div", "ui-diff-hunk-bar");
   if (row.state) diffFold(ctx, row, bar);
   bar.append(UI.h("span", "ui-diff-hunk-head", row.head));
-  if (row.state) bar.append(UI.h("span", `ui-diff-badge ${row.state}`, DIFF_BADGE[row.state]));
+  if (row.state) bar.append(UI.h("span", `ui-diff-badge ${row.state}`, UI.t(DIFF_BADGE[row.state])));
   const buttons = UI.h("span", "ui-diff-hunk-actions");
-  if (ctx.accept) buttons.append(diffDecide(ctx, row, "accept", "check", "Accept"));
-  if (ctx.reject) buttons.append(diffDecide(ctx, row, "reject", "x", "Reject"));
+  if (ctx.accept) buttons.append(diffDecide(ctx, row, "accept", "check"));
+  if (ctx.reject) buttons.append(diffDecide(ctx, row, "reject", "x"));
   bar.append(buttons);
   td.append(bar);
   tr.append(td);
@@ -8978,7 +8990,7 @@ function diffAdd(ctx, side, line) {
   if (!ctx.comment || line == null) return null;
   const btn = UI.h("button", "ui-diff-add-comment");
   btn.type = "button";
-  btn.setAttribute("aria-label", `Comment on ${side} line ${line}`);
+  btn.setAttribute("aria-label", UI.t(DIFF_COMMENT[side], { line }));
   btn.append(UI.icon(DIFF_PLUS, 12));
   btn.addEventListener("click", () => UI.emit(ctx.id, "comment", [side, line]));
   return btn;
@@ -9107,7 +9119,7 @@ function foldRow(row, ctx) {
   td.colSpan = ctx.split ? 4 : 3;
   const btn = UI.h("button", "ui-diff-fold-btn");
   btn.type = "button";
-  btn.append(UI.icon(UI.ICONS.updown, 14), UI.h("span", "", `${row.n} ${row.n === 1 ? "equal line" : "equal lines"}`));
+  btn.append(UI.icon(UI.ICONS.updown, 14), UI.h("span", "", UI.t("diff.equal_lines", { count: row.n })));
   btn.setAttribute("aria-expanded", "false");
   btn.addEventListener("click", () => {
     const lines = diffLines(row.rows, ctx);
@@ -9124,10 +9136,13 @@ function diffHeader(p) {
   const head = UI.h("div", "ui-diff-head");
   head.append(UI.h("span", "ui-diff-name", p.filename ?? ""));
   if (p.note) head.append(UI.h("span", "ui-diff-note", p.note)); // equal lines, but the line ending changed
-  head.append(UI.h("span", "ui-diff-add", `+${p.added}`), UI.h("span", "ui-diff-del", `−${p.removed}`));
+  head.append(
+    UI.h("span", "ui-diff-add", `+${UI.fmt.number(p.added)}`),
+    UI.h("span", "ui-diff-del", `−${UI.fmt.number(p.removed)}`),
+  );
   const btn = UI.glyph("button", "ui-diff-copy", "copy", 14);
   btn.type = "button";
-  btn.setAttribute("aria-label", "Copy the new text");
+  btn.setAttribute("aria-label", UI.t("diff.copy"));
   btn.addEventListener("click", () => {
     navigator.clipboard?.writeText(p.copy);
     btn.replaceChildren(UI.icon(UI.ICONS.check, 14));
@@ -9375,6 +9390,93 @@ UI.kind("separator", {
   },
 });
 
+// ---- src/kinds/dv-form.js
+// DataView form view (components/dataview_form.py): the fields keep what is typed and Submit sends it all at once.
+
+const DVF_FIELD = "[data-key^='dvf-']";
+
+/** The fields have no handler of their own, so nothing reaches Python when they change; this keeps what they say. */
+const dvfEmit = UI.emit;
+UI.emit = (id, name, data) => {
+  if (name === "change" || name === "input") {
+    const field = UI.els.get(id)?.closest?.(DVF_FIELD);
+    const form = field?.closest(".ui-dvform");
+    if (form) form._draft[field.dataset.key.slice(4)] = data;
+  }
+  return dvfEmit(id, name, data);
+};
+
+const dvfFields = (form) => [...form.querySelectorAll(DVF_FIELD)];
+
+/** Text boxes send on blur or Enter: read them straight, so a value still being typed is not lost. */
+function dvfCollect(form) {
+  for (const field of dvfFields(form)) {
+    const box = ["input", "textarea"].includes(field._node.t) ? field.querySelector("input,textarea") : null;
+    if (box) form._draft[field.dataset.key.slice(4)] = box.value;
+  }
+  return form._draft;
+}
+
+function dvfClearErrors(form) {
+  for (const msg of form.querySelectorAll(".ui-dvform-error")) msg.remove();
+  for (const box of form.querySelectorAll("[aria-invalid]")) box.removeAttribute("aria-invalid");
+}
+
+function dvfShow(form, text, tone) {
+  form._status.textContent = text;
+  form._status.className = `ui-dvform-status ${tone}`;
+}
+
+function dvfErrors(form, data) {
+  dvfClearErrors(form);
+  let first = null;
+  for (const [name, text] of Object.entries(data.errors)) {
+    const field = form.querySelector(`[data-key="dvf-${CSS.escape(name)}"]`);
+    if (!field) continue;
+    const msg = UI.h("p", "ui-dvform-error", text);
+    msg.setAttribute("role", "alert");
+    field.append(msg);
+    const box = field.querySelector("input,textarea,button");
+    box?.setAttribute("aria-invalid", "true");
+    first ??= box;
+  }
+  dvfShow(form, data.message, "bad");
+  first?.focus();
+}
+
+/** Builds every field again from its node: empty, as the page first drew it. */
+function dvfClear(form, message) {
+  dvfClearErrors(form);
+  for (const field of dvfFields(form)) field.replaceWith(UI.build(field._node));
+  form._draft = {};
+  dvfShow(form, message, "ok");
+}
+
+UI.kind("dvform", {
+  create(node) {
+    const form = UI.h("form", "ui-dvform");
+    form.noValidate = true;
+    form._draft = {};
+    form._slot = UI.h("div", "ui-dvform-fields");
+    form._status = UI.h("p", "ui-dvform-status");
+    form._status.setAttribute("role", "status");
+    form.append(form._slot, form._status);
+    form.setAttribute("aria-label", node.p.label || UI.t("dataview.label"));
+    form.addEventListener("submit", (ev) => {
+      ev.preventDefault();
+      dvfClearErrors(form);
+      dvfShow(form, "", "");
+      UI.emit(form._node.id, "submit", dvfCollect(form));
+    });
+    form.addEventListener("input", () => dvfShow(form, "", ""));
+    return form;
+  },
+  receive(form, name, data) {
+    if (name === "errors") dvfErrors(form, data);
+    else if (name === "saved") dvfClear(form, data);
+  },
+});
+
 // ---- src/kinds/embeds.js
 // Components that use a third-party JS lib (mermaid, leaflet), loaded from the extra packages only when they show up on screen.
 // User text goes in only through textContent; the only innerHTML is the SVG mermaid generates in "strict" mode.
@@ -9436,7 +9538,11 @@ UI.mermaid = (el, code) => {
       if (el._run !== run) return;
       el.classList.add("error");
       el.replaceChildren(
-        UI.h("p", "ui-mermaid-error", `Invalid diagram: ${String(err.message || err).split("\n")[0]}`),
+        UI.h(
+          "p",
+          "ui-mermaid-error",
+          UI.t("embeds.invalid_diagram", { error: String(err.message || err).split("\n")[0] }),
+        ),
       );
     }
   });
@@ -11763,8 +11869,11 @@ UI.kind("slider", {
       input.step = String(step);
       input.value = String(cur[i]);
       input.disabled = !!p.disabled;
-      const side = span ? (i === 0 ? "minimum" : "maximum") : "";
-      input.setAttribute("aria-label", p.label ? `${p.label}${side ? ` (${side})` : ""}` : side || "value");
+      const side = span ? UI.t(i === 0 ? "form.minimum" : "form.maximum") : "";
+      input.setAttribute(
+        "aria-label",
+        p.label ? (side ? UI.t("form.side_of", { label: p.label, side }) : p.label) : side || UI.t("form.value"),
+      );
       input.addEventListener("input", () => {
         let v = Number(input.value);
         if (span) {
@@ -11825,7 +11934,7 @@ function formToggleContent(el, p) {
   el.replaceChildren();
   if (p.icon) el.append(UI.icon(p.icon));
   if (p.label) el.append(UI.h("span", "", p.label));
-  el.setAttribute("aria-label", p.label || p.tooltip || "toggle");
+  el.setAttribute("aria-label", p.label || p.tooltip || UI.t("form.toggle"));
 }
 
 UI.kind("toggle", {
@@ -11911,7 +12020,7 @@ UI.kind("togglegroup", {
       btn.disabled = !!p.disabled;
       if (opt.icon) btn.append(UI.icon(opt.icon));
       if (opt.label) btn.append(UI.h("span", "", opt.label));
-      btn.setAttribute("aria-label", opt.label || "option");
+      btn.setAttribute("aria-label", opt.label || UI.t("form.option"));
       btn.addEventListener("click", () => {
         if (multi) {
           const cur = Array.isArray(st.value) ? [...st.value] : [];
@@ -12572,7 +12681,7 @@ function graphLoad(el) {
 
 function graphList(el) {
   const items = el._data.map((n, i) => {
-    const li = UI.h("li", "ui-graph-item", `${n.label}, ${el._adj[i].length} links`);
+    const li = UI.h("li", "ui-graph-item", UI.t("graph.links", { label: n.label, count: el._adj[i].length }));
     li.id = `${el._uid}-${i}`;
     li.setAttribute("role", "option");
     li.setAttribute("aria-selected", String(i === el._sel));
@@ -13042,7 +13151,7 @@ function gridCommit(el, edits) {
   for (const [r, c, value] of edits) {
     const col = el._cols[c];
     const row = el._rows[r];
-    if (!gridCanEdit(el, col) || gridSame(row.v[col.key], value)) continue;
+    if (!row || !gridCanEdit(el, col) || gridSame(row.v[col.key], value)) continue; // a windowed grid: row not loaded
     row.v[col.key] = value;
     gridPaint(el._cells[r][c], col, value);
     out.push([row.id, col.key, value]);
@@ -13279,7 +13388,7 @@ function gridCopy(el, ev) {
   for (let r = r0; r <= r1; r++) {
     const cells = [];
     for (let c = c0; c <= c1; c++) {
-      cells.push(gridText(el._cols[c], el._rows[r].v[el._cols[c].key]).replace(/[\t\r\n]+/g, " "));
+      cells.push(gridText(el._cols[c], el._rows[r]?.v[el._cols[c].key]).replace(/[\t\r\n]+/g, " "));
     }
     lines.push(cells.join("\t"));
   }
@@ -13316,6 +13425,228 @@ function gridPaste(el, ev) {
 
 // used by grid.js: Biome looks at one file at a time and would flag them as unused
 UI.gridEdit = { gridOpenLink, gridEdit, gridCopy, gridPaste };
+
+// ---- src/kinds/grid-window.js
+// DataGrid, part 3: the window. Above a row count Python sends only `count` and `version`; the rows in view (and a
+// few around them) come from `UI.transport.rows`, the call the virtual table makes while it scrolls.
+// The row height is fixed (the header's), so row `r` sits at `r * height` and the scroll bar is the real size.
+// `el._rows`, `_rowEls`, `_cells` and `_checks` stay indexed by the row's place, with holes for rows not loaded.
+
+const GRID_OVERSCAN = 12; // rows kept drawn above and below the visible ones (more than a PageUp / PageDown)
+
+function gridWinInit(el) {
+  el._win = { gen: 0, fetching: false, live: new Set(), wait: null, queued: false, raf: 0, first: 0, last: 0 };
+  el._rows = [];
+  el._rows.length = Number(el._node.p.count) || 0;
+  el._rowEls = [];
+  el._cells = [];
+  el._checks = [];
+  el._table.classList.add("windowed");
+  el._scroll.addEventListener("scroll", () => {
+    if (el._win.raf) return;
+    el._win.raf = requestAnimationFrame(() => {
+      el._win.raf = 0;
+      gridWinFill(el);
+    });
+  });
+  new ResizeObserver(() => gridWinFill(el)).observe(el._scroll);
+}
+
+/** The rows `[first, last)` to keep drawn: the visible ones and the overscan. */
+function gridWinBounds(el, h) {
+  const count = el._rows.length;
+  const top = Math.floor(el._scroll.scrollTop / h);
+  const rows = Math.ceil((el._scroll.clientHeight - h) / h) + 1; // the header takes one row of the height
+  const first = gridClamp(top - GRID_OVERSCAN, 0, count);
+  const last = gridClamp(top + rows + GRID_OVERSCAN, 0, count);
+  return [first, last];
+}
+
+function gridWinDrop(el, r) {
+  const ed = el._editing;
+  if (ed?.r === r) {
+    if (ed.pop) ed.pop.hidePopover();
+    else el._editing = null;
+  }
+  el._rowEls[r]?.remove();
+  delete el._rowEls[r];
+  delete el._cells[r];
+  delete el._checks[r];
+  el._win.live.delete(r);
+}
+
+function gridWinAdd(el, r, h) {
+  const rowEl = gridRowEl(el, el._rows[r], r);
+  rowEl.style.top = `${r * h}px`;
+  el._rowEls[r] = rowEl;
+  el._body.append(rowEl);
+  el._win.live.add(r);
+}
+
+/** Draws the cached rows of the window, drops the ones far away (never the current or the edited row) and asks
+ * Python for the rest. */
+function gridWinFill(el) {
+  const w = el._win;
+  if (!el.isConnected || !el._cols.length) return;
+  const h = el._head.offsetHeight;
+  if (!h) return;
+  el._body.style.height = `${el._rows.length * h}px`;
+  const [first, last] = gridWinBounds(el, h);
+  w.first = first;
+  w.last = last;
+  for (const r of [...w.live]) {
+    if ((r < first || r >= last) && r !== el._cur?.r && r !== el._editing?.r) gridWinDrop(el, r);
+  }
+  let from = -1;
+  let added = false;
+  for (let r = first; r < last; r++) {
+    if (w.live.has(r)) continue;
+    if (el._rows[r]) {
+      gridWinAdd(el, r, h);
+      added = true;
+    } else if (from < 0) from = r;
+  }
+  if (added) {
+    gridPaintChecks(el);
+    gridPaintSel(el);
+  }
+  if (w.wait && el._cells[w.wait.r]) {
+    const { fn } = w.wait;
+    w.wait = null;
+    fn();
+  }
+  if (from >= 0) gridWinFetch(el, from, last);
+}
+
+function gridWinPut(el, r, row) {
+  if (r >= el._rows.length) return;
+  const had = el._rows[r];
+  el._rows[r] = row;
+  if (!el._rowEls[r]) return; // not drawn: `gridWinFill` draws it
+  if (had?.id !== row.id) return gridWinDrop(el, r); // another row came to this place
+  el._cols.forEach((col, c) => {
+    const cell = el._cells[r][c];
+    if (!cell.classList.contains("editing") && !gridSame(row.v[col.key], had.v[col.key])) {
+      gridPaint(cell, col, row.v[col.key]);
+    }
+  });
+}
+
+function gridWinFetch(el, start, end) {
+  const w = el._win;
+  if (w.fetching) return;
+  w.fetching = true;
+  const gen = w.gen;
+  Promise.resolve(UI.transport.rows(el._node.id, start, end))
+    .then((data) => {
+      if (gen !== w.gen || !el.isConnected) return;
+      w.fetching = false;
+      const rows = Array.isArray(data?.rows) ? data.rows : [];
+      for (const [k, row] of rows.entries()) gridWinPut(el, start + k, row);
+      if (rows.length) gridWinFill(el); // an empty answer would ask again for ever: the next patch fixes the count
+    })
+    .catch(() => {
+      if (gen === w.gen) w.fetching = false;
+    });
+}
+
+/** Scrolls so that row `r` is in view (under the sticky header), then draws. */
+function gridWinReveal(el, r) {
+  const h = el._head.offsetHeight;
+  if (!h) return;
+  const s = el._scroll;
+  if (r * h < s.scrollTop) s.scrollTop = r * h;
+  else if ((r + 2) * h > s.scrollTop + s.clientHeight) s.scrollTop = (r + 2) * h - s.clientHeight;
+  gridWinFill(el);
+}
+
+/** Runs `fn` once row `r` is drawn (now, or when its slice arrives). */
+function gridWinWhen(el, r, fn) {
+  if (el._cells[r]) return fn();
+  el._win.wait = { r, fn };
+  gridWinReveal(el, r);
+}
+
+/** The first and last row of `r0..r1` that may be drawn: those between the drawn ones. */
+function gridWinClamp(el, r0, r1) {
+  const live = [...el._win.live];
+  if (!live.length) return [1, 0];
+  return [Math.max(r0, Math.min(...live)), Math.min(r1, Math.max(...live))];
+}
+
+/** Draws the grid again (columns changed): every row element is rebuilt from the cached rows. */
+function gridWinRender(el) {
+  const had = el._cur;
+  const focused = el._table.contains(document.activeElement) && !el._editing;
+  for (const r of [...el._win.live]) gridWinDrop(el, r);
+  el._lit = [];
+  el._tab = null;
+  el._table.setAttribute("aria-rowcount", String(el._rows.length + 1));
+  gridPaintChecks(el);
+  if (!el._rows.length || !el._cols.length) {
+    el._cur = null;
+    return;
+  }
+  const c = Math.max(
+    0,
+    el._cols.findIndex((col) => col.key === had?.key),
+  );
+  el._anchor = null;
+  gridSetCur(el, had?.r ?? 0, c, false, focused);
+  gridWinFill(el);
+}
+
+/** The rows changed in Python (`count` or `version`): keeps what is drawn and asks again for the window. */
+function gridWinRefresh(el) {
+  const w = el._win;
+  if (w.queued) return;
+  w.queued = true;
+  queueMicrotask(() => {
+    w.queued = false;
+    gridWinRefetch(el);
+  });
+}
+
+function gridWinRefetch(el) {
+  const w = el._win;
+  const count = Math.max(0, Number(el._node.p.count) || 0);
+  const kept = [];
+  kept.length = count;
+  for (const r of [...w.live]) {
+    if (r < count) kept[r] = el._rows[r];
+    else gridWinDrop(el, r);
+  }
+  el._rows = kept;
+  w.gen += 1;
+  w.fetching = false;
+  el._table.setAttribute("aria-rowcount", String(count + 1));
+  if (el._cur && el._cur.r >= count) {
+    el._cur = null;
+    if (count && el._cols.length) gridSetCur(el, count - 1, 0, false, false);
+  }
+  const h = el._head.offsetHeight;
+  if (!el.isConnected || !h) return;
+  el._body.style.height = `${count * h}px`;
+  const [first, last] = gridWinBounds(el, h);
+  if (first < last) gridWinFetch(el, first, last);
+  gridWinFill(el);
+  if (el._added != null && count > el._added) {
+    gridSetCur(el, el._added, 0, false);
+    el._added = null;
+  }
+}
+
+// used by grid.js: Biome looks at one file at a time and would flag them as unused
+UI.gridWin = {
+  init: gridWinInit,
+  fill: gridWinFill,
+  render: gridWinRender,
+  refresh: gridWinRefresh,
+  refetch: gridWinRefetch,
+  reveal: gridWinReveal,
+  when: gridWinWhen,
+  clamp: gridWinClamp,
+};
 
 // ---- src/kinds/grid.js
 // DataGrid: editable grid. Mount, selection, keyboard, columns and row menu.
@@ -13451,7 +13782,7 @@ function gridReorderStart(el, cell, ev) {
 }
 
 function gridHeadCell(el, col, c) {
-  const cell = UI.h("div", "ui-grid-head-cell");
+  const cell = UI.h("div", `ui-grid-head-cell type-${col.type}${col.align ? ` align-${col.align}` : ""}`);
   cell.setAttribute("role", "columnheader");
   cell.setAttribute("aria-colindex", String(c + 2));
   cell.dataset.c = String(c);
@@ -13468,8 +13799,21 @@ function gridHeadCell(el, col, c) {
   return cell;
 }
 
+// Ticked rows. A windowed grid cannot list every id: "select all" is a flag plus the ids left out.
+const gridIsOn = (el, id) => (el._allOn ? !el._skip.has(id) : el._checked.has(id));
+const gridOnCount = (el) => (el._allOn ? el._rows.length - el._skip.size : el._checked.size);
+/** What Delete sends: the ticked ids, or `{all: [ids left out]}` after "select all" over a window. */
+const gridOnIds = (el) => (el._allOn ? { all: [...el._skip] } : [...el._checked]);
+
+function gridSetOn(el, id, on) {
+  if (el._allOn) el._skip[on ? "delete" : "add"](id);
+  else el._checked[on ? "add" : "delete"](id);
+}
+
 function gridCheckAll(el, on) {
-  el._checked = on ? new Set(el._rows.map((r) => r.id)) : new Set();
+  el._allOn = !!(on && el._win);
+  el._skip = new Set();
+  el._checked = on && !el._win ? new Set(el._rows.map((r) => r.id)) : new Set();
   gridPaintChecks(el);
   gridSay(el, on ? UI.t("grid.all_checked") : UI.t("grid.none_checked"));
 }
@@ -13495,12 +13839,12 @@ function gridRenderHead(el) {
 // ---------------------------------------------------------------- rows
 
 function gridPaintChecks(el) {
-  for (const [r, row] of el._rowEls.entries()) {
-    const on = el._checked.has(el._rows[r].id);
+  el._rowEls.forEach((row, r) => {
+    const on = gridIsOn(el, el._rows[r].id);
     row.classList.toggle("checked", on);
     row.firstChild.firstChild.checked = on;
-  }
-  const n = el._checked.size;
+  });
+  const n = gridOnCount(el);
   el._all.checked = n > 0 && n === el._rows.length;
   el._all.indeterminate = n > 0 && n < el._rows.length;
 }
@@ -13522,7 +13866,7 @@ function gridRowEl(el, row, r) {
   box.tabIndex = -1;
   box.setAttribute("aria-label", UI.t("table.select_row", { n: r + 1 }));
   box.addEventListener("change", () => {
-    el._checked[box.checked ? "add" : "delete"](row.id);
+    gridSetOn(el, row.id, box.checked);
     gridPaintChecks(el);
   });
   check.append(box);
@@ -13545,6 +13889,7 @@ function gridRowEl(el, row, r) {
 }
 
 function gridRenderBody(el) {
+  if (el._win) return UI.gridWin.render(el);
   const had = el._cur;
   const hadAnchor = el._anchor;
   const focused = el._table.contains(document.activeElement) && !el._editing;
@@ -13565,7 +13910,7 @@ function gridRenderBody(el) {
   const find = (at) => {
     const r = Math.max(
       0,
-      el._rows.findIndex((row) => row.id === at?.id),
+      el._rows.findIndex((row) => row?.id === at?.id),
     );
     const c = Math.max(
       0,
@@ -13588,7 +13933,7 @@ function gridKeepEditing(el, render) {
   ed.kids = ed.input ? [...el._cells[ed.r][ed.c].children] : null;
   render();
   ed.moving = false;
-  const r = el._rows.findIndex((row) => row.id === ed.id);
+  const r = el._rows.findIndex((row) => row?.id === ed.id);
   const c = el._cols.findIndex((col) => col.key === ed.key);
   if (r < 0 || c < 0) {
     gridSay(el, UI.t("grid.row_changed"));
@@ -13620,6 +13965,7 @@ function gridSettle(el) {
   el._settle = setTimeout(() => {
     if (!el.isConnected) return;
     if (el._editing) return gridSettle(el);
+    if (el._win) return UI.gridWin.refetch(el);
     if (JSON.stringify(el._rows) === JSON.stringify(el._node.p.rows)) return;
     el._rows = gridClone(el._node.p.rows);
     gridRenderBody(el);
@@ -13643,7 +13989,9 @@ function gridPaintSel(el) {
   if (!el._cur) return;
   const [r0, c0, r1, c1] = gridRange(el);
   const multi = r0 !== r1 || c0 !== c1;
-  for (let r = r0; r <= r1; r++) {
+  const [from, to] = gridDrawn(el, r0, r1);
+  for (let r = from; r <= to; r++) {
+    if (!el._cells[r]) continue; // windowed: not drawn
     for (let c = c0; c <= c1; c++) {
       const cell = el._cells[r][c];
       cell.classList.add("in-range");
@@ -13652,21 +14000,31 @@ function gridPaintSel(el) {
     }
   }
   el._table.classList.toggle("ranged", multi);
-  const cur = el._cells[el._cur.r][el._cur.c];
+  const cur = el._cells[el._cur.r]?.[el._cur.c];
+  if (!cur) return;
   cur.classList.add("active");
   if (el._tab && el._tab !== cur) el._tab.tabIndex = -1;
   cur.tabIndex = 0;
   el._tab = cur;
 }
 
+/** The rows of `r0..r1` that are on the page: all of them, or in a windowed grid the ones drawn. */
+function gridDrawn(el, r0, r1) {
+  return el._win ? UI.gridWin.clamp(el, r0, r1) : [r0, r1];
+}
+
 function gridFocusCur(el) {
-  if (el._cur) el._cells[el._cur.r][el._cur.c].focus();
+  if (!el._cur) return;
+  const { r, c } = el._cur;
+  if (el._win) UI.gridWin.when(el, r, () => el._cells[r][c].focus());
+  else el._cells[r][c].focus();
 }
 
 function gridSetCur(el, r, c, extend, focus = true) {
   if (!el._rows.length || !el._cols.length) return;
   el._cur = gridAt(el, gridClamp(r, 0, el._rows.length - 1), gridClamp(c, 0, el._cols.length - 1));
   if (!extend) el._anchor = { ...el._cur };
+  if (el._win) UI.gridWin.reveal(el, el._cur.r);
   gridPaintSel(el);
   if (focus) gridFocusCur(el);
 }
@@ -13686,7 +14044,8 @@ function gridTab(el, back, ev) {
 
 function gridEachInRange(el, fn) {
   const [r0, c0, r1, c1] = gridRange(el);
-  for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) fn(r, c);
+  const [from, to] = gridDrawn(el, r0, r1);
+  for (let r = from; r <= to; r++) for (let c = c0; c <= c1; c++) fn(r, c);
 }
 
 function gridClear(el) {
@@ -13707,9 +14066,10 @@ function gridToggle(el) {
 }
 
 function gridDelete(el, ids) {
-  if (!el._node.p.deletable || !ids.length) return;
+  if (!el._node.p.deletable || (Array.isArray(ids) && !ids.length)) return;
   UI.emit(el._node.id, "delete", ids);
   el._checked = new Set();
+  el._allOn = false;
   gridPaintChecks(el);
 }
 
@@ -13746,27 +14106,34 @@ function gridHeadKey(el, ev) {
   if (dir && ev.altKey && c >= 0) gridHeadAlt(el, c, dir, ev.shiftKey);
   else if (dir) gridFocusHead(el, gridClamp(c + dir, -1, el._cols.length - 1));
   else if (ev.key === "ArrowDown" && el._rows.length) {
-    if (c < 0) el._checks[0].focus();
+    if (c < 0) gridFocusCheck(el, 0);
     else gridSetCur(el, 0, c, false);
   } else if (ev.key === " " && c < 0) gridCheckAll(el, !el._all.checked);
   else return;
   ev.preventDefault();
 }
 
+/** Focus the tick box of row `r` (a windowed grid first draws the row). */
+function gridFocusCheck(el, r) {
+  if (r < 0 || r >= el._rows.length) return;
+  if (el._win) UI.gridWin.when(el, r, () => el._checks[r].focus());
+  else el._checks[r].focus();
+}
+
 function gridCheckKey(el, ev) {
   const r = ev.target._r;
   if (ev.key === "ArrowUp") {
-    if (r > 0) el._checks[r - 1].focus();
+    if (r > 0) gridFocusCheck(el, r - 1);
     else gridFocusHead(el, -1);
-  } else if (ev.key === "ArrowDown") el._checks[r + 1]?.focus();
+  } else if (ev.key === "ArrowDown") gridFocusCheck(el, r + 1);
   else if (ev.key === "ArrowRight") gridSetCur(el, r, 0, false);
   else if (ev.key === " ") {
     const id = el._rows[r].id;
-    const on = !el._checked.has(id);
-    el._checked[on ? "add" : "delete"](id);
+    const on = !gridIsOn(el, id);
+    gridSetOn(el, id, on);
     gridPaintChecks(el);
     gridSay(el, UI.t(on ? "grid.row_checked" : "grid.row_unchecked", { n: r + 1 }));
-  } else if (ev.key === "Delete") gridDelete(el, [...el._checked]);
+  } else if (ev.key === "Delete") gridDelete(el, gridOnIds(el));
   else return;
   ev.preventDefault();
 }
@@ -13796,8 +14163,8 @@ function gridKey(el, ev) {
     else gridEdit(el, r, c);
   } else if (ev.key === "F2") gridEdit(el, r, c);
   else if (ev.key === " " && col.type === "checkbox") gridToggle(el);
-  else if (ev.key === "Backspace" || (ev.key === "Delete" && !el._checked.size)) gridClear(el);
-  else if (ev.key === "Delete") gridDelete(el, [...el._checked]);
+  else if (ev.key === "Backspace" || (ev.key === "Delete" && !gridOnCount(el))) gridClear(el);
+  else if (ev.key === "Delete") gridDelete(el, gridOnIds(el));
   else if (ev.key === "Escape") gridSetCur(el, r, c, false);
   else if (mod && ev.key.toLowerCase() === "a") {
     el._anchor = gridAt(el, 0, 0);
@@ -13850,7 +14217,9 @@ function gridMenu(el, ev) {
   const rowEl = ev.target.closest(".ui-grid-row");
   if (!rowEl || !(el._node.p.deletable || el._node.p.openable)) return;
   ev.preventDefault();
-  const ids = el._checked.has(el._rows[rowEl._r].id) ? [...el._checked] : [el._rows[rowEl._r].id];
+  const id = el._rows[rowEl._r].id;
+  const ticked = gridIsOn(el, id);
+  const ids = ticked ? gridOnIds(el) : [id];
   if (cell?._c !== undefined) gridSetCur(el, cell._r, cell._c, false, false);
   const panel = UI.h("div", "ui-menu ui-grid-menu");
   panel.setAttribute("popover", "auto");
@@ -13868,7 +14237,8 @@ function gridMenu(el, ev) {
   if (el._node.p.openable)
     panel.append(entry(UI.t("grid.open_row"), "", () => UI.emit(el._node.id, "open", el._rows[rowEl._r].id)));
   if (el._node.p.deletable) {
-    panel.append(entry(UI.t("grid.delete_rows", { count: ids.length }), "destructive", () => gridDelete(el, ids)));
+    const count = ticked ? gridOnCount(el) : 1;
+    panel.append(entry(UI.t("grid.delete_rows", { count }), "destructive", () => gridDelete(el, ids)));
   }
   const item = panel.firstChild;
   panel.addEventListener("toggle", (e) => {
@@ -13918,8 +14288,10 @@ function gridMake(node) {
     _head: head,
     _body: body,
     _live: live,
-    _rows: gridClone(node.p.rows),
+    _rows: gridClone(node.p.rows || []),
     _checked: new Set(),
+    _allOn: false,
+    _skip: new Set(),
     _w: {},
     _reset: new Set(),
     _order: null,
@@ -13929,6 +14301,7 @@ function gridMake(node) {
     _lit: [],
   });
   el._node = node;
+  if (node.p.windowed) UI.gridWin.init(el);
   table.addEventListener("keydown", (ev) => gridKey(el, ev));
   table.addEventListener("pointerdown", (ev) => gridPointer(el, ev));
   table.addEventListener("click", (ev) => gridClick(el, ev));
@@ -13971,9 +14344,16 @@ function gridRows(el) {
 UI.kind("datagrid", {
   leaf: true,
   create: gridMake,
+  mounted(el) {
+    if (el._win) queueMicrotask(() => UI.gridWin.fill(el)); // the element is not in the document yet: measure next
+  },
   update(el, prop) {
-    if (prop === "rows") gridRows(el);
-    else if (prop === "columns") {
+    if (el._win && (prop === "count" || prop === "version")) UI.gridWin.refresh(el);
+    else if (prop === "windowed")
+      return false; // the grid changed mode: rebuild it
+    else if (prop === "rows") {
+      if (!el._win) gridRows(el);
+    } else if (prop === "columns") {
       if ((el._node.on || []).includes("columns")) {
         el._order = null;
         el._w = {};
@@ -15009,6 +15389,13 @@ function mdTextarea(el) {
 function mdLive(el) {
   const live = UI.md.live(UI.t("md.label"));
   live.onEdit = () => el._typing.schedule();
+  live.box.setAttribute("aria-description", UI.t("md.live_help"));
+  // inside a textbox the lines are presentational, so a task cannot be a checkbox: the change is spoken from here
+  el._status = UI.h("div", "ui-mdedit-status");
+  el._status.setAttribute("role", "status");
+  live.onTask = (done, text) => {
+    el._status.textContent = UI.t(done ? "md.task_done" : "md.task_open", { text });
+  };
   UI.md.wire(live);
   return live;
 }
@@ -15043,7 +15430,7 @@ function mdLabel(el, text) {
   const label = text || UI.t("md.label");
   el._ta.setAttribute("aria-label", label);
   el._live.box.setAttribute("aria-label", label);
-  el._bar.setAttribute("aria-label", `${label} toolbar`);
+  el._bar.setAttribute("aria-label", UI.t("md.toolbar", { label }));
 }
 
 function mdApply(el, p) {
@@ -15076,7 +15463,7 @@ UI.kind("md-editor", {
     el._preview.addEventListener("scroll", () => mdSyncScroll(el, el._preview, el._ta));
     el._handle = mdHandle(el);
     el._body = UI.h("div", "ui-resizable ui-mdedit-body");
-    el._body.append(el._src, el._live.box, el._handle, el._preview);
+    el._body.append(el._src, el._live.box, el._status, el._handle, el._preview);
     el.append(el._bar, el._body);
     mdSplit(el, 50);
     mdApply(el, node.p);
@@ -15113,7 +15500,8 @@ UI.kind("md-editor", {
 // turned into an edit of the source (`mdlEdit`), so the one-element-per-line structure cannot break. Two paths stay
 // native: an IME composition (nothing is touched between `compositionstart` and `compositionend`) and whatever else
 // mutates the DOM, which `mdlReconcile` reads back from the line with the caret. Keys: the shortcuts of
-// md-editor-keys.js, Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y for the history, Ctrl+Enter toggles the task of the caret line.
+// md-editor-keys.js, Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y for the history, Ctrl+Enter toggles the task of the caret line
+// (the box is one textbox, so a task cannot be a checkbox of its own: the change is announced by `onTask`).
 
 const MDL_TASK = /^([ \t]*[-*+][ \t]+\[)([ xX])\]/;
 
@@ -15216,6 +15604,7 @@ function mdlToggle(L, line) {
   const at = mdlOffset(L, line, m[1].length);
   const sel = mdlGetSel(L) ?? L.sel;
   mdlEdit(L, at, at + 1, m[2] === " " ? "x" : " ", ...sel);
+  L.onTask?.(m[2] === " ", L.lines[line].slice(m[0].length).trim());
   return true;
 }
 
@@ -15228,6 +15617,30 @@ function mdlPress(L, ev) {
   if (ev.offsetX < left || ev.offsetX > left + width) return;
   ev.preventDefault();
   mdlToggle(L, L.els.indexOf(line));
+}
+
+const MDL_VERTICAL = { ArrowDown: 1, ArrowUp: -1 };
+
+/** A fence line out of the caret's reach shows nothing to land on, so the browser steps over it: the arrow keys enter
+ *  the block at that fence line instead (the whole block then shows its markers) and the next key goes on from there. */
+function mdlEnterFence(L, ev) {
+  const step = MDL_VERTICAL[ev.key];
+  const sel = getSelection();
+  if (!step || ev.shiftKey || ev.altKey || ev.ctrlKey || ev.metaKey || !sel.rangeCount || !sel.isCollapsed)
+    return false;
+  const at = mdlGetSel(L);
+  if (!at) return false;
+  const [line, col] = mdlLocate(L, at[0]);
+  const next = line + step;
+  const kind = L.kinds[next];
+  if ((kind !== MDL_OPEN && kind !== MDL_CLOSE) || L.els[next].classList.contains("act")) return false;
+  const caret = sel.getRangeAt(0).getClientRects()[0] ?? L.els[line].getBoundingClientRect();
+  const box = L.els[line].getBoundingClientRect();
+  const edge = step > 0 ? box.bottom - caret.bottom : caret.top - box.top; // only the last row of a wrapped line
+  if (edge > caret.height / 2) return false;
+  ev.preventDefault();
+  mdlPlace(L, mdlOffset(L, next, Math.min(col, L.lines[next].length)));
+  return true;
 }
 
 function mdlKey(L, ev) {
@@ -15244,7 +15657,7 @@ function mdlKey(L, ev) {
     mdlPlace(L, 0, L.size);
   } else if (mod && key === "enter") {
     if (mdlToggle(L, mdlLocate(L, L.selectionStart)[0])) ev.preventDefault();
-  } else UI.mdEdit.key(L, ev);
+  } else if (!mdlEnterFence(L, ev)) UI.mdEdit.key(L, ev);
 }
 
 /** Wires the events of the editor box. */
@@ -15505,10 +15918,25 @@ function mdlSyncActive(L, range) {
   L.act = next;
 }
 
+/** Characters of the first line before its visible text: the hidden markers that "Select all" starts after. */
+function mdlLead(el) {
+  let n = 0;
+  for (const kid of el.children) {
+    if (!kid.classList.contains("md-mk")) break;
+    n += kid.textContent.length;
+  }
+  return n;
+}
+
 function mdlSelectionChange(L) {
   if (document.activeElement !== L.box) return;
-  const sel = mdlGetSel(L);
+  let sel = mdlGetSel(L);
   if (!sel) return;
+  // "Select all" from the context menu starts after the hidden marker of the first line and would leave it out
+  if (sel[1] === L.size && sel[0] > 0 && sel[0] <= mdlLead(L.els[0])) {
+    sel = [0, L.size];
+    mdlPlace(L, ...sel);
+  }
   L.sel = sel;
   mdlSyncActive(L, [mdlLocate(L, sel[0])[0], mdlLocate(L, sel[1])[0]]);
 }
@@ -15910,7 +16338,7 @@ UI.kind("toolbar", {
 function breadcrumbMenu(el, index, label, items) {
   const trigger = UI.glyph("button", "ui-breadcrumb-menu", "down", 14);
   trigger.type = "button";
-  trigger.setAttribute("aria-label", `${label} menu`);
+  trigger.setAttribute("aria-label", UI.t("navigation.menu_of", { label }));
   trigger.setAttribute("aria-haspopup", "menu");
   trigger.setAttribute("aria-expanded", "false");
   const panel = UI.h("div", "ui-menu");
@@ -16169,7 +16597,7 @@ UI.kind("carousel", {
     const el = UI.h("div", "ui-carousel");
     el.tabIndex = 0;
     el.setAttribute("role", "region");
-    el.setAttribute("aria-roledescription", "carousel");
+    el.setAttribute("aria-roledescription", UI.t("carousel.role"));
     el.setAttribute("aria-label", node.p.label || UI.t("carousel.label"));
     const stage = UI.h("div", "ui-carousel-stage");
     const viewport = UI.h("div", "ui-carousel-viewport");
@@ -16226,10 +16654,10 @@ function carouselGo(el, target, emit) {
   el._index = index;
   el._slot.style.transform = `translateX(${-index * 100}%)`;
   slides.forEach((slide, i) => {
-    slide.setAttribute("aria-roledescription", "slide");
+    slide.setAttribute("aria-roledescription", UI.t("carousel.slide_role"));
     // the slide's own label stays; only the automatic "N of M" is redone
     if (!slide.hasAttribute("aria-label") || slide.dataset.autolabel) {
-      slide.setAttribute("aria-label", `${i + 1} of ${count}`);
+      slide.setAttribute("aria-label", UI.t("common.n_of", { n: i + 1, total: count }));
       slide.dataset.autolabel = "1";
     }
     slide.inert = i !== index;
@@ -17001,18 +17429,49 @@ UI.pdfFind = { next: pdfFindNext };
 const PDF_SELECT_MS = 250; // the selection must rest this long before `on_select` fires
 const PDF_SELECT_MAX = 10000; // same as `SELECTED_MAX` in components/pdf_view.py
 const PDF_RECTS_MAX = 200; // same as `RECTS_MAX`
+const PDF_SELECT_PAGES = 50; // same as `SELECTION_PAGES_MAX`
+const PDF_NAME_MAX = 80; // characters of the page text in the name of a highlight
 const PDF_LINE_SLACK = 2; // points: boxes this close on one line are joined into one
 const PDF_TONES = { yellow: "--warning", green: "--success", blue: "--info", red: "--destructive" };
 const pdfViews = new Set();
 
-function pdfMarkEl(item, rect) {
+/** One strip of a highlight. The first strip of each highlight is the one Tab reaches: it is a button (Enter or Space is
+ *  a click) with the page and the note in its name. The strips do not take the mouse, so the text under them selects. */
+function pdfMarkEl(item, rect, first) {
   const mark = UI.h("div", "ui-pdf-mark");
   if (item.color.startsWith("#")) mark.style.setProperty("--pdf-mark", item.color);
   else mark.style.setProperty("--pdf-mark", `var(${PDF_TONES[item.color] || PDF_TONES.yellow})`);
   const [x, y, w, h] = rect;
   const unit = (n) => `calc(var(--total-scale-factor) * ${n}px)`;
   Object.assign(mark.style, { left: unit(x), top: unit(y), width: unit(w), height: unit(h) });
+  if (first) {
+    mark.tabIndex = 0;
+    mark.setAttribute("role", "button");
+    mark.dataset.id = item.id;
+    mark.setAttribute("aria-label", pdfMarkName(item, item.note));
+  } else mark.setAttribute("aria-hidden", "true");
   return mark;
+}
+
+const pdfMarkName = (item, text) =>
+  text ? UI.t("pdf.highlight_text", { page: item.page, text }) : UI.t("pdf.highlight_page", { page: item.page });
+
+/** The words of the page under a highlight (a highlight with no note is named by them, read when it gets the focus). */
+function pdfMarkText(el, mark) {
+  const item = (el._node.p.highlights || []).find((it) => it.id === mark.dataset.id);
+  const box = mark.closest(".ui-pdf-page");
+  if (!item || !box) return "";
+  const at = box.getBoundingClientRect();
+  const scale = el._pdf.scale;
+  const inside = (b) => {
+    const [x, y] = [(b.left + b.width / 2 - at.left) / scale, (b.top + b.height / 2 - at.top) / scale];
+    return item.rects.some(([rx, ry, w, h]) => x >= rx && x <= rx + w && y >= ry && y <= ry + h);
+  };
+  const spans = [...box.querySelectorAll(".ui-pdf-text span")].filter((s) => inside(s.getBoundingClientRect()));
+  return spans
+    .map((s) => s.textContent)
+    .join(" ")
+    .slice(0, PDF_NAME_MAX);
 }
 
 /** Draws the highlights of a page (or of every drawn page). */
@@ -17020,7 +17479,7 @@ function pdfDraw(el, only) {
   for (const pg of only ? [only] : el._pdf.pages) {
     if (!pg.marks) continue;
     const items = (el._node.p.highlights || []).filter((item) => item.page === pg.n);
-    pg.marks.replaceChildren(...items.flatMap((item) => item.rects.map((rect) => pdfMarkEl(item, rect))));
+    pg.marks.replaceChildren(...items.flatMap((item) => item.rects.map((rect, i) => pdfMarkEl(item, rect, i === 0))));
   }
 }
 
@@ -17041,6 +17500,19 @@ function pdfPointer(el) {
   scroll.addEventListener("click", (ev) => {
     const hit = pdfHit(el, ev);
     if (hit?.item && getSelection().isCollapsed) UI.pdfView.emit(el, "highlight", hit.item.id);
+  });
+  scroll.addEventListener("keydown", (ev) => {
+    const mark = ev.target.closest?.(".ui-pdf-mark[data-id]");
+    if (!mark || (ev.key !== "Enter" && ev.key !== " ")) return;
+    ev.preventDefault();
+    ev.stopPropagation(); // the view's own keys (scroll, page) are not for a button
+    UI.pdfView.emit(el, "highlight", mark.dataset.id);
+  });
+  scroll.addEventListener("focusin", (ev) => {
+    const mark = ev.target.closest?.(".ui-pdf-mark[data-id]");
+    if (!mark) return;
+    const item = (el._node.p.highlights || []).find((it) => it.id === mark.dataset.id);
+    if (item && !item.note) mark.setAttribute("aria-label", pdfMarkName(item, pdfMarkText(el, mark)));
   });
   scroll.addEventListener("mousemove", (ev) => {
     const hit = pdfHit(el, ev);
@@ -17089,11 +17561,13 @@ function pdfReport(el) {
   const text = sel.toString().trim();
   if (!text || !sel.rangeCount || !(el.contains(sel.anchorNode) || el.contains(sel.focusNode))) return;
   const range = sel.getRangeAt(0);
-  const layer = [...el.querySelectorAll(".ui-pdf-text")].find((l) => range.intersectsNode(l));
-  if (!layer) return;
-  const page = Number(layer.parentElement.dataset.page);
-  const rects = pdfRangeRects(range, layer, el._pdf.scale);
-  UI.pdfView.emit(el, "select", { page, text: text.slice(0, PDF_SELECT_MAX), rects });
+  const layers = [...el.querySelectorAll(".ui-pdf-text")].filter((l) => range.intersectsNode(l));
+  if (!layers.length) return;
+  const pages = layers.slice(0, PDF_SELECT_PAGES).map((layer) => ({
+    page: Number(layer.parentElement.dataset.page),
+    rects: pdfRangeRects(range, layer, el._pdf.scale),
+  }));
+  UI.pdfView.emit(el, "select", { ...pages[0], text: text.slice(0, PDF_SELECT_MAX), pages });
 }
 
 function pdfSelectionChanged() {
@@ -17824,7 +18298,7 @@ UI.kind("rating", {
       star.type = "button";
       star.dataset.star = String(n);
       star.setAttribute("role", "radio");
-      star.setAttribute("aria-label", `${n} of ${max}`);
+      star.setAttribute("aria-label", UI.t("common.n_of", { n, total: max }));
       star.disabled = !!p.disabled;
       star.addEventListener("click", () => pick(n, true));
       stars.push(star);
@@ -19212,7 +19686,7 @@ const svgImage = (url) =>
   new Promise((resolve, reject) => {
     const img = new Image();
     img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error("the SVG could not be drawn"));
+    img.onerror = () => reject(new Error(UI.t("export.svg_unreadable")));
     img.src = url;
   });
 
@@ -19236,7 +19710,7 @@ async function svgRaster(svg, scale) {
     canvas.height = Math.max(1, Math.round(h * k));
     canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
     return await new Promise((resolve, reject) =>
-      canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("the canvas gave no image"))), "image/png"),
+      canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error(UI.t("export.no_image")))), "image/png"),
     );
   } finally {
     URL.revokeObjectURL(url);
@@ -19459,13 +19933,13 @@ function termForApp(ev) {
 function termKeys(el, term) {
   term.attachCustomKeyEventHandler((ev) => {
     if (ev.type !== "keydown") return true;
-    if (termForApp(ev)) return false; // xterm sends nothing; the page's listeners still see it
     if (ev.key === "F6" && ev.ctrlKey) {
       // Tab belongs to the shell, so this is the keyboard's way out: forward, or back with Shift
       ev.preventDefault();
       termLeave(el, ev.shiftKey);
       return false;
     }
+    if (termForApp(ev)) return false; // xterm sends nothing; the page's listeners still see it
     if (ev.ctrlKey && ev.shiftKey && !ev.altKey && ["c", "v"].includes(ev.key.toLowerCase())) {
       // copy goes through the clipboard path the other components use; paste is the browser's paste event
       if (ev.key.toLowerCase() === "c" && term.hasSelection()) {
@@ -19507,6 +19981,7 @@ function termStart(el) {
   term.loadAddon(fit);
   term.open(el);
   term.textarea?.setAttribute("aria-label", el._node.p.label || UI.t("terminal.label"));
+  term.textarea?.setAttribute("aria-description", UI.t("terminal.leave"));
   el._x = { term, fit };
   termKeys(el, term);
   term.onData((data) => termEmit(el, "input", data));
@@ -19733,7 +20208,8 @@ function tpSync(wrap, p = wrap._node.p) {
   const tp = wrap._tp;
   tp.input.value = tp.st.v === null ? "" : tpText(tp.st.v, tp.cfg);
   tp.input.removeAttribute("aria-invalid");
-  tp.input.placeholder = p.placeholder || `hh:mm${p.seconds ? ":ss" : ""}${p.hour12 ? " AM" : ""}`;
+  tp.input.placeholder =
+    p.placeholder || UI.t(p.seconds ? "time.placeholder_seconds" : "time.placeholder") + (p.hour12 ? " AM" : "");
   tp.clear.hidden = tp.st.v === null || !!p.disabled;
   tp.panel.refresh();
 }
@@ -20096,7 +20572,7 @@ function transferPaint(el) {
     panel.box.setAttribute("aria-label", p.titles[side]);
     panel.list.setAttribute("aria-label", p.titles[side]);
     panel.title.textContent = p.titles[side];
-    panel.count.textContent = `${marked.size} of ${items.length}`;
+    panel.count.textContent = UI.t("common.n_of", { n: marked.size, total: items.length });
     panel.all.checked = !!visible.length && on === visible.length;
     panel.all.indeterminate = on > 0 && on < visible.length;
     panel.all.disabled = off || !visible.length;
@@ -20190,10 +20666,28 @@ function ttRow(el, row) {
   tr.setAttribute("aria-level", String(row.level));
   tr.setAttribute("aria-selected", String(st.selected === row.id));
   if (row.kids) tr.setAttribute("aria-expanded", String(row.open));
+  if (row.kids && row.open && row.loading) tr.setAttribute("aria-busy", "true");
   tr.classList.toggle("selected", st.selected === row.id);
   tr.tabIndex = row.id === st.active ? 0 : -1;
   st.cols.forEach((col, i) => {
     tr.append(ttCell(col, row.cells[i], row, i === 0));
+  });
+  return tr;
+}
+
+/** The spinner row under an open row whose children are being loaded. */
+function ttLoadingRow(st, row) {
+  const tr = UI.h("div", "ui-tt-row ui-tree-loading");
+  tr.setAttribute("role", "presentation");
+  tr.setAttribute("aria-hidden", "true");
+  st.cols.forEach((_col, i) => {
+    const cell = UI.h("div", "ui-table-cell");
+    if (i === 0) {
+      cell.classList.add("ui-tt-first");
+      cell.style.setProperty("--level", String(row.level));
+      cell.append(UI.h("span", "ui-tree-caret"), UI.h("span", "ui-spinner"));
+    }
+    tr.append(cell);
   });
   return tr;
 }
@@ -20224,7 +20718,9 @@ function ttRender(el) {
     const shown = st.rows.some((r) => r.id === st.selected);
     st.active = shown ? st.selected : (st.rows[0]?.id ?? null);
   }
-  st.body.replaceChildren(...st.rows.map((r) => ttRow(el, r)));
+  st.body.replaceChildren(
+    ...st.rows.flatMap((r) => (r.loading && r.open ? [ttRow(el, r), ttLoadingRow(st, r)] : [ttRow(el, r)])),
+  );
   if (hadFocus)
     ttRows(el)
       .find((tr) => tr.dataset.key === st.active)

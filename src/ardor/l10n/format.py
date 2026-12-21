@@ -76,7 +76,7 @@ def format_money(value: Any, locale: Locale | str | None = None, *, currency: st
     return f"-{body}" if negative else body
 
 
-def format_percent(value: Any, locale: Locale | str | None = None, *, digits: int = PERCENT_DIGITS) -> str:
+def format_percent(value: Any, locale: Locale | str | None = None, *, digits: Digits = PERCENT_DIGITS) -> str:
     """`12.5` → `12.5%`: the value is already in percent points."""
     loc = _locale(locale)
     return f"{_number(value, loc, digits)}{loc.names.percent_gap}%"

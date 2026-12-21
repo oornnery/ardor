@@ -26,6 +26,7 @@ from typing import Any
 from native_code_editor import code_editor, code_editor_app
 from native_desktop import desktop, desktop_app
 from native_l10n import l10n, l10n_app
+from native_md_live import md_live, md_live_app
 from native_page import chat_app, chat_stream, push, push_app
 from native_pdf_view import pdf_view, pdf_view_app
 from native_terminal import terminal, terminal_app
@@ -208,6 +209,7 @@ LOCAL_APPS: dict[str, Callable[[], App[Any]]] = {
     "terminal": terminal_app,
     "code-editor": code_editor_app,
     "pdf-view": pdf_view_app,
+    "md-live": md_live_app,
     "push": push_app,
     "l10n": l10n_app,
     "chat-stream": chat_app,
@@ -660,6 +662,7 @@ SCENARIOS: dict[str, tuple[str, Callable[[Page], dict[str, Any]]]] = {
     "terminal": ("terminal", terminal),
     "code-editor": ("code-editor", code_editor),
     "pdf-view": ("pdf-view", pdf_view),
+    "md-live": ("md-live", md_live),
     "push": ("push", push),
     "l10n": ("l10n", l10n),
     "chat-stream": ("chat-stream", chat_stream),

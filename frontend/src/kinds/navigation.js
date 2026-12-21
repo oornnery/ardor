@@ -77,7 +77,7 @@ UI.kind("toolbar", {
 function breadcrumbMenu(el, index, label, items) {
   const trigger = UI.glyph("button", "ui-breadcrumb-menu", "down", 14);
   trigger.type = "button";
-  trigger.setAttribute("aria-label", `${label} menu`);
+  trigger.setAttribute("aria-label", UI.t("navigation.menu_of", { label }));
   trigger.setAttribute("aria-haspopup", "menu");
   trigger.setAttribute("aria-expanded", "false");
   const panel = UI.h("div", "ui-menu");
@@ -336,7 +336,7 @@ UI.kind("carousel", {
     const el = UI.h("div", "ui-carousel");
     el.tabIndex = 0;
     el.setAttribute("role", "region");
-    el.setAttribute("aria-roledescription", "carousel");
+    el.setAttribute("aria-roledescription", UI.t("carousel.role"));
     el.setAttribute("aria-label", node.p.label || UI.t("carousel.label"));
     const stage = UI.h("div", "ui-carousel-stage");
     const viewport = UI.h("div", "ui-carousel-viewport");
@@ -393,10 +393,10 @@ function carouselGo(el, target, emit) {
   el._index = index;
   el._slot.style.transform = `translateX(${-index * 100}%)`;
   slides.forEach((slide, i) => {
-    slide.setAttribute("aria-roledescription", "slide");
+    slide.setAttribute("aria-roledescription", UI.t("carousel.slide_role"));
     // the slide's own label stays; only the automatic "N of M" is redone
     if (!slide.hasAttribute("aria-label") || slide.dataset.autolabel) {
-      slide.setAttribute("aria-label", `${i + 1} of ${count}`);
+      slide.setAttribute("aria-label", UI.t("common.n_of", { n: i + 1, total: count }));
       slide.dataset.autolabel = "1";
     }
     slide.inert = i !== index;

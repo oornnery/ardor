@@ -48,8 +48,8 @@ SYNCED = (
 )
 SHARED = (Block("shared", "callout", "Support hours: 9 to 17, Monday to Friday."),)
 
-VIDEO = "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4"
-AUDIO = "https://interactive-examples.mdn.mozilla.net/media/cc0-audio/t-rex-roar.mp3"
+AUDIO = str(sample_folder() / "tone.wav")  # made at start, like the sample PDF: the demo needs no network
+VIDEO = str(sample_folder() / "clip.webm")
 FILES = (
     Block("f1", "h2", "Attachments"),
     Block("f2", "file", name="Quarterly report.xlsx", size=48_213, src="/documents/quarterly-report.xlsx"),
@@ -63,11 +63,11 @@ FILES = (
         description="The app fills the title and the description: the editor never fetches the network.",
         src="https://example.com/",
     ),
-    Block("f7", "audio", "A short roar", src=AUDIO),
-    Block("f8", "video", "A flower opening", src=VIDEO),
-    Block("f9", "h2", "Equation"),
-    Block("f10", "equation", r"x = \frac{-b \pm \sqrt{b^{2} - 4ac}}{2a}"),
-    Block("f11", "paragraph", "Type `/` and pick a type; an empty one asks for a web address."),
+    Block("f7", "audio", "A one-second tone", src=AUDIO),
+    Block("f9", "video", "A two-second test pattern", src=VIDEO),
+    Block("f10", "h2", "Equation"),
+    Block("f11", "equation", r"x = \frac{-b \pm \sqrt{b^{2} - 4ac}}{2a}"),
+    Block("f12", "paragraph", "Type `/` and pick a type; an empty one asks for a web address."),
 )
 
 PAGES = (

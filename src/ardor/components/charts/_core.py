@@ -13,6 +13,8 @@ import math
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from typing import Any, NamedTuple
 
+from ...l10n import format_number, t
+
 _COLORS = 5
 _WIDTH, _HEIGHT, _PLOT = 480, 240, 200  # viewBox; the SVG scales with the container width
 _CHAR = 6.4  # average character width at 12px: Python does not measure text
@@ -72,8 +74,8 @@ def _escape(text: Any) -> str:
 
 
 def _text(number: float) -> str:
-    """Value for tooltip and screen reader, in pt-BR format (1.234,5)."""
-    return f"{number:,.2f}".rstrip("0").rstrip(".").translate(str.maketrans(",.", ".,"))
+    """Value for tooltip and screen reader, in the app's locale: `1,234.5` or `1.234,5`."""
+    return format_number(number, digits=(0, 2))
 
 
 def _color(index: int) -> str:
@@ -136,7 +138,11 @@ def _clean(data: Mapping[str, Sequence[Any]]) -> list[tuple[str, list[float]]]:
 
 def _summary(label: str, series: list[tuple[str, list[float]]]) -> str:
     """Text for screen readers: range of each series (the first five)."""
-    parts = [f"{name or 'values'}: from {_text(min(v))} to {_text(max(v))}" for name, v in series[:5] if v]
+    parts = [
+        t("chart.range", name=name or t("chart.values"), low=_text(min(v)), high=_text(max(v)))
+        for name, v in series[:5]
+        if v
+    ]
     return f"{label}. " + "; ".join(parts) if parts else label
 
 

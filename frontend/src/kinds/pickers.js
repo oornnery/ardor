@@ -326,7 +326,7 @@ UI.kind("rating", {
       star.type = "button";
       star.dataset.star = String(n);
       star.setAttribute("role", "radio");
-      star.setAttribute("aria-label", `${n} of ${max}`);
+      star.setAttribute("aria-label", UI.t("common.n_of", { n, total: max }));
       star.disabled = !!p.disabled;
       star.addEventListener("click", () => pick(n, true));
       stars.push(star);

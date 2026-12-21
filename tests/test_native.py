@@ -95,6 +95,10 @@ def test_terminal_shows_output_sends_keys_and_resize_and_survives_a_rebuild():
     assert run("terminal")["flood_s"] < 15
 
 
+def test_markdown_live_view_walks_every_line_selects_all_and_announces_a_task():
+    run("md-live")
+
+
 def test_code_editor_types_saves_marks_completes_and_keeps_caret_and_undo_through_the_echo():
     run("code-editor")
 

@@ -110,7 +110,7 @@ def test_pie_donut_center_and_slices():
     assert ">475<" in svg
     assert ">visitas<" in svg
     assert tips(svg)[0] == ["", [["Chrome", "275", 1]]]
-    assert "Chrome 275 (57,89%)" in svg
+    assert "Chrome 275 (57.89%)" in svg
     assert 'class="big"' not in render(PieChart, {"A": 1}, center="x")
 
 

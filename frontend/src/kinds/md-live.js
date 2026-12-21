@@ -97,10 +97,25 @@ function mdlSyncActive(L, range) {
   L.act = next;
 }
 
+/** Characters of the first line before its visible text: the hidden markers that "Select all" starts after. */
+function mdlLead(el) {
+  let n = 0;
+  for (const kid of el.children) {
+    if (!kid.classList.contains("md-mk")) break;
+    n += kid.textContent.length;
+  }
+  return n;
+}
+
 function mdlSelectionChange(L) {
   if (document.activeElement !== L.box) return;
-  const sel = mdlGetSel(L);
+  let sel = mdlGetSel(L);
   if (!sel) return;
+  // "Select all" from the context menu starts after the hidden marker of the first line and would leave it out
+  if (sel[1] === L.size && sel[0] > 0 && sel[0] <= mdlLead(L.els[0])) {
+    sel = [0, L.size];
+    mdlPlace(L, ...sel);
+  }
   L.sel = sel;
   mdlSyncActive(L, [mdlLocate(L, sel[0])[0], mdlLocate(L, sel[1])[0]]);
 }

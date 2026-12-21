@@ -4,18 +4,49 @@
 const PDF_SELECT_MS = 250; // the selection must rest this long before `on_select` fires
 const PDF_SELECT_MAX = 10000; // same as `SELECTED_MAX` in components/pdf_view.py
 const PDF_RECTS_MAX = 200; // same as `RECTS_MAX`
+const PDF_SELECT_PAGES = 50; // same as `SELECTION_PAGES_MAX`
+const PDF_NAME_MAX = 80; // characters of the page text in the name of a highlight
 const PDF_LINE_SLACK = 2; // points: boxes this close on one line are joined into one
 const PDF_TONES = { yellow: "--warning", green: "--success", blue: "--info", red: "--destructive" };
 const pdfViews = new Set();
 
-function pdfMarkEl(item, rect) {
+/** One strip of a highlight. The first strip of each highlight is the one Tab reaches: it is a button (Enter or Space is
+ *  a click) with the page and the note in its name. The strips do not take the mouse, so the text under them selects. */
+function pdfMarkEl(item, rect, first) {
   const mark = UI.h("div", "ui-pdf-mark");
   if (item.color.startsWith("#")) mark.style.setProperty("--pdf-mark", item.color);
   else mark.style.setProperty("--pdf-mark", `var(${PDF_TONES[item.color] || PDF_TONES.yellow})`);
   const [x, y, w, h] = rect;
   const unit = (n) => `calc(var(--total-scale-factor) * ${n}px)`;
   Object.assign(mark.style, { left: unit(x), top: unit(y), width: unit(w), height: unit(h) });
+  if (first) {
+    mark.tabIndex = 0;
+    mark.setAttribute("role", "button");
+    mark.dataset.id = item.id;
+    mark.setAttribute("aria-label", pdfMarkName(item, item.note));
+  } else mark.setAttribute("aria-hidden", "true");
   return mark;
+}
+
+const pdfMarkName = (item, text) =>
+  text ? UI.t("pdf.highlight_text", { page: item.page, text }) : UI.t("pdf.highlight_page", { page: item.page });
+
+/** The words of the page under a highlight (a highlight with no note is named by them, read when it gets the focus). */
+function pdfMarkText(el, mark) {
+  const item = (el._node.p.highlights || []).find((it) => it.id === mark.dataset.id);
+  const box = mark.closest(".ui-pdf-page");
+  if (!item || !box) return "";
+  const at = box.getBoundingClientRect();
+  const scale = el._pdf.scale;
+  const inside = (b) => {
+    const [x, y] = [(b.left + b.width / 2 - at.left) / scale, (b.top + b.height / 2 - at.top) / scale];
+    return item.rects.some(([rx, ry, w, h]) => x >= rx && x <= rx + w && y >= ry && y <= ry + h);
+  };
+  const spans = [...box.querySelectorAll(".ui-pdf-text span")].filter((s) => inside(s.getBoundingClientRect()));
+  return spans
+    .map((s) => s.textContent)
+    .join(" ")
+    .slice(0, PDF_NAME_MAX);
 }
 
 /** Draws the highlights of a page (or of every drawn page). */
@@ -23,7 +54,7 @@ function pdfDraw(el, only) {
   for (const pg of only ? [only] : el._pdf.pages) {
     if (!pg.marks) continue;
     const items = (el._node.p.highlights || []).filter((item) => item.page === pg.n);
-    pg.marks.replaceChildren(...items.flatMap((item) => item.rects.map((rect) => pdfMarkEl(item, rect))));
+    pg.marks.replaceChildren(...items.flatMap((item) => item.rects.map((rect, i) => pdfMarkEl(item, rect, i === 0))));
   }
 }
 
@@ -44,6 +75,19 @@ function pdfPointer(el) {
   scroll.addEventListener("click", (ev) => {
     const hit = pdfHit(el, ev);
     if (hit?.item && getSelection().isCollapsed) UI.pdfView.emit(el, "highlight", hit.item.id);
+  });
+  scroll.addEventListener("keydown", (ev) => {
+    const mark = ev.target.closest?.(".ui-pdf-mark[data-id]");
+    if (!mark || (ev.key !== "Enter" && ev.key !== " ")) return;
+    ev.preventDefault();
+    ev.stopPropagation(); // the view's own keys (scroll, page) are not for a button
+    UI.pdfView.emit(el, "highlight", mark.dataset.id);
+  });
+  scroll.addEventListener("focusin", (ev) => {
+    const mark = ev.target.closest?.(".ui-pdf-mark[data-id]");
+    if (!mark) return;
+    const item = (el._node.p.highlights || []).find((it) => it.id === mark.dataset.id);
+    if (item && !item.note) mark.setAttribute("aria-label", pdfMarkName(item, pdfMarkText(el, mark)));
   });
   scroll.addEventListener("mousemove", (ev) => {
     const hit = pdfHit(el, ev);
@@ -92,11 +136,13 @@ function pdfReport(el) {
   const text = sel.toString().trim();
   if (!text || !sel.rangeCount || !(el.contains(sel.anchorNode) || el.contains(sel.focusNode))) return;
   const range = sel.getRangeAt(0);
-  const layer = [...el.querySelectorAll(".ui-pdf-text")].find((l) => range.intersectsNode(l));
-  if (!layer) return;
-  const page = Number(layer.parentElement.dataset.page);
-  const rects = pdfRangeRects(range, layer, el._pdf.scale);
-  UI.pdfView.emit(el, "select", { page, text: text.slice(0, PDF_SELECT_MAX), rects });
+  const layers = [...el.querySelectorAll(".ui-pdf-text")].filter((l) => range.intersectsNode(l));
+  if (!layers.length) return;
+  const pages = layers.slice(0, PDF_SELECT_PAGES).map((layer) => ({
+    page: Number(layer.parentElement.dataset.page),
+    rects: pdfRangeRects(range, layer, el._pdf.scale),
+  }));
+  UI.pdfView.emit(el, "select", { ...pages[0], text: text.slice(0, PDF_SELECT_MAX), pages });
 }
 
 function pdfSelectionChanged() {

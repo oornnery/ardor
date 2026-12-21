@@ -89,7 +89,7 @@ def pdf_view_page(s):
         "A PDF reader on pdf.js (it ships in the package and loads only when one appears). The file is read by the "
         "page in ranges, not through Python; scripts and links in the PDF do not run.",
         *shown,
-        also=("PdfSelection", "PdfHighlight", "pdf_goto", "pdf_find"),
+        also=("PdfSelection", "PdfSelectionPage", "PdfHighlight", "pdf_goto", "pdf_find"),
         props={
             "src": "A local path inside `App(media=[...])` or an `http(s)` address.",
             "page": "The page in view, from 1. Another number scrolls there.",

@@ -91,7 +91,7 @@ function foldRow(row, ctx) {
   td.colSpan = ctx.split ? 4 : 3;
   const btn = UI.h("button", "ui-diff-fold-btn");
   btn.type = "button";
-  btn.append(UI.icon(UI.ICONS.updown, 14), UI.h("span", "", `${row.n} ${row.n === 1 ? "equal line" : "equal lines"}`));
+  btn.append(UI.icon(UI.ICONS.updown, 14), UI.h("span", "", UI.t("diff.equal_lines", { count: row.n })));
   btn.setAttribute("aria-expanded", "false");
   btn.addEventListener("click", () => {
     const lines = diffLines(row.rows, ctx);
@@ -108,10 +108,13 @@ function diffHeader(p) {
   const head = UI.h("div", "ui-diff-head");
   head.append(UI.h("span", "ui-diff-name", p.filename ?? ""));
   if (p.note) head.append(UI.h("span", "ui-diff-note", p.note)); // equal lines, but the line ending changed
-  head.append(UI.h("span", "ui-diff-add", `+${p.added}`), UI.h("span", "ui-diff-del", `−${p.removed}`));
+  head.append(
+    UI.h("span", "ui-diff-add", `+${UI.fmt.number(p.added)}`),
+    UI.h("span", "ui-diff-del", `−${UI.fmt.number(p.removed)}`),
+  );
   const btn = UI.glyph("button", "ui-diff-copy", "copy", 14);
   btn.type = "button";
-  btn.setAttribute("aria-label", "Copy the new text");
+  btn.setAttribute("aria-label", UI.t("diff.copy"));
   btn.addEventListener("click", () => {
     navigator.clipboard?.writeText(p.copy);
     btn.replaceChildren(UI.icon(UI.ICONS.check, 14));

@@ -206,6 +206,13 @@ function mdTextarea(el) {
 function mdLive(el) {
   const live = UI.md.live(UI.t("md.label"));
   live.onEdit = () => el._typing.schedule();
+  live.box.setAttribute("aria-description", UI.t("md.live_help"));
+  // inside a textbox the lines are presentational, so a task cannot be a checkbox: the change is spoken from here
+  el._status = UI.h("div", "ui-mdedit-status");
+  el._status.setAttribute("role", "status");
+  live.onTask = (done, text) => {
+    el._status.textContent = UI.t(done ? "md.task_done" : "md.task_open", { text });
+  };
   UI.md.wire(live);
   return live;
 }
@@ -240,7 +247,7 @@ function mdLabel(el, text) {
   const label = text || UI.t("md.label");
   el._ta.setAttribute("aria-label", label);
   el._live.box.setAttribute("aria-label", label);
-  el._bar.setAttribute("aria-label", `${label} toolbar`);
+  el._bar.setAttribute("aria-label", UI.t("md.toolbar", { label }));
 }
 
 function mdApply(el, p) {
@@ -273,7 +280,7 @@ UI.kind("md-editor", {
     el._preview.addEventListener("scroll", () => mdSyncScroll(el, el._preview, el._ta));
     el._handle = mdHandle(el);
     el._body = UI.h("div", "ui-resizable ui-mdedit-body");
-    el._body.append(el._src, el._live.box, el._handle, el._preview);
+    el._body.append(el._src, el._live.box, el._status, el._handle, el._preview);
     el.append(el._bar, el._body);
     mdSplit(el, 50);
     mdApply(el, node.p);

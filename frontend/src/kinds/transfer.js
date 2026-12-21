@@ -246,7 +246,7 @@ function transferPaint(el) {
     panel.box.setAttribute("aria-label", p.titles[side]);
     panel.list.setAttribute("aria-label", p.titles[side]);
     panel.title.textContent = p.titles[side];
-    panel.count.textContent = `${marked.size} of ${items.length}`;
+    panel.count.textContent = UI.t("common.n_of", { n: marked.size, total: items.length });
     panel.all.checked = !!visible.length && on === visible.length;
     panel.all.indeterminate = on > 0 && on < visible.length;
     panel.all.disabled = off || !visible.length;

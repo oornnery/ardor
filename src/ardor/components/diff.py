@@ -10,6 +10,7 @@ import re
 from collections.abc import Callable, Iterable, Mapping
 from typing import Any, Literal
 
+from ..l10n import t
 from ..tree import Node
 from .diff_review import (
     DiffComment,
@@ -118,8 +119,8 @@ def _hidden_change(before: str, after: str) -> str | None:
     if before == after or before.splitlines() != after.splitlines():
         return None
     if before.replace("\r\n", "\n") != after.replace("\r\n", "\n"):
-        return "Only the line break at the end of the file changed"
-    return "Only the line endings changed (CRLF and LF)"
+        return t("diff.eol_end")
+    return t("diff.eol_kind")
 
 
 def _flat_rows(before: str, after: str, lang: str) -> list[dict[str, Any]]:

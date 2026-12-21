@@ -10,7 +10,7 @@ const svgImage = (url) =>
   new Promise((resolve, reject) => {
     const img = new Image();
     img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error("the SVG could not be drawn"));
+    img.onerror = () => reject(new Error(UI.t("export.svg_unreadable")));
     img.src = url;
   });
 
@@ -34,7 +34,7 @@ async function svgRaster(svg, scale) {
     canvas.height = Math.max(1, Math.round(h * k));
     canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
     return await new Promise((resolve, reject) =>
-      canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("the canvas gave no image"))), "image/png"),
+      canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error(UI.t("export.no_image")))), "image/png"),
     );
   } finally {
     URL.revokeObjectURL(url);

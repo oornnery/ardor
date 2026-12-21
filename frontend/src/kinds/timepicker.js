@@ -169,7 +169,8 @@ function tpSync(wrap, p = wrap._node.p) {
   const tp = wrap._tp;
   tp.input.value = tp.st.v === null ? "" : tpText(tp.st.v, tp.cfg);
   tp.input.removeAttribute("aria-invalid");
-  tp.input.placeholder = p.placeholder || `hh:mm${p.seconds ? ":ss" : ""}${p.hour12 ? " AM" : ""}`;
+  tp.input.placeholder =
+    p.placeholder || UI.t(p.seconds ? "time.placeholder_seconds" : "time.placeholder") + (p.hour12 ? " AM" : "");
   tp.clear.hidden = tp.st.v === null || !!p.disabled;
   tp.panel.refresh();
 }

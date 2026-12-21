@@ -101,6 +101,10 @@
     background: color-mix(in oklab, var(--pdf-mark) 45%, transparent);
     mix-blend-mode: multiply;
   }
+  .ui-pdf-mark:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 1px;
+  }
   /* pdf.js lays the text out as one absolutely placed span per run; it is invisible and only there to select */
   .ui-pdf-text {
     position: absolute;

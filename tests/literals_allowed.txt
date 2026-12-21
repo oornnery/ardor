@@ -1,0 +1,8 @@
+# Literals the page shows that are not words to translate: a symbol, a URL scheme, a format token.
+# One per line, exactly as the scan prints it; a literal no longer in use fails the test.
+# the swatch of the text-colour button
+A
+# URL fields: the scheme is the hint
+https://
+# the 12-hour clock marker, the same one the formatters write
+ AM

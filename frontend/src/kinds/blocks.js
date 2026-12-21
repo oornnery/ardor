@@ -166,9 +166,9 @@ function blocksCommit(el, now = false) {
     const key = blocksKey(el._blocks);
     if (key === el._sent) return; // the same content that already went (and was maybe refused): do not send again
     el._sent = key;
+    if (!blocksEmit(el)) return; // Python keeps the document it holds and sends nothing back
     if (el._inflight.at(-1) !== key) el._inflight.push(key);
     if (el._inflight.length > BLOCKS_INFLIGHT_MAX) el._inflight.shift();
-    blocksEmit(el);
   };
   if (now) send();
   else el._timer = setTimeout(send, BLOCKS_DEBOUNCE_MS);
@@ -294,7 +294,7 @@ function blocksBuild(el, b) {
 
 function blocksLangInput(el, root, b) {
   const input = UI.h("input", "ui-block-lang");
-  input.placeholder = "language";
+  input.placeholder = UI.t("blocks.code_language");
   input.maxLength = 32;
   input.setAttribute("aria-label", UI.t("blocks.code_language"));
   input.readOnly = !!el._node.p.readonly;

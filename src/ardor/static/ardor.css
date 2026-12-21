@@ -4685,6 +4685,32 @@
   }
 }
 
+/* DataView form view: the status line and the message under a field that failed. */
+@layer components {
+  .ui-dvform {
+    max-width: 32rem;
+  }
+  .ui-dvform-error {
+    margin: 0.25rem 0 0;
+    color: var(--destructive);
+    font-size: var(--text-xs);
+  }
+  .ui-dvform-status {
+    margin: 0.75rem 0 0;
+    font-size: var(--text-sm);
+    color: var(--muted-foreground);
+  }
+  .ui-dvform-status.ok {
+    color: var(--foreground);
+  }
+  .ui-dvform-status.bad {
+    color: var(--destructive);
+  }
+  .ui-dvform-status:empty {
+    display: none;
+  }
+}
+
 @layer components {
   /* Mermaid */
   .ui-mermaid {
@@ -6919,6 +6945,8 @@
   .ui-grid-table.ranged .ui-grid-cell.active {
     background-image: none;
   }
+  .ui-grid-head-cell.type-number,
+  .ui-grid-head-cell.align-right,
   .ui-grid-cell.type-number {
     justify-content: flex-end;
     font-variant-numeric: tabular-nums;
@@ -6927,6 +6955,7 @@
     justify-content: flex-end;
     font-variant-numeric: tabular-nums;
   }
+  .ui-grid-head-cell.align-center,
   .ui-grid-cell.align-center {
     justify-content: center;
   }
@@ -7068,6 +7097,17 @@
   }
   .ui-grid-clear {
     color: var(--muted-foreground);
+  }
+  /* windowed: the body has the height of all the rows and the ones in view sit at their place */
+  .ui-grid-table.windowed .ui-grid-body {
+    position: relative;
+    overflow-anchor: none;
+  }
+  .ui-grid-table.windowed .ui-grid-row {
+    position: absolute;
+    right: 0;
+    left: 0;
+    content-visibility: visible;
   }
 }
 
@@ -7777,6 +7817,13 @@
     position: relative;
     flex: 1 1 0;
     overflow: hidden;
+  }
+  .ui-mdedit-status {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
   .ui-mdedit-body > .ui-mdlive {
     flex: 1 1 0;
@@ -9571,6 +9618,10 @@
     border-radius: 2px;
     background: color-mix(in oklab, var(--pdf-mark) 45%, transparent);
     mix-blend-mode: multiply;
+  }
+  .ui-pdf-mark:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 1px;
   }
   /* pdf.js lays the text out as one absolutely placed span per run; it is invisible and only there to select */
   .ui-pdf-text {

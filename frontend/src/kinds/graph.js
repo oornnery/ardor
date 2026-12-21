@@ -47,7 +47,7 @@ function graphLoad(el) {
 
 function graphList(el) {
   const items = el._data.map((n, i) => {
-    const li = UI.h("li", "ui-graph-item", `${n.label}, ${el._adj[i].length} links`);
+    const li = UI.h("li", "ui-graph-item", UI.t("graph.links", { label: n.label, count: el._adj[i].length }));
     li.id = `${el._uid}-${i}`;
     li.setAttribute("role", "option");
     li.setAttribute("aria-selected", String(i === el._sel));

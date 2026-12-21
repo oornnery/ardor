@@ -20,7 +20,7 @@ function blocksPdfDispose(root) {
 
 function blocksPdfSync(el, root, b, btn) {
   const open = !!root._pdfOpen;
-  btn.textContent = open ? "Close" : "Open";
+  btn.textContent = UI.t(open ? "common.close" : "common.open");
   btn.setAttribute("aria-expanded", String(open));
   blocksPdfDispose(root);
   if (!open) return;

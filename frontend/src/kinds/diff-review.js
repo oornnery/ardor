@@ -2,14 +2,19 @@
 // what exists (hunks, comments) and checks every event; here it is only drawn. Used by diff.js through `UI.diffReview`.
 
 const DIFF_PLUS = '<path d="M5 12h14"/><path d="M12 5v14"/>';
-const DIFF_BADGE = { accepted: "Accepted", rejected: "Rejected" };
+const DIFF_BADGE = { accepted: "diff.accepted", rejected: "diff.rejected" };
+const DIFF_DECISION = {
+  accept: { label: "diff.accept", hunk: "diff.accept_hunk" },
+  reject: { label: "diff.reject", hunk: "diff.reject_hunk" },
+};
+const DIFF_COMMENT = { old: "diff.comment_old", new: "diff.comment_new" };
 
 /** The decision button of a hunk header: an icon with a name for assistive technology. */
-function diffDecide(ctx, row, name, icon, label) {
+function diffDecide(ctx, row, name, icon) {
   const btn = UI.glyph("button", `ui-diff-decide ${name}`, icon, 14);
   btn.type = "button";
-  btn.title = label;
-  btn.setAttribute("aria-label", `${label} hunk ${row.g + 1}`);
+  btn.title = UI.t(DIFF_DECISION[name].label);
+  btn.setAttribute("aria-label", UI.t(DIFF_DECISION[name].hunk, { n: row.g + 1 }));
   btn.setAttribute("aria-pressed", String(row.state === `${name}ed`));
   btn.addEventListener("click", () => UI.emit(ctx.id, name, row.g));
   return btn;
@@ -19,7 +24,7 @@ function diffDecide(ctx, row, name, icon, label) {
 function diffFold(ctx, row, bar) {
   const toggle = UI.glyph("button", "ui-diff-hunk-toggle", "right", 14);
   toggle.type = "button";
-  toggle.setAttribute("aria-label", `Show hunk ${row.g + 1}`);
+  toggle.setAttribute("aria-label", UI.t("diff.show_hunk", { n: row.g + 1 }));
   toggle.setAttribute("aria-expanded", "false");
   toggle.addEventListener("click", () => {
     const open = toggle.getAttribute("aria-expanded") !== "true";
@@ -38,10 +43,10 @@ function diffHunkRow(row, ctx) {
   const bar = UI.h("div", "ui-diff-hunk-bar");
   if (row.state) diffFold(ctx, row, bar);
   bar.append(UI.h("span", "ui-diff-hunk-head", row.head));
-  if (row.state) bar.append(UI.h("span", `ui-diff-badge ${row.state}`, DIFF_BADGE[row.state]));
+  if (row.state) bar.append(UI.h("span", `ui-diff-badge ${row.state}`, UI.t(DIFF_BADGE[row.state])));
   const buttons = UI.h("span", "ui-diff-hunk-actions");
-  if (ctx.accept) buttons.append(diffDecide(ctx, row, "accept", "check", "Accept"));
-  if (ctx.reject) buttons.append(diffDecide(ctx, row, "reject", "x", "Reject"));
+  if (ctx.accept) buttons.append(diffDecide(ctx, row, "accept", "check"));
+  if (ctx.reject) buttons.append(diffDecide(ctx, row, "reject", "x"));
   bar.append(buttons);
   td.append(bar);
   tr.append(td);
@@ -53,7 +58,7 @@ function diffAdd(ctx, side, line) {
   if (!ctx.comment || line == null) return null;
   const btn = UI.h("button", "ui-diff-add-comment");
   btn.type = "button";
-  btn.setAttribute("aria-label", `Comment on ${side} line ${line}`);
+  btn.setAttribute("aria-label", UI.t(DIFF_COMMENT[side], { line }));
   btn.append(UI.icon(DIFF_PLUS, 12));
   btn.addEventListener("click", () => UI.emit(ctx.id, "comment", [side, line]));
   return btn;

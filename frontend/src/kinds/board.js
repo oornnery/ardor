@@ -353,7 +353,7 @@ function tourCard(el, step, at, total) {
   );
   next.dataset.primary = "";
   const foot = UI.h("div", "ui-tour-foot");
-  foot.append(UI.h("span", "ui-tour-count", `${at + 1} of ${total}`), UI.h("div", "ui-tour-actions"));
+  foot.append(UI.h("span", "ui-tour-count", UI.t("common.n_of", { n: at + 1, total })), UI.h("div", "ui-tour-actions"));
   foot.lastChild.append(skip, back, next);
   el._card.replaceChildren(title, text, foot);
   el._card.setAttribute("aria-labelledby", title.id);

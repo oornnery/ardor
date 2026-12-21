@@ -29,16 +29,23 @@ function blocksDeltaOf(base, list) {
   return blocks.length || !same ? { order: same ? null : list.map((b) => b.id), blocks } : null;
 }
 
-/** Sends the change to each handler the node has (`blocks` first: it must see the document as it was), in order. */
+const BLOCKS_ECHO_FREE_MAX = 8; // same as `ECHO_FREE_MAX` in components/blocks.py
+
+/** Python takes a change of this size without sending the document back (typing in blocks that exist). */
+const blocksEchoFree = (data) => data.order === null && data.blocks.length <= BLOCKS_ECHO_FREE_MAX;
+
+/** Sends the change to each handler the node has (`blocks` first: it must see the document as it was), in order.
+ *  Returns whether Python will send the document back (the page then recognises the echo: `el._inflight`). */
 function blocksEmit(el) {
   const data = blocksDeltaOf(el._base, el._blocks);
   const names = ["blocks", "change"].filter((name) => el._node.on?.includes(name));
-  if (!data || !names.length) return;
+  if (!data || !names.length) return false;
   const id = el._node.id;
   const run = async () => {
     for (const name of names) await UI.emit(id, name, data);
   };
   el._out = (el._out || Promise.resolve()).then(run).catch(() => {});
+  return !(names.includes("change") && blocksEchoFree(data));
 }
 
 // used by other files: Biome looks at one file at a time and would flag them as unused

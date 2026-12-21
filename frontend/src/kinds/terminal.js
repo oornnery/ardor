@@ -190,13 +190,13 @@ function termForApp(ev) {
 function termKeys(el, term) {
   term.attachCustomKeyEventHandler((ev) => {
     if (ev.type !== "keydown") return true;
-    if (termForApp(ev)) return false; // xterm sends nothing; the page's listeners still see it
     if (ev.key === "F6" && ev.ctrlKey) {
       // Tab belongs to the shell, so this is the keyboard's way out: forward, or back with Shift
       ev.preventDefault();
       termLeave(el, ev.shiftKey);
       return false;
     }
+    if (termForApp(ev)) return false; // xterm sends nothing; the page's listeners still see it
     if (ev.ctrlKey && ev.shiftKey && !ev.altKey && ["c", "v"].includes(ev.key.toLowerCase())) {
       // copy goes through the clipboard path the other components use; paste is the browser's paste event
       if (ev.key.toLowerCase() === "c" && term.hasSelection()) {
@@ -238,6 +238,7 @@ function termStart(el) {
   term.loadAddon(fit);
   term.open(el);
   term.textarea?.setAttribute("aria-label", el._node.p.label || UI.t("terminal.label"));
+  term.textarea?.setAttribute("aria-description", UI.t("terminal.leave"));
   el._x = { term, fit };
   termKeys(el, term);
   term.onData((data) => termEmit(el, "input", data));

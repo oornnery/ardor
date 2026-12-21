@@ -9,6 +9,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from ..icons import icon_svg
+from ..l10n import format_number, format_percent, t
 from ..tree import Node
 
 _MAX_COMMANDS = 100
@@ -93,8 +94,8 @@ def _short(count: float) -> str:
     """12400 -> "12.4k", 200000 -> "200k"."""
     for size, suffix in ((_THOUSAND**2, "M"), (_THOUSAND, "k")):
         if count >= size:
-            return f"{count / size:.1f}".removesuffix(".0") + suffix
-    return f"{count:g}"
+            return format_number(count / size, digits=(0, 1)) + suffix
+    return format_number(count, digits=(0, 2))
 
 
 def _amount(value: object, name: str) -> float:
@@ -114,9 +115,9 @@ class ChatUsage(Node):
         used, total = _amount(used, "used"), _amount(total, "total")
         if total <= 0:
             raise ValueError(f"ChatUsage: total must be above 0, got {total!r}")
-        unit = "tokens" if label is None else _text(label, "ChatUsage: label", _MAX_TEXT)
+        unit = t("chat.tokens") if label is None else _text(label, "ChatUsage: label", _MAX_TEXT)
         pct = round(used / total * 100)
-        text = f"{_short(used)} of {_short(total)} {unit} ({pct}%)"
+        text = t("chat.usage", used=_short(used), total=_short(total), unit=unit, pct=format_percent(pct, digits=0))
         tone = "danger" if pct >= _DANGER_PCT else "warning" if pct >= _WARN_PCT else None
         props.setdefault("tooltip", text)
         super().__init__(text=text, pct=min(pct, 100), tone=tone, **props)

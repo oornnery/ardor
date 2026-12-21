@@ -58,7 +58,11 @@ UI.mermaid = (el, code) => {
       if (el._run !== run) return;
       el.classList.add("error");
       el.replaceChildren(
-        UI.h("p", "ui-mermaid-error", `Invalid diagram: ${String(err.message || err).split("\n")[0]}`),
+        UI.h(
+          "p",
+          "ui-mermaid-error",
+          UI.t("embeds.invalid_diagram", { error: String(err.message || err).split("\n")[0] }),
+        ),
       );
     }
   });

@@ -57,7 +57,7 @@ def test_every_point_of_a_cartesian_chart_is_a_focusable_named_button(kind):
     svg = svg_of(CHARTS[kind](on_pick=Page.pick))
     assert sorted(marks(svg)) == sorted([name, i] for name in SERIES for i in range(3))
     assert svg.count('role="button"') == 6
-    assert 'aria-label="Mar, Revenue: 1.500"' in svg
+    assert 'aria-label="Mar, Revenue: 1,500"' in svg
     assert svg.count('tabindex="0"') == 6  # the columns are not tab stops of their own: the marks are
 
 

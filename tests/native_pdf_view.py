@@ -36,6 +36,8 @@ class Reader(State):
     zoom: str | float = "width"
     picked: str = ""
     clicked: str = ""
+    hits: int = 0
+    spans: str = ""
     marked: bool = False
     pages_seen: int = 0
 
@@ -48,9 +50,11 @@ class Reader(State):
 
     def select(self, selection: PdfSelection) -> None:
         self.picked = f"{selection.page}|{selection.text}|{len(selection.rects)}"
+        self.spans = ",".join(str(item.page) for item in selection.pages)
 
     def hit(self, mark_id: str) -> None:
         self.clicked = mark_id
+        self.hits += 1
 
     def go(self) -> None:
         pdf_goto("pdf", 3)
@@ -79,6 +83,8 @@ def reader_view(s: Reader):
     yield Text(str(s.zoom), key="zoom")
     yield Text(s.picked, key="picked")
     yield Text(s.clicked, key="clicked")
+    yield Text(str(s.hits), key="hits")
+    yield Text(s.spans, key="spans")
     yield PdfView(
         s.src,
         page=s.page,
@@ -150,11 +156,29 @@ def pdf_view(page: Any) -> dict[str, Any]:
         " p.dispatchEvent(new MouseEvent('click', at)); })()"
     )
     wait(page, f"{text_of('clicked')} === 'mark'")
+    # the same highlight by keyboard: a button in the Tab order, named by page and note, Enter and Space press it
+    mark = f"{VIEW}.querySelector('.ui-pdf-mark')"
+    assert page.js(f"{mark}.getAttribute('role') + '|' + {mark}.tabIndex") == "button|0"
+    assert page.js(f"{mark}.getAttribute('aria-label')") == "Highlight, page 1: a note"
+    for key, hits in (("Enter", 2), (" ", 3)):
+        page.js(f"{mark}.focus(); {mark}.dispatchEvent(new KeyboardEvent('keydown', {{key: {key!r}, bubbles: true}}))")
+        wait(page, f"{text_of('hits')} === '{hits}'")
+    assert page.js(f"getComputedStyle({mark}).pointerEvents") == "none", "text under a highlight must stay selectable"
     # goto: scrolls, the toolbar and Python follow
     page.click("[data-key=go]")
     wait(page, f"{VIEW}.querySelector('.ui-pdf-scroll').scrollTop > 100")
     wait(page, f"{text_of('page')} === '3'")
     assert page.js(f"{VIEW}.querySelector('.ui-pdf-page-input').value") == "3"
+    # a selection from page 2 into page 3 reports both pages
+    for n in (2, 3):
+        wait(page, f"{VIEW}.querySelector('.ui-pdf-page[data-page=\"{n}\"] .ui-pdf-text span')")
+    page.js(
+        f"(() => {{ const at = (n) => {VIEW}.querySelector('.ui-pdf-page[data-page=\"' + n + '\"] .ui-pdf-text span');"
+        " const r = document.createRange(); r.setStart(at(2).firstChild, 0); r.setEnd(at(3).firstChild, 1);"
+        " getSelection().removeAllRanges(); getSelection().addRange(r); })()"
+    )
+    wait(page, f"{text_of('spans')} === '2,3'")
+    page.js("getSelection().removeAllRanges()")
     # zoom: a prop, then the toolbar
     page.click("[data-key=two]")
     wait(page, f"{VIEW}.querySelector('.ui-pdf-zoom').textContent === '200%'")

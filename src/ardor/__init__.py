@@ -66,6 +66,9 @@ from .components.data import List, Log, Pagination, Table, TableColumn, Tree, Tr
 from .components.datatable import DataTable, TableState
 from .components.dataview import DataView
 from .components.dataview_engine import (
+    Aggregation,
+    Category,
+    aggregate_records,
     apply_query,
     csv_to_records,
     evaluate_formula,
@@ -170,7 +173,7 @@ from .components.overlay import (
     Sheet,
     Tooltip,
 )
-from .components.pdf_view import PdfHighlight, PdfSelection, PdfView, pdf_find, pdf_goto
+from .components.pdf_view import PdfHighlight, PdfSelection, PdfSelectionPage, PdfView, pdf_find, pdf_goto
 from .components.pickers import (
     Calendar,
     ColorPicker,
@@ -261,6 +264,7 @@ from .tree import Node, Text, lazy
 
 __all__ = [
     "Accordion",
+    "Aggregation",
     "Alert",
     "App",
     "Appearance",
@@ -284,6 +288,7 @@ __all__ = [
     "CardAction",
     "CardFooter",
     "Carousel",
+    "Category",
     "Center",
     "ChartPick",
     "Chat",
@@ -401,6 +406,7 @@ __all__ = [
     "Pagination",
     "PdfHighlight",
     "PdfSelection",
+    "PdfSelectionPage",
     "PdfView",
     "PieChart",
     "Popover",
@@ -475,6 +481,7 @@ __all__ = [
     "WorkspacePane",
     "WorkspaceSplit",
     "WorkspaceTab",
+    "aggregate_records",
     "alert",
     "apply_hunks",
     "apply_query",
