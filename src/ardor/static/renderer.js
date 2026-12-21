@@ -13754,7 +13754,9 @@ UI.kind("popover", {
     if (p.open) requestAnimationFrame(() => panel.isConnected && panel.showPopover());
     return el;
   },
-  update(el, prop, value) {
+  update(el, prop, value, node) {
+    // icon-only: the name follows the tooltip; `title` comes from the common props
+    if (prop === "tooltip" && !node.p.trigger_text) el.firstChild.setAttribute("aria-label", value || "Open");
     if (prop !== "open") return false;
     const panel = el._slot;
     if (value !== panel.matches(":popover-open")) value ? panel.showPopover() : panel.hidePopover();
@@ -14013,7 +14015,11 @@ UI.kind("dropdown-menu", {
     panel.addEventListener("keydown", (ev) => menuKeydown(panel, ev));
     return el;
   },
-  update: menuUpdate,
+  update(el, prop, value, node) {
+    // icon-only: the name follows the tooltip; `title` comes from the common props
+    if (prop === "tooltip" && !node.p.trigger) el._trigger.setAttribute("aria-label", value || "Menu");
+    return menuUpdate(el, prop, value);
+  },
 });
 
 UI.kind("context-menu", {
@@ -14875,6 +14881,7 @@ function sortableDrag(el, row, index, ev) {
     el._list.classList.remove("reordering");
     row.classList.remove("dragging");
     for (const r of rows) r.style.transform = "";
+    el._byPointer = true; // the row is under the pointer: giving the focus back must not scroll the page
     if (moved && e.type === "pointerup") sortableMove(el, index, to);
   };
   row.addEventListener("pointermove", move);
@@ -14913,6 +14920,7 @@ function sortableRow(el, value, index) {
   grip.addEventListener("keydown", (ev) => {
     if (ev.key !== "ArrowUp" && ev.key !== "ArrowDown") return;
     ev.preventDefault();
+    el._byPointer = false; // by keyboard the page follows the item
     sortableMove(el, index, index + (ev.key === "ArrowUp" ? -1 : 1));
   });
   const remove = UI.glyph("button", "ui-sortable-remove", "x", 14);
@@ -14939,7 +14947,7 @@ function sortableRender(el) {
   el._list.replaceChildren(...el._value.map((value, i) => sortableRow(el, value, i)));
   if (held !== undefined) {
     const at = el._value.findIndex((v) => formSame(v, held));
-    el._list.children[at]?.querySelector(".ui-sortable-grip")?.focus();
+    el._list.children[at]?.querySelector(".ui-sortable-grip")?.focus({ preventScroll: !!el._byPointer });
   }
   const rest = (p.options || []).filter((o) => !el._value.some((v) => formSame(v, o.value)));
   el._extra.replaceChildren();

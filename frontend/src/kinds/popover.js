@@ -89,7 +89,9 @@ UI.kind("popover", {
     if (p.open) requestAnimationFrame(() => panel.isConnected && panel.showPopover());
     return el;
   },
-  update(el, prop, value) {
+  update(el, prop, value, node) {
+    // icon-only: the name follows the tooltip; `title` comes from the common props
+    if (prop === "tooltip" && !node.p.trigger_text) el.firstChild.setAttribute("aria-label", value || "Open");
     if (prop !== "open") return false;
     const panel = el._slot;
     if (value !== panel.matches(":popover-open")) value ? panel.showPopover() : panel.hidePopover();
@@ -348,7 +350,11 @@ UI.kind("dropdown-menu", {
     panel.addEventListener("keydown", (ev) => menuKeydown(panel, ev));
     return el;
   },
-  update: menuUpdate,
+  update(el, prop, value, node) {
+    // icon-only: the name follows the tooltip; `title` comes from the common props
+    if (prop === "tooltip" && !node.p.trigger) el._trigger.setAttribute("aria-label", value || "Menu");
+    return menuUpdate(el, prop, value);
+  },
 });
 
 UI.kind("context-menu", {
