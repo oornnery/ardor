@@ -1,9 +1,14 @@
 """Frozen state, per-event draft and paths inside the state."""
 
+from typing import TYPE_CHECKING
+
 import pytest
 
 from ardor import Field, FieldRef, FrozenStateError, State
 from ardor.state import find_path, read_path, write_path
+
+if TYPE_CHECKING:
+    from decimal import Decimal
 
 
 class Host(State):
@@ -71,3 +76,10 @@ def test_field_named_like_a_state_method_is_refused():
 
         class Bad(State):
             draft: str = ""  # ty: ignore[incompatible-attribute-override]
+
+
+def test_a_field_typed_with_a_name_that_exists_only_for_the_type_checker_is_accepted():
+    class Lazy(State):
+        later: Decimal | None = None
+
+    assert Lazy().later is None
