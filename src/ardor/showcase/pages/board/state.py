@@ -5,11 +5,13 @@ from __future__ import annotations
 import json
 from collections import Counter
 from collections.abc import Callable
-from datetime import datetime
+from dataclasses import replace
+from datetime import date, datetime
 from pathlib import Path
 from typing import NamedTuple
 
 from ardor import (
+    GanttTask,
     KanbanCard,
     KanbanColumn,
     KanbanMove,
@@ -26,7 +28,7 @@ from ardor import (
     toast,
 )
 
-from .samples import CONTENT, DRAWING, FLOWCHART, MIND_MAP, SPRINT, WIREFRAME
+from .samples import CONTENT, DRAWING, FLOWCHART, MIND_MAP, PLAN, SPRINT, WIREFRAME
 
 
 class BoardState(State):
@@ -60,6 +62,21 @@ class BoardState(State):
     def end_sides(self) -> None:
         self.sides, self.done = None, True
         toast("Tour ended")
+
+
+class GanttState(State):
+    tasks: tuple[GanttTask, ...] = PLAN
+    scale: str = "week"
+    last: str = "Drag a bar or its edges. Alt+arrows move the focused bar."
+    opened: str = ""
+
+    def change(self, task_id: str, start: date, end: date) -> None:
+        self.tasks = tuple(replace(t, start=start, end=end) if t.id == task_id else t for t in self.tasks)
+        title = next(t.title for t in self.tasks if t.id == task_id)
+        self.last = f"{title}: {start:%b %d} to {end:%b %d}"
+
+    def open(self, task_id: str) -> None:
+        self.opened = next(t.title for t in self.tasks if t.id == task_id)
 
 
 VERSIONS = 6  # saved versions kept

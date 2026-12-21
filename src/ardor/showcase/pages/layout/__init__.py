@@ -27,6 +27,7 @@ from . import (
     status_bar,
     tabs,
     toolbar,
+    workspace,
 )
 
 __all__ = [
@@ -56,4 +57,5 @@ __all__ = [
     "status_bar",
     "tabs",
     "toolbar",
+    "workspace",
 ]

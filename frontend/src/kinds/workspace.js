@@ -1,0 +1,198 @@
+// Workspace: document tabs in split panes (components/workspace.py). Every change sends the whole new layout to
+// Python; nothing is moved here until Python answers. Drag and menu: workspace-input.js.
+
+const wsRoot = (el) => el.closest(".ui-workspace");
+const wsEditable = (el) => !!el._node.p.editable;
+const wsIndexOf = (el) => el._node.p.index;
+
+// ---- the layout: a copy of what Python sent, changed and sent back
+
+const wsCopy = (el) => structuredClone(wsRoot(el)._node.p.layout);
+
+function wsEmit(el, layout) {
+  layout.panes = layout.panes.filter((pane) => pane.tabs.length);
+  UI.emit(wsRoot(el)._node.id, "change", layout);
+}
+
+/** Takes `doc` out of its pane; a neighbor tab shows in its place if it was the active one. */
+function wsTake(layout, doc) {
+  for (const pane of layout.panes) {
+    const at = pane.tabs.indexOf(doc);
+    if (at < 0) continue;
+    pane.tabs.splice(at, 1);
+    if (pane.active === doc) pane.active = pane.tabs[Math.min(at, pane.tabs.length - 1)];
+    return;
+  }
+}
+
+function wsActivate(el, doc) {
+  const layout = wsCopy(el);
+  layout.panes[wsIndexOf(el)].active = doc;
+  wsEmit(el, layout);
+}
+
+function wsClose(el, doc) {
+  const layout = wsCopy(el);
+  wsTake(layout, doc);
+  wsEmit(el, layout);
+}
+
+/** Moves `doc` into pane `to`, before tab number `at` (counting the other tabs of that pane). */
+function wsMove(el, doc, to, at) {
+  const layout = wsCopy(el);
+  const target = layout.panes[to];
+  wsTake(layout, doc);
+  target.tabs.splice(at, 0, doc);
+  target.active = doc;
+  UI.ws.focus = doc;
+  wsEmit(el, layout);
+}
+
+/** Moves `doc` into a new pane after pane `after`; `direction` is how the panes lie from now on. */
+function wsSplit(el, doc, after, direction) {
+  const layout = wsCopy(el);
+  const target = layout.panes[after];
+  if (target.tabs.length === 1 && target.tabs[0] === doc) return;
+  wsTake(layout, doc);
+  layout.panes.splice(layout.panes.indexOf(target) + 1, 0, { tabs: [doc], active: doc });
+  layout.direction = direction;
+  UI.ws.focus = doc;
+  wsEmit(el, layout);
+}
+
+// ---- tabs
+
+function wsMark(tab) {
+  const mark = UI.h("span", `ui-ws-mark${tab.dirty ? " dirty" : ""}`);
+  mark.setAttribute("aria-hidden", "true");
+  if (tab.closable !== false) mark.append(UI.icon(UI.ICONS.x, 12));
+  return mark;
+}
+
+function wsTab(pane, tab) {
+  const p = pane._node.p;
+  const selected = tab.id === p.active;
+  const el = UI.h("div", `ui-ws-tab${selected ? " active" : ""}`);
+  el.dataset.doc = tab.id;
+  el.setAttribute("role", "tab");
+  el.setAttribute("aria-selected", String(selected));
+  el.setAttribute("aria-label", tab.dirty ? `${tab.title}, unsaved changes` : tab.title);
+  if (selected) el.setAttribute("aria-controls", pane._slot.id);
+  el.tabIndex = selected ? 0 : -1;
+  if (tab.icon) el.append(UI.icon(tab.icon, 14));
+  el.append(UI.h("span", "ui-ws-tab-title", tab.title));
+  const editable = wsEditable(pane);
+  if (tab.dirty || (editable && tab.closable !== false)) el.append(wsMark(tab));
+  if (!editable) return el;
+  el.classList.add("editable");
+  const closable = tab.closable !== false;
+  el.addEventListener("click", (ev) => {
+    if (wsRoot(pane)._dragged) return;
+    if (closable && ev.target.closest(".ui-ws-mark")) wsClose(pane, tab.id);
+    else if (!selected) wsActivate(pane, tab.id);
+  });
+  el.addEventListener("mousedown", (ev) => ev.button === 1 && ev.preventDefault()); // no autoscroll
+  el.addEventListener("auxclick", (ev) => ev.button === 1 && closable && wsClose(pane, tab.id));
+  UI.wsInput.wire(pane, el, tab);
+  return el;
+}
+
+function wsTabs(pane) {
+  const p = pane._node.p;
+  const bar = pane._bar;
+  const had = pane._refocus || bar.contains(document.activeElement);
+  bar.setAttribute("aria-label", p.label || "Documents");
+  bar.replaceChildren(...p.tabs.map((tab) => wsTab(pane, tab)));
+  const active = bar.querySelector(".active");
+  const wanted = bar.querySelector(`[data-doc="${CSS.escape(UI.ws.focus ?? "")}"]`);
+  if (wanted) UI.ws.focus = null;
+  const target = wanted || active;
+  if (had || wanted) target?.focus({ preventScroll: true });
+  pane._refocus = (had || !!wanted) && !target; // the active tab is not there yet: the next update focuses it
+  if (active?.offsetLeft < bar.scrollLeft) bar.scrollLeft = active.offsetLeft;
+  else if (active) bar.scrollLeft = Math.max(bar.scrollLeft, active.offsetLeft + active.offsetWidth - bar.clientWidth);
+}
+
+// ---- keyboard: arrows, Home and End move between tabs; Delete or Ctrl+W closes; Ctrl+Tab cycles
+
+function wsStep(pane, doc, by) {
+  const tabs = pane._node.p.tabs;
+  const at = tabs.findIndex((tab) => tab.id === doc);
+  const next = tabs[(at + by + tabs.length) % tabs.length];
+  if (next && next.id !== doc) wsActivate(pane, next.id);
+}
+
+function wsBarKeys(pane, ev) {
+  const tab = ev.target.closest(".ui-ws-tab");
+  if (!tab || !wsEditable(pane)) return;
+  const doc = tab.dataset.doc;
+  const tabs = pane._node.p.tabs;
+  const meta = tabs.find((t) => t.id === doc);
+  const last = tabs.length - 1;
+  if (ev.key === "ArrowLeft" || ev.key === "ArrowRight") wsStep(pane, doc, ev.key === "ArrowLeft" ? -1 : 1);
+  else if (ev.key === "Home" || ev.key === "End") {
+    const to = tabs[ev.key === "Home" ? 0 : last];
+    if (to.id !== doc) wsActivate(pane, to.id);
+  } else if ((ev.key === "Delete" || (ev.ctrlKey && ev.key.toLowerCase() === "w")) && meta.closable !== false) {
+    wsClose(pane, doc);
+  } else return;
+  ev.preventDefault();
+}
+
+function wsPaneKeys(pane, ev) {
+  if (ev.ctrlKey && ev.key === "Tab" && wsEditable(pane)) {
+    ev.preventDefault();
+    const doc = pane._node.p.active;
+    wsStep(pane, doc, ev.shiftKey ? -1 : 1);
+  }
+}
+
+// ---- kinds
+
+UI.kind("workspace-pane", {
+  create(node) {
+    const el = UI.h("section", "ui-ws-pane");
+    const bar = UI.h("div", "ui-ws-tabbar");
+    const body = UI.h("div", "ui-ws-body");
+    bar.setAttribute("role", "tablist");
+    body.setAttribute("role", "tabpanel");
+    body.id = `ui-ws-body-${node.id}`;
+    el.append(bar, body);
+    Object.assign(el, { _node: node, _bar: bar, _slot: body });
+    bar.addEventListener("keydown", (ev) => wsBarKeys(el, ev));
+    el.addEventListener("keydown", (ev) => wsPaneKeys(el, ev));
+    wsTabs(el);
+    return el;
+  },
+  update(el, prop) {
+    if (!["tabs", "active", "index", "editable", "label"].includes(prop)) return false;
+    wsTabs(el);
+    return true;
+  },
+});
+
+UI.kind("workspace", {
+  create(node) {
+    const el = UI.h("div", "ui-workspace");
+    el.setAttribute("role", "group");
+    el.setAttribute("aria-label", node.p.label || "Documents");
+    el.dataset.empty = node.p.empty || "";
+    return el;
+  },
+  update(el, prop, value) {
+    if (prop === "empty") el.dataset.empty = value || "";
+    else if (prop === "label") el.setAttribute("aria-label", value || "Documents");
+    else if (prop !== "layout") return false;
+    return true;
+  },
+});
+
+UI.ws = {
+  focus: null,
+  root: wsRoot,
+  editable: wsEditable,
+  index: wsIndexOf,
+  move: wsMove,
+  split: wsSplit,
+  close: wsClose,
+};

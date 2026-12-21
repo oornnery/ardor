@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from ardor import Breadcrumb, Text
+from ardor import Breadcrumb, MenuItem, Text
 
 from ...components import demo, page
 from ...registry import docs
@@ -27,6 +27,17 @@ def breadcrumb_long():
     )
 
 
+def breadcrumb_menu(s):
+    siblings = [
+        MenuItem(name, LayoutState.pick_crumb, name, icon="file-text") for name in ("Roadmap", "Ideas", "Retro")
+    ]
+    yield Breadcrumb(
+        [("Notes", "Notes"), ("Planning", "Planning", siblings), ("Roadmap", "Roadmap")],
+        on_click=LayoutState.pick_crumb,
+    )
+    yield Text(f"You clicked: {s.layout.crumb}", muted=True, size="sm")
+
+
 @docs("layout", "Breadcrumb")
 def breadcrumb_page(s):
     yield page(
@@ -38,8 +49,13 @@ def breadcrumb_page(s):
             "`items` is a list of `(label, value)`; the click sends the value to the handler.",
         ),
         demo(breadcrumb_long, "Long path"),
+        demo(
+            breadcrumb_menu,
+            "Item menus",
+            "A third element, a list of `MenuItem`, adds a chevron that opens it: the sibling or child pages.",
+        ),
         props={
-            "items": "List of `(label, value)`.",
+            "items": "List of `(label, value)` or `(label, value, menu)`, where `menu` is a list of `MenuItem`.",
             "on_click": "Handler that receives the value of the clicked item.",
             "to": "With `True`, the values are pages of `App(pages=...)` and the click navigates by itself.",
             "label": "Name of the path for screen readers.",

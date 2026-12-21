@@ -2,7 +2,32 @@
 
 from __future__ import annotations
 
-from ardor import Field, ScrollEvent, State, toast
+from typing import NamedTuple
+
+from ardor import (
+    Field,
+    ScrollEvent,
+    State,
+    WorkspaceLayout,
+    WorkspacePane,
+    WorkspaceTab,
+    open_doc,
+    toast,
+)
+
+
+class Sale(NamedTuple):
+    month: str
+    revenue: int
+
+
+SALES = (Sale("Jan", 4200), Sale("Feb", 5100), Sale("Mar", 4800), Sale("Apr", 6300), Sale("May", 7000))
+DOCS = {
+    "notes": WorkspaceTab("notes", "Release notes", "file-text"),
+    "table": WorkspaceTab("table", "Sales table", "table", dirty=True),
+    "chart": WorkspaceTab("chart", "Revenue chart", "chart-column"),
+}
+DOC_ORDER = tuple(DOCS)
 
 
 class LayoutState(State):
@@ -26,6 +51,7 @@ class LayoutState(State):
     slide: int = 0
     slide_loop: int = 0
     crumb: str = "Projects"
+    words_text: Field = Field("Write here: the status bar counts the words, the characters and the reading time.")
     bold: bool = False
     italic: bool = False
     align: str | None = "left"
@@ -65,3 +91,15 @@ class LayoutState(State):
 
     def pick_menu(self, value: str) -> None:
         self.menu_pick = value
+
+
+class WorkspaceState(State):
+    layout: WorkspaceLayout = WorkspaceLayout(
+        (WorkspacePane(("notes", "table"), "notes"), WorkspacePane(("chart",), "chart"))
+    )
+
+    def change(self, layout: WorkspaceLayout) -> None:
+        self.layout = layout
+
+    def open(self, doc: str) -> None:
+        self.layout = open_doc(self.layout, doc)

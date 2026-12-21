@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import base64
+from datetime import date, timedelta
 from typing import Any
 
-from ardor import KanbanCard, KanbanColumn, Shape, snap_connectors
+from ardor import GanttTask, KanbanCard, KanbanColumn, Shape, snap_connectors
 from ardor.components.whiteboard import ShapeType
 
 SPRINT = (
@@ -134,3 +135,28 @@ CONTENT = (
     ),
     Shape("file", "file", 370, 345, 190, 48, text="report-2026.pdf"),
 )
+
+
+def _plan() -> tuple[GanttTask, ...]:
+    """A project plan that starts two weeks ago, so the today line falls inside it."""
+    base = date.today() - timedelta(days=date.today().weekday() + 14)
+
+    def task(id: str, title: str, first: int, last: int, group: str, progress: float, *depends: str, color=None):
+        return GanttTask(
+            id, title, base + timedelta(days=first), base + timedelta(days=last), progress, color, group, depends
+        )
+
+    return (
+        task("interviews", "User interviews", 0, 6, "Research", 100),
+        task("needs", "Requirements", 5, 11, "Research", 100, "interviews"),
+        task("wire", "Wireframes", 9, 18, "Design", 80, "needs"),
+        task("visual", "Visual design", 14, 25, "Design", 40, "wire", color="#8b5cf6"),
+        task("api", "API", 16, 34, "Build", 55, "needs", color="#0ea5e9"),
+        task("ui", "Interface", 24, 44, "Build", 20, "visual", "api", color="#0ea5e9"),
+        task("glue", "Integration", 40, 50, "Build", 0, "api", "ui"),
+        task("qa", "QA", 48, 58, "Launch", 0, "glue", color="#f59e0b"),
+        task("release", "Release", 59, 59, "Launch", 0, "qa", color="#22c55e"),
+    )
+
+
+PLAN = _plan()
