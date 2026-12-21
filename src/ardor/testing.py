@@ -304,7 +304,8 @@ def capture(
     `page` opens an app with `pages=` on that page; `theme` and `size` override the app's. `before(tester)` runs
     first on a `Tester` of the app (`t.click`, `t.type`, `t.navigate`...) and the photo shows the state it left
     and the page it ended on. The app itself is not changed. `on_start` runs again in the window.
-    The photo is taken of a copy, so inside `before` post to that one: `t.session.app.post(handler)`; `app.post` reaches nothing here.
+    The photo is taken of a copy, so inside `before` post to that one: `t.session.app.post(handler)`;
+    `app.post` reaches nothing here.
 
     `capture(app, "cart.png", before=lambda t: t.click("Add"))`
     """
