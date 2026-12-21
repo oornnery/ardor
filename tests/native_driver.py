@@ -26,6 +26,7 @@ from typing import Any
 from native_code_editor import code_editor, code_editor_app
 from native_desktop import desktop, desktop_app
 from native_l10n import l10n, l10n_app
+from native_looks import look_app, look_blocks, look_page, notes_app, path_row
 from native_md_live import md_live, md_live_app
 from native_page import chat_app, chat_stream, push, push_app
 from native_pdf_view import pdf_view, pdf_view_app
@@ -215,6 +216,8 @@ LOCAL_APPS: dict[str, Callable[[], App[Any]]] = {
     "l10n": l10n_app,
     "chat-stream": chat_app,
     "desktop": desktop_app,
+    "look": look_app,
+    "look-notes": notes_app,
 }
 
 
@@ -276,7 +279,11 @@ def dashboard(page: Page) -> dict[str, Any]:
     page.until("document.querySelectorAll('.ui-table-body [role=row]').length === 5")
     page.js("[...document.querySelectorAll('.ui-table-sort')].find(b => b.textContent.startsWith('Name')).click()")
     page.until("document.querySelector('.ui-table-body [role=row]').textContent.startsWith('api')")
-    page.js("document.querySelectorAll('.ui-table-body [role=row]')[1].click()")
+    # one step: the sorted rows may still be on their way when the first row already reads `api`
+    page.until(
+        "((r) => r?.textContent.startsWith('backup') && (r.click(), true))"
+        "(document.querySelectorAll('.ui-table-body [role=row]')[1])"
+    )
     page.until("[...document.querySelectorAll('.ui-text')].some(e => e.textContent === 'Selected: backup')")
     return {"rows": page.texts(".ui-table-body [role=row]")}
 
@@ -671,6 +678,9 @@ SCENARIOS: dict[str, tuple[str, Callable[[Page], dict[str, Any]]]] = {
     "showcase-stepper": ("showcase", stepper),
     "showcase-table": ("showcase", table_click),
     "showcase-shell": ("showcase", shell),
+    "look-page": ("look", look_page),
+    "look-blocks": ("look-notes", look_blocks),
+    "look-path": ("look-notes", path_row),
 }
 
 

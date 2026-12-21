@@ -26,14 +26,14 @@ def _is_quiet(prop: str, value: str) -> bool:
 def _offenders() -> list[str]:
     found = []
     for path in sorted((FRONTEND / "css").glob("*.css")):
-        for n, line in enumerate(path.read_text().splitlines(), 1):
+        for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
             for prop, value in LEFT.findall(line):
                 if not _is_quiet(prop, value.strip()):
                     found.append(f"{path.name}:{n}: {prop}: {value.strip()}")
             if INSET_BAR.search(line):
                 found.append(f"{path.name}:{n}: {line.strip()}")
     for path in sorted((FRONTEND / "src").rglob("*.js")):
-        for n, line in enumerate(path.read_text().splitlines(), 1):
+        for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
             for value in [] if CARET in line else JS_LEFT.findall(line):
                 if value not in ("none", "0", "var(--border)"):
                     found.append(f"{path.name}:{n}: borderLeft {value}")
