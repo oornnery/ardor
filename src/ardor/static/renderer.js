@@ -7938,7 +7938,11 @@ function dataColOptions(el, col, options, input) {
     btn.tabIndex = -1;
     const box = UI.glyph("span", "ui-table-colbox", "check", 12);
     box.setAttribute("aria-hidden", "true");
-    btn.append(box, UI.h("span", "ui-menu-text", text || UI.t("table.no_value")), UI.h("span", "ui-menu-shortcut", String(count)));
+    btn.append(
+      box,
+      UI.h("span", "ui-menu-text", text || UI.t("table.no_value")),
+      UI.h("span", "ui-menu-shortcut", String(count)),
+    );
     btn.addEventListener("click", () => {
       if (picked.has(text)) picked.delete(text);
       else picked.add(text);
