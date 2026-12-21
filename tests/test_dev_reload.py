@@ -149,3 +149,12 @@ def test_page_errors_reach_the_log_only_in_dev(caplog):
         t.session.event(0, "js_error", "TypeError: boom\x1b[31m\n  at app.js:3")
         assert ("page error (main): TypeError: boom[31m\n  at app.js:3" in caplog.text) is logged
         t.close()
+
+
+def test_dev_warns_when_the_folder_has_no_project_file(project, tmp_path_factory, caplog) -> None:
+    _, tester, _ = project
+    empty = tmp_path_factory.mktemp("empty")
+    with caplog.at_level("INFO", logger="ardor"):
+        ardor_reload.Reloader(tester.session, empty.resolve()).start()
+    assert "nothing reloads on save" in caplog.text
+    assert "watching" not in caplog.text
