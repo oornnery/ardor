@@ -234,10 +234,10 @@ def list_view(ctx: Ctx) -> Node:
             continue
         if label:
             parts.append(Text(f"{label} · {len(recs)}", muted=True, size="sm", weight="medium", key=f"head-{label}"))
-        parts.append(ItemGroup(*[row_item(ctx, r) for r in recs], key=f"group-{label}"))
+        parts.append(ItemGroup(*[row_item(ctx, r) for r in recs], gap=2, key=f"group-{label}"))
         if ctx.on_add:
             parts.append(new_button(ctx, {ctx.group: value} if ctx.group else {}, f"new-{label}"))
-    return Column(*parts, gap=3, key="dv-list")
+    return Column(*parts, gap=3, pad=1, key="dv-list")
 
 
 # ---------------------------------------------------------------- gallery

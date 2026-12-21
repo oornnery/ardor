@@ -9,7 +9,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from ..icons import icon_svg
-from ..l10n import format_number, format_percent, t
+from ..l10n import format_money, format_number, format_percent, t
 from ..tree import Node
 
 _MAX_COMMANDS = 100
@@ -22,6 +22,8 @@ _MAX_SOURCES = 20
 _WARN_PCT = 75
 _DANGER_PCT = 90
 _THOUSAND = 1000
+_MAX_CONTEXT = 50
+_NUMBER_LABELS = {"input": "chat.input", "output": "chat.output", "cache": "chat.cache", "cost": "chat.cost"}
 _HTTP_URL = re.compile(r"https?://[^\s/?#]+\S*", re.IGNORECASE)
 
 
@@ -104,14 +106,71 @@ def _amount(value: object, name: str) -> float:
     return value
 
 
+def _context_items(items: Iterable[Any]) -> list[dict[str, Any]]:
+    """`"name"`, `(name, detail)` or `(name, detail, icon)`: a file or another thing in the context."""
+    out = []
+    for item in tuple(items):
+        parts = (item,) if isinstance(item, str) else tuple(item)
+        name, detail, icon = (*parts, None, None)[:3]
+        out.append(
+            {
+                "name": _text(name, "ChatUsage: an item name", _MAX_TEXT),
+                "detail": _text(detail, "ChatUsage: an item detail", _MAX_TEXT) if detail else None,
+                "icon": icon_svg(icon) if icon else None,
+            }
+        )
+    if len(out) > _MAX_CONTEXT:
+        raise ValueError(f"ChatUsage: at most {_MAX_CONTEXT} items, got {len(out)}")
+    return out
+
+
+def _details(
+    used: float, total: float, pct: int, unit: str, numbers: dict[str, Any], items: Iterable[Any]
+) -> dict[str, Any]:
+    """What the popover of the ring shows: the numbers, then what is in the context."""
+    rows = [[unit.capitalize(), f"{_short(used)} / {_short(total)} ({format_percent(pct, digits=0)})"]]
+    for key, value in numbers.items():
+        if value is not None:
+            text = (
+                value
+                if isinstance(value, str)
+                else format_money(_amount(value, key))
+                if key == "cost"
+                else _short(_amount(value, key))
+            )
+            rows.append([t(_NUMBER_LABELS[key]), text])
+    return {
+        "title": t("chat.context"),
+        "rows": rows,
+        "items_title": t("chat.in_context"),
+        "items": _context_items(items),
+    }
+
+
 class ChatUsage(Node):
     """Context usage: a small ring that fills as `used` approaches `total`, with a hint like "12.4k of 200k tokens
     (6%)". From 75% it turns warning, from 90% destructive. `label` names what is counted (default "tokens").
-    One of the `ChatInput` controls: `ChatInput(s.draft, ChatUsage(12400, 200000))`."""
+    One of the `ChatInput` controls: `ChatInput(s.draft, ChatUsage(12400, 200000))`.
+
+    With any of `input`, `output`, `cache` (token counts), `cost` (a number in the locale currency, or a text) or
+    `items` (what is in the context: `"name"`, `(name, detail)` or `(name, detail, icon)`, such as the attached
+    files), the ring is a button that opens a popover with those numbers and the list."""
 
     kind = "chat-usage"
 
-    def __init__(self, used: float, total: float, label: str | None = None, **props: Any) -> None:
+    def __init__(
+        self,
+        used: float,
+        total: float,
+        label: str | None = None,
+        *,
+        input: float | None = None,
+        output: float | None = None,
+        cache: float | None = None,
+        cost: float | str | None = None,
+        items: Iterable[Any] = (),
+        **props: Any,
+    ) -> None:
         used, total = _amount(used, "used"), _amount(total, "total")
         if total <= 0:
             raise ValueError(f"ChatUsage: total must be above 0, got {total!r}")
@@ -120,7 +179,11 @@ class ChatUsage(Node):
         text = t("chat.usage", used=_short(used), total=_short(total), unit=unit, pct=format_percent(pct, digits=0))
         tone = "danger" if pct >= _DANGER_PCT else "warning" if pct >= _WARN_PCT else None
         props.setdefault("tooltip", text)
-        super().__init__(text=text, pct=min(pct, 100), tone=tone, **props)
+        numbers = {"input": input, "output": output, "cache": cache, "cost": cost}
+        items = tuple(items)
+        more = any(v is not None for v in numbers.values()) or bool(items)
+        details = _details(used, total, pct, unit, numbers, items) if more else None
+        super().__init__(text=text, pct=min(pct, 100), tone=tone, details=details, **props)
 
 
 class ChatSources(Node):

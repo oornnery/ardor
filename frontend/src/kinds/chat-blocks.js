@@ -177,14 +177,52 @@ function paintSources(el, p) {
 const USAGE_RING =
   '<circle class="ui-chat-usage-track" cx="12" cy="12" r="9"/><circle class="ui-chat-usage-fill" cx="12" cy="12" r="9" pathLength="100" stroke-dasharray="{pct} 100" transform="rotate(-90 12 12)"/>';
 
+/** The popover of the ring: the numbers (`rows`), then what is in the context (`items`). */
+function usagePanel(d) {
+  const panel = UI.h("div", "ui-popover-panel ui-chat-usage-panel");
+  panel.setAttribute("popover", "auto");
+  panel.setAttribute("role", "dialog");
+  panel.setAttribute("aria-label", d.title);
+  const rows = UI.h("dl", "ui-chat-usage-rows");
+  for (const [name, value] of d.rows) rows.append(UI.h("dt", "", name), UI.h("dd", "", value));
+  panel.append(UI.h("strong", "ui-chat-usage-title", d.title), rows);
+  if (!d.items.length) return panel;
+  const list = UI.h("ul", "ui-chat-usage-items");
+  for (const item of d.items) {
+    const row = UI.h("li", "ui-chat-usage-item");
+    if (item.icon) row.append(UI.icon(item.icon, 14));
+    row.append(UI.h("span", "ui-chat-usage-name", item.name));
+    if (item.detail) row.append(UI.h("span", "ui-chat-usage-detail", item.detail));
+    list.append(row);
+  }
+  panel.append(UI.h("strong", "ui-chat-usage-title", d.items_title), list);
+  return panel;
+}
+
 UI.kind("chat-usage", {
   leaf: true,
   create(node) {
     const p = node.p;
     const el = UI.h("span", `ui-chat-usage${p.tone ? ` ${p.tone}` : ""}`);
-    el.setAttribute("role", "img");
-    el.setAttribute("aria-label", p.text || "");
-    el.append(UI.icon(USAGE_RING.replace("{pct}", Number(p.pct) || 0), 18));
+    const ring = UI.icon(USAGE_RING.replace("{pct}", Number(p.pct) || 0), 18);
+    if (!p.details) {
+      el.setAttribute("role", "img");
+      el.setAttribute("aria-label", p.text || "");
+      el.append(ring);
+      return el;
+    }
+    const button = UI.h("button", "ui-chat-usage-button");
+    button.type = "button";
+    button.setAttribute("aria-label", p.text || "");
+    button.setAttribute("aria-haspopup", "dialog");
+    button.append(ring);
+    const panel = usagePanel(p.details);
+    button.addEventListener("click", () => {
+      if (panel.matches(":popover-open")) return panel.hidePopover();
+      panel.showPopover();
+      positionPanel(panel, button, { side: "top", align: "end" });
+    });
+    el.append(button, panel);
     return el;
   },
 });

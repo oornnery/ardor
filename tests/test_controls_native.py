@@ -1,0 +1,44 @@
+"""Select-like controls, the event calendar and the sidebar row action in the native window.
+
+uv run pytest -m native tests/test_controls_native.py
+"""
+
+import multiprocessing
+import os
+import sys
+
+import pytest
+from native_controls import KINDS, child
+
+HAS_DISPLAY = bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")) or sys.platform != "linux"
+pytestmark = [pytest.mark.native, pytest.mark.skipif(not HAS_DISPLAY, reason="needs a display")]
+
+
+def run(scenario: str) -> dict:
+    context = multiprocessing.get_context("spawn")
+    queue = context.Queue()
+    process = context.Process(target=child, args=(scenario, queue))
+    process.start()
+    try:
+        result = queue.get(timeout=120)
+    finally:
+        process.join(timeout=30)
+    assert result["ok"], result.get("error", "") + "\n" + result.get("trace", "")
+    return result
+
+
+@pytest.mark.parametrize("slug", list(KINDS))
+def test_triggers_and_options_show_the_pointer_and_lift_on_hover(slug):
+    run(f"select-{slug}")
+
+
+def test_clicking_a_calendar_event_opens_it_in_a_dialog():
+    run("event-calendar-open")
+
+
+def test_a_queueing_chat_input_sends_while_running_with_enter_and_the_button():
+    run("queue-send")
+
+
+def test_a_nav_row_action_fits_the_sidebar_shows_on_focus_and_runs():
+    run("row-action")

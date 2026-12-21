@@ -27,6 +27,7 @@ from .components.charts import (
 )
 from .components.chat import Chat, ChatInput, ChatMessage, ChatSuggestions, ChatThinking, ChatTool
 from .components.chat_llm import ChatSources, ChatUsage
+from .components.chat_tools import ChatToolOption
 from .components.chrome import Appearance, Fab, SearchButton, Shortcuts, ThemeToggle
 from .components.code_editor import (
     CodeCompletion,
@@ -128,6 +129,7 @@ from .components.layout import (
     Fit,
     Grid,
     Header,
+    NavAction,
     NavGroup,
     NavigationMenu,
     NavItem,
@@ -298,6 +300,7 @@ __all__ = [
     "ChatSuggestions",
     "ChatThinking",
     "ChatTool",
+    "ChatToolOption",
     "ChatUsage",
     "Checkbox",
     "Code",
@@ -392,6 +395,7 @@ __all__ = [
     "Menubar",
     "MenubarMenu",
     "Mermaid",
+    "NavAction",
     "NavGroup",
     "NavItem",
     "NavLink",

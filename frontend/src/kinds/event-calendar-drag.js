@@ -31,6 +31,9 @@ UI.evcPointer = (el, chip, down) => {
     document.removeEventListener("pointerup", stop);
     document.removeEventListener("pointercancel", stop);
     if (!moving) return;
+    setTimeout(() => {
+      el._dragged = false; // the click that ends the drag is ignored; a later Enter or click opens
+    });
     over?.classList.remove("drop");
     chip.classList.remove("dragging");
     el.classList.remove("dragging-event");

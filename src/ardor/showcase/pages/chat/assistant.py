@@ -11,17 +11,17 @@ from ardor import (
     ChatSuggestions,
     ChatThinking,
     ChatTool,
+    ChatToolOption,
     ChatUsage,
     Column,
     Row,
     Select,
     Text,
-    Toggle,
 )
 
 from ...components import demo, page
 from ...registry import docs
-from .samples import BOT, COMMANDS, EFFORTS, FILES, MODELS, SOURCES
+from .samples import BOT, COMMANDS, EFFORTS, FILES, MODELS, PRICE, SOURCES
 from .state import AssistantState, Turn
 
 SUGGESTIONS = ("What is new in the chat?", "Compare @README.md with @docs/chat.md")
@@ -32,7 +32,7 @@ WINDOW = 200_000
 def _message(i: int, turn: Turn, last: bool, a: AssistantState):
     text = turn.texts[turn.shown - 1]
     done = turn.phase == "done"
-    status = ("Searching the web…" if a.web else "Reading 3 files…") if turn.phase == "run" else False
+    status = ("Searching the web…" if "search" in a.tools else "Reading 3 files…") if turn.phase == "run" else False
     with ChatMessage(
         text,
         name=BOT,
@@ -52,7 +52,7 @@ def _message(i: int, turn: Turn, last: bool, a: AssistantState):
         if turn.phase != "think":
             waiting = turn.phase == "approve"
             yield ChatTool(
-                "web_search" if a.web else "read_files",
+                "web_search" if "search" in a.tools else "read_files",
                 status="waiting" if waiting else "running" if turn.phase == "run" else "done",
                 input={"query": "ardor chat features", "max_results": 3},
                 output={"results": len(SOURCES)} if turn.phase in ("write", "done") and turn.allowed else None,
@@ -61,6 +61,23 @@ def _message(i: int, turn: Turn, last: bool, a: AssistantState):
             )
         if done and turn.allowed:
             yield ChatSources(*SOURCES)
+
+
+TOOLS = (
+    ("search", "Search", "globe"),
+    ("code", "Code", "code"),
+    ("files", "Files", "folder"),
+    ("images", "Images", "image"),
+)
+
+
+def _usage(a: AssistantState, used: int):
+    """The ring and its popover: the numbers, and what is in the context (the system prompt, files, the tools on)."""
+    attached = sorted({f for t in a.turns for f in t.files})
+    items = [("System prompt", "4.2k", "file-text"), *((f, None, "paperclip") for f in attached)]
+    items += [(label, "on", icon) for key, label, icon in TOOLS if key in a.tools]
+    output = sum(t.tokens for t in a.turns)
+    return ChatUsage(used, WINDOW, input=BASE_USED, output=output, cache=1_800, cost=used * PRICE[a.model], items=items)
 
 
 def assistant(s):
@@ -81,8 +98,9 @@ def assistant(s):
             a.composer,
             Select(AssistantState.model, MODELS, size="sm"),
             Select(AssistantState.effort, EFFORTS, size="sm"),
-            Toggle(AssistantState.web, "Search", icon="globe"),
-            ChatUsage(used, WINDOW),
+            _usage(a, used),
+            tools=[ChatToolOption(key, label, icon, key in a.tools) for key, label, icon in TOOLS],
+            on_tools=AssistantState.set_tool,
             on_submit=AssistantState.ask,
             loading=a.working,
             on_stop=AssistantState.halt,
@@ -117,7 +135,8 @@ def chat_assistant_page(s):
             "Send a message: it thinks, asks to use a tool (Allow or Deny), then streams the answer with "
             "`chat_append` (plain text in the page; the Markdown is drawn once, at the end). Stop cancels the async "
             "handler. Change the model or effort and the meta line changes. Try `/clear`, `/model`, `@README.md`, "
-            "retry for a second version, and edit your last message.",
+            "retry for a second version, and edit your last message. The Tools menu turns tools on and off; click the "
+            "ring to see the tokens, the cost and what is in the context.",
             width=52,
         ),
         demo(

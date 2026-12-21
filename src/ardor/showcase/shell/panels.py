@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from ardor import CommandPalette, Dialog, MenuItem, MenuLabel, Shortcuts
+from ardor import CommandPalette, Dialog, Link, MenuItem, MenuLabel, Shortcuts
 from ardor.components.overlay import MenuEntry
 
 from ..bindings import BINDINGS
@@ -24,6 +24,16 @@ def shortcuts_dialog(s: Showcase):
     ):
         yield Shortcuts(groups)
         yield prose('In your app: `App(keys={"ctrl+b": State.method})`.')
+
+
+def about_dialog(s: Showcase):
+    with Dialog(
+        open=Showcase.about_open,
+        title="About ardor",
+        description="Desktop UI in Python with the shadcn/ui look.",
+        key="about-dialog",
+    ):
+        yield Link("github.com/oornnery/ardor", href="https://github.com/oornnery/ardor")
 
 
 def commands() -> list[MenuEntry]:

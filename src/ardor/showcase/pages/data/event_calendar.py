@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from ardor import EventCalendar, Text
+from ardor import Dialog, EventCalendar, Text
 
 from ...components import demo, page
 from ...registry import docs
@@ -21,6 +21,14 @@ def calendar_month(s):
         key="cal-month",
     )
     yield Text(db.last, muted=True, size="sm")
+    if db.event:
+        with Dialog(
+            open=DatabaseState.event_open, title=db.event.title, description="The event, opened with `on_open`."
+        ):
+            yield Text(f"Starts: {db.event.start:%a %d %b %Y}")
+            if db.event.end:
+                yield Text(f"Ends: {db.event.end:%a %d %b %Y}")
+            yield Text(f"Color: {db.event.color or 'default'}")
 
 
 def calendar_week(s):

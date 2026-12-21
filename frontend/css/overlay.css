@@ -32,6 +32,10 @@
     flex-direction: column;
     gap: 0.5rem;
   }
+  /* an open select inside (the filter builder) must not be cut by the panel's own scrolling */
+  .ui-popover-panel:has(.ui-select-popup:not([hidden])) {
+    overflow: visible;
+  }
 
   /* Menus */
   .ui-menu-wrap {
@@ -69,7 +73,7 @@
     font-size: var(--text-base);
     text-align: left;
     white-space: nowrap;
-    cursor: default;
+    cursor: pointer;
   }
   .ui-menu-item:hover,
   .ui-menu-item:focus {
@@ -545,7 +549,7 @@
     font: inherit;
     font-size: var(--text-base);
     font-weight: 500;
-    cursor: default;
+    cursor: pointer;
   }
   .ui-menubar-trigger:is(:hover, :focus-visible, .open) {
     outline: none;

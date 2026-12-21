@@ -142,9 +142,11 @@ class LlmState(State):
     note: Field = Field()
     note_b: Field = Field()
     note_c: Field = Field()
+    note_d: Field = Field()
     model: str = "sonnet"
     effort: str = "medium"
-    web: bool = False
+    tools: tuple[str, ...] = ()
+    queued: tuple[str, ...] = ()
     ran: str = ""
     query: str = ""
     used: int = 12_400
@@ -152,6 +154,16 @@ class LlmState(State):
     approval: str = ""
     phase: str = "idle"
     played: str = ""
+
+    def set_tool(self, tool: str, on: bool) -> None:
+        self.tools = (*(t for t in self.tools if t != tool), *((tool,) if on else ()))
+
+    def enqueue(self, text: str) -> None:
+        self.queued = (*self.queued, text)
+        self.note_d = Field()
+
+    def clear_queue(self) -> None:
+        self.queued = ()
 
     def ran_command(self, name: str) -> None:
         self.ran = name
@@ -218,12 +230,15 @@ class AssistantState(State):
     composer: Field = Field()
     model: str = "sonnet"
     effort: str = "medium"
-    web: bool = True
+    tools: tuple[str, ...] = ("search",)
     query: str = ""
     turns: tuple[Turn, ...] = ()
     working: bool = False
     ticks: int = 0
     ticking: bool = False
+
+    def set_tool(self, tool: str, on: bool) -> None:
+        self.tools = (*(t for t in self.tools if t != tool), *((tool,) if on else ()))
 
     def tick_toggle(self) -> None:
         """A plain thread posts into the app with `App.post`; the handler below runs as if a click had fired it."""

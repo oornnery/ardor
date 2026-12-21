@@ -165,6 +165,9 @@ def _editor(prop: Property, value: Any) -> Node:
             return Input(value or "", placeholder=ask, debounce=300)
 
 
+VALUE_WIDTH = "15rem"  # every editor is this wide, so the column lines up
+
+
 class Properties(Column):
     """Typed key/value rows for the top of a page: `Properties(fields, values, on_change=Page.set_prop)`.
 
@@ -210,5 +213,7 @@ class Properties(Column):
         if on_change and prop.editable:
             node = _editor(prop, value).on("change", on_change, prop.name, clean=prop.clean)
             node.key = f"prop-{prop.name}"
+            if prop.type != "checkbox":
+                node.props["width"] = VALUE_WIDTH
             return Row(label, node, align="center", gap=2)
         return Row(label, _read_only(prop, value), align="center", gap=2)

@@ -108,6 +108,13 @@ UI.kind("popover", {
     // icon-only: the name follows the tooltip; `title` comes from the common props
     if (prop === "tooltip" && !node.p.trigger_text)
       el.firstChild.setAttribute("aria-label", value || UI.t("common.open"));
+    const label = el.firstChild.querySelector(":scope > span");
+    if (prop === "trigger_text" && label && value) {
+      // "Filter" becomes "Filter · 1": the open panel must stay open, so the text changes in place
+      label.textContent = value;
+      el._slot.setAttribute("aria-label", value);
+      return true;
+    }
     if (prop !== "open") return false;
     const panel = el._slot;
     if (value !== panel.matches(":popover-open")) value ? panel.showPopover() : panel.hidePopover();
@@ -338,7 +345,10 @@ UI.kind("dropdown-menu", {
   create(node) {
     const p = node.p;
     const el = UI.h("div", "ui-menu-wrap");
-    const trigger = UI.h("button", `ui-button outline md${p.trigger ? "" : " icon-only"}`);
+    const trigger = UI.h(
+      "button",
+      `ui-button ${p.variant || "outline"} ${p.size || "md"}${p.trigger ? "" : " icon-only"}`,
+    );
     trigger.type = "button";
     if (p.trigger_icon) trigger.append(UI.icon(p.trigger_icon, 16));
     if (p.trigger) trigger.append(UI.h("span", "", p.trigger));

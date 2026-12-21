@@ -29,6 +29,7 @@ from native_l10n import l10n, l10n_app
 from native_md_live import md_live, md_live_app
 from native_page import chat_app, chat_stream, push, push_app
 from native_pdf_view import pdf_view, pdf_view_app
+from native_showcase import shell, stepper, table_click
 from native_terminal import terminal, terminal_app
 
 from ardor import Alert, App, Button, Column, Dialog, Field, FileDrop, Input, Popover, State, Text
@@ -667,6 +668,9 @@ SCENARIOS: dict[str, tuple[str, Callable[[Page], dict[str, Any]]]] = {
     "l10n": ("l10n", l10n),
     "chat-stream": ("chat-stream", chat_stream),
     "desktop": ("desktop", desktop),
+    "showcase-stepper": ("showcase", stepper),
+    "showcase-table": ("showcase", table_click),
+    "showcase-shell": ("showcase", shell),
 }
 
 

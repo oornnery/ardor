@@ -122,5 +122,19 @@ def test_tray_menu_runs_handlers_and_notify_never_reaches_the_desktop_when_headl
     assert result["dbus_sent"] == 0
 
 
+def test_showcase_stepper_finishes_with_every_step_done():
+    run("showcase-stepper")
+
+
+def test_showcase_table_row_click_patches_only_the_text_that_changed():
+    result = run("showcase-table")
+    print(f"\ntable click: {result['messages']} message(s), {result['bytes']} bytes")
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the showcase shell is POSIX only")
+def test_showcase_terminal_runs_a_real_shell():
+    run("showcase-shell")
+
+
 def test_page_formats_numbers_money_dates_and_times_like_python_in_every_preset_and_zone():
     assert run("l10n")["cases"] > 1000

@@ -18,6 +18,7 @@ from ..tree import Node, bind
 from ..uploads import MAX_READ, read_props
 from ._validate import _clean_handler, _clean_text
 from .chat_llm import _clean_version, _commands, _mentions, _meta, _version
+from .chat_tools import ChatToolOption, tools_menu
 from .content import _initials
 from .extras import _accepted
 from .form import Handler
@@ -236,6 +237,10 @@ class ChatInput(Node):
     bytes, see `uploads.py`) to a temp folder first, as `FileUpload(read=True)` does.
 
     Children are `controls`, in the bottom row left of the send button: a model `Select`, a `Toggle`, a `ChatUsage`...
+    `tools=[ChatToolOption("search", "Search", icon="globe", checked=True), ...]` adds a Tools menu with a checkable
+    item each, first among the controls; `on_tools(state, id, checked)` receives the tool and its new state.
+    `queue=True` keeps sending open while `loading` (the stop button shows and Enter or the send button still call
+    `on_submit`): for an app that queues messages while a run streams.
 
     Triggers: `/` at the very start of the text opens `commands` and `@` (at the start or after a space) opens
     `mentions`, filtered as the person types. Items are `"name"`, `(name, description)` or `(name, description,
@@ -254,11 +259,14 @@ class ChatInput(Node):
         placeholder: str | None = None,
         disabled: bool | None = None,
         loading: bool = False,
+        queue: bool = False,
         on_stop: Handler | None = None,
         on_change: Handler | None = None,
         attachments: tuple[Any, ...] | list[Any] = (),
         on_attach: Handler | None = None,
         on_remove: Handler | None = None,
+        tools: Iterable[ChatToolOption] = (),
+        on_tools: Handler | None = None,
         commands: Iterable[Any] = (),
         mentions: Iterable[Any] = (),
         on_command: Handler | None = None,
@@ -272,6 +280,11 @@ class ChatInput(Node):
         offered = _commands(commands)
         if on_command and not offered:
             raise ValueError("ChatInput: on_command needs commands")
+        offered_tools = tuple(tools)
+        if bool(offered_tools) != bool(on_tools):
+            raise ValueError("ChatInput: tools and on_tools go together")
+        if on_tools:
+            controls = (tools_menu(offered_tools, on_tools), *controls)
         super().__init__(
             *controls,
             value=str(current),
@@ -282,6 +295,7 @@ class ChatInput(Node):
             placeholder=placeholder,
             disabled=disabled,
             loading=loading or None,
+            queue=queue or None,
             attachments=chips or None,
             attachable=bool(on_attach) or None,
             **read_props("ChatInput", read and bool(on_attach), max_read),

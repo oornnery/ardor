@@ -589,10 +589,13 @@
     padding: 0.375rem 0.5rem;
     border-radius: calc(var(--radius) - 4px);
     font-size: var(--text-base);
-    cursor: default;
+    cursor: pointer;
     user-select: none;
   }
-  .ui-option.active {
+  /* every select-like control shares this: a trigger and an option lift on hover and show the pointer */
+  .ui-option:hover,
+  .ui-option.active,
+  .ui-select-trigger:hover:not(:disabled) {
     background: var(--accent);
     color: var(--accent-foreground);
   }
@@ -745,7 +748,7 @@
   .ui-tags-input,
   .ui-combobox-input {
     flex: 1;
-    min-width: 6rem;
+    min-width: 3rem;
     height: 1.75rem;
   }
   .ui-color-box {

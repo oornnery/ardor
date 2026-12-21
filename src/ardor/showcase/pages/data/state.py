@@ -162,6 +162,8 @@ class DatabaseState(State):
     events: tuple[CalendarEvent, ...] = EVENTS
     week: tuple[CalendarEvent, ...] = EVENTS
     last: str = "Drag an event to another day, or click one."
+    event: CalendarEvent | None = None
+    event_open: bool = False
     next_event: int = 100
 
     def change(self, change: RowChange) -> None:
@@ -207,6 +209,8 @@ class DatabaseState(State):
 
     def show(self, event: CalendarEvent) -> None:
         self.last = f"Opened {event.title} ({event.start:%a %d %b})"
+        self.event = event
+        self.event_open = True
 
     def create(self, day: date) -> None:
         event = CalendarEvent(f"e{self.next_event}", "New event", day, color="success")

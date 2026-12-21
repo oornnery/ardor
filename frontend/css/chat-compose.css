@@ -23,6 +23,9 @@
     > .ui-chat-send {
       margin-left: auto;
     }
+    > .ui-chat-send + .ui-chat-send {
+      margin-left: 0; /* send and stop side by side (`queue`) */
+    }
   }
   /* a Select or Toggle here is compact and borderless until hovered */
   .ui-chat-controls .ui-field {
@@ -97,6 +100,63 @@
     align-items: center;
     padding: 0.25rem;
     color: var(--muted-foreground);
+  }
+  .ui-chat-usage-button {
+    display: inline-flex;
+    padding: 0.25rem;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+  }
+  .ui-chat-usage-button:hover {
+    background: var(--accent);
+  }
+  .ui-chat-usage-panel {
+    min-width: 14rem;
+    font-size: var(--text-sm);
+  }
+  .ui-chat-usage-title {
+    font-weight: 500;
+  }
+  .ui-chat-usage-rows {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 0.25rem 1rem;
+    margin: 0;
+    color: var(--muted-foreground);
+  }
+  .ui-chat-usage-rows dd {
+    margin: 0;
+    color: var(--foreground);
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+  .ui-chat-usage-items {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .ui-chat-usage-item {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+  }
+  .ui-chat-usage-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .ui-chat-usage-detail {
+    margin-left: auto;
+    color: var(--muted-foreground);
+    font-size: var(--text-xs);
   }
   .ui-chat-usage-track {
     stroke: color-mix(in oklab, currentColor 28%, transparent);

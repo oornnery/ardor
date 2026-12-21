@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from ardor import Button, ChatInput, ChatUsage, Column, Row, Select, Text, Toggle
+from ardor import Button, ChatInput, ChatToolOption, ChatUsage, Column, Row, Select, Text
 
 from ...components import demo, page
 from ...registry import docs
@@ -50,11 +50,12 @@ def input_controls(s):
             a.note,
             Select(LlmState.model, MODELS, size="sm"),
             Select(LlmState.effort, EFFORTS, size="sm"),
-            Toggle(LlmState.web, "Search", icon="globe"),
+            tools=[ChatToolOption(key, label, icon, key in a.tools) for key, label, icon in TOOLS],
+            on_tools=LlmState.set_tool,
             on_submit=LlmState.sent,
             placeholder="Message",
         )
-        yield Text(f"{a.model} · {a.effort} effort · web search {'on' if a.web else 'off'}", tone="muted")
+        yield Text(f"{a.model} · {a.effort} effort · tools: {', '.join(a.tools) or 'none'}", tone="muted")
 
 
 def input_triggers(s):
@@ -73,20 +74,55 @@ def input_triggers(s):
         yield Text(f"Command run: {a.ran or '-'} · file search: {a.query or '-'}", tone="muted")
 
 
+def input_queue(s):
+    a = s.llm
+    with Column(gap=3, width="100%"):
+        yield ChatInput(
+            a.note_d,
+            loading=True,
+            queue=True,
+            on_submit=LlmState.enqueue,
+            on_stop=LlmState.clear_queue,
+            placeholder="A run is streaming: send anyway",
+        )
+        yield Text(f"Queued: {', '.join(a.queued) or '-'}", tone="muted")
+
+
 def input_usage(s):
     a = s.llm
     with Column(gap=3, width="100%"):
-        yield ChatInput(a.note_c, ChatUsage(a.used, TOTAL), on_submit=LlmState.sent_c, placeholder="Message")
+        yield ChatInput(
+            a.note_c,
+            ChatUsage(
+                a.used,
+                TOTAL,
+                input=a.used - 2_000,
+                output=2_000,
+                cache=1_500,
+                cost=a.used * 0.000003,
+                items=[("system.md", "1.2k", "file-text"), ("README.md", "3.4k", "paperclip")],
+            ),
+            on_submit=LlmState.sent_c,
+            placeholder="Message",
+        )
         with Row(gap=2):
             yield Button("Use 20k more", variant="outline", size="sm", on_click=LlmState.more)
             yield Button("Reset", variant="ghost", size="sm", on_click=LlmState.reset_usage)
 
 
+TOOLS = (
+    ("search", "Search", "globe"),
+    ("code", "Code", "code"),
+    ("files", "Files", "folder"),
+    ("images", "Images", "image"),
+)
+
 INPUT_DEMOS = (
     demo(
         input_controls,
         "Controls",
-        "Children go in the bottom row, left of Send: a model picker, an effort picker and a toggle here.",
+        "Children go in the bottom row, left of Send: a model picker, an effort picker and, with `tools=`, a Tools "
+        "menu of checkable items.",
         width=40,
     ),
     demo(
@@ -99,7 +135,14 @@ INPUT_DEMOS = (
     demo(
         input_usage,
         "Context usage",
-        "`ChatUsage(used, total)` is a ring with the numbers in its hint; warning from 75%, destructive from 90%.",
+        "`ChatUsage(used, total)` is a ring with the numbers in its hint; warning from 75%, destructive from 90%. "
+        "With `input`, `output`, `cache`, `cost` or `items` the ring opens a popover: click it.",
+        width=40,
+    ),
+    demo(
+        input_queue,
+        "Queue while running",
+        "`loading=True, queue=True`: the Stop button shows, and Enter or Send still call `on_submit`.",
         width=40,
     ),
 )
@@ -112,7 +155,12 @@ INPUT_PROPS = {
     "on_command": "Handler that receives the picked command name (one of those offered); the typed token is removed.",
     "on_mention_query": "Handler that receives the text after `@` (after a pause, up to 200 characters). Update "
     "`mentions` with the result: the page then shows the list as it is.",
+    "tools": "`ChatToolOption(id, label, icon=None, checked=False)` items of a Tools menu, first among the controls.",
+    "on_tools": "Handler `(state, id, checked)` for a tool switched on or off. `tools` and `on_tools` go together.",
+    "queue": "With `loading`, keep sending open: Stop shows beside Send, and `on_submit` still runs.",
     "ChatUsage(used, total)": 'Ring with the hint "12.4k of 200k tokens (6%)". `label` replaces "tokens".',
+    "ChatUsage(..., input, output, cache, cost, items)": "The ring opens a popover with the numbers and the list "
+    "of what is in the context (`name`, `(name, detail)` or `(name, detail, icon)`).",
 }
 
 
@@ -151,5 +199,5 @@ def chat_input_page(s):
             "max_read": "With `read`, the biggest file accepted, in bytes (5 MB by default).",
             **INPUT_PROPS,
         },
-        also=("ChatUsage",),
+        also=("ChatUsage", "ChatToolOption"),
     )

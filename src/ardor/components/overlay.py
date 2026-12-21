@@ -386,6 +386,7 @@ class DropdownMenu(Node):
     """Trigger button that opens a menu (`role=menu`): items, shortcuts, arrows and Esc returns focus.
 
     `side` and `align` position the menu as in `Popover` (`align="end"` for a menu in the right corner).
+    `variant` and `size` are those of the trigger `Button` (`variant="ghost", size="sm"` for a toolbar).
     """
 
     kind = "dropdown-menu"
@@ -396,6 +397,8 @@ class DropdownMenu(Node):
         *,
         items: Iterable[MenuEntry] = (),
         trigger_icon: str | None = None,
+        variant: str = "outline",
+        size: str = "md",
         side: str = "bottom",
         align: str = "start",
         **props: Any,
@@ -405,6 +408,8 @@ class DropdownMenu(Node):
         super().__init__(
             side=side,
             align=align,
+            variant=variant,
+            size=size,
             trigger=trigger,
             items=_menu_data(entries),
             trigger_icon=icon_svg(trigger_icon) if trigger_icon else None,

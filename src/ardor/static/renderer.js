@@ -5923,14 +5923,52 @@ function paintSources(el, p) {
 const USAGE_RING =
   '<circle class="ui-chat-usage-track" cx="12" cy="12" r="9"/><circle class="ui-chat-usage-fill" cx="12" cy="12" r="9" pathLength="100" stroke-dasharray="{pct} 100" transform="rotate(-90 12 12)"/>';
 
+/** The popover of the ring: the numbers (`rows`), then what is in the context (`items`). */
+function usagePanel(d) {
+  const panel = UI.h("div", "ui-popover-panel ui-chat-usage-panel");
+  panel.setAttribute("popover", "auto");
+  panel.setAttribute("role", "dialog");
+  panel.setAttribute("aria-label", d.title);
+  const rows = UI.h("dl", "ui-chat-usage-rows");
+  for (const [name, value] of d.rows) rows.append(UI.h("dt", "", name), UI.h("dd", "", value));
+  panel.append(UI.h("strong", "ui-chat-usage-title", d.title), rows);
+  if (!d.items.length) return panel;
+  const list = UI.h("ul", "ui-chat-usage-items");
+  for (const item of d.items) {
+    const row = UI.h("li", "ui-chat-usage-item");
+    if (item.icon) row.append(UI.icon(item.icon, 14));
+    row.append(UI.h("span", "ui-chat-usage-name", item.name));
+    if (item.detail) row.append(UI.h("span", "ui-chat-usage-detail", item.detail));
+    list.append(row);
+  }
+  panel.append(UI.h("strong", "ui-chat-usage-title", d.items_title), list);
+  return panel;
+}
+
 UI.kind("chat-usage", {
   leaf: true,
   create(node) {
     const p = node.p;
     const el = UI.h("span", `ui-chat-usage${p.tone ? ` ${p.tone}` : ""}`);
-    el.setAttribute("role", "img");
-    el.setAttribute("aria-label", p.text || "");
-    el.append(UI.icon(USAGE_RING.replace("{pct}", Number(p.pct) || 0), 18));
+    const ring = UI.icon(USAGE_RING.replace("{pct}", Number(p.pct) || 0), 18);
+    if (!p.details) {
+      el.setAttribute("role", "img");
+      el.setAttribute("aria-label", p.text || "");
+      el.append(ring);
+      return el;
+    }
+    const button = UI.h("button", "ui-chat-usage-button");
+    button.type = "button";
+    button.setAttribute("aria-label", p.text || "");
+    button.setAttribute("aria-haspopup", "dialog");
+    button.append(ring);
+    const panel = usagePanel(p.details);
+    button.addEventListener("click", () => {
+      if (panel.matches(":popover-open")) return panel.hidePopover();
+      panel.showPopover();
+      positionPanel(panel, button, { side: "top", align: "end" });
+    });
+    el.append(button, panel);
     return el;
   },
 });
@@ -6581,7 +6619,7 @@ UI.kind("chat-input", {
     ta._typing = out;
     const sync = () => {
       const loading = !!el._node.p.loading;
-      send.hidden = loading;
+      send.hidden = loading && !el._node.p.queue; // `queue`: the stop button joins send, it does not replace it
       stop.hidden = !loading;
       send.disabled = (!ta.value.trim() && !el._node.p.attachments?.length) || !!el._node.p.disabled;
     };
@@ -6595,7 +6633,7 @@ UI.kind("chat-input", {
     const submit = () => {
       const text = ta.value;
       const p = el._node.p;
-      if ((!text.trim() && !p.attachments?.length) || p.loading || p.disabled) return;
+      if ((!text.trim() && !p.attachments?.length) || (p.loading && !p.queue) || p.disabled) return;
       out.flush();
       UI.emit(el._node.id, "submit", text);
       ta.value = "";
@@ -6639,7 +6677,7 @@ UI.kind("chat-input", {
       ta.disabled = !!value;
       paintChips(el, el._node.p);
     } else if (prop === "attachments" || prop === "attachable") paintChips(el, el._node.p);
-    else if (prop !== "loading") return false;
+    else if (prop !== "loading" && prop !== "queue") return false;
     el._sync();
     return true;
   },
@@ -7038,10 +7076,10 @@ function codePopups() {
     },
     ".cm-completionDetail": { color: "var(--muted-foreground)", marginLeft: "1em" },
     ".cm-tooltip-lint": { padding: "0.25rem 0" },
-    ".cm-diagnostic": { padding: "0.25rem 0.75rem", fontSize: "0.8125rem" },
-    ".cm-diagnostic-error": { borderLeftColor: "var(--destructive)" },
-    ".cm-diagnostic-warning": { borderLeftColor: "var(--warning)" },
-    ".cm-diagnostic-info, .cm-diagnostic-hint": { borderLeftColor: "var(--info)" },
+    ".cm-diagnostic": { padding: "0.25rem 0.75rem", fontSize: "0.8125rem", borderLeft: "none" },
+    ".cm-diagnostic-error": { color: "var(--destructive)" },
+    ".cm-diagnostic-warning": { color: "var(--warning)" },
+    ".cm-diagnostic-info, .cm-diagnostic-hint": { color: "var(--info)" },
     ".cm-lintRange-error": codeSquiggle("--destructive"),
     ".cm-lintRange-warning": codeSquiggle("--warning"),
     ".cm-lintRange-info, .cm-lintRange-hint": codeSquiggle("--info"),
@@ -9802,6 +9840,9 @@ UI.evcPointer = (el, chip, down) => {
     document.removeEventListener("pointerup", stop);
     document.removeEventListener("pointercancel", stop);
     if (!moving) return;
+    setTimeout(() => {
+      el._dragged = false; // the click that ends the drag is ignored; a later Enter or click opens
+    });
     over?.classList.remove("drop");
     chip.classList.remove("dragging");
     el.classList.remove("dragging-event");
@@ -14925,6 +14966,8 @@ UI.kind("sidebar-group", {
   },
 });
 
+UI.kind("nav-row", { create: () => UI.h("div", "ui-nav-row") });
+
 UI.kind("sidebar-footer", { create: () => UI.h("div", "ui-sidebar-footer") });
 
 /** Scrolls the sidebar the minimum to show the active item. Only the sidebar body scrolls: the page and focus stay. */
@@ -18398,6 +18441,21 @@ function positionPanel(panel, trigger, options = {}) {
   panel.style.top = `${Math.max(0, top)}px`;
 }
 
+// Keeps an open panel beside its trigger: the page around may still be laying out when it opens (a side panel
+// arriving, a theme change) and the panel's own content may grow.
+function followTrigger(panel, trigger, options) {
+  let seen = "";
+  const step = () => {
+    if (!panel.isConnected || !panel.matches(":popover-open")) return;
+    const r = trigger.getBoundingClientRect();
+    const now = `${r.left},${r.top},${r.width},${r.height},${panel.offsetWidth},${panel.offsetHeight}`;
+    if (now !== seen) positionPanel(panel, trigger, options());
+    seen = now;
+    requestAnimationFrame(step);
+  };
+  step();
+}
+
 // ---------------------------------------------------------------- Popover
 
 UI.kind("popover", {
@@ -18429,7 +18487,7 @@ UI.kind("popover", {
       if (el._node && el._node.p.open !== undefined && el._node.p.open !== isOpen)
         UI.emit(el._node.id, "change", isOpen);
       if (!isOpen) return;
-      positionPanel(panel, trigger, { side: el._node?.p.side, align: el._node?.p.align });
+      followTrigger(panel, trigger, () => ({ side: el._node?.p.side, align: el._node?.p.align }));
       const focusable = panel.querySelector("button, [href], input, select, textarea, [tabindex]:not([tabindex='-1'])");
       focusable?.focus();
     });
@@ -18447,6 +18505,13 @@ UI.kind("popover", {
     // icon-only: the name follows the tooltip; `title` comes from the common props
     if (prop === "tooltip" && !node.p.trigger_text)
       el.firstChild.setAttribute("aria-label", value || UI.t("common.open"));
+    const label = el.firstChild.querySelector(":scope > span");
+    if (prop === "trigger_text" && label && value) {
+      // "Filter" becomes "Filter · 1": the open panel must stay open, so the text changes in place
+      label.textContent = value;
+      el._slot.setAttribute("aria-label", value);
+      return true;
+    }
     if (prop !== "open") return false;
     const panel = el._slot;
     if (value !== panel.matches(":popover-open")) value ? panel.showPopover() : panel.hidePopover();
@@ -18677,7 +18742,10 @@ UI.kind("dropdown-menu", {
   create(node) {
     const p = node.p;
     const el = UI.h("div", "ui-menu-wrap");
-    const trigger = UI.h("button", `ui-button outline md${p.trigger ? "" : " icon-only"}`);
+    const trigger = UI.h(
+      "button",
+      `ui-button ${p.variant || "outline"} ${p.size || "md"}${p.trigger ? "" : " icon-only"}`,
+    );
     trigger.type = "button";
     if (p.trigger_icon) trigger.append(UI.icon(p.trigger_icon, 16));
     if (p.trigger) trigger.append(UI.h("span", "", p.trigger));

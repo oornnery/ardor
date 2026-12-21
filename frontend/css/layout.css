@@ -163,7 +163,6 @@
   .ui-nav-item {
     display: flex;
     align-items: center;
-    flex: none;
     gap: 0.5rem;
     width: 100%;
     height: 2rem;
@@ -177,6 +176,26 @@
     text-align: left;
     white-space: nowrap;
     cursor: pointer;
+  }
+  .ui-nav-item:not(.ui-grow) {
+    flex: none; /* a grow= item shares the row (an action beside it) */
+  }
+  .ui-nav-row {
+    display: flex;
+    align-items: center;
+    gap: 0.125rem;
+    min-width: 0;
+  }
+  .ui-nav-row > :not(.ui-nav-item) {
+    flex: none;
+    opacity: 0;
+  }
+  .ui-nav-row:is(:hover, :focus-within) > :not(.ui-nav-item),
+  .ui-nav-row > :has([aria-expanded="true"]) {
+    opacity: 1;
+  }
+  .ui-sidebar.collapsed .ui-nav-row > :not(.ui-nav-item) {
+    display: none;
   }
   .ui-nav-item:hover,
   .ui-nav-item.active {

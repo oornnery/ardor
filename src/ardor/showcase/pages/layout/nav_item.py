@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from ardor import Button, Column, NavItem, Row, Sidebar, SidebarTrigger, Text
+from ardor import Button, Column, DropdownMenu, MenuItem, NavAction, NavItem, Row, Sidebar, SidebarTrigger, Text
 
 from ...components import FRAME, demo, page
 from ...registry import docs
@@ -34,6 +34,23 @@ def navitem_badge(s):
             yield Button("Read one", variant="outline", size="sm", on_click=LayoutState.read_one)
 
 
+def navitem_action(s):
+    menu = DropdownMenu(
+        trigger_icon="ellipsis",
+        variant="ghost",
+        size="sm",
+        side="right",
+        tooltip="More",
+        items=[MenuItem("Mark as read", LayoutState.read_one, icon="check"), MenuItem("Archive", icon="archive")],
+    )
+    with Row(height=48, width="100%", css=FRAME):
+        with Sidebar(title="Ardor", icon="layers"):
+            yield NavAction(NavItem("Messages", icon="mail", badge=s.layout.unread, active=True), menu)
+            yield NavItem("Archive", icon="archive")
+        with Column(grow=True, align="center", justify="center"):
+            yield Text(f"Unread: {s.layout.unread}", muted=True, size="sm")
+
+
 @docs("layout", "NavItem")
 def nav_item_page(s):
     yield page(
@@ -46,6 +63,12 @@ def nav_item_page(s):
             "Badge",
             "Collapse the sidebar to see a dot on the icon. At 0 the badge goes away.",
         ),
+        demo(
+            navitem_action,
+            "Row action",
+            "`NavAction(item, action)` puts a `DropdownMenu` (or a `Button`) at the end of the row. It shows on hover "
+            "and on focus, and stays while its menu is open.",
+        ),
         props={
             "text": "The item label.",
             "icon": "Lucide icon before the text.",
@@ -56,4 +79,5 @@ def nav_item_page(s):
             "badge": "A count or a short text at the right of the label; a dot on the icon when the sidebar is "
             'collapsed, and part of the accessible name. Hidden for `0`, `None` and `""`.',
         },
+        also=("NavAction",),
     )

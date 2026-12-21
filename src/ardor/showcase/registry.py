@@ -284,6 +284,7 @@ COVERED: dict[str, str] = {
     "MenubarMenu": "Menubar", "NavGroup": "NavigationMenu", "NavLink": "NavigationMenu", "TableColumn": "Table",
     "TableState": "DataTable", "ChatThinking": "ChatMessage", "ChatTool": "ChatMessage",
     "ChatSuggestions": "Chat", "ChatSources": "ChatMessage", "ChatUsage": "ChatInput",
+    "ChatToolOption": "ChatInput", "NavAction": "NavItem",
     "TreeItem": "Tree", "TreeRow": "TreeTable", "Marker": "Map", "Look": "Appearance",
     "close_window": "open_window", "window_open": "open_window",
     "AvatarGroup": "Avatar", "release_upload": "FileUpload",
