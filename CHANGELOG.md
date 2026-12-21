@@ -4,7 +4,22 @@ Versions are tagged in git. Up to 0.0.4 the package was called `leve` (a provisi
 
 ## 0.0.40 (2026-12-21)
 
+Breaking:
+
+- Custom action children of a `ChatMessage` show on hover and focus, like the built-in bar (they were always
+  visible). `ChatMessage(actions_visible="always")` keeps them.
+- A code block has a header row with the language and the copy button, so it is about 1.5rem taller.
+- `BlockEditor` drops `open` on a block that cannot fold instead of refusing the change.
+
 New:
+
+- `Tree`: `actions=` and `on_action` (a row menu), `menu=` and `on_menu` (right click, Shift+F10), `on_move` with
+  `TreeMove(id, parent, index)` by drag or Alt+arrows, `variant="flush"` (rows like `NavItem`) and `max_height=`.
+- `Chat(variant="flush", max_width=)`, `Workspace(variant="flush", tab_height=)`.
+- `BlockEditor`: `gutter=`, underline (Ctrl+U) and highlight marks (`<u>` and `==` in Markdown), a path on `[[`
+  and `@` suggestions, `on_create_link` to make a page from the query, and the public `BLOCK_FIELDS`.
+  `NoteHeader(inset=, placeholder=)` lines up with the editor.
+- `DescriptionList` takes components as values; `Item(inset=)`.
 
 - `App(icon=)` sets the window and taskbar icon (`.ico` on Windows, `.png` elsewhere).
 - `ChatInput(tools=[ChatToolOption(...)], on_tools=)` shows a menu of tools to tick, and `ChatInput(queue=True)`
@@ -29,6 +44,9 @@ Fixed:
 - An open `Popover` stays beside its trigger when the page around it moves.
 - The `DataView` filter popover closed when the first filter was added, and a select open inside it was cut off.
 - A `State` field typed with a name imported only under `TYPE_CHECKING` raised `NameError` on Python 3.14.
+- A second `ardor.testing.capture` in one process crashed (Linux): each photo now runs in a child process, and
+  `on_start` runs once.
+- `SearchResults` count, the code copy label and the `CommandPalette` submit label come from the catalogue.
 - `NavItem(grow=)` was ignored; `Properties` editors share one width; the `DataView` list has room around its rows.
 
 ## 0.0.39 (2026-12-21)

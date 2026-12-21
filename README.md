@@ -147,7 +147,7 @@ through the same queue, so the state is never written by two threads at once.
 
 ## Components
 
-All of them come from `from ardor import ...` (316 names).
+All of them come from `from ardor import ...` (318 names).
 
 | Group | Components |
 |---|---|
@@ -372,7 +372,7 @@ Version 0.0.40. On PyPI the package is called `pyardor` (`pip install 'pyardor[q
 
 - **Core**: `State` with draft, view with `yield`/`with`, diff by key, `lazy()`, sync and
   `async` handlers, `background()`, `every()` and the effects listed in [How it works](#how-it-works).
-- **316 public names**: all the components of the design's MVP and v1 phases and much of the "later" phase
+- **318 public names**: all the components of the design's MVP and v1 phases and much of the "later" phase
   (Calendar, DatePicker, Drawer, HoverCard, Menubar, Carousel, Tree, Log, charts), plus pieces the
   design left for the future, such as `SortableList`.
 - **Notes and databases**: a block editor and a Markdown editor, outline, backlinks and a link graph, page header with
@@ -390,7 +390,7 @@ Version 0.0.40. On PyPI the package is called `pyardor` (`pip install 'pyardor[q
 - **Theme**: light, dark and system; own tokens; live `Appearance`; compact mode; Geist.
 - **Escape hatches**: `Html`, `Element`, `JsComponent`, `css=`/`js=` with the user CSS in
   `@layer user`.
-- **Tests**: `Tester` without a window, 2443 tests in the default run and 60 in the native window (headless by default), which also measure fast typing
+- **Tests**: `Tester` without a window, 2502 tests in the default run and 67 in the native window (headless by default), which also measure fast typing
   (30 keys in a row, correct text and cursor, no late echo), memory (2000 clicks: +94 KB in Python,
   stable DOM) and
   latency.
