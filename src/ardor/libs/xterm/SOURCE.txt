@@ -1,0 +1,9 @@
+Files copied unmodified from the npm tarballs (tarball sha512 checked against `npm view <pkg>@<ver> dist.integrity`):
+
+@xterm/xterm 5.5.0 (MIT)
+  integrity sha512-hqJHYaQb5OptNunnyAnkHyM8aCjZ1MEIDTQu1iIbbTD/xops91NB5yq1ZK/dC2JDbVWtF23zUtl9JE2NqwT87A==
+  lib/xterm.js -> xterm.js, css/xterm.css -> xterm.css, LICENSE -> LICENSE
+
+@xterm/addon-fit 0.10.0 (MIT)
+  integrity sha512-UFYkDm4HUahf2lnEyHvio51TNGiLK66mqP2JoATy7hRZeXaGMRDr00JiSF7m63vR5WKATF605yEggJKsw0JpMQ==
+  lib/addon-fit.js -> addon-fit.js

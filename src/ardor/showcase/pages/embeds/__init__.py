@@ -3,9 +3,11 @@
 from . import (
     map,
     mermaid,
+    terminal,
 )
 
 __all__ = [
     "map",
     "mermaid",
+    "terminal",
 ]

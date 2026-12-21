@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
-from ardor import Field, Marker, State, toast
+from ardor import Field, Marker, State, every, stop_every, terminal_clear, terminal_write, toast
+
+from .terminal_shell import BANNER, PROMPT, answer
 
 SAMPLE = "graph TD\n    Python --> ardor\n    ardor --> Window"
+LEVELS = (("INFO", "36"), ("INFO", "36"), ("INFO", "32"), ("WARN", "33"), ("INFO", "36"), ("ERROR", "31"))
+STREAM_EVERY_S = 0.25
 STOPS = (Marker(40.7580, -73.9855, "Times Square"), Marker(40.7829, -73.9654, "Central Park"))
 
 
@@ -27,3 +31,53 @@ class EmbedsState(State):
     def clear_stops(self) -> None:
         self.stops = ()
         self.last = "No points. Click the map to mark one."
+
+    # Terminal demos
+    greeted: bool = False
+    line: str = ""
+    streaming: bool = False
+    ticks: int = 0
+
+    def echo_resized(self, cols: int, rows: int) -> None:
+        """Fires once the terminal is on screen: the greeting is written only the first time."""
+        if not self.greeted:
+            self.greeted = True
+            terminal_write("echo", BANNER)
+
+    def echo_typed(self, data: str) -> None:
+        for char in data:
+            if char == "\r":
+                reply = answer(self.line)
+                self.line = ""
+                terminal_write("echo", "\r\n" + reply + PROMPT)
+            elif char == "\x7f" and self.line:
+                self.line = self.line[:-1]
+                terminal_write("echo", "\b \b")
+            elif char.isprintable():
+                self.line += char
+                terminal_write("echo", char)
+
+    def stream_toggle(self) -> None:
+        self.streaming = not self.streaming
+        if self.streaming:
+            every(STREAM_EVERY_S, EmbedsState.stream_tick)
+        else:
+            stop_every(EmbedsState.stream_tick)
+
+    def stream_tick(self) -> None:
+        self.ticks += 1
+        level, color = LEVELS[self.ticks % len(LEVELS)]
+        stamp = f"\x1b[2m{self.ticks:05d}\x1b[0m"
+        terminal_write("stream", f"{stamp} \x1b[{color}m{level:<5}\x1b[0m request {self.ticks * 7 % 1000} done\r\n")
+
+    def say(self, key: str) -> None:
+        """Writes to the terminal with this key (two terminals, each addressed by its own key)."""
+        mark = {"left": "32", "right": "35"}[key]
+        terminal_write(key, f"\x1b[{mark}m{key}\x1b[0m: hello from the app\r\n")
+
+    def wipe(self, key: str) -> None:
+        terminal_clear(key)
+
+    def wipe_both(self) -> None:
+        terminal_clear("left")
+        terminal_clear("right")

@@ -1,0 +1,25 @@
+@layer components {
+  /* Terminal (xterm.js): the lib's css loads with it; the theme look and the box come from here */
+  .ui-terminal {
+    height: 16rem;
+    min-height: 6rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--background);
+    overflow: hidden;
+  }
+  .ui-terminal:focus-within {
+    border-color: var(--ring);
+    box-shadow: var(--ring-shadow);
+  }
+  .ui-terminal .xterm {
+    height: 100%;
+    padding: 0.5rem;
+  }
+  .ui-terminal-error {
+    margin: 0;
+    padding: 0.5rem 0.75rem;
+    font-size: 0.875rem;
+    color: var(--muted-foreground);
+  }
+}
