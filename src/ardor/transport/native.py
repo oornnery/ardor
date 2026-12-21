@@ -459,9 +459,9 @@ def run_native(
         driver = partial(_screenshot, path=Path(screenshot))
     if driver is None:
         # DevTools opens a remote debugging port on localhost: only on explicit request, not with every --dev
-        webview.start(gui=gui, debug=app.dev and os.environ.get("ARDOR_DEVTOOLS") == "1")
+        webview.start(gui=gui, debug=app.dev and os.environ.get("ARDOR_DEVTOOLS") == "1", icon=app.icon)
     else:
-        webview.start(driver, (transport,), gui=gui)
+        webview.start(driver, (transport,), gui=gui, icon=app.icon)
     session.stop()
     return session.state
 

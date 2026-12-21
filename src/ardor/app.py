@@ -159,6 +159,7 @@ class App[S: State]:
         confirm_close: bool = False,
         tray: Tray | None = None,
         close_to_tray: bool = False,
+        icon: str | PathLike[str] | None = None,
         size: tuple[int, int] = (1100, 720),
         min_size: tuple[int, int] = (480, 360),
         frameless: bool = False,
@@ -206,6 +207,10 @@ class App[S: State]:
         if tray is not None and not isinstance(tray, Tray):
             raise TypeError(f"tray= takes a Tray, got {tray!r}")
         self.tray = tray  # the system tray icon (Linux with Qt only); see `Tray`
+        if icon is not None and not Path(icon).is_file():
+            raise ValueError(f"icon= takes the path of an image file, got {str(icon)!r}")
+        # the window and taskbar icon: .ico on Windows, .png elsewhere (Qt also reads .svg); None keeps the default
+        self.icon = None if icon is None else str(Path(icon).resolve())
         self.close_to_tray = close_to_tray  # the window's X hides it while the tray is up; `quit_app()` really quits
         self.size = size
         self.min_size = min_size
