@@ -125,7 +125,7 @@ def table_view(ctx: Ctx) -> Node:
     rows = [{**{f.name: f.grid_value(r.values.get(f.name)) for f in shown}, "id": r.key} for r in ctx.recs]
     grid = DataGrid(
         rows,
-        [f.grid_column() for f in shown],
+        [f.grid_column([r.values.get(f.name) for r in ctx.recs]) for f in shown],
         on_edit=ctx.on_change,
         on_open=ctx.on_open,
         label=ctx.label,

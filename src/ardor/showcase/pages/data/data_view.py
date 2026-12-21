@@ -71,8 +71,8 @@ def data_view_links(s):
             DataField("team", type="relation", to=PEOPLE, to_label="name", many=True, width=130),
             DataField("roles", type="rollup", relation="team", field="role", fn="list", width=130),
             DataField("hours", type="number", width=70),
-            DataField("rate", type="money", width=70),
-            DataField("total", type="formula", formula=text, width=90),
+            DataField("rate", type="money", width=90),
+            DataField("total", type="formula", formula=text, format="money", width=110),
         ),
         on_change=DatabaseState.change_work,
         label="Work items",
@@ -85,7 +85,7 @@ def data_view_links(s):
             DataField("items", type="rollup", reverse=(db.work, "project"), fn="count", width=80),
             DataField("hours", type="rollup", reverse=(db.work, "project"), field="hours", fn="sum", width=80),
             DataField("average", type="rollup", reverse=(db.work, "project"), field="hours", fn="avg", width=90),
-            DataField("cost", type="formula", formula="round(hours * 55)", width=90),
+            DataField("cost", type="formula", formula="round(hours * 55)", format="money", width=110),
         ),
         on_change=DatabaseState.change_projects,
         label="Projects",
@@ -123,7 +123,8 @@ def data_view(s):
             "Projects and tasks",
             "A relation shows the linked rows as tags and edits them in a searchable picker. A rollup sums up "
             "the linked rows (`roles` lists, `hours` of a project adds its items). The Total column is a formula "
-            "you type: a wrong one shows why, and a row it cannot compute shows `#ERR`.",
+            "you type: a wrong one shows why, and a row it cannot compute shows `#ERR`. Numbers a rollup or formula "
+            'computes go right, and `format="money"` shows Total and Cost as money.',
             width=56,
         ),
         demo(
@@ -135,7 +136,8 @@ def data_view(s):
         props={
             "rows": "Dicts or objects with a unique `row_key` field.",
             "fields": "List of `DataField(name, label, type, ...)`: text, number, money, date, checkbox, select, "
-            "multiselect, relation, rollup and formula.",
+            "multiselect, relation, rollup and formula. `money` shows as `R$ 1.234,50` in every view; a rollup or "
+            "formula takes `format` (`number`, `money`, `percent`) for its result.",
             "views": "List of `ViewSpec(kind, group_by, cover, date, fields)`, one per kind.",
             "view": "The kind shown now: a state field, or a text with `on_view(state, kind)`.",
             "query": "A `DataQuery` (search, filters, sort, group): a state field, or a value with "

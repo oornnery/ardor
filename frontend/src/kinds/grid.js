@@ -194,7 +194,7 @@ function gridRowEl(el, row, r) {
   check.append(box);
   rowEl.append(check);
   const cells = el._cols.map((col, c) => {
-    const cell = UI.h("div", `ui-grid-cell type-${col.type}`);
+    const cell = UI.h("div", `ui-grid-cell type-${col.type}${col.align ? ` align-${col.align}` : ""}`);
     cell.setAttribute("role", "gridcell");
     cell.setAttribute("aria-colindex", String(c + 2));
     cell.setAttribute("aria-selected", "false");
