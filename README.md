@@ -286,12 +286,18 @@ as `tar.gz`. Packaging on Windows and macOS was not tested.
 
 ## Agent skill
 
-[`skills/ardor/SKILL.md`](skills/ardor/SKILL.md) teaches a coding agent the model, the component map and how to
-check an app headless. Install it with:
+[skills/ardor/](skills/ardor/SKILL.md) is an [Agent Skill](https://agentskills.io): it teaches an agent such as Claude Code to write ardor apps, with the model (state, view, handlers, effects), the component map and how to check an app without opening a window. The agent loads it by itself when a task mentions ardor or a desktop UI in Python.
+
+Install it with [`skills`](https://github.com/vercel-labs/skills), which finds it in this repository and links it to the agents you pick (Claude Code, Codex, Cursor and others):
 
 ```bash
-npx skills add oornnery/ardor
+npx skills add oornnery/ardor        # this project
+npx skills add oornnery/ardor -g     # your user: every project
 ```
+
+`-a claude-code` picks the agent without asking. Without Node, copy the folder yourself: `skills/ardor/` goes to `~/.claude/skills/` (every project) or to `.claude/skills/` in one project. In the Claude app, zip the `ardor` folder and upload the zip where you manage skills.
+
+The skill writes code for the library, so install it too (`pip install 'pyardor[qt]'`) where that code will run.
 
 ## Font
 
