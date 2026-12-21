@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from datetime import date
 
 from ardor import (
@@ -13,12 +14,19 @@ from ardor import (
     RowChange,
     State,
     TableState,
+    background,
     toast,
 )
 
 from .database_samples import EVENTS, FORMULA, PROJECTS, WORK
 from .database_samples import TASKS as DB_TASKS
 from .samples import BOOT_LOG, TASKS, Order, Task, make_orders
+
+
+def _slow_load(node: str) -> str:
+    """Stands in for a disk or network read."""
+    time.sleep(0.8)
+    return node
 
 
 class DataState(State):
@@ -36,6 +44,9 @@ class DataState(State):
     log: tuple[str, ...] = BOOT_LOG
     expanded: tuple[str, ...] = ("src", "app")
     tree_sel: str | None = "views"
+    lazy_open: tuple[str, ...] = ()
+    lazy_loading: tuple[str, ...] = ()
+    lazy_loaded: tuple[str, ...] = ()
 
     def pick(self, row: Order) -> None:
         self.picked = row.number
@@ -67,6 +78,16 @@ class DataState(State):
 
     def pick_node(self, node: str) -> None:
         self.tree_sel = node
+
+    def lazy_toggle(self, node: str, open_: bool) -> None:
+        self.lazy_open = (*(n for n in self.lazy_open if n != node), *((node,) if open_ else ()))
+        if open_ and node not in self.lazy_loaded and node not in self.lazy_loading:
+            self.lazy_loading = (*self.lazy_loading, node)
+            background(_slow_load, node, on_done=DataState.lazy_done, key=("lazy-tree", node))
+
+    def lazy_done(self, node: str) -> None:
+        self.lazy_loading = tuple(n for n in self.lazy_loading if n != node)
+        self.lazy_loaded = (*self.lazy_loaded, node)
 
 
 class GridState(State):
