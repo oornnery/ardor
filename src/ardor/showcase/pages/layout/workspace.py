@@ -78,6 +78,21 @@ def workspace_read_only(s):
     )
 
 
+def workspace_flush(s):
+    yield Workspace(
+        s.workspace.layout,
+        Markdown(NOTES, key="notes"),
+        Text("A list lives here.", key="todo"),
+        Text("A table lives here.", key="table"),
+        Text("A chart lives here.", key="chart"),
+        tabs=DOCS.values(),
+        variant="flush",
+        tab_height="3rem",
+        height=80,
+        width="100%",
+    )
+
+
 @docs("layout", "Workspace")
 def workspace(s):
     yield page(
@@ -98,6 +113,13 @@ def workspace(s):
             width=56,
         ),
         demo(workspace_read_only, "Read only", "Without `on_change` the tabs do not react.", width=56),
+        demo(
+            workspace_flush,
+            "Flush, taller tabs",
+            '`variant="flush"` drops the border and the radius, for a workspace that sits inside a frame of its own; '
+            '`tab_height="3rem"` makes the tab strip taller.',
+            width=56,
+        ),
         props={
             "layout": "A `WorkspaceLayout(root)`: `root` is a `WorkspacePane(tabs, active)`, a "
             "`WorkspaceSplit(direction, children, sizes)` of panes and splits, or None. "
@@ -109,6 +131,8 @@ def workspace(s):
             "keep_alive": "True keeps the documents of inactive tabs mounted but hidden, so scroll, caret and undo "
             "survive a tab switch. Off by default: every open document is built and sent on each change. "
             "`WorkspaceTab(keep_alive=...)` sets it for one document.",
+            "variant": '`"card"` (default) or `"flush"`: no border and no radius.',
+            "tab_height": "Height of the tab strip: px, or a CSS length like `2rem` (default `2.25rem`).",
             "empty": "Text shown when no document is open.",
             "label": "Name of the tab strips for screen readers.",
         },

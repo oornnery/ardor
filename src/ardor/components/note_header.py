@@ -4,12 +4,13 @@ from __future__ import annotations
 
 from typing import Any
 
-from ..l10n import t
+from ..l10n import pick, t
 from ..tree import Node, Text
 from ._validate import Handler
 from .content import Heading, Image
 from .emoji import EmojiPicker, check_emoji
 from .form import Button, Input
+from .groups import _css_length
 from .layout import Column, Row
 
 __all__ = ["COVER_ACTIONS", "NoteHeader"]
@@ -51,6 +52,11 @@ class NoteHeader(Column):
     - `on_cover(state, action)`: "Change cover" and "Remove" buttons appear on the cover while the pointer is over it
       or the keyboard is in it; `action` is `"change"` or `"remove"` and the app does it (a file dialog, say).
 
+    `placeholder` is the title shown while it is empty (default: "Untitled" from the catalogue, `note.untitled`).
+    `inset` (px, or a CSS length like `"3.25rem"`) pads the icon, title and children from the left so they line up
+    with the text of a `BlockEditor` placed under the header: use its `gutter`, or leave `inset` out and set the
+    CSS variable `--blocks-gutter` on a container of both (`css={"--blocks-gutter": "2rem"}`), which they both read.
+
     This is not `PageHeader`, the title bar with actions of an app page.
     """
 
@@ -63,23 +69,28 @@ class NoteHeader(Column):
         on_title: Handler | None = None,
         on_icon: Handler | None = None,
         on_cover: Handler | None = None,
+        placeholder: str | None = None,
+        inset: float | str | None = None,
         **props: Any,
     ) -> None:
         if not isinstance(title, str) or len(title) > MAX_TITLE:
             raise ValueError(f"NoteHeader: the title is a text up to {MAX_TITLE} characters")
         if icon:
             check_emoji(icon)
+        untitled = pick(placeholder, "note.untitled")
+        if inset is not None:  # lines the title up with the text of a `BlockEditor` (its `gutter`)
+            props["css"] = {**props.get("css", {}), "--note-inset": _css_length(inset, "NoteHeader: inset")}
         name: Node = (
             Input(
                 title,
                 on_change=on_title,
-                placeholder=t("whiteboard.untitled"),
+                placeholder=untitled,
                 max_length=MAX_TITLE,
                 debounce=400,
                 cls="ui-note-title",
             )
             if on_title
-            else Heading(title or t("whiteboard.untitled"), level=1, cls="ui-note-title")
+            else Heading(title or untitled, level=1, cls="ui-note-title")
         )
         body = Column(_icon(icon, on_icon), name, *children, gap=2, cls="ui-note-body")
         super().__init__(

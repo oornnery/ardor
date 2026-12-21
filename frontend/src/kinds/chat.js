@@ -37,7 +37,8 @@ const chatFiles = (list) =>
 
 UI.kind("chat", {
   create(node) {
-    const el = UI.h("div", "ui-chat");
+    const el = UI.h("div", `ui-chat${node.p.variant === "flush" ? " flush" : ""}`);
+    if (node.p.max_width) el.style.setProperty("--chat-max-width", node.p.max_width);
     el.setAttribute("role", "log");
     el.setAttribute("aria-live", "polite");
     el.tabIndex = 0;
@@ -204,7 +205,7 @@ function chatSlot(blocks, actions) {
 UI.kind("chat-message", {
   create(node) {
     const p = node.p;
-    const el = UI.h("div", `ui-chat-message ${p.role}`);
+    const el = UI.h("div", `ui-chat-message ${p.role}${p.actions_visible === "always" ? " actions-always" : ""}`);
     const avatar = chatAvatar(p);
     if (avatar) el.append(avatar);
     const body = UI.h("div", "ui-chat-body");

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from ardor import Button, Chat, ChatInput, ChatMessage, ChatSuggestions, ChatThinking, ChatTool, Column, Text
 
-from ...components import demo, page
+from ...components import FRAME, demo, page
 from ...registry import docs
 from .samples import BOT
 from .state import ChatState
@@ -87,6 +87,16 @@ def chat_empty(s):
     yield Text(f"Picked: {s.chat.picked}" if s.chat.picked else "No suggestion picked", tone="muted")
 
 
+def chat_flush(s):
+    with Column(height=60, width="100%", css=FRAME), Chat(variant="flush", max_width="22rem"):
+        yield ChatMessage("Does the column stay in the middle?", role="user")
+        yield ChatMessage(
+            "Yes: `max_width` caps the messages and centres them, and `flush` leaves the border to the container.",
+            name=BOT,
+            avatar=True,
+        )
+
+
 @docs("chat", "Chat")
 def chat_page(s):
     yield page(
@@ -108,9 +118,19 @@ def chat_page(s):
             width=44,
         ),
         demo(chat_empty, "Empty and suggestions", "`empty=` and a `ChatSuggestions` show with no messages.", width=36),
+        demo(
+            chat_flush,
+            "Flush and narrow column",
+            '`variant="flush"` has no border or radius and fills its container; `max_width` caps the message column '
+            "and centres it, as chat apps do.",
+            width=56,
+        ),
         props={
             "empty": "Text shown while there are no messages.",
             "height": "Height of the area: a scale number or CSS.",
+            "variant": '`"card"` (default), with a border and rounded corners, or `"flush"`, with neither, filling '
+            "its container.",
+            "max_width": "Caps the message column and centres it: px, or a CSS length like `48rem`.",
             "ChatSuggestions(*texts)": "Suggestion chips: each text becomes a button.",
             "ChatSuggestions on_pick": "Handler that receives the clicked text (one of those offered).",
         },

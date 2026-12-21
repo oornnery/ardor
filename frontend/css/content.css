@@ -343,10 +343,14 @@
     font: inherit;
     white-space: pre;
   }
+  /* a header row over the code holds the language and the copy button, so the text never runs under them */
+  .ui-code-block > .ui-code {
+    padding-top: 2.5rem;
+  }
   .ui-code-lang {
     position: absolute;
     top: 0.375rem;
-    right: 2.5rem;
+    left: 1rem;
     color: var(--muted-foreground);
     font: var(--text-xs) / 1.75rem var(--font-mono); /* the copy button's height, so both sit on the same line */
   }

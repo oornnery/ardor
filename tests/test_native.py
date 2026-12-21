@@ -138,3 +138,15 @@ def test_showcase_terminal_runs_a_real_shell():
 
 def test_page_formats_numbers_money_dates_and_times_like_python_in_every_preset_and_zone():
     assert run("l10n")["cases"] > 1000
+
+
+def test_flush_chat_centres_its_column_and_custom_actions_hide_until_hover():
+    run("look-page")
+
+
+def test_ctrl_u_and_highlight_write_marks_and_the_create_row_inserts_the_new_link():
+    run("look-blocks")
+
+
+def test_a_suggestion_path_shows_muted_in_the_page_list():
+    run("look-path")

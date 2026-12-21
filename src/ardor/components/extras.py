@@ -86,7 +86,8 @@ class DescriptionList(Node):
 
     `DescriptionList({"Name": "Ann", "Plan": "Pro"}, orientation="vertical")`
 
-    `orientation="horizontal"` (default) puts the label beside the value; "vertical" stacks them.
+    `orientation="horizontal"` (default) puts the label beside the value; "vertical" stacks them. A value is text
+    or a component (`{"Status": Badge("Active"), "Owner": Text("Ann", cls="font-bold")}`), shown in its place.
     """
 
     kind = "description-list"
@@ -101,7 +102,14 @@ class DescriptionList(Node):
         if orientation not in ("horizontal", "vertical"):
             raise ValueError(f"DescriptionList: orientation must be 'horizontal' or 'vertical', got {orientation!r}")
         pairs = items.items() if isinstance(items, Mapping) else items
-        super().__init__(items=[[str(k), str(v)] for k, v in pairs], orientation=orientation, **props)
+        rows = [(str(k), v) for k, v in pairs]
+        parts = [v for _, v in rows if isinstance(v, Node)]  # a component value is a child: the page puts it in its row
+        super().__init__(
+            *parts,
+            items=[[k, None if isinstance(v, Node) else str(v)] for k, v in rows],
+            orientation=orientation,
+            **props,
+        )
 
 
 # ---------------------------------------------------------------- RelativeTime

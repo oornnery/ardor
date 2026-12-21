@@ -3,6 +3,12 @@
   .ui-block-text s {
     text-decoration-thickness: 1px;
   }
+  .ui-block-text mark {
+    padding: 0 0.125rem;
+    border-radius: calc(var(--radius) - 6px);
+    background: color-mix(in oklab, var(--warning) 30%, transparent);
+    color: inherit;
+  }
   .ui-block-tone.t-muted {
     color: var(--muted-foreground);
   }
@@ -79,6 +85,9 @@
   }
   .ui-blocks-bar-strike {
     text-decoration: line-through;
+  }
+  .ui-blocks-bar-underline {
+    text-decoration: underline;
   }
 
   /* page preview card: the HoverCard look, wider, with the Markdown of the page */

@@ -57,15 +57,40 @@ UI.kind("banner", {
 
 // ---------------------------------------------------------------- DescriptionList
 
+/** The component values (children, in order) go one to each row without text: `place` puts them there again. */
+function dlSlot(holes) {
+  const live = (kids) => kids.filter((k) => UI.els.get(Number(k.dataset.id)) === k);
+  let kids = [];
+  const place = (next) => {
+    kids = next;
+    for (const [i, dd] of holes.entries()) dd.replaceChildren(...(kids[i] ? [kids[i]] : []));
+  };
+  return {
+    get children() {
+      return live(kids);
+    },
+    append: (el) => place([...live(kids).filter((k) => k !== el), el]),
+    insertBefore(el, ref) {
+      const rest = live(kids).filter((k) => k !== el);
+      const at = rest.indexOf(ref);
+      rest.splice(at < 0 ? rest.length : at, 0, el);
+      place(rest);
+    },
+  };
+}
+
 UI.kind("description-list", {
-  leaf: true,
   create(node) {
     const el = UI.h("dl", `ui-dl ${node.p.orientation === "vertical" ? "vertical" : ""}`);
+    const holes = [];
     for (const [term, value] of node.p.items || []) {
       const row = UI.h("div", "ui-dl-row");
-      row.append(UI.h("dt", "ui-dl-term", term), UI.h("dd", "ui-dl-desc", value));
+      const desc = UI.h("dd", "ui-dl-desc", value);
+      if (value == null) holes.push(desc);
+      row.append(UI.h("dt", "ui-dl-term", term), desc);
       el.append(row);
     }
+    el._slot = dlSlot(holes);
     return el;
   },
 });

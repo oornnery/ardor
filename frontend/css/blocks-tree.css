@@ -67,7 +67,7 @@
   .ui-block-cols {
     display: grid;
     grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr));
-    gap: 0.5rem 3.25rem; /* the gap holds the handles of the next column */
+    gap: 0.5rem var(--blocks-gutter, 3.25rem); /* the gap holds the handles of the next column */
     padding: 0.25rem 0;
   }
   .ui-block-cols > .ui-block-kids {

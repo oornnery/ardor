@@ -22,6 +22,7 @@ from .chat_tools import ChatToolOption, tools_menu
 from .content import _initials
 from .extras import _accepted
 from .form import Handler
+from .groups import _css_length
 from .markdown import render_markdown
 from .overlay import _clean_query
 
@@ -116,14 +117,27 @@ class Chat(Node):
     """Scrollable conversation: sticks to the end when a message arrives or the last text grows, unless the user
     has scrolled up (then a button to jump to the end appears); a new user message always scrolls to the
     end. `empty` is the text shown with no messages (together with a `ChatSuggestions`, if any).
+    `variant="flush"` drops the border and the radius and fills its container (default "card"); `max_width=` (px,
+    or a CSS length like `"48rem"`) caps the message column and centres it.
 
     `Chat(ChatMessage("Hi", role="user"), ChatMessage("Hello!"), height=60)` or `with Chat(): yield
     ChatMessage(...)`."""
 
     kind = "chat"
 
-    def __init__(self, *messages: Any, empty: str | None = None, **props: Any) -> None:
-        super().__init__(*messages, empty=empty, **props)
+    def __init__(
+        self,
+        *messages: Any,
+        empty: str | None = None,
+        variant: Literal["card", "flush"] = "card",
+        max_width: float | str | None = None,
+        **props: Any,
+    ) -> None:
+        if variant not in ("card", "flush"):
+            raise ValueError(f"Chat: variant must be 'card' or 'flush', got {variant!r}")
+        super().__init__(
+            *messages, empty=empty, variant=variant, max_width=_css_length(max_width, "Chat: max_width"), **props
+        )
 
 
 def _plain(text: str) -> str:
@@ -148,7 +162,9 @@ class ChatMessage(Node):
     Ready-made actions, below the message (on hover/focus; always visible on the last): `on_copy=True` copies the text
     without going to Python; `on_retry` (no data); `on_edit` (only `role="user"`: the bubble becomes a field, Enter
     confirms and the handler receives the new text, Esc cancels); `on_feedback` receives "up" or "down" and
-    `feedback=` marks the current one. `ChatSources` below the text lists the sources."""
+    `feedback=` marks the current one. `ChatSources` below the text lists the sources.
+    `actions_visible="hover"` (default) shows the loose actions like the ready-made ones; `"always"` keeps them
+    all showing."""
 
     kind = "chat-message"
 
@@ -172,8 +188,11 @@ class ChatMessage(Node):
         on_edit: Handler | None = None,
         on_feedback: Handler | None = None,
         feedback: Literal["up", "down"] | None = None,
+        actions_visible: Literal["hover", "always"] = "hover",
         **props: Any,
     ) -> None:
+        if actions_visible not in ("hover", "always"):
+            raise ValueError(f"ChatMessage: actions_visible must be 'hover' or 'always', got {actions_visible!r}")
         if role not in _ROLES:
             raise ValueError(f"ChatMessage: role must be 'user', 'assistant' or 'system', got {role!r}")
         if not isinstance(markdown, bool):
@@ -210,6 +229,7 @@ class ChatMessage(Node):
             edit=bool(on_edit) or None,
             rate=bool(on_feedback) or None,
             feedback=feedback,
+            actions_visible=actions_visible if actions_visible != "hover" else None,
             **props,
         )
         if key is not None and streaming:  # a rebuilt streaming message asks for the text `chat_append` added

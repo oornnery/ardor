@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 from ardor import Block, BlockChange, State, blocks_to_markdown
 
 from .samples import DOC, FILES, GUIDE, NOTES, PAGES, SHARED, SYNCED, WIKI, ZOOM
@@ -12,7 +14,8 @@ class BlocksState(State):
     markdown: str = ""
     changes: int = 0
     notes: tuple[Block, ...] = NOTES
-    shown_pages: tuple[tuple[str, ...], ...] = PAGES
+    all_pages: tuple[tuple[str | None, ...], ...] = PAGES
+    shown_pages: tuple[tuple[str | None, ...], ...] = PAGES
     opened: str = ""
     guide: tuple[Block, ...] = GUIDE
     outline_pick: str = ""
@@ -40,7 +43,15 @@ class BlocksState(State):
 
     def find_page(self, text: str) -> None:
         text = text.lower()
-        self.shown_pages = tuple(p for p in PAGES if text in p[0] or text in p[1].lower())
+        self.shown_pages = tuple(p for p in self.all_pages if text in str(p[0]) or text in str(p[1]).lower())
+
+    def create_page(self, title: str) -> tuple[str, str]:
+        """The "Create" row of `[[`: makes the page and tells the editor its id and title."""
+        title = title.strip()
+        page_id = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-") or "page"
+        self.all_pages = (*self.all_pages, (page_id, title, None, "Inbox"))
+        self.shown_pages = self.all_pages
+        return page_id, title
 
     def open_page(self, page_id: str) -> None:
         self.opened = page_id

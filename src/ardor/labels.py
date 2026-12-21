@@ -61,6 +61,7 @@ CATALOGUE: dict[str, Label] = {
     "blocks.column_of": "Column {at} of {total}",
     "blocks.columns_count": "Number of columns",
     "blocks.copy_sync": "Copy and sync",
+    "blocks.create_link": "Create “{query}”",
     "blocks.delete": "Delete",
     "blocks.document": "Document",
     "blocks.document_help": "Document (Esc, Esc, then Tab leave the editor)",
@@ -201,6 +202,8 @@ CATALOGUE: dict[str, Label] = {
     "chat.tool_input": "Input",
     "chat.tool_output": "Output",
     "chat.versions": "Answer versions",
+    # ---- code
+    "code.copy": "Copy code",
     # ---- code_editor
     "code_editor.label": "Code editor",
     # ---- color
@@ -326,8 +329,10 @@ CATALOGUE: dict[str, Label] = {
     "format.colour": "Text colour",
     "format.italic": "Italic (Ctrl+I)",
     "format.link": "Link (Ctrl+K)",
+    "format.highlight": "Highlight",
     "format.link_text": "Link",
     "format.strike": "Strikethrough",
+    "format.underline": "Underline (Ctrl+U)",
     # ---- gallery
     "gallery.label": "Gallery",
     # ---- gantt
@@ -404,6 +409,7 @@ CATALOGUE: dict[str, Label] = {
     "note.change_cover": "Change cover",
     "note.cover": "Cover",
     "note.remove": "Remove",
+    "note.untitled": "Untitled",
     # ---- otp
     "otp.digit": "Digit {at} of {total}",
     # ---- outline
@@ -419,6 +425,7 @@ CATALOGUE: dict[str, Label] = {
     "palette.label": "Search commands",
     "palette.placeholder": "Search...",
     "palette.search": "Search",
+    "palette.use": 'Use "{query}"',
     # ---- pdf
     "pdf.controls": "PDF controls",
     "pdf.error.invalid": "The file is not a valid PDF.",
@@ -447,6 +454,7 @@ CATALOGUE: dict[str, Label] = {
     "relative.now": "now",
     "relative.years": {"one": "{count} year", "other": "{count} years"},
     # ---- search
+    "search.count": {"one": "{count} result", "other": "{count} results"},
     "search.empty": "No results.",
     "search.label": "Search results",
     # ---- select
@@ -520,6 +528,8 @@ CATALOGUE: dict[str, Label] = {
     "transfer.empty": "Empty",
     "transfer.nothing_found": "Nothing found",
     "transfer.search_in": "Search in {title}",
+    # ---- tree
+    "tree.row_actions": "Actions for {label}",
     # ---- transport
     "transport.send_failed": "Could not send the change",
     # ---- upload

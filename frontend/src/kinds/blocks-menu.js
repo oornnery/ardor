@@ -41,20 +41,26 @@ function blocksMenuItems(query) {
   );
 }
 
-/** The pages (`[[`) or people and items (`@`) that match `query`; the app's own search is trusted as it is. */
+/** The pages (`[[`) or people and items (`@`) that match `query`; the app's own search is trusted as it is. With
+ * `on_create_link`, a last row offers to create the page when no entry is called what was typed. */
 function blocksPickItems(p, kind, query) {
   const all = (kind === "page" ? p.pages : p.mentions) || [];
   const q = blocksPlain(query);
   const shown = p[`search_${kind}s`]
     ? all
     : all.filter((i) => blocksPlain(`${i.name} ${i.description || ""}`).includes(q));
-  return shown.map((i) => ({
+  const items = shown.map((i) => ({
     key: i.name,
     label: kind === "page" ? i.description || i.name : `@${i.name}`,
     hint: kind === "page" ? (i.description ? i.name : "") : i.description || "",
+    path: i.path,
     icon: i.icon,
     glyph: kind === "page" ? "↗" : "@",
   }));
+  const typed = query.trim();
+  if (kind === "page" && p.creates_pages && typed && !items.some((i) => blocksPlain(i.label) === blocksPlain(typed)))
+    items.push({ create: typed, label: UI.t("blocks.create_link", { query: typed }), glyph: "+" });
+  return items;
 }
 
 /** What the caret is after: `{ kind, query, start }` for "/", "[[" or "@" (`start` = text offset of the trigger). */
@@ -67,7 +73,7 @@ function blocksTrigger(el, t, b) {
   before.setEnd(r.startContainer, r.startOffset);
   const plain = before.toString();
   const p = el._node.p;
-  const page = p.pages || p.search_pages ? BLOCKS_PAGE_TOKEN.exec(plain) : null;
+  const page = p.pages || p.search_pages || p.creates_pages ? BLOCKS_PAGE_TOKEN.exec(plain) : null;
   const who = p.mentions || p.search_mentions ? BLOCKS_MENTION_TOKEN.exec(plain) : null;
   const hit = page || who;
   if (!hit) return null;
@@ -127,6 +133,13 @@ function blocksMenuCheck(el, t, b) {
   t.setAttribute("aria-controls", el._panel.id);
 }
 
+/** A muted path that loses its start when it does not fit (`<bdi>` keeps the slashes where they are). */
+function blocksPathLabel(path) {
+  const span = UI.h("span", "ui-blocks-path");
+  span.append(UI.h("bdi", "", path));
+  return span;
+}
+
 function blocksMenuDraw(el) {
   const m = el._menu;
   el._panel.replaceChildren(
@@ -139,6 +152,7 @@ function blocksMenuDraw(el) {
       const glyph = UI.h("span", "ui-blocks-glyph", it.icon ? "" : it.glyph);
       if (it.icon) glyph.append(UI.icon(it.icon, 16));
       item.append(glyph, UI.h("span", "ui-menu-text", it.label));
+      if (it.path) item.append(blocksPathLabel(it.path));
       if (it.hint) item.append(UI.h("span", "ui-menu-shortcut", it.hint));
       item.addEventListener("pointerdown", (ev) => ev.preventDefault()); // focus stays in the text
       item.addEventListener("pointerenter", () => {
@@ -166,6 +180,11 @@ function blocksMenuPaint(el) {
 function blocksMenuPick(el, item) {
   const m = el._menu;
   const b = el._blocks[blocksFind(el, m.id)];
+  if (item.create) {
+    el._making = { t: m.t, start: m.hit.start };
+    blocksMenuClose(el);
+    return UI.emit(el._node.id, "create_link", item.create);
+  }
   if (m.hit.kind !== "type") {
     blocksMenuClose(el);
     return blocksInsertRef(el, m.t, m.hit, item);
@@ -224,5 +243,15 @@ function blocksInsertRef(el, t, hit, item) {
   blocksInput(el, t);
 }
 
+/** The link Python made for `on_create_link`: it takes the place of the "[[query" if the caret is still after it. */
+function blocksLinkMade(el, { page, title }) {
+  const { t, start } = el._making || {};
+  el._making = null;
+  const sel = getSelection();
+  if (!t?.isConnected || !sel.rangeCount || !t.contains(sel.anchorNode)) return;
+  const hit = blocksTrigger(el, t, el._blocks[blocksFind(el, t.closest(".ui-block").dataset.id)]);
+  if (hit?.kind === "page" && hit.start === start) blocksInsertRef(el, t, hit, { key: page, label: title });
+}
+
 // used by other files: Biome looks at one file at a time and would flag them as unused
-UI.blocksMenu = { blocksMenuKey, blocksMenuKeyup };
+UI.blocksMenu = { blocksMenuKey, blocksMenuKeyup, blocksLinkMade };

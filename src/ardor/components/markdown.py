@@ -10,6 +10,8 @@ import html
 import re
 from collections.abc import Iterable
 
+from ..l10n import t
+
 
 def _words(text: str) -> str:
     return r"\b(?:" + "|".join(text.split()) + r")\b"
@@ -215,7 +217,7 @@ def code_block(text: str, lang: str = "", body: str | None = None) -> str:
     label = f'<span class="ui-code-lang">{html.escape(lang)}</span>' if lang else ""
     return (
         '<div class="ui-code-block">'
-        f'{label}<button type="button" class="ui-code-copy" aria-label="Copy code"></button>'
+        f'{label}<button type="button" class="ui-code-copy" aria-label="{html.escape(t("code.copy"))}"></button>'
         f'<pre class="ui-code"><code>{highlight(text, lang) if body is None else body}</code></pre></div>'
     )
 

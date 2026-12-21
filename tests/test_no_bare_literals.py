@@ -8,6 +8,7 @@ Regex-level scan of `frontend/src/kinds/*.js` for the places that show text: `.t
 
 from __future__ import annotations
 
+import ast
 import re
 from pathlib import Path
 
@@ -24,7 +25,7 @@ HELPER = re.compile(r"\bUI\.h\(")
 OPERAND = re.compile(rf"(?:^|[?:]|\|\||\?\?|\+)\s*({STRING})")
 LETTER = re.compile(r"[^\W\d_]")
 CALL = re.compile(r"[\w$.]+\(")
-HOLE = re.compile(r"\$\{\}")
+HOLE = re.compile(r"\$\{\d*\}")
 ESCAPE = re.compile(r"\\.")
 COMMENTS = re.compile(r"/\*.*?\*/|(?<![:\"'\w])//[^\n]*", re.S)
 
@@ -61,12 +62,14 @@ def _expression(text: str, start: int, stops: str) -> tuple[list[str], int]:
     return parts, i
 
 
-def _blank_holes(text: str) -> str:
-    """Every `${...}` of a template (nested strings and templates included) reduced to `${}`."""
+def _blank_holes(text: str, holes: list[str]) -> str:
+    """Every `${...}` of a template (nested strings and templates included) reduced to `${n}`; `holes[n]` keeps the
+    expression that was inside."""
     out, i = [], 0
     while (at := text.find("${", i)) != -1:
-        out.append(text[i:at] + "${}")
+        out.append(f"{text[i:at]}${{{len(holes)}}}")
         depth, i = 1, at + 2
+        start = i
         while i < len(text) and depth:
             c = text[i]
             if c in "\"'`":
@@ -74,6 +77,7 @@ def _blank_holes(text: str) -> str:
                 continue
             depth += (c == "{") - (c == "}")
             i += 1
+        holes.append(text[start : i - 1])
     return "".join(out) + text[i:]
 
 
@@ -95,18 +99,30 @@ def _bare(expr: str) -> list[str]:
     return found
 
 
+def _shown(expr: str, holes: list[str]) -> list[str]:
+    """The bare literals of a shown expression, and those inside the `${...}` holes of its templates (a count word
+    picked there is shown too)."""
+    found = _bare(expr)
+    for literal in re.findall(STRING, _strip_calls(expr)):
+        for n in re.findall(r"\$\{(\d+)\}", literal):
+            inner: list[str] = []
+            found += _shown(_blank_holes(holes[int(n)], inner), inner)
+    return found
+
+
 def scan(source: str) -> list[str]:
-    text = _blank_holes(COMMENTS.sub("", source))
+    holes: list[str] = []
+    text = _blank_holes(COMMENTS.sub("", source), holes)
     found: list[str] = []
     for m in ASSIGN.finditer(text):
-        found += _bare(_expression(text, m.end(), ";")[0][0])
+        found += _shown(_expression(text, m.end(), ";")[0][0], holes)
     for m in ATTR.finditer(text):
-        found += _bare(_expression(text, m.end(), ",")[0][0])
+        found += _shown(_expression(text, m.end(), ",")[0][0], holes)
     for m in HELPER.finditer(text):
         parts, _ = _expression(text, m.end(), ",")
         if len(parts) > 2:
-            found += _bare(parts[2])
-    return found
+            found += _shown(parts[2], holes)
+    return [re.sub(r"\$\{\d+\}", "${}", literal) for literal in found]
 
 
 def allowed() -> set[str]:
@@ -122,8 +138,9 @@ def test_scanner_finds_the_places_that_show_text():
     btn.setAttribute("aria-label", `Remove ${name}`);
     btn.setAttribute("data-x", "Plain");
     el.title = "×";
+    count.textContent = `${n} ${n === 1 ? "result" : "results"}`;
     """
-    assert scan(code) == ["Close", "Remove ${}", "Hello "]
+    assert scan(code) == ["Close", "result", "results", "Remove ${}", "Hello "]
 
 
 def test_no_page_text_is_a_bare_literal():
@@ -142,3 +159,39 @@ def test_no_page_text_is_a_bare_literal():
 def test_every_allowed_literal_is_still_in_use():
     seen = {text for path in KINDS.glob("*.js") for text in scan(path.read_text("utf-8"))}
     assert sorted(allowed() - seen) == []
+
+
+COMPONENTS = HERE.parent / "src" / "ardor" / "components"
+TEXT_PARAMS = re.compile(r"label|placeholder|title|empty|description|tooltip|caption|hint|name_text")
+PY_ATTR = re.compile(r"""<[a-z][^>"']*(?:aria-label|title|placeholder|alt)=\\?["'][^"'{}<>]*[A-Za-z]""")
+PY_ALLOWED = {("dataview_fields.py", "to_label")}  # `to_label="name"` is a field name, not text
+
+
+def _python_text_defaults() -> list[str]:
+    """A parameter that names visible text (`label`, `placeholder`...) with a string default: English in the code."""
+    found = []
+    for path in sorted(COMPONENTS.glob("*.py")):
+        for node in ast.walk(ast.parse(path.read_text("utf-8"))):
+            if not isinstance(node, ast.FunctionDef):
+                continue
+            args = node.args
+            pairs = [*zip(args.args[len(args.args) - len(args.defaults) :], args.defaults, strict=True)]
+            pairs += [(a, d) for a, d in zip(args.kwonlyargs, args.kw_defaults, strict=True) if d is not None]
+            for arg, default in pairs:
+                text = isinstance(default, ast.Constant) and isinstance(default.value, str) and default.value
+                if text and TEXT_PARAMS.search(arg.arg) and (path.name, arg.arg) not in PY_ALLOWED:
+                    found.append(f"{path.name}: {node.name}({arg.arg}={default.value!r})")
+    return found
+
+
+def test_no_component_parameter_defaults_to_english_text():
+    assert _python_text_defaults() == [], "a default text belongs in the catalogue (`pick(value, key)`)"
+
+
+def test_no_python_markup_carries_a_literal_label():
+    found = [
+        f"{path.name}: {m.group()}"
+        for path in sorted(COMPONENTS.glob("*.py"))
+        for m in PY_ATTR.finditer(path.read_text("utf-8"))
+    ]
+    assert found == [], "a label in HTML built by Python must come from `t(key)`"

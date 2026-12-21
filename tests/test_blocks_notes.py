@@ -1,5 +1,7 @@
 """BlockEditor: toggle, table, image, columns, inline marks, page links, mentions and the document helpers."""
 
+from collections.abc import MutableMapping
+
 import pytest
 
 from ardor import App, Block, BlockEditor, State, block_links, block_outline, blocks_to_markdown, markdown_to_blocks
@@ -54,7 +56,6 @@ def raw(**kw):
     "bad",
     [
         raw(type="toggle", open="yes"),
-        raw(open=True),  # only a toggle opens
         raw(type="table", rows=[]),
         raw(type="table", rows=[["a"], ["b", "c"]]),  # rows of different length
         raw(type="table", rows=[["a"]] * (MAX_ROWS + 1)),
@@ -81,6 +82,23 @@ def test_invalid_new_blocks_are_refused(bad):
     t = make()
     send(t, [bad])
     assert t.state.doc == DOC
+
+
+def test_open_on_a_block_that_cannot_fold_is_dropped_not_refused():
+    t = make()
+    send(t, [*wire(DOC), raw(id="p", open=True), raw(id="q", type="bullet", open=False)])
+    assert [(b.id, b.open) for b in t.state.doc[-2:]] == [("p", False), ("q", False)]
+    assert t.state.doc[0].open  # the toggle keeps its own
+
+
+def test_block_fields_lists_the_types_that_may_set_each_field():
+    from ardor import BLOCK_FIELDS
+
+    assert BLOCK_FIELDS["open"] == ("toggle",)
+    assert "checked" in BLOCK_FIELDS
+    assert not isinstance(BLOCK_FIELDS, MutableMapping)
+    with pytest.raises(ValueError, match="only applies"):
+        Block("p", "paragraph", open=True)
 
 
 def test_children_must_name_a_container_and_a_real_column():

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, fields
+from types import MappingProxyType
 from typing import Any, Literal
 
 from .blocks_inline import check_inline, inline_links, inline_plain
@@ -92,7 +93,9 @@ _LANGUAGE = re.compile(r"[\w+#.-]{0,32}")
 class Block:
     """A `BlockEditor` block. `id` is unique in the document; `text` is inline markdown (code accepts several lines).
 
-    `checked` only applies to `todo`, `language` only to `code` and `indent` (0 to `MAX_INDENT`) only to lists.
+    `checked` only applies to `todo`, `language` only to `code` and `indent` (0 to `MAX_INDENT`) only to lists;
+    `BLOCK_FIELDS` maps each such field to the types that may set it (a `Block` that sets it on another type raises
+    ValueError, but a list from the page has `open` dropped from blocks that are not toggles).
     `toggle` (`text` is its title, `open` its state) and `columns` (`cols` of 2 to 4) hold other blocks: those name
     them in `parent`, and under `columns` pick the column in `col`. `table` has `rows` of plain text cells (all rows
     the same length; the first is a header when `header`). `image` has `src` (checked like `Image`; empty shows a
@@ -136,22 +139,25 @@ class Block:
 
 
 _DEFAULTS = {f.name: f.default for f in fields(Block) if f.name != "id"}
-_ONLY = {  # field -> the only types that may change it from its default
-    "checked": ("todo",),
-    "language": ("code",),
-    "indent": LISTS,
-    "open": ("toggle",),
-    "cols": ("columns",),
-    "rows": ("table",),
-    "header": ("table",),
-    "src": MEDIA,
-    "width": ("image",),
-    "name": ("file", "pdf", "bookmark"),
-    "size": ("file", "pdf"),
-    "description": ("bookmark",),
-    "image": ("bookmark",),
-    "ref": ("synced",),
-}
+BLOCK_FIELDS = MappingProxyType(  # field -> the only types that may change it from its default
+    {
+        "checked": ("todo",),
+        "language": ("code",),
+        "indent": LISTS,
+        "open": ("toggle",),
+        "cols": ("columns",),
+        "rows": ("table",),
+        "header": ("table",),
+        "src": MEDIA,
+        "width": ("image",),
+        "name": ("file", "pdf", "bookmark"),
+        "size": ("file", "pdf"),
+        "description": ("bookmark",),
+        "image": ("bookmark",),
+        "ref": ("synced",),
+    }
+)
+_ONLY = BLOCK_FIELDS  # the old private name
 
 
 def _check_block(b: Block) -> None:
@@ -159,7 +165,7 @@ def _check_block(b: Block) -> None:
         raise ValueError(f"invalid block id: use a text of 1 to {MAX_ID} characters")
     if b.type not in BLOCK_TYPES:
         raise ValueError(f"unknown block type: {b.type!r}")
-    for name, types in _ONLY.items():
+    for name, types in BLOCK_FIELDS.items():
         if getattr(b, name) != _DEFAULTS[name] and b.type not in types:
             raise ValueError(f"`{name}` only applies to {', '.join(types)}")
     _check_text(b)
@@ -270,6 +276,8 @@ def _check_synced(by_id: dict[str, Block]) -> None:
 def _from_dict(item: object) -> Block:
     if not isinstance(item, dict) or not item.keys() <= {f.name for f in fields(Block)}:
         raise ValueError("invalid block")
+    if item.get("type") != "toggle":  # the page keeps `open` on a retyped toggle: a block that cannot fold ignores it
+        item = {k: v for k, v in item.items() if k != "open"}
     try:
         return Block(**item)
     except TypeError as exc:  # missing field (e.g. no `id`)

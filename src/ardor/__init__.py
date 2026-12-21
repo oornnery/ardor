@@ -5,6 +5,7 @@
 
 from .app import App, JsComponent, Menu
 from .components.blocks import (
+    BLOCK_FIELDS,
     Block,
     BlockChange,
     BlockEditor,
@@ -194,6 +195,7 @@ from .components.taglist import TagList, count_tags
 from .components.terminal import Terminal
 from .components.timepicker import TimePicker
 from .components.transfer import FileUpload, TransferList
+from .components.tree import TreeMove
 from .components.treetable import TreeRow, TreeTable
 from .components.whiteboard import Shape, Whiteboard
 from .components.whiteboard_canvas import canvas_losses, canvas_to_shapes, shapes_to_canvas
@@ -265,6 +267,7 @@ from .theme import Look
 from .tree import Node, Text, lazy
 
 __all__ = [
+    "BLOCK_FIELDS",
     "Accordion",
     "Aggregation",
     "Alert",
@@ -476,6 +479,7 @@ __all__ = [
     "Tray",
     "Tree",
     "TreeItem",
+    "TreeMove",
     "TreeRow",
     "TreeTable",
     "ViewSpec",

@@ -10,8 +10,10 @@ the markdown in `blocks_markdown.py`.
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping
+from functools import wraps
 from typing import Any
 
+from ..effects_page import send
 from ..icons import icon_svg
 from ..l10n import pick
 from ..tree import Node, bind
@@ -28,6 +30,7 @@ from .blocks_media import (
     media_urls,
 )
 from .blocks_model import (
+    BLOCK_FIELDS,
     BLOCK_TYPES,
     COLUMN_COUNTS,
     CONTAINERS,
@@ -50,6 +53,7 @@ from .blocks_model import (
 )
 from .blocks_wire import BlockChange, changes_cleaner, page_cleaner, source_cleaner
 from .chat_llm import _entries
+from .groups import _css_length
 from .markdown import highlight, render_markdown
 from .overlay import _clean_query
 from .pdf_view import _ICONS as PDF_ICONS
@@ -57,6 +61,7 @@ from .pdf_view import _ICONS as PDF_ICONS
 type Handler = Callable[..., Any]
 
 __all__ = [
+    "BLOCK_FIELDS",
     "BLOCK_TYPES",
     "COLUMN_COUNTS",
     "LISTS",
@@ -103,11 +108,12 @@ MAX_PICKS = 200  # pages or people listed in the `[[` and `@` lists
 MAX_PREVIEW = 1_000  # characters of the Markdown of a page preview
 ECHO_FREE_MAX = 8  # blocks of a change the page sent that Python does not send back (see `_page_holds`)
 MAX_SOURCES = 200  # blocks from other documents a document may show as synced
+MAX_LINK_TITLE = 500  # characters of the text of a link `on_create_link` makes
 
 
 def _picks(items: Iterable[Any], owner: str) -> list[dict[str, Any]] | None:
     """The entries of a `[[` or `@` list; an id must be one a mark can hold."""
-    entries = _entries(items, owner, MAX_PICKS)
+    entries = _entries(items, owner, MAX_PICKS, path=True)
     if bad := next((e["name"] for e in entries if not REF.fullmatch(e["name"])), None):
         raise ValueError(f"{owner}: {bad!r} cannot be linked (letters, digits and . _ - : / @ + ~ only)")
     return entries or None
@@ -118,6 +124,31 @@ def _clean_page(data: object, linked: tuple[str, ...]) -> str:
     if not isinstance(data, str) or data not in linked:
         raise ValueError("not a page this document links to")
     return data
+
+
+def _clean_new_page(data: object) -> str:
+    """The text a new page is made from: the query, never blank."""
+    query = _clean_query(data)
+    if not query.strip():
+        raise ValueError("a new page needs a title")
+    return query
+
+
+def _created(handler: Handler, key: Any) -> Handler:
+    """`on_create_link`: runs the app's handler, then sends the page the link to insert: the page id the handler
+    returns, or `(id, title)`; `None` inserts nothing."""
+
+    @wraps(handler)
+    def run(state: Any, query: str) -> None:
+        made = handler(state, query)
+        if made is None:
+            return
+        page, title = (made, query) if isinstance(made, str) else made
+        if not REF.fullmatch(page) or not title.strip() or len(title) > MAX_LINK_TITLE:
+            raise ValueError("on_create_link returns the id of the new page, or (id, title), both text a link can hold")
+        send(key, "link", {"page": page, "title": title})
+
+    return run
 
 
 def _root(root: object, items: tuple[Block, ...]) -> str | None:
@@ -219,6 +250,7 @@ class BlockEditor(Node):
         on_page_query: Handler | None = None,
         on_mention_query: Handler | None = None,
         on_open_page: Handler | None = None,
+        on_create_link: Handler | None = None,
         on_open: Handler | None = None,
         on_blocks: Handler | None = None,
         root: str | None = None,
@@ -226,8 +258,13 @@ class BlockEditor(Node):
         previews: Mapping[str, str] | None = None,
         sources: Mapping[str, Iterable[Block]] | None = None,
         on_source: Handler | None = None,
+        gutter: float | str | None = None,
         **props: Any,
     ) -> None:
+        if on_create_link and props.get("key") is None:
+            raise ValueError("BlockEditor: on_create_link needs key=, the page uses it to get the new link")
+        if gutter is not None:
+            props["css"] = {**props.get("css", {}), "--blocks-gutter": _css_length(gutter, "BlockEditor: gutter")}
         current, setter = bind(blocks, kind="BlockEditor")
         items = clean_blocks(current)
         held = _sources(sources, items)
@@ -243,6 +280,7 @@ class BlockEditor(Node):
             search_pages=bool(on_page_query) or None,
             search_mentions=bool(on_mention_query) or None,
             opens_pages=bool(on_open_page) or None,
+            creates_pages=bool(on_create_link) or None,
             opens_files=bool(on_open) or None,
             root=_root(root, items),
             icons={name: icon_svg(name) for name in FILE_ICONS},
@@ -268,6 +306,7 @@ class BlockEditor(Node):
         self.on("page_query", on_page_query, clean=_clean_query)
         self.on("mention_query", on_mention_query, clean=_clean_query)
         self.on("open_page", on_open_page, clean=lambda data: _clean_page(data, links))
+        self.on("create_link", _created(on_create_link, self.key) if on_create_link else None, clean=_clean_new_page)
         self.on("open", on_open, clean=lambda data: _clean_open(data, items))
         self.on("root", on_root, clean=lambda data: _clean_focus(data, items))
         if not readonly:

@@ -33,6 +33,7 @@ class ContentState(State):
     saved_at: datetime = datetime.now() - timedelta(minutes=3)
     plan: str = "Pro"
     notified: bool = False
+    plan_pro: bool = True
     has_project: bool = False
     project: Field = Field()
     period: str = "month"
@@ -62,6 +63,9 @@ class ContentState(State):
 
     def undo_notify(self) -> None:
         self.notified = False
+
+    def toggle_plan(self) -> None:
+        self.plan_pro = not self.plan_pro
 
     async def run_progress(self) -> None:
         self.running, self.progress = True, 0

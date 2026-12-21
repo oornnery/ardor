@@ -5,12 +5,12 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from functools import wraps
-from typing import Any, NamedTuple
+from typing import Any, Literal, NamedTuple
 
 from ..icons import icon_svg
 from ..l10n import pick
 from ..tree import Node, coerce
-from .groups import Resizable
+from .groups import Resizable, _css_length
 from .workspace_tree import (
     MIN_SIZE,
     WorkspaceLayout,
@@ -151,6 +151,8 @@ class Workspace(Node):
     Without `on_change` the workspace is read-only. Keyboard on a tab: arrows, Home and End move between tabs,
     Delete or Ctrl+W closes, Ctrl+Tab and Ctrl+Shift+Tab cycle the tabs of the pane.
     `open_doc`, `close_doc` and `split` give the new layout for buttons and menus of your own.
+    `variant="flush"` drops the border and the radius (default "card"); `tab_height=` (px, or a CSS length like
+    `"2rem"`) sets the tab strip's height, 2.25rem by default.
     """
 
     kind = "workspace"
@@ -164,8 +166,12 @@ class Workspace(Node):
         empty: str | None = None,
         label: str | None = None,
         keep_alive: bool = False,
+        variant: Literal["card", "flush"] = "card",
+        tab_height: float | str | None = None,
         **props: Any,
     ) -> None:
+        if variant not in ("card", "flush"):
+            raise ValueError(f"Workspace: variant must be 'card' or 'flush', got {variant!r}")
         meta = {t.id: t for t in tabs}
         check_layout(layout, meta)
         docs = {}
@@ -182,6 +188,8 @@ class Workspace(Node):
             layout={"root": to_wire(layout.root)},
             empty=empty,
             label=label,
+            variant=variant,
+            tab_height=_css_length(tab_height, "Workspace: tab_height"),
             **props,
         )
         if on_change is not None:

@@ -5,7 +5,7 @@
     position: relative;
     width: 100%;
     min-width: 0;
-    padding-left: 3.25rem; /* the gutter for the handles (+ and drag) */
+    padding-left: var(--blocks-gutter, 3.25rem); /* the gutter for the handles (+ and drag); `gutter=` sets it */
     container-type: inline-size; /* columns stack when the editor is narrow */
   }
   .ui-blocks-list {
@@ -247,7 +247,23 @@
   }
 
   /* "/" menu and format bar (`popover` panels, reuse the look of .ui-menu) */
+  .ui-blocks-path {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 16rem;
+    margin-left: auto;
+    overflow: hidden;
+    color: var(--muted-foreground);
+    font-size: var(--text-xs);
+    text-align: left;
+    text-overflow: ellipsis;
+    direction: rtl; /* the ellipsis goes at the start of the path */
+  }
+  .ui-blocks-path + .ui-menu-shortcut {
+    margin-left: 0;
+  }
   .ui-blocks-menu {
+    max-width: min(32rem, 90vw);
     min-width: 14rem;
     max-height: 18rem;
     overflow-y: auto;

@@ -1136,7 +1136,7 @@ function blocksActionsKey(el, ev) {
 UI.blocksActions = { blocksActionsOpen, blocksActionsClose, blocksActionsKey };
 
 // ---- src/kinds/blocks-bar.js
-// BlockEditor, the floating format bar: it shows over selected text (bold, italic, strike, code, colour, link). Mouse
+// BlockEditor, the floating format bar: it shows over selected text (bold, italic, underline, strike, highlight, code, colour, link). Mouse
 // buttons keep the selection; the keyboard reaches the bar with Alt+F10 (arrows move, Esc goes back to the text).
 // The panel is `popover="manual"` (focus stays in the text) and uses popover.js positioning.
 
@@ -1144,7 +1144,9 @@ const BLOCKS_BAR_GAP = 8; // px between the bar and the selection
 const BLOCKS_BAR_ACTIONS = [
   ["bold", "B", "format.bold", "b"],
   ["italic", "I", "format.italic", "i"],
+  ["underline", "U", "format.underline", "u"],
   ["strike", "S", "format.strike", "s"],
+  ["highlight", "H", "format.highlight", "h"],
   ["code", "</>", "format.code", "e"],
   ["color", "A", "format.colour"],
   ["link", "format.link_text", "format.link"],
@@ -1238,7 +1240,9 @@ function blocksBarSync(el) {
   const on = {
     bold: document.queryCommandState("bold"),
     italic: document.queryCommandState("italic"),
+    underline: !!within("u"),
     strike: !!within("s,strike,del"),
+    highlight: !!within("mark"),
     code: !!within("code"),
     color: !!within("[data-color]"),
     link: !!within("a:not([data-page])"),
@@ -1871,16 +1875,27 @@ function blocksRootCheck(el) {
 UI.blocksFocus = { blocksShown, blocksCrumbs, blocksSetRoot, blocksRootCheck };
 
 // ---- src/kinds/blocks-inline.js
-// BlockEditor, inline text: the line markdown a block holds <-> DOM nodes, the marks (bold, italic, strike, code, link,
-// colour, page link, mention) and the cursor helpers. Python checks the same text; the page only builds nodes with
+// BlockEditor, inline text: the line markdown a block holds <-> DOM nodes, the marks (bold, italic, strike, underline,
+// highlight, code, link, colour, page link, mention) and the cursor helpers. Python checks the same text; the page only builds nodes with
 // `append` and `textContent`, never HTML.
 
 const BLOCKS_INLINE =
-  /`([^`]+)`|\*\*(.+?)\*\*|~~(.+?)~~|\*([^*\s](?:[^*]*[^*\s])?)\*|\[([^\][]{1,500})\]\(([^)\s(]{1,2048})\)/g;
+  /`([^`]+)`|\*\*(.+?)\*\*|~~(.+?)~~|\*([^*\s](?:[^*]*[^*\s])?)\*|<u>(.+?)<\/u>|==([^=\s](?:[^=]*[^=\s])?)==|\[([^\][]{1,500})\]\(([^)\s(]{1,2048})\)/g;
 const BLOCKS_SAFE_LINK = /^(?:https?:|mailto:)/i;
 const BLOCKS_REF = /^[\w.~:/@+-]{1,128}$/; // a page or mention id (Python checks the same)
 const BLOCKS_TONES = ["muted", "destructive", "success", "warning", "info"]; // the same as `TONES` in Python
-const BLOCKS_WRAP = { B: "**", STRONG: "**", I: "*", EM: "*", CODE: "`", S: "~~", STRIKE: "~~", DEL: "~~" };
+const BLOCKS_WRAP = {
+  B: "**",
+  STRONG: "**",
+  I: "*",
+  EM: "*",
+  CODE: "`",
+  S: "~~",
+  STRIKE: "~~",
+  DEL: "~~",
+  U: "<u>",
+  MARK: "==",
+};
 
 // ---------------------------------------------------------------- line markdown <-> DOM
 
@@ -1907,18 +1922,18 @@ function blocksInline(parent, text) {
   let last = 0;
   for (const m of text.matchAll(BLOCKS_INLINE)) {
     parent.append(text.slice(last, m.index));
-    const [all, code, bold, strike, italic, label, url] = m;
-    const tag = bold ? "strong" : strike ? "s" : "em";
+    const [all, code, bold, strike, italic, under, mark, label, url] = m;
+    const wrapped = bold || strike || italic || under || mark;
     let node = null;
     if (code) parent.append(UI.h("code", "", code));
-    else if (bold || strike || italic) node = UI.h(tag);
+    else if (wrapped) node = UI.h(bold ? "strong" : strike ? "s" : italic ? "em" : under ? "u" : "mark");
     else if (BLOCKS_SAFE_LINK.test(url)) {
       node = UI.h("a");
       node.href = url;
       node.rel = "noopener noreferrer";
     } else node = blocksMark(...url.split(/:(.*)/s, 2));
     if (node) {
-      blocksInline(node, bold || strike || italic || label);
+      blocksInline(node, wrapped || label);
       parent.append(node);
     } else if (!code) parent.append(all);
     last = m.index + all.length;
@@ -1948,7 +1963,7 @@ function blocksMd(node) {
       const mark = BLOCKS_WRAP[n.tagName];
       const target = mark ? null : blocksTarget(n);
       if (!inner || n.tagName === "BR") continue;
-      if (mark) out += mark + inner + mark;
+      if (mark) out += mark + inner + (mark === "<u>" ? "</u>" : mark);
       else out += target ? blocksWrapLink(inner, target) : inner;
     }
   }
@@ -2000,10 +2015,10 @@ function blocksSetColor(t, tone) {
   }
 }
 
-/** Bold, italic, code (Ctrl+E) or strike over the selection. */
+/** Bold, italic, code (Ctrl+E), underline (Ctrl+U), strike or highlight (`h`, only from the bar) over the selection. */
 function blocksApply(el, t, key) {
-  if (key === "e") blocksToggleWrap(t, "code", () => document.createElement("code"));
-  else if (key === "s") blocksToggleWrap(t, "s,strike,del", () => document.createElement("s"));
+  const wraps = { e: ["code", "code"], s: ["s,strike,del", "s"], u: ["u", "u"], h: ["mark", "mark"] }[key];
+  if (wraps) blocksToggleWrap(t, wraps[0], () => document.createElement(wraps[1]));
   else document.execCommand(key === "b" ? "bold" : "italic");
   blocksInput(el, t);
   blocksBarSync(el);
@@ -2469,20 +2484,26 @@ function blocksMenuItems(query) {
   );
 }
 
-/** The pages (`[[`) or people and items (`@`) that match `query`; the app's own search is trusted as it is. */
+/** The pages (`[[`) or people and items (`@`) that match `query`; the app's own search is trusted as it is. With
+ * `on_create_link`, a last row offers to create the page when no entry is called what was typed. */
 function blocksPickItems(p, kind, query) {
   const all = (kind === "page" ? p.pages : p.mentions) || [];
   const q = blocksPlain(query);
   const shown = p[`search_${kind}s`]
     ? all
     : all.filter((i) => blocksPlain(`${i.name} ${i.description || ""}`).includes(q));
-  return shown.map((i) => ({
+  const items = shown.map((i) => ({
     key: i.name,
     label: kind === "page" ? i.description || i.name : `@${i.name}`,
     hint: kind === "page" ? (i.description ? i.name : "") : i.description || "",
+    path: i.path,
     icon: i.icon,
     glyph: kind === "page" ? "↗" : "@",
   }));
+  const typed = query.trim();
+  if (kind === "page" && p.creates_pages && typed && !items.some((i) => blocksPlain(i.label) === blocksPlain(typed)))
+    items.push({ create: typed, label: UI.t("blocks.create_link", { query: typed }), glyph: "+" });
+  return items;
 }
 
 /** What the caret is after: `{ kind, query, start }` for "/", "[[" or "@" (`start` = text offset of the trigger). */
@@ -2495,7 +2516,7 @@ function blocksTrigger(el, t, b) {
   before.setEnd(r.startContainer, r.startOffset);
   const plain = before.toString();
   const p = el._node.p;
-  const page = p.pages || p.search_pages ? BLOCKS_PAGE_TOKEN.exec(plain) : null;
+  const page = p.pages || p.search_pages || p.creates_pages ? BLOCKS_PAGE_TOKEN.exec(plain) : null;
   const who = p.mentions || p.search_mentions ? BLOCKS_MENTION_TOKEN.exec(plain) : null;
   const hit = page || who;
   if (!hit) return null;
@@ -2555,6 +2576,13 @@ function blocksMenuCheck(el, t, b) {
   t.setAttribute("aria-controls", el._panel.id);
 }
 
+/** A muted path that loses its start when it does not fit (`<bdi>` keeps the slashes where they are). */
+function blocksPathLabel(path) {
+  const span = UI.h("span", "ui-blocks-path");
+  span.append(UI.h("bdi", "", path));
+  return span;
+}
+
 function blocksMenuDraw(el) {
   const m = el._menu;
   el._panel.replaceChildren(
@@ -2567,6 +2595,7 @@ function blocksMenuDraw(el) {
       const glyph = UI.h("span", "ui-blocks-glyph", it.icon ? "" : it.glyph);
       if (it.icon) glyph.append(UI.icon(it.icon, 16));
       item.append(glyph, UI.h("span", "ui-menu-text", it.label));
+      if (it.path) item.append(blocksPathLabel(it.path));
       if (it.hint) item.append(UI.h("span", "ui-menu-shortcut", it.hint));
       item.addEventListener("pointerdown", (ev) => ev.preventDefault()); // focus stays in the text
       item.addEventListener("pointerenter", () => {
@@ -2594,6 +2623,11 @@ function blocksMenuPaint(el) {
 function blocksMenuPick(el, item) {
   const m = el._menu;
   const b = el._blocks[blocksFind(el, m.id)];
+  if (item.create) {
+    el._making = { t: m.t, start: m.hit.start };
+    blocksMenuClose(el);
+    return UI.emit(el._node.id, "create_link", item.create);
+  }
   if (m.hit.kind !== "type") {
     blocksMenuClose(el);
     return blocksInsertRef(el, m.t, m.hit, item);
@@ -2652,8 +2686,18 @@ function blocksInsertRef(el, t, hit, item) {
   blocksInput(el, t);
 }
 
+/** The link Python made for `on_create_link`: it takes the place of the "[[query" if the caret is still after it. */
+function blocksLinkMade(el, { page, title }) {
+  const { t, start } = el._making || {};
+  el._making = null;
+  const sel = getSelection();
+  if (!t?.isConnected || !sel.rangeCount || !t.contains(sel.anchorNode)) return;
+  const hit = blocksTrigger(el, t, el._blocks[blocksFind(el, t.closest(".ui-block").dataset.id)]);
+  if (hit?.kind === "page" && hit.start === start) blocksInsertRef(el, t, hit, { key: page, label: title });
+}
+
 // used by other files: Biome looks at one file at a time and would flag them as unused
-UI.blocksMenu = { blocksMenuKey, blocksMenuKeyup };
+UI.blocksMenu = { blocksMenuKey, blocksMenuKeyup, blocksLinkMade };
 
 // ---- src/kinds/blocks-ops.js
 // BlockEditor, what a selection of whole blocks can do: remove, duplicate, indent, move (keys and drag), turn into
@@ -4483,10 +4527,10 @@ function blocksLeave(el, ev) {
   else document.activeElement.blur();
 }
 
-/** Ctrl+B, Ctrl+I, Ctrl+E (code) and Ctrl+K (link): only in a text block, over the selection. */
+/** Ctrl+B, Ctrl+I, Ctrl+U (underline), Ctrl+E (code) and Ctrl+K (link): only in a text block, over the selection. */
 function blocksFormat(el, t, b, ev) {
   const key = ev.key.toLowerCase();
-  if (!(ev.ctrlKey || ev.metaKey) || ev.altKey || !["b", "i", "e", "k"].includes(key)) return false;
+  if (!(ev.ctrlKey || ev.metaKey) || ev.altKey || !["b", "i", "u", "e", "k"].includes(key)) return false;
   ev.preventDefault();
   if (key === "k") ev.stopPropagation(); // the link prompt only: not the app's Ctrl+K or the command palette
   if (BLOCKS_RAW.includes(b.type)) return true;
@@ -4635,6 +4679,9 @@ UI.kind("block_editor", {
     });
     if (!node.p.readonly) blocksMediaWire(el);
     return el;
+  },
+  receive(el, name, data) {
+    if (name === "link") UI.blocksMenu.blocksLinkMade(el, data);
   },
   removed(el) {
     document.removeEventListener("selectionchange", el._onSel);
@@ -6314,7 +6361,8 @@ const chatFiles = (list) =>
 
 UI.kind("chat", {
   create(node) {
-    const el = UI.h("div", "ui-chat");
+    const el = UI.h("div", `ui-chat${node.p.variant === "flush" ? " flush" : ""}`);
+    if (node.p.max_width) el.style.setProperty("--chat-max-width", node.p.max_width);
     el.setAttribute("role", "log");
     el.setAttribute("aria-live", "polite");
     el.tabIndex = 0;
@@ -6481,7 +6529,7 @@ function chatSlot(blocks, actions) {
 UI.kind("chat-message", {
   create(node) {
     const p = node.p;
-    const el = UI.h("div", `ui-chat-message ${p.role}`);
+    const el = UI.h("div", `ui-chat-message ${p.role}${p.actions_visible === "always" ? " actions-always" : ""}`);
     const avatar = chatAvatar(p);
     if (avatar) el.append(avatar);
     const body = UI.h("div", "ui-chat-body");
@@ -8815,7 +8863,7 @@ function dataTreeKids(item) {
   return (item.children || []).length > 0 || item.lazy === true;
 }
 
-function dataTreeRow(_el, st, key, entry) {
+function dataTreeRow(el, st, key, entry) {
   const item = entry.item;
   const hasKids = dataTreeKids(item);
   const open = st.expanded.has(key);
@@ -8825,7 +8873,6 @@ function dataTreeRow(_el, st, key, entry) {
   row.setAttribute("aria-level", String(entry.level));
   row.setAttribute("aria-selected", String(st.selected === key));
   row.classList.toggle("selected", st.selected === key);
-  row.tabIndex = key === st.active ? 0 : -1;
   row.style.setProperty("--level", String(entry.level - 1));
   if (hasKids) row.setAttribute("aria-expanded", String(open));
   const caret = hasKids
@@ -8835,6 +8882,8 @@ function dataTreeRow(_el, st, key, entry) {
   row.append(caret);
   if (item.icon) row.append(UI.icon(item.icon, 14));
   row.append(UI.h("span", "ui-tree-label", item.label || ""));
+  if (el._node.p.actions_icon && (item.actions ?? el._node.p.actions)) row.append(treeActionButton(el, key, item));
+  dataTreeTab(row, key === st.active);
   if (hasKids && open && item.loading) row.setAttribute("aria-busy", "true");
   return row;
 }
@@ -8863,10 +8912,17 @@ function dataTreeRender(el, st) {
   }
 }
 
+// The active row is the tree's tab stop; its ⋯ action is the next one.
+function dataTreeTab(row, on) {
+  row.tabIndex = on ? 0 : -1;
+  const action = row.querySelector(":scope > .ui-tree-action");
+  if (action) action.tabIndex = on ? 0 : -1;
+}
+
 function dataTreeMove(el, st, key) {
   if (!key) return;
   st.active = key;
-  for (const row of el.children) row.tabIndex = row.dataset.key === key ? 0 : -1;
+  for (const row of el.querySelectorAll(":scope > .ui-tree-item")) dataTreeTab(row, row.dataset.key === key);
   const cur = [...el.children].find((row) => row.dataset.key === key);
   cur?.focus();
 }
@@ -8874,11 +8930,11 @@ function dataTreeMove(el, st, key) {
 function dataTreeSelect(el, st, key) {
   st.selected = key;
   st.active = key;
-  for (const row of el.children) {
+  for (const row of el.querySelectorAll(":scope > .ui-tree-item")) {
     const on = row.dataset.key === key;
     row.classList.toggle("selected", on);
     row.setAttribute("aria-selected", String(on));
-    row.tabIndex = on ? 0 : -1;
+    dataTreeTab(row, on);
   }
   UI.emit(el._node.id, "pick", key);
 }
@@ -8896,8 +8952,9 @@ function dataTreeToggle(el, st, key, open) {
 UI.kind("tree", {
   create(node) {
     const p = node.p;
-    const el = UI.h("div", "ui-tree");
+    const el = UI.h("div", `ui-tree${p.variant === "flush" ? " flush" : ""}`);
     el.setAttribute("role", "tree");
+    if (p.max_height != null) el.style.maxHeight = UI.size(p.max_height);
     el.tabIndex = -1;
     if (p.label) el.setAttribute("aria-label", p.label);
     const st = {
@@ -8909,7 +8966,7 @@ UI.kind("tree", {
     el._tree = st;
     el.addEventListener("click", (ev) => {
       const row = ev.target.closest(".ui-tree-item");
-      if (!row || row.parentElement !== el) return;
+      if (!row || row.parentElement !== el || el._dragged || ev.target.closest(".ui-tree-action")) return;
       const key = row.dataset.key;
       const entry = st.index.get(key);
       if (!entry) return;
@@ -8921,10 +8978,11 @@ UI.kind("tree", {
     });
     el.addEventListener("keydown", (ev) => {
       const row = ev.target.closest(".ui-tree-item");
-      if (!row) return;
+      if (!row || ev.target !== row) return; // the ⋯ action keeps its own keys
       const key = row.dataset.key;
       const entry = st.index.get(key);
       if (!entry) return;
+      if (treeKey(el, key, ev)) return ev.preventDefault();
       const visible = dataTreeVisible(st);
       const at = visible.indexOf(key);
       const hasKids = dataTreeKids(entry.item);
@@ -8946,6 +9004,14 @@ UI.kind("tree", {
       else handled = false;
       if (handled) ev.preventDefault();
     });
+    el.addEventListener("focusin", (ev) => {
+      // a row focused by the pointer or a script becomes the tab stop, and its ⋯ action the next one
+      const key = ev.target.parentElement === el ? ev.target.dataset.key : undefined;
+      if (key && key !== st.active) dataTreeMove(el, st, key);
+    });
+    el.addEventListener("contextmenu", (ev) => treeContextMenu(el, ev));
+    if (p.movable) el.addEventListener("pointerdown", (ev) => treeDrag(el, ev));
+    el._node = node; // the rows read the props (the ⋯ action) before UI.build sets it
     dataTreeRender(el, st);
     return el;
   },
@@ -8960,11 +9026,11 @@ UI.kind("tree", {
     } else if (prop === "selected") {
       st.selected = value != null ? String(value) : null;
       if (st.selected) st.active = st.selected;
-      for (const row of el.children) {
+      for (const row of el.querySelectorAll(":scope > .ui-tree-item")) {
         const on = row.dataset.key === st.selected;
         row.classList.toggle("selected", on);
         row.setAttribute("aria-selected", String(on));
-        row.tabIndex = row.dataset.key === st.active ? 0 : -1;
+        dataTreeTab(row, row.dataset.key === st.active);
       }
     } else return false;
     return true;
@@ -10217,15 +10283,40 @@ UI.kind("banner", {
 
 // ---------------------------------------------------------------- DescriptionList
 
+/** The component values (children, in order) go one to each row without text: `place` puts them there again. */
+function dlSlot(holes) {
+  const live = (kids) => kids.filter((k) => UI.els.get(Number(k.dataset.id)) === k);
+  let kids = [];
+  const place = (next) => {
+    kids = next;
+    for (const [i, dd] of holes.entries()) dd.replaceChildren(...(kids[i] ? [kids[i]] : []));
+  };
+  return {
+    get children() {
+      return live(kids);
+    },
+    append: (el) => place([...live(kids).filter((k) => k !== el), el]),
+    insertBefore(el, ref) {
+      const rest = live(kids).filter((k) => k !== el);
+      const at = rest.indexOf(ref);
+      rest.splice(at < 0 ? rest.length : at, 0, el);
+      place(rest);
+    },
+  };
+}
+
 UI.kind("description-list", {
-  leaf: true,
   create(node) {
     const el = UI.h("dl", `ui-dl ${node.p.orientation === "vertical" ? "vertical" : ""}`);
+    const holes = [];
     for (const [term, value] of node.p.items || []) {
       const row = UI.h("div", "ui-dl-row");
-      row.append(UI.h("dt", "ui-dl-term", term), UI.h("dd", "ui-dl-desc", value));
+      const desc = UI.h("dd", "ui-dl-desc", value);
+      if (value == null) holes.push(desc);
+      row.append(UI.h("dt", "ui-dl-term", term), desc);
       el.append(row);
     }
+    el._slot = dlSlot(holes);
     return el;
   },
 });
@@ -14504,7 +14595,7 @@ UI.kind("input-group", {
 const isClickable = (el) => (el._node.on || []).includes("click");
 
 function paintItem(el, p) {
-  el.className = `ui-item ${p.variant || "default"} ${p.size || "default"}`;
+  el.className = `ui-item ${p.variant || "default"} ${p.size || "default"}${p.inset ? " inset" : ""}`;
 }
 
 UI.kind("item", {
@@ -14528,7 +14619,7 @@ UI.kind("item", {
     return el;
   },
   update(el, prop, _value, node) {
-    if (prop !== "variant" && prop !== "size") return false;
+    if (!["variant", "size", "inset"].includes(prop)) return false;
     const clickable = el.classList.contains("clickable");
     paintItem(el, node.p);
     el.classList.toggle("clickable", clickable);
@@ -16235,8 +16326,10 @@ function mdInline(parent, text) {
   let last = 0;
   for (const m of text.matchAll(BLOCKS_INLINE)) {
     mdText(parent, text.slice(last, m.index));
-    const [all, code, bold, strike, italic, label, url] = m;
-    if (code) {
+    const [all, code, bold, strike, italic, under, mark, label, url] = m;
+    // the BlockEditor's underline and highlight: plain text here
+    if (under || mark) mdText(parent, all);
+    else if (code) {
       const span = UI.h("span", "md-c");
       span.spellcheck = false;
       mdMark(span, "`");
@@ -19026,7 +19119,7 @@ function searchText(parent, segments) {
 function searchBuild(el) {
   const { items, label, empty } = el._node.p;
   el.setAttribute("aria-label", label);
-  const count = UI.h("p", "ui-search-count", `${items.length} ${items.length === 1 ? "result" : "results"}`);
+  const count = UI.h("p", "ui-search-count", UI.t("search.count", { count: items.length }));
   count.setAttribute("role", "status");
   if (!items.length) {
     el.replaceChildren(count, UI.h("p", "ui-search-empty", empty));
@@ -20709,6 +20802,238 @@ UI.kind("transfer-list", {
     return true;
   },
 });
+
+// ---- src/kinds/tree.js
+// Tree extras: the row menus (right click, Shift+F10, the ⋯ action) and moving nodes (pointer drag, Alt+arrows).
+// The tree itself (rows, keys, toggling) is in datalist.js.
+
+const TREE_DRAG_START = 4; // px before a press becomes a drag
+const TREE_OPEN_DELAY = 600; // ms hovering a closed branch while dragging before it opens
+const TREE_EDGE = 0.25; // the top and bottom share of a row drop before/after it; the middle drops inside
+const TREE_SCROLL_EDGE = 24; // px from the tree's top or bottom where a drag scrolls it
+const TREE_SCROLL_STEP = 8; // px scrolled per pointer move there
+
+function treeRowEl(el, key) {
+  return [...el.querySelectorAll(":scope > .ui-tree-item")].find((row) => row.dataset.key === key);
+}
+
+// A row's menu: its own (a menu per row) or the tree's.
+function treeEntries(el, key, field) {
+  return el._tree.index.get(key)?.item[field] ?? el._node.p[field] ?? null;
+}
+
+function treeSiblings(st, parent) {
+  if (parent == null) return [...st.index].filter(([, entry]) => entry.parent == null).map(([key]) => key);
+  return (st.index.get(parent).item.children || []).map((kid) => String(kid.id));
+}
+
+// ---------------------------------------------------------------- menus
+
+function treeMenuEntry(el, panel, key, event, item) {
+  if (item.sep) {
+    const sep = UI.h("div", "ui-menu-sep");
+    sep.setAttribute("role", "separator");
+    return sep;
+  }
+  if (item.label != null) return UI.h("div", "ui-menu-label", item.label);
+  const btn = UI.h("button", `ui-menu-item${item.destructive ? " destructive" : ""}`);
+  btn.type = "button";
+  btn.setAttribute("role", "menuitem");
+  btn.tabIndex = -1;
+  btn.disabled = !!item.disabled;
+  if (item.icon) btn.append(UI.icon(item.icon, 14));
+  btn.append(UI.h("span", "ui-menu-text", item.text));
+  if (item.shortcut) btn.append(menuShortcut(item.shortcut));
+  btn.addEventListener("click", () => {
+    panel.hidePopover();
+    panel._trigger.focus();
+    UI.emit(el._node.id, event, [key, item.i]);
+  });
+  panel._items.push(btn);
+  return btn;
+}
+
+// `field` is "menu" or "actions"; `at` has the ⋯ `button`, or the click `point`, or neither (under the row).
+function treeOpenMenu(el, key, field, at) {
+  const items = treeEntries(el, key, field);
+  if (!items?.length) return false;
+  el._menu?.hidePopover();
+  const panel = UI.h("div", "ui-menu");
+  panel.setAttribute("popover", "auto");
+  panel.setAttribute("role", "menu");
+  panel._items = [];
+  panel._trigger = at.button || treeRowEl(el, key);
+  const event = field === "menu" ? "menu" : "action";
+  for (const item of items) panel.append(treeMenuEntry(el, panel, key, event, item));
+  panel.addEventListener("keydown", (ev) => menuKeydown(panel, ev));
+  panel.addEventListener("toggle", (ev) => {
+    if (ev.newState === "open") return;
+    at.button?.setAttribute("aria-expanded", "false");
+    panel.remove();
+    if (el._menu === panel) el._menu = null;
+  });
+  el.append(panel);
+  el._menu = panel;
+  panel.showPopover();
+  at.button?.setAttribute("aria-expanded", "true");
+  positionPanel(panel, panel._trigger, at.point ? { point: at.point } : { align: at.button ? "end" : "start" });
+  focusFirstItem(panel);
+  return true;
+}
+
+function treeActionButton(el, key, item) {
+  const btn = UI.h("button", "ui-tree-action");
+  btn.type = "button";
+  btn.tabIndex = -1;
+  btn.setAttribute("aria-label", UI.t("tree.row_actions", { label: item.label || key }));
+  btn.setAttribute("aria-haspopup", "menu");
+  btn.setAttribute("aria-expanded", "false");
+  btn.append(UI.icon(el._node.p.actions_icon, 16));
+  btn.addEventListener("click", () => treeOpenMenu(el, key, "actions", { button: btn }));
+  return btn;
+}
+
+function treeContextMenu(el, ev) {
+  const row = ev.target.closest(".ui-tree-item");
+  const key = row?.parentElement === el ? row.dataset.key : undefined;
+  if (!key || !treeEntries(el, key, "menu")?.length) return;
+  ev.preventDefault();
+  dataTreeMove(el, el._tree, key);
+  treeOpenMenu(el, key, "menu", { point: { x: ev.clientX, y: ev.clientY } });
+}
+
+// ---------------------------------------------------------------- moving
+
+function treeEmitMove(el, key, parent, index) {
+  const st = el._tree;
+  st.active = key; // the redraw with the new items keeps the focus on the moved row
+  if (parent != null && !st.expanded.has(parent)) {
+    st.expanded.add(parent);
+    UI.emit(el._node.id, "toggle", [parent, true]);
+  }
+  UI.emit(el._node.id, "move", [key, parent, index]);
+  return true;
+}
+
+// Alt+Up/Down: one place among the siblings; Alt+Left: out, right after the parent; Alt+Right: last child of the
+// node above.
+function treeStep(el, key, arrow) {
+  const st = el._tree;
+  const entry = st.index.get(key);
+  const sibs = treeSiblings(st, entry.parent);
+  const at = sibs.indexOf(key);
+  if (arrow === "ArrowUp" && at > 0) return treeEmitMove(el, key, entry.parent, at - 1);
+  if (arrow === "ArrowDown" && at < sibs.length - 1) return treeEmitMove(el, key, entry.parent, at + 1);
+  if (arrow === "ArrowLeft" && entry.parent != null) {
+    const up = st.index.get(entry.parent).parent;
+    return treeEmitMove(el, key, up, treeSiblings(st, up).indexOf(entry.parent) + 1);
+  }
+  if (arrow === "ArrowRight" && at > 0)
+    return treeEmitMove(el, key, sibs[at - 1], treeSiblings(st, sibs[at - 1]).length);
+  return true; // at an edge nothing moves, but the key is still the tree's
+}
+
+// The row keys the tree adds: the menu keys, and Alt+arrows when rows can move. True when handled.
+function treeKey(el, key, ev) {
+  if ((ev.key === "F10" && ev.shiftKey) || ev.key === "ContextMenu") return treeOpenMenu(el, key, "menu", {});
+  const arrows = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"];
+  if (!ev.altKey || !el._node.p.movable || !arrows.includes(ev.key)) return false;
+  return treeStep(el, key, ev.key);
+}
+
+// Where dragging `from` over row `to` in `zone` lands: `{parent, index}`, or null (its own branch, or no change).
+function treeDropAt(st, from, to, zone) {
+  for (let k = to; k != null; k = st.index.get(k).parent) if (k === from) return null;
+  const parent = zone === "inside" ? to : st.index.get(to).parent;
+  const sibs = treeSiblings(st, parent);
+  const rest = sibs.filter((k) => k !== from);
+  const index = zone === "inside" ? rest.length : rest.indexOf(to) + (zone === "after" ? 1 : 0);
+  return st.index.get(from).parent === parent && sibs.indexOf(from) === index ? null : { parent, index };
+}
+
+function treeDragClear(el) {
+  el.querySelector(":scope > .ui-tree-drop-line")?.remove();
+  for (const row of el.querySelectorAll(":scope > :is(.drop-inside, .drag-source)"))
+    row.classList.remove("drop-inside", "drag-source");
+}
+
+// The dragged row fades; the target row lights up (inside) or a line marks the gap (before/after).
+function treeDragShow(el, from, to, zone) {
+  treeDragClear(el);
+  treeRowEl(el, from)?.classList.add("drag-source");
+  const row = to && treeRowEl(el, to);
+  if (!row) return;
+  if (zone === "inside") return row.classList.add("drop-inside");
+  const line = UI.h("div", "ui-tree-drop-line");
+  line.setAttribute("aria-hidden", "true");
+  line.style.top = `${row.offsetTop + (zone === "after" ? row.offsetHeight : 0)}px`;
+  line.style.setProperty("--level", row.style.getPropertyValue("--level"));
+  el.append(line);
+}
+
+function treeDragOver(el, drag, e) {
+  const st = el._tree;
+  const rect = el.getBoundingClientRect();
+  if (e.clientY < rect.top + TREE_SCROLL_EDGE) el.scrollTop -= TREE_SCROLL_STEP;
+  else if (e.clientY > rect.bottom - TREE_SCROLL_EDGE) el.scrollTop += TREE_SCROLL_STEP;
+  const row = document.elementFromPoint(e.clientX, e.clientY)?.closest(".ui-tree-item");
+  const key = row?.parentElement === el ? row.dataset.key : undefined;
+  let zone = null;
+  if (key) {
+    const r = row.getBoundingClientRect();
+    const y = (e.clientY - r.top) / r.height;
+    zone = y < TREE_EDGE ? "before" : y > 1 - TREE_EDGE ? "after" : "inside";
+  }
+  drag.drop = zone && treeDropAt(st, drag.key, key, zone);
+  treeDragShow(el, drag.key, drag.drop && key, zone);
+  const closed = drag.drop && zone === "inside" && dataTreeKids(st.index.get(key).item) && !st.expanded.has(key);
+  const wait = closed ? key : null;
+  if (wait === drag.wait) return;
+  clearTimeout(drag.timer);
+  drag.wait = wait;
+  if (wait) drag.timer = setTimeout(() => dataTreeToggle(el, st, wait, true), TREE_OPEN_DELAY);
+}
+
+// Pointer drag (native drag freezes Qt). Esc cancels; releasing over a valid place emits `move`.
+function treeDrag(el, ev) {
+  const row = ev.target.closest(".ui-tree-item");
+  if (ev.button !== 0 || row?.parentElement !== el || !row.dataset.key || ev.target.closest(".ui-tree-action")) return;
+  const drag = { key: row.dataset.key, on: false, drop: null, wait: null, timer: 0 };
+  const move = (e) => {
+    if (!drag.on && Math.hypot(e.clientX - ev.clientX, e.clientY - ev.clientY) < TREE_DRAG_START) return;
+    drag.on = true;
+    el.classList.add("dragging");
+    treeDragOver(el, drag, e);
+  };
+  const stop = (e) => {
+    document.removeEventListener("pointermove", move);
+    document.removeEventListener("pointerup", stop);
+    document.removeEventListener("pointercancel", stop);
+    document.removeEventListener("keydown", cancel, true);
+    clearTimeout(drag.timer);
+    treeDragClear(el);
+    el.classList.remove("dragging");
+    if (!drag.on) return;
+    el._dragged = true; // the click that follows the release is not a pick
+    setTimeout(() => {
+      el._dragged = false;
+    });
+    if (e.type === "pointerup" && drag.drop) treeEmitMove(el, drag.key, drag.drop.parent, drag.drop.index);
+  };
+  const cancel = (e) => {
+    if (e.key !== "Escape") return;
+    e.preventDefault();
+    e.stopPropagation();
+    stop(e);
+  };
+  document.addEventListener("pointermove", move);
+  document.addEventListener("pointerup", stop);
+  document.addEventListener("pointercancel", stop);
+  document.addEventListener("keydown", cancel, true);
+}
+
+// used by datalist.js: Biome looks at one file at a time and would flag them as unused
+UI.treeExtras = { treeActionButton, treeContextMenu, treeKey, treeDrag };
 
 // ---- src/kinds/treetable.js
 // TreeTable: tree table (treegrid). With state bound Python sends only the visible rows; without, it sends all and open/close is local.
@@ -23167,9 +23492,17 @@ UI.kind("workspace-doc", {
   },
 });
 
+/** The look props: `variant="flush"` drops the border and the radius; `tab_height` is the tab strip's height. */
+function wsLook(el, p) {
+  el.classList.toggle("flush", p.variant === "flush");
+  if (p.tab_height) el.style.setProperty("--ws-tab-height", p.tab_height);
+  else el.style.removeProperty("--ws-tab-height");
+}
+
 UI.kind("workspace", {
   create(node) {
     const el = UI.h("div", "ui-workspace");
+    wsLook(el, node.p);
     el.setAttribute("role", "group");
     el.setAttribute("aria-label", node.p.label || UI.t("workspace.label"));
     el.dataset.empty = node.p.empty || "";
@@ -23178,6 +23511,7 @@ UI.kind("workspace", {
   update(el, prop, value) {
     if (prop === "empty") el.dataset.empty = value || "";
     else if (prop === "label") el.setAttribute("aria-label", value || UI.t("workspace.label"));
+    else if (prop === "variant" || prop === "tab_height") wsLook(el, el._node.p);
     else if (prop !== "layout") return false;
     return true;
   },

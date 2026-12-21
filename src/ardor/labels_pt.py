@@ -47,6 +47,7 @@ PT: dict[str, Label] = {
     "blocks.column_of": "Coluna {at} de {total}",
     "blocks.columns_count": "Número de colunas",
     "blocks.copy_sync": "Copiar e sincronizar",
+    "blocks.create_link": "Criar “{query}”",
     "blocks.delete": "Excluir",
     "blocks.document": "Documento",
     "blocks.document_help": "Documento (Esc, Esc e depois Tab saem do editor)",
@@ -187,6 +188,8 @@ PT: dict[str, Label] = {
     "chat.tool_input": "Entrada",
     "chat.tool_output": "Saída",
     "chat.versions": "Versões da resposta",
+    # ---- code
+    "code.copy": "Copiar código",
     # ---- code_editor
     "code_editor.label": "Editor de código",
     # ---- color
@@ -312,8 +315,10 @@ PT: dict[str, Label] = {
     "format.colour": "Cor do texto",
     "format.italic": "Itálico (Ctrl+I)",
     "format.link": "Link (Ctrl+K)",
+    "format.highlight": "Destacar",
     "format.link_text": "Link",
     "format.strike": "Tachado",
+    "format.underline": "Sublinhado (Ctrl+U)",
     # ---- gallery
     "gallery.label": "Galeria",
     # ---- gantt
@@ -390,6 +395,7 @@ PT: dict[str, Label] = {
     "note.change_cover": "Trocar capa",
     "note.cover": "Capa",
     "note.remove": "Remover",
+    "note.untitled": "Sem título",
     # ---- otp
     "otp.digit": "Dígito {at} de {total}",
     # ---- outline
@@ -405,6 +411,7 @@ PT: dict[str, Label] = {
     "palette.label": "Buscar comandos",
     "palette.placeholder": "Buscar...",
     "palette.search": "Buscar",
+    "palette.use": 'Usar "{query}"',
     # ---- pdf
     "pdf.controls": "Controles do PDF",
     "pdf.error.invalid": "O arquivo não é um PDF válido.",
@@ -433,6 +440,7 @@ PT: dict[str, Label] = {
     "relative.now": "agora",
     "relative.years": {"one": "{count} ano", "other": "{count} anos"},
     # ---- search
+    "search.count": {"one": "{count} resultado", "other": "{count} resultados"},
     "search.empty": "Nenhum resultado.",
     "search.label": "Resultados da busca",
     # ---- select
@@ -506,6 +514,8 @@ PT: dict[str, Label] = {
     "transfer.empty": "Vazio",
     "transfer.nothing_found": "Nada encontrado",
     "transfer.search_in": "Buscar em {title}",
+    # ---- tree
+    "tree.row_actions": "Ações de {label}",
     # ---- transport
     "transport.send_failed": "Não foi possível enviar a alteração",
     # ---- upload

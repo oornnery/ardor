@@ -456,12 +456,13 @@ class CommandPalette(Node):
         on_change: Handler | None = None,
         on_query: Handler | None = None,
         on_submit: Handler | None = None,
-        submit_label: str = 'Use "{query}"',
+        submit_label: str | None = None,
         **props: Any,
     ) -> None:
         entries = tuple(items)
         if any(isinstance(e, (MenuSub, MenuCheck, MenuRadio)) for e in entries):
             raise TypeError("CommandPalette does not accept MenuSub, MenuCheck or MenuRadio")
+        submit_label = pick(submit_label, "palette.use", query="{query}")
         if "{query}" not in submit_label:
             raise ValueError(f"submit_label needs {{query}}, got {submit_label!r}")
         current, setter = bind(open, kind="CommandPalette")

@@ -44,6 +44,12 @@ def header_bare(s):
     yield NoteHeader("Untitled", on_title=NoteState.rename, on_icon=NoteState.set_icon)
 
 
+def header_aligned(s):
+    n = s.note
+    yield NoteHeader(n.title, icon=n.icon, on_title=NoteState.rename, inset="2rem")
+    yield BlockEditor(n.note_blocks, gutter="2rem", on_change=NoteState.edit_note, key="aligned-editor")
+
+
 def note_page(s):
     n = s.note
     words, chars, minutes = text_stats(n.note_blocks)
@@ -80,6 +86,13 @@ def note_header_page(s):
         demo(header_read_only, "Read only", "With no handlers it only shows the page.", width=48),
         demo(header_bare, "Without icon and cover", 'An "Add icon" button stands in for the icon.', width=48),
         demo(
+            header_aligned,
+            "Aligned with the editor",
+            "`inset` on the header and `gutter` on the editor are the same length, so the title lines up with the "
+            "text of the blocks. Both also read the CSS variable `--blocks-gutter` from a container.",
+            width=48,
+        ),
+        demo(
             note_page,
             "Note page",
             "A header with properties, the editor and a status bar that counts the words as you write.",
@@ -92,6 +105,8 @@ def note_header_page(s):
             "cover": "Image address, checked like the `src` of `Image`.",
             "on_title": "Handler `(state, text)`; the title becomes an input.",
             "on_icon": "Handler `(state, emoji)`; the icon opens an `EmojiPicker`.",
+            "placeholder": 'Title shown while it is empty (default "Untitled" from the catalogue).',
+            "inset": "Left padding, a CSS length, to line up with a `BlockEditor` that has the same `gutter`.",
             "on_cover": 'Handler `(state, action)` with `"change"` or `"remove"`; the cover shows two buttons.',
         },
     )
