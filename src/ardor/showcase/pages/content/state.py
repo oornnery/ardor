@@ -84,7 +84,7 @@ class ContentState(State):
         self.step_error = not self.step_error
 
     def next_step(self) -> None:
-        self.step = min(self.step + 1, 3)
+        self.step = (self.step + 1) % 5  # 4 is past the last of the 4 steps: every one done; then it starts over
 
     def prev_step(self) -> None:
         self.step = max(self.step - 1, 0)

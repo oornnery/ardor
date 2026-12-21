@@ -14,6 +14,7 @@ from .components import DemoUi, RegionUi, start_region
 from .data.media import sample_folder
 from .pages.chat.ticker import bind
 from .pages.effects.open_window import INSPECTOR, inspector
+from .pages.embeds.state import EmbedsState
 from .pages.home import home
 from .pages.settings import settings
 from .registry import DOCS, FIXED
@@ -50,6 +51,7 @@ def build_app() -> App[Showcase]:
         keys=app_keys(),
         windows={INSPECTOR: inspector},
         media=[sample_folder()],
+        on_close=EmbedsState.shell_close,  # the Terminal page's shell dies with the window
     )
     bind(app)
     return app

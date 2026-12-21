@@ -7,6 +7,7 @@ from ardor import Button, Row, Terminal, Text
 from ...components import demo, page
 from ...registry import docs
 from .state import EmbedsState
+from .terminal_shell import REAL
 
 BOX = "14rem"
 
@@ -17,7 +18,7 @@ def terminal_echo(s):
         on_input=EmbedsState.echo_typed,
         on_resize=EmbedsState.echo_resized,
         height=BOX,
-        label="Echo terminal",
+        label="Shell" if REAL else "Echo terminal",
     )
 
 
@@ -49,9 +50,19 @@ def terminal_page(s):
     shown = (
         demo(
             terminal_echo,
+            "Shell",
+            "Your `$SHELL` on a pseudo-terminal: `on_input` writes the keys to it, a `background` reader sends its "
+            "output with `terminal_write` and `on_resize` sets its size. It keeps running when you leave the page and "
+            "is killed when the app closes.",
+            width=44,
+        )
+        if REAL
+        else demo(
+            terminal_echo,
             "Echo",
-            "What you type comes back; try `help`, `colors`, `date` and `clear`. It is not a shell. The app gets "
-            "the keys in `on_input` and answers with `terminal_write`.",
+            "What you type comes back; try `help`, `colors`, `date` and `clear`. It is not a shell: under `--web` and "
+            "on Windows the showcase never starts one, because a web page must not get a shell on this machine. The "
+            "app gets the keys in `on_input` and answers with `terminal_write`.",
             width=44,
         ),
         demo(

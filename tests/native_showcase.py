@@ -1,0 +1,66 @@
+"""Native scenarios on showcase pages: the Stepper finishes, a Table row click patches only what changed and the
+Terminal page runs a real shell (see native_driver)."""
+
+from __future__ import annotations
+
+import json
+import os
+import time
+from typing import Any
+
+NAV_S = 0.8  # the page change and its first paint
+STEPS = "[...document.querySelector('.ui-stepper').querySelectorAll('.ui-step')]"
+RECORD = """(() => { window._sent = []; window._gone = 0; const receive = UI.receive;
+  UI.receive = (m) => { window._sent.push(JSON.stringify(m)); return receive(m); };
+  new MutationObserver((ms) => ms.forEach((m) => m.removedNodes.forEach((n) => { window._gone += n.nodeType === 1; })))
+    .observe(document.querySelector('.ui-table'), { subtree: true, childList: true }); return 1; })()"""
+SHELL_TERM = "document.querySelector('[data-key=echo]')"
+
+
+def _open(page: Any, label: str) -> None:
+    page.js(f"[...document.querySelectorAll('.ui-nav-item')].find(e => e.textContent.trim() === {json.dumps(label)})"
+            ".click(); 1")  # fmt: skip
+    time.sleep(NAV_S)
+
+
+def stepper(page: Any) -> dict[str, Any]:
+    """Continue, Continue, Finish: every step ends done with its check; Start over goes back to the first."""
+    _open(page, "Stepper")
+    for label in ("Continue", "Continue", "Finish"):
+        page.click_text("button", label)
+        time.sleep(0.3)
+    page.until(f"{STEPS}.every(s => s.classList.contains('done') && s.querySelector('svg'))")
+    page.click_text("button", "Start over")
+    page.until(f"{STEPS}[0].classList.contains('current')")
+    return {"steps": page.js(f"{STEPS}.length")}
+
+
+def table_click(page: Any) -> dict[str, Any]:
+    """A row click sends only the text that changed: no rows version, no row taken out of the DOM."""
+    _open(page, "Table")
+    page.js(RECORD)
+    page.js("document.querySelectorAll('.ui-table [role=row]:not(.head)')[2].click()")
+    page.until("document.body.textContent.includes('Picked order: 1')")
+    time.sleep(0.3)
+    sent = page.js("window._sent")
+    assert not any('"version"' in m for m in sent), f"a click refetched the rows: {sent}"
+    assert page.js("window._gone") == 0, "a click replaced the table rows"
+    return {"messages": len(sent), "bytes": sum(len(m) for m in sent)}
+
+
+def shell(page: Any) -> dict[str, Any]:
+    """The Terminal page's first demo is a real shell: a command typed there runs and prints."""
+    if os.name != "posix":
+        return {"skipped": "POSIX only"}
+    _open(page, "Terminal")
+    page.until(f"!!{SHELL_TERM}?._x")
+    area = f"{SHELL_TERM}.querySelector('textarea')"
+    page.js(
+        f"(() => {{ const dt = new DataTransfer(); dt.setData('text/plain', 'echo ardor-$((6*7))'); "
+        f"{area}.dispatchEvent(new ClipboardEvent('paste', {{clipboardData: dt, bubbles: true}})); }})()"
+    )
+    page.js(f"{area}.dispatchEvent(new KeyboardEvent('keydown', {{key: 'Enter', keyCode: 13, bubbles: true}}))")
+    buf = f"{SHELL_TERM}._x.term.buffer.active"
+    lines = f"[...Array({buf}.length).keys()].map(i => {buf}.getLine(i).translateToString(true))"
+    page.until(f"{lines}.some(l => l.trim() === 'ardor-42')", timeout=15)
+    return {"ok_line": "ardor-42"}
