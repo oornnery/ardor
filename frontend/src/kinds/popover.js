@@ -44,6 +44,21 @@ function positionPanel(panel, trigger, options = {}) {
   panel.style.top = `${Math.max(0, top)}px`;
 }
 
+// Keeps an open panel beside its trigger: the page around may still be laying out when it opens (a side panel
+// arriving, a theme change) and the panel's own content may grow.
+function followTrigger(panel, trigger, options) {
+  let seen = "";
+  const step = () => {
+    if (!panel.isConnected || !panel.matches(":popover-open")) return;
+    const r = trigger.getBoundingClientRect();
+    const now = `${r.left},${r.top},${r.width},${r.height},${panel.offsetWidth},${panel.offsetHeight}`;
+    if (now !== seen) positionPanel(panel, trigger, options());
+    seen = now;
+    requestAnimationFrame(step);
+  };
+  step();
+}
+
 // ---------------------------------------------------------------- Popover
 
 UI.kind("popover", {
@@ -75,7 +90,7 @@ UI.kind("popover", {
       if (el._node && el._node.p.open !== undefined && el._node.p.open !== isOpen)
         UI.emit(el._node.id, "change", isOpen);
       if (!isOpen) return;
-      positionPanel(panel, trigger, { side: el._node?.p.side, align: el._node?.p.align });
+      followTrigger(panel, trigger, () => ({ side: el._node?.p.side, align: el._node?.p.align }));
       const focusable = panel.querySelector("button, [href], input, select, textarea, [tabindex]:not([tabindex='-1'])");
       focusable?.focus();
     });
