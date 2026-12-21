@@ -20,6 +20,10 @@ UI.kind("gauge", {
     paint(el, node.p);
     return true;
   },
+  // `send("load-gauge", "to", 80)` from a handler: the page paints it, the State and the tree are not touched
+  receive(el, name, data) {
+    if (name === "to") paint(el, { ...el._node.p, value: Number(data) });
+  },
 });
 
 function paint(el, p) {

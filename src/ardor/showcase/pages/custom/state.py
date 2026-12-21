@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from ardor import Field, State, toast
+from ardor import Field, State, send, toast
 
 
 class CustomState(State):
@@ -19,6 +19,9 @@ class CustomState(State):
 
     def less(self) -> None:
         self.cpu = max(0.0, self.cpu - 9)
+
+    def gauge_to(self, value: float) -> None:
+        send("load-gauge", "to", value)  # straight to the gauge's JS: cpu and the tree do not change
 
     def gauge_clicked(self, value: float) -> None:
         toast(f"The gauge reads {value:.0f}%")

@@ -17,17 +17,19 @@ const SPACING_REM = 0.25; // Tailwind scale: gap=4 → 1rem
 
 /**
  * Registers a kind: { create(node, ui) -> el, update?(el, prop, value, node) -> true, leaf?, leave? (exits animated),
- * removed?(el) (runs before the node leaves the DOM: drops document listeners and sends what is pending) }
+ * removed?(el) (runs before the node leaves the DOM: drops document listeners and sends what is pending),
+ * receive?(el, name, data) (what Python's `send(key, name, data)` delivers to the component with that key) }
  */
 UI.kind = (name, spec) => {
   UI.kinds[name] = spec;
 };
 
-/** Sends an event to Python, if the node has a handler for it (what nobody listens to does not cross the bridge). */
+/** Sends an event to Python, if the node has a handler for it (what nobody listens to does not cross the bridge).
+ *  Returns what the transport returns: a promise that settles when the event arrived. */
 UI.emit = (id, name, data = null) => {
   const el = UI.els.get(id);
-  if (el && !(el._node.on || []).includes(name)) return;
-  UI.transport.event(id, name, data);
+  if (el && !(el._node.on || []).includes(name)) return undefined;
+  return UI.transport.event(id, name, data);
 };
 
 const SCROLL_THROTTLE_MS = 100; // `on_scroll`: the interval between events while scrolling
@@ -115,7 +117,11 @@ UI.kbd = (keys) => {
 
 // Third-party libs of the extras (ardor[mermaid], ardor[map]), loaded only when a component asks.
 // `UI.vendor[name]` is the lib folder URL; the transport knows it (mount message).
-const VENDOR = { mermaid: ["mermaid.min.js"], leaflet: ["leaflet.css", "leaflet.js"] };
+const VENDOR = {
+  mermaid: ["mermaid.min.js"],
+  leaflet: ["leaflet.css", "leaflet.js"],
+  xterm: ["xterm.css", "xterm.js", "addon-fit.js"],
+};
 const vendorLoads = new Map();
 
 /** Injects a lib's `vendor/` files once; returns the Promise (the same on later calls). */
@@ -337,6 +343,8 @@ function missing(op, id) {
   if (UI.dev) console.warn(`ardor: patch ${op} for node ${id}, which does not exist`);
 }
 
+const sendWarned = new Set(); // keys already warned about (in dev), so a stream to a hidden component warns once
+
 const ops = {
   set(id, prop, value) {
     const el = UI.els.get(id);
@@ -394,6 +402,7 @@ const ops = {
   },
   toast: (props) => UI.toast(props),
   dialog: (props) => UI.dialog(props),
+  png: (job) => UI.wb.png(job),
   copy: (text) => navigator.clipboard?.writeText(text),
   focus(key) {
     const el = byKey(key);
@@ -403,6 +412,16 @@ const ops = {
     (target || el)?.focus();
   },
   scroll: (key) => byKey(key)?.scrollIntoView({ behavior: "smooth", block: "nearest" }),
+  /** Python's `send`: the component with this key, whose kind has `receive`, gets (name, data). No tree involved. */
+  send({ key, name, data }) {
+    const keyed = document.querySelectorAll(`[data-key="${CSS.escape(String(key))}"]`);
+    const el = [...keyed].find((e) => e._spec?.receive);
+    if (el) return el._spec.receive(el, name, data);
+    if (UI.dev && !sendWarned.has(key)) {
+      sendWarned.add(key);
+      console.warn(`ardor: send(${JSON.stringify(key)}): no component with that key and a receive()`);
+    }
+  },
 };
 
 function byKey(key) {
@@ -4157,6 +4176,74 @@ UI.chatCompose = {
   },
 };
 
+// ---- src/kinds/chat-stream.js
+// The streaming tail of a chat message: what Python's `chat_append` adds is appended as text and never parsed as
+// Markdown, so a token costs one `appendData`. A fenced block (```) is monospace; everything else is plain text with
+// its line breaks (pre-wrap). The full Markdown is drawn once, when the app sets the final text.
+
+const CHAT_FENCE = "```";
+
+/** Forgets the tail (the element and the parser state). Call `chatPaint` after, to show or hide the bubble. */
+function chatTailClear(el) {
+  el._tail?.remove();
+  Object.assign(el, { _tail: null, _hold: "", _fence: false, _skip: false, _span: null });
+}
+
+/** The tail element: made on the first append, after the rendered html, so the caret follows the last text. */
+function chatTailEl(el) {
+  if (!el._tail) {
+    el._tail = UI.h("p", "ui-chat-tail");
+    el._text.append(el._tail);
+    chatPaint(el, el._node.p);
+  }
+  return el._tail;
+}
+
+/** Text into the current span (plain or code); the first line after an opening fence is the language: not shown. */
+function chatTailText(el, part) {
+  let text = part;
+  if (el._skip) {
+    const end = text.indexOf("\n");
+    if (end < 0) return;
+    text = text.slice(end + 1);
+    el._skip = false;
+  }
+  if (!text) return;
+  if (!el._span) {
+    el._span = UI.h("span", el._fence ? "ui-chat-tail-code" : "");
+    el._span.append(document.createTextNode(""));
+    el._tail.append(el._span);
+  }
+  el._span.lastChild.appendData(text); // the same text node grows: a selection in it stays
+}
+
+function chatTail(el, delta) {
+  if (typeof delta !== "string" || !delta) return;
+  chatTailEl(el);
+  let text = el._hold + delta;
+  const held = (/`+$/.exec(text)?.[0].length ?? 0) % CHAT_FENCE.length; // 1 or 2 backticks may start a fence
+  el._hold = text.slice(text.length - held);
+  text = text.slice(0, text.length - held);
+  text.split(CHAT_FENCE).forEach((part, i) => {
+    if (i) {
+      el._fence = !el._fence;
+      el._skip = el._fence;
+      el._span = null;
+    }
+    chatTailText(el, part);
+  });
+}
+
+/** What Python's `send` delivers to a message: append, replay (the text kept in Python, after a rebuild) or end. */
+UI.chatReceive = (el, name, data) => {
+  if (name === "replay") chatTailClear(el);
+  if (name === "append" || name === "replay") chatTail(el, data);
+  else if (name === "end") {
+    chatTailClear(el);
+    chatPaint(el, el._node.p);
+  }
+};
+
 // ---- src/kinds/chat.js
 // Chat: the conversation (scrolls and sticks to the end), messages and the send field.
 // Agent blocks are in chat-blocks.js, the composer triggers in chat-compose.js.
@@ -4258,9 +4345,15 @@ function chatAvatar(p) {
 
 function chatPaint(el, p) {
   const text = el._text;
-  text.innerHTML = p.html || "";
-  text.hidden = !p.text || !!el._editing;
-  enableCopy(text);
+  if (el._html !== (p.html || "")) {
+    // only when the html changed: another prop (meta, name...) must not drop a selection inside the text
+    el._html = p.html || "";
+    text.innerHTML = el._html;
+    chatTailClear(el); // the tail went with the old html
+    enableCopy(text);
+  }
+  const shown = !!(p.text || el._tail);
+  text.hidden = !shown || !!el._editing;
   const status = typeof p.pending === "string" ? p.pending : "";
   el._dots.hidden = !p.pending || !!status;
   el._status.hidden = !status;
@@ -4268,11 +4361,14 @@ function chatPaint(el, p) {
   el.toggleAttribute("data-streaming", !!p.streaming);
   UI.chatExtras.paint(el, p);
   el.setAttribute("aria-busy", String(!!p.pending));
-  el._bubble.hidden = !p.text && !p.pending && !el._editing;
-  el._meta.replaceChildren();
-  if (p.name) el._meta.append(UI.h("span", "ui-chat-name", p.name));
-  if (p.time) el._meta.append(UI.h("span", "ui-chat-time", p.time));
-  el._meta.hidden = !el._meta.firstChild;
+  el._bubble.hidden = !shown && !p.pending && !el._editing;
+  if (el._by !== `${p.name}|${p.time}`) {
+    el._by = `${p.name}|${p.time}`;
+    el._meta.replaceChildren();
+    if (p.name) el._meta.append(UI.h("span", "ui-chat-name", p.name));
+    if (p.time) el._meta.append(UI.h("span", "ui-chat-time", p.time));
+    el._meta.hidden = !el._meta.firstChild;
+  }
 }
 
 /** The bubble becomes a field: Enter confirms (emits the new text), Esc cancels, Shift+Enter breaks the line. */
@@ -4369,6 +4465,7 @@ UI.kind("chat-message", {
     el._dots.append(UI.h("i"), UI.h("i"), UI.h("i"));
     el._status = UI.h("span", "ui-chat-status");
     el._status.setAttribute("role", "status");
+    chatTailClear(el);
     el._bubble.append(el._text, el._dots, el._status);
     el._files = UI.h("div", "ui-chat-chips ui-chat-files");
     el._foot = UI.h("div", "ui-chat-foot");
@@ -4382,8 +4479,11 @@ UI.kind("chat-message", {
     chatBar(el, node);
     return el;
   },
-  update(el, prop, _value, node) {
+  receive: (el, name, data) => UI.chatReceive(el, name, data),
+  mounted: (el) => UI.emit(el._node.id, "ready"), // a streaming message with a key asks for the text it missed
+  update(el, prop, value, node) {
     if (["text", "html", "pending", "name", "time", "streaming", "meta", "attachments"].includes(prop)) {
+      if (prop === "streaming" && !value) chatTailClear(el); // the stream is over: the final html is what stays
       chatPaint(el, node.p);
       return true;
     }
@@ -4425,7 +4525,11 @@ function paintChips(el, p) {
 
 /** Paste image and drop file on the field. On native the drag reaches Python with the real path (`drop`). */
 function wireAttach(el) {
-  const send = (files) => files.length && UI.emit(el._node.id, "attach", chatFiles(files));
+  const send = (files) => {
+    if (!files.length) return;
+    if (UI.webRead.on(el)) UI.webRead.send(el, [...files]);
+    else UI.emit(el._node.id, "attach", chatFiles(files));
+  };
   const carries = (ev) => el._node.p.attachable && [...(ev.dataTransfer?.types || [])].includes("Files");
   el._ta.addEventListener("paste", (ev) => {
     const files = [...(ev.clipboardData?.files || [])];
@@ -4456,7 +4560,12 @@ UI.kind("chat-input", {
     const p = node.p;
     const el = UI.h("div", "ui-chat-input");
     el._chips = UI.h("div", "ui-chat-chips");
-    el._clip = chatButton("Attach file", CHAT_ICONS.clip, () => UI.emit(el._node.id, "pick"), "ui-chat-clip");
+    el._clip = chatButton(
+      "Attach file",
+      CHAT_ICONS.clip,
+      () => (UI.webRead.on(el) ? UI.webRead.pick(el) : UI.emit(el._node.id, "pick")),
+      "ui-chat-clip",
+    );
     const ta = UI.h("textarea", "ui-input-control ui-chat-textarea");
     ta.rows = 1;
     ta.value = p.value ?? "";
@@ -6093,9 +6202,13 @@ function dataTreeVisible(st) {
   return out;
 }
 
+function dataTreeKids(item) {
+  return (item.children || []).length > 0 || item.lazy === true;
+}
+
 function dataTreeRow(_el, st, key, entry) {
   const item = entry.item;
-  const hasKids = (item.children || []).length > 0;
+  const hasKids = dataTreeKids(item);
   const open = st.expanded.has(key);
   const row = UI.h("div", "ui-tree-item");
   row.dataset.key = key;
@@ -6110,7 +6223,18 @@ function dataTreeRow(_el, st, key, entry) {
     ? UI.glyph("span", "ui-tree-caret", open ? "down" : "right", 14)
     : UI.h("span", "ui-tree-caret");
   caret.setAttribute("aria-hidden", "true");
-  row.append(caret, UI.h("span", "ui-tree-label", item.label || ""));
+  row.append(caret);
+  if (item.icon) row.append(UI.icon(item.icon, 14));
+  row.append(UI.h("span", "ui-tree-label", item.label || ""));
+  if (hasKids && open && item.loading) row.setAttribute("aria-busy", "true");
+  return row;
+}
+
+function dataTreeLoadingRow(entry) {
+  const row = UI.h("div", "ui-tree-item ui-tree-loading");
+  row.setAttribute("aria-hidden", "true");
+  row.style.setProperty("--level", String(entry.level));
+  row.append(UI.h("span", "ui-tree-caret"), UI.h("span", "ui-spinner"));
   return row;
 }
 
@@ -6119,7 +6243,11 @@ function dataTreeRender(el, st) {
   const visible = dataTreeVisible(st);
   if (st.active == null || !visible.includes(st.active)) st.active = visible[0] || null;
   el.replaceChildren();
-  for (const key of visible) el.append(dataTreeRow(el, st, key, st.index.get(key)));
+  for (const key of visible) {
+    const entry = st.index.get(key);
+    el.append(dataTreeRow(el, st, key, entry));
+    if (entry.item.loading && st.expanded.has(key)) el.append(dataTreeLoadingRow(entry));
+  }
   if (hadFocus && st.active) {
     const cur = [...el.children].find((row) => row.dataset.key === st.active);
     cur?.focus();
@@ -6176,7 +6304,7 @@ UI.kind("tree", {
       const key = row.dataset.key;
       const entry = st.index.get(key);
       if (!entry) return;
-      const hasKids = (entry.item.children || []).length > 0;
+      const hasKids = dataTreeKids(entry.item);
       if (ev.target.closest(".ui-tree-caret") && hasKids) dataTreeToggle(el, st, key, !st.expanded.has(key));
       else dataTreeSelect(el, st, key);
       const cur = [...el.children].find((item) => item.dataset.key === key);
@@ -6190,7 +6318,7 @@ UI.kind("tree", {
       if (!entry) return;
       const visible = dataTreeVisible(st);
       const at = visible.indexOf(key);
-      const hasKids = (entry.item.children || []).length > 0;
+      const hasKids = dataTreeKids(entry.item);
       const open = st.expanded.has(key);
       let handled = true;
       if (ev.key === "ArrowDown") dataTreeMove(el, st, visible[Math.min(visible.length - 1, at + 1)]);
@@ -6214,7 +6342,10 @@ UI.kind("tree", {
   },
   update(el, prop, value) {
     const st = el._tree;
-    if (prop === "expanded") {
+    if (prop === "nodes") {
+      st.index = dataTreeIndex(value || []);
+      dataTreeRender(el, st);
+    } else if (prop === "expanded") {
       st.expanded = new Set((value || []).map(String));
       dataTreeRender(el, st);
     } else if (prop === "selected") {
@@ -7307,7 +7438,7 @@ function wireFileDrop(el) {
   el.addEventListener("dragover", (ev) => {
     if (!carriesFiles(ev) || el.disabled) return;
     ev.preventDefault(); // without this the browser does not fire `drop`
-    ev.dataTransfer.dropEffect = DROP_NATIVE ? "copy" : "none";
+    ev.dataTransfer.dropEffect = DROP_NATIVE || UI.webRead.on(el) ? "copy" : "none";
     if (!el.hasAttribute("data-over")) setOver(true);
   });
   el.addEventListener("dragleave", () => setOver(false));
@@ -7315,8 +7446,9 @@ function wireFileDrop(el) {
     if (!carriesFiles(ev)) return;
     ev.preventDefault();
     setOver(false);
-    if (!DROP_NATIVE)
-      UI.toast({ text: "Dropping a file only works in the native app", description: "Click to choose." });
+    if (DROP_NATIVE || el.disabled) return;
+    if (UI.webRead.on(el)) UI.webRead.send(el, [...ev.dataTransfer.files]);
+    else UI.toast({ text: "Dropping a file only works in the native app", description: "Click to choose." });
   });
 }
 
@@ -7331,7 +7463,7 @@ UI.kind("file-drop", {
     el._desc = UI.h("span", "ui-file-drop-desc");
     el.append(icon, el._title, el._desc);
     paintFileDrop(el, node.p);
-    el.addEventListener("click", () => UI.emit(el._node.id, "click"));
+    el.addEventListener("click", () => (UI.webRead.on(el) ? UI.webRead.pick(el) : UI.emit(el._node.id, "click")));
     wireFileDrop(el);
     return el;
   },
@@ -10216,7 +10348,8 @@ function gridPaint(cell, col, v) {
   } else if (col.type === "select" && v) kids.push(gridBadge(col, v));
   else if (col.type === "multi" && v?.length) kids.push(...v.map((o) => gridBadge(col, o)));
   else if (col.type === "number" && v != null) {
-    kids.push(UI.h("span", "ui-grid-text", v.toLocaleString("pt-BR", { maximumFractionDigits: 10 })));
+    const money = col.format === "money" ? { style: "currency", currency: "BRL" } : { maximumFractionDigits: 10 };
+    kids.push(UI.h("span", "ui-grid-text", v.toLocaleString("pt-BR", money)));
   } else if (v != null && v !== "" && col.type !== "select" && col.type !== "multi") {
     kids.push(UI.h("span", col.type === "url" ? "ui-grid-text ui-grid-link" : "ui-grid-text", gridText(col, v)));
   }
@@ -10702,7 +10835,7 @@ function gridRowEl(el, row, r) {
   check.append(box);
   rowEl.append(check);
   const cells = el._cols.map((col, c) => {
-    const cell = UI.h("div", `ui-grid-cell type-${col.type}`);
+    const cell = UI.h("div", `ui-grid-cell type-${col.type}${col.align ? ` align-${col.align}` : ""}`);
     cell.setAttribute("role", "gridcell");
     cell.setAttribute("aria-colindex", String(c + 2));
     cell.setAttribute("aria-selected", "false");
@@ -11817,9 +11950,9 @@ UI.kind("fit", {
 });
 
 // ---- src/kinds/md-editor-keys.js
-// MarkdownEditor, editing: the toolbar actions, the shortcuts and the help with lists. Every change goes through
-// `execCommand("insertText")`, so the native undo of the textarea keeps working; the textarea stays the only place
-// the text lives. Shortcuts: later numbers of a list are not renumbered (the preview numbers by itself).
+// MarkdownEditor, editing: the toolbar actions, the shortcuts and the help with lists. They work on a text model (see
+// md-model.js: `value`, `selectionStart`, `selectionEnd`, `readOnly` and `edit(from, to, text, a, b)`), so the textarea
+// and the live view share them. Shortcuts: later numbers of a list are not renumbered (the preview numbers by itself).
 
 const MD_INDENT = "  ";
 const MD_URL = /^https?:\/\/[^\s()]+$/i;
@@ -11834,22 +11967,9 @@ const MD_TOGGLE = {
   task: { is: (l) => /^[ \t]*[-*+][ \t]+\[[ xX]\][ \t]/.test(l), add: () => "- [ ] " },
 };
 
-/** Replaces `from..to` with `text` through the editing history, then selects `a..b` (the caret when `b` is left out). */
-function mdEdit(ta, from, to, text, a = from + text.length, b = a) {
-  ta.focus();
-  ta.setSelectionRange(from, to);
-  const done = text ? document.execCommand("insertText", false, text) : document.execCommand("delete");
-  if (!done) {
-    ta.setRangeText(text, from, to, "end");
-    ta.dispatchEvent(new Event("input", { bubbles: true }));
-  }
-  ta.setSelectionRange(a, b);
-  ta.dispatchEvent(new Event("mdcaret"));
-}
-
 /** Start of the first and end of the last line the selection touches. */
-function mdLines(ta) {
-  const { selectionStart: a, selectionEnd: b, value } = ta;
+function mdLines(m) {
+  const { selectionStart: a, selectionEnd: b, value } = m;
   const from = a ? value.lastIndexOf("\n", a - 1) + 1 : 0;
   const to = value.indexOf("\n", b > a && value[b - 1] === "\n" ? b - 1 : b);
   return [from, to < 0 ? value.length : to];
@@ -11859,80 +11979,80 @@ const mdIndent = (line) => /^[ \t]*/.exec(line)[0];
 const mdUnlist = (line) =>
   line.slice(mdIndent(line).length).replace(/^(?:[-*+]|\d{1,9}[.)])[ \t]+(?:\[[ xX]\][ \t]+)?/, "");
 
-function mdWrap(ta, mark) {
-  const { selectionStart: a, selectionEnd: b, value } = ta;
+function mdWrap(m, mark) {
+  const { selectionStart: a, selectionEnd: b, value } = m;
   const n = mark.length;
   const sel = value.slice(a, b);
   const around =
     a >= n && value.slice(a - n, a) === mark && value.slice(b, b + n) === mark && !(n === 1 && value[a - 2] === mark);
-  if (around) return mdEdit(ta, a - n, b + n, sel, a - n, b - n);
+  if (around) return m.edit(a - n, b + n, sel, a - n, b - n);
   if (sel.length > 2 * n && sel.startsWith(mark) && sel.endsWith(mark)) {
-    return mdEdit(ta, a, b, sel.slice(n, -n), a, b - 2 * n);
+    return m.edit(a, b, sel.slice(n, -n), a, b - 2 * n);
   }
-  mdEdit(ta, a, b, mark + sel + mark, a + n, b + n);
+  m.edit(a, b, mark + sel + mark, a + n, b + n);
 }
 
 /** `[selection](url)`: the url is selected to be typed over; pasted (`pasted`) it stays and the caret goes after. */
-function mdLink(ta, url = "url", pasted = false) {
-  const { selectionStart: a, selectionEnd: b, value } = ta;
+function mdLink(m, url = "url", pasted = false) {
+  const { selectionStart: a, selectionEnd: b, value } = m;
   const sel = value.slice(a, b);
   const at = a + sel.length + 3;
   const end = at + url.length + 1;
   const [x, y] = pasted ? [end, end] : sel ? [at, at + url.length] : [a + 1, a + 1];
-  mdEdit(ta, a, b, `[${sel}](${url})`, x, y);
+  m.edit(a, b, `[${sel}](${url})`, x, y);
 }
 
 /** The lines the selection touches, with `change(line)` applied to each. */
-function mdMapLines(ta, change) {
-  const [from, to] = mdLines(ta);
-  const text = ta.value
+function mdMapLines(m, change) {
+  const [from, to] = mdLines(m);
+  const text = m.value
     .slice(from, to)
     .split("\n")
     .map((line) => change(line))
     .join("\n");
-  const collapsed = ta.selectionStart === ta.selectionEnd;
-  mdEdit(ta, from, to, text, collapsed ? from + text.length : from, from + text.length);
+  const collapsed = m.selectionStart === m.selectionEnd;
+  m.edit(from, to, text, collapsed ? from + text.length : from, from + text.length);
 }
 
-function mdPrefix(ta, kind) {
-  const [from, to] = mdLines(ta);
-  const lines = ta.value.slice(from, to).split("\n");
+function mdPrefix(m, kind) {
+  const [from, to] = mdLines(m);
+  const lines = m.value.slice(from, to).split("\n");
   const live = (l) => l.trim() || lines.length === 1;
   if (kind === "heading") {
     const level = /^#{1,6}(?=[ \t])/.exec(lines[0])?.[0].length ?? 0;
     const next = level >= 3 ? 0 : level + 1; // cycles H1, H2, H3, plain
-    return mdMapLines(ta, (l) =>
+    return mdMapLines(m, (l) =>
       live(l) ? `${next ? `${"#".repeat(next)} ` : ""}${l.replace(/^#{1,6}[ \t]+/, "")}` : l,
     );
   }
   if (kind === "quote") {
     const off = lines.filter(live).every((l) => /^>/.test(l));
-    return mdMapLines(ta, (l) => (!live(l) ? l : off ? l.replace(/^>[ \t]?/, "") : `> ${l}`));
+    return mdMapLines(m, (l) => (!live(l) ? l : off ? l.replace(/^>[ \t]?/, "") : `> ${l}`));
   }
   const spec = MD_TOGGLE[kind];
   const off = lines.filter(live).every(spec.is);
   let n = 0;
-  mdMapLines(ta, (l) => (!live(l) ? l : mdIndent(l) + (off ? "" : spec.add(n++)) + mdUnlist(l)));
+  mdMapLines(m, (l) => (!live(l) ? l : mdIndent(l) + (off ? "" : spec.add(n++)) + mdUnlist(l)));
 }
 
-function mdFence(ta) {
-  const [from, to] = mdLines(ta);
-  const body = ta.value.slice(from, to);
-  mdEdit(ta, from, to, `\`\`\`\n${body}\n\`\`\``, from + 4, from + 4 + body.length);
+function mdFence(m) {
+  const [from, to] = mdLines(m);
+  const body = m.value.slice(from, to);
+  m.edit(from, to, `\`\`\`\n${body}\n\`\`\``, from + 4, from + 4 + body.length);
 }
 
-function mdAct(ta, name) {
-  if (ta.readOnly) return;
-  if (MD_WRAP[name]) mdWrap(ta, MD_WRAP[name]);
-  else if (name === "link") mdLink(ta);
-  else if (name === "codeblock") mdFence(ta);
-  else mdPrefix(ta, name);
+function mdAct(m, name) {
+  if (m.readOnly) return;
+  if (MD_WRAP[name]) mdWrap(m, MD_WRAP[name]);
+  else if (name === "link") mdLink(m);
+  else if (name === "codeblock") mdFence(m);
+  else mdPrefix(m, name);
 }
 
 /** Enter in a list, task or quote line: the next line starts with the same marker; an empty item ends the list. */
-function mdEnter(ta) {
-  const { selectionStart: at, value } = ta;
-  if (at !== ta.selectionEnd) return false;
+function mdEnter(m) {
+  const { selectionStart: at, value } = m;
+  if (at !== m.selectionEnd) return false;
   const from = value.lastIndexOf("\n", at - 1) + 1;
   const head = value.slice(from, at);
   const quote = /^[ \t]*(?:>[ \t]?)+/.exec(head);
@@ -11940,56 +12060,57 @@ function mdEnter(ta) {
   const marker = quote?.[0] ?? item?.[0];
   if (!marker || head.length < marker.length || (value[at] ?? "\n") !== "\n") return false;
   if (head.length === marker.length)
-    mdEdit(ta, from, at, ""); // an empty item ends the list
+    m.edit(from, at, ""); // an empty item ends the list
   else {
     const dot = item?.[2] ? `${Number(item[2]) + 1}${item[3]}` : marker.trim().charAt(0);
-    mdEdit(ta, at, at, `\n${quote ? marker : `${item[1]}${dot} ${item[4] ? "[ ] " : ""}`}`);
+    m.edit(at, at, `\n${quote ? marker : `${item[1]}${dot} ${item[4] ? "[ ] " : ""}`}`);
   }
   return true;
 }
 
 /** Tab and Shift+Tab on list items indent and outdent them; elsewhere Tab keeps moving the focus. */
-function mdTab(ta, back) {
-  const [from, to] = mdLines(ta);
-  const lines = ta.value.slice(from, to).split("\n");
+function mdTab(m, back) {
+  const [from, to] = mdLines(m);
+  const lines = m.value.slice(from, to).split("\n");
   if (!lines.every((l) => MD_LIST_ITEM.test(l))) return false;
   const change = (l) => (back ? l.replace(/^(?: {1,2}|\t)/, "") : MD_INDENT + l);
   const out = lines.map(change);
   if (out.every((l, i) => l === lines[i])) return false;
   const first = out[0].length - lines[0].length;
   const total = out.join("\n").length - (to - from);
-  const { selectionStart: a, selectionEnd: b } = ta;
-  mdEdit(ta, from, to, out.join("\n"), Math.max(from, a + first), b + total);
+  const { selectionStart: a, selectionEnd: b } = m;
+  m.edit(from, to, out.join("\n"), Math.max(from, a + first), b + total);
   return true;
 }
 
 /** A URL pasted over selected text makes it a link. */
-function mdPaste(ta, ev) {
+function mdPaste(m, ev) {
   const text = ev.clipboardData?.getData("text/plain")?.trim();
-  if (ta.readOnly || !text || !MD_URL.test(text) || ta.selectionStart === ta.selectionEnd) return;
+  if (m.readOnly || !text || !MD_URL.test(text) || m.selectionStart === m.selectionEnd) return;
   ev.preventDefault();
-  mdLink(ta, text, true);
+  mdLink(m, text, true);
 }
 
-function mdKey(ta, ev) {
-  if (ta.readOnly || ev.isComposing) return;
+function mdKey(m, ev) {
+  if (m.readOnly || ev.isComposing) return;
   const mod = ev.ctrlKey || ev.metaKey;
   const bare = !mod && !ev.altKey;
   let done = false;
   if (mod && !ev.altKey && !ev.shiftKey && MD_KEYS[ev.key.toLowerCase()]) {
-    mdAct(ta, MD_KEYS[ev.key.toLowerCase()]);
+    mdAct(m, MD_KEYS[ev.key.toLowerCase()]);
     done = true;
-  } else if (bare && ev.key === "Enter" && !ev.shiftKey) done = mdEnter(ta);
-  else if (bare && ev.key === "Tab") done = mdTab(ta, ev.shiftKey);
+  } else if (bare && ev.key === "Enter" && !ev.shiftKey) done = mdEnter(m);
+  else if (bare && ev.key === "Tab") done = mdTab(m, ev.shiftKey);
   if (done) ev.preventDefault();
 }
 
 UI.mdEdit = { act: mdAct, key: mdKey, paste: mdPaste };
 
 // ---- src/kinds/md-editor.js
-// MarkdownEditor: the text lives in a `<textarea>` with transparent text; a mirror behind it (md-tokens.js) draws the
-// same characters with the Markdown syntax in classes. Caret, selection, IME, undo and spellcheck stay native. The
-// preview HTML comes from Python (`render_markdown`). Typing goes through the `typing` helper of the other fields.
+// MarkdownEditor: "source" and "split" keep the text in a `<textarea>` with transparent text; a mirror behind it
+// (md-tokens.js) draws the same characters with the Markdown syntax in classes. Caret, selection, IME, undo and
+// spellcheck stay native. "live" is a `contenteditable` with one element per line (md-live.js). The preview HTML comes
+// from Python (`render_markdown`). Typing goes through the `typing` helper of the other fields: one for both views.
 
 const MD_MODES = [
   ["live", "Live"],
@@ -12019,7 +12140,7 @@ function mdButton(label, text) {
   btn.type = "button";
   btn.title = label;
   btn.setAttribute("aria-label", label);
-  btn.addEventListener("pointerdown", (ev) => ev.preventDefault()); // the textarea keeps the focus and the selection
+  btn.addEventListener("pointerdown", (ev) => ev.preventDefault()); // the editor keeps the focus and the selection
   return btn;
 }
 
@@ -12031,7 +12152,7 @@ function mdToolbar(el) {
     const btn = mdButton(label);
     btn.classList.add("icon-only");
     btn.append(UI.icon(el._node.p.icons[name], 16));
-    btn.addEventListener("click", () => UI.mdEdit.act(el._ta, name));
+    btn.addEventListener("click", () => UI.mdEdit.act(mdModel(el), name));
     return btn;
   });
   fmt.append(...el._tools);
@@ -12070,8 +12191,29 @@ function mdRoving(el, active) {
   for (const btn of el._bar.querySelectorAll("button")) btn.tabIndex = btn === (active || all[0]) ? 0 : -1;
 }
 
+/** The text model that has the view on screen. */
+const mdModel = (el) => (el.dataset.mode === "live" ? el._live : el._tam);
+
+/** The text and the selection go to the editor that shows next (live and the textarea views are two editors). */
+function mdHandOver(el, mode) {
+  const was = el.dataset.mode;
+  if (!was || (was === "live") === (mode === "live")) return;
+  const from = mdModel(el);
+  const [a, b] = [from.selectionStart, from.selectionEnd];
+  el._typing.flush();
+  if (mode === "live") {
+    el._live.setText(from.value);
+    el._live.sel = [a, b];
+  } else {
+    el._ta.value = from.value;
+    el._ta.setSelectionRange(a, b);
+    mdPaint(el);
+  }
+}
+
 function mdSetMode(el, mode, emit) {
   if (el.dataset.mode === mode) return;
+  mdHandOver(el, mode);
   el.dataset.mode = mode;
   mdSplit(el, el._percent);
   for (const btn of el._modes) btn.setAttribute("aria-pressed", String(btn.dataset.mode === mode));
@@ -12082,19 +12224,7 @@ function mdSetMode(el, mode, emit) {
 // ---------------------------------------------------------------- mirror and preview
 
 function mdPaint(el) {
-  el._lines = UI.mdTokens.mdMirror(el._mirror, el._ta.value);
-  el._cur = null;
-  mdCaret(el);
-}
-
-/** Marks the line with the caret: the markers of the others are dimmer in the live view. */
-function mdCaret(el) {
-  const { selectionStart: at, value } = el._ta;
-  const line = document.activeElement === el._ta ? value.slice(0, at).split("\n").length - 1 : -1;
-  if (line === el._cur) return;
-  el._lines[el._cur]?.classList.remove("cur");
-  el._lines[line]?.classList.add("cur");
-  el._cur = line;
+  UI.mdTokens.mdMirror(el._mirror, el._ta.value);
 }
 
 function mdPreview(el, html) {
@@ -12113,7 +12243,9 @@ function mdSyncScroll(el, from, to) {
   if (Math.abs(goal - to.scrollTop) > 1) to.scrollTop = goal;
 }
 
+/** A text from Python in the view on screen; the caret stays where it was, as far as the new text goes. */
 function mdSetText(el, text) {
+  if (el.dataset.mode === "live") return el._live.replaceAll(text);
   const ta = el._ta;
   const at = Math.min(ta.selectionStart, text.length);
   ta.value = text;
@@ -12163,34 +12295,71 @@ function mdHandle(el) {
 
 // ---------------------------------------------------------------- the kind
 
-function mdTextarea(el, node) {
+function mdTextarea(el) {
   const ta = UI.h("textarea", "ui-mdedit-ta");
   ta.spellcheck = true;
-  const out = typing(ta, node, (v) => UI.emit(el._node.id, "change", v));
-  ta._typing = out;
+  el._tam = UI.md.textareaModel(ta);
   ta.addEventListener("input", () => {
     mdPaint(el);
-    out.schedule();
+    el._typing.schedule();
   });
   ta.addEventListener("scroll", () => {
     el._mirror.scrollTop = ta.scrollTop;
     mdSyncScroll(el, ta, el._preview);
   });
-  ta.addEventListener("keydown", (ev) => UI.mdEdit.key(ta, ev));
-  ta.addEventListener("paste", (ev) => UI.mdEdit.paste(ta, ev));
-  for (const name of ["keyup", "pointerup", "focus", "blur", "mdcaret"]) ta.addEventListener(name, () => mdCaret(el));
+  ta.addEventListener("keydown", (ev) => UI.mdEdit.key(el._tam, ev));
+  ta.addEventListener("paste", (ev) => UI.mdEdit.paste(el._tam, ev));
   return ta;
+}
+
+function mdLive(el) {
+  const live = UI.md.live("Markdown editor");
+  live.onEdit = () => el._typing.schedule();
+  UI.md.wire(live);
+  return live;
+}
+
+/** One `typing` helper (debounce, echoes) for the two editors: it reads the text of the one on screen. */
+function mdTyping(el, node) {
+  const control = {
+    get value() {
+      return mdModel(el).value;
+    },
+    addEventListener: (name, fn) => {
+      el._ta.addEventListener(name, fn);
+      el._live.addEventListener(name, fn);
+    },
+  };
+  el._ctl = control;
+  return typing(control, node, (v) => UI.emit(el._node.id, "change", v));
+}
+
+function mdPlaceholder(el, text) {
+  el._ta.placeholder = text || "";
+  el._live.box.dataset.placeholder = text || "";
+}
+
+function mdReadonly(el, on) {
+  el._ta.readOnly = !!on;
+  el._live.setReadOnly(!!on);
+  el._fmt.hidden = !!on;
+}
+
+function mdLabel(el, text) {
+  const label = text || "Markdown editor";
+  el._ta.setAttribute("aria-label", label);
+  el._live.box.setAttribute("aria-label", label);
+  el._bar.setAttribute("aria-label", `${label} toolbar`);
 }
 
 function mdApply(el, p) {
   const ta = el._ta;
   ta.value = p.value ?? "";
-  ta.placeholder = p.placeholder || "";
-  ta.readOnly = !!p.readonly;
-  ta.setAttribute("aria-label", p.label || "Markdown editor");
-  el._bar.setAttribute("aria-label", `${p.label || "Markdown editor"} toolbar`);
+  el._live.setText(ta.value);
+  mdPlaceholder(el, p.placeholder);
+  mdReadonly(el, p.readonly);
+  mdLabel(el, p.label);
   el._bar.hidden = !p.toolbar;
-  el._fmt.hidden = !!p.readonly;
   el.style.height = p.height || "";
   mdPaint(el);
   mdPreview(el, p.html);
@@ -12204,14 +12373,16 @@ UI.kind("md-editor", {
     el._bar = mdToolbar(el);
     el._mirror = UI.h("pre", "ui-mdedit-mirror");
     el._mirror.setAttribute("aria-hidden", "true");
-    el._ta = mdTextarea(el, node);
+    el._ta = mdTextarea(el);
+    el._live = mdLive(el);
+    el._typing = mdTyping(el, node);
     el._src = UI.h("div", "ui-mdedit-src");
     el._src.append(el._mirror, el._ta);
     el._preview = UI.h("div", "ui-markdown ui-mdedit-preview");
     el._preview.addEventListener("scroll", () => mdSyncScroll(el, el._preview, el._ta));
     el._handle = mdHandle(el);
     el._body = UI.h("div", "ui-resizable ui-mdedit-body");
-    el._body.append(el._src, el._handle, el._preview);
+    el._body.append(el._src, el._live.box, el._handle, el._preview);
     el.append(el._bar, el._body);
     mdSplit(el, 50);
     mdApply(el, node.p);
@@ -12220,34 +12391,660 @@ UI.kind("md-editor", {
     return el;
   },
   removed(el) {
-    el._ta._typing.flush();
+    el._typing.flush();
+    UI.md.destroy(el._live);
   },
   update(el, prop, value) {
-    const ta = el._ta;
     if (prop === "value") {
-      if (ta._typing.pending() || ta._typing.isEcho(value ?? "")) return true; // a patch of an older text
-      if (ta.value !== (value ?? "") && value !== ta._sent) mdSetText(el, value ?? "");
-      ta._sent = undefined;
+      const text = value ?? "";
+      if (el._typing.pending() || el._typing.isEcho(text)) return true; // a patch of an older text
+      if (mdModel(el).value !== text && text !== el._ctl._sent) mdSetText(el, text);
+      el._ctl._sent = undefined;
     } else if (prop === "html") mdPreview(el, value);
     else if (prop === "mode") mdSetMode(el, value, false);
-    else if (prop === "placeholder") ta.placeholder = value || "";
+    else if (prop === "placeholder") mdPlaceholder(el, value);
     else if (prop === "height") el.style.height = value || "";
     else if (prop === "toolbar") el._bar.hidden = !value;
     else if (prop === "readonly") {
-      ta.readOnly = !!value;
-      el._fmt.hidden = !!value;
+      mdReadonly(el, value);
       mdRoving(el);
-    } else if (prop === "label") ta.setAttribute("aria-label", value || "Markdown editor");
+    } else if (prop === "label") mdLabel(el, value);
     else return prop === "debounce" || prop === "icons";
     return true;
   },
 });
 
+// ---- src/kinds/md-live-input.js
+// MarkdownEditor, live view, input. The browser never changes the lines itself: every `beforeinput` is cancelled and
+// turned into an edit of the source (`mdlEdit`), so the one-element-per-line structure cannot break. Two paths stay
+// native: an IME composition (nothing is touched between `compositionstart` and `compositionend`) and whatever else
+// mutates the DOM, which `mdlReconcile` reads back from the line with the caret. Keys: the shortcuts of
+// md-editor-keys.js, Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y for the history, Ctrl+Enter toggles the task of the caret line.
+
+const MDL_TASK = /^([ \t]*[-*+][ \t]+\[)([ xX])\]/;
+
+/** Source offsets of the first target range of the event, when it is inside the editor. */
+function mdlTarget(L, ev) {
+  const r = ev.getTargetRanges?.()[0];
+  if (!r || !L.box.contains(r.startContainer) || !L.box.contains(r.endContainer)) return null;
+  const p = mdlPoint(L, r.startContainer, r.startOffset);
+  const q = mdlPoint(L, r.endContainer, r.endOffset);
+  return p && q ? [mdlOffset(L, ...p), mdlOffset(L, ...q)] : null;
+}
+
+/** [from, to, text, kind] of a deletion; the browser says how far a word or a line goes. */
+function mdlDelete(L, type, [a, b]) {
+  if (a !== b) return [a, b, "", null];
+  const back = type.includes("Backward");
+  const [line, col] = mdlLocate(L, a);
+  if (back && col === 0) return line ? [a - 1, a, "", "back"] : null;
+  if (!back && col === L.lines[line].length) return line < L.lines.length - 1 ? [a, a + 1, "", "fwd"] : null;
+  const unit = type.includes("Word") ? "word" : type.includes("Line") ? "lineboundary" : "character";
+  getSelection().modify("extend", back ? "backward" : "forward", unit);
+  const [x, y] = mdlGetSel(L) ?? [a, a];
+  mdlPlace(L, a);
+  return x === y ? null : [x, y, "", unit === "character" ? (back ? "back" : "fwd") : null];
+}
+
+/** [from, to, text, kind] of an insertion event. */
+function mdlInsert(L, ev, sel) {
+  const type = ev.inputType;
+  const fromData = ev.dataTransfer?.getData("text/plain") ?? ev.data ?? "";
+  if (type === "insertText") {
+    const text = ev.data ?? fromData;
+    return [...sel, text, sel[0] === sel[1] && text.length <= 2 && !text.includes("\n") ? "type" : null];
+  }
+  if (type === "insertParagraph" || type === "insertLineBreak") return [...sel, "\n", null];
+  const range = type === "insertFromDrop" || type === "insertReplacementText" ? mdlTarget(L, ev) : null;
+  return [...(range ?? sel), fromData.replace(/\r\n?/g, "\n"), null];
+}
+
+function mdlBeforeInput(L, ev) {
+  const type = ev.inputType;
+  if (L.composing || ev.isComposing || type.includes("Composition")) return;
+  ev.preventDefault();
+  if (L.readOnly) return;
+  if (type === "historyUndo") return UI.md.undo.undo(L);
+  if (type === "historyRedo") return UI.md.undo.redo(L);
+  const sel = mdlGetSel(L);
+  if (!sel) return;
+  const plan = type.startsWith("insert")
+    ? mdlInsert(L, ev, sel)
+    : type.startsWith("delete")
+      ? mdlDelete(L, type, sel)
+      : null;
+  if (plan && (plan[2] || plan[0] !== plan[1])) mdlEdit(L, plan[0], plan[1], plan[2], undefined, undefined, plan[3]);
+}
+
+/** Reads back a change the browser made to the DOM (composition, a correction) from the line with the caret. */
+function mdlReconcile(L) {
+  const s = getSelection();
+  const point = s.rangeCount && L.box.contains(s.anchorNode) ? mdlPoint(L, s.anchorNode, s.anchorOffset) : null;
+  const intact = L.box.children.length === L.els.length && L.els.every((el, i) => L.box.children[i] === el);
+  if (!intact) return mdlRebuild(L, point);
+  if (!point) return;
+  const [line, col] = point;
+  const old = L.lines[line];
+  const text = L.els[line].textContent;
+  if (text === old) return;
+  let head = 0;
+  while (head < old.length && head < text.length && old[head] === text[head]) head++;
+  let tail = 0;
+  while (tail < old.length - head && tail < text.length - head && old.at(-1 - tail) === text.at(-1 - tail)) tail++;
+  const at = mdlOffset(L, line, head);
+  mdlEdit(L, at, at + old.length - head - tail, text.slice(head, text.length - tail), mdlOffset(L, line, col));
+}
+
+/** The structure is not ours any more: the text is read from the children and the editor is drawn again. */
+function mdlRebuild(L, point) {
+  const text = [...L.box.children].map((el) => el.textContent).join("\n");
+  const at = point ? Math.min(point[0], L.box.children.length - 1) : 0;
+  const caret = point ? point[1] : 0;
+  mdlSetText(L, text);
+  mdlPlace(L, mdlOffset(L, at, Math.min(caret, L.lines[at]?.length ?? 0)));
+  L.onEdit?.();
+}
+
+// ---------------------------------------------------------------- clipboard, tasks, keys
+
+function mdlCopy(L, ev, cut) {
+  const sel = mdlGetSel(L);
+  if (!sel || sel[0] === sel[1]) return;
+  ev.preventDefault();
+  ev.clipboardData.setData("text/plain", mdlSlice(L, ...sel));
+  if (cut && !L.readOnly) mdlEdit(L, sel[0], sel[1], "");
+}
+
+/** `[ ]` to `[x]` and back on the line; the caret stays where it was. */
+function mdlToggle(L, line) {
+  const m = MDL_TASK.exec(L.lines[line]);
+  if (!m || L.readOnly) return false;
+  const at = mdlOffset(L, line, m[1].length);
+  const sel = mdlGetSel(L) ?? L.sel;
+  mdlEdit(L, at, at + 1, m[2] === " " ? "x" : " ", ...sel);
+  return true;
+}
+
+/** A mouse press on the box drawn for a task (inactive line): toggles it instead of placing the caret. */
+function mdlPress(L, ev) {
+  const line = ev.target;
+  if (ev.button !== 0 || !line.classList?.contains("md-task") || line.classList.contains("act")) return;
+  const box = getComputedStyle(line, "::before");
+  const [left, width] = [parseFloat(box.left), parseFloat(box.width)];
+  if (ev.offsetX < left || ev.offsetX > left + width) return;
+  ev.preventDefault();
+  mdlToggle(L, L.els.indexOf(line));
+}
+
+function mdlKey(L, ev) {
+  if (ev.isComposing || L.composing) return;
+  const mod = (ev.ctrlKey || ev.metaKey) && !ev.altKey;
+  const key = ev.key.toLowerCase();
+  if (mod && (key === "z" || key === "y")) {
+    ev.preventDefault();
+    if (L.readOnly) return;
+    if (key === "y" || ev.shiftKey) UI.md.undo.redo(L);
+    else UI.md.undo.undo(L);
+  } else if (mod && key === "a") {
+    ev.preventDefault(); // the browser would start after the hidden marker of the first line
+    mdlPlace(L, 0, L.size);
+  } else if (mod && key === "enter") {
+    if (mdlToggle(L, mdlLocate(L, L.selectionStart)[0])) ev.preventDefault();
+  } else UI.mdEdit.key(L, ev);
+}
+
+/** Wires the events of the editor box. */
+function mdlWire(L) {
+  const box = L.box;
+  box.addEventListener("beforeinput", (ev) => mdlBeforeInput(L, ev));
+  box.addEventListener("input", () => {
+    if (!L.composing) mdlReconcile(L);
+  });
+  box.addEventListener("compositionstart", () => {
+    L.composing = true;
+  });
+  box.addEventListener("compositionend", () => {
+    L.composing = false;
+    mdlReconcile(L);
+  });
+  box.addEventListener("keydown", (ev) => mdlKey(L, ev));
+  box.addEventListener("paste", (ev) => UI.mdEdit.paste(L, ev));
+  box.addEventListener("copy", (ev) => mdlCopy(L, ev, false));
+  box.addEventListener("cut", (ev) => mdlCopy(L, ev, true));
+  box.addEventListener("mousedown", (ev) => mdlPress(L, ev));
+  box.addEventListener("dragstart", (ev) => ev.preventDefault()); // text is moved with cut and paste
+}
+
+UI.md ??= {};
+UI.md.wire = mdlWire;
+
+// ---- src/kinds/md-live-render.js
+// MarkdownEditor, live view, one line: the source line is drawn in its `.md-ln` element. Every character of the line
+// stays in the element as text (the markers in `.md-mk` spans, hidden by CSS on the lines without the caret), so the
+// `textContent` of a line is always its source. Only text nodes enter the DOM. The inline marks come from `mdInline`
+// (md-tokens.js); the block regexes are those of the mirror.
+
+const MDL_ITEM = /^([ \t]*)([-*+]|\d{1,9}[.)])([ \t]+)(\[[ xX]\][ \t]+)?/;
+const MDL_NONE = 0; // what a line is in a code fence
+const MDL_OPEN = 1;
+const MDL_BODY = 2;
+const MDL_CLOSE = 3;
+const MDL_TAB = 2; // a tab counts as this many spaces of list indentation
+const MDL_INDENT = 2; // spaces of one list level
+
+const mdlMark = (text) => (text ? UI.h("span", "md-mk", text) : null);
+const mdlDepth = (white) => Math.floor(white.replaceAll("\t", " ".repeat(MDL_TAB)).length / MDL_INDENT);
+
+/** The `md-t` span with the inline marks of `rest`, after the marker nodes `head`. */
+function mdlBody(cls, depth, head, rest) {
+  const text = UI.h("span", "md-t");
+  mdInline(text, rest);
+  return { cls, depth, kids: [...head.filter(Boolean), text] };
+}
+
+function mdlItem(line, m) {
+  const [all, white, bullet, gap, box] = m;
+  const ordered = /\d/.test(bullet);
+  const used = ordered ? white + bullet + gap : all; // a task box after a number stays plain text
+  const task = box && !ordered ? ` md-task${/[xX]/.test(box) ? " md-done" : ""}` : "";
+  const head = ordered ? [mdlMark(white), UI.h("span", "md-num", bullet + gap)] : [mdlMark(used)];
+  return mdlBody(` md-li ${ordered ? "md-ol" : "md-ul"}${task}`, mdlDepth(white), head, line.slice(used.length));
+}
+
+/** Class, indentation depth and child nodes of a line outside a fence. A marker with nothing after it stays plain. */
+function mdlBlock(line) {
+  if (!line) return { cls: " md-empty", depth: 0, kids: [UI.h("br")] };
+  if (MD_RULE.test(line)) return { cls: " md-hr", depth: 0, kids: [mdlMark(line)] };
+  const head = MD_HEAD.exec(line);
+  if (head && line.length > head[0].length) {
+    return mdlBody(` md-h md-h${head[0].trim().length}`, 0, [mdlMark(head[0])], line.slice(head[0].length));
+  }
+  const quote = MD_QUOTE.exec(line);
+  if (quote && line.length > quote[0].length) {
+    const depth = quote[0].split(">").length - 1;
+    return mdlBody(" md-q", depth, [mdlMark(quote[0])], line.slice(quote[0].length));
+  }
+  const item = MDL_ITEM.exec(line);
+  if (item && line.length > item[0].length) return mdlItem(line, item);
+  return mdlBody("", 0, [], line);
+}
+
+/** Draws `line` in `el`; `fence` tells whether the line starts inside a code fence. Returns the kind of the line. */
+function mdlDraw(el, line, fence) {
+  const act = el.classList.contains("act") ? " act" : "";
+  let kind = MDL_NONE;
+  let block = { cls: "", depth: 0, kids: [] };
+  if (MD_FENCE.test(line)) {
+    kind = fence ? MDL_CLOSE : MDL_OPEN;
+    block = { cls: ` md-fence ${fence ? "md-close" : "md-open"}`, depth: 0, kids: [mdlMark(line)] };
+  } else if (fence) {
+    kind = MDL_BODY;
+    block = { cls: " md-code", depth: 0, kids: line ? [line] : [UI.h("br")] };
+  } else block = mdlBlock(line);
+  el.className = `md-ln${block.cls}${act}`;
+  el.style.cssText = block.depth ? `--d:${block.depth}` : "";
+  if (kind) el.spellcheck = false;
+  else el.removeAttribute("spellcheck");
+  el.replaceChildren(...block.kids);
+  return kind;
+}
+
+UI.md ??= {};
+UI.md.draw = mdlDraw;
+
+// ---- src/kinds/md-live-undo.js
+// MarkdownEditor, live view, history. The editor replaces the nodes of the lines it draws again, which empties the
+// native undo of the browser, so it keeps its own: a stack of edits `{at, del, ins, before, after}` (text removed and
+// inserted at an offset, and the selection before and after). Typing, and runs of Backspace or Delete, within a pause
+// of each other are one step. Ctrl+Z, Ctrl+Shift+Z and Ctrl+Y (and the undo of the browser menu) call it.
+
+const MDL_UNDO_MAX = 200; // steps kept
+const MDL_UNDO_PAUSE = 800; // ms between two edits that still make one step
+
+/** Joins `op` into `last` when both are the same kind of run (typing, Backspace, Delete) and touch. */
+function mdlMerge(last, op) {
+  if (op.kind === "type" && op.at === last.at + last.ins.length) last.ins += op.ins;
+  else if (op.kind === "back" && op.at + op.del.length === last.at) {
+    last.at = op.at;
+    last.del = op.del + last.del;
+  } else if (op.kind === "fwd" && op.at === last.at) last.del += op.del;
+  else return false;
+  last.after = op.after;
+  return true;
+}
+
+function mdlUndoPush(L, op) {
+  const u = L.undo;
+  u.redo.length = 0;
+  op.t = performance.now();
+  const last = u.stack.at(-1);
+  if (last?.kind === op.kind && op.kind && op.t - last.t < MDL_UNDO_PAUSE && mdlMerge(last, op)) {
+    last.t = op.t;
+    return;
+  }
+  u.stack.push(op);
+  if (u.stack.length > MDL_UNDO_MAX) u.stack.shift();
+}
+
+function mdlUndoApply(L, at, from, to, sel) {
+  mdlSplice(L, at, at + from.length, to);
+  mdlPlace(L, ...sel);
+  L.onEdit?.();
+}
+
+function mdlUndo(L) {
+  const op = L.undo.stack.pop();
+  if (!op) return;
+  mdlUndoApply(L, op.at, op.ins, op.del, op.before);
+  L.undo.redo.push(op);
+  if (L.undo.stack.length) L.undo.stack.at(-1).t = 0; // what is typed next is a new step
+}
+
+function mdlRedo(L) {
+  const op = L.undo.redo.pop();
+  if (!op) return;
+  mdlUndoApply(L, op.at, op.del, op.ins, op.after);
+  op.t = 0;
+  L.undo.stack.push(op);
+}
+
+UI.md ??= {};
+UI.md.undo = { push: mdlUndoPush, undo: mdlUndo, redo: mdlRedo };
+
+// ---- src/kinds/md-live.js
+// MarkdownEditor, live view: ONE `contenteditable` element with one `.md-ln` element per source line. `lines` (strings)
+// and `els` (elements) are the model: the text is `lines.join("\n")`, and the DOM only shows it. Edits never trust the
+// browser to change the structure: md-live-input.js turns them into `mdlEdit(a, b, text)` on offsets of the source, and
+// only the lines that changed are drawn again (md-live-render.js). The lines with the caret, or touched by the
+// selection, get `.act`: CSS shows their markers (a whole code fence when the caret is in it). The caret is saved and
+// restored as (line, column).
+
+const MDL_MAX = 200000; // characters, as `MAX_MARKDOWN` in Python
+
+UI.md ??= {};
+
+// ---------------------------------------------------------------- positions
+
+/** [line, column] of the offset `off` in the source. */
+function mdlLocate(L, off) {
+  let rest = off;
+  for (let i = 0; i < L.lines.length; i++) {
+    const n = L.lines[i].length;
+    if (rest <= n) return [i, rest];
+    rest -= n + 1;
+  }
+  const last = L.lines.length - 1;
+  return [last, L.lines[last].length];
+}
+
+function mdlOffset(L, line, col) {
+  let off = col;
+  for (let i = 0; i < line; i++) off += L.lines[i].length + 1;
+  return off;
+}
+
+/** The source between two offsets. */
+function mdlSlice(L, a, b) {
+  const [l1, c1] = mdlLocate(L, a);
+  const [l2, c2] = mdlLocate(L, b);
+  if (l1 === l2) return L.lines[l1].slice(c1, c2);
+  return [L.lines[l1].slice(c1), ...L.lines.slice(l1 + 1, l2), L.lines[l2].slice(0, c2)].join("\n");
+}
+
+/** [line, column] of a DOM point inside the editor; null for a point outside the lines. */
+function mdlPoint(L, node, offset) {
+  if (node === L.box) {
+    const at = Math.min(offset, L.els.length - 1);
+    return [at, offset > at ? L.lines[at].length : 0];
+  }
+  let el = node;
+  while (el && el.parentNode !== L.box) el = el.parentNode;
+  const line = el ? L.els.indexOf(el) : -1;
+  if (line < 0) return null;
+  const range = document.createRange();
+  range.setStart(el, 0);
+  range.setEnd(node, offset);
+  return [line, range.toString().length];
+}
+
+/** The DOM point (text node and offset) of a [line, column]. */
+function mdlNode(L, line, col) {
+  const el = L.els[line];
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  let rest = col;
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    if (rest <= n.length) return [n, rest];
+    rest -= n.length;
+  }
+  return [el, 0];
+}
+
+/** The selection as source offsets [start, end], or null when it is not inside the editor. */
+function mdlGetSel(L) {
+  const s = getSelection();
+  if (!s.rangeCount || !L.box.contains(s.anchorNode) || !L.box.contains(s.focusNode)) return null;
+  const p = mdlPoint(L, s.anchorNode, s.anchorOffset);
+  const q = mdlPoint(L, s.focusNode, s.focusOffset);
+  if (!p || !q) return null;
+  const [x, y] = [mdlOffset(L, ...p), mdlOffset(L, ...q)];
+  return x <= y ? [x, y] : [y, x];
+}
+
+// ---------------------------------------------------------------- active lines
+
+/** The line to start from, or to end at, to take the whole code fence that holds `i`. */
+function mdlFenceEdge(L, i, dir) {
+  const last = L.lines.length - 1;
+  if (dir < 0 && (L.kinds[i] === MDL_BODY || L.kinds[i] === MDL_CLOSE)) {
+    while (i > 0 && L.kinds[i] !== MDL_OPEN) i--;
+  } else if (dir > 0 && mdlInside(L.kinds[i])) {
+    while (i < last && L.kinds[i] !== MDL_CLOSE) i++;
+  }
+  return i;
+}
+
+/** `.act` on the lines `range` ([first, last]) touches, a whole fence included; none for `null`. */
+function mdlSyncActive(L, range) {
+  const next = new Set(range ? L.els.slice(mdlFenceEdge(L, range[0], -1), mdlFenceEdge(L, range[1], 1) + 1) : []);
+  for (const el of L.act) if (!next.has(el)) el.classList.remove("act");
+  for (const el of next) if (!L.act.has(el)) el.classList.add("act");
+  L.act = next;
+}
+
+function mdlSelectionChange(L) {
+  if (document.activeElement !== L.box) return;
+  const sel = mdlGetSel(L);
+  if (!sel) return;
+  L.sel = sel;
+  mdlSyncActive(L, [mdlLocate(L, sel[0])[0], mdlLocate(L, sel[1])[0]]);
+}
+
+/** Selects `a..b` of the source (when the editor has the focus) and keeps the caret in view. */
+function mdlPlace(L, a, b = a) {
+  L.sel = [a, b];
+  if (document.activeElement !== L.box) return;
+  const [p, q] = [mdlLocate(L, a), mdlLocate(L, b)];
+  mdlSyncActive(L, [p[0], q[0]]);
+  const [n1, o1] = mdlNode(L, ...p);
+  const [n2, o2] = mdlNode(L, ...q);
+  getSelection().setBaseAndExtent(n1, o1, n2, o2);
+  mdlReveal(L, q[0]);
+}
+
+/** Scrolls the editor (only it) so that the focus point of the selection shows. */
+function mdlReveal(L, line) {
+  const s = getSelection();
+  const rect = (s.rangeCount && s.getRangeAt(0).getClientRects()[0]) || L.els[line].getBoundingClientRect();
+  const box = L.box.getBoundingClientRect();
+  const gap = rect.height;
+  if (rect.bottom > box.bottom - gap) L.box.scrollTop += rect.bottom - box.bottom + gap;
+  else if (rect.top < box.top + gap) L.box.scrollTop -= box.top + gap - rect.top;
+}
+
+// ---------------------------------------------------------------- the lines
+
+/** Replaces `del` items of `arr` at `at` with `items` (no spread: a paste can have thousands); returns the removed. */
+function mdlArr(arr, at, del, items) {
+  const gone = arr.slice(at, at + del);
+  if (del === items.length) {
+    for (let i = 0; i < del; i++) arr[at + i] = items[i];
+    return gone;
+  }
+  const tail = arr.splice(at + del);
+  arr.length = at;
+  for (const x of items) arr.push(x);
+  for (const x of tail) arr.push(x);
+  return gone;
+}
+
+/** A line is inside a code fence when the line before it opens the fence or is inside it. */
+const mdlInside = (kind) => kind === MDL_OPEN || kind === MDL_BODY;
+const mdlIn = (L, i) => i > 0 && mdlInside(L.kinds[i - 1]);
+
+/** Draws `count` lines from `from`, then the lines after them whose place in a code fence changed. */
+function mdlDrawFrom(L, from, count) {
+  let i = from;
+  for (; i < from + count; i++) L.kinds[i] = mdlDraw(L.els[i], L.lines[i], mdlIn(L, i));
+  const wasIn = (k) => k === MDL_BODY || k === MDL_CLOSE;
+  while (i < L.lines.length && wasIn(L.kinds[i]) !== mdlIn(L, i)) {
+    L.kinds[i] = mdlDraw(L.els[i], L.lines[i], mdlIn(L, i));
+    i++;
+  }
+}
+
+/** The primitive: `a..b` of the source becomes `text`. Lines, elements and the draw; no caret, no history. */
+function mdlSplice(L, a, b, text) {
+  const [l1, c1] = mdlLocate(L, a);
+  const [l2, c2] = mdlLocate(L, b);
+  const mid = (L.lines[l1].slice(0, c1) + text + L.lines[l2].slice(c2)).split("\n");
+  const del = l2 - l1 + 1;
+  const keep = Math.min(del, mid.length);
+  mdlArr(L.lines, l1, del, mid);
+  mdlArr(
+    L.kinds,
+    l1,
+    del,
+    mid.map(() => MDL_NONE),
+  );
+  const fresh = mid.slice(keep).map(() => UI.h("div", "md-ln"));
+  for (const el of mdlArr(L.els, l1 + keep, del - keep, fresh)) {
+    el.remove();
+    L.act.delete(el);
+  }
+  if (fresh.length) {
+    const frag = document.createDocumentFragment();
+    for (const el of fresh) frag.append(el);
+    L.els[l1 + keep - 1].after(frag);
+  }
+  L.size += text.length - (b - a);
+  L._v = null;
+  mdlDrawFrom(L, l1, mid.length);
+  L.box.toggleAttribute("data-empty", L.size === 0);
+}
+
+/** An edit by the user or a shortcut: history, the caret at `selA..selB` and the change for Python. */
+function mdlEdit(L, a, b, text, selA = a + text.length, selB = selA, kind = null) {
+  if (L.size - (b - a) + text.length > MDL_MAX) return false;
+  const before = mdlGetSel(L) ?? L.sel;
+  const removed = mdlSlice(L, a, b);
+  mdlSplice(L, a, b, text);
+  UI.md.undo.push(L, { at: a, del: removed, ins: text, before, after: [selA, selB], kind });
+  mdlPlace(L, selA, selB);
+  L.onEdit?.();
+  return true;
+}
+
+/** All the text at once (first draw, a new text from Python, a change of view). The history starts again. */
+function mdlSetText(L, text) {
+  L.lines = text.split("\n");
+  L.size = text.length;
+  L._v = text;
+  L.act = new Set();
+  L.kinds = [];
+  L.els = L.lines.map(() => UI.h("div", "md-ln"));
+  const frag = document.createDocumentFragment();
+  L.lines.forEach((line, i) => {
+    L.kinds[i] = mdlDraw(L.els[i], line, mdlIn(L, i));
+    frag.append(L.els[i]);
+  });
+  L.box.replaceChildren(frag);
+  L.box.toggleAttribute("data-empty", !text);
+  L.undo = { stack: [], redo: [] };
+  L.sel = [Math.min(L.sel[0], L.size), Math.min(L.sel[1], L.size)];
+}
+
+/** A text that comes from Python: the caret stays where it was, as far as the new text goes. */
+function mdlReplaceAll(L, text) {
+  const sel = mdlGetSel(L) ?? L.sel;
+  mdlSetText(L, text);
+  mdlPlace(L, Math.min(sel[0], L.size), Math.min(sel[1], L.size));
+}
+
+// ---------------------------------------------------------------- the editor
+
+function mdlBox(label) {
+  const box = UI.h("div", "ui-mdlive");
+  box.setAttribute("role", "textbox");
+  box.setAttribute("aria-multiline", "true");
+  box.setAttribute("aria-label", label);
+  box.spellcheck = true;
+  return box;
+}
+
+/** The live editor of `el`: it has the shape of the text model (md-model.js) plus what the kind needs. */
+function mdlCreate(label) {
+  const L = {
+    box: mdlBox(label),
+    lines: [""],
+    els: [],
+    kinds: [],
+    act: new Set(),
+    size: 0,
+    sel: [0, 0],
+    readOnly: false,
+    composing: false,
+    _v: null,
+    addEventListener: (...args) => L.box.addEventListener(...args),
+    get value() {
+      return (L._v ??= L.lines.join("\n"));
+    },
+    get selectionStart() {
+      return (mdlGetSel(L) ?? L.sel)[0];
+    },
+    get selectionEnd() {
+      return (mdlGetSel(L) ?? L.sel)[1];
+    },
+    edit(from, to, text, a, b) {
+      L.box.focus({ preventScroll: true });
+      mdlEdit(L, from, to, text, a, b);
+    },
+    setText: (text) => mdlSetText(L, text),
+    replaceAll: (text) => mdlReplaceAll(L, text),
+    setReadOnly(on) {
+      L.readOnly = on;
+      L.box.contentEditable = on ? "false" : "plaintext-only";
+      if (!on && L.box.contentEditable !== "plaintext-only") L.box.contentEditable = "true"; // no plaintext-only here
+      L.box.setAttribute("aria-readonly", String(on));
+    },
+  };
+  mdlSetText(L, "");
+  L.onSel = () => mdlSelectionChange(L);
+  document.addEventListener("selectionchange", L.onSel);
+  L.box.addEventListener("focusout", () => mdlSyncActive(L, null));
+  return L;
+}
+
+function mdlDestroy(L) {
+  document.removeEventListener("selectionchange", L.onSel);
+}
+
+UI.md.live = mdlCreate;
+UI.md.destroy = mdlDestroy;
+
+// ---- src/kinds/md-model.js
+// MarkdownEditor, the text model. The shortcuts and the toolbar (md-editor-keys.js) only need an object with `value`,
+// `selectionStart`, `selectionEnd`, `readOnly` and `edit(from, to, text, a, b)`: replace `from..to` with `text`, then
+// select `a..b` (the caret after the text when left out). The textarea has one here; the live view has its own.
+
+UI.md ??= {};
+
+/** Replaces `from..to` of the textarea through the editing history, so the native undo keeps working. */
+function mdTextareaEdit(ta, from, to, text, a = from + text.length, b = a) {
+  ta.focus();
+  ta.setSelectionRange(from, to);
+  const done = text ? document.execCommand("insertText", false, text) : document.execCommand("delete");
+  if (!done) {
+    ta.setRangeText(text, from, to, "end");
+    ta.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+  ta.setSelectionRange(a, b);
+}
+
+function mdTextareaModel(ta) {
+  return {
+    get value() {
+      return ta.value;
+    },
+    get selectionStart() {
+      return ta.selectionStart;
+    },
+    get selectionEnd() {
+      return ta.selectionEnd;
+    },
+    get readOnly() {
+      return ta.readOnly;
+    },
+    edit: (...args) => mdTextareaEdit(ta, ...args),
+  };
+}
+
+UI.md.textareaModel = mdTextareaModel;
+
 // ---- src/kinds/md-tokens.js
 // MarkdownEditor, the mirror: the text of the textarea drawn again behind it, one `.md-line` per line, with the
 // Markdown syntax in classes. The mirror holds exactly the same characters as the textarea (the markers are only
 // dimmed, never hidden), so a line wraps in the same place and the caret sits under the text. Only text nodes enter
-// the DOM. The inline marks are those of the BlockEditor (`BLOCKS_INLINE`).
+// the DOM. The inline marks are those of the BlockEditor (`BLOCKS_INLINE`); the live view draws them with `mdInline` too.
 
 const MD_HEAD = /^#{1,6}[ \t]+/;
 const MD_QUOTE = /^[ \t]*(?:>[ \t]?)+/;
@@ -12272,6 +13069,7 @@ function mdInline(parent, text) {
     const [all, code, bold, strike, italic, label, url] = m;
     if (code) {
       const span = UI.h("span", "md-c");
+      span.spellcheck = false;
       mdMark(span, "`");
       mdText(span, code);
       mdMark(span, "`");
@@ -12283,7 +13081,9 @@ function mdInline(parent, text) {
       mdInline(text, label);
       span.append(text);
       mdMark(span, "](");
-      span.append(UI.h("span", "md-url", url));
+      const addr = UI.h("span", "md-url", url);
+      addr.spellcheck = false;
+      span.append(addr);
       mdMark(span, ")");
       parent.append(span);
     } else {
@@ -14987,6 +15787,284 @@ UI.kind("sortable-list", {
   },
 });
 
+// ---- src/kinds/terminal.js
+// Terminal on xterm.js (+ fit addon), loaded from libs/xterm only when one is on screen.
+// What the app writes arrives through `send` (kind `receive`) and goes only to term.write: never into the DOM as HTML.
+
+const TERM_FLUSH_MS = 16; // output waits this long to be written in one go
+const TERM_CHUNK = 262144; // characters per term.write; the next goes when xterm says it is done
+const TERM_PENDING_MAX = 1048576; // characters waiting for xterm; over this the oldest is dropped, with a marker
+const TERM_DROPPED = "\r\n\x1b[2m[output dropped]\x1b[0m\r\n";
+const TERM_INPUT_MAX = 16384; // same as `INPUT_MAX` in components/terminal.py
+const TERM_RESIZE_MS = 80;
+const TERM_COLS = [2, 1000]; // same limits as COLS_RANGE and ROWS_RANGE in Python
+const TERM_ROWS = [1, 1000];
+const TERM_FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace';
+const terminals = new Map(); // key -> element, for the theme
+
+// 16 ANSI colors: [dark, light, fixed fallback]. "--x" is a theme token; "#x" is a fixed color.
+const TERM_ANSI = [
+  ["--muted", "--foreground", "#3f3f46"], // black
+  ["--destructive", "--destructive", "#ef4444"],
+  ["--success", "--success", "#22c55e"],
+  ["--warning", "--warning", "#eab308"],
+  ["--info", "--info", "#3b82f6"],
+  ["#c084fc", "#a21caf", "#c084fc"],
+  ["#2dd4bf", "#0e7490", "#06b6d4"],
+  ["--secondary-foreground", "#a1a1aa", "#e4e4e7"], // white
+  ["--muted-foreground", "--muted-foreground", "#71717a"], // bright black
+  ["#f87171", "#dc2626", "#f87171"],
+  ["#4ade80", "#16a34a", "#4ade80"],
+  ["#facc15", "#a16207", "#facc15"],
+  ["#60a5fa", "#2563eb", "#60a5fa"],
+  ["#e879f9", "#c026d3", "#e879f9"],
+  ["#22d3ee", "#0891b2", "#22d3ee"],
+  ["--foreground", "#d4d4d8", "#fafafa"], // bright white
+];
+
+/** The theme token as hex (xterm cannot read oklch), or `fallback` when the app has no such token. */
+function termTone(name, fallback) {
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim() ? themeHex(name) : fallback;
+}
+
+function termTheme() {
+  const dark = document.documentElement.classList.contains("dark");
+  const [bg, fg, ring] = [
+    termTone("--background", "#09090b"),
+    termTone("--foreground", "#fafafa"),
+    termTone("--ring", "#71717a"),
+  ];
+  const ansi = TERM_ANSI.map(([d, l, fallback]) => {
+    const v = dark ? d : l;
+    return v.startsWith("--") ? termTone(v, fallback) : v;
+  });
+  const [black, red, green, yellow, blue, magenta, cyan, white, ...bright] = ansi;
+  return {
+    background: bg,
+    foreground: fg,
+    cursor: fg,
+    cursorAccent: bg,
+    selectionBackground: `${ring}80`,
+    selectionInactiveBackground: `${ring}40`,
+    black,
+    red,
+    green,
+    yellow,
+    blue,
+    magenta,
+    cyan,
+    white,
+    brightBlack: bright[0],
+    brightRed: bright[1],
+    brightGreen: bright[2],
+    brightYellow: bright[3],
+    brightBlue: bright[4],
+    brightMagenta: bright[5],
+    brightCyan: bright[6],
+    brightWhite: bright[7],
+  };
+}
+
+function termOptions(p) {
+  const mono = getComputedStyle(document.documentElement).getPropertyValue("--font-mono").trim();
+  return {
+    fontSize: p.font_size ?? 13,
+    fontFamily: mono || TERM_FONT,
+    scrollback: p.scrollback ?? 5000,
+    cursorBlink: p.cursor_blink ?? true,
+    disableStdin: !!p.readonly,
+    theme: termTheme(),
+  };
+}
+
+// ---------------------------------------------------------------- output: queue, batch, backpressure
+
+function termPush(el, data) {
+  el._q.push(data);
+  el._qSize += data.length;
+  while (el._qSize > TERM_PENDING_MAX && el._q.length > 1) {
+    el._qSize -= el._q.shift().length;
+    el._dropped = true;
+  }
+  termSchedule(el);
+}
+
+function termSchedule(el) {
+  if (!el._timer) el._timer = setTimeout(() => termFlush(el), TERM_FLUSH_MS);
+}
+
+function termFlush(el) {
+  el._timer = 0;
+  if (!el._x || el._busy || !el._q.length) return;
+  let text = el._q.join("");
+  el._q = [];
+  el._qSize = 0;
+  if (text.length > TERM_CHUNK) {
+    el._q.push(text.slice(TERM_CHUNK));
+    el._qSize = el._q[0].length;
+    text = text.slice(0, TERM_CHUNK);
+  }
+  if (el._dropped) text = TERM_DROPPED + text;
+  el._dropped = false;
+  el._busy = true;
+  el._x.term.write(text, () => {
+    el._busy = false;
+    if (el._q.length) termSchedule(el);
+  });
+}
+
+/** What Python's `send` delivers: write, replay (reset, then write), clear or focus. */
+function termReceive(el, act, data) {
+  if (act === "focus") return el._x?.term.focus();
+  if (act === "replay" || act === "clear") {
+    el._q = [];
+    el._qSize = 0;
+    el._dropped = false;
+    el._x?.term.reset();
+  }
+  if (data) termPush(el, data);
+}
+
+// ---------------------------------------------------------------- events to Python, in order
+
+/** Sends events one at a time: two requests in flight could swap keys. Typing that waits is joined in one event. */
+function termEmit(el, name, data) {
+  const last = el._events[el._events.length - 1];
+  if (name === "input" && last?.name === "input" && last !== el._inflight) last.data += data;
+  else el._events.push({ name, data });
+  if (!el._inflight) termPump(el);
+}
+
+function termPump(el) {
+  const item = el._events[0];
+  el._inflight = item;
+  if (!item || el._dead) return;
+  let data = item.data;
+  if (item.name === "input" && data.length > TERM_INPUT_MAX) {
+    const cut = TERM_INPUT_MAX - (data.charCodeAt(TERM_INPUT_MAX - 1) >> 10 === 0x36 ? 1 : 0); // not inside a surrogate pair
+    item.data = data.slice(cut);
+    data = data.slice(0, cut);
+  } else el._events.shift();
+  Promise.resolve(UI.emit(el._node.id, item.name, data))
+    .catch(() => {})
+    .then(() => termPump(el));
+}
+
+const termClamp = (n, [low, high]) => Math.min(Math.max(n, low), high);
+
+/** Fits the terminal to its box (or to `rows`/`cols`) and tells Python when the size changed. */
+function termFit(el) {
+  const { term, fit } = el._x;
+  if (!el.offsetWidth || !el.offsetHeight) return; // hidden: the observer calls again when it shows
+  const dims = fit.proposeDimensions();
+  if (!dims) return;
+  const p = el._node.p;
+  const cols = termClamp(p.cols || dims.cols, TERM_COLS);
+  const rows = termClamp(p.rows || dims.rows, TERM_ROWS);
+  if (cols !== term.cols || rows !== term.rows) term.resize(cols, rows);
+  const size = `${term.cols}x${term.rows}`;
+  if (el._size !== size) {
+    el._size = size;
+    termEmit(el, "resize", [term.cols, term.rows]);
+  }
+}
+
+// ---------------------------------------------------------------- keyboard
+
+/** Ctrl+Shift+<letter> (but C and V) and Cmd combos belong to the app, not to the shell. */
+function termForApp(ev) {
+  const key = ev.key.toLowerCase();
+  return ev.metaKey || (ev.ctrlKey && ev.shiftKey && !ev.altKey && key !== "c" && key !== "v");
+}
+
+function termKeys(el, term) {
+  term.attachCustomKeyEventHandler((ev) => {
+    if (ev.type !== "keydown") return true;
+    if (termForApp(ev)) return false; // xterm sends nothing; the page's listeners still see it
+    if (ev.ctrlKey && ev.shiftKey && !ev.altKey && ["c", "v"].includes(ev.key.toLowerCase())) {
+      // copy goes through the clipboard path the other components use; paste is the browser's paste event
+      if (ev.key.toLowerCase() === "c" && term.hasSelection()) {
+        ev.preventDefault();
+        navigator.clipboard?.writeText(term.getSelection());
+      }
+      return false;
+    }
+    return true;
+  });
+  // the shell needs Ctrl+K, Alt+arrows and the rest: they do not reach the app's shortcuts or the palette
+  el.addEventListener("keydown", (ev) => {
+    if (!termForApp(ev)) ev.stopPropagation();
+  });
+}
+
+// ---------------------------------------------------------------- start and stop
+
+function termStart(el) {
+  if (el._dead) return;
+  const term = new window.Terminal({
+    ...termOptions(el._node.p),
+    allowProposedApi: false,
+    // OSC 8 links stay inert: the default would confirm() and window.open() a URL the output chose
+    linkHandler: { activate() {}, allowNonHttpProtocols: false },
+  });
+  const fit = new window.FitAddon.FitAddon();
+  term.loadAddon(fit);
+  term.open(el);
+  term.textarea?.setAttribute("aria-label", el._node.p.label || "Terminal");
+  el._x = { term, fit };
+  termKeys(el, term);
+  term.onData((data) => termEmit(el, "input", data));
+  el._watch = new ResizeObserver(() => {
+    clearTimeout(el._fitTimer);
+    if (el._size === undefined) termFit(el);
+    else el._fitTimer = setTimeout(() => termFit(el), TERM_RESIZE_MS);
+  });
+  el._watch.observe(el);
+  termEmit(el, "ready", null); // Python answers with the output it kept, if any
+  termFlush(el);
+}
+
+const termSetTheme = UI.setTheme;
+UI.setTheme = (mode) => {
+  termSetTheme(mode);
+  for (const el of terminals.values()) if (el._x) el._x.term.options.theme = termTheme();
+};
+
+UI.kind("terminal", {
+  leaf: true,
+  create(node) {
+    const el = UI.h("div", "ui-terminal");
+    el.setAttribute("role", "group");
+    el.setAttribute("aria-label", node.p.label || "Terminal");
+    Object.assign(el, { _q: [], _qSize: 0, _events: [], _timer: 0, _busy: false, _dropped: false, _dead: false });
+    terminals.set(node.k, el);
+    UI.load("xterm")
+      .then(() => termStart(el))
+      .catch((err) => el.append(UI.h("p", "ui-terminal-error", err.message)));
+    return el;
+  },
+  receive: termReceive,
+  update(el, prop, value, node) {
+    if (prop === "label") {
+      el.setAttribute("aria-label", value || "Terminal");
+      el._x?.term.textarea?.setAttribute("aria-label", value || "Terminal");
+    } else if (["font_size", "scrollback", "cursor_blink", "readonly"].includes(prop)) {
+      if (el._x) Object.assign(el._x.term.options, termOptions(node.p));
+    } else if (!["rows", "cols"].includes(prop)) return false;
+    if (el._x) termFit(el);
+    return true;
+  },
+  removed(el) {
+    el._dead = true;
+    clearTimeout(el._timer);
+    clearTimeout(el._fitTimer);
+    el._watch?.disconnect();
+    el._x?.term.dispose();
+    el._x = null;
+    if (terminals.get(el._node.k) === el) terminals.delete(el._node.k);
+  },
+});
+
 // ---- src/kinds/timepicker.js
 // Time picker: typeable field + popover with scrolling columns (hour, minute, second, AM/PM).
 
@@ -15332,7 +16410,9 @@ function uploadWireDrop(el) {
     if (!carries(ev)) return;
     ev.preventDefault();
     el.toggleAttribute("data-over", false);
-    if (!DROP_NATIVE && !el._node.p.disabled) UI.emit(el._node.id, "files", uploadFiles(ev.dataTransfer.files));
+    if (DROP_NATIVE || el._node.p.disabled) return;
+    if (UI.webRead.on(el)) UI.webRead.send(el, [...ev.dataTransfer.files]);
+    else UI.emit(el._node.id, "files", uploadFiles(ev.dataTransfer.files));
   });
 }
 
@@ -15347,7 +16427,11 @@ UI.kind("file-upload", {
     el._pick = UI.h("button", "ui-button outline sm", "Choose");
     el._pick.type = "button";
     zone.append(el._icon, el._title, el._desc, el._pick);
-    zone.addEventListener("click", () => !el._node.p.disabled && UI.emit(el._node.id, "pick"));
+    zone.addEventListener("click", () => {
+      if (el._node.p.disabled) return;
+      if (UI.webRead.on(el)) UI.webRead.pick(el);
+      else UI.emit(el._node.id, "pick");
+    });
     el._list = UI.h("ul", "ui-file-upload-list");
     el.append(zone, el._list);
     uploadPaint(el, node.p);
@@ -15760,6 +16844,52 @@ UI.kind("treetable", {
   },
 });
 
+// ---- src/kinds/upload.js
+// `read=True` on FileUpload, FileDrop and ChatInput under --web: the page sends the picked files to Python in chunks
+// (uploads.py explains the steps); Python then calls the component's `drop` handler with the real paths.
+
+const WEB_READ_CHUNK = 512 * 1024; // under MAX_BODY (transport/web.py)
+const WEB_READ_FILES = 10; // Python refuses more than this at a time
+
+/** Does this component read files in the page? Native mode already has the paths. */
+const webReads = (el) => !DROP_NATIVE && !!el._node.p.read;
+
+/** Sends `files` (File objects) in three steps: ask for ids, send the chunks, say it is done. Failures toast. */
+async function webReadSend(el, files) {
+  const node = el._node.id;
+  const list = files.slice(0, WEB_READ_FILES);
+  const fail = (text) => UI.toast({ text, tone: "destructive" });
+  const ask = await UI.transport.upload("begin", { node, files: list.map(({ name, size }) => ({ name, size })) });
+  if (!ask.ok) return fail(ask.error || "Could not read the files");
+  const cancel = (error) => {
+    UI.transport.upload("cancel", { node, ids: ask.ids });
+    fail(error || "Upload failed");
+  };
+  for (const [i, file] of list.entries()) {
+    for (let at = 0, seq = 0; at < file.size; at += WEB_READ_CHUNK, seq++) {
+      const sent = await UI.transport.upload(
+        `chunk?id=${encodeURIComponent(ask.ids[i])}&seq=${seq}`,
+        file.slice(at, at + WEB_READ_CHUNK),
+      );
+      if (!sent.ok) return cancel(sent.error);
+    }
+  }
+  const done = await UI.transport.upload("done", { node, ids: ask.ids });
+  if (!done.ok) fail(done.error || "Upload failed");
+}
+
+/** The browser's own picker, for the click that native mode answers with a dialog. */
+function webReadPick(el) {
+  const input = UI.h("input");
+  input.type = "file";
+  input.multiple = !!el._node.p.multiple;
+  if (el._node.p.accept) input.accept = el._node.p.accept;
+  input.addEventListener("change", () => input.files.length && webReadSend(el, [...input.files]));
+  input.click();
+}
+
+UI.webRead = { on: webReads, send: webReadSend, pick: webReadPick };
+
 // ---- src/kinds/whiteboard-cards.js
 // Whiteboard: what the shapes besides the plain ones add to the drawing: the title of a frame, an image, rendered
 // Markdown, a file card and the placeholder of an embed with no component. Stateless; called by wbDraw.
@@ -16046,7 +17176,7 @@ function wbDuplicate(el) {
     end: ids.get(s.end) || "",
   }));
   const points = copies.flatMap((c) => c.points);
-  if (!copies.length || wbPointsFull(before, points) || UI.wb.srcFull(before, copies)) return;
+  if (!copies.length || wbPointsFull(before, points) || UI.wb.srcFull(el, before, copies)) return;
   el._shapes = [...before, ...copies];
   wbRender(el);
   wbSelect(el, new Set(copies.map((s) => s.id)));
@@ -16219,6 +17349,64 @@ function wbEmbeds(el) {
 }
 
 UI.wb = Object.assign(UI.wb ?? {}, { embedLayer: wbEmbedLayer, embeds: wbEmbeds });
+
+// ---- src/kinds/whiteboard-export.js
+// Whiteboard: PNG export in the page. Python sends the board as a standalone SVG (`shapes_to_svg`: resolved colours, no
+// remote images, no foreignObject, so the canvas stays clean); the page draws it and hands the PNG back: to Python
+// when the job has an `id` (native mode, which asks where to save), as a download otherwise (browser).
+
+const WB_PNG_PIXELS = 36_000_000; // most pixels of the canvas; a larger board is drawn at a smaller scale
+const WB_PNG_SIDE = 16_384; // most pixels of one side, the same limit as Python
+const WB_REVOKE_MS = 10_000; // how long a download link lives
+
+const wbImage = (url) =>
+  new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error("the board could not be drawn"));
+    img.src = url;
+  });
+
+/** The board SVG drawn at `scale` pixels per unit (less when it would not fit the canvas), as a PNG blob. */
+async function wbRaster(svg, scale) {
+  const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
+  try {
+    const img = await wbImage(url);
+    const [w, h] = [img.naturalWidth || 1, img.naturalHeight || 1];
+    const k = Math.min(scale, Math.sqrt(WB_PNG_PIXELS / (w * h)), WB_PNG_SIDE / Math.max(w, h));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(w * k));
+    canvas.height = Math.max(1, Math.round(h * k));
+    canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+    return await new Promise((resolve, reject) =>
+      canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("the canvas gave no image"))), "image/png"),
+    );
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+function wbDownload(blob, name) {
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), WB_REVOKE_MS);
+}
+
+/** The `png` patch: `{svg, scale, name, id?}`. */
+async function wbPng({ svg, scale, name, id }) {
+  try {
+    const blob = await wbRaster(svg, scale);
+    if (!id) return wbDownload(blob, name);
+    const url = await UI.wb.read(blob);
+    UI.transport.event(id, "done", url.slice(url.indexOf(",") + 1));
+  } catch (err) {
+    UI.toast({ text: "Could not export the PNG", description: err.message, tone: "destructive" });
+  }
+}
+
+UI.wb = Object.assign(UI.wb ?? {}, { png: wbPng });
 
 // ---- src/kinds/whiteboard-layers.js
 // Whiteboard: groups and layers. The order of the list is the order of the layers (last on top): the arrange
@@ -16396,12 +17584,9 @@ UI.wb = Object.assign(UI.wb ?? {}, {
 
 // ---- src/kinds/whiteboard-media.js
 // Whiteboard: images pasted or dropped on the board. An image file becomes an `image` shape holding a `data:` URL
-// (within the limits Python also enforces); any other file becomes a `file` card with its name. Nothing is read
+// (within the limits Python sends in `limits`); any other file becomes a `file` card with its name. Nothing is read
 // beyond that: the page has no file access.
 
-const WB_MAX_IMAGE = 2_000_000; // bytes of one image, the same limit as Python
-const WB_MAX_SRC = Math.floor((WB_MAX_IMAGE * 4) / 3) + 100; // characters of one `src`, as a base64 `data:` URL
-const WB_MAX_TOTAL_SRC = 5 * WB_MAX_SRC; // characters of all the images on the board, the same limit as Python
 const WB_IMAGE_TYPE = /^image\/(png|jpe?g|gif|webp|svg\+xml)$/; // what Python's `Image` check accepts as `data:`
 const WB_PIC_SIDE = 480; // longest side of a new picture, in board units
 const WB_PIC_FALLBACK = 200; // side of a picture whose size cannot be read
@@ -16415,8 +17600,8 @@ function wbMediaToast(text, description) {
 }
 
 /** Would `extra` more images pass the board's image limit? If not, warns and returns `true`. */
-function wbSrcFull(list, extra) {
-  const full = wbSrcSize(list) + wbSrcSize(extra) > WB_MAX_TOTAL_SRC;
+function wbSrcFull(el, list, extra) {
+  const full = wbSrcSize(list) + wbSrcSize(extra) > el._p.limits.total;
   if (full) wbMediaToast("Board image limit reached", "Remove an image to add another.");
   return full;
 }
@@ -16446,11 +17631,11 @@ async function wbFromFile(el, file, at) {
   });
   if (!file.type.startsWith("image/")) return { ...base("file", WB_FILE_SIZE), text: file.name.slice(0, 200) };
   if (!WB_IMAGE_TYPE.test(file.type)) return wbMediaToast("Image not supported", "Use PNG, JPEG, GIF, WebP or SVG.");
-  if (file.size > WB_MAX_IMAGE)
-    return wbMediaToast("Image too large", `Up to ${WB_MAX_IMAGE / 1_000_000} MB per image.`);
+  const { image, src: most } = el._p.limits;
+  const tooLarge = () => wbMediaToast("Image too large", `Up to ${Math.floor(image / 1000)} KB per image.`);
+  if (file.size > image) return tooLarge();
   const src = await wbRead(file);
-  if (src.length > WB_MAX_SRC)
-    return wbMediaToast("Image too large", `Up to ${WB_MAX_IMAGE / 1_000_000} MB per image.`);
+  if (src.length > most) return tooLarge();
   const [w, h] = await wbNaturalSize(src);
   const k = Math.min(1, WB_PIC_SIDE / Math.max(w, h));
   return { ...base("image", [Math.round(w * k), Math.round(h * k)]), src };
@@ -16465,7 +17650,7 @@ async function wbAddFiles(el, files, at) {
     if (s) made.push(s);
   }
   const before = el._shapes;
-  if (!made.length || before.length + made.length > UI.wb.maxShapes || wbSrcFull(before, made)) return;
+  if (!made.length || before.length + made.length > UI.wb.maxShapes || wbSrcFull(el, before, made)) return;
   el._shapes = [...before, ...made];
   wbRender(el);
   wbSelect(el, new Set(made.map((s) => s.id)));
@@ -16496,7 +17681,7 @@ function wbMedia(el) {
   });
 }
 
-UI.wb = Object.assign(UI.wb ?? {}, { media: wbMedia, srcFull: wbSrcFull });
+UI.wb = Object.assign(UI.wb ?? {}, { media: wbMedia, srcFull: wbSrcFull, read: wbRead });
 
 // ---- src/kinds/whiteboard-shapes.js
 // Whiteboard: geometry and drawing of the shapes in SVG, stateless. What whiteboard.js uses lives in UI.wb.
@@ -16684,12 +17869,12 @@ UI.wb = Object.assign(UI.wb ?? {}, {
 });
 
 // ---- src/kinds/whiteboard-sync.js
-// Whiteboard: the shape list as data. The wire format, the undo history and the exchange with Python (send on
-// release, adopt what Python returns). Called by whiteboard.js and whiteboard-tools.js.
+// Whiteboard: the shape list as data. The wire shape, the undo history and the exchange with Python (send on
+// release, adopt what Python returns; the change itself is built in whiteboard-wire.js). Called by whiteboard.js and
+// whiteboard-tools.js.
 
 const WB_DEBOUNCE = 250; // ms between releasing the pointer and sending the list to Python
 const WB_HISTORY = 100; // steps kept for undo
-const WB_SENT_MAX = 20; // sent lists still waiting for Python's echo
 
 const wbClamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 
@@ -16717,18 +17902,15 @@ function wbWire(s) {
   };
 }
 
-const wbKey = (list) => JSON.stringify(list.map(wbWire));
 const wbSame = (a, b) => a === b || (a.length === b.length && a.every((s, i) => s === b[i]));
-const wbShapes = (list) => (list || []).map((s) => ({ ...wbWire(s) }));
+const wbShapes = (list) => (list || []).map(wbWire);
+const wbBaseOf = (list) => new Map(list.map((s) => [s.id, s]));
 
 function wbFlush(el) {
   clearTimeout(el._timer);
   el._timer = 0;
   if (!el._node || el._held) return; // a Python value is waiting to be adopted: do not cover it with the old list
-  const wire = el._shapes.map(wbWire);
-  el._sent.push(JSON.stringify(wire));
-  if (el._sent.length > WB_SENT_MAX) el._sent.shift();
-  UI.emit(el._node.id, "change", wire);
+  UI.wb.send(el, UI.wb.plan(el._base, el._shapes.map(wbWire), el._p.limits));
 }
 
 /** End of gesture, of edit or loss of focus: adopts the Python value that was waiting, or sends what is pending. */
@@ -16766,7 +17948,8 @@ function wbStep(el, from, to) {
  */
 function wbAdopt(el, value) {
   const incoming = wbShapes(value);
-  const at = el._sent.indexOf(wbKey(incoming));
+  el._base = wbBaseOf(incoming); // what Python holds now: the next change is told against it
+  const at = el._sent.findIndex((list) => UI.wb.sameList(list, incoming));
   if (at >= 0) el._sent.splice(0, at + 1);
   else {
     el._held = incoming;
@@ -16781,15 +17964,24 @@ function wbSettle(el) {
   el._held = null;
   clearTimeout(el._timer); // the pending local change loses to Python's value
   el._timer = 0;
-  el._sent = [wbKey(incoming)];
-  if (wbKey(incoming) === wbKey(el._shapes)) return;
+  el._sent = [incoming];
+  if (UI.wb.sameList(incoming, el._shapes.map(wbWire))) return;
   el._undo.push(el._shapes);
   el._redo = [];
   el._shapes = incoming;
   wbRender(el);
 }
 
-UI.wb = Object.assign(UI.wb ?? {}, { sync: wbSync, record: wbRecord, step: wbStep, adopt: wbAdopt });
+UI.wb = Object.assign(UI.wb ?? {}, {
+  sync: wbSync,
+  record: wbRecord,
+  step: wbStep,
+  adopt: wbAdopt,
+  start: (el) => {
+    el._sent = [el._shapes.map(wbWire)];
+    el._base = wbBaseOf(el._sent[0]);
+  },
+});
 
 // ---- src/kinds/whiteboard-tools.js
 // Whiteboard: pointer gestures (pan, select, move, resize, draw, erase). Called by whiteboard.js.
@@ -17129,6 +18321,100 @@ function wbDown(el, ev) {
 
 Object.assign(UI.wb, { down: wbDown, id: wbId, maxShapes: WB_MAX_SHAPES, maxCoord: WB_MAX_COORD });
 
+// ---- src/kinds/whiteboard-wire.js
+// Whiteboard: the change as it travels. Python holds a copy of the board (`el._base`, the last list it sent or
+// returned). The page sends the ids in order, the shapes that are new and, for the others, only the fields that
+// changed. A change that does not fit one request (`limits.body`) goes in several, each a valid board. Called by
+// whiteboard-sync.js.
+
+const WB_ENVELOPE = 200; // bytes of an event around its data
+const WB_SENT_MAX = 8; // sent lists still waiting for Python's echo
+const WB_FIELDS = [
+  "type",
+  "x",
+  "y",
+  "w",
+  "h",
+  "points",
+  "text",
+  "color",
+  "fill",
+  "src",
+  "start",
+  "end",
+  "group",
+  "embed",
+  "locked",
+  "hidden",
+];
+
+const wbBytes = (value) => new TextEncoder().encode(JSON.stringify(value)).length;
+
+/** The same field on two wire shapes: `src` is one string (equal by identity is quick), points compare by value. */
+function wbSameField(key, a, b) {
+  if (key !== "points") return a[key] === b[key];
+  return (
+    a.points === b.points ||
+    (a.points.length === b.points.length &&
+      a.points.every((p, i) => p[0] === b.points[i][0] && p[1] === b.points[i][1]))
+  );
+}
+
+const wbSameShape = (a, b) => a === b || (a.id === b.id && WB_FIELDS.every((key) => wbSameField(key, a, b)));
+const wbSameList = (a, b) => a.length === b.length && a.every((s, i) => wbSameShape(s, b[i]));
+
+/** What Python needs to know about `s`: all of it when new, the fields that changed otherwise, `null` when none. */
+function wbPatch(old, s) {
+  if (!old) return s;
+  const patch = { id: s.id };
+  for (const key of WB_FIELDS) if (!wbSameField(key, old, s)) patch[key] = s[key];
+  return Object.keys(patch).length > 1 ? patch : null;
+}
+
+/** The sends for the board `wire`, told against `base`: `{data, after}` each, `after` being the list Python holds then. */
+function wbPlan(base, wire, limits) {
+  const order = wire.map((s) => s.id);
+  const patches = wire.map((s) => wbPatch(base.get(s.id), s)).filter(Boolean);
+  if (!patches.length && order.join() === [...base.keys()].join()) return [];
+  const room = limits.body - WB_ENVELOPE - wbBytes(order);
+  const parts = [[]];
+  let used = 0;
+  for (const patch of patches) {
+    const size = wbBytes(patch) + 1; // and the comma
+    if (used && used + size > room) {
+      parts.push([]);
+      used = 0;
+    }
+    parts.at(-1).push(patch);
+    used += size;
+  }
+  const now = new Map(wire.map((s) => [s.id, s]));
+  const held = new Map(base);
+  return parts.map((shapes, i) => {
+    for (const { id } of shapes) held.set(id, now.get(id));
+    const ids = i === parts.length - 1 ? order : order.filter((id) => held.has(id)); // the last one is the whole board
+    return { data: { order: ids, shapes }, after: ids.map((id) => held.get(id)) };
+  });
+}
+
+/** Sends the parts one after the other (the next goes when the last arrived) and notes what each should echo. */
+function wbSend(el, parts) {
+  const id = el._node.id;
+  el._sent.push(...parts.map((part) => part.after));
+  el._sent.splice(0, Math.max(0, el._sent.length - WB_SENT_MAX));
+  const run = async () => {
+    for (const { data } of parts) await UI.emit(id, "change", data);
+  };
+  el._out = el._out ? el._out.then(run) : run();
+  const last = el._out;
+  last.then(
+    () => el._out === last && (el._out = null),
+    () => el._out === last && (el._out = null),
+  );
+}
+
+UI.wb = Object.assign(UI.wb ?? {}, { plan: wbPlan, send: wbSend, sameList: wbSameList });
+
 // ---- src/kinds/whiteboard.js
 // Whiteboard: infinite whiteboard. Mount, toolbar, view (pan and zoom) and drawing. The data and history live in
 // whiteboard-sync.js, the user's edits and the keyboard in whiteboard-edit.js, pointer gestures in
@@ -17407,7 +18693,7 @@ UI.kind("whiteboard", {
       _html: p.html || {}, // the Markdown shapes, already rendered by Python
       _snap: "", // id of the shape a connector end is about to attach to
     });
-    el._sent = [wbKey(el._shapes)];
+    UI.wb.start(el);
     const ta = UI.h("textarea", "ui-wb-ta");
     ta.hidden = true;
     ta.maxLength = WB_MAX_TEXT;
@@ -17445,7 +18731,7 @@ UI.kind("whiteboard", {
     if (prop === "tool") wbSetTool(el, value || "select");
     else if (prop === "readonly") el.classList.toggle("ui-wb-readonly", !!value);
     else if (prop === "label") el._svg.setAttribute("aria-label", value ?? "");
-    else if (prop !== "grid" && prop !== "icons") return false;
+    else if (prop !== "grid" && prop !== "icons" && prop !== "limits") return false;
     wbView(el);
     return true;
   },
@@ -17555,7 +18841,7 @@ function wsMarkDrop(root, target) {
 }
 
 function wsDrop(pane, tab, target) {
-  const to = UI.ws.index(target.pane);
+  const to = UI.ws.path(target.pane);
   if (target.edge) UI.ws.split(pane, tab.id, to, target.edge);
   else UI.ws.move(pane, tab.id, to, target.at);
 }
@@ -17618,8 +18904,8 @@ function wsMenu(pane, tabEl, tab, ev) {
     return btn;
   };
   const many = pane._node.p.tabs.length > 1;
-  const index = UI.ws.index(pane);
-  panel.append(...WS_SPLITS.map(([text, dir]) => entry(text, many, () => UI.ws.split(pane, tab.id, index, dir))));
+  const path = UI.ws.path(pane);
+  panel.append(...WS_SPLITS.map(([text, dir]) => entry(text, many, () => UI.ws.split(pane, tab.id, path, dir))));
   if (tab.closable !== false) panel.append(entry("Close", true, () => UI.ws.close(pane, tab.id)));
   panel.addEventListener("keydown", (e) => {
     const items = [...panel.querySelectorAll(".ui-menu-item:not(:disabled)")];
@@ -17651,36 +18937,58 @@ function wsWire(pane, tabEl, tab) {
 UI.wsInput = { wire: wsWire };
 
 // ---- src/kinds/workspace.js
-// Workspace: document tabs in split panes (components/workspace.py). Every change sends the whole new layout to
+// Workspace: document tabs in nested split panes (components/workspace.py, workspace_tree.py). Every change sends the whole new layout to
 // Python; nothing is moved here until Python answers. Drag and menu: workspace-input.js.
 
 const wsRoot = (el) => el.closest(".ui-workspace");
 const wsEditable = (el) => !!el._node.p.editable;
-const wsIndexOf = (el) => el._node.p.index;
+const wsPathOf = (el) => el._node.p.path;
 
-// ---- the layout: a copy of what Python sent, changed and sent back
+// ---- the layout: a tree of panes ({tabs, active}) and splits ({direction, children, sizes}), copied, changed and
+// sent back
 
 const wsCopy = (el) => structuredClone(wsRoot(el)._node.p.layout);
 
+/** The panes under `node`, in reading order. */
+const wsPanes = (node) => (node.children ? node.children.flatMap(wsPanes) : [node]);
+
+const wsPaneAt = (layout, path) => wsPanes(path.reduce((node, i) => node.children[i], layout.root))[0];
+
+/** Drops empty panes, turns a split left with one child into that child and merges a split into its parent when
+ * both lie the same way. A split whose children changed in number loses its sizes. */
+function wsNorm(node) {
+  if (!node.children) return node.tabs.length ? node : null;
+  const kids = [];
+  let merged = false;
+  for (const child of node.children) {
+    const kid = wsNorm(child);
+    if (kid?.children && kid.direction === node.direction) {
+      kids.push(...kid.children);
+      merged = true;
+    } else if (kid) kids.push(kid);
+  }
+  if (kids.length < 2) return kids[0] ?? null;
+  const kept = !merged && kids.length === node.children.length;
+  return { direction: node.direction, children: kids, sizes: kept ? node.sizes : [] };
+}
+
 function wsEmit(el, layout) {
-  layout.panes = layout.panes.filter((pane) => pane.tabs.length);
+  layout.root = layout.root && wsNorm(layout.root);
   UI.emit(wsRoot(el)._node.id, "change", layout);
 }
 
 /** Takes `doc` out of its pane; a neighbor tab shows in its place if it was the active one. */
 function wsTake(layout, doc) {
-  for (const pane of layout.panes) {
-    const at = pane.tabs.indexOf(doc);
-    if (at < 0) continue;
-    pane.tabs.splice(at, 1);
-    if (pane.active === doc) pane.active = pane.tabs[Math.min(at, pane.tabs.length - 1)];
-    return;
-  }
+  const pane = wsPanes(layout.root).find((p) => p.tabs.includes(doc));
+  if (!pane) return;
+  const at = pane.tabs.indexOf(doc);
+  pane.tabs.splice(at, 1);
+  if (pane.active === doc) pane.active = pane.tabs[Math.min(at, pane.tabs.length - 1)];
 }
 
 function wsActivate(el, doc) {
   const layout = wsCopy(el);
-  layout.panes[wsIndexOf(el)].active = doc;
+  wsPaneAt(layout, wsPathOf(el)).active = doc;
   wsEmit(el, layout);
 }
 
@@ -17690,10 +18998,10 @@ function wsClose(el, doc) {
   wsEmit(el, layout);
 }
 
-/** Moves `doc` into pane `to`, before tab number `at` (counting the other tabs of that pane). */
-function wsMove(el, doc, to, at) {
+/** Moves `doc` into the pane at `path`, before tab number `at` (counting the other tabs of that pane). */
+function wsMove(el, doc, path, at) {
   const layout = wsCopy(el);
-  const target = layout.panes[to];
+  const target = wsPaneAt(layout, path);
   wsTake(layout, doc);
   target.tabs.splice(at, 0, doc);
   target.active = doc;
@@ -17701,14 +19009,16 @@ function wsMove(el, doc, to, at) {
   wsEmit(el, layout);
 }
 
-/** Moves `doc` into a new pane after pane `after`; `direction` is how the panes lie from now on. */
-function wsSplit(el, doc, after, direction) {
+/** Moves `doc` into a new pane next to the pane at `path`: that pane becomes a split of `direction` holding it and
+ * the new pane (or the new pane joins its parent when that split already lies that way). */
+function wsSplit(el, doc, path, direction) {
   const layout = wsCopy(el);
-  const target = layout.panes[after];
+  const target = wsPaneAt(layout, path);
   if (target.tabs.length === 1 && target.tabs[0] === doc) return;
   wsTake(layout, doc);
-  layout.panes.splice(layout.panes.indexOf(target) + 1, 0, { tabs: [doc], active: doc });
-  layout.direction = direction;
+  const old = { ...target };
+  for (const key of Object.keys(target)) delete target[key];
+  Object.assign(target, { direction, children: [old, { tabs: [doc], active: doc }], sizes: [] });
   UI.ws.focus = doc;
   wsEmit(el, layout);
 }
@@ -17818,8 +19128,33 @@ UI.kind("workspace-pane", {
     return el;
   },
   update(el, prop) {
-    if (!["tabs", "active", "index", "editable", "label"].includes(prop)) return false;
+    if (!["tabs", "active", "path", "editable", "label"].includes(prop)) return false;
     wsTabs(el);
+    return true;
+  },
+});
+
+/** A document stays mounted when its tab is not active: hidden, not focusable, not read out, with its scroll kept
+ * (some engines drop the scroll of a box that goes display:none). */
+function wsDocShow(el, active) {
+  if (!active && !el.hidden) el._scroll = [el.scrollLeft, el.scrollTop];
+  el.hidden = !active;
+  el.inert = !active;
+  if (active && el._scroll) {
+    [el.scrollLeft, el.scrollTop] = el._scroll;
+    el._scroll = null;
+  }
+}
+
+UI.kind("workspace-doc", {
+  create(node) {
+    const el = UI.h("div", "ui-ws-doc");
+    wsDocShow(el, node.p.active !== false);
+    return el;
+  },
+  update(el, prop, value) {
+    if (prop !== "active") return false;
+    wsDocShow(el, value !== false);
     return true;
   },
 });
@@ -17844,7 +19179,7 @@ UI.ws = {
   focus: null,
   root: wsRoot,
   editable: wsEditable,
-  index: wsIndexOf,
+  path: wsPathOf,
   move: wsMove,
   split: wsSplit,
   close: wsClose,
@@ -17880,6 +19215,16 @@ function webTransport() {
         UI.toast({ text: "Could not send the change", tone: "destructive" }),
       ),
     rows: (id, start, end) => post("/api/rows", { id, start, end }),
+    /** One step of `read=True` (uploads.py): JSON, or the bytes of a chunk. The answer carries the error text. */
+    upload: async (step, body) => {
+      const bytes = body instanceof Blob;
+      const r = await fetch(`/api/upload/${step}`, {
+        method: "POST",
+        headers: { "Content-Type": bytes ? "application/octet-stream" : "application/json", "X-Ardor-Token": token },
+        body: bytes ? body : JSON.stringify(body),
+      }).catch(() => null);
+      return { ok: !!r?.ok, ...(await r?.json().catch(() => ({}))) };
+    },
     start() {
       const stream = new EventSource(`/api/stream?token=${encodeURIComponent(token)}`);
       stream.onmessage = (ev) => UI.receive(JSON.parse(ev.data));

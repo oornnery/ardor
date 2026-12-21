@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import time
 
 REPLY = (
@@ -59,10 +60,11 @@ def search() -> None:
     time.sleep(TOOL_DELAY_S)
 
 
-def answer(text: str):
+async def answer(text: str):
+    """The answer in pieces, for an `async def` handler: it `await`s between them and the handler can be cancelled."""
     words = text.split(" ")
     for i in range(0, len(words), 2):
-        time.sleep(ASSISTANT_CHUNK_DELAY_S)
+        await asyncio.sleep(ASSISTANT_CHUNK_DELAY_S)
         yield " ".join(words[i : i + 2]) + " "
 
 

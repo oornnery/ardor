@@ -13,11 +13,11 @@ import argparse
 import inspect
 import logging
 import sys
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Hashable, Iterable, Mapping
 from dataclasses import dataclass, field
 from os import PathLike
 from pathlib import Path
-from typing import Any, ClassVar, Literal, cast
+from typing import TYPE_CHECKING, Any, ClassVar, Literal, cast
 
 from . import reload
 from .components.overlay import MenuItem, MenuSeparator
@@ -27,11 +27,15 @@ from .state import State
 from .theme import contrast_warnings, theme_css
 from .tree import UNSET, Node
 
+if TYPE_CHECKING:
+    from .session import Session
+
 log = logging.getLogger("ardor")
 type Handler = Callable[..., Any]
 type ThemeMode = Literal["light", "dark", "system"]
 type Density = Literal["default", "compact"]
 type ToastPosition = Literal["bottom-right", "bottom-center", "bottom-left", "top-right", "top-center", "top-left"]
+WORKERS = 4  # default `App(workers=...)`: threads for `background()` tasks
 TOAST_POSITIONS = ("bottom-right", "bottom-center", "bottom-left", "top-right", "top-center", "top-left")
 
 
@@ -74,6 +78,31 @@ class JsComponent(Node):
         script = "chart.js"   # relative to the class file
         style = "chart.css"   # optional
     ```
+
+    The spec may also have `receive(el, name, data)`: it runs for `send(key, name, data)` (an effect, called in a
+    handler) when the component was built with that `key=`. It is the way to push something that changes too fast for
+    a prop, without touching the `State` or the tree. A gauge that animates to a value::
+
+    ```js
+    UI.kind("gauge", {
+      leaf: true,
+      create() {
+        const el = UI.h("div", "gauge")
+        el.append(UI.h("div", "gauge-bar"))      // CSS: .gauge-bar { transition: width 0.4s }
+        return el
+      },
+      receive(el, name, data) {
+        if (name === "to") el.firstChild.style.width = `${data}%`
+      },
+    })
+    ```
+
+    ```python
+    yield Gauge(key="cpu")          # in the view
+    send("cpu", "to", 80)           # in a handler: no State change, no tree diff
+    ```
+
+    A key with no component on screen, or a component without `receive`, is ignored (a console warning with `--dev`).
     """
 
     script: ClassVar[str | None] = None
@@ -128,6 +157,7 @@ class App[S: State]:
         frameless: bool = False,
         dev: bool = False,
         media: Iterable[str | PathLike[str]] = (),
+        workers: int = WORKERS,
     ) -> None:
         if not isinstance(state, State):
             raise TypeError("App takes a State instance: App(Dash(), view)")
@@ -168,10 +198,20 @@ class App[S: State]:
         self.min_size = min_size
         self.frameless = frameless  # native only: no system frame; the view adds a TitleBar
         self.dev = dev
+        if isinstance(workers, bool) or not isinstance(workers, int) or workers < 1:
+            raise ValueError(f"workers must be a number of threads, 1 or more, got {workers!r}")
+        self.workers = workers  # threads of the `background()` pool; file dialogs have their own
         self.media = media_folders(media)  # the folders `media_url()` may serve
+        self._session: Session | None = None  # the running session (`post` needs it); the transports create it
         self._theme_css = theme_css(self.tokens, self.tokens_dark)
         for warning in contrast_warnings(self.tokens, self.tokens_dark):
             log.warning(warning)
+
+    def start_at(self, page: str) -> None:
+        """Make `page` the one the app opens on (`App(pages=...)`); an unknown name raises `ValueError`."""
+        if page not in self.pages:
+            raise ValueError(f"{page!r} is not a page ({', '.join(self.pages) or 'this app has no pages='})")
+        self.start = page
 
     def page_config(self, theme: str) -> dict[str, Any]:
         """What goes with the tree on mount: theme, user CSS and JS, shortcuts."""
@@ -192,6 +232,27 @@ class App[S: State]:
             "dev": self.dev,
         }
 
+    def post(self, handler: Handler, value: Any = UNSET, key: Hashable | None = None) -> bool:
+        """Call `handler` as if a UI event had fired it, from any thread (or another asyncio loop): a thread of
+        yours, a core with its own loop, a callback of a library. `handler` is a `State` method, sync or async, like
+        `on_click=`; with `value` it gets it as the first argument. It runs on the worker with a draft, in the order the
+        posts arrived (per calling thread, first in first out), effects (`toast`, `send`...) work in it and the view
+        updates. Works in the window, with `--web` and in the `Tester` (call `settle()` to wait for it).
+
+        Never blocks: the queue has no limit, so a producer faster than the handlers grows it (use `key`).
+        Returns `True` when the post was queued and `False` when the app is not running yet (`run()` has not started)
+        or has already stopped; nothing is raised. Several windows share one state, so a post is one call.
+        An error in the handler is shown as an app error and the state stays as it was.
+
+        With `key`, a post with that key that is still waiting in the queue is replaced by this one (handler and
+        value); it keeps its place in the queue. Use it for high-rate progress: `app.post(Job.tokens, n, key="tokens")`
+        runs the handler once per busy moment, with the latest value.
+        """
+        if not callable(handler):
+            raise TypeError(f"post: handler must be callable, got {handler!r}")
+        session = self._session
+        return session.post(handler, value, key) if session is not None else False
+
     def run(
         self,
         *,
@@ -206,7 +267,8 @@ class App[S: State]:
         On the command line: `--web`, `--port N`, `--dev`, `--smoke SECONDS` (open, wait and close),
         `--headless` (window not shown; with `--web`, the browser is not opened), `--screenshot FILE.png`
         (implies headless: saves a PNG of `size` and closes; native mode only) and `--size WxH`
-        (overrides `size`, for photos).
+        (overrides `size`, for photos); `--page NAME` starts an app with `pages=` on that page (an unknown name raises
+        `ValueError`). For a photo of any state, see `ardor.testing.capture`.
         """
         if reload.capture(self):  # reloading (--dev): the reloader only wants this app, not another window
             return self.state
@@ -215,6 +277,8 @@ class App[S: State]:
         self.dev = self.dev or args.dev
         if args.size:
             self.size = args.size
+        if args.page is not None:
+            self.start_at(args.page)
         smoke = args.smoke if smoke is None else smoke
         screenshot = args.screenshot if screenshot is None else screenshot
         headless = (args.headless if headless is None else headless) or bool(screenshot)
@@ -251,16 +315,19 @@ def _parse_args() -> argparse.Namespace:
     parser.add_argument("--headless", action="store_true")
     parser.add_argument("--screenshot", default=None, metavar="FILE.png")
     parser.add_argument("--size", type=_size, default=None, metavar="WxH")
+    parser.add_argument("--page", default=None, metavar="NAME")
     args, _ = parser.parse_known_args(sys.argv[1:])
     return args
 
 
 _KEY_ORDER = ("ctrl", "alt", "shift", "meta")
+_KEY_ALIASES = {"cmd": "meta", "command": "meta", "super": "meta", "win": "meta", "control": "ctrl", "option": "alt"}
 
 
 def _normalize_key(combo: str) -> str:
-    """ "Ctrl+Shift+K" → "ctrl+shift+k", with modifiers always in the same order (same as the renderer)."""
-    parts = [p.strip().lower() for p in combo.split("+")]
+    """ "Ctrl+Shift+K" → "ctrl+shift+k", with modifiers always in the same order (same as the renderer).
+    Cmd, Command, Super and Win are Meta; Control is Ctrl; Option is Alt."""
+    parts = [_KEY_ALIASES.get(p := part.strip().lower(), p) for part in combo.split("+")]
     mods = [m for m in _KEY_ORDER if m in parts]
     rest = [p for p in parts if p not in _KEY_ORDER]
     return "+".join([*mods, *rest])

@@ -4,8 +4,9 @@ from __future__ import annotations
 
 from typing import Any, Literal, NamedTuple
 
-from ardor import Field, State, background, cancel, copy, toast
+from ardor import Field, State, background, cancel, cancellable, chat_append, chat_append_end, copy, toast
 
+from . import ticker
 from .models import agent, answer, play, reason, search, stream, wait
 from .samples import COMMANDS, DENIED, FILES, LABEL, MODELS, PRICE, REPLIES, SECONDS, STEP, TOKENS, TOTAL
 
@@ -221,6 +222,19 @@ class AssistantState(State):
     query: str = ""
     turns: tuple[Turn, ...] = ()
     working: bool = False
+    ticks: int = 0
+    ticking: bool = False
+
+    def tick_toggle(self) -> None:
+        """A plain thread posts into the app with `App.post`; the handler below runs as if a click had fired it."""
+        self.ticking = not self.ticking
+        if self.ticking:
+            ticker.start(AssistantState.tick)
+        else:
+            ticker.stop()
+
+    def tick(self, n: int) -> None:
+        self.ticks = n
 
     def _last(self, **changes: Any) -> None:
         *rest, last = self.turns
@@ -244,19 +258,26 @@ class AssistantState(State):
         self._last(phase="run")
         background(search, on_done=AssistantState.write, key="llm")
 
-    def deny(self) -> None:
+    async def deny(self) -> None:
         self._last(allowed=False)
-        self.write()
+        await self.write()
 
-    def write(self, _result: object = None) -> None:
+    async def write(self, _result: object = None) -> None:
+        """The answer goes to the page with `chat_append`: the State holds the text only when it ends or is stopped."""
+        cancellable("llm")  # Stop calls `cancel("llm")`
         last = self.turns[-1]
         text = REPLIES[(len(last.texts) - 1) % len(REPLIES)] if last.allowed else DENIED
         self._last(phase="write", texts=(*last.texts[:-1], ""))
-        background(answer, text, on_progress=AssistantState.chunk, on_done=AssistantState.finish, key="llm")
-
-    def chunk(self, piece: str) -> None:
-        last = self.turns[-1]
-        self._last(texts=(*last.texts[:-1], last.texts[-1] + piece))
+        key, shown = len(self.turns) - 1, ""
+        try:
+            async for piece in answer(text):
+                chat_append(key, piece)
+                shown += piece
+            self.finish()
+        finally:  # also when stopped: keep what was written, once, as the message text
+            if shown and self.turns:
+                self._last(texts=(*self.turns[-1].texts[:-1], shown))
+            chat_append_end(key)
 
     def finish(self, _result: object = None) -> None:
         tokens = TOKENS[self.effort]
@@ -277,11 +298,11 @@ class AssistantState(State):
 
     # ---- what the person does with an answer
 
-    def retry(self) -> None:
+    async def retry(self) -> None:
         last = self.turns[-1]
         self._last(texts=(*last.texts, ""), shown=len(last.texts) + 1, phase="write", allowed=True)
         self.working = True
-        self.write()
+        await self.write()
 
     def switch(self, number: int) -> None:
         self._last(shown=number)

@@ -85,3 +85,15 @@ def test_whiteboard_sends_changes_not_the_board_and_the_page_draws_the_png():
     assert size
     width, height = (float(n) for n in size.groups())
     assert run("whiteboard")["png"] == [round(width * 2), round(height * 2)]
+
+
+def test_terminal_shows_output_sends_keys_and_resize_and_survives_a_rebuild():
+    assert run("terminal")["flood_s"] < 15
+
+
+def test_send_reaches_the_receive_of_a_component_without_touching_the_tree():
+    run("push")
+
+
+def test_chat_append_grows_a_tail_that_keeps_the_selection_and_ends_in_one_markdown_render():
+    run("chat-stream")

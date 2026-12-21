@@ -1,5 +1,5 @@
 // Terminal on xterm.js (+ fit addon), loaded from libs/xterm only when one is on screen.
-// What the app writes arrives as `term` patches and goes only to term.write: never into the DOM as HTML.
+// What the app writes arrives through `send` (kind `receive`) and goes only to term.write: never into the DOM as HTML.
 
 const TERM_FLUSH_MS = 16; // output waits this long to be written in one go
 const TERM_CHUNK = 262144; // characters per term.write; the next goes when xterm says it is done
@@ -10,7 +10,7 @@ const TERM_RESIZE_MS = 80;
 const TERM_COLS = [2, 1000]; // same limits as COLS_RANGE and ROWS_RANGE in Python
 const TERM_ROWS = [1, 1000];
 const TERM_FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace';
-const terminals = new Map(); // key -> element
+const terminals = new Map(); // key -> element, for the theme
 
 // 16 ANSI colors: [dark, light, fixed fallback]. "--x" is a theme token; "#x" is a fixed color.
 const TERM_ANSI = [
@@ -123,10 +123,8 @@ function termFlush(el) {
   });
 }
 
-/** A `term` patch from Python: write, replay (reset, then write), clear or focus the terminal with that key. */
-ops.term = ({ key, act, data }) => {
-  const el = terminals.get(key);
-  if (!el) return; // not on screen: Python keeps the output and replays it when the terminal appears
+/** What Python's `send` delivers: write, replay (reset, then write), clear or focus. */
+function termReceive(el, act, data) {
   if (act === "focus") return el._x?.term.focus();
   if (act === "replay" || act === "clear") {
     el._q = [];
@@ -135,7 +133,7 @@ ops.term = ({ key, act, data }) => {
     el._x?.term.reset();
   }
   if (data) termPush(el, data);
-};
+}
 
 // ---------------------------------------------------------------- events to Python, in order
 
@@ -255,6 +253,7 @@ UI.kind("terminal", {
       .catch((err) => el.append(UI.h("p", "ui-terminal-error", err.message)));
     return el;
   },
+  receive: termReceive,
   update(el, prop, value, node) {
     if (prop === "label") {
       el.setAttribute("aria-label", value || "Terminal");

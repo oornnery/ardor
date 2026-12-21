@@ -19,7 +19,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any, cast
 
-from .app import App
+from .app import App, ThemeMode, _normalize_key
 from .effects import MAIN
 from .session import Session
 from .state import State
@@ -179,7 +179,8 @@ class Tester[S: State]:
         self.settle()
 
     def press(self, combo: str) -> None:
-        self.session.event("app", "key", combo, self.name)
+        """Press a shortcut of `keys=` or the menu: "Ctrl+K", "ctrl+k" and "Cmd+K" all work (as the page sends it)."""
+        self.session.event("app", "key", _normalize_key(combo), self.name)
         self.settle()
 
     def settle(self) -> None:
@@ -205,3 +206,39 @@ class Tester[S: State]:
             self.settle()
             return
         self.session.stop()
+
+
+def capture(
+    app: App[Any],
+    path: str | Path,
+    *,
+    size: tuple[int, int] | None = None,
+    page: str | None = None,
+    theme: ThemeMode | None = None,
+    before: Callable[[Tester[Any]], None] | None = None,
+) -> Path:
+    """Save a PNG of the app in a given state, in a hidden native window (the same as `--screenshot`).
+
+    `page` opens an app with `pages=` on that page; `theme` and `size` override the app's. `before(tester)` runs
+    first on a `Tester` of the app (`t.click`, `t.type`, `t.navigate`...) and the photo shows the state it left
+    and the page it ended on. The app itself is not changed. `on_start` runs again in the window.
+
+    `capture(app, "cart.png", before=lambda t: t.click("Add"))`
+    """
+    from .transport.native import run_native
+
+    shot = copy.copy(app)  # the caller's app keeps its state, size and theme
+    if size is not None:
+        shot.size = size
+    if theme is not None:
+        shot.theme = theme
+    if page is not None:
+        shot.start_at(page)
+    if before is not None:
+        tester = Tester(shot)
+        before(tester)
+        tester.settle()
+        shot.state, shot.start = tester.state, tester.page
+        tester.close()
+    run_native(shot, screenshot=path)
+    return Path(path)

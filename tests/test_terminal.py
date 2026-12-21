@@ -43,11 +43,11 @@ def make() -> Tester:
 
 
 def terms(t: Tester) -> list[dict]:
-    return [p[1] for p in t.patches if p[0] == "term"]
+    return [p[1] for p in t.patches if p[0] == "send"]
 
 
 def text(t: Tester, *acts: str) -> str:
-    return "".join(p["data"] for p in terms(t) if p["act"] in (acts or ("write", "replay")))
+    return "".join(p["data"] for p in terms(t) if p["name"] in (acts or ("write", "replay")))
 
 
 def run(t: Tester, fn, *args) -> None:
@@ -113,7 +113,7 @@ def test_write_goes_to_the_page_without_touching_the_tree():
     before = len(t.patches)
     run(t, Shell.write)
     new = t.patches[before:]
-    assert new == [["term", {"key": "t", "act": "write", "data": "hello\r\n"}]]  # no set/insert/replace patch
+    assert new == [["send", {"key": "t", "name": "write", "data": "hello\r\n"}]]  # no set/insert/replace patch
     t.close()
 
 
@@ -143,7 +143,7 @@ def test_output_is_kept_and_replayed_when_the_terminal_is_rebuilt():
     run(t, Shell.write)
     run(t, Shell.write)
     t.send("t", "ready")  # a new terminal with the same key appears (page change, moved doc)
-    replay = [p for p in terms(t) if p["act"] == "replay"]
+    replay = [p for p in terms(t) if p["name"] == "replay"]
     assert [p["data"] for p in replay] == ["hello\r\nhello\r\n"]
     t.close()
 
@@ -164,7 +164,7 @@ def test_replay_keeps_only_the_last_buffer_max_characters():
         run(t, lambda s, i=i: terminal_write("t", f"{i:06d}" + line))
     t.send("t", "ready")
     sent = terms(t)
-    replay = "".join(p["data"] for p in sent[next(i for i, p in enumerate(sent) if p["act"] == "replay") :])
+    replay = "".join(p["data"] for p in sent[next(i for i, p in enumerate(sent) if p["name"] == "replay") :])
     assert len(replay) == BUFFER_MAX
     assert replay.endswith(f"{BUFFER_MAX // 1000 + 49:06d}" + line)
     t.close()
@@ -174,16 +174,16 @@ def test_clear_empties_the_page_and_the_kept_output():
     t = make()
     run(t, Shell.write)
     run(t, Shell.clear)
-    assert terms(t)[-1] == {"key": "t", "act": "clear", "data": ""}
+    assert terms(t)[-1] == {"key": "t", "name": "clear", "data": ""}
     t.send("t", "ready")
-    assert not [p for p in terms(t) if p["act"] == "replay"]
+    assert not [p for p in terms(t) if p["name"] == "replay"]
     t.close()
 
 
 def test_focus_is_a_patch_for_that_key():
     t = make()
     run(t, Shell.focus)
-    assert terms(t) == [{"key": "t", "act": "focus", "data": ""}]
+    assert terms(t) == [{"key": "t", "name": "focus", "data": ""}]
     t.close()
 
 

@@ -30,6 +30,7 @@ def input_attach(s):
             attachments=s.chat.files,
             on_attach=ChatState.attach,
             on_remove=ChatState.unattach,
+            read=True,
             placeholder="Attach with the clip, paste an image or drag a file",
         )
         yield Text(f"Sent: {s.chat.last}" if s.chat.last else "Nothing sent yet", tone="muted")
@@ -146,6 +147,8 @@ def chat_input_page(s):
             "on_attach": "Handler that receives the files (name, size, type and, in native, path). Wires the clip, "
             "image paste and file drop.",
             "on_remove": "Handler that receives the index of the removed attachment.",
+            "read": "Under `--web`, upload each attached file to a temp folder so `on_attach` gets a `path`.",
+            "max_read": "With `read`, the biggest file accepted, in bytes (5 MB by default).",
             **INPUT_PROPS,
         },
         also=("ChatUsage",),

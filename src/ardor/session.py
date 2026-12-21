@@ -18,7 +18,7 @@ import os
 import queue
 import threading
 import traceback
-from collections.abc import Callable, Coroutine, Generator, Sequence
+from collections.abc import Callable, Coroutine, Generator, Hashable, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, field
 from functools import cache
@@ -29,6 +29,7 @@ from typing import TYPE_CHECKING, Any, Protocol
 from . import media
 from .effects import BACK, FORWARD, MAIN, Effects, Frame, _current, _frame, _route
 from .state import State, field_names, find_path, read_path, write_path
+from .terminals import Streams, Terminals
 from .tree import UNSET, Callback, Node, build, diff, iter_nodes
 
 if TYPE_CHECKING:
@@ -37,7 +38,7 @@ if TYPE_CHECKING:
 log = logging.getLogger("ardor")
 JS_ERROR_MAX = 4000  # characters of a page error that go to the log
 _STOP = object()
-WORKERS = 4  # threads for background() and file dialogs
+DIALOG_WORKERS = 2  # threads for file dialogs, apart from the background() pool: busy tasks never delay a dialog
 
 
 class Transport(Protocol):
@@ -157,14 +158,22 @@ class Session:
         self.timers: dict[Any, threading.Event] = {}
         self.tasks: dict[Any, tuple[threading.Event, Future[Any]]] = {}  # key → (dropped?, future)
         self.closed = False
+        self.terminals = Terminals()  # decoder and recent output of each `Terminal`, by key
+        self.streams = Streams()  # the text `chat_append` added to each streaming `ChatMessage`, by key
         self.keep = False  # `on_close` called `keep_open()`
         self.quitting = False  # `quit_app()`: closing counts even with `keep_open()`
         self.lock = threading.RLock()
         self.jobs: queue.Queue[Any] = queue.Queue()
-        self.executor = ThreadPoolExecutor(WORKERS, thread_name_prefix="ardor-bg")
+        self.executor = ThreadPoolExecutor(app.workers, thread_name_prefix="ardor-bg")
+        self.dialog_executor = ThreadPoolExecutor(DIALOG_WORKERS, thread_name_prefix="ardor-dialog")
         self.loop: asyncio.AbstractEventLoop | None = None
         self.started = False
         self.items: dict[int, _ItemLink] = {}  # async list-item handlers in progress, by draft
+        self.async_tasks: dict[Any, asyncio.Task[Any]] = {}  # async handlers that called `cancellable(key)`
+        self._keys_lock = threading.Lock()
+        self.slots: dict[Any, list[Any]] = {}  # `post(key=)`: handler and value still waiting in the queue
+        self.stopped = False
+        app._session = self  # `App.post` finds the session here
         self.pending = 0  # tasks outside the queue (background, async, dialogs); the Tester waits for zero
         self._pending_lock = threading.Lock()
         self.worker = threading.Thread(target=self._work, name="ardor-worker", daemon=True)
@@ -234,12 +243,37 @@ class Session:
         self.quitting = True
         self.transport.close()
 
+    def post(self, handler: Callable[..., Any], value: Any, key: Hashable | None) -> bool:
+        """`App.post`, from any thread: queue the handler like a UI event. With `key`, a post still waiting in the
+        queue with that key is replaced (it keeps its place in the queue). `False` once the session stopped."""
+        if self.stopped:
+            return False
+        if key is None:
+            self.submit(self.apply_handler, handler, UNSET, value)
+            return True
+        with self._keys_lock:
+            slot = self.slots.get(key)
+            if slot is not None:
+                slot[:] = [handler, value]
+                return True
+            slot = self.slots[key] = [handler, value]
+        self.submit(self._run_slot, key, slot)
+        return True
+
+    def _run_slot(self, key: Hashable, slot: list[Any]) -> None:
+        with self._keys_lock:
+            del self.slots[key]
+            handler, value = slot
+        self.apply_handler(handler, UNSET, value)
+
     def stop(self) -> None:
+        self.stopped = True
         self.close()
         for flag in self.timers.values():
             flag.set()
         self.jobs.put(_STOP)
         self.executor.shutdown(wait=False, cancel_futures=True)
+        self.dialog_executor.shutdown(wait=False, cancel_futures=True)
         if self.loop is not None:
             self.loop.call_soon_threadsafe(self.loop.stop)
 
@@ -276,6 +310,7 @@ class Session:
         main = self.screens[MAIN]
         before = (self.app, self.state, self.page, self.history, main.view, main.tree, main.lazy_cache)
         self.app, self.state, main.view, main.tree, main.lazy_cache = app, state, app.view, None, {}
+        app._session = self
         main.title = app.title
         if restarted or self.page not in app.pages:
             self.page, self.history = app.start, []
@@ -571,6 +606,9 @@ class Session:
             self._call_in_worker(self._report, exc)
         finally:
             self.items.pop(id(draft), None)
+            with self._keys_lock:
+                for key in [k for k, task in self.async_tasks.items() if task is asyncio.current_task()]:
+                    del self.async_tasks[key]
 
     def _commit_draft(self, draft: State, effects: Effects) -> None:
         if link := self.items.get(id(draft)):
@@ -658,6 +696,19 @@ class Session:
         if task is not None:
             task[0].set()
             task[1].cancel()
+        self._cancel_async(self.async_tasks.pop(key, None))
+
+    def track_async(self, key: Hashable, task: asyncio.Task[Any]) -> None:
+        """`cancellable(key)`: `cancel(key)` will cancel this async handler; another with the key is cancelled now."""
+        with self._keys_lock:
+            old = self.async_tasks.get(key)
+            self.async_tasks[key] = task
+        if old is not task:
+            self._cancel_async(old)
+
+    def _cancel_async(self, task: asyncio.Task[Any] | None) -> None:
+        if task is not None and self.loop is not None:
+            self.loop.call_soon_threadsafe(task.cancel)
 
     def set_timer(self, handler: Callable[..., Any], seconds: float | None) -> None:
         old = self.timers.pop(handler, None)
@@ -689,7 +740,7 @@ class Session:
                 self.submit(self._apply, Callback(on_pick), result)
 
         self._track(1)
-        self.executor.submit(ask)
+        self.dialog_executor.submit(ask)
 
     def _report(self, exc: BaseException) -> None:
         log.error("app error:\n%s", "".join(traceback.format_exception(exc)))
@@ -713,6 +764,7 @@ class _Steps:
         session, draft = self.session, self.draft
         value: Any = None
         error: BaseException | None = None
+        session._call_in_worker(session._rebase, draft)  # events that ran since the draft was made are not lost
         while True:
             effects = session._effects(self.window)
             token = _current.set(effects)
@@ -721,6 +773,9 @@ class _Steps:
             except StopIteration:
                 session._call_in_worker(session._commit_draft, draft, effects)
                 return
+            except asyncio.CancelledError:  # `cancel(key)`: what a `finally:` wrote is kept, the rest is not run
+                session._call_in_worker(session._commit_draft, draft, effects)
+                raise
             finally:
                 _current.reset(token)
             session._call_in_worker(session._commit_draft, draft, effects)

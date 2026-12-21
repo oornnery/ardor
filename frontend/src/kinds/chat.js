@@ -98,9 +98,15 @@ function chatAvatar(p) {
 
 function chatPaint(el, p) {
   const text = el._text;
-  text.innerHTML = p.html || "";
-  text.hidden = !p.text || !!el._editing;
-  enableCopy(text);
+  if (el._html !== (p.html || "")) {
+    // only when the html changed: another prop (meta, name...) must not drop a selection inside the text
+    el._html = p.html || "";
+    text.innerHTML = el._html;
+    chatTailClear(el); // the tail went with the old html
+    enableCopy(text);
+  }
+  const shown = !!(p.text || el._tail);
+  text.hidden = !shown || !!el._editing;
   const status = typeof p.pending === "string" ? p.pending : "";
   el._dots.hidden = !p.pending || !!status;
   el._status.hidden = !status;
@@ -108,11 +114,14 @@ function chatPaint(el, p) {
   el.toggleAttribute("data-streaming", !!p.streaming);
   UI.chatExtras.paint(el, p);
   el.setAttribute("aria-busy", String(!!p.pending));
-  el._bubble.hidden = !p.text && !p.pending && !el._editing;
-  el._meta.replaceChildren();
-  if (p.name) el._meta.append(UI.h("span", "ui-chat-name", p.name));
-  if (p.time) el._meta.append(UI.h("span", "ui-chat-time", p.time));
-  el._meta.hidden = !el._meta.firstChild;
+  el._bubble.hidden = !shown && !p.pending && !el._editing;
+  if (el._by !== `${p.name}|${p.time}`) {
+    el._by = `${p.name}|${p.time}`;
+    el._meta.replaceChildren();
+    if (p.name) el._meta.append(UI.h("span", "ui-chat-name", p.name));
+    if (p.time) el._meta.append(UI.h("span", "ui-chat-time", p.time));
+    el._meta.hidden = !el._meta.firstChild;
+  }
 }
 
 /** The bubble becomes a field: Enter confirms (emits the new text), Esc cancels, Shift+Enter breaks the line. */
@@ -209,6 +218,7 @@ UI.kind("chat-message", {
     el._dots.append(UI.h("i"), UI.h("i"), UI.h("i"));
     el._status = UI.h("span", "ui-chat-status");
     el._status.setAttribute("role", "status");
+    chatTailClear(el);
     el._bubble.append(el._text, el._dots, el._status);
     el._files = UI.h("div", "ui-chat-chips ui-chat-files");
     el._foot = UI.h("div", "ui-chat-foot");
@@ -222,8 +232,11 @@ UI.kind("chat-message", {
     chatBar(el, node);
     return el;
   },
-  update(el, prop, _value, node) {
+  receive: (el, name, data) => UI.chatReceive(el, name, data),
+  mounted: (el) => UI.emit(el._node.id, "ready"), // a streaming message with a key asks for the text it missed
+  update(el, prop, value, node) {
     if (["text", "html", "pending", "name", "time", "streaming", "meta", "attachments"].includes(prop)) {
+      if (prop === "streaming" && !value) chatTailClear(el); // the stream is over: the final html is what stays
       chatPaint(el, node.p);
       return true;
     }
@@ -265,7 +278,11 @@ function paintChips(el, p) {
 
 /** Paste image and drop file on the field. On native the drag reaches Python with the real path (`drop`). */
 function wireAttach(el) {
-  const send = (files) => files.length && UI.emit(el._node.id, "attach", chatFiles(files));
+  const send = (files) => {
+    if (!files.length) return;
+    if (UI.webRead.on(el)) UI.webRead.send(el, [...files]);
+    else UI.emit(el._node.id, "attach", chatFiles(files));
+  };
   const carries = (ev) => el._node.p.attachable && [...(ev.dataTransfer?.types || [])].includes("Files");
   el._ta.addEventListener("paste", (ev) => {
     const files = [...(ev.clipboardData?.files || [])];
@@ -296,7 +313,12 @@ UI.kind("chat-input", {
     const p = node.p;
     const el = UI.h("div", "ui-chat-input");
     el._chips = UI.h("div", "ui-chat-chips");
-    el._clip = chatButton("Attach file", CHAT_ICONS.clip, () => UI.emit(el._node.id, "pick"), "ui-chat-clip");
+    el._clip = chatButton(
+      "Attach file",
+      CHAT_ICONS.clip,
+      () => (UI.webRead.on(el) ? UI.webRead.pick(el) : UI.emit(el._node.id, "pick")),
+      "ui-chat-clip",
+    );
     const ta = UI.h("textarea", "ui-input-control ui-chat-textarea");
     ta.rows = 1;
     ta.value = p.value ?? "";

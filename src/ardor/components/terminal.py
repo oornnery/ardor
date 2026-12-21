@@ -9,7 +9,7 @@ from collections.abc import Callable
 from functools import wraps
 from typing import Any
 
-from ..effects import TERMINAL_KEY_MAX, _terminal_replay
+from ..effects_page import TERMINAL_KEY_MAX, _terminal_replay
 from ..tree import Node
 
 INPUT_MAX = 16_384  # characters of one `on_input` event; the page splits a bigger paste

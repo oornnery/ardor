@@ -148,18 +148,21 @@ from .components.pickers import (
     Tags,
 )
 from .components.properties import Properties, Property
+from .components.qr import QRCode, qr_matrix, qr_svg, wifi_qr
 from .components.search import SearchResults
 from .components.taglist import TagList, count_tags
+from .components.terminal import Terminal
 from .components.timepicker import TimePicker
 from .components.transfer import FileUpload, TransferList
 from .components.treetable import TreeRow, TreeTable
 from .components.whiteboard import Shape, Whiteboard
 from .components.whiteboard_canvas import canvas_losses, canvas_to_shapes, shapes_to_canvas
 from .components.whiteboard_connect import snap_connectors
-from .components.whiteboard_raster import shapes_to_pdf, shapes_to_png
+from .components.whiteboard_raster import export_png, shapes_to_pdf, shapes_to_png
 from .components.whiteboard_svg import shapes_to_svg
 from .components.window import TitleBar
-from .components.workspace import Workspace, WorkspaceLayout, WorkspacePane, WorkspaceTab, close_doc, open_doc, split
+from .components.workspace import Workspace, WorkspaceTab
+from .components.workspace_tree import WorkspaceLayout, WorkspacePane, WorkspaceSplit, close_doc, open_doc, split
 from .effects import (
     Outlet,
     alert,
@@ -191,6 +194,15 @@ from .effects import (
     toast,
     window,
     window_open,
+)
+from .effects_page import (
+    cancellable,
+    chat_append,
+    chat_append_end,
+    send,
+    terminal_clear,
+    terminal_focus,
+    terminal_write,
 )
 from .html import Element, Html, raw
 from .state import Field, FieldRef, FrozenStateError, State
@@ -329,6 +341,7 @@ __all__ = [
     "Progress",
     "Properties",
     "Property",
+    "QRCode",
     "RadialChart",
     "RadioGroup",
     "Rating",
@@ -369,6 +382,7 @@ __all__ = [
     "Tabs",
     "TagList",
     "Tags",
+    "Terminal",
     "Text",
     "TextArea",
     "ThemeToggle",
@@ -391,6 +405,7 @@ __all__ = [
     "Workspace",
     "WorkspaceLayout",
     "WorkspacePane",
+    "WorkspaceSplit",
     "WorkspaceTab",
     "alert",
     "auto_layout",
@@ -400,8 +415,11 @@ __all__ = [
     "block_outline",
     "blocks_to_markdown",
     "cancel",
+    "cancellable",
     "canvas_losses",
     "canvas_to_shapes",
+    "chat_append",
+    "chat_append_end",
     "choose",
     "close_doc",
     "close_window",
@@ -410,6 +428,7 @@ __all__ = [
     "count_tags",
     "current_page",
     "every",
+    "export_png",
     "focus",
     "focus_window",
     "formula_error",
@@ -426,6 +445,8 @@ __all__ = [
     "open_window",
     "pick_folder",
     "prompt",
+    "qr_matrix",
+    "qr_svg",
     "quit_app",
     "raw",
     "reveal_path",
@@ -433,6 +454,7 @@ __all__ = [
     "scroll_to",
     "search_documents",
     "search_snippets",
+    "send",
     "set_theme",
     "set_title",
     "shapes_to_canvas",
@@ -442,9 +464,13 @@ __all__ = [
     "snap_connectors",
     "split",
     "stop_every",
+    "terminal_clear",
+    "terminal_focus",
+    "terminal_write",
     "text_stats",
     "toast",
     "unmask",
+    "wifi_qr",
     "window",
     "window_open",
 ]

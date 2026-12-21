@@ -23,6 +23,9 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from native_page import chat_app, chat_stream, push, push_app
+from native_terminal import terminal, terminal_app
+
 from ardor import Alert, App, Button, Column, Dialog, Field, FileDrop, Input, Popover, State, Text
 from ardor.transport.native import NativeTransport, run_native
 
@@ -197,6 +200,9 @@ LOCAL_APPS: dict[str, Callable[[], App[Any]]] = {
     "dropzone": lambda: App(Dropzone(), dropzone_view),
     "windows": windows_app,
     "motion": lambda: App(Motion(), motion_view),
+    "terminal": terminal_app,
+    "push": push_app,
+    "chat-stream": chat_app,
 }
 
 
@@ -618,6 +624,9 @@ SCENARIOS: dict[str, tuple[str, Callable[[Page], dict[str, Any]]]] = {
     "whiteboard": ("showcase", whiteboard),
     "windows": ("windows", windows),
     "motion": ("motion", motion),
+    "terminal": ("terminal", terminal),
+    "push": ("push", push),
+    "chat-stream": ("chat-stream", chat_stream),
 }
 
 

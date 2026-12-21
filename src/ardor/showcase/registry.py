@@ -117,6 +117,7 @@ GROUPS: dict[str, Group] = {
                 "Icon",
                 "Avatar",
                 "Image",
+                "QRCode",
                 "Kbd",
                 "Code",
                 "Diff",
@@ -223,7 +224,11 @@ GROUPS: dict[str, Group] = {
             ("Sparkline", "LineChart", "AreaChart", "BarChart", "PieChart", "RadialChart"),
         ),
         Group(
-            "embeds", "External", "puzzle", "Components backed by an outside lib (optional extras).", ("Mermaid", "Map")
+            "embeds",
+            "External",
+            "puzzle",
+            "Components backed by an outside lib (optional extras).",
+            ("Mermaid", "Map", "Terminal"),
         ),
         Group(
             "effects",
@@ -281,6 +286,9 @@ COVERED: dict[str, str] = {
     "TreeItem": "Tree", "TreeRow": "TreeTable", "Marker": "Map", "Look": "Appearance",
     "close_window": "open_window", "window_open": "open_window",
     "AvatarGroup": "Avatar",
+    "terminal_write": "Terminal", "terminal_clear": "Terminal", "terminal_focus": "Terminal",
+    "cancellable": "cancel", "chat_append": "Assistant", "chat_append_end": "Assistant", "send": "JsComponent",
+    "qr_matrix": "QRCode", "qr_svg": "QRCode", "wifi_qr": "QRCode",
     "reveal_path": "open_path", "focus_window": "window", "keep_open": "quit_app", "ScrollEvent": "Scroll",
     "unmask": "Input",
     "FlowNode": "FlowEditor", "FlowEdge": "FlowEditor", "FlowChange": "FlowEditor", "auto_layout": "FlowEditor",
@@ -297,8 +305,10 @@ COVERED: dict[str, str] = {
     "KanbanCard": "Kanban", "KanbanColumn": "Kanban", "KanbanMove": "Kanban", "TourStep": "Tour",
     "Shape": "Whiteboard", "snap_connectors": "Whiteboard",
     "GanttTask": "Gantt", "WorkspaceTab": "Workspace", "WorkspaceLayout": "Workspace", "WorkspacePane": "Workspace",
+    "WorkspaceSplit": "Workspace",
     "open_doc": "Workspace", "close_doc": "Workspace", "split": "Workspace",
     "shapes_to_svg": "Whiteboard", "shapes_to_png": "Whiteboard", "shapes_to_pdf": "Whiteboard",
+    "export_png": "Whiteboard",
     "shapes_to_canvas": "Whiteboard", "canvas_to_shapes": "Whiteboard", "canvas_losses": "Whiteboard",
 }  # fmt: skip
 # Public names that are not components (the lib base).
