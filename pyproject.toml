@@ -1,6 +1,6 @@
 [project]
 name = "pyardor"  # on PyPI; the import stays `ardor`
-version = "0.0.36"
+version = "0.0.37"
 description = "Desktop UI in Python with the shadcn look."
 readme = "README.md"
 requires-python = ">=3.14"  # t-strings (PEP 750)

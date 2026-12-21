@@ -143,7 +143,7 @@ same queue, so the state is never written by two threads at once.
 
 ## Components
 
-All of them come from `from ardor import ...` (205 names).
+All of them come from `from ardor import ...` (249 names).
 
 | Group | Components |
 |---|---|
@@ -156,6 +156,7 @@ All of them come from `from ardor import ...` (205 names).
 | Overlay | `Dialog`, `Sheet`, `Drawer` (drag to close), `Popover`, `Tooltip`, `HoverCard`, `DropdownMenu`, `ContextMenu`, `Menubar` + `MenubarMenu`, `CommandPalette` (opens with Ctrl+K, groups and key footer), `MenuItem`, `MenuSeparator`, `MenuLabel` (group title) |
 | Frame | `TitleBar` (title bar for a frameless window: drag by the title, minimize, maximize and close), `ThemeToggle` (the moon/sun in the corner; `ThemeToggle(S.dark)` also writes the field), `SearchButton` (header field that opens the palette), `Fab` (round button in the corner), `Shortcuts` (list of shortcuts by group), `Appearance` (mode, base color, accent, radius, scale and animations, bound to a `Look`) |
 | Editors and boards | `BlockEditor` (block text: `/` menu, markdown shortcuts, drag, `blocks_to_markdown`), `DataGrid` (editable grid with a type per column, spreadsheet keyboard, TSV copy and paste), `Whiteboard` (infinite board: shapes, arrows, pencil, text, zoom, undo), `FlowEditor` (nodes joined by cables, minimap, `auto_layout`, `palette=`), `Graph` (force graph on canvas, up to thousands of nodes) |
+| Notes and databases | `DataView` (the same rows as table, board, list, gallery or calendar, with shared search, filter, sort and group; `DataField` types include `relation`, `rollup` and `formula`, checked by `formula_error`), `EventCalendar` (month and week, draggable events), `Gantt` + `GanttTask`, `Workspace` (document tabs in split panes) + `open_doc`/`close_doc`/`split`, `MarkdownEditor` (live, source, split and preview), `Outline` + `markdown_outline`/`block_outline`, `Backlinks` + `backlinks`/`link_graph`/`block_links`, `NoteHeader` (cover, emoji icon, editable title), `Properties` + `Property`, `EmojiPicker`, `TagList` + `count_tags`, `SearchResults` + `search_documents`/`search_snippets`, `text_stats` |
 | Extras | `Banner` (notice strip with close), `Fieldset` (group of fields with a legend; `disabled=` turns the children off), `DescriptionList` (label and value pairs), `RelativeTime` ("3 min ago", computed in Python), `FileDrop` (area that opens the file dialog on click and accepts a dropped file; native only), `FileUpload` (dashed drop-or-choose area, file list, `accept=`, `max_size=`, `multiple=`), `TransferList` (two lists with check, search and move), `Kanban` + `KanbanColumn`/`KanbanCard`/`KanbanMove` (cards dragged between columns, by mouse or keyboard), `Tour` + `TourStep` (step by step that cuts out the element and puts a bubble beside it), `TimePicker` (time typed or in scrollable columns; `step=`, `min=`/`max=`, `hour12=`, `seconds=`; stores `datetime.time`), `Input(mask=)` (`"000.000.000-00"` or `cpf`, `cnpj`, `phone`, `cep`, `date`) with `unmask()`, `Diff` (unified or side-by-side code diff, computed with `difflib`), `AvatarGroup` (overlapping avatars with "+N"), `TreeTable` + `TreeRow` (table with tree rows: indent and arrow in the first column, tree grid keyboard) |
 | Groups | `ButtonGroup` (joined buttons), `InputGroup` (field with icon, text, button or `Kbd` on the same border), `Item` + `ItemGroup` (row with media, title, description and actions), `SidePanel` (one panel resized by its inner edge), `Resizable` (N panels with draggable dividers) |
 | Charts | `Sparkline`, `LineChart`, `AreaChart`, `BarChart` (`horizontal=`, `stacked=`), `PieChart` (`donut=`), `RadialChart`: SVG generated in Python, colors `--chart-1..5`, `legend=`, tooltip on mouse and keyboard |
@@ -346,13 +347,13 @@ The full design, with the heavy alternatives and the prototype measurements, is 
 
 ## Project status
 
-Version 0.0.36. On PyPI the package is called `pyardor` (`pip install 'pyardor[qt]'`); the import is `ardor`. History by version in [`CHANGELOG.md`](CHANGELOG.md).
+Version 0.0.37. On PyPI the package is called `pyardor` (`pip install 'pyardor[qt]'`); the import is `ardor`. History by version in [`CHANGELOG.md`](CHANGELOG.md).
 
 ### What exists
 
 - **Core**: `State` with draft, view with `yield`/`with`, diff by key, `lazy()`, sync and
   `async` handlers, `background()`, `every()` and the effects listed in [How it works](#how-it-works).
-- **205 public names**: all the components of the design's MVP and v1 phases and much of the "later" phase
+- **249 public names**: all the components of the design's MVP and v1 phases and much of the "later" phase
   (Calendar, DatePicker, Drawer, HoverCard, Menubar, Carousel, Tree, Log, charts), plus pieces the
   design left for the future, such as `SortableList`.
 - **Two modes**: native window (pywebview, no port) and browser (`--web`), with the same app code.
@@ -365,7 +366,7 @@ Version 0.0.36. On PyPI the package is called `pyardor` (`pip install 'pyardor[q
 - **Theme**: light, dark and system; own tokens; live `Appearance`; compact mode; Geist.
 - **Escape hatches**: `Html`, `Element`, `JsComponent`, `css=`/`js=` with the user CSS in
   `@layer user`.
-- **Tests**: `Tester` without a window, 783 tests in the default run and 16 in the native window (headless by default), which also measure fast typing
+- **Tests**: `Tester` without a window, 1264 tests in the default run and 22 in the native window (headless by default), which also measure fast typing
   (30 keys in a row, correct text and cursor, no late echo), memory (2000 clicks: +94 KB in Python,
   stable DOM) and
   latency.
