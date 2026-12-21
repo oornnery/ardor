@@ -1,0 +1,24 @@
+pdf.js (Mozilla, Apache-2.0), the legacy ES-module build, unmodified. The files are copied as they are from the
+npm package, fetched with `npm pack pdfjs-dist@5.7.284 --ignore-scripts` (tarball integrity checked against
+`npm view pdfjs-dist@5.7.284 dist.integrity`).
+
+pdfjs-dist@5.7.284 (Apache-2.0)
+  sha512-h4EdYQczmGhbOlqc3PPZwxevn7ApdWPbovAuWXOB/DjIyigSnwfy2oze7c6mRcSr9XgLp3eN3EeL4DyySTPMFw==
+
+From package/legacy/build/:
+  pdf.min.mjs         485 KB  sha256 93a1c3b8106822070313c9a001623d086be33bc1f7743081eef27353f7266959
+  pdf.worker.min.mjs  1.2 MB  sha256 cd10f3bdfa9bb5eb7632776675385f5948f4b09afe6b8b563b6199aa99d5da52
+From package/:
+  LICENSE (Apache-2.0 text) sha256 0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594
+
+Why the legacy build: it carries the polyfills for engines older than the newest Chromium, so the same files run in
+Qt WebEngine (Chromium), WKWebView (WebKit) and WebView2. The modern build is a little smaller and needs a recent
+engine. Why 5.7: the latest 5.x; 6.x is newer than the engines were checked against.
+
+Left out on purpose (pdf.js falls back where it can):
+  cmaps/            1.7 MB  PDFs that name a CJK or other predefined character map without embedding it show wrong glyphs
+  standard_fonts/   800 KB  the 14 standard PDF fonts when a file does not embed them: the page's own system fonts
+                            (sans-serif, serif, monospace) are used instead, so the letters are right and the shapes differ
+  wasm/             1.5 MB  JPEG 2000 (JPX), JBIG2 and ICC colour profiles: such images do not draw
+  iccs/, image_decoders/, web/ (the viewer), sandbox (PDF scripting), *.map: not used
+Embedded fonts and images in the usual formats (JPEG, PNG-like Flate) work as they are.
