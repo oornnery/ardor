@@ -13,10 +13,20 @@ from collections.abc import Callable, Iterable, Mapping
 from typing import Any
 
 from ..icons import icon_svg
+from ..l10n import pick
 from ..tree import Node, bind
 from .blocks_inline import REF, TONES
 from .blocks_markdown import blocks_to_markdown, markdown_to_blocks
-from .blocks_media import MAX_DESCRIPTION, MAX_FILE_SIZE, MAX_IMAGE_BYTES, MAX_MEDIA_SRC, MAX_NAME, MAX_SRC
+from .blocks_media import (
+    MAX_DESCRIPTION,
+    MAX_FILE_SIZE,
+    MAX_HELD_SRC,
+    MAX_IMAGE_BYTES,
+    MAX_MEDIA_SRC,
+    MAX_NAME,
+    MAX_SRC,
+    media_urls,
+)
 from .blocks_model import (
     BLOCK_TYPES,
     COLUMN_COUNTS,
@@ -38,10 +48,11 @@ from .blocks_model import (
     block_outline,
     clean_blocks,
 )
-from .blocks_wire import BlockChange, changes_cleaner, page_cleaner
+from .blocks_wire import BlockChange, changes_cleaner, page_cleaner, source_cleaner
 from .chat_llm import _entries
 from .markdown import highlight, render_markdown
 from .overlay import _clean_query
+from .pdf_view import _ICONS as PDF_ICONS
 
 type Handler = Callable[..., Any]
 
@@ -54,6 +65,7 @@ __all__ = [
     "MAX_DEPTH",
     "MAX_DESCRIPTION",
     "MAX_FILE_SIZE",
+    "MAX_HELD_SRC",
     "MAX_ID",
     "MAX_IMAGE_BYTES",
     "MAX_INDENT",
@@ -89,6 +101,7 @@ FILE_ICONS = (  # the icons a file card picks from, by the type of the file
 )
 MAX_PICKS = 200  # pages or people listed in the `[[` and `@` lists
 MAX_PREVIEW = 1_000  # characters of the Markdown of a page preview
+MAX_SOURCES = 200  # blocks from other documents a document may show as synced
 
 
 def _picks(items: Iterable[Any], owner: str) -> list[dict[str, Any]] | None:
@@ -141,6 +154,22 @@ def _previews(previews: Mapping[str, str] | None, linked: tuple[str, ...]) -> di
     return out or None
 
 
+def _sources(sources: Mapping[str, Iterable[Block]] | None, items: tuple[Block, ...]) -> dict[str, tuple[Block, ...]]:
+    """The source subtrees of other documents, by the id of their top block: the first level is that block (no
+    `parent`) and everything else sits inside it. The id is not one of the document's, and no source holds a synced
+    block."""
+    held = {b.id for b in items}
+    out = {}
+    if len(sources or {}) > MAX_SOURCES:
+        raise ValueError(f"BlockEditor sources: at most {MAX_SOURCES}")
+    for key, part in (sources or {}).items():
+        blocks = clean_blocks(tuple(part))
+        if [b.id for b in blocks if not b.parent] != [key] or key in held or any(b.type == "synced" for b in blocks):
+            raise ValueError(f"BlockEditor sources: {key!r} is the id of a top block, not in the document, no synced")
+        out[key] = blocks
+    return out
+
+
 class BlockEditor(Node):
     """Block-based text editor: each paragraph is a block (heading, list, task, quote, code, callout, divider, toggle,
     table, image or columns).
@@ -153,8 +182,8 @@ class BlockEditor(Node):
     and link (Ctrl+B, Ctrl+I, Ctrl+E for code, Ctrl+K for a link). `readonly=True` only displays.
 
     Blocks of other types: a toggle (Tab puts a block inside the one above, Shift+Tab takes it out), a table (Tab moves
-    between cells), an image (paste or drop one; `MAX_IMAGE_BYTES`; over it a toast and nothing is added) and
-    columns of 2 to 4.
+    between cells), an image (paste or drop one; `MAX_IMAGE_BYTES`, about 640 KB so it fits a web request; over it a
+    toast and nothing is added) and columns of 2 to 4.
 
     `pages` and `mentions` fill the lists that `[[` and `@` open, as `"id"`, `(id, description)` or `(id,
     description, icon)` with no spaces in the id; a page is shown by its description when it has one. Picking stores a
@@ -165,6 +194,14 @@ class BlockEditor(Node):
     cut to `MAX_PREVIEW` characters): hovering or focusing a link to that page shows it in a card after a short
     pause, Esc closes it, and ids the document does not link to are ignored. `block_links(blocks)` and
     `block_outline(blocks)` read a document for backlinks and an outline.
+
+    A `synced` block (`Block(id, "synced", ref=source_id)`) shows its source block, and what is inside it, in place,
+    with a thin outline and a "Synced" chip on hover; typing, ticking a task or opening a toggle there edits the
+    source (the page sends the change on the source id, so `on_blocks` reports the source). Blocks are added, removed
+    or moved at the source only. The page makes one only from the block menu ("Copy and sync"). When its source is
+    gone it shows "Source removed". `sources={block_id: [Block, ...]}` supplies sources from other documents (the top
+    block, then what is inside it); edits to them go to `on_source(state, source_id, changes)` (a list of
+    `BlockChange`) and never change this document. The app keeps the source and passes it again.
     """
 
     kind = "block_editor"
@@ -174,7 +211,7 @@ class BlockEditor(Node):
         blocks: Any,
         *,
         on_change: Handler | None = None,
-        placeholder: str = "Type “/” to see the blocks",
+        placeholder: str | None = None,
         readonly: bool = False,
         pages: Iterable[Any] = (),
         mentions: Iterable[Any] = (),
@@ -186,16 +223,19 @@ class BlockEditor(Node):
         root: str | None = None,
         on_root: Handler | None = None,
         previews: Mapping[str, str] | None = None,
+        sources: Mapping[str, Iterable[Block]] | None = None,
+        on_source: Handler | None = None,
         **props: Any,
     ) -> None:
         current, setter = bind(blocks, kind="BlockEditor")
         items = clean_blocks(current)
+        held = _sources(sources, items)
         links = block_links(items)
         hl = {b.id: [b.text, highlight(b.text, b.language)] for b in items if b.type == "code"}
         super().__init__(
             blocks=[block_json(b) for b in items],
             hl=hl,
-            placeholder=placeholder,
+            placeholder=pick(placeholder, "blocks.placeholder"),
             readonly=readonly or None,
             pages=_picks(pages, "BlockEditor pages"),
             mentions=_picks(mentions, "BlockEditor mentions"),
@@ -205,8 +245,11 @@ class BlockEditor(Node):
             opens_files=bool(on_open) or None,
             root=_root(root, items),
             icons={name: icon_svg(name) for name in FILE_ICONS},
+            pdf_icons={name: icon_svg(icon) for name, icon in PDF_ICONS.items()},
+            media=media_urls(items) or None,
             max_src=MAX_MEDIA_SRC,
             previews=_previews(previews, links),
+            sources={k: [block_json(b) for b in v] for k, v in held.items()} or None,
             max_indent=MAX_INDENT,
             max_blocks=MAX_BLOCKS,
             max_text=MAX_TEXT,
@@ -227,5 +270,6 @@ class BlockEditor(Node):
         self.on("open", on_open, clean=lambda data: _clean_open(data, items))
         self.on("root", on_root, clean=lambda data: _clean_focus(data, items))
         if not readonly:
-            self.on("change", on_change or setter, clean=page_cleaner(items))
-            self.on("blocks", on_blocks, clean=changes_cleaner(items))
+            self.on("change", on_change or setter, clean=page_cleaner(items, held.keys()))
+            self.on("blocks", on_blocks, clean=changes_cleaner(items, held.keys()))
+            self.on("source", on_source, clean=source_cleaner(held))

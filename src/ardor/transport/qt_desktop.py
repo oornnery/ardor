@@ -116,8 +116,11 @@ class QtDesktop:
 
     def notify(self, session: Session, note: desktop.Notice, click: Callable[[], None] | None) -> None:
         def show() -> None:
-            if not (self._dbus(note, click) or self._balloon(note, click)):
+            shown = "system" if self._dbus(note, click) else "tray" if self._balloon(note, click) else None
+            if shown is None:
                 desktop.notice_fallback(session, note)
+            else:
+                desktop.report(session, note, shown)
 
         self.run(show)
 

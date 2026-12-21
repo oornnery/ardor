@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from ardor import Block, BlockChange, State, blocks_to_markdown
 
-from .samples import DOC, FILES, GUIDE, NOTES, PAGES, WIKI, ZOOM
+from .samples import DOC, FILES, GUIDE, NOTES, PAGES, SHARED, SYNCED, WIKI, ZOOM
 
 
 class BlocksState(State):
@@ -24,6 +24,9 @@ class BlocksState(State):
     log: tuple[str, ...] = ()
     zoom: tuple[Block, ...] = ZOOM
     root: str | None = None
+    synced: tuple[Block, ...] = SYNCED
+    shared: tuple[Block, ...] = SHARED
+    source_log: str = ""
 
     def edited(self, blocks: tuple[Block, ...]) -> None:
         self.doc = blocks
@@ -68,3 +71,14 @@ class BlocksState(State):
 
     def focus(self, block_id: str | None) -> None:
         self.root = block_id
+
+    def synced_edit(self, blocks: tuple[Block, ...]) -> None:
+        self.synced = blocks
+
+    def shared_edit(self, blocks: tuple[Block, ...]) -> None:
+        self.shared = blocks
+
+    def source_edit(self, source_id: str, changes: list[BlockChange]) -> None:
+        updated = {c.id: c.block for c in changes if c.block}
+        self.shared = tuple(updated.get(b.id, b) for b in self.shared)
+        self.source_log = f"{source_id}: {', '.join(f'{c.kind} {c.id}' for c in changes)}"

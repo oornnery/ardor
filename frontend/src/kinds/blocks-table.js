@@ -2,11 +2,11 @@
 // small bar adds or removes rows and columns. Python checks the sizes again (`max_rows`, `max_cols`, `max_cell`).
 
 const BLOCKS_TABLE_ACTIONS = [
-  ["row-add", "+ Row", "Add a row below"],
-  ["col-add", "+ Column", "Add a column to the right"],
-  ["row-del", "- Row", "Delete the row"],
-  ["col-del", "- Column", "Delete the column"],
-  ["header", "Header", "Header row"],
+  ["row-add", "table.add_row", "table.add_row_tip"],
+  ["col-add", "table.add_col", "table.add_col_tip"],
+  ["row-del", "table.del_row", "table.del_row_tip"],
+  ["col-del", "table.del_col", "table.del_col_tip"],
+  ["header", "table.header", "table.header_tip"],
 ];
 
 const blocksTableKey = (b) => JSON.stringify([b.header, b.rows]);
@@ -14,18 +14,18 @@ const blocksTableKey = (b) => JSON.stringify([b.header, b.rows]);
 function blocksTableBuild(el, root, b, body) {
   const wrap = UI.h("div", "ui-block-table");
   const table = UI.h("table", "ui-block-grid");
-  table.setAttribute("aria-label", "Table");
+  table.setAttribute("aria-label", BLOCK_LABELS.table);
   root._table = table;
   root._at = [0, 0];
   if (!el._node.p.readonly) {
     const bar = UI.h("div", "ui-block-tablebar");
     bar.setAttribute("role", "toolbar");
-    bar.setAttribute("aria-label", "Table");
+    bar.setAttribute("aria-label", BLOCK_LABELS.table);
     root._tools = BLOCKS_TABLE_ACTIONS.map(([name, label, tip]) => {
-      const btn = UI.h("button", "ui-button ghost sm", label);
+      const btn = UI.h("button", "ui-button ghost sm", UI.t(label));
       btn.type = "button";
-      btn.title = tip;
-      btn.setAttribute("aria-label", tip);
+      btn.title = UI.t(tip);
+      btn.setAttribute("aria-label", UI.t(tip));
       btn.addEventListener("click", () => blocksTableAct(el, root, name));
       bar.append(btn);
       return btn;
@@ -50,7 +50,7 @@ function blocksTableDraw(el, root, b) {
         if (head) cell.scope = "col";
         cell.contentEditable = ro ? "false" : "plaintext-only";
         cell.setAttribute("role", "textbox");
-        cell.setAttribute("aria-label", `Row ${r + 1}, column ${c + 1}`);
+        cell.setAttribute("aria-label", UI.t("blocks.table_cell", { row: r + 1, col: c + 1 }));
         cell.dataset.r = r;
         cell.dataset.c = c;
         cell.addEventListener("input", () => blocksCellInput(el, root, cell));
@@ -118,7 +118,7 @@ function blocksCellInput(el, root, cell) {
     cell.textContent = text;
     getSelection().selectAllChildren(cell);
     getSelection().collapseToEnd();
-    blocksSay(el, `Limit of ${max} characters per cell reached.`);
+    blocksSay(el, UI.t("blocks.cell_limit", { max }));
   }
   b.rows[Number(cell.dataset.r)][Number(cell.dataset.c)] = text;
   root._key = blocksTableKey(b);
@@ -143,7 +143,7 @@ function blocksCellKey(el, root, cell, ev) {
   let to = null; // [row, column]; a row outside the table goes to the next or previous block
   if (ev.key === "Escape") {
     el._leave = true;
-    return blocksSay(el, "Editor paused: Tab or Shift+Tab leave it.");
+    return blocksSay(el, UI.t("blocks.editor_paused"));
   }
   if (ev.key === "Tab" && leaving) {
     ev.preventDefault();
@@ -157,7 +157,7 @@ function blocksCellKey(el, root, cell, ev) {
   else if (ev.key === "Enter") {
     ev.preventDefault();
     if (r === rows - 1 && rows >= el._node.p.max_rows)
-      return blocksSay(el, `Limit of ${el._node.p.max_rows} rows reached.`);
+      return blocksSay(el, UI.t("blocks.row_limit", { max: el._node.p.max_rows }));
     if (r === rows - 1) {
       root._at = [r, c];
       return blocksTableAct(el, root, "row-add");

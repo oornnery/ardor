@@ -69,6 +69,19 @@ def blocks_focus(s):
     yield Text(f"Focused on: {s.blocks.root or 'the whole document'}", muted=True, size="sm")
 
 
+def blocks_synced(s):
+    yield BlockEditor(
+        s.blocks.synced,
+        sources={"shared": s.blocks.shared},
+        on_change=BlocksState.synced_edit,
+        on_source=BlocksState.source_edit,
+        key="synced",
+    )
+    yield Text("The other document, which owns the last block above:", muted=True, size="sm")
+    yield BlockEditor(s.blocks.shared, on_change=BlocksState.shared_edit, key="shared")
+    yield Text(f"Source edit: {s.blocks.source_log or 'none yet'}", muted=True, size="sm")
+
+
 def blocks_bound(s):
     yield BlockEditor(BlocksState.doc, placeholder="Write here…")
 
@@ -108,7 +121,8 @@ def block_editor(s):
             "the path and the document holds no bytes. `audio` and `video` are native players, `bookmark` is a link "
             "card the app fills (title, description, image) and `equation` keeps TeX in `text` and draws it as "
             "MathML for the common subset (fractions, roots, scripts, Greek, operators); other TeX shows as source. "
-            "There is no PDF viewer yet: a `pdf` is a card, like a file.",
+            "A `pdf` card has an Open button that shows the file in a `PdfView` (nothing loads until then); a local "
+            "`src` of a `pdf`, `audio` or `video` must be inside `App(media=[...])`.",
             width=44,
         ),
         demo(
@@ -127,6 +141,14 @@ def block_editor(s):
             width=44,
         ),
         demo(
+            blocks_synced,
+            "Synced blocks",
+            "A `synced` block shows its source (here the toggle) and what is inside it, in place; type, tick a task or "
+            "open the toggle there and the source changes too. The block menu has Copy and sync. The last block "
+            "comes from another document through `sources=`: its edits run `on_source(state, source_id, changes)`.",
+            width=44,
+        ),
+        demo(
             blocks_bound,
             "Bound to a field",
             "`BlockEditor(BlocksState.doc)` writes by itself: both views share the text.",
@@ -135,7 +157,8 @@ def block_editor(s):
         props={
             "blocks": "Tuple of `Block` (a state field or a value). Types: text, `h1`-`h3`, lists, `todo`, `quote`, "
             "`code`, `callout`, `divider`, `toggle`, `table`, `image`, `columns`, `file`, `pdf`, `audio`, `video`, "
-            "`bookmark` and `equation`; a toggle or columns holds blocks through `parent` (and `col`).",
+            "`bookmark`, `equation` and `synced` (a copy of another block, by `ref`); "
+            "a toggle or columns holds blocks through `parent` (and `col`).",
             "on_change": "Handler `(state, blocks)`; Python validates types, ids, sizes and links.",
             "placeholder": "Text of the empty paragraph block.",
             "readonly": "Display only; no handles, menu or editing. Page links still open.",
@@ -152,6 +175,10 @@ def block_editor(s):
             "on_blocks": "Handler `(state, changes)` with a list of `BlockChange(kind, id, block, index)`, for an app "
             "that stores each block. The page sends only what changed: the change event is `{order, blocks}`.",
             "on_open_page": "Handler `(state, page_id)` for a click on a page link; only ids the document links to.",
+            "sources": "Maps a block id to `[Block, ...]` (that block, then what is inside it) from another document, "
+            "for `synced` blocks that point at it. The id is not one of the document's.",
+            "on_source": "Handler `(state, source_id, changes)` with a list of `BlockChange` for an edit made to a "
+            "source from `sources`. The document is not changed: the app stores it and passes `sources` again.",
             "previews": "Maps a page id to the Markdown shown in a card when its link is hovered or focused (the "
             "Backlinks page demo); ids the document does not link to are ignored.",
         },

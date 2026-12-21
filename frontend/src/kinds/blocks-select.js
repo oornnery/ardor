@@ -5,7 +5,6 @@
 
 const BLOCKS_MARQUEE_MIN = 4; // px of drag before a rectangle starts
 const BLOCKS_CLICK_MS = 60; // the click of a mouseup comes in the same moment
-const BLOCKS_PAUSED = "Editor paused: Tab or Shift+Tab leave it.";
 
 const blocksSelRoots = (el) => el._blocks.filter((b) => el._sel.has(b.id) && !el._sel.has(b.parent));
 const blocksSelList = (el) => el._blocks.filter((b) => el._sel.has(b.id));
@@ -130,7 +129,7 @@ function blocksSelKey(el, ev) {
   if (!el._sel.size) {
     if (key !== "Escape") return false;
     el._leave = true;
-    blocksSay(el, BLOCKS_PAUSED);
+    blocksSay(el, UI.t("blocks.editor_paused"));
     return true;
   }
   const arrow = { ArrowUp: -1, ArrowDown: 1 }[key];
@@ -138,7 +137,7 @@ function blocksSelKey(el, ev) {
     if (key === "Escape") {
       blocksSelClear(el);
       el._leave = true;
-      blocksSay(el, BLOCKS_PAUSED);
+      blocksSay(el, UI.t("blocks.editor_paused"));
     } else if (arrow && ev.altKey) blocksSelShift(el, arrow);
     else if (arrow) blocksSelMove(el, arrow, ev.shiftKey);
     else if (key === "Enter") blocksSelEdit(el);

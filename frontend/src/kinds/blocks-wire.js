@@ -17,10 +17,9 @@ function blocksPatch(old, b) {
   return Object.keys(patch).length > 1 ? patch : null;
 }
 
-/** `{ order, blocks }` for the local list against what Python holds, or `null` when there is nothing to tell. */
-function blocksDelta(el) {
-  const { ids, by } = el._base;
-  const list = el._blocks;
+/** `{ order, blocks }` for `list` against what Python holds (`base`), or `null` when there is nothing to tell. */
+function blocksDeltaOf(base, list) {
+  const { ids, by } = base;
   const blocks = [];
   for (const b of list) {
     const patch = blocksPatch(by.get(b.id), b);
@@ -32,7 +31,7 @@ function blocksDelta(el) {
 
 /** Sends the change to each handler the node has (`blocks` first: it must see the document as it was), in order. */
 function blocksEmit(el) {
-  const data = blocksDelta(el);
+  const data = blocksDeltaOf(el._base, el._blocks);
   const names = ["blocks", "change"].filter((name) => el._node.on?.includes(name));
   if (!data || !names.length) return;
   const id = el._node.id;
@@ -43,4 +42,4 @@ function blocksEmit(el) {
 }
 
 // used by other files: Biome looks at one file at a time and would flag them as unused
-UI.blocksWire = { blocksBaseOf, blocksEmit };
+UI.blocksWire = { blocksBaseOf, blocksDeltaOf, blocksEmit };

@@ -28,6 +28,10 @@ class Callback:
     clean: Callable[[Any], Any] | None = None  # validates the page data before the user's handler sees it
 
 
+class Args(tuple[Any, ...]):
+    """What a `clean` returns when the handler takes several arguments after the state instead of one."""
+
+
 class Node:
     """A tree node. Subclasses define `kind` (the component name in the renderer)."""
 

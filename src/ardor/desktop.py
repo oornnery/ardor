@@ -15,9 +15,9 @@ from __future__ import annotations
 import logging
 import os
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 
 from .components.overlay import MenuCheck, MenuItem, MenuLabel, MenuSeparator, MenuSub
 from .effects import MAIN, _existing, _sink
@@ -30,6 +30,8 @@ if TYPE_CHECKING:
 log = logging.getLogger("ardor")
 type Handler = Callable[..., Any]
 type TrayEntry = MenuItem | MenuSeparator | MenuLabel | MenuSub | MenuCheck
+type Shown = Literal["system", "tray", "page", "toast"]  # where a notification ended up
+SHOWN = ("system", "tray", "page", "toast")
 
 TITLE_MAX = 128  # characters of a notification title
 TEXT_MAX = 1024  # characters of a notification text
@@ -49,6 +51,7 @@ class Notice:
     text: str
     icon: str | None
     key: str | None
+    on_result: Handler | None = field(default=None, compare=False)  # told where it was shown (`Shown`)
 
 
 def is_file_icon(icon: str) -> bool:
@@ -80,9 +83,18 @@ def _text(who: str, name: str, value: Any, limit: int, *, required: bool = False
 
 
 def notify(
-    title: str, text: str = "", *, icon: str | None = None, key: str | None = None, on_click: Handler | None = None
+    title: str,
+    text: str = "",
+    *,
+    icon: str | None = None,
+    key: str | None = None,
+    on_click: Handler | None = None,
+    on_result: Handler | None = None,
 ) -> None:
     """Show a system notification. `on_click` is a handler without arguments, run when the user clicks it.
+    `on_result(state, shown)` runs once it is known where the notification went: `"system"` (the notification
+    service), `"tray"` (the tray's balloon), `"page"` (the page's Notification API) or `"toast"` (nothing else could
+    show it). A headless run shows nothing and reports nothing.
 
     `icon` is a Lucide name or a local image path. `key` replaces an earlier notification with the same key where the
     system allows it. Linux/Qt uses the freedesktop notification service (or the tray's balloon); `--web` and other
@@ -93,9 +105,10 @@ def notify(
     _text("notify", "text", text, TEXT_MAX)
     if key is not None:
         _text("notify", "key", key, KEY_MAX, required=True)
-    if on_click is not None and not callable(on_click):
-        raise ValueError(f"notify: on_click must be a handler, got {on_click!r}")
-    note = Notice(title.strip(), text, _icon("notify", icon), key)
+    for name, handler in (("on_click", on_click), ("on_result", on_result)):
+        if handler is not None and not callable(handler):
+            raise ValueError(f"notify: {name} must be a handler, got {handler!r}")
+    note = Notice(title.strip(), text, _icon("notify", icon), key, on_result)
     _sink("notify").actions.append(lambda session: send_notice(session, note, on_click))
 
 
@@ -107,12 +120,28 @@ def page_notice(session: Session, note: Notice, on_click: Handler | None) -> Non
     """Hand the notification to the page's Notification API; the page shows a toast if the browser refuses.
     The page API takes no `icon`; a click comes back as the one answer of this job."""
     props = {"title": note.title, "text": note.text, "key": note.key}
+    if note.on_result is not None:  # the page says `"page"` or `"toast"` once, as the `done` of a job of its own
+        props["result"] = f"notify-{next(session.dialogs)}"
+        session.screen.handlers[props["result"]] = {"done": Callback(note.on_result, clean=_page_shown)}
     session.run_in_page("notify", props, None if on_click is None else Callback(on_click))
+
+
+def _page_shown(data: Any) -> str:
+    if data not in ("page", "toast"):
+        raise ValueError(f"notify: the page shows a notification as 'page' or 'toast', got {data!r}")
+    return data
+
+
+def report(session: Session, note: Notice, shown: Shown) -> None:
+    """Tell the app's `on_result` where `note` went (any thread, through the queue)."""
+    if note.on_result is not None:
+        session.post(note.on_result, shown, None)
 
 
 def notice_fallback(session: Session, note: Notice) -> None:
     """The system could not show `note`: a toast in the main window says it instead. Any thread."""
     session.submit(session.notify, note.title, note.text or None)
+    report(session, note, "toast")
 
 
 def click_handler(session: Session, handler: Handler | None) -> Callable[[], None] | None:

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from ardor import Block
 
-from ...data.media import PHOTO
+from ...data.media import PHOTO, sample_folder
 
 DOC = (
     Block("t", "h1", "Sprint notes"),
@@ -36,12 +36,24 @@ ZOOM = (
     Block("z8", "bullet", "Then the page", parent="z6"),
     Block("z9", "paragraph", "The breadcrumb above the blocks goes back up."),
 )
+SYNCED = (
+    Block("sy1", "h2", "Sprint 12"),
+    Block("sy2", "toggle", "Ground rules", open=True),
+    Block("sy3", "bullet", "Small changes, fast reviews.", parent="sy2"),
+    Block("sy4", "bullet", "Nothing ships on Friday.", parent="sy2"),
+    Block("sy5", "h2", "Sprint 13"),
+    Block("sy6", "synced", ref="sy2"),
+    Block("sy7", "paragraph", "The block above is a copy: edit its text there or in Sprint 12."),
+    Block("sy8", "synced", ref="shared"),
+)
+SHARED = (Block("shared", "callout", "Support hours: 9 to 17, Monday to Friday."),)
+
 VIDEO = "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4"
 AUDIO = "https://interactive-examples.mdn.mozilla.net/media/cc0-audio/t-rex-roar.mp3"
 FILES = (
     Block("f1", "h2", "Attachments"),
     Block("f2", "file", name="Quarterly report.xlsx", size=48_213, src="/documents/quarterly-report.xlsx"),
-    Block("f3", "pdf", name="Manual.pdf", size=2_480_000, src="/documents/manual.pdf"),
+    Block("f3", "pdf", name="Sample.pdf", size=2_480, src=str(sample_folder() / "sample.pdf")),
     Block("f4", "file", name="Release.zip", size=15_700_000, src="/documents/release.zip"),
     Block("f5", "h2", "Links and media"),
     Block(

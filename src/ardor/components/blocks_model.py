@@ -36,6 +36,7 @@ type BlockType = Literal[
     "pdf",
     "bookmark",
     "equation",
+    "synced",
 ]
 
 BLOCK_TYPES = (
@@ -60,12 +61,20 @@ BLOCK_TYPES = (
     "pdf",
     "bookmark",
     "equation",
+    "synced",
 )
 MEDIA = ("image", "file", "audio", "video", "pdf", "bookmark")  # blocks that point at something through `src`
 LISTS = ("bullet", "number", "todo")
 CONTAINERS = ("toggle", "columns")
 NO_INLINE = ("code", "divider", "table", "columns", "equation")  # blocks whose `text` is not inline markdown
-NO_TEXT = ("table", "columns", "bookmark", "file", "pdf")  # blocks that have no `text` (a file shows its `name`)
+NO_TEXT = (
+    "table",
+    "columns",
+    "bookmark",
+    "file",
+    "pdf",
+    "synced",
+)  # blocks that have no `text` (a file shows its `name`)
 MAX_BLOCKS = 2_000  # blocks per document
 MAX_TEXT = 20_000  # characters per block
 MAX_ID = 64  # characters of the id
@@ -90,7 +99,12 @@ class Block:
     placeholder), `text` as its caption and `width` in percent (25, 50, 75 or 100).
 
     `file` and `pdf` are cards: `name`, `size` in bytes and `src` (a path, `file:` or an address the app holds; the
-    document has no bytes). `audio` and `video` are native players (`src` as for a file; `text` is the caption).
+    document has no bytes). A `pdf` card has an Open button that shows the file in a `PdfView` (nothing loads until
+    then). `audio` and `video` are native players (`src` as for a file; `text` is the caption). The page loads a
+    local `src` through `media_url`, so it must be inside a folder of `App(media=[...])`.
+    `synced` shows another block (`ref`, its id) and what is inside it at this place; editing it there edits the
+    source. The source is a block of the document or one the editor gets in `sources`; a synced block has no `text`,
+    cannot point at itself, at one of its ancestors or at another synced block, and a source holds no synced block.
     `bookmark` is a link card: `src` (an http or https address), `name` as its title, `description` and `image`
     (a preview picture); the app fills them, the library never fetches the network. `equation` keeps TeX in `text`.
     """
@@ -113,6 +127,7 @@ class Block:
     size: int = 0
     description: str = ""
     image: str = ""
+    ref: str = ""
 
     def __post_init__(self) -> None:
         if isinstance(self.rows, list):  # a list of lists is accepted and kept as tuples
@@ -135,6 +150,7 @@ _ONLY = {  # field -> the only types that may change it from its default
     "size": ("file", "pdf"),
     "description": ("bookmark",),
     "image": ("bookmark",),
+    "ref": ("synced",),
 }
 
 
@@ -163,6 +179,14 @@ def _check_block(b: Block) -> None:
         raise ValueError(f"`width` is one of {WIDTHS}")
     _check_rows(b)
     check_media(b)
+    _check_ref(b)
+
+
+def _check_ref(b: Block) -> None:
+    if not isinstance(b.ref, str) or len(b.ref) > MAX_ID or (b.type == "synced" and not b.ref):
+        raise ValueError(f"a synced block has a `ref`: the id of its source (1 to {MAX_ID} characters)")
+    if b.ref == b.id:
+        raise ValueError("a synced block cannot point at itself")
 
 
 def _bad_int(value: object) -> bool:
@@ -219,6 +243,28 @@ def check_tree(by_id: dict[str, Block]) -> None:
             node, depth = by_id[node.parent], depth + 1
             if depth > MAX_DEPTH:
                 raise ValueError(f"blocks nest up to {MAX_DEPTH} levels")
+    _check_synced(by_id)
+
+
+def _check_synced(by_id: dict[str, Block]) -> None:
+    """A source is a block that is not synced and holds no synced block, and not an ancestor of its copy. A source that
+    is gone (or lives in `sources`) is fine: the page shows a placeholder."""
+    kids = children(tuple(by_id.values()))
+
+    def has_synced(b: Block) -> bool:
+        return b.type == "synced" or any(has_synced(k) for k in kids.get(b.id, ()))
+
+    for b in by_id.values():
+        target = by_id.get(b.ref) if b.type == "synced" else None
+        if target is None:
+            continue
+        node = b
+        while node.parent:
+            node = by_id[node.parent]
+            if node is target:
+                raise ValueError("a synced block cannot point at one of its ancestors")
+        if has_synced(target):
+            raise ValueError("a synced block points at a block that holds no synced block (no chains)")
 
 
 def _from_dict(item: object) -> Block:

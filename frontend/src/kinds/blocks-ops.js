@@ -89,7 +89,7 @@ function blocksSelIndent(el, dir) {
 function blocksMoveGroup(el, roots, targetId, after) {
   const target = el._blocks[blocksFind(el, targetId)];
   if (roots.some((r) => blocksDepth(el, target) + blocksHeight(el, r) > el._node.p.max_depth))
-    return blocksSay(el, "Blocks nest up to 3 levels: it did not move.");
+    return blocksSay(el, UI.t("blocks.nest_limit"));
   el._blocks = el._blocks.filter((b) => !roots.includes(b));
   for (const r of roots) [r.parent, r.col] = [target.parent, target.col];
   el._blocks.splice(blocksFind(el, targetId) + (after ? 1 : 0), 0, ...roots);
@@ -163,7 +163,7 @@ function blocksSelTurn(el, type) {
   for (const b of list) blocksTurnOne(el, b, type);
   if (!list.length) return;
   blocksSync(el);
-  blocksSay(el, `${BLOCK_LABELS[type]}.`);
+  blocksSay(el, UI.t("blocks.turned_into", { type: BLOCK_LABELS[type] }));
   blocksCommit(el, true);
 }
 
@@ -177,7 +177,7 @@ function blocksSelColor(el, tone) {
     else b.text = text;
   }
   blocksSync(el);
-  if (kept) blocksSay(el, `${kept} blocks have marks or are too long: colour the text itself.`);
+  if (kept) blocksSay(el, UI.t("blocks.too_marked", { count: kept }));
   blocksCommit(el, true);
 }
 
