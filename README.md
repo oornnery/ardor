@@ -423,6 +423,8 @@ is in appendix B of the [design](docs/design.md#appendix-b-full-catalog-map).
 
 How to write a component: [`CONTRIBUTING.md`](src/ardor/showcase/CONTRIBUTING.md).
 
+For coding agents: [`skills/ardor/SKILL.md`](skills/ardor/SKILL.md) teaches the model, the component map and how to check an app headless.
+
 The showcase and the two example apps (`examples/admin/`, `examples/projects/`) are laid out as a reference for a
 real project: `state.py`, `data.py`, `components/` for shared pieces and `pages/` with one page per file. See
 [`examples/README.md`](examples/README.md).
