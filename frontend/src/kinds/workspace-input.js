@@ -39,7 +39,7 @@ function wsMarkDrop(root, target) {
 }
 
 function wsDrop(pane, tab, target) {
-  const to = UI.ws.index(target.pane);
+  const to = UI.ws.path(target.pane);
   if (target.edge) UI.ws.split(pane, tab.id, to, target.edge);
   else UI.ws.move(pane, tab.id, to, target.at);
 }
@@ -102,8 +102,8 @@ function wsMenu(pane, tabEl, tab, ev) {
     return btn;
   };
   const many = pane._node.p.tabs.length > 1;
-  const index = UI.ws.index(pane);
-  panel.append(...WS_SPLITS.map(([text, dir]) => entry(text, many, () => UI.ws.split(pane, tab.id, index, dir))));
+  const path = UI.ws.path(pane);
+  panel.append(...WS_SPLITS.map(([text, dir]) => entry(text, many, () => UI.ws.split(pane, tab.id, path, dir))));
   if (tab.closable !== false) panel.append(entry("Close", true, () => UI.ws.close(pane, tab.id)));
   panel.addEventListener("keydown", (e) => {
     const items = [...panel.querySelectorAll(".ui-menu-item:not(:disabled)")];

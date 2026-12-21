@@ -1,33 +1,55 @@
-// Workspace: document tabs in split panes (components/workspace.py). Every change sends the whole new layout to
+// Workspace: document tabs in nested split panes (components/workspace.py, workspace_tree.py). Every change sends the whole new layout to
 // Python; nothing is moved here until Python answers. Drag and menu: workspace-input.js.
 
 const wsRoot = (el) => el.closest(".ui-workspace");
 const wsEditable = (el) => !!el._node.p.editable;
-const wsIndexOf = (el) => el._node.p.index;
+const wsPathOf = (el) => el._node.p.path;
 
-// ---- the layout: a copy of what Python sent, changed and sent back
+// ---- the layout: a tree of panes ({tabs, active}) and splits ({direction, children, sizes}), copied, changed and
+// sent back
 
 const wsCopy = (el) => structuredClone(wsRoot(el)._node.p.layout);
 
+/** The panes under `node`, in reading order. */
+const wsPanes = (node) => (node.children ? node.children.flatMap(wsPanes) : [node]);
+
+const wsPaneAt = (layout, path) => wsPanes(path.reduce((node, i) => node.children[i], layout.root))[0];
+
+/** Drops empty panes, turns a split left with one child into that child and merges a split into its parent when
+ * both lie the same way. A split whose children changed in number loses its sizes. */
+function wsNorm(node) {
+  if (!node.children) return node.tabs.length ? node : null;
+  const kids = [];
+  let merged = false;
+  for (const child of node.children) {
+    const kid = wsNorm(child);
+    if (kid?.children && kid.direction === node.direction) {
+      kids.push(...kid.children);
+      merged = true;
+    } else if (kid) kids.push(kid);
+  }
+  if (kids.length < 2) return kids[0] ?? null;
+  const kept = !merged && kids.length === node.children.length;
+  return { direction: node.direction, children: kids, sizes: kept ? node.sizes : [] };
+}
+
 function wsEmit(el, layout) {
-  layout.panes = layout.panes.filter((pane) => pane.tabs.length);
+  layout.root = layout.root && wsNorm(layout.root);
   UI.emit(wsRoot(el)._node.id, "change", layout);
 }
 
 /** Takes `doc` out of its pane; a neighbor tab shows in its place if it was the active one. */
 function wsTake(layout, doc) {
-  for (const pane of layout.panes) {
-    const at = pane.tabs.indexOf(doc);
-    if (at < 0) continue;
-    pane.tabs.splice(at, 1);
-    if (pane.active === doc) pane.active = pane.tabs[Math.min(at, pane.tabs.length - 1)];
-    return;
-  }
+  const pane = wsPanes(layout.root).find((p) => p.tabs.includes(doc));
+  if (!pane) return;
+  const at = pane.tabs.indexOf(doc);
+  pane.tabs.splice(at, 1);
+  if (pane.active === doc) pane.active = pane.tabs[Math.min(at, pane.tabs.length - 1)];
 }
 
 function wsActivate(el, doc) {
   const layout = wsCopy(el);
-  layout.panes[wsIndexOf(el)].active = doc;
+  wsPaneAt(layout, wsPathOf(el)).active = doc;
   wsEmit(el, layout);
 }
 
@@ -37,10 +59,10 @@ function wsClose(el, doc) {
   wsEmit(el, layout);
 }
 
-/** Moves `doc` into pane `to`, before tab number `at` (counting the other tabs of that pane). */
-function wsMove(el, doc, to, at) {
+/** Moves `doc` into the pane at `path`, before tab number `at` (counting the other tabs of that pane). */
+function wsMove(el, doc, path, at) {
   const layout = wsCopy(el);
-  const target = layout.panes[to];
+  const target = wsPaneAt(layout, path);
   wsTake(layout, doc);
   target.tabs.splice(at, 0, doc);
   target.active = doc;
@@ -48,14 +70,16 @@ function wsMove(el, doc, to, at) {
   wsEmit(el, layout);
 }
 
-/** Moves `doc` into a new pane after pane `after`; `direction` is how the panes lie from now on. */
-function wsSplit(el, doc, after, direction) {
+/** Moves `doc` into a new pane next to the pane at `path`: that pane becomes a split of `direction` holding it and
+ * the new pane (or the new pane joins its parent when that split already lies that way). */
+function wsSplit(el, doc, path, direction) {
   const layout = wsCopy(el);
-  const target = layout.panes[after];
+  const target = wsPaneAt(layout, path);
   if (target.tabs.length === 1 && target.tabs[0] === doc) return;
   wsTake(layout, doc);
-  layout.panes.splice(layout.panes.indexOf(target) + 1, 0, { tabs: [doc], active: doc });
-  layout.direction = direction;
+  const old = { ...target };
+  for (const key of Object.keys(target)) delete target[key];
+  Object.assign(target, { direction, children: [old, { tabs: [doc], active: doc }], sizes: [] });
   UI.ws.focus = doc;
   wsEmit(el, layout);
 }
@@ -165,7 +189,7 @@ UI.kind("workspace-pane", {
     return el;
   },
   update(el, prop) {
-    if (!["tabs", "active", "index", "editable", "label"].includes(prop)) return false;
+    if (!["tabs", "active", "path", "editable", "label"].includes(prop)) return false;
     wsTabs(el);
     return true;
   },
@@ -191,7 +215,7 @@ UI.ws = {
   focus: null,
   root: wsRoot,
   editable: wsEditable,
-  index: wsIndexOf,
+  path: wsPathOf,
   move: wsMove,
   split: wsSplit,
   close: wsClose,

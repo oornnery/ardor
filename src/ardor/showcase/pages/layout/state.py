@@ -10,6 +10,7 @@ from ardor import (
     State,
     WorkspaceLayout,
     WorkspacePane,
+    WorkspaceSplit,
     WorkspaceTab,
     open_doc,
     toast,
@@ -26,6 +27,7 @@ DOCS = {
     "notes": WorkspaceTab("notes", "Release notes", "file-text"),
     "table": WorkspaceTab("table", "Sales table", "table", dirty=True),
     "chart": WorkspaceTab("chart", "Revenue chart", "chart-column"),
+    "todo": WorkspaceTab("todo", "To do", "list-todo"),
 }
 DOC_ORDER = tuple(DOCS)
 
@@ -95,7 +97,13 @@ class LayoutState(State):
 
 class WorkspaceState(State):
     layout: WorkspaceLayout = WorkspaceLayout(
-        (WorkspacePane(("notes", "table"), "notes"), WorkspacePane(("chart",), "chart"))
+        WorkspaceSplit(
+            "horizontal",
+            (
+                WorkspacePane(("notes", "todo"), "notes"),
+                WorkspaceSplit("vertical", (WorkspacePane(("chart",), "chart"), WorkspacePane(("table",), "table"))),
+            ),
+        )
     )
 
     def change(self, layout: WorkspaceLayout) -> None:

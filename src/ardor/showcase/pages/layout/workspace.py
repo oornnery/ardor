@@ -10,8 +10,8 @@ from .state import DOC_ORDER, DOCS, SALES, WorkspaceState
 
 NOTES = """# Release notes
 
-Tabs hold documents. **Drag** a tab to reorder it or to move it to the other pane, or right-click it for
-*Split right* and *Split down*.
+Tabs hold documents. **Drag** a tab to reorder it or to move it to another pane, or right-click it for
+*Split right* and *Split down*, which split only that pane.
 
 - Middle-click or `x` closes a tab.
 - `Ctrl+Tab` cycles the tabs of a pane.
@@ -35,6 +35,7 @@ def workspace_docs(s):
     yield Workspace(
         layout,
         Markdown(NOTES, key="notes"),
+        Markdown("- Split a pane\n- Close its tabs until a split collapses\n- Read the notes", key="todo"),
         Table(
             SALES,
             [TableColumn("month", "Month"), TableColumn("revenue", "Revenue")],
@@ -48,13 +49,14 @@ def workspace_docs(s):
         width="100%",
     )
     panes = " | ".join(", ".join(pane.tabs) + f" (showing {pane.active})" for pane in layout.panes)
-    yield Text(f"Layout: {panes or 'no panes'}", muted=True, size="sm")
+    yield Text(f"Panes: {panes or 'none'}", muted=True, size="sm")
 
 
 def workspace_read_only(s):
     yield Workspace(
         s.workspace.layout,
         Markdown(NOTES, key="notes"),
+        Text("A list lives here.", key="todo"),
         Text("A table lives here.", key="table"),
         Text("A chart lives here.", key="chart"),
         tabs=DOCS.values(),
@@ -71,19 +73,22 @@ def workspace(s):
         "comes back as a whole new layout, already checked.",
         demo(
             workspace_docs,
-            "Documents in two panes",
-            "`on_change(state, layout)` receives a `WorkspaceLayout`. Buttons call `open_doc` for a closed document.",
+            "Documents in nested panes",
+            "A pane on the left and a column of two on the right. `on_change(state, layout)` receives a "
+            "`WorkspaceLayout`; buttons call `open_doc` for a closed document.",
             width=56,
         ),
         demo(workspace_read_only, "Read only", "Without `on_change` the tabs do not react.", width=56),
         props={
-            "layout": "A `WorkspaceLayout(panes, direction, sizes)`: panes of `(tabs, active)`, kept in the state.",
+            "layout": "A `WorkspaceLayout(root)`: `root` is a `WorkspacePane(tabs, active)`, a "
+            "`WorkspaceSplit(direction, children, sizes)` of panes and splits, or None. "
+            "`WorkspaceLayout.flat(panes, direction, sizes)` is the row or column case. Kept in the state.",
             "children": "One node per document, with `key=<document id>`; the pane shows the child of its active tab.",
             "tabs": "`WorkspaceTab(id, title, icon, dirty, closable)` for every document that exists, open or not.",
-            "on_change": "Handler `(state, layout)` for activate, close, reorder, move, split and resize. "
-            "Without it the workspace is read-only.",
+            "on_change": "Handler `(state, layout)` for activate, close, reorder, move, split and resize of "
+            "any divider. Without it the workspace is read-only.",
             "empty": "Text shown when no document is open.",
             "label": "Name of the tab strips for screen readers.",
         },
-        also=("WorkspaceTab", "WorkspaceLayout", "WorkspacePane", "open_doc", "close_doc", "split"),
+        also=("WorkspaceTab", "WorkspaceLayout", "WorkspaceSplit", "WorkspacePane", "open_doc", "close_doc", "split"),
     )
