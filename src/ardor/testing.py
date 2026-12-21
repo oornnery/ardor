@@ -14,7 +14,10 @@ t.window("inspector").texts()     # the same app seen through the other window
 from __future__ import annotations
 
 import copy
+import os
+import sys
 import time
+import traceback
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any, cast
@@ -303,9 +306,13 @@ def capture(
 
     `page` opens an app with `pages=` on that page; `theme` and `size` override the app's. `before(tester)` runs
     first on a `Tester` of the app (`t.click`, `t.type`, `t.navigate`...) and the photo shows the state it left
-    and the page it ended on. The app itself is not changed. `on_start` runs again in the window.
-    The photo is taken of a copy, so inside `before` post to that one: `t.session.app.post(handler)`;
-    `app.post` reaches nothing here.
+    and the page it ended on. The app itself is not changed. `on_start` runs once: in `before`'s `Tester` when there
+    is a `before`, otherwise in the window. The photo is taken of a copy, so inside `before` post to that one:
+    `t.session.app.post(handler)`; `app.post` reaches nothing here.
+
+    On Linux each photo runs in a forked child process (Qt WebEngine cannot start twice in one process), so call
+    `capture` as often as needed; a child that fails raises `RuntimeError`. The child is a copy of this process:
+    threads started here before the call do not run in it.
 
     `capture(app, "cart.png", before=lambda t: t.click("Add"))`
     """
@@ -325,5 +332,31 @@ def capture(
         shot.state, shot.start = tester.state, tester.page
         tester.session.closed = True  # the app's `on_close` is for the real run, not for this rehearsal
         tester.close()
-    run_native(shot, screenshot=path)
+        shot.on_start = None  # it already ran on the Tester: its effects are in the state being photographed
+    _in_child(lambda: run_native(shot, screenshot=path))
     return Path(path)
+
+
+def _in_child(run: Callable[[], object]) -> None:
+    """Run `run` in a forked child on Linux. pywebview's Qt backend cannot start twice in one process: Qt WebEngine
+    tears down its Chromium context when the first event loop ends, and the second window segfaults on close."""
+    if not sys.platform.startswith("linux"):
+        run()  # WebView2 and WKWebView: one window per call, in this process
+        return
+    sys.stdout.flush()
+    sys.stderr.flush()
+    pid = os.fork()
+    if pid == 0:  # the child: never returns into the caller's code
+        code = 1
+        try:
+            run()
+            code = 0
+        except BaseException:
+            traceback.print_exc()
+        finally:
+            sys.stdout.flush()
+            sys.stderr.flush()
+            os._exit(code)
+    _, status = os.waitpid(pid, 0)
+    if (code := os.waitstatus_to_exitcode(status)) != 0:
+        raise RuntimeError(f"capture: the window process ended with code {code}")

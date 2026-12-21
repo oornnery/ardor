@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import time
+from dataclasses import replace
 from datetime import date
 
 from ardor import (
@@ -15,6 +16,8 @@ from ardor import (
     RowChange,
     State,
     TableState,
+    TreeItem,
+    TreeMove,
     ViewSpec,
     background,
     csv_to_records,
@@ -25,6 +28,25 @@ from ardor import (
 from .database_samples import BIG_TASKS, EVENTS, FORMULA, PLAN, PLAN_VIEWS, PROJECTS, TASK_QUERY, TASK_VIEWS, WORK
 from .database_samples import TASKS as DB_TASKS
 from .samples import BOOT_LOG, TASKS, Order, Task, make_orders
+
+PROJECT_FILES = (
+    TreeItem(
+        "src",
+        "src",
+        [
+            TreeItem("app", "app.py", icon="file"),
+            TreeItem("views", "views", [TreeItem("home", "home.py", icon="file")], icon="folder"),
+            TreeItem("models", "models.py", icon="file"),
+        ],
+        icon="folder",
+    ),
+    TreeItem("tests", "tests", [TreeItem("test_app", "test_app.py", icon="file")], icon="folder"),
+    TreeItem("readme", "README.md", icon="file-text"),
+)
+
+
+def _without(items: tuple[TreeItem, ...], node: str) -> tuple[TreeItem, ...]:
+    return tuple(replace(i, children=_without(i.children, node)) for i in items if i.id != node)
 
 
 def _slow_load(node: str) -> str:
@@ -51,6 +73,10 @@ class DataState(State):
     lazy_open: tuple[str, ...] = ()
     lazy_loading: tuple[str, ...] = ()
     lazy_loaded: tuple[str, ...] = ()
+    files: tuple[TreeItem, ...] = PROJECT_FILES
+    files_open: tuple[str, ...] = ("src",)
+    files_note: str = "Drag a row, or press Alt and an arrow."
+    files_made: int = 0
 
     def pick(self, row: Order) -> None:
         self.picked = row.number
@@ -92,6 +118,23 @@ class DataState(State):
     def lazy_done(self, node: str) -> None:
         self.lazy_loading = tuple(n for n in self.lazy_loading if n != node)
         self.lazy_loaded = (*self.lazy_loaded, node)
+
+    def move_file(self, move: TreeMove) -> None:
+        self.files = move.apply(self.files)
+        self.files_note = f"Moved {move.id} under {move.parent or 'the top'}, position {move.index + 1}"
+
+    def file_menu(self, node: str, key: str) -> None:
+        if key == "delete":
+            self.files = _without(self.files, node)
+            self.files_note = f"Deleted {node}"
+        elif key == "new":
+            self.files_made += 1
+            name = f"new-{self.files_made}"
+            self.files = TreeMove(name, node, 0).apply((TreeItem(name, f"{name}.py", icon="file"), *self.files))
+            self.files_open = (*self.files_open, node)
+            self.files_note = f"Added {name}.py to {node}"
+        else:
+            toast(f"Copied {node}")
 
 
 class GridState(State):
