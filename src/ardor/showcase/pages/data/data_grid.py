@@ -76,6 +76,9 @@ def data_grid(s):
             "on_open": "Handler `(state, id)` for a row opened from the row menu or with Alt+Enter.",
             "on_columns": "Handler `(state, ((key, width), ...))` after dragging or resizing a column.",
             "label": "Grid name for screen readers.",
+            "window": "`None` (default): past `WINDOW_ROWS` rows the grid draws only the rows in view, at a fixed "
+            "row height, and the page asks Python for the rest as it scrolls. `True` or `False` forces it. "
+            "See the DataView page for twenty thousand rows.",
         },
         also=("GridColumn", "GridEdit"),
     )

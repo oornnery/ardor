@@ -1,0 +1,25 @@
+/* DataView form view: the status line and the message under a field that failed. */
+@layer components {
+  .ui-dvform {
+    max-width: 32rem;
+  }
+  .ui-dvform-error {
+    margin: 0.25rem 0 0;
+    color: var(--destructive);
+    font-size: var(--text-xs);
+  }
+  .ui-dvform-status {
+    margin: 0.75rem 0 0;
+    font-size: var(--text-sm);
+    color: var(--muted-foreground);
+  }
+  .ui-dvform-status.ok {
+    color: var(--foreground);
+  }
+  .ui-dvform-status.bad {
+    color: var(--destructive);
+  }
+  .ui-dvform-status:empty {
+    display: none;
+  }
+}

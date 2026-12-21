@@ -16,7 +16,7 @@ from typing import Any, Literal
 from urllib.parse import urlsplit
 
 from ..icons import icon_svg
-from ..tree import Node
+from ..tree import Node, current_builder
 
 type Handler = Callable[..., Any]
 type GridType = Literal["text", "number", "checkbox", "select", "multi", "date", "url"]
@@ -29,6 +29,10 @@ MAX_EDITS = 2000  # cells in one `edit` event; the page cuts a paste and splits 
 MAX_TEXT = 10_000  # characters of a text or link cell
 MAX_WIDTH = 2000  # px of a column
 URL_SCHEMES = frozenset({"http", "https", "mailto"})
+WINDOW_ROWS = (
+    500  # rows from which a DataGrid draws only the ones in view (`window=None`); Python sends the rest on scroll
+)
+MAX_SLICE = 500  # rows of one slice the page may ask for
 
 
 @dataclass(frozen=True, slots=True)
@@ -243,6 +247,23 @@ def _clean_ids(data: Any, rows: dict[str | int, Any]) -> tuple[str | int, ...]:
     return tuple(data)
 
 
+def _clean_window_ids(data: Any, known: dict[str | int, Any]) -> tuple[str | int, ...]:
+    """The rows to delete from a windowed grid: a list of ids, or `{"all": [ids left out]}` after "select all" (the
+    page does not hold the rows). Ids that are not rows any more (a filter dropped them) are left out."""
+    left = None
+    if isinstance(data, dict) and set(data) == {"all"} and isinstance(data["all"], (list, tuple)):
+        left, data = data["all"], list(known)
+    if not isinstance(data, (list, tuple)) or not all(
+        not isinstance(i, bool) and isinstance(i, (str, int)) for i in (*data, *(left or ()))
+    ):
+        raise ValueError("invalid row list")
+    skip = set(left or ())
+    ids = tuple(i for i in dict.fromkeys(data) if i in known and i not in skip)
+    if not ids:
+        raise ValueError("unknown row")
+    return ids
+
+
 def _clean_layout(data: Any, cols: dict[str, GridColumn]) -> tuple[tuple[str, int | None], ...]:
     if not isinstance(data, (list, tuple)) or not all(isinstance(i, (list, tuple)) and len(i) == 2 for i in data):
         raise ValueError("invalid column order")
@@ -276,6 +297,12 @@ class DataGrid(Node):
     Ctrl+V (TSV, pasted as a single `GridEdit`). On the header (up arrow): Alt+←/→ moves the column and
     Alt+Shift+←/→ changes the width. `url` column: Ctrl+click (or Enter, if not editable) opens the link. An initial
     value that does not fit the column type raises `ValueError`. Without `on_edit` the grid is read-only.
+
+    Above `WINDOW_ROWS` rows (or with `window=True`; `window=False` never) the grid is windowed: it keeps a fixed
+    row height, sends the page only the row count and draws just the rows in view, which the page asks Python for
+    while it scrolls (the same call as the virtual `Table`). Editing, keyboard, ticking, column changes and
+    the row menu work as before; "select all" ticks every row, including those not drawn, and `on_delete` gets all
+    their ids. Copy, paste and Backspace over a range only reach the rows already loaded.
     """
 
     kind = "datagrid"
@@ -291,19 +318,31 @@ class DataGrid(Node):
         on_columns: Handler | None = None,
         on_open: Handler | None = None,
         label: str | None = None,
+        window: bool | None = None,
         **props: Any,
     ) -> None:
         cols = {c.key: c for c in columns}
         if not cols or len(cols) != len(columns):
             raise ValueError("DataGrid needs columns with unique `key`s")
         items = tuple(rows)
-        by_id = {_row_id(row): row for row in items}
+        ids = [_row_id(row) for row in items]
+        by_id = dict(zip(ids, items, strict=True))
         if len(by_id) != len(items):
             raise ValueError("DataGrid row `id`s must be unique")
-        data = [{"id": _row_id(r), "v": {k: c.wire(_field(r, k)) for k, c in cols.items()}} for r in items]
+        windowed = len(items) > WINDOW_ROWS if window is None else window
+        wire: dict[str, Any] = (
+            {"windowed": True, "count": len(items), "version": current_builder().table_version(items)}
+            if windowed
+            else {}
+        )
+        if not windowed:
+            wire["rows"] = [
+                {"id": i, "v": {k: c.wire(_field(r, k)) for k, c in cols.items()}}
+                for i, r in zip(ids, items, strict=True)
+            ]
         super().__init__(
             columns=[c.to_json() for c in columns],
-            rows=data,
+            **wire,
             editable=True if on_edit else None,
             addable=True if on_add else None,
             deletable=True if on_delete else None,
@@ -315,6 +354,22 @@ class DataGrid(Node):
         )
         self.on("edit", on_edit, clean=lambda d: _clean_edit(d, by_id, cols))
         self.on("add", on_add, clean=lambda d: None)
-        self.on("delete", on_delete, clean=lambda d: _clean_ids(d, by_id))
+        self.data = items if windowed else None  # what stays in Python for `slice_rows`
+        self.ids = ids
+        self.cols = cols
+        self.on("delete", on_delete, clean=lambda d: (_clean_window_ids if windowed else _clean_ids)(d, by_id))
         self.on("columns", on_columns, clean=lambda d: _clean_layout(d, cols))
         self.on("open", on_open, clean=lambda d: _clean_ids([d], by_id)[0])
+
+    def slice_rows(self, start: Any, end: Any) -> dict[str, Any]:
+        """Rows `[start, end)` of a windowed grid as `{"id", "v"}`, at most `MAX_SLICE`; the page asks as it scrolls."""
+        count = len(self.ids)
+        if not all(type(n) is int for n in (start, end)):
+            return {"rows": [], "count": count}
+        first = max(0, min(start, count))
+        last = min(count, max(first, end), first + MAX_SLICE)
+        rows = [
+            {"id": self.ids[i], "v": {k: c.wire(_field(self.data[i], k)) for k, c in self.cols.items()}}
+            for i in range(first, last)
+        ]
+        return {"rows": rows, "count": count}

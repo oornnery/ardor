@@ -44,6 +44,12 @@ TASKS = (
     _task(10, "Triage the open issues", "In progress", "Medium", "Cara", 3, 3, ("Bug",)),
 )
 
+BIG_ROWS = 20_000  # more than the table draws at once: it keeps a window of them
+BIG_TASKS = tuple(
+    {**_task(n, f"Task {n}", STATUS[n % 4], PRIORITY[n % 3], OWNERS[n % 4], n % 90 - 30, n % 12 + 1), "cover": ""}
+    for n in range(1, BIG_ROWS + 1)
+)
+
 TASK_VIEWS = (
     ViewSpec("table"),
     ViewSpec("board", group_by="status"),
@@ -82,6 +88,46 @@ WORK = (
 )
 
 FORMULA = "hours * rate"
+
+
+def _step(n: int, title: str, status: str, owner: str, start: int | None, days: int, hours: int, project: int) -> dict:
+    """A plan row: a bar from `start` days from today, `days` long (no `start`: not scheduled yet)."""
+    first = TODAY + timedelta(days=start) if start is not None else None
+    return {
+        "id": n,
+        "title": title,
+        "status": status,
+        "owner": owner,
+        "start": first,
+        "end": first + timedelta(days=days) if first else None,
+        "hours": hours,
+        "budget": hours * 50,
+        "project": project,
+        "tags": (),
+        "done": status == "Done",
+    }
+
+
+PLAN = (
+    _step(1, "Research", "Done", "Ann", -20, 6, 24, 1),
+    _step(2, "Wireframes", "Done", "Ann", -12, 5, 18, 1),
+    _step(3, "Landing page", "In progress", "Ben", -5, 12, 40, 1),
+    _step(4, "Checkout flow", "In progress", "Ben", 2, 14, 56, 1),
+    _step(5, "Push notifications", "To do", "Cara", 5, 9, 30, 2),
+    _step(6, "Offline mode", "To do", "Cara", 16, 18, 64, 2),
+    _step(7, "Nightly import", "Review", "Dan", -3, 6, 16, 3),
+    _step(8, "Data quality checks", "To do", "Dan", 12, 10, 28, 3),
+    _step(9, "Beta feedback", "To do", "Ann", 35, 7, 20, 2),
+    _step(10, "Launch", "To do", "Ben", 50, 1, 8, 1),
+    _step(11, "Write the handbook", "To do", "Cara", None, 0, 12, 3),
+    _step(12, "Pick a vendor", "Review", "Dan", None, 0, 6, 2),
+)
+PLAN_VIEWS = (
+    ViewSpec("table"),
+    ViewSpec("timeline", start="start", end="end", scale="week"),
+    ViewSpec("form", fields=("title", "status", "owner", "start", "end", "hours", "budget", "project", "tags", "done")),
+    ViewSpec("chart", chart="bar", x="status", y="hours", agg="sum"),
+)
 
 
 def _event(n: int, title: str, day: int, hour: int | None = None, span: int = 0, color=None) -> CalendarEvent:

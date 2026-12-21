@@ -120,7 +120,7 @@ function gridCommit(el, edits) {
   for (const [r, c, value] of edits) {
     const col = el._cols[c];
     const row = el._rows[r];
-    if (!gridCanEdit(el, col) || gridSame(row.v[col.key], value)) continue;
+    if (!row || !gridCanEdit(el, col) || gridSame(row.v[col.key], value)) continue; // a windowed grid: row not loaded
     row.v[col.key] = value;
     gridPaint(el._cells[r][c], col, value);
     out.push([row.id, col.key, value]);
@@ -357,7 +357,7 @@ function gridCopy(el, ev) {
   for (let r = r0; r <= r1; r++) {
     const cells = [];
     for (let c = c0; c <= c1; c++) {
-      cells.push(gridText(el._cols[c], el._rows[r].v[el._cols[c].key]).replace(/[\t\r\n]+/g, " "));
+      cells.push(gridText(el._cols[c], el._rows[r]?.v[el._cols[c].key]).replace(/[\t\r\n]+/g, " "));
     }
     lines.push(cells.join("\t"));
   }

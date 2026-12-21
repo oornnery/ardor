@@ -19,11 +19,21 @@ class TreeRow:
     """`TreeTable` row: `TreeRow("src", {"name": "src", "size": 0}, [TreeRow(...)])`.
 
     `cells` is what `Table` accepts as a row (dict, tuple or object): each `TableColumn` reads its part.
+
+    `has_children=True` shows the arrow before the children are loaded: opening the row sends the usual
+    `on_expand`, the app loads, then passes the children. `loading=True` shows a spinner row under the open row
+    meanwhile. Both need `expanded` bound or `on_expand`: the page cannot load anything by itself.
     """
 
     id: Any
     cells: Any = ()
     children: Sequence[TreeRow] = ()
+    has_children: bool = False
+    loading: bool = False
+
+    @property
+    def lazy(self) -> bool:
+        return self.has_children or self.loading
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "children", tuple(self.children))
@@ -43,6 +53,9 @@ class TreeTable(Node):
     (row id) bind to state and write on their own; `on_expand(state, id, open)` and `on_select(state, id)`
     replace them. Without `expanded` bound to a field or `on_expand`, the page opens and closes rows itself
     (like `Tree`) and `expanded` only says which start open.
+
+    A row with `TreeRow(has_children=True)` loads its children on demand, like `Tree`: bind `expanded` or pass
+    `on_expand`, load when the row opens and pass the children (`loading=True` shows a spinner row meanwhile).
 
     Keyboard: up/down move; right opens or goes to the first child; left closes or goes to the parent;
     Home/End; Enter or Space selects. Duplicate ids raise `ValueError`.
@@ -87,17 +100,17 @@ class TreeTable(Node):
         def walk(items: Sequence[TreeRow], level: int, parent: str | None) -> None:
             for row in items:
                 key = str(row.id)
-                open_ = bool(row.children) and key in opened
-                out.append(
-                    {
-                        "id": key,
-                        "level": level,
-                        "parent": parent,
-                        "kids": bool(row.children),
-                        "open": open_,
-                        "cells": [col.cell(col.raw(row.cells, i)) for i, col in enumerate(cols)],
-                    }
-                )
+                kids = bool(row.children) or row.lazy
+                open_ = kids and key in opened
+                item = {
+                    "id": key,
+                    "level": level,
+                    "parent": parent,
+                    "kids": kids,
+                    "open": open_,
+                    "cells": [col.cell(col.raw(row.cells, i)) for i, col in enumerate(cols)],
+                }
+                out.append({**item, "loading": True} if row.loading else item)
                 if open_ or everything:
                     walk(row.children, level + 1, key)
 

@@ -45,6 +45,8 @@ class Ctx:
     on_add: Handler | None = None
     on_delete: Handler | None = None
     on_views: Handler | None = None
+    query: Any = None  # the `DataQuery` shown, and `write` takes a new one: the chart view filters through them
+    write: Handler | None = None
 
     def text(self, rec: Record, name: str) -> str:
         return self.fields[name].show(rec.values.get(name))
@@ -194,7 +196,7 @@ def _board_change(move: Any, ids: dict[str, Any], values: dict[str, Any], field:
 # ---------------------------------------------------------------- list
 
 
-def _item(ctx: Ctx, rec: Record) -> Node:
+def row_item(ctx: Ctx, rec: Record) -> Node:
     picks = [n for n in ctx.shown_fields() if ctx.fields[n].type in ("select", "multiselect", "relation")]
     rest = [
         f"{ctx.fields[n].title}: {ctx.text(rec, n)}" for n in ctx.shown_fields() if n not in picks and ctx.text(rec, n)
@@ -232,7 +234,7 @@ def list_view(ctx: Ctx) -> Node:
             continue
         if label:
             parts.append(Text(f"{label} · {len(recs)}", muted=True, size="sm", weight="medium", key=f"head-{label}"))
-        parts.append(ItemGroup(*[_item(ctx, r) for r in recs], key=f"group-{label}"))
+        parts.append(ItemGroup(*[row_item(ctx, r) for r in recs], key=f"group-{label}"))
         if ctx.on_add:
             parts.append(new_button(ctx, {ctx.group: value} if ctx.group else {}, f"new-{label}"))
     return Column(*parts, gap=3, key="dv-list")
