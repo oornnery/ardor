@@ -390,7 +390,7 @@ Version 0.0.39. On PyPI the package is called `pyardor` (`pip install 'pyardor[q
 - **Theme**: light, dark and system; own tokens; live `Appearance`; compact mode; Geist.
 - **Escape hatches**: `Html`, `Element`, `JsComponent`, `css=`/`js=` with the user CSS in
   `@layer user`.
-- **Tests**: `Tester` without a window, 2420 tests in the default run and 49 in the native window (headless by default), which also measure fast typing
+- **Tests**: `Tester` without a window, 2421 tests in the default run and 49 in the native window (headless by default), which also measure fast typing
   (30 keys in a row, correct text and cursor, no late echo), memory (2000 clicks: +94 KB in Python,
   stable DOM) and
   latency.

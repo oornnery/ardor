@@ -109,6 +109,18 @@ def _rebase_into(draft: State, current: State) -> None:
             draft.__dict__[name] = value
 
 
+def _keep_others(draft: State, base: State, current: State) -> None:
+    """Before an async handler commits: a field it did not write takes what other events wrote since its last await."""
+    for name in field_names(current):
+        mine, was, now = draft.__dict__.get(name), base.__dict__.get(name), current.__dict__[name]
+        if now is was:
+            continue
+        if isinstance(mine, State) and not mine.is_frozen and isinstance(was, State) and isinstance(now, State):
+            _keep_others(mine, was, now)
+        elif mine is was or mine == was:
+            draft.__dict__[name] = now
+
+
 def _attach(draft: State, path: tuple[str | int, ...], target: State) -> None:
     """Put the async handler's sub-draft inside the root draft (which `_Steps` commits at each `await`)."""
     node = draft
@@ -176,6 +188,7 @@ class Session:
         self.loop: asyncio.AbstractEventLoop | None = None
         self.started = False
         self.items: dict[int, _ItemLink] = {}  # async list-item handlers in progress, by draft
+        self.bases: dict[int, State] = {}  # the state each async draft last saw, to keep what other events wrote
         self.async_tasks: dict[Any, asyncio.Task[Any]] = {}  # async handlers that called `cancellable(key)`
         self._keys_lock = threading.Lock()
         self.slots: dict[Any, list[Any]] = {}  # `post(key=)`: handler and value still waiting in the queue
@@ -623,11 +636,14 @@ class Session:
             self._call_in_worker(self._report, exc)
         finally:
             self.items.pop(id(draft), None)
+            self.bases.pop(id(draft), None)
             with self._keys_lock:
                 for key in [k for k, task in self.async_tasks.items() if task is asyncio.current_task()]:
                     del self.async_tasks[key]
 
     def _commit_draft(self, draft: State, effects: Effects) -> None:
+        if (base := self.bases.get(id(draft))) is not None and type(base) is type(self.state):
+            _keep_others(draft, base, self.state)
         if link := self.items.get(id(draft)):
             link.last = link.target.snapshot()
             write_path(draft, link.path, link.last)
@@ -636,6 +652,7 @@ class Session:
     def _rebase(self, draft: State) -> None:
         """After the await, the draft reflects the current state (other events may have changed something)."""
         _rebase_into(draft, self.state)
+        self.bases[id(draft)] = self.state
         if link := self.items.get(id(draft)):
             link.follow(draft)
 

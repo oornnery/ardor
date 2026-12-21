@@ -13,7 +13,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
-from urllib.parse import unquote, urlsplit
+from urllib.parse import urlsplit
+from urllib.request import url2pathname
 
 from ..effects import media_url
 from ..effects_page import PAGE_KEY_MAX, send
@@ -190,7 +191,7 @@ def _src(src: Any, trusted: bool) -> str | None:
             raise ValueError(f"PdfView: src refused: {src!r} (use trusted=True if the address is yours)")
         return src.strip()
     if url.scheme == "file":
-        return _local(unquote(url.path))
+        return _local(url2pathname(url.path))  # `/C:/a.pdf` is `C:\a.pdf` on Windows
     if len(url.scheme) > 1 or src.strip().startswith("//"):  # `C:\...` is a path, `data:` and the rest are not
         raise ValueError(f"PdfView: src must be a path, a file: or an http(s) address, got {src!r:.60}")
     return _local(src)

@@ -48,6 +48,9 @@ Fixed:
 - `CodeEditor` hooks accept a bound method of a list item.
 - Numeric column headers align with their cells.
 - `--dev` reloads the main script through `importlib`.
+- An async handler no longer overwrites what another event wrote between two of its awaits.
+- Windows: `--web` serves `.js` and `.mjs` as JavaScript whatever the registry says (pdf.js did not load), a
+  `file:///C:/...` address works in `PdfView`, and `tzdata` is installed for `Locale(time_zone=)`.
 
 ## 0.0.38 (2026-12-21)
 
