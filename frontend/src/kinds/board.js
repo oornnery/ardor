@@ -51,6 +51,14 @@ function kanbanCardEl(el, card) {
   return box;
 }
 
+function kanbanAddEl(el, col) {
+  const add = UI.h("button", "ui-kanban-add");
+  add.type = "button";
+  add.append(UI.icon(el._node.p.add_icon, 14), UI.h("span", "", "New"));
+  add.addEventListener("click", () => UI.emit(el._node.id, "add", col.id));
+  return add;
+}
+
 function kanbanRender(el) {
   const grabbed = el._grab?.id;
   const focused = grabbed ?? document.activeElement?.closest?.(".ui-kanban-card")?.dataset.card;
@@ -72,6 +80,7 @@ function kanbanRender(el) {
       list.append(...col.cards.map((card) => kanbanCardEl(el, card)));
       if (!col.cards.length) list.append(UI.h("div", "ui-kanban-empty", "No cards"));
       sec.append(head, list);
+      if (el._node.p.addable) sec.append(kanbanAddEl(el, col));
       return sec;
     }),
   );

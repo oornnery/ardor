@@ -16,18 +16,18 @@ from ..icons import icon_svg
 from ..tree import Node, bind
 from .blocks_inline import REF, TONES
 from .blocks_markdown import blocks_to_markdown, markdown_to_blocks
+from .blocks_media import MAX_DESCRIPTION, MAX_FILE_SIZE, MAX_IMAGE_BYTES, MAX_MEDIA_SRC, MAX_NAME, MAX_SRC
 from .blocks_model import (
     BLOCK_TYPES,
     COLUMN_COUNTS,
+    CONTAINERS,
     LISTS,
     MAX_BLOCKS,
     MAX_CELL,
     MAX_DEPTH,
     MAX_ID,
-    MAX_IMAGE_BYTES,
     MAX_INDENT,
     MAX_ROWS,
-    MAX_SRC,
     MAX_TABLE_COLS,
     MAX_TEXT,
     WIDTHS,
@@ -38,6 +38,7 @@ from .blocks_model import (
     block_outline,
     clean_blocks,
 )
+from .blocks_wire import BlockChange, changes_cleaner, page_cleaner
 from .chat_llm import _entries
 from .markdown import highlight, render_markdown
 from .overlay import _clean_query
@@ -51,9 +52,13 @@ __all__ = [
     "MAX_BLOCKS",
     "MAX_CELL",
     "MAX_DEPTH",
+    "MAX_DESCRIPTION",
+    "MAX_FILE_SIZE",
     "MAX_ID",
     "MAX_IMAGE_BYTES",
     "MAX_INDENT",
+    "MAX_MEDIA_SRC",
+    "MAX_NAME",
     "MAX_PREVIEW",
     "MAX_ROWS",
     "MAX_SRC",
@@ -62,6 +67,7 @@ __all__ = [
     "TONES",
     "WIDTHS",
     "Block",
+    "BlockChange",
     "BlockEditor",
     "BlockType",
     "block_links",
@@ -69,6 +75,18 @@ __all__ = [
     "blocks_to_markdown",
     "markdown_to_blocks",
 ]
+FILE_TYPES = ("file", "pdf")  # blocks `on_open` can open
+FILE_ICONS = (  # the icons a file card picks from, by the type of the file
+    "file",
+    "file-text",
+    "file-image",
+    "file-audio",
+    "file-video",
+    "file-archive",
+    "file-code",
+    "file-spreadsheet",
+    "external-link",
+)
 MAX_PICKS = 200  # pages or people listed in the `[[` and `@` lists
 MAX_PREVIEW = 1_000  # characters of the Markdown of a page preview
 
@@ -85,6 +103,29 @@ def _clean_page(data: object, linked: tuple[str, ...]) -> str:
     """A page id the page asks to open: only one the document links to."""
     if not isinstance(data, str) or data not in linked:
         raise ValueError("not a page this document links to")
+    return data
+
+
+def _root(root: object, items: tuple[Block, ...]) -> str | None:
+    """The block the editor focuses on: a toggle or columns block of the document; any other id shows everything."""
+    if root is not None and not isinstance(root, str):
+        raise ValueError("BlockEditor root: the id of a block, or None")
+    return root if any(b.id == root and b.type in CONTAINERS for b in items) else None
+
+
+def _clean_open(data: object, items: tuple[Block, ...]) -> str:
+    """The id of a file or pdf block the page asks to open: only one the document holds now."""
+    if not isinstance(data, str) or not any(b.id == data and b.type in FILE_TYPES and b.src for b in items):
+        raise ValueError("not a file this document holds")
+    return data
+
+
+def _clean_focus(data: object, items: tuple[Block, ...]) -> str | None:
+    """The block the page wants to focus on (`None` for the whole document): a toggle or columns the document holds."""
+    if data is None:
+        return None
+    if not isinstance(data, str) or not any(b.id == data and b.type in CONTAINERS for b in items):
+        raise ValueError("not a toggle or columns block this document holds")
     return data
 
 
@@ -140,6 +181,10 @@ class BlockEditor(Node):
         on_page_query: Handler | None = None,
         on_mention_query: Handler | None = None,
         on_open_page: Handler | None = None,
+        on_open: Handler | None = None,
+        on_blocks: Handler | None = None,
+        root: str | None = None,
+        on_root: Handler | None = None,
         previews: Mapping[str, str] | None = None,
         **props: Any,
     ) -> None:
@@ -157,6 +202,10 @@ class BlockEditor(Node):
             search_pages=bool(on_page_query) or None,
             search_mentions=bool(on_mention_query) or None,
             opens_pages=bool(on_open_page) or None,
+            opens_files=bool(on_open) or None,
+            root=_root(root, items),
+            icons={name: icon_svg(name) for name in FILE_ICONS},
+            max_src=MAX_MEDIA_SRC,
             previews=_previews(previews, links),
             max_indent=MAX_INDENT,
             max_blocks=MAX_BLOCKS,
@@ -175,5 +224,8 @@ class BlockEditor(Node):
         self.on("page_query", on_page_query, clean=_clean_query)
         self.on("mention_query", on_mention_query, clean=_clean_query)
         self.on("open_page", on_open_page, clean=lambda data: _clean_page(data, links))
+        self.on("open", on_open, clean=lambda data: _clean_open(data, items))
+        self.on("root", on_root, clean=lambda data: _clean_focus(data, items))
         if not readonly:
-            self.on("change", on_change or setter, clean=clean_blocks)
+            self.on("change", on_change or setter, clean=page_cleaner(items))
+            self.on("blocks", on_blocks, clean=changes_cleaner(items))

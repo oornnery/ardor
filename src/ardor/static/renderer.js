@@ -17,17 +17,19 @@ const SPACING_REM = 0.25; // Tailwind scale: gap=4 → 1rem
 
 /**
  * Registers a kind: { create(node, ui) -> el, update?(el, prop, value, node) -> true, leaf?, leave? (exits animated),
- * removed?(el) (runs before the node leaves the DOM: drops document listeners and sends what is pending) }
+ * removed?(el) (runs before the node leaves the DOM: drops document listeners and sends what is pending),
+ * receive?(el, name, data) (what Python's `send(key, name, data)` delivers to the component with that key) }
  */
 UI.kind = (name, spec) => {
   UI.kinds[name] = spec;
 };
 
-/** Sends an event to Python, if the node has a handler for it (what nobody listens to does not cross the bridge). */
+/** Sends an event to Python, if the node has a handler for it (what nobody listens to does not cross the bridge).
+ *  Returns what the transport returns: a promise that settles when the event arrived. */
 UI.emit = (id, name, data = null) => {
   const el = UI.els.get(id);
-  if (el && !(el._node.on || []).includes(name)) return;
-  UI.transport.event(id, name, data);
+  if (el && !(el._node.on || []).includes(name)) return undefined;
+  return UI.transport.event(id, name, data);
 };
 
 const SCROLL_THROTTLE_MS = 100; // `on_scroll`: the interval between events while scrolling
@@ -115,7 +117,12 @@ UI.kbd = (keys) => {
 
 // Third-party libs of the extras (ardor[mermaid], ardor[map]), loaded only when a component asks.
 // `UI.vendor[name]` is the lib folder URL; the transport knows it (mount message).
-const VENDOR = { mermaid: ["mermaid.min.js"], leaflet: ["leaflet.css", "leaflet.js"] };
+const VENDOR = {
+  mermaid: ["mermaid.min.js"],
+  leaflet: ["leaflet.css", "leaflet.js"],
+  xterm: ["xterm.css", "xterm.js", "addon-fit.js"],
+  codemirror: ["codemirror.js"],
+};
 const vendorLoads = new Map();
 
 /** Injects a lib's `vendor/` files once; returns the Promise (the same on later calls). */
@@ -337,6 +344,8 @@ function missing(op, id) {
   if (UI.dev) console.warn(`ardor: patch ${op} for node ${id}, which does not exist`);
 }
 
+const sendWarned = new Set(); // keys already warned about (in dev), so a stream to a hidden component warns once
+
 const ops = {
   set(id, prop, value) {
     const el = UI.els.get(id);
@@ -394,6 +403,7 @@ const ops = {
   },
   toast: (props) => UI.toast(props),
   dialog: (props) => UI.dialog(props),
+  png: (job) => UI.wb.png(job),
   copy: (text) => navigator.clipboard?.writeText(text),
   focus(key) {
     const el = byKey(key);
@@ -403,6 +413,16 @@ const ops = {
     (target || el)?.focus();
   },
   scroll: (key) => byKey(key)?.scrollIntoView({ behavior: "smooth", block: "nearest" }),
+  /** Python's `send`: the component with this key, whose kind has `receive`, gets (name, data). No tree involved. */
+  send({ key, name, data }) {
+    const keyed = document.querySelectorAll(`[data-key="${CSS.escape(String(key))}"]`);
+    const el = [...keyed].find((e) => e._spec?.receive);
+    if (el) return el._spec.receive(el, name, data);
+    if (UI.dev && !sendWarned.has(key)) {
+      sendWarned.add(key);
+      console.warn(`ardor: send(${JSON.stringify(key)}): no component with that key and a receive()`);
+    }
+  },
 };
 
 function byKey(key) {
@@ -727,6 +747,131 @@ UI.kind("element", {
   },
 });
 
+// ---- src/kinds/blocks-actions.js
+// BlockEditor, the block menu: turn into, colour, duplicate, focus and remove, for the blocks that are selected. It opens
+// from the handle, Ctrl+/ or the menu key. Focus stays on the editor: the arrows, Enter and Esc come through its keydown
+// (blocks-select.js calls `blocksActionsKey`).
+
+const BLOCKS_ACTION_TONES = [
+  ["", "Default"],
+  ["muted", "Gray"],
+  ["destructive", "Red"],
+  ["success", "Green"],
+  ["warning", "Yellow"],
+  ["info", "Blue"],
+];
+
+/** `[group, label, glyph, hint, run]` for each entry, by what is selected. */
+function blocksActionItems(el) {
+  const list = blocksSelList(el);
+  const turn = list.some((b) => BLOCKS_TURN.includes(b.type));
+  const items = [
+    ["Block", "Duplicate", "⧉", "Ctrl+D", () => blocksSelDuplicate(el)],
+    ["Block", "Delete", "×", "Del", () => blocksSelDelete(el)],
+  ];
+  const [only, ...more] = blocksSelRoots(el);
+  if (only && !more.length && BLOCKS_CONTAINERS.includes(only.type))
+    items.splice(1, 0, ["Block", "Focus", "⌖", "", () => blocksSetRoot(el, only.id)]);
+  if (turn)
+    for (const type of BLOCKS_TURN) {
+      const glyph = BLOCKS_MENU.find(([t]) => t === type)[2];
+      items.push(["Turn into", BLOCK_LABELS[type], glyph, "", () => blocksSelTurn(el, type)]);
+    }
+  if (list.some((b) => BLOCKS_COLORED.includes(b.type)))
+    for (const [tone, name] of BLOCKS_ACTION_TONES)
+      items.push(["Colour", name, tone ? "A" : "–", tone, () => blocksSelColor(el, tone)]);
+  return items;
+}
+
+function blocksActionsOpen(el, anchor = null) {
+  if (!el._sel.size || el._node.p.readonly) return;
+  if (!el._abox) {
+    const panel = UI.h("div", "ui-menu ui-blocks-menu ui-block-actions");
+    panel.setAttribute("popover", "manual");
+    panel.setAttribute("role", "menu");
+    panel.setAttribute("aria-label", "Block actions");
+    panel.id = `ui-block-actions-${el._node.id}`;
+    el.append(panel);
+    el._abox = panel;
+  }
+  blocksMenuClose(el);
+  el._bmenu = { items: blocksActionItems(el), active: 0 };
+  blocksActionsDraw(el);
+  if (!el._abox.matches(":popover-open")) el._abox.showPopover();
+  positionPanel(el._abox, anchor || el._doms.get(el._head), { side: anchor ? "right" : "bottom", align: "start" });
+}
+
+function blocksActionsDraw(el) {
+  const m = el._bmenu;
+  let group = "";
+  const nodes = [];
+  m.items.forEach(([name, label, glyph, hint, run], k) => {
+    if (name !== group) {
+      group = name;
+      nodes.push(UI.h("div", "ui-menu-label", name));
+    }
+    const item = UI.h("button", "ui-menu-item");
+    item.type = "button";
+    item.id = `${el._abox.id}-${k}`;
+    item.tabIndex = -1;
+    item.setAttribute("role", "menuitem");
+    const mark = UI.h("span", `ui-blocks-glyph${name === "Colour" && hint ? ` ui-block-tone t-${hint}` : ""}`, glyph);
+    item.append(mark, UI.h("span", "ui-menu-text", label));
+    if (hint && name !== "Colour") item.append(UI.h("span", "ui-menu-shortcut", hint));
+    item.addEventListener("pointerdown", (ev) => ev.preventDefault()); // focus stays on the editor
+    item.addEventListener("pointerenter", () => {
+      m.active = k;
+      blocksActionsPaint(el);
+    });
+    item.addEventListener("click", () => {
+      blocksActionsClose(el);
+      run();
+    });
+    nodes.push(item);
+  });
+  el._abox.replaceChildren(...nodes);
+  blocksActionsPaint(el);
+}
+
+function blocksActionsPaint(el) {
+  const items = [...el._abox.querySelectorAll(".ui-menu-item")];
+  items.forEach((item, k) => {
+    item.toggleAttribute("data-active", k === el._bmenu.active);
+    if (k === el._bmenu.active) {
+      el.setAttribute("aria-activedescendant", item.id);
+      item.scrollIntoView({ block: "nearest" });
+    }
+  });
+}
+
+function blocksActionsClose(el) {
+  if (!el._bmenu) return;
+  el._bmenu = null;
+  el.removeAttribute("aria-activedescendant");
+  if (el._abox.matches(":popover-open")) el._abox.hidePopover();
+}
+
+/** Keys while the block menu is open; `true` when it used the key. */
+function blocksActionsKey(el, ev) {
+  const m = el._bmenu;
+  const step = { ArrowDown: 1, ArrowUp: -1 }[ev.key];
+  if (step) {
+    m.active = (m.active + step + m.items.length) % m.items.length;
+    blocksActionsPaint(el);
+  } else if (ev.key === "Enter" || ev.key === " ") {
+    const run = m.items[m.active][4];
+    blocksActionsClose(el);
+    run();
+  } else if (ev.key === "Escape") blocksActionsClose(el);
+  else return false;
+  ev.preventDefault();
+  ev.stopPropagation(); // Esc does not close a dialog around the editor
+  return true;
+}
+
+// used by other files: Biome looks at one file at a time and would flag them as unused
+UI.blocksActions = { blocksActionsOpen, blocksActionsClose, blocksActionsKey };
+
 // ---- src/kinds/blocks-bar.js
 // BlockEditor, the floating format bar: it shows over selected text (bold, italic, strike, code, colour, link). Mouse
 // buttons keep the selection; the keyboard reaches the bar with Alt+F10 (arrows move, Esc goes back to the text).
@@ -908,6 +1053,10 @@ function blocksLinkOpen(el, t) {
 
 function blocksLinkKey(el, ev) {
   const bar = el._bar;
+  if (ev.key.toLowerCase() === "k" && (ev.ctrlKey || ev.metaKey)) {
+    ev.preventDefault();
+    return ev.stopPropagation(); // Ctrl+K in the prompt does not open the command palette either
+  }
   if (ev.key !== "Enter" && ev.key !== "Escape") return;
   ev.preventDefault();
   ev.stopPropagation();
@@ -938,6 +1087,492 @@ function blocksBarEscape(el) {
 }
 
 UI.blocksBar = { blocksBarInit, blocksBarFocus, blocksBarEscape, blocksLinkOpen };
+
+// ---- src/kinds/blocks-clip.js
+// BlockEditor, the clipboard for whole blocks. Copy and cut put two things there: Markdown as `text/plain` (the same
+// text `blocks_to_markdown` writes in Python; a copy of it, because a clipboard event cannot wait for Python) and the
+// blocks as JSON in a private type, for a lossless paste in an editor. A pasted JSON is checked here (sizes, fields,
+// addresses), gets new ids, and Python checks the result again like any other event.
+
+const BLOCKS_CLIP_MIME = "application/x-ardor-blocks";
+const BLOCKS_CLIP_MAX = 4_000_000; // characters of a pasted JSON
+const BLOCKS_CLIP_VERSION = 1;
+const BLOCKS_CLIP_TEXT = ["id", "type", "text", "language", "parent", "src", "name", "description", "image", "ref"];
+const BLOCKS_ADDRESS = /^https?:\/\/\S+$/i;
+const BLOCKS_PREFIX = { h1: "# ", h2: "## ", h3: "### ", bullet: "- ", todo: "- [ ] ", quote: "> " };
+const BLOCKS_MD_MARKS =
+  /`[^`]+`|\*\*(.+?)\*\*|~~(.+?)~~|\*([^*\s](?:[^*]*[^*\s])?)\*|\[([^\][]{1,500})\]\(([^)\s(]{1,2048})\)/g;
+
+// ---------------------------------------------------------------- Markdown (what blocks_to_markdown writes)
+
+/** The line markdown of a text: page link as `[[id]]`, mention as `@id`, colour as its label. */
+function blocksMdText(text) {
+  return text.replace(BLOCKS_MD_MARKS, (all, bold, strike, italic, label, url) => {
+    if (bold) return `**${blocksMdText(bold)}**`;
+    if (strike) return `~~${blocksMdText(strike)}~~`;
+    if (italic) return `*${blocksMdText(italic)}*`;
+    if (!label) return all;
+    const [kind, ...rest] = url.split(":");
+    const value = rest.join(":");
+    const inner = blocksMdText(label);
+    if (kind === "page") return inner === value ? `[[${value}]]` : `[[${value}|${inner}]]`;
+    return { mention: `@${value}`, color: inner }[kind] ?? `[${inner}](${url})`;
+  });
+}
+
+function blocksMdTable(rows, header) {
+  const cols = rows[0].length;
+  const lines = [...(header ? [] : [Array(cols).fill("")]), ...rows].map(
+    (r) => `| ${r.map((c) => c.replaceAll("|", "\\|")).join(" | ")} |`,
+  );
+  return [lines[0], `|${" --- |".repeat(cols)}`, ...lines.slice(1)].join("\n");
+}
+
+/** The Markdown of one block (`runs` counts the numbered list it is in). */
+function blocksMdBlock(b, runs) {
+  const text = b.type === "code" ? b.text : blocksMdText(b.text);
+  const pad = "  ".repeat(b.indent);
+  if (b.type === "number") {
+    for (const k of Object.keys(runs)) if (Number(k) > b.indent) delete runs[k];
+    runs[b.indent] = (runs[b.indent] || 0) + 1;
+    return `${pad}${runs[b.indent]}. ${text}`;
+  }
+  const link = (label) => (b.src ? `[${label.replace(/[\][]/g, "")}](${b.src})` : label);
+  const simple = {
+    code: `\`\`\`${b.language}\n${text}\n\`\`\``,
+    divider: "---",
+    callout: `> [!NOTE] ${text}`,
+    table: b.rows.length ? blocksMdTable(b.rows, b.header) : "",
+    image: b.src ? `![${text}](${b.src})` : text,
+    file: link(b.name || b.src),
+    pdf: link(b.name || b.src),
+    bookmark: link(b.name || b.src),
+    audio: link(text || b.src),
+    video: link(text || b.src),
+    equation: b.text ? `$$ ${b.text} $$` : "",
+  };
+  if (b.type in simple) return simple[b.type];
+  return `${pad}${b.checked ? "- [x] " : (BLOCKS_PREFIX[b.type] ?? "")}${text}`;
+}
+
+/** The Markdown of `list` (blocks in list order): toggles as `<details>`, columns one after the other. */
+function blocksMarkdown(list) {
+  const ids = new Set(list.map((b) => b.id));
+  const kids = new Map();
+  for (const b of [...list].sort((a, c) => a.col - c.col)) {
+    const key = ids.has(b.parent) ? b.parent : "";
+    kids.set(key, [...(kids.get(key) || []), b]);
+  }
+  const pieces = [];
+  const emit = (parent, col = null) => {
+    let runs = {};
+    for (const b of kids.get(parent) || []) {
+      if (col !== null && b.col !== col) continue;
+      if (b.type !== "number") runs = {};
+      if (b.type === "toggle") {
+        pieces.push(["toggle", `<details${b.open ? " open" : ""}>\n<summary>${blocksMdText(b.text)}</summary>`]);
+        emit(b.id);
+        pieces.push(["toggle", "</details>"]);
+      } else if (b.type === "columns") {
+        pieces.push(["columns", "<!-- columns -->"]);
+        for (let n = 0; n < b.cols; n++) {
+          if (n) pieces.push(["columns", "<!-- column -->"]);
+          emit(b.id, n);
+        }
+        pieces.push(["columns", "<!-- /columns -->"]);
+      } else pieces.push([b.type, blocksMdBlock(b, runs)]);
+    }
+  };
+  emit("");
+  let [out, prev] = ["", ""];
+  for (const [kind, text] of pieces) {
+    out += (out ? (BLOCK_LISTS.includes(kind) && kind === prev ? "\n" : "\n\n") : "") + text;
+    prev = kind;
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- copy and cut
+
+function blocksClipCopy(el, ev, cut) {
+  if (!el._sel.size || ev.target !== el) return;
+  const list = blocksSelList(el);
+  const roots = new Set(blocksSelRoots(el));
+  const blocks = list.map((b) => (roots.has(b) ? { ...b, parent: "", col: 0 } : b));
+  ev.preventDefault();
+  ev.clipboardData.setData("text/plain", blocksMarkdown(list));
+  ev.clipboardData.setData(BLOCKS_CLIP_MIME, JSON.stringify({ v: BLOCKS_CLIP_VERSION, blocks }));
+  blocksSay(el, `${roots.size} ${roots.size === 1 ? "block" : "blocks"} ${cut ? "cut" : "copied"}.`);
+  if (cut) blocksSelDelete(el);
+}
+
+// ---------------------------------------------------------------- paste
+
+/** The address of a pasted block: a web address or a picture inline, or one this document already holds. */
+function blocksClipAddress(el, b, value) {
+  const known = el._blocks.some((x) => x.src === value || x.image === value);
+  if (!value || known || BLOCKS_ADDRESS.test(value)) return value;
+  return b.type === "image" && /^data:image\/(png|jpe?g|gif|webp);base64,[\w+/=]+$/i.test(value) ? value : "";
+}
+
+/** The blocks in a pasted JSON, or `null` if it is not ours or not valid (no new ids yet). */
+function blocksClipRead(el, raw) {
+  if (!raw || raw.length > BLOCKS_CLIP_MAX) return null;
+  let data;
+  try {
+    data = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  const p = el._node.p;
+  const list = data?.blocks;
+  if (data?.v !== BLOCKS_CLIP_VERSION || !Array.isArray(list) || !list.length || list.length > p.max_blocks)
+    return null;
+  const seen = new Set();
+  for (const b of list) {
+    const ok =
+      b &&
+      typeof b === "object" &&
+      Object.keys(b).every((k) => BLOCK_FIELDS.includes(k)) &&
+      BLOCKS_CLIP_TEXT.every((k) => b[k] === undefined || typeof b[k] === "string") &&
+      b.id &&
+      b.id.length <= 64 &&
+      !seen.has(b.id) &&
+      BLOCK_LABELS[b.type] &&
+      (b.text || "").length <= p.max_text;
+    if (!ok) return null;
+    seen.add(b.id);
+  }
+  return blocksFrom(list).map((b) => ({
+    ...b,
+    src: blocksClipAddress(el, b, b.src),
+    image: blocksClipAddress(el, b, b.image),
+  }));
+}
+
+/** Puts pasted `blocks` after block `at` (which an empty paragraph gives up its place to); they come out selected. */
+function blocksClipInsert(el, blocks, at) {
+  if (blocksFull(el, blocks.length)) return false;
+  const deep = at && blocksDepth(el, at) + blocksForestHeight(blocks) > el._node.p.max_depth;
+  const where = at && !deep ? { parent: at.parent, col: at.col } : { parent: "", col: 0 };
+  const { made, roots } = blocksClone(el, blocks, where);
+  const blank = at && at.type === "paragraph" && !at.text && !blocksKids(el, at.id).length;
+  const spot = at ? blocksFind(el, at.id) + (blank ? 0 : 1) : el._blocks.length;
+  el._blocks.splice(spot, blank ? 1 : 0, ...made);
+  blocksSync(el);
+  blocksSelSet(
+    el,
+    roots.map((b) => b.id),
+  );
+  blocksCommit(el, true);
+  return true;
+}
+
+/** Paste in a text block: our blocks go after it; anything else is left to the text paste. */
+function blocksClipPaste(el, t, ev) {
+  const blocks = blocksClipRead(el, ev.clipboardData?.getData(BLOCKS_CLIP_MIME));
+  if (!blocks) return false;
+  ev.preventDefault();
+  blocksClipInsert(el, blocks, el._blocks[blocksFind(el, t.closest(".ui-block").dataset.id)]);
+  return true;
+}
+
+function blocksClipWire(el) {
+  el.addEventListener("copy", (ev) => blocksClipCopy(el, ev, false));
+  el.addEventListener("cut", (ev) => blocksClipCopy(el, ev, true));
+  el.addEventListener("paste", (ev) => {
+    if (!el._sel.size || ev.target !== el) return;
+    const blocks = blocksClipRead(el, ev.clipboardData?.getData(BLOCKS_CLIP_MIME));
+    if (!blocks) return;
+    ev.preventDefault();
+    blocksClipInsert(el, blocks, blocksSelList(el).at(-1));
+  });
+}
+
+// used by other files: Biome looks at one file at a time and would flag them as unused
+UI.blocksClip = { blocksClipPaste, blocksClipWire, blocksMarkdown };
+
+// ---- src/kinds/blocks-files.js
+// BlockEditor, blocks that point at something: file and pdf (a card; the app opens it with `on_open`), audio and video
+// (native players), bookmark (a link card the app fills). The document holds addresses, never bytes. Python checks
+// every address again; the page only gives a source to a player or a link when it is a web, `file:` or relative address.
+
+const BLOCKS_WEB = /^https?:\/\/\S+$/i;
+const BLOCKS_PLAYER_PROTOCOLS = ["http:", "https:", "file:"];
+const BLOCKS_FILE_KINDS = {
+  "file-image": ["png", "jpg", "jpeg", "gif", "webp", "svg", "bmp"],
+  "file-audio": ["mp3", "wav", "flac", "ogg", "m4a", "aac"],
+  "file-video": ["mp4", "mov", "mkv", "webm", "avi"],
+  "file-archive": ["zip", "tar", "gz", "7z", "rar", "xz"],
+  "file-code": ["py", "js", "ts", "json", "html", "css", "sh", "c", "rs", "go", "toml", "yaml", "yml"],
+  "file-spreadsheet": ["csv", "tsv", "xls", "xlsx", "ods"],
+  "file-text": ["txt", "md", "doc", "docx", "odt", "rtf", "pdf"],
+};
+const BLOCKS_SIZE_UNITS = ["B", "KB", "MB", "GB", "TB", "PB"];
+const BLOCKS_FILES = ["file", "pdf"];
+const BLOCKS_PLAYERS = ["audio", "video"];
+const BLOCKS_POINTING = ["file", "pdf", "audio", "video", "bookmark"];
+const blocksFileKey = (b) => JSON.stringify([b.src, b.name, b.size, b.description, b.image]);
+
+/** `1536` as `1.5 KB`. */
+function blocksSize(bytes) {
+  let n = bytes;
+  let unit = 0;
+  while (n >= 1000 && unit < BLOCKS_SIZE_UNITS.length - 1) {
+    n /= 1000;
+    unit++;
+  }
+  return `${unit ? n.toFixed(n < 10 ? 1 : 0) : n} ${BLOCKS_SIZE_UNITS[unit]}`;
+}
+
+/** The last part of an address or path, for a file the page names by its address. */
+const blocksBaseName = (src) => decodeURIComponent(src.split(/[?#]/)[0].split(/[/\\]/).filter(Boolean).at(-1) || src);
+const blocksExt = (name) => (name.includes(".") ? name.split(".").at(-1).toLowerCase() : "");
+
+/** Can a player or a link take this address? Web, `file:` and relative addresses only; never `javascript:` or `data:`. */
+function blocksSafeSource(src) {
+  if (!src) return false;
+  try {
+    return BLOCKS_PLAYER_PROTOCOLS.includes(new URL(src, document.baseURI).protocol);
+  } catch {
+    return false;
+  }
+}
+
+function blocksFileIcon(el, b) {
+  const ext = blocksExt(b.name || b.src);
+  const kind = Object.keys(BLOCKS_FILE_KINDS).find((k) => BLOCKS_FILE_KINDS[k].includes(ext)) || "file";
+  return UI.icon(el._node.p.icons[b.type === "pdf" ? "file-text" : kind], 20);
+}
+
+// ---------------------------------------------------------------- the empty block: an address can be typed
+
+function blocksSourceInput(el, root, label, hint) {
+  const box = UI.h("div", "ui-block-pic-empty");
+  box.append(UI.h("span", "", hint));
+  if (el._node.p.readonly) return box;
+  const input = UI.h("input", "ui-block-pic-url");
+  input.placeholder = "https://";
+  input.setAttribute("aria-label", label);
+  input.addEventListener("keydown", (ev) => {
+    if (ev.key !== "Enter") return;
+    ev.preventDefault();
+    const url = input.value.trim();
+    if (!BLOCKS_WEB.test(url) || url.length > el._node.p.max_src) return input.setAttribute("aria-invalid", "true");
+    const cur = el._blocks[blocksFind(el, root.dataset.id)];
+    cur.src = url;
+    if (BLOCKS_FILES.includes(cur.type) || cur.type === "bookmark") cur.name = blocksBaseName(url).slice(0, 255);
+    blocksRefresh(el, root, cur);
+    blocksCommit(el, true);
+  });
+  box.append(input);
+  return box;
+}
+
+/** Keys on the card or player box itself (the controls inside keep theirs): arrows, Delete, Enter adds a paragraph. */
+function blocksPointKey(el, root, ev) {
+  if (ev.target !== root._focus || (ev.key === "Enter" && ev.target.tagName !== "DIV")) return; // Enter opens a card
+  blocksAtomKey(el, root, ev);
+}
+
+// ---------------------------------------------------------------- file, pdf and bookmark: a card in a holder
+
+function blocksHolderBuild(el, root, b, body) {
+  const holder = UI.h("div", "ui-block-mark");
+  holder.addEventListener("keydown", (ev) => blocksPointKey(el, root, ev));
+  root._holder = holder;
+  body.append(holder);
+  blocksCardDraw(el, root, b);
+}
+
+/** The empty state (an address can be typed) or the card; the card is what takes the focus. */
+function blocksCardDraw(el, root, b) {
+  const holder = root._holder;
+  holder.replaceChildren();
+  const bookmark = b.type === "bookmark";
+  const empty = bookmark ? !BLOCKS_WEB.test(b.src) : !b.src && !b.name;
+  holder.tabIndex = empty ? 0 : -1;
+  root._focus = holder;
+  if (empty) {
+    const what = bookmark ? "link" : b.type === "pdf" ? "PDF" : "file";
+    return holder.append(blocksSourceInput(el, root, `Address of the ${what}`, `No ${what} yet: enter an address`));
+  }
+  const card = bookmark ? blocksBookmarkCard(b) : blocksFileCard(el, root, b);
+  holder.append(card);
+  root._focus = card;
+}
+
+function blocksFileCard(el, root, b) {
+  const opens = el._node.p.opens_files;
+  const card = UI.h(opens ? "button" : "div", "ui-block-file");
+  if (opens) card.type = "button";
+  else card.tabIndex = 0;
+  card.addEventListener("click", () => {
+    const cur = el._blocks[blocksFind(el, root.dataset.id)];
+    if (opens && cur.src) UI.emit(el._node.id, "open", cur.id);
+  });
+  const title = b.name || blocksBaseName(b.src);
+  const meta = [b.type === "pdf" ? "PDF" : blocksExt(title).toUpperCase(), b.size ? blocksSize(b.size) : ""];
+  const text = UI.h("span", "ui-block-file-text");
+  text.append(
+    UI.h("span", "ui-block-file-name", title),
+    UI.h("span", "ui-block-file-meta", meta.filter(Boolean).join(" · ")),
+  );
+  card.append(blocksFileIcon(el, b), text);
+  if (opens) card.append(UI.icon(el._node.p.icons["external-link"], 16));
+  card.setAttribute("aria-label", `${BLOCK_LABELS[b.type]}: ${title}${opens ? ", Enter opens it" : ""}`);
+  return card;
+}
+
+function blocksBookmarkCard(b) {
+  const host = new URL(b.src).hostname;
+  const card = UI.h("a", "ui-block-bookmark");
+  card.href = b.src;
+  card.target = "_blank";
+  card.rel = "noopener noreferrer";
+  const text = UI.h("span", "ui-block-bookmark-text");
+  text.append(UI.h("span", "ui-block-file-name", b.name || host));
+  if (b.description) text.append(UI.h("span", "ui-block-bookmark-desc", b.description));
+  text.append(UI.h("span", "ui-block-file-meta", host));
+  card.append(text);
+  if (b.image && (BLOCKS_WEB.test(b.image) || /^data:image\//i.test(b.image))) {
+    const img = UI.h("img", "ui-block-bookmark-img");
+    img.src = b.image;
+    img.alt = "";
+    img.referrerPolicy = "no-referrer";
+    img.addEventListener("error", () => img.remove());
+    card.append(img);
+  }
+  return card;
+}
+
+// ---------------------------------------------------------------- audio and video
+
+function blocksPlayerBuild(el, root, b, body) {
+  const fig = UI.h("figure", "ui-block-fig ui-block-player");
+  const box = UI.h("div", "ui-block-pic");
+  box.tabIndex = 0;
+  box.setAttribute("aria-label", `${BLOCK_LABELS[b.type]} (Delete removes it)`);
+  box.addEventListener("keydown", (ev) => blocksPointKey(el, root, ev));
+  const t = blocksTextEl(el, b);
+  t.dataset.ph = "Caption";
+  t.setAttribute("aria-label", `${BLOCK_LABELS[b.type]} caption`);
+  Object.assign(root, { _pic: box, _fig: fig, _text: t, _focus: box });
+  fig.append(box, t);
+  body.append(fig);
+  blocksPlayerDraw(el, root, b);
+}
+
+function blocksPlayerDraw(el, root, b) {
+  const box = root._pic;
+  box.replaceChildren();
+  if (!blocksSafeSource(b.src))
+    return box.append(blocksSourceInput(el, root, `Address of the ${b.type}`, `No ${b.type} yet: enter an address`));
+  const media = UI.h(b.type);
+  media.controls = true;
+  media.preload = "none";
+  if (b.type === "video") media.preload = "metadata";
+  media.src = b.src;
+  media.setAttribute("aria-label", root._text.textContent || BLOCK_LABELS[b.type]);
+  box.append(media);
+}
+
+// ---------------------------------------------------------------- what to do on a change
+
+/** Builds the part of a block that points at something (the three kinds above). */
+function blocksPointBuild(el, root, b, body) {
+  if (BLOCKS_PLAYERS.includes(b.type)) blocksPlayerBuild(el, root, b, body);
+  else blocksHolderBuild(el, root, b, body);
+  root._seen = blocksFileKey(b);
+}
+
+/** A block changed (typing, Python's value): draws again only when its address, name or size changed. */
+function blocksPointRefresh(el, root, b) {
+  const key = blocksFileKey(b);
+  if (root._seen === key) return;
+  root._seen = key;
+  if (BLOCKS_PLAYERS.includes(b.type)) blocksPlayerDraw(el, root, b);
+  else blocksCardDraw(el, root, b);
+}
+
+// used by other files: Biome looks at one file at a time and would flag them as unused
+UI.blocksFiles = { blocksPointBuild, blocksPointRefresh, BLOCKS_POINTING };
+
+// ---- src/kinds/blocks-focus.js
+// BlockEditor, focus on one block with its children ("zoom"): only that toggle or columns block and what is inside it
+// shows, with a breadcrumb back. The root is the `root` prop (an id) and, when the app has `on_root`, also an event;
+// without a handler the editor keeps it itself. The document and what is sent to Python do not change.
+
+const blocksPlainText = (text) =>
+  text
+    .replace(/\[([^\][]*)\]\([^)\s]*\)/g, "$1")
+    .replace(/[*~`]/g, "")
+    .trim();
+
+/** The blocks that are drawn: all of them, or the root and what is inside it. */
+function blocksShown(el) {
+  if (!el._root) return el._blocks;
+  const keep = new Set([el._root, ...blocksSubtree(el, el._root)]);
+  return el._blocks.filter((b) => keep.has(b.id));
+}
+
+/** The ancestors of block `id` from the top, then the block itself. */
+function blocksChain(el, id) {
+  const chain = [];
+  for (let b = el._blocks[blocksFind(el, id)]; b; b = el._blocks[blocksFind(el, b.parent)]) chain.unshift(b);
+  return chain;
+}
+
+/** The breadcrumb: "Document", the blocks above the root (buttons) and the root (the current one). */
+function blocksCrumbs(el) {
+  const nav = el._crumbs;
+  nav.hidden = !el._root;
+  nav.replaceChildren();
+  if (!el._root) return;
+  const chain = blocksChain(el, el._root);
+  const step = (label, id) => {
+    const btn = UI.h("button", "ui-blocks-crumb", label);
+    btn.type = "button";
+    btn.addEventListener("click", () => blocksSetRoot(el, id));
+    return btn;
+  };
+  nav.append(step("Document", ""));
+  for (const b of chain.slice(0, -1))
+    nav.append(UI.h("span", "ui-blocks-crumb-sep", "/"), step(blocksCrumbLabel(b), b.id));
+  const here = UI.h("span", "ui-blocks-crumb here", blocksCrumbLabel(chain.at(-1)));
+  here.setAttribute("aria-current", "page");
+  nav.append(UI.h("span", "ui-blocks-crumb-sep", "/"), here);
+}
+
+const blocksCrumbLabel = (b) => blocksPlainText(b.text).slice(0, 40) || BLOCK_LABELS[b.type];
+
+/** Shows block `id` and what is inside it (`""` shows the whole document); tells Python when it has `on_root`. */
+function blocksSetRoot(el, id, tell = true) {
+  const next = id && BLOCKS_CONTAINERS.includes(el._blocks[blocksFind(el, id)]?.type) ? id : "";
+  if (next === el._root) return;
+  blocksSelClear(el);
+  el._root = next;
+  blocksSync(el);
+  blocksCrumbs(el);
+  const first = blocksOrder(el)[0];
+  if (first) blocksFocus(el, first.id, 0);
+  blocksSay(
+    el,
+    next ? `Focus on ${blocksCrumbLabel(el._blocks[blocksFind(el, next)])}.` : "Back to the whole document.",
+  );
+  if (tell && el._node.on?.includes("root")) UI.emit(el._node.id, "root", next || null);
+}
+
+/** A root that is no longer in the document: back to the whole document. */
+function blocksRootCheck(el) {
+  if (el._root && blocksFind(el, el._root) < 0) {
+    el._root = "";
+    blocksCrumbs(el);
+  }
+}
+
+// used by other files: Biome looks at one file at a time and would flag them as unused
+UI.blocksFocus = { blocksShown, blocksCrumbs, blocksSetRoot, blocksRootCheck };
 
 // ---- src/kinds/blocks-inline.js
 // BlockEditor, inline text: the line markdown a block holds <-> DOM nodes, the marks (bold, italic, strike, code, link,
@@ -1025,11 +1660,12 @@ function blocksMd(node) {
 }
 
 // In code the browser adds an extra "\n" at the end, so the last empty line shows up: it is not part of the text.
-const blocksRead = (t, type) => (type === "code" ? t.textContent.replace(/\n$/, "") : blocksMd(t));
+const BLOCKS_RAW = ["code", "equation"]; // blocks whose text is kept as typed, not read as marks
+const blocksRead = (t, type) => (BLOCKS_RAW.includes(type) ? t.textContent.replace(/\n$/, "") : blocksMd(t));
 
 function blocksFill(t, b) {
   t.replaceChildren();
-  if (b.type === "code") t.textContent = b.text.endsWith("\n") ? `${b.text}\n` : b.text;
+  if (BLOCKS_RAW.includes(b.type)) t.textContent = b.type === "code" && b.text.endsWith("\n") ? `${b.text}\n` : b.text;
   else blocksInline(t, b.text);
   if (t.contentEditable === "false") for (const a of t.querySelectorAll("a[data-page]")) a.tabIndex = 0; // reachable by Tab
 }
@@ -1136,6 +1772,208 @@ function blocksSplit(t, type) {
 
 // used by other files: Biome looks at one file at a time and would flag them as unused
 UI.blocksInline = { blocksFill, blocksPlace, blocksSetColor, blocksCaret, blocksRect, blocksSplit, blocksApply };
+
+// ---- src/kinds/blocks-math.js
+// BlockEditor, the equation block: TeX kept as text (`text`, edited in a plain box) and drawn as MathML by a small
+// reader of the common subset: letters, numbers, `^` and `_`, `{}`, `\frac`, `\sqrt`, `\text`, Greek letters and the usual
+// operators. Anything else (an unknown command, an unclosed `{`) shows the source instead, in the same box. The
+// MathML is made of DOM nodes with text only; no HTML and no library.
+
+const BLOCKS_MATH_NS = "http://www.w3.org/1998/Math/MathML";
+const BLOCKS_TEX_TOKEN = /\\[a-zA-Z]+|\\.|\d+(?:\.\d+)?|[a-zA-Z]|[^\s]/g;
+const BLOCKS_TEX_MAX_TOKENS = 2000;
+const BLOCKS_TEX_MAX_DEPTH = 20;
+const BLOCKS_TEX_SYMBOLS = {
+  alpha: "α",
+  beta: "β",
+  gamma: "γ",
+  delta: "δ",
+  epsilon: "ε",
+  theta: "θ",
+  lambda: "λ",
+  mu: "μ",
+  pi: "π",
+  rho: "ρ",
+  sigma: "σ",
+  tau: "τ",
+  phi: "φ",
+  omega: "ω",
+  Gamma: "Γ",
+  Delta: "Δ",
+  Theta: "Θ",
+  Lambda: "Λ",
+  Pi: "Π",
+  Sigma: "Σ",
+  Phi: "Φ",
+  Omega: "Ω",
+  infty: "∞",
+  partial: "∂",
+  nabla: "∇",
+  ldots: "…",
+  cdots: "⋯",
+  pm: "±",
+  times: "×",
+  cdot: "·",
+  div: "÷",
+  leq: "≤",
+  geq: "≥",
+  neq: "≠",
+  approx: "≈",
+  equiv: "≡",
+  sim: "∼",
+  to: "→",
+  rightarrow: "→",
+  leftarrow: "←",
+  Rightarrow: "⇒",
+  in: "∈",
+  subset: "⊂",
+  forall: "∀",
+  exists: "∃",
+  sum: "∑",
+  prod: "∏",
+  int: "∫",
+  lim: "lim",
+  sin: "sin",
+  cos: "cos",
+  tan: "tan",
+  log: "log",
+  ln: "ln",
+};
+const BLOCKS_TEX_WORDS = ["lim", "sin", "cos", "tan", "log", "ln"]; // upright names
+
+const blocksMathNode = (tag, text = "") => {
+  const node = document.createElementNS(BLOCKS_MATH_NS, tag);
+  if (text) node.textContent = text;
+  return node;
+};
+
+/** A reader over the tokens of a TeX line; `parse()` returns a MathML node or throws when it cannot read the line. */
+function blocksTexParser(src) {
+  const tokens = src.match(BLOCKS_TEX_TOKEN) || [];
+  if (tokens.length > BLOCKS_TEX_MAX_TOKENS) throw new Error("too long");
+  let at = 0;
+  const take = () => tokens[at++];
+  const row = (list) => {
+    if (list.length === 1) return list[0];
+    const node = blocksMathNode("mrow");
+    node.append(...list);
+    return node;
+  };
+  const atom = (depth) => {
+    if (depth > BLOCKS_TEX_MAX_DEPTH) throw new Error("too deep");
+    const tok = take();
+    if (tok === undefined || tok === "}" || tok === "^" || tok === "_") throw new Error("unexpected");
+    if (tok === "{") return group(depth + 1);
+    if (/^\d/.test(tok)) return blocksMathNode("mn", tok);
+    if (/^[a-zA-Z]$/.test(tok)) return blocksMathNode("mi", tok);
+    if (tok[0] !== "\\") return blocksMathNode("mo", tok);
+    return command(tok.slice(1), depth);
+  };
+  const command = (name, depth) => {
+    if (name === "frac") {
+      const node = blocksMathNode("mfrac");
+      node.append(atom(depth + 1), atom(depth + 1));
+      return node;
+    }
+    if (name === "sqrt") {
+      // the radical is a sign and a line over the content: the font of a window may have no `msqrt` glyph
+      const under = blocksMathNode("mrow");
+      under.classList.add("ui-block-radicand");
+      under.append(atom(depth + 1));
+      const node = blocksMathNode("mrow");
+      node.append(blocksMathNode("mo", "√"), under);
+      return node;
+    }
+    if (name === "text") return blocksMathNode("mtext", raw());
+    if (name === "left" || name === "right") return blocksMathNode("mo", take() === "." ? "" : tokens[at - 1]);
+    const sym = BLOCKS_TEX_SYMBOLS[name];
+    if (sym === undefined) {
+      if (name.length === 1) return blocksMathNode("mo", name); // `\{`, `\,` ...
+      throw new Error(`unknown command ${name}`);
+    }
+    return blocksMathNode(BLOCKS_TEX_WORDS.includes(name) || /^[α-ωΑ-Ω∂∇∞]$/.test(sym) ? "mi" : "mo", sym);
+  };
+  const raw = () => {
+    if (take() !== "{") throw new Error("text needs braces");
+    const words = [];
+    while (tokens[at] !== undefined && tokens[at] !== "}") words.push(take());
+    if (take() !== "}") throw new Error("unclosed brace");
+    return words.join(" ");
+  };
+  const scripted = (depth) => {
+    const base = atom(depth);
+    let sub = null;
+    let sup = null;
+    while (tokens[at] === "^" || tokens[at] === "_") {
+      const mark = take();
+      const arg = atom(depth + 1);
+      if (mark === "^") sup = arg;
+      else sub = arg;
+    }
+    if (!sub && !sup) return base;
+    const node = blocksMathNode(sub && sup ? "msubsup" : sup ? "msup" : "msub");
+    node.append(base, ...[sub, sup].filter(Boolean));
+    return node;
+  };
+  const group = (depth) => {
+    const list = [];
+    while (tokens[at] !== "}") {
+      if (tokens[at] === undefined) throw new Error("unclosed brace");
+      list.push(scripted(depth));
+    }
+    take();
+    return list.length ? row(list) : blocksMathNode("mrow");
+  };
+  return {
+    parse() {
+      const list = [];
+      while (at < tokens.length) list.push(scripted(0));
+      return list.length ? row(list) : blocksMathNode("mrow");
+    },
+  };
+}
+
+/** The `<math>` element for a TeX line, or `null` when the line is not in the subset (or is empty). */
+function blocksTexToMathml(src) {
+  if (!src.trim()) return null;
+  try {
+    const math = blocksMathNode("math");
+    math.setAttribute("display", "block");
+    math.append(blocksTexParser(src).parse());
+    return math;
+  } catch {
+    return null;
+  }
+}
+
+// ---------------------------------------------------------------- the block
+
+function blocksEquationBuild(el, root, b, body) {
+  const box = UI.h("div", "ui-block-eq");
+  const out = UI.h("div", "ui-block-eq-out");
+  out.setAttribute("role", "math");
+  const t = blocksTextEl(el, b);
+  t.classList.add("ui-block-eq-src");
+  t.dataset.ph = String.raw`TeX, for example \frac{a}{b}`;
+  Object.assign(root, { _text: t, _focus: t, _eqOut: out });
+  box.append(out, t);
+  body.append(box);
+  blocksEquationDraw(root, b);
+}
+
+/** The drawing of the TeX: MathML when it reads, the source in a box when it does not. */
+function blocksEquationDraw(root, b) {
+  const out = root._eqOut;
+  const math = blocksTexToMathml(b.text);
+  out.classList.toggle("plain", !math && !!b.text);
+  out.classList.toggle("empty", !b.text);
+  out.setAttribute("aria-label", b.text ? `Equation ${b.text}` : "Equation");
+  if (math) out.replaceChildren(math);
+  else out.textContent = b.text;
+}
+
+// used by other files: Biome looks at one file at a time and would flag them as unused
+UI.blocksMath = { blocksEquationBuild, blocksEquationDraw };
 
 // ---- src/kinds/blocks-media.js
 // BlockEditor, the image block: a picture with a caption (a text line) and a width preset. A picture enters from an
@@ -1309,6 +2147,12 @@ const BLOCKS_MENU = [
   ["image", "", "▣", "image picture photo"],
   ["columns", "", "▥", "columns side by side layout"],
   ["divider", "---", "—", "divider line separator"],
+  ["file", "", "▤", "file attachment document"],
+  ["pdf", "", "▧", "pdf document file"],
+  ["audio", "", "♪", "audio sound music player"],
+  ["video", "", "▶", "video movie player"],
+  ["bookmark", "", "⌁", "bookmark link url preview web"],
+  ["equation", "", "Σ", "equation math formula tex latex"],
 ];
 
 const blocksPlain = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
@@ -1373,7 +2217,7 @@ function blocksPickSearch(el, kind, text) {
 /** Opens, updates or closes the list from the text before the cursor. */
 function blocksMenuCheck(el, t, b) {
   const sel = getSelection();
-  if (b.type === "code" || b.type === "image" || !sel.rangeCount || !t.contains(sel.anchorNode))
+  if (BLOCKS_RAW.includes(b.type) || BLOCKS_ATOMS.includes(b.type) || !sel.rangeCount || !t.contains(sel.anchorNode))
     return blocksMenuClose(el);
   const hit = blocksTrigger(el, t, b);
   const sig = hit && `${hit.kind}|${hit.start}`;
@@ -1505,6 +2349,204 @@ function blocksInsertRef(el, t, hit, item) {
 // used by other files: Biome looks at one file at a time and would flag them as unused
 UI.blocksMenu = { blocksMenuKey, blocksMenuKeyup };
 
+// ---- src/kinds/blocks-ops.js
+// BlockEditor, what a selection of whole blocks can do: remove, duplicate, indent, move (keys and drag), turn into
+// another type, colour. The selection itself is in blocks-select.js; copy, cut and paste in blocks-clip.js.
+
+const BLOCKS_TURN = ["paragraph", "h1", "h2", "h3", "bullet", "number", "todo", "toggle", "quote", "code", "callout"];
+const BLOCKS_COLORED = ["paragraph", "h1", "h2", "h3", "bullet", "number", "todo", "toggle", "quote", "callout"];
+const BLOCKS_TONE_MARK = /\[([^\][]{1,500})\]\(color:\w+\)/g;
+const BLOCKS_COLOR_LIMIT = 500; // characters a colour mark may hold (Python checks the same)
+
+/** Copies of `list` with new ids. A copy of a block whose parent is in the list follows its copy; the others go to
+ * `where` (`{ parent, col }`), or stay where they were when it is `null`. */
+function blocksClone(el, list, where) {
+  const used = new Set(el._blocks.map((b) => b.id));
+  const fresh = new Map();
+  for (const b of list) {
+    let id;
+    do id = `b${Math.random().toString(36).slice(2, 9)}`;
+    while (used.has(id));
+    used.add(id);
+    fresh.set(b.id, id);
+  }
+  const made = list.map((b) => {
+    const inside = fresh.has(b.parent);
+    const spot = inside || !where ? b : where;
+    return {
+      ...structuredClone(b),
+      id: fresh.get(b.id),
+      parent: inside ? fresh.get(b.parent) : spot.parent,
+      col: spot.col,
+    };
+  });
+  return { made, roots: made.filter((_, i) => !fresh.has(list[i].parent)) };
+}
+
+/** Deepest nesting of the blocks in `list` (a block with no parent in the list is 0). */
+function blocksForestHeight(list) {
+  const by = new Map(list.map((b) => [b.id, b]));
+  const depth = (b) => (by.has(b.parent) ? 1 + depth(by.get(b.parent)) : 0);
+  return Math.max(0, ...list.map(depth));
+}
+
+// ---------------------------------------------------------------- remove, duplicate
+
+function blocksSelDelete(el) {
+  const gone = new Set(el._sel);
+  const order = blocksOrder(el);
+  const first = order.findIndex((b) => gone.has(b.id));
+  const near =
+    order.slice(0, Math.max(first, 0)).findLast((b) => !gone.has(b.id)) || order.find((b) => !gone.has(b.id));
+  blocksSelClear(el);
+  el._blocks = el._blocks.filter((b) => !gone.has(b.id));
+  blocksSync(el);
+  if (near) blocksFocus(el, near.id);
+  blocksSay(el, `${gone.size} ${gone.size === 1 ? "block" : "blocks"} removed.`);
+  blocksCommit(el, true);
+}
+
+function blocksSelDuplicate(el) {
+  const list = blocksSelList(el);
+  if (!list.length || blocksFull(el, list.length)) return;
+  const { made, roots } = blocksClone(el, list, null);
+  const last = Math.max(...list.map((b) => blocksFind(el, b.id)));
+  el._blocks.splice(last + 1, 0, ...made);
+  blocksSync(el);
+  blocksSelSet(
+    el,
+    roots.map((b) => b.id),
+  );
+  blocksCommit(el, true);
+}
+
+// ---------------------------------------------------------------- indent and move
+
+/** Tab (`1`) or Shift+Tab (`-1`) on the selection: list items change level, other blocks go in or out of a toggle. */
+function blocksSelIndent(el, dir) {
+  let changed = false;
+  for (const b of blocksSelList(el)) {
+    if (BLOCK_LISTS.includes(b.type)) {
+      const indent = Math.max(0, Math.min(el._node.p.max_indent, b.indent + dir));
+      changed = indent !== b.indent || changed;
+      b.indent = indent;
+    } else if (!el._sel.has(b.parent)) changed = (dir > 0 ? blocksNest(el, b) : blocksUnnest(el, b)) || changed;
+  }
+  if (!changed) return;
+  blocksSync(el);
+  blocksCommit(el, true);
+}
+
+/** Puts the `roots` (block objects, in list order) before or after block `targetId`, in the same box as it. */
+function blocksMoveGroup(el, roots, targetId, after) {
+  const target = el._blocks[blocksFind(el, targetId)];
+  if (roots.some((r) => blocksDepth(el, target) + blocksHeight(el, r) > el._node.p.max_depth))
+    return blocksSay(el, "Blocks nest up to 3 levels: it did not move.");
+  el._blocks = el._blocks.filter((b) => !roots.includes(b));
+  for (const r of roots) [r.parent, r.col] = [target.parent, target.col];
+  el._blocks.splice(blocksFind(el, targetId) + (after ? 1 : 0), 0, ...roots);
+  blocksSync(el);
+  blocksSay(el, `${roots.length} ${roots.length === 1 ? "block" : "blocks"} moved.`);
+  blocksCommit(el, true);
+}
+
+/** Alt+Arrow on the selection: one place up or down among the siblings of its first block. */
+function blocksSelShift(el, dir) {
+  const roots = blocksSelRoots(el);
+  const [first] = roots;
+  if (!roots.every((r) => r.parent === first.parent && r.col === first.col)) return;
+  const sibs = blocksSiblings(el, first);
+  const to = sibs[(dir < 0 ? sibs.indexOf(first) : sibs.indexOf(roots.at(-1))) + dir];
+  if (to) blocksMoveGroup(el, roots, to.id, dir > 0);
+}
+
+/** Dragging the handle of a selected block moves the whole selection: a line shows where it lands. */
+function blocksGroupDrag(el, grabbed, ev) {
+  let top = el._doms.get(grabbed.dataset.id);
+  while (el._sel.has(top.parentElement.closest(".ui-block")?.dataset.id)) top = top.parentElement.closest(".ui-block");
+  const box = top.parentElement;
+  const rest = [...box.children].filter((d) => d.classList.contains("ui-block") && !el._sel.has(d.dataset.id));
+  const line = UI.h("div", "ui-blocks-drop");
+  let [to, after, moving] = [null, false, false];
+  const move = (e) => {
+    if (!moving && Math.abs(e.clientY - ev.clientY) < BLOCKS_DRAG_START) return;
+    moving = true;
+    el.classList.add("reordering");
+    const at = rest.findLast((d) => e.clientY >= d.getBoundingClientRect().top + d.getBoundingClientRect().height / 2);
+    [to, after] = at ? [at, true] : [rest[0], false];
+    if (!to) return;
+    const r = to.getBoundingClientRect();
+    const host = el.getBoundingClientRect();
+    el.append(line);
+    Object.assign(line.style, {
+      top: `${(after ? r.bottom : r.top) - host.top}px`,
+      left: `${r.left - host.left}px`,
+      width: `${r.width}px`,
+    });
+  };
+  const stop = (e) => {
+    for (const type of ["pointermove", "pointerup", "pointercancel"])
+      document.removeEventListener(type, type === "pointermove" ? move : stop);
+    line.remove();
+    el.classList.remove("reordering");
+    if (!moving) return blocksGripClick(el, grabbed, e);
+    if (e.type === "pointerup" && to) blocksMoveGroup(el, blocksSelRoots(el), to.dataset.id, after);
+  };
+  document.addEventListener("pointermove", move);
+  document.addEventListener("pointerup", stop);
+  document.addEventListener("pointercancel", stop);
+}
+
+// ---------------------------------------------------------------- turn into, colour
+
+/** The block as another text type, in place (children of a toggle that stops being one go up a level). */
+function blocksTurnOne(el, b, type) {
+  if (BLOCKS_CONTAINERS.includes(b.type) && type !== b.type) blocksPromote(el, b);
+  b.type = type;
+  if (type !== "code") b.text = b.text.replaceAll("\n", " ");
+  if (!BLOCK_LISTS.includes(type)) b.indent = 0;
+  for (const [field, owner] of Object.entries(BLOCKS_OWN))
+    if (!owner.includes(type)) b[field] = structuredClone(BLOCKS_DEFAULT[field]);
+  if (type === "toggle") b.open = true;
+}
+
+function blocksSelTurn(el, type) {
+  const list = blocksSelList(el).filter((b) => BLOCKS_TURN.includes(b.type) && b.type !== type);
+  for (const b of list) blocksTurnOne(el, b, type);
+  if (!list.length) return;
+  blocksSync(el);
+  blocksSay(el, `${BLOCK_LABELS[type]}.`);
+  blocksCommit(el, true);
+}
+
+/** The whole text of the blocks in `tone` (`""` takes the colour off); a text a mark cannot hold stays as it is. */
+function blocksSelColor(el, tone) {
+  let kept = 0;
+  for (const b of blocksSelList(el).filter((x) => BLOCKS_COLORED.includes(x.type))) {
+    const plain = b.text.replace(BLOCKS_TONE_MARK, "$1");
+    const text = !tone || !plain ? plain : `[${plain}](color:${tone})`;
+    if (tone && plain && (/[\][]/.test(plain) || plain.length > BLOCKS_COLOR_LIMIT)) kept++;
+    else b.text = text;
+  }
+  blocksSync(el);
+  if (kept) blocksSay(el, `${kept} blocks have marks or are too long: colour the text itself.`);
+  blocksCommit(el, true);
+}
+
+// used by other files: Biome looks at one file at a time and would flag them as unused
+UI.blocksOps = {
+  blocksSelDelete,
+  blocksSelDuplicate,
+  blocksSelIndent,
+  blocksSelShift,
+  blocksGroupDrag,
+  blocksSelTurn,
+  blocksSelColor,
+  blocksClone,
+  blocksForestHeight,
+  blocksMoveGroup,
+};
+
 // ---- src/kinds/blocks-preview.js
 // BlockEditor, page preview: hovering or focusing a page link opens a small card with the preview Python sent for that
 // page (`previews`, HTML made by `render_markdown`). Only links to a page that has a preview open it; Esc closes it.
@@ -1572,6 +2614,305 @@ function blocksPreviewWire(el) {
 }
 
 UI.blocksPreview = { blocksPreviewWire };
+
+// ---- src/kinds/blocks-select.js
+// BlockEditor, block selection: whole blocks chosen by the handle, Shift or Ctrl click, a rectangle in the margin,
+// Shift+Arrow past the edge of a block, Esc from the caret or Ctrl+A twice. `el._sel` holds the ids (a block brings
+// its children); while it is not empty the keyboard focus is on the editor itself and the keys act on the blocks
+// (blocks-ops.js has what they do, blocks-actions.js the menu).
+
+const BLOCKS_MARQUEE_MIN = 4; // px of drag before a rectangle starts
+const BLOCKS_CLICK_MS = 60; // the click of a mouseup comes in the same moment
+const BLOCKS_PAUSED = "Editor paused: Tab or Shift+Tab leave it.";
+
+const blocksSelRoots = (el) => el._blocks.filter((b) => el._sel.has(b.id) && !el._sel.has(b.parent));
+const blocksSelList = (el) => el._blocks.filter((b) => el._sel.has(b.id));
+
+/** The ids of `ids` and of everything inside them. */
+function blocksSelClosed(el, ids) {
+  const all = new Set();
+  for (const id of ids) {
+    all.add(id);
+    for (const kid of blocksSubtree(el, id)) all.add(kid);
+  }
+  return all;
+}
+
+/** Paints `aria-selected` and the `selected` class on what changed since the last time (and forgets gone blocks). */
+function blocksSelPaint(el) {
+  for (const id of [...el._sel]) if (blocksFind(el, id) < 0) el._sel.delete(id);
+  const before = el._painted;
+  el._painted = new Set(el._sel);
+  for (const id of new Set([...before, ...el._sel])) {
+    const dom = el._doms.get(id);
+    if (!dom) continue;
+    dom.classList.toggle("selected", el._sel.has(id));
+    if (el._sel.has(id)) dom.setAttribute("aria-selected", "true");
+    else dom.removeAttribute("aria-selected");
+  }
+  el.classList.toggle("selecting", el._sel.size > 0);
+}
+
+/** Selects `ids` (and their children). `anchor` stays where a Shift range starts, `head` is the end that moves. */
+function blocksSelSet(el, ids, anchor = ids[0], head = ids.at(-1)) {
+  if (!ids.length) return blocksSelClear(el);
+  blocksSelApply(el, blocksSelClosed(el, ids), anchor, head);
+}
+
+function blocksSelApply(el, set, anchor, head) {
+  el._sel = set;
+  [el._anchor, el._head] = [anchor, head];
+  blocksMenuClose(el);
+  blocksSelPaint(el);
+  if (document.activeElement !== el) el.focus({ preventScroll: true });
+  el._doms.get(head)?.scrollIntoView({ block: "nearest" });
+  const n = blocksSelRoots(el).length;
+  blocksSay(el, `${n} ${n === 1 ? "block" : "blocks"} selected.`);
+}
+
+function blocksSelClear(el) {
+  if (!el._sel.size) return;
+  el._sel = new Set();
+  blocksActionsClose(el);
+  blocksSelPaint(el);
+}
+
+/** The ids from `a` to `b` in reading order. */
+function blocksSelRange(el, a, b) {
+  const order = blocksOrder(el).map((x) => x.id);
+  const [i, j] = [order.indexOf(a), order.indexOf(b)];
+  if (i < 0 || j < 0) return [b];
+  return order.slice(Math.min(i, j), Math.max(i, j) + 1);
+}
+
+const blocksSelAll = (el) => {
+  const order = blocksOrder(el).map((b) => b.id);
+  blocksSelSet(el, order, order[0], order.at(-1));
+};
+
+/** A block (not its text) is chosen: Esc from the caret, the handle. `extend` grows the range from the anchor. */
+function blocksSelPick(el, id, extend = false) {
+  if (extend && (el._anchor || el._sel.size))
+    return blocksSelSet(el, blocksSelRange(el, el._anchor, id), el._anchor, id);
+  blocksSelSet(el, [id], id, id);
+}
+
+/** Moves the selection one block (Shift grows it from the anchor). */
+function blocksSelMove(el, dir, extend) {
+  const order = blocksOrder(el).map((b) => b.id);
+  const at = Math.max(0, Math.min(order.length - 1, order.indexOf(el._head) + dir));
+  const id = order[at];
+  if (extend) blocksSelSet(el, blocksSelRange(el, el._anchor, id), el._anchor, id);
+  else blocksSelSet(el, [id], id, id);
+}
+
+// ---------------------------------------------------------------- from the caret
+
+/** Is the caret (or the end of the selection that moves) on the first or last visual line of the block? */
+function blocksFocusEdge(t, up) {
+  const sel = getSelection();
+  if (!sel.focusNode || !t.contains(sel.focusNode)) return false;
+  const r = document.createRange();
+  r.setStart(sel.focusNode, sel.focusOffset);
+  r.collapse(true);
+  return Math.abs(blocksRect(r, t).top - blocksRect(blocksRangeAt(t, up ? 0 : null), t).top) < 2;
+}
+
+/** Shift+Arrow at the edge of the block: this block and the next one are selected. */
+function blocksSelFromCaret(el, b, dir) {
+  const next = blocksNeighbor(el, b.id, dir);
+  if (!next) return false;
+  blocksSelSet(el, blocksSelRange(el, b.id, next.id), b.id, next.id);
+  return true;
+}
+
+/** Is all the text of the block selected (or is it empty)? Then Ctrl+A goes on to the blocks. */
+function blocksTextAll(t) {
+  const sel = getSelection();
+  return !t.textContent || (t.contains(sel.anchorNode) && sel.toString().length === t.textContent.length);
+}
+
+// ---------------------------------------------------------------- the keyboard on the selection
+
+function blocksSelKey(el, ev) {
+  if (ev.target !== el) return false;
+  if (el._bmenu && blocksActionsKey(el, ev)) return true;
+  const mod = ev.ctrlKey || ev.metaKey;
+  const key = ev.key;
+  if (key === "Tab" && el._leave) {
+    ev.preventDefault();
+    el._leave = false;
+    blocksLeave(el, ev);
+    return true;
+  }
+  if (!el._sel.size) {
+    if (key !== "Escape") return false;
+    el._leave = true;
+    blocksSay(el, BLOCKS_PAUSED);
+    return true;
+  }
+  const arrow = { ArrowUp: -1, ArrowDown: 1 }[key];
+  const act = () => {
+    if (key === "Escape") {
+      blocksSelClear(el);
+      el._leave = true;
+      blocksSay(el, BLOCKS_PAUSED);
+    } else if (arrow && ev.altKey) blocksSelShift(el, arrow);
+    else if (arrow) blocksSelMove(el, arrow, ev.shiftKey);
+    else if (key === "Enter") blocksSelEdit(el);
+    else if (key === "Delete" || key === "Backspace") blocksSelDelete(el);
+    else if (key === "Tab") blocksSelIndent(el, ev.shiftKey ? -1 : 1);
+    else if (mod && key.toLowerCase() === "d") blocksSelDuplicate(el);
+    else if (mod && key.toLowerCase() === "a") blocksSelAll(el);
+    else if (mod && key === "/") blocksActionsOpen(el);
+    else if (key === "ContextMenu" || (ev.shiftKey && key === "F10")) blocksActionsOpen(el);
+    else return false;
+    return true;
+  };
+  const done = act();
+  if (done) ev.preventDefault();
+  return done;
+}
+
+/** Enter on a selection: back to the text of the block the selection ended on. */
+function blocksSelEdit(el) {
+  const id = el._head;
+  blocksSelClear(el);
+  blocksFocus(el, id);
+}
+
+// ---------------------------------------------------------------- the mouse
+
+/** Where Shift, Ctrl and a click in the margin put the selection; `true` when the click was used. */
+function blocksSelMouse(el, ev) {
+  if (ev.button !== 0 || el._node.p.readonly || ev.target.closest?.(".ui-blocks-menu,.ui-blocks-bar,.ui-block-actions"))
+    return;
+  const dom = ev.target.closest?.(".ui-block");
+  if (dom && !ev.target.closest(".ui-block-add,.ui-block-grip")) {
+    const typing = document.activeElement?.closest?.(".ui-block");
+    const from = el._sel.size ? el._anchor : typing?.dataset.id;
+    if (ev.shiftKey && from && from !== dom.dataset.id) {
+      ev.preventDefault();
+      blocksSelSet(el, blocksSelRange(el, from, dom.dataset.id), from, dom.dataset.id);
+    } else if ((ev.ctrlKey || ev.metaKey) && (el._sel.size || typing)) {
+      ev.preventDefault();
+      blocksSelToggle(el, dom.dataset.id, typing?.dataset.id);
+    }
+    return;
+  }
+  if (ev.target === el || ev.target === el._list) blocksMarquee(el, ev);
+}
+
+/** Ctrl+click: the block (and what is in it) joins the selection, or leaves it; `current` is the block being typed in. */
+function blocksSelToggle(el, id, current) {
+  const next = new Set(el._sel.size ? el._sel : current ? blocksSelClosed(el, [current]) : []);
+  const on = next.has(id);
+  for (const x of blocksSelClosed(el, [id])) {
+    if (on) next.delete(x);
+    else next.add(x);
+  }
+  if (!next.size) return blocksSelClear(el);
+  blocksSelApply(el, next, id, id);
+}
+
+/** A rectangle dragged from the margin selects the blocks it touches; a plain click there picks the block at that height. */
+function blocksMarquee(el, ev) {
+  ev.preventDefault();
+  const [x0, y0] = [ev.clientX, ev.clientY];
+  const box = UI.h("div", "ui-blocks-marquee");
+  let drawing = false;
+  const touched = (r) =>
+    [...el._doms].filter(([, dom]) => {
+      const body = dom.querySelector(":scope > .ui-block-body");
+      const b = body?.getBoundingClientRect();
+      return b && b.top < r.bottom && b.bottom > r.top && b.left < r.right && b.right > r.left;
+    });
+  const move = (e) => {
+    if (!drawing && Math.hypot(e.clientX - x0, e.clientY - y0) < BLOCKS_MARQUEE_MIN) return;
+    if (!drawing) el.append(box);
+    drawing = true;
+    const r = {
+      left: Math.min(x0, e.clientX),
+      right: Math.max(x0, e.clientX),
+      top: Math.min(y0, e.clientY),
+      bottom: Math.max(y0, e.clientY),
+    };
+    Object.assign(box.style, {
+      left: `${r.left}px`,
+      top: `${r.top}px`,
+      width: `${r.right - r.left}px`,
+      height: `${r.bottom - r.top}px`,
+    });
+    const ids = touched(r).map(([id]) => id);
+    if (ids.length) blocksSelSet(el, ids, ids[0], ids.at(-1));
+    else blocksSelClear(el);
+  };
+  const stop = () => {
+    document.removeEventListener("mousemove", move);
+    document.removeEventListener("mouseup", stop);
+    box.remove();
+    if (drawing) blocksSwallowClick(el);
+    else blocksSelAtHeight(el, y0);
+  };
+  document.addEventListener("mousemove", move);
+  document.addEventListener("mouseup", stop);
+}
+
+/** The click that ends a rectangle must not reach the tail (it adds a block); a click that never comes is forgotten. */
+function blocksSwallowClick(el) {
+  const swallow = (e) => e.stopPropagation();
+  el.addEventListener("click", swallow, { capture: true, once: true });
+  setTimeout(() => el.removeEventListener("click", swallow, true), BLOCKS_CLICK_MS);
+}
+
+/** A click in the margin: the block at that height is chosen (nothing there: the selection goes away). */
+function blocksSelAtHeight(el, y) {
+  const row = [...el._doms.values()].findLast((dom) => {
+    const r = dom.querySelector(":scope > .ui-block-body")?.getBoundingClientRect();
+    return r && r.top <= y && y <= r.bottom;
+  });
+  if (row) blocksSelPick(el, row.dataset.id);
+  else blocksSelClear(el);
+}
+
+/** A click on the handle that did not drag: Shift extends, Ctrl toggles, otherwise it picks the block and opens the menu. */
+function blocksGripClick(el, dom, ev) {
+  const id = dom.dataset.id;
+  if (ev.shiftKey) return blocksSelPick(el, id, true);
+  if (ev.ctrlKey || ev.metaKey) return blocksSelToggle(el, id);
+  const same = el._sel.size > 1 && el._sel.has(id);
+  if (!same) blocksSelPick(el, id);
+  blocksActionsOpen(el, dom._grip);
+}
+
+function blocksSelWire(el) {
+  el.tabIndex = -1;
+  el.addEventListener("mousedown", (ev) => blocksSelMouse(el, ev), true);
+  el.addEventListener("focusin", (ev) => {
+    if (el._sel.size && ev.target !== el && !ev.target.closest(".ui-block-actions")) blocksSelClear(el);
+  });
+  el.addEventListener("keydown", (ev) => blocksSelKey(el, ev));
+  el.addEventListener("focusout", (ev) => !el.contains(ev.relatedTarget) && blocksActionsClose(el));
+  el.addEventListener("contextmenu", (ev) => {
+    if (!el._sel.size) return;
+    ev.preventDefault();
+    blocksActionsOpen(el);
+  });
+  blocksClipWire(el);
+}
+
+// used by other files: Biome looks at one file at a time and would flag them as unused
+UI.blocksSelect = {
+  blocksSelList,
+  blocksSelWire,
+  blocksSelPaint,
+  blocksSelFromCaret,
+  blocksFocusEdge,
+  blocksTextAll,
+  blocksSelAll,
+  blocksSelPick,
+  blocksGripClick,
+};
 
 // ---- src/kinds/blocks-table.js
 // BlockEditor, the table block: rows of plain text cells (`contenteditable`), Tab and Enter move between cells and a
@@ -1782,7 +3123,11 @@ function blocksOrder(el) {
       if (b.type === "columns" || b.open) walk(b.id);
     }
   };
-  walk("");
+  if (el._root) {
+    const root = el._blocks[blocksFind(el, el._root)];
+    if (root.type !== "columns") out.push(root);
+    if (root.type === "columns" || root.open) walk(root.id);
+  } else walk("");
   return out;
 }
 
@@ -1898,7 +3243,7 @@ function blocksPlaceIn(box, doms) {
 function blocksPlaceAll(el, doms) {
   const groups = new Map([[el._list, []]]);
   for (const dom of doms.values()) for (const box of dom._kids || []) groups.set(box, []);
-  for (const b of el._blocks) {
+  for (const b of blocksShown(el)) {
     const box = (b.parent && doms.get(b.parent)?._kids?.[b.col]) || el._list; // an orphan stays on top
     groups.get(box).push(doms.get(b.id));
   }
@@ -1968,6 +3313,7 @@ function blocksStep(el, b, dir) {
 function blocksDrag(el, dom, ev) {
   if (ev.button !== 0) return;
   ev.preventDefault();
+  if (el._sel.size > 1 && el._sel.has(dom.dataset.id)) return blocksGroupDrag(el, dom, ev);
   const doms = [...dom.parentElement.children].filter((d) => d.classList.contains("ui-block"));
   const rects = doms.map((d) => d.getBoundingClientRect());
   const from = doms.indexOf(dom);
@@ -1996,6 +3342,7 @@ function blocksDrag(el, dom, ev) {
     for (const d of doms) d.style.transform = "";
     dom.classList.remove("dragging");
     el.classList.remove("reordering");
+    if (!moving && e.type === "pointerup") return blocksGripClick(el, dom, e); // a click, not a drag
     if (!moving || e.type !== "pointerup" || to === from) return;
     const sibs = doms.map((d) => el._blocks[blocksFind(el, d.dataset.id)]);
     blocksMoveTo(el, sibs[from].id, sibs[to].id, to > from);
@@ -2019,6 +3366,54 @@ UI.blocksTree = {
   blocksStep,
   blocksDrag,
 };
+
+// ---- src/kinds/blocks-wire.js
+// BlockEditor, the change as it travels. Python holds a copy of the document (`el._base`, the last list it sent or
+// echoed). The page sends the ids in order (`null` when the sequence did not change) and, for each block, all of it when
+// it is new or only the fields that changed. Python merges and validates (`blocks_wire.py`); a typed letter is one small
+// event, not the whole document. An app with `on_blocks` gets the same event under that name.
+
+const blocksSameField = (key, a, b) =>
+  key === "rows" ? JSON.stringify(a.rows) === JSON.stringify(b.rows) : a[key] === b[key];
+
+/** What Python holds, as the ids in order and the blocks by id. */
+const blocksBaseOf = (list) => ({ ids: list.map((b) => b.id), by: new Map(list.map((b) => [b.id, b])) });
+
+/** The patch that takes `old` to `b`: all of `b` when `old` is missing, `null` when nothing changed. */
+function blocksPatch(old, b) {
+  if (!old) return b;
+  const patch = { id: b.id };
+  for (const key of BLOCK_FIELDS) if (!blocksSameField(key, old, b)) patch[key] = b[key];
+  return Object.keys(patch).length > 1 ? patch : null;
+}
+
+/** `{ order, blocks }` for the local list against what Python holds, or `null` when there is nothing to tell. */
+function blocksDelta(el) {
+  const { ids, by } = el._base;
+  const list = el._blocks;
+  const blocks = [];
+  for (const b of list) {
+    const patch = blocksPatch(by.get(b.id), b);
+    if (patch) blocks.push(patch);
+  }
+  const same = list.length === ids.length && list.every((b, i) => b.id === ids[i]);
+  return blocks.length || !same ? { order: same ? null : list.map((b) => b.id), blocks } : null;
+}
+
+/** Sends the change to each handler the node has (`blocks` first: it must see the document as it was), in order. */
+function blocksEmit(el) {
+  const data = blocksDelta(el);
+  const names = ["blocks", "change"].filter((name) => el._node.on?.includes(name));
+  if (!data || !names.length) return;
+  const id = el._node.id;
+  const run = async () => {
+    for (const name of names) await UI.emit(id, name, data);
+  };
+  el._out = (el._out || Promise.resolve()).then(run).catch(() => {});
+}
+
+// used by other files: Biome looks at one file at a time and would flag them as unused
+UI.blocksWire = { blocksBaseOf, blocksEmit };
 
 // ---- src/kinds/blocks.js
 // BlockEditor: block text editor. Each block is a `contenteditable`; the text goes to Python and back as
@@ -2045,6 +3440,12 @@ const BLOCK_LABELS = {
   table: "Table",
   image: "Image",
   columns: "Columns",
+  file: "File",
+  audio: "Audio",
+  video: "Video",
+  pdf: "PDF",
+  bookmark: "Bookmark",
+  equation: "Equation",
 };
 const BLOCK_LISTS = ["bullet", "number", "todo"];
 const BLOCKS_CONTAINERS = ["toggle", "columns"];
@@ -2082,19 +3483,28 @@ const BLOCK_FIELDS = [
   "header",
   "src",
   "width",
+  "name",
+  "size",
+  "description",
+  "image",
 ];
 const blocksKey = (list) => JSON.stringify(list.map((b) => BLOCK_FIELDS.map((k) => b[k])));
 // the fields of a block that only some types use, with their defaults and the type that owns them
 const BLOCKS_OWN = {
-  checked: "todo",
-  language: "code",
-  open: "toggle",
-  cols: "columns",
-  rows: "table",
-  header: "table",
-  src: "image",
-  width: "image",
+  checked: ["todo"],
+  language: ["code"],
+  open: ["toggle"],
+  cols: ["columns"],
+  rows: ["table"],
+  header: ["table"],
+  src: ["image", "file", "audio", "video", "pdf", "bookmark"],
+  width: ["image"],
+  name: ["file", "pdf", "bookmark"],
+  size: ["file", "pdf"],
+  description: ["bookmark"],
+  image: ["bookmark"],
 };
+const BLOCKS_ATOMS = ["image", "file", "pdf", "audio", "video", "bookmark"]; // blocks the cursor cannot type in
 const BLOCKS_DEFAULT = {
   checked: false,
   language: "",
@@ -2104,6 +3514,10 @@ const BLOCKS_DEFAULT = {
   header: false,
   src: "",
   width: 100,
+  name: "",
+  size: 0,
+  description: "",
+  image: "",
 };
 const blocksFrom = (list) =>
   list.map((b) => ({
@@ -2121,6 +3535,10 @@ const blocksFrom = (list) =>
     header: !!b.header,
     src: b.src || "",
     width: b.width || 100,
+    name: b.name || "",
+    size: b.size || 0,
+    description: b.description || "",
+    image: b.image || "",
   }));
 const blocksSig = (b) => `${b.type}|${b.indent}|${b.cols}`;
 
@@ -2160,7 +3578,7 @@ function blocksCommit(el, now = false) {
     el._sent = key;
     if (el._inflight.at(-1) !== key) el._inflight.push(key);
     if (el._inflight.length > BLOCKS_INFLIGHT_MAX) el._inflight.shift();
-    UI.emit(el._node.id, "change", blocksFrom(el._blocks));
+    blocksEmit(el);
   };
   if (now) send();
   else el._timer = setTimeout(send, BLOCKS_DEBOUNCE_MS);
@@ -2191,7 +3609,7 @@ function blocksMarker(el, b) {
 function blocksTextEl(el, b) {
   const p = el._node.p;
   const t = UI.h("div", `ui-block-text${b.type === "code" ? " ui-code" : ""}`);
-  t.contentEditable = p.readonly ? "false" : b.type === "code" ? "plaintext-only" : "true";
+  t.contentEditable = p.readonly ? "false" : BLOCKS_RAW.includes(b.type) ? "plaintext-only" : "true";
   t.setAttribute("role", "textbox");
   t.setAttribute("aria-label", BLOCK_LABELS[b.type]);
   if (b.type === "code") t.setAttribute("aria-multiline", "true");
@@ -2226,9 +3644,13 @@ function blocksHandles(el, root) {
   });
   const grip = UI.h("button", "ui-block-grip");
   grip.type = "button";
-  grip.setAttribute("aria-label", "Move block (drag, or use the arrows; Delete removes it)");
+  grip.setAttribute(
+    "aria-label",
+    "Block (Enter picks it and opens its menu; drag or arrows move it; Delete removes it)",
+  );
   grip.append(UI.icon(el._node.p.grip_icon, 16));
   grip.addEventListener("pointerdown", (ev) => blocksDrag(el, root, ev));
+  grip.addEventListener("click", (ev) => ev.detail === 0 && blocksGripClick(el, root, ev)); // Enter or Space on it
   grip.addEventListener("keydown", (ev) => {
     const b = el._blocks[blocksFind(el, root.dataset.id)];
     if (ev.key === "Delete" || ev.key === "Backspace") {
@@ -2269,6 +3691,8 @@ function blocksBuild(el, b) {
     root._focus = hr;
   } else if (b.type === "table") blocksTableBuild(el, root, b, body);
   else if (b.type === "image") blocksImageBuild(el, root, b, body);
+  else if (BLOCKS_POINTING.includes(b.type)) blocksPointBuild(el, root, b, body);
+  else if (b.type === "equation") blocksEquationBuild(el, root, b, body);
   else if (b.type !== "columns") {
     root._text = root._focus = blocksTextEl(el, b);
     body.append(root._text);
@@ -2304,6 +3728,8 @@ function blocksRefresh(el, dom, b) {
   blocksContainerRefresh(dom, b);
   if (b.type === "table") blocksTableRefresh(el, dom, b);
   if (b.type === "image") blocksImageRefresh(el, dom, b);
+  if (BLOCKS_POINTING.includes(b.type)) blocksPointRefresh(el, dom, b);
+  if (b.type === "equation") blocksEquationDraw(dom, b);
   blocksHighlight(el, dom, b);
 }
 
@@ -2337,7 +3763,8 @@ function blocksSync(el) {
   const own = el.contains(active) ? active.closest(".ui-block") : null;
   const at = own?.contains(active) && active.classList.contains("ui-block-text") ? blocksCaret(active) : null;
   const keep = new Map();
-  for (const b of el._blocks) {
+  blocksRootCheck(el);
+  for (const b of blocksShown(el)) {
     let dom = el._doms.get(b.id);
     if (!dom || dom._sig !== blocksSig(b)) dom = blocksBuild(el, b);
     else blocksRefresh(el, dom, b);
@@ -2346,6 +3773,7 @@ function blocksSync(el) {
   el._doms = keep;
   blocksPlaceAll(el, keep);
   blocksNumbers(el);
+  blocksSelPaint(el);
   if (own && !el.contains(document.activeElement) && keep.has(own.dataset.id)) blocksFocus(el, own.dataset.id, at);
 }
 
@@ -2373,10 +3801,10 @@ function blocksRetype(el, b, type, text = b.text) {
   if (more.length && blocksFull(el, more.length)) return;
   if (BLOCKS_CONTAINERS.includes(b.type) && type !== b.type) blocksPromote(el, b);
   b.type = type;
-  b.text = ["divider", "table", "columns"].includes(type) ? "" : text;
+  b.text = ["divider", "table", "columns", "file", "pdf", "bookmark"].includes(type) ? "" : text;
   if (!BLOCK_LISTS.includes(type)) b.indent = 0;
   for (const [field, owner] of Object.entries(BLOCKS_OWN))
-    if (owner !== type) b[field] = structuredClone(BLOCKS_DEFAULT[field]);
+    if (!owner.includes(type)) b[field] = structuredClone(BLOCKS_DEFAULT[field]);
   if (type === "table") Object.assign(b, { rows: Array.from({ length: 3 }, () => ["", "", ""]), header: true });
   if (type === "toggle") b.open = true;
   const added = more.map(([kind, col]) => {
@@ -2408,11 +3836,13 @@ function blocksInput(el, t) {
     return blocksSay(el, `Limit of ${el._node.p.max_text} characters per block reached.`);
   }
   b.text = text;
+  if (b.type === "equation") blocksEquationDraw(el._doms.get(b.id), b);
   blocksMenuCheck(el, t, b);
   blocksCommit(el);
 }
 
 function blocksPaste(el, t, ev) {
+  if (blocksClipPaste(el, t, ev)) return;
   ev.preventDefault();
   const code = t.classList.contains("ui-code");
   const raw = ev.clipboardData.getData("text/plain");
@@ -2425,7 +3855,7 @@ function blocksPaste(el, t, ev) {
 
 function blocksEnter(el, t, b) {
   if (b.type === "code") return blocksCodeEnter(el, t, b);
-  if (!b.text && b.type !== "paragraph" && b.type !== "image") {
+  if (!b.text && b.type !== "paragraph" && !BLOCKS_ATOMS.includes(b.type)) {
     if (!b.indent) return blocksRetype(el, b, "paragraph", "");
     b.indent -= 1;
     return blocksResync(el, b);
@@ -2465,7 +3895,7 @@ function blocksResync(el, b, at = 0) {
 }
 
 function blocksBackspace(el, b) {
-  if (b.type === "image") return; // the picture goes away with Delete on its handle, not by accident
+  if (BLOCKS_ATOMS.includes(b.type)) return; // the picture goes away with Delete on its handle, not by accident
   if (b.type !== "paragraph") {
     if (b.indent) b.indent -= 1;
     else {
@@ -2476,7 +3906,7 @@ function blocksBackspace(el, b) {
   }
   const prev = blocksNeighbor(el, b.id, -1);
   if (!prev) return;
-  if (prev.type === "table" || prev.type === "image") return blocksFocus(el, prev.id);
+  if (prev.type === "table" || BLOCKS_ATOMS.includes(prev.type)) return blocksFocus(el, prev.id);
   if (prev.type === "divider") el._blocks.splice(blocksFind(el, prev.id), 1);
   else {
     const at = blocksFocusable(el._doms.get(prev.id)).textContent.length;
@@ -2535,7 +3965,8 @@ function blocksFormat(el, t, b, ev) {
   const key = ev.key.toLowerCase();
   if (!(ev.ctrlKey || ev.metaKey) || ev.altKey || !["b", "i", "e", "k"].includes(key)) return false;
   ev.preventDefault();
-  if (b.type === "code") return true;
+  if (key === "k") ev.stopPropagation(); // the link prompt only: not the app's Ctrl+K or the command palette
+  if (BLOCKS_RAW.includes(b.type)) return true;
   if (key === "k") blocksLinkOpen(el, t);
   else blocksApply(el, t, key);
   return true;
@@ -2557,10 +3988,14 @@ function blocksKeydown(el, t, ev) {
   const plain = !ev.ctrlKey && !ev.metaKey && !ev.altKey;
   const leaving = el._leave;
   if (ev.key !== "Tab" && ev.key !== "Shift") el._leave = false;
-  if (ev.key === "Escape" && plain) {
-    el._leave = true;
-    return blocksSay(el, "Editor paused: Tab or Shift+Tab leave it.");
+  if (ev.key === "Escape" && plain) return blocksSelPick(el, b.id); // then Esc, Esc and Tab leave the editor
+  if ((ev.ctrlKey || ev.metaKey) && !ev.altKey && ev.key.toLowerCase() === "a" && blocksTextAll(t)) {
+    ev.preventDefault();
+    return blocksSelAll(el);
   }
+  const arrow = { ArrowUp: -1, ArrowDown: 1 }[ev.key];
+  if (arrow && ev.shiftKey && plain && blocksFocusEdge(t, arrow < 0) && blocksSelFromCaret(el, b, arrow))
+    return ev.preventDefault();
   if (ev.key === "Tab" && plain && leaving) {
     ev.preventDefault();
     el._leave = false;
@@ -2633,13 +4068,18 @@ UI.kind("block_editor", {
     const el = UI.h("div", "ui-blocks");
     const list = UI.h("div", "ui-blocks-list");
     list.setAttribute("role", "group");
-    list.setAttribute("aria-label", "Document (Esc then Tab leave the editor)");
+    list.setAttribute("aria-label", "Document (Esc, Esc, then Tab leave the editor)");
+    const crumbs = UI.h("nav", "ui-blocks-crumbs");
+    crumbs.setAttribute("aria-label", "Focused block");
+    crumbs.hidden = true;
     const tail = UI.h("div", "ui-blocks-tail");
     const live = UI.h("div", "ui-blocks-live");
     live.setAttribute("aria-live", "polite");
-    el.append(list, tail, live);
+    el.append(crumbs, list, tail, live);
     Object.assign(el, {
       _list: list,
+      _crumbs: crumbs,
+      _root: node.p.root || "",
       _live: live,
       _doms: new Map(),
       _hl: node.p.hl,
@@ -2648,15 +4088,23 @@ UI.kind("block_editor", {
       _leave: false,
       _timer: 0,
       _menu: null,
+      _bmenu: null,
+      _sel: new Set(),
+      _painted: new Set(),
+      _anchor: "",
+      _head: "",
       _query: { timer: 0, sent: { page: "", mention: "" } },
     });
     el._node = node; // the first draw already needs the node (the core restores it later)
     el._blocks = blocksFrom(node.p.blocks);
+    el._base = blocksBaseOf(blocksFrom(node.p.blocks)); // a copy of its own: the blocks change in place
     blocksSync(el);
+    blocksCrumbs(el);
     tail.addEventListener("click", () => blocksTailClick(el));
     el.addEventListener("focusout", (ev) => blocksFocusOut(el, ev));
     blocksBarInit(el);
     blocksPreviewWire(el);
+    if (!node.p.readonly) blocksSelWire(el);
     el.addEventListener("click", (ev) => blocksOpenPage(el, ev.target.closest?.("[data-page]")));
     el.addEventListener("keydown", (ev) => {
       if (ev.key === "Enter" && ev.target.matches?.("a[data-page]")) blocksOpenPage(el, ev.target);
@@ -2675,13 +4123,19 @@ UI.kind("block_editor", {
       return true;
     }
     if (prop === "previews") return true; // read when a link opens its card
+    if (prop === "root") {
+      blocksSetRoot(el, value || "", false);
+      return true;
+    }
     if (prop === "hl") {
       el._hl = value;
       for (const b of el._blocks) blocksHighlight(el, el._doms.get(b.id), b);
       return true;
     }
     if (prop !== "blocks") return false;
-    const key = blocksKey(blocksFrom(value));
+    const incoming = blocksFrom(value);
+    el._base = blocksBaseOf(incoming); // what Python holds now: the next change is told against it
+    const key = blocksKey(incoming);
     const at = el._inflight.indexOf(key);
     if (at >= 0)
       el._inflight.splice(0, at + 1); // the echo of what the page sent: nothing to repaint
@@ -2702,6 +4156,7 @@ function blocksOpenPage(el, link) {
 
 function blocksTailClick(el) {
   if (el._node.p.readonly) return;
+  if (el._root) return blocksAddKid(el, el._root, 0); // in a focused block the new one goes inside it
   const last = el._blocks.filter((b) => !b.parent).at(-1);
   if (last?.type !== "paragraph" || last.text) {
     if (blocksFull(el)) return;
@@ -2774,6 +4229,14 @@ function kanbanCardEl(el, card) {
   return box;
 }
 
+function kanbanAddEl(el, col) {
+  const add = UI.h("button", "ui-kanban-add");
+  add.type = "button";
+  add.append(UI.icon(el._node.p.add_icon, 14), UI.h("span", "", "New"));
+  add.addEventListener("click", () => UI.emit(el._node.id, "add", col.id));
+  return add;
+}
+
 function kanbanRender(el) {
   const grabbed = el._grab?.id;
   const focused = grabbed ?? document.activeElement?.closest?.(".ui-kanban-card")?.dataset.card;
@@ -2795,6 +4258,7 @@ function kanbanRender(el) {
       list.append(...col.cards.map((card) => kanbanCardEl(el, card)));
       if (!col.cards.length) list.append(UI.h("div", "ui-kanban-empty", "No cards"));
       sec.append(head, list);
+      if (el._node.p.addable) sec.append(kanbanAddEl(el, col));
       return sec;
     }),
   );
@@ -4157,6 +5621,74 @@ UI.chatCompose = {
   },
 };
 
+// ---- src/kinds/chat-stream.js
+// The streaming tail of a chat message: what Python's `chat_append` adds is appended as text and never parsed as
+// Markdown, so a token costs one `appendData`. A fenced block (```) is monospace; everything else is plain text with
+// its line breaks (pre-wrap). The full Markdown is drawn once, when the app sets the final text.
+
+const CHAT_FENCE = "```";
+
+/** Forgets the tail (the element and the parser state). Call `chatPaint` after, to show or hide the bubble. */
+function chatTailClear(el) {
+  el._tail?.remove();
+  Object.assign(el, { _tail: null, _hold: "", _fence: false, _skip: false, _span: null });
+}
+
+/** The tail element: made on the first append, after the rendered html, so the caret follows the last text. */
+function chatTailEl(el) {
+  if (!el._tail) {
+    el._tail = UI.h("p", "ui-chat-tail");
+    el._text.append(el._tail);
+    chatPaint(el, el._node.p);
+  }
+  return el._tail;
+}
+
+/** Text into the current span (plain or code); the first line after an opening fence is the language: not shown. */
+function chatTailText(el, part) {
+  let text = part;
+  if (el._skip) {
+    const end = text.indexOf("\n");
+    if (end < 0) return;
+    text = text.slice(end + 1);
+    el._skip = false;
+  }
+  if (!text) return;
+  if (!el._span) {
+    el._span = UI.h("span", el._fence ? "ui-chat-tail-code" : "");
+    el._span.append(document.createTextNode(""));
+    el._tail.append(el._span);
+  }
+  el._span.lastChild.appendData(text); // the same text node grows: a selection in it stays
+}
+
+function chatTail(el, delta) {
+  if (typeof delta !== "string" || !delta) return;
+  chatTailEl(el);
+  let text = el._hold + delta;
+  const held = (/`+$/.exec(text)?.[0].length ?? 0) % CHAT_FENCE.length; // 1 or 2 backticks may start a fence
+  el._hold = text.slice(text.length - held);
+  text = text.slice(0, text.length - held);
+  text.split(CHAT_FENCE).forEach((part, i) => {
+    if (i) {
+      el._fence = !el._fence;
+      el._skip = el._fence;
+      el._span = null;
+    }
+    chatTailText(el, part);
+  });
+}
+
+/** What Python's `send` delivers to a message: append, replay (the text kept in Python, after a rebuild) or end. */
+UI.chatReceive = (el, name, data) => {
+  if (name === "replay") chatTailClear(el);
+  if (name === "append" || name === "replay") chatTail(el, data);
+  else if (name === "end") {
+    chatTailClear(el);
+    chatPaint(el, el._node.p);
+  }
+};
+
 // ---- src/kinds/chat.js
 // Chat: the conversation (scrolls and sticks to the end), messages and the send field.
 // Agent blocks are in chat-blocks.js, the composer triggers in chat-compose.js.
@@ -4258,9 +5790,15 @@ function chatAvatar(p) {
 
 function chatPaint(el, p) {
   const text = el._text;
-  text.innerHTML = p.html || "";
-  text.hidden = !p.text || !!el._editing;
-  enableCopy(text);
+  if (el._html !== (p.html || "")) {
+    // only when the html changed: another prop (meta, name...) must not drop a selection inside the text
+    el._html = p.html || "";
+    text.innerHTML = el._html;
+    chatTailClear(el); // the tail went with the old html
+    enableCopy(text);
+  }
+  const shown = !!(p.text || el._tail);
+  text.hidden = !shown || !!el._editing;
   const status = typeof p.pending === "string" ? p.pending : "";
   el._dots.hidden = !p.pending || !!status;
   el._status.hidden = !status;
@@ -4268,11 +5806,14 @@ function chatPaint(el, p) {
   el.toggleAttribute("data-streaming", !!p.streaming);
   UI.chatExtras.paint(el, p);
   el.setAttribute("aria-busy", String(!!p.pending));
-  el._bubble.hidden = !p.text && !p.pending && !el._editing;
-  el._meta.replaceChildren();
-  if (p.name) el._meta.append(UI.h("span", "ui-chat-name", p.name));
-  if (p.time) el._meta.append(UI.h("span", "ui-chat-time", p.time));
-  el._meta.hidden = !el._meta.firstChild;
+  el._bubble.hidden = !shown && !p.pending && !el._editing;
+  if (el._by !== `${p.name}|${p.time}`) {
+    el._by = `${p.name}|${p.time}`;
+    el._meta.replaceChildren();
+    if (p.name) el._meta.append(UI.h("span", "ui-chat-name", p.name));
+    if (p.time) el._meta.append(UI.h("span", "ui-chat-time", p.time));
+    el._meta.hidden = !el._meta.firstChild;
+  }
 }
 
 /** The bubble becomes a field: Enter confirms (emits the new text), Esc cancels, Shift+Enter breaks the line. */
@@ -4369,6 +5910,7 @@ UI.kind("chat-message", {
     el._dots.append(UI.h("i"), UI.h("i"), UI.h("i"));
     el._status = UI.h("span", "ui-chat-status");
     el._status.setAttribute("role", "status");
+    chatTailClear(el);
     el._bubble.append(el._text, el._dots, el._status);
     el._files = UI.h("div", "ui-chat-chips ui-chat-files");
     el._foot = UI.h("div", "ui-chat-foot");
@@ -4382,8 +5924,11 @@ UI.kind("chat-message", {
     chatBar(el, node);
     return el;
   },
-  update(el, prop, _value, node) {
+  receive: (el, name, data) => UI.chatReceive(el, name, data),
+  mounted: (el) => UI.emit(el._node.id, "ready"), // a streaming message with a key asks for the text it missed
+  update(el, prop, value, node) {
     if (["text", "html", "pending", "name", "time", "streaming", "meta", "attachments"].includes(prop)) {
+      if (prop === "streaming" && !value) chatTailClear(el); // the stream is over: the final html is what stays
       chatPaint(el, node.p);
       return true;
     }
@@ -4425,7 +5970,11 @@ function paintChips(el, p) {
 
 /** Paste image and drop file on the field. On native the drag reaches Python with the real path (`drop`). */
 function wireAttach(el) {
-  const send = (files) => files.length && UI.emit(el._node.id, "attach", chatFiles(files));
+  const send = (files) => {
+    if (!files.length) return;
+    if (UI.webRead.on(el)) UI.webRead.send(el, [...files]);
+    else UI.emit(el._node.id, "attach", chatFiles(files));
+  };
   const carries = (ev) => el._node.p.attachable && [...(ev.dataTransfer?.types || [])].includes("Files");
   el._ta.addEventListener("paste", (ev) => {
     const files = [...(ev.clipboardData?.files || [])];
@@ -4456,7 +6005,12 @@ UI.kind("chat-input", {
     const p = node.p;
     const el = UI.h("div", "ui-chat-input");
     el._chips = UI.h("div", "ui-chat-chips");
-    el._clip = chatButton("Attach file", CHAT_ICONS.clip, () => UI.emit(el._node.id, "pick"), "ui-chat-clip");
+    el._clip = chatButton(
+      "Attach file",
+      CHAT_ICONS.clip,
+      () => (UI.webRead.on(el) ? UI.webRead.pick(el) : UI.emit(el._node.id, "pick")),
+      "ui-chat-clip",
+    );
     const ta = UI.h("textarea", "ui-input-control ui-chat-textarea");
     ta.rows = 1;
     ta.value = p.value ?? "";
@@ -4717,6 +6271,581 @@ UI.kind("appearance", {
     if (![...LOOK_FIELDS, "css"].includes(prop)) return false;
     lookPaint(el, node.p);
     return true;
+  },
+});
+
+// ---- src/kinds/code-editor-hooks.js
+// CodeEditor hooks: hover, completion and go-to-definition ask Python and wait for the answer.
+// A request is an event with an id made here; Python answers with `send(key, "answer", {id, what, result})`, which
+// arrives at `codeAnswer`. One request of each kind is open at a time: a new one cancels the older, and a late
+// answer (after CODE_HOOK_MS, or for an old id) is dropped, so a slow handler never holds typing back.
+
+const CODE_HOOK_MS = 1500; // same as the docstring of `CodeEditor`
+const CODE_KINDS = [
+  "function",
+  "method",
+  "class",
+  "variable",
+  "property",
+  "keyword",
+  "constant",
+  "type",
+  "text",
+  "namespace",
+];
+const CODE_WORD = /[\w$]*/;
+const CODE_WORD_ALL = /^[\w$]*$/;
+
+const codeHas = (el, what) => (el._node.on || []).includes(what);
+
+/** `{line, column}` (from 1) of a character offset. */
+function codeLocate(doc, pos) {
+  const line = doc.lineAt(pos);
+  return { line: line.number, column: pos - line.from + 1 };
+}
+
+/** Emits one event at a time, in order: the text of a change must reach Python before the save or the question. */
+function codeEmit(el, name, data) {
+  el._chain = el._chain.then(() => UI.emit(el._node.id, name, data)).catch(() => {});
+  return el._chain;
+}
+
+function codeAsk(el, what, args) {
+  const open = el._ask.get(what);
+  if (open) open.done(null); // a newer question of the same kind replaces the older
+  return new Promise((resolve) => {
+    const id = ++el._askSeq;
+    const done = (result) => {
+      clearTimeout(timer);
+      if (el._ask.get(what)?.id === id) el._ask.delete(what);
+      resolve(result);
+    };
+    const timer = setTimeout(() => done(null), CODE_HOOK_MS);
+    el._ask.set(what, { id, done });
+    codeEmit(el, what, { id, ...args });
+  });
+}
+
+/** Python's answer (`receive` "answer"). */
+function codeAnswer(el, { id, what, result }) {
+  const open = el._ask.get(what);
+  if (open && open.id === id) open.done(result ?? null);
+}
+
+function codeHover(el) {
+  return window.ArdorCM.hoverTooltip(async (view, pos) => {
+    if (!codeHas(el, "hover")) return null;
+    const text = await codeAsk(el, "hover", codeLocate(view.state.doc, pos));
+    if (typeof text !== "string" || !text) return null;
+    // plain text only: textContent, never HTML
+    return { pos, above: true, create: () => ({ dom: UI.h("div", "ui-code-hover", text) }) };
+  });
+}
+
+function codeOption(item) {
+  const option = { label: String(item.label), apply: item.insert ?? String(item.label) };
+  if (item.detail) option.detail = String(item.detail);
+  if (CODE_KINDS.includes(item.kind)) option.type = item.kind;
+  return option;
+}
+
+async function codeSuggest(el, ctx) {
+  if (!codeHas(el, "complete")) return null;
+  const word = ctx.matchBefore(CODE_WORD);
+  if (!word || (word.from === word.to && !ctx.explicit)) return null;
+  const where = codeLocate(ctx.state.doc, ctx.pos);
+  const items = await codeAsk(el, "complete", { ...where, prefix: ctx.state.sliceDoc(word.from, word.to) });
+  if (ctx.aborted || !Array.isArray(items) || !items.length) return null;
+  return { from: word.from, options: items.map(codeOption), validFor: CODE_WORD_ALL };
+}
+
+/** Ask for the definition of what is at `pos` and move the caret there. */
+function codeDefine(el, view, pos) {
+  if (!codeHas(el, "definition")) return false;
+  codeAsk(el, "definition", codeLocate(view.state.doc, pos)).then((to) => {
+    if (to && el._cm) codeGoto(el, to.line, to.column);
+  });
+  return true;
+}
+
+function codeDefinition(el) {
+  const { EditorView, keymap } = window.ArdorCM;
+  const click = (ev, view) => {
+    if (ev.button !== 0 || !(ev.ctrlKey || ev.metaKey)) return false;
+    const pos = view.posAtCoords({ x: ev.clientX, y: ev.clientY });
+    if (pos == null || !codeDefine(el, view, pos)) return false;
+    ev.preventDefault();
+    return true;
+  };
+  return [
+    keymap.of([{ key: "F12", run: (view) => codeDefine(el, view, view.state.selection.main.head) }]),
+    EditorView.domEventHandlers({ mousedown: click }),
+  ];
+}
+
+/** The extensions of the three hooks; each one answers only if Python gave the editor that handler. */
+function codeHooks(el) {
+  return [
+    codeHover(el),
+    window.ArdorCM.autocompletion({ override: [(ctx) => codeSuggest(el, ctx)] }),
+    codeDefinition(el),
+  ];
+}
+
+UI.codeHooks = { install: codeHooks, answer: codeAnswer };
+
+// ---- src/kinds/code-editor-theme.js
+// CodeEditor look: the app's theme tokens as CodeMirror styles. Colors are CSS variables, so a theme change repaints
+// the editor by itself; the compartment only tells CodeMirror whether the theme is dark (its own defaults need it).
+// The syntax colors are the ones the `Code` component uses (`.tk-*` in content.css).
+
+const codeMix = (token, other = "var(--foreground)") => `color-mix(in oklab, var(${token}) 80%, ${other})`;
+const CODE_INFO_RED = "color-mix(in oklab, var(--info) 55%, var(--destructive))";
+const CODE_COLOR = {
+  string: codeMix("--success"),
+  number: codeMix("--warning"),
+  keyword: `color-mix(in oklab, ${CODE_INFO_RED} 80%, var(--foreground))`,
+  function: codeMix("--info"),
+  attribute: `color-mix(in oklab, color-mix(in oklab, var(--success) 50%, var(--info)) 80%, var(--foreground))`,
+  tag: codeMix("--destructive"),
+  muted: "var(--muted-foreground)",
+};
+
+function codeHighlight() {
+  const { HighlightStyle, tags: t } = window.ArdorCM;
+  const { string, number, keyword, function: fn, attribute, tag, muted } = CODE_COLOR;
+  return HighlightStyle.define([
+    { tag: [t.comment, t.lineComment, t.blockComment, t.docComment], color: muted, fontStyle: "italic" },
+    { tag: [t.string, t.special(t.string), t.regexp, t.character, t.docString], color: string },
+    { tag: [t.number, t.integer, t.float, t.bool, t.null, t.atom], color: number },
+    {
+      tag: [t.keyword, t.controlKeyword, t.operatorKeyword, t.definitionKeyword, t.moduleKeyword, t.modifier, t.self],
+      color: keyword,
+      fontWeight: "600",
+    },
+    {
+      tag: [t.function(t.variableName), t.function(t.propertyName), t.definition(t.function(t.variableName))],
+      color: fn,
+    },
+    { tag: [t.annotation, t.macroName], color: fn, fontStyle: "italic" },
+    { tag: [t.standard(t.variableName), t.standard(t.name), t.tagName], color: tag },
+    { tag: [t.attributeName, t.attributeValue], color: attribute },
+    { tag: [t.typeName, t.className, t.namespace], color: fn },
+    { tag: [t.punctuation, t.bracket, t.separator, t.angleBracket, t.derefOperator], color: muted },
+    { tag: [t.heading, t.strong], fontWeight: "700" },
+    { tag: t.emphasis, fontStyle: "italic" },
+    { tag: [t.link, t.url], color: fn, textDecoration: "underline" },
+    { tag: t.invalid, color: "var(--destructive)" },
+  ]);
+}
+
+const CODE_FIELD = {
+  backgroundColor: "var(--background)",
+  color: "var(--foreground)",
+  border: "1px solid var(--input)",
+  borderRadius: "calc(var(--radius) - 2px)",
+};
+
+function codeChrome() {
+  return {
+    "&": { color: "var(--foreground)", backgroundColor: "var(--background)", height: "100%", fontSize: "0.8125rem" },
+    "&.cm-focused": { outline: "none" },
+    ".cm-scroller": { fontFamily: "var(--font-mono, ui-monospace, monospace)", lineHeight: "1.55" },
+    ".cm-content": { caretColor: "var(--foreground)", padding: "0.5rem 0" },
+    ".cm-cursor, .cm-dropCursor": { borderLeftColor: "var(--foreground)" },
+    ".cm-line": { padding: "0 0.75rem" },
+    "&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground": {
+      background: "color-mix(in oklab, var(--ring) 35%, transparent)",
+    },
+    ".cm-gutters": {
+      backgroundColor: "var(--background)",
+      color: "var(--muted-foreground)",
+      border: "none",
+      borderRight: "1px solid var(--border)",
+    },
+    ".cm-activeLine": { backgroundColor: "color-mix(in oklab, var(--accent) 45%, transparent)" },
+    ".cm-activeLineGutter": {
+      backgroundColor: "color-mix(in oklab, var(--accent) 45%, transparent)",
+      color: "var(--foreground)",
+    },
+    ".cm-placeholder": { color: "var(--muted-foreground)" },
+    "&.cm-focused .cm-matchingBracket": { backgroundColor: "var(--accent)", outline: "1px solid var(--ring)" },
+    ".cm-selectionMatch": { backgroundColor: "color-mix(in oklab, var(--ring) 20%, transparent)" },
+  };
+}
+
+function codePopups() {
+  const box = {
+    backgroundColor: "var(--popover)",
+    color: "var(--popover-foreground)",
+    border: "1px solid var(--border)",
+    borderRadius: "var(--radius)",
+    boxShadow: "0 4px 12px color-mix(in oklab, var(--foreground) 12%, transparent)",
+  };
+  return {
+    ".cm-tooltip": box,
+    ".cm-tooltip.cm-tooltip-autocomplete > ul": { fontFamily: "var(--font-mono, ui-monospace, monospace)" },
+    ".cm-tooltip-autocomplete ul li[aria-selected]": {
+      backgroundColor: "var(--accent)",
+      color: "var(--accent-foreground)",
+    },
+    ".cm-completionDetail": { color: "var(--muted-foreground)", marginLeft: "1em" },
+    ".cm-tooltip-lint": { padding: "0.25rem 0" },
+    ".cm-diagnostic": { padding: "0.25rem 0.75rem", fontSize: "0.8125rem" },
+    ".cm-diagnostic-error": { borderLeftColor: "var(--destructive)" },
+    ".cm-diagnostic-warning": { borderLeftColor: "var(--warning)" },
+    ".cm-diagnostic-info, .cm-diagnostic-hint": { borderLeftColor: "var(--info)" },
+    ".cm-lintRange-error": codeSquiggle("--destructive"),
+    ".cm-lintRange-warning": codeSquiggle("--warning"),
+    ".cm-lintRange-info, .cm-lintRange-hint": codeSquiggle("--info"),
+    ".cm-panels": { ...box, borderRadius: 0, borderLeft: "none", borderRight: "none" },
+    ".cm-panels.cm-panels-top": { borderTop: "none" },
+    ".cm-panels.cm-panels-bottom": { borderBottom: "none" },
+    ".cm-panel.cm-search": { padding: "0.5rem 2rem 0.5rem 0.75rem", fontSize: "0.8125rem" },
+    ".cm-panel.cm-search input.cm-textfield": {
+      ...CODE_FIELD,
+      padding: "0.25rem 0.5rem",
+      margin: "0 0.25rem 0.25rem 0",
+    },
+    ".cm-panel.cm-search input.cm-textfield:focus-visible": { outline: "2px solid var(--ring)", outlineOffset: "-1px" },
+    ".cm-panel.cm-search button.cm-button": {
+      ...CODE_FIELD,
+      backgroundImage: "none",
+      padding: "0.25rem 0.5rem",
+      margin: "0 0.25rem 0.25rem 0",
+      cursor: "pointer",
+    },
+    ".cm-panel.cm-search button.cm-button:hover": {
+      backgroundColor: "var(--accent)",
+      color: "var(--accent-foreground)",
+    },
+    ".cm-panel.cm-search button[name=close]": { color: "var(--muted-foreground)", border: "none" },
+    ".cm-panel.cm-search label": { color: "var(--muted-foreground)", marginRight: "0.5rem" },
+  };
+}
+
+/** A wavy underline in a theme color (CodeMirror's own one is a fixed-color image). */
+function codeSquiggle(token) {
+  return {
+    backgroundImage: "none",
+    textDecoration: `underline wavy var(${token})`,
+    textUnderlineOffset: "3px",
+    paddingBottom: 0,
+  };
+}
+
+const codeIsDark = () => document.documentElement.classList.contains("dark");
+
+/** The static look (one per page) and a function for the compartment that follows light and dark. */
+function codeLook() {
+  const { EditorView, syntaxHighlighting } = window.ArdorCM;
+  return [EditorView.theme({ ...codeChrome(), ...codePopups() }), syntaxHighlighting(codeHighlight())];
+}
+
+const codeDarkness = () => window.ArdorCM.EditorView.darkTheme.of(codeIsDark());
+
+UI.codeTheme = { look: codeLook, dark: codeDarkness };
+
+// ---- src/kinds/code-editor.js
+// CodeEditor on CodeMirror 6, loaded from libs/codemirror only when one is on screen (`window.ArdorCM`).
+// The text is never put in the page as HTML. The theme is in code-editor-theme.js, the hooks in code-editor-hooks.js.
+
+const CODE_CURSOR_MS = 150; // the caret must rest this long before `on_cursor` fires
+const CODE_SELECTED_MAX = 10000; // same as `SELECTED_MAX` in components/code_editor.py
+const CODE_ECHO_MAX = 4; // texts sent and not yet echoed back by Python
+const CODE_LABEL = "Code editor";
+const CODE_SETTINGS = ["readonly", "line_numbers", "wrap", "tab_size", "indent_with_tabs", "placeholder", "label"];
+const codeEditors = new Set(); // elements, for the theme
+let codeRemoteNote = null; // marks a change that came from Python: it is not sent back
+
+const codeNormalize = (text) => (text ?? "").replace(/\r\n?/g, "\n"); // what CodeMirror keeps in a document
+
+function codeLanguage(name) {
+  const make = name && Object.hasOwn(window.ArdorCM.languages, name) ? window.ArdorCM.languages[name] : null;
+  return make ? make() : [];
+}
+
+/** Extensions that depend on the props; one compartment holds them all. */
+function codeSettings(p) {
+  const { EditorState, EditorView, indentUnit, lineNumbers, highlightActiveLineGutter, placeholder } = window.ArdorCM;
+  const size = p.tab_size || 4;
+  return [
+    EditorState.tabSize.of(size),
+    indentUnit.of(p.indent_with_tabs ? "\t" : " ".repeat(size)),
+    EditorState.readOnly.of(!!p.readonly),
+    EditorView.editable.of(!p.readonly),
+    p.line_numbers === false ? [] : [lineNumbers(), highlightActiveLineGutter()],
+    p.wrap ? EditorView.lineWrapping : [],
+    p.placeholder ? placeholder(p.placeholder) : [],
+    EditorView.contentAttributes.of({
+      "aria-label": p.label || CODE_LABEL,
+      "aria-readonly": p.readonly ? "true" : "false",
+    }),
+  ];
+}
+
+/** The character offset of (line, column), kept inside the document. */
+function codePosAt(doc, line, column = 1) {
+  const at = doc.line(Math.min(Math.max(line, 1), doc.lines));
+  return at.from + Math.min(Math.max(column - 1, 0), at.length);
+}
+
+// ---------------------------------------------------------------- text going to Python
+
+function codeFlush(el) {
+  if (!el._timer) return;
+  clearTimeout(el._timer);
+  el._timer = 0;
+  const text = el._cm.view.state.doc.toString();
+  el._echoes.push(text);
+  if (el._echoes.length > CODE_ECHO_MAX) el._echoes.shift();
+  codeEmit(el, "change", text);
+}
+
+function codeCursor(el) {
+  el._cursorTimer = 0;
+  if (!el._cm) return;
+  const { state } = el._cm.view;
+  const { from, to, head } = state.selection.main;
+  const where = codeLocate(state.doc, head);
+  const text = state.sliceDoc(from, Math.min(to, from + CODE_SELECTED_MAX));
+  codeEmit(el, "cursor", { line: where.line, column: where.column, start: from, end: to, text });
+}
+
+function codeChanged(el, update) {
+  const note = codeRemoteNote;
+  if (update.docChanged && !update.transactions.every((tr) => tr.annotation(note))) {
+    clearTimeout(el._timer);
+    el._timer = setTimeout(() => codeFlush(el), el._node.p.debounce || 0);
+  }
+  if ((update.selectionSet || update.docChanged) && codeHas(el, "cursor")) {
+    clearTimeout(el._cursorTimer);
+    el._cursorTimer = setTimeout(() => codeCursor(el), CODE_CURSOR_MS);
+  }
+}
+
+function codeSave(el) {
+  if (!codeHas(el, "save")) return false; // the app's own Ctrl+S, if any, still works
+  codeFlush(el);
+  codeEmit(el, "save", el._cm.view.state.doc.toString());
+  return true;
+}
+
+// ---------------------------------------------------------------- text coming from Python
+
+/** `[from, to, insert]` that turns `old` into `text` changing only the middle (the caret stays where it was). */
+function codeSpan(old, text) {
+  const high = (c) => c >= 0xd800 && c <= 0xdbff;
+  const low = (c) => c >= 0xdc00 && c <= 0xdfff;
+  const max = Math.min(old.length, text.length);
+  let a = 0;
+  while (a < max && old.charCodeAt(a) === text.charCodeAt(a)) a++;
+  if (a && high(old.charCodeAt(a - 1))) a--; // not between the halves of a surrogate pair
+  let b = 0;
+  while (b < max - a && old.charCodeAt(old.length - 1 - b) === text.charCodeAt(text.length - 1 - b)) b++;
+  if (b && low(old.charCodeAt(old.length - b))) b--;
+  return [a, old.length - b, text.slice(a, text.length - b)];
+}
+
+/** The `value` prop changed. Python's echo of the text the editor sent changes nothing: the caret and the undo
+ *  history stay. A text that really differs replaces the document in one transaction. */
+function codeSetValue(el, value) {
+  if (!el._cm || el._timer) return; // not started (it reads the prop) or typed since: this patch is older
+  const text = codeNormalize(value);
+  const at = el._echoes.indexOf(text);
+  if (at >= 0) {
+    el._echoes.splice(0, at + 1);
+    return;
+  }
+  const { view } = el._cm;
+  const old = view.state.doc.toString();
+  if (old === text) return;
+  const [from, to, insert] = codeSpan(old, text);
+  el._echoes = [];
+  view.dispatch({ changes: { from, to, insert }, annotations: codeRemoteNote.of(true) });
+}
+
+function codeMarks(el, items) {
+  const { state } = el._cm.view;
+  return (items || []).map((d) => {
+    const from = codePosAt(state.doc, d.line, d.column);
+    const end = d.end_line ? codePosAt(state.doc, d.end_line, d.end_column || 1) : state.doc.lineAt(from).to;
+    return {
+      from,
+      to: Math.max(end, Math.min(from + 1, state.doc.length)),
+      severity: d.severity,
+      message: d.message,
+      source: d.source,
+    };
+  });
+}
+
+function codeMark(el, items) {
+  const { view } = el._cm;
+  view.dispatch(window.ArdorCM.setDiagnostics(view.state, codeMarks(el, items)));
+}
+
+// ---------------------------------------------------------------- Python's messages: goto, select, focus
+
+function codeGoto(el, line, column) {
+  const { view } = el._cm;
+  const pos = codePosAt(view.state.doc, line, column);
+  view.dispatch({
+    selection: { anchor: pos },
+    effects: window.ArdorCM.EditorView.scrollIntoView(pos, { y: "center" }),
+  });
+  view.focus();
+}
+
+function codeSelect(el, d) {
+  const { view } = el._cm;
+  const anchor = codePosAt(view.state.doc, d.start_line, d.start_col);
+  const head = codePosAt(view.state.doc, d.end_line, d.end_col);
+  view.dispatch({
+    selection: { anchor, head },
+    effects: window.ArdorCM.EditorView.scrollIntoView(head, { y: "center" }),
+  });
+  view.focus();
+}
+
+function codeReceive(el, name, data) {
+  if (name === "answer") return UI.codeHooks.answer(el, data);
+  if (!el._cm) {
+    el._early.push([name, data]); // the lib is still loading
+    return undefined;
+  }
+  if (name === "goto") codeGoto(el, data.line, data.column);
+  else if (name === "select") codeSelect(el, data);
+  else if (name === "focus") el._cm.view.focus();
+  return undefined;
+}
+
+// ---------------------------------------------------------------- keys
+
+function codeKeys(el) {
+  const { Prec, keymap, indentMore, indentLess, indentUnit } = window.ArdorCM;
+  const tab = (view) => {
+    if (view.state.selection.ranges.some((r) => !r.empty)) return indentMore(view);
+    view.dispatch({
+      ...view.state.replaceSelection(view.state.facet(indentUnit)),
+      scrollIntoView: true,
+      userEvent: "input",
+    });
+    return true;
+  };
+  return Prec.high(
+    keymap.of([
+      { key: "Mod-s", run: () => codeSave(el), preventDefault: true },
+      { key: "Tab", run: tab, shift: indentLess },
+    ]),
+  );
+}
+
+function codeBasics() {
+  const cm = window.ArdorCM;
+  return [
+    cm.history(),
+    cm.drawSelection(),
+    cm.highlightSpecialChars(),
+    cm.indentOnInput(),
+    cm.bracketMatching(),
+    cm.closeBrackets(),
+    cm.highlightActiveLine(),
+    cm.highlightSelectionMatches(),
+    cm.search({ top: true }),
+    cm.lintGutter(),
+    cm.keymap.of([
+      ...cm.closeBracketsKeymap,
+      ...cm.defaultKeymap,
+      ...cm.searchKeymap,
+      ...cm.historyKeymap,
+      ...cm.completionKeymap,
+      ...cm.lintKeymap,
+    ]),
+  ];
+}
+
+// ---------------------------------------------------------------- start and stop
+
+function codeStart(el) {
+  if (el._dead) return;
+  const cm = window.ArdorCM;
+  const p = el._node.p;
+  codeRemoteNote ??= cm.Annotation.define();
+  const parts = { lang: new cm.Compartment(), set: new cm.Compartment(), dark: new cm.Compartment() };
+  const view = new cm.EditorView({
+    parent: el,
+    state: cm.EditorState.create({
+      doc: codeNormalize(p.value),
+      extensions: [
+        codeKeys(el),
+        codeBasics(),
+        UI.codeHooks.install(el),
+        UI.codeTheme.look(),
+        parts.dark.of(UI.codeTheme.dark()),
+        parts.lang.of(codeLanguage(p.language)),
+        parts.set.of(codeSettings(p)),
+        cm.EditorView.updateListener.of((update) => codeChanged(el, update)),
+        cm.EditorView.domEventHandlers({ blur: () => codeFlush(el) }),
+      ],
+    }),
+  });
+  el._cm = { view, ...parts };
+  if (p.diagnostics) codeMark(el, p.diagnostics);
+  for (const [name, data] of el._early.splice(0)) codeReceive(el, name, data);
+}
+
+const codeSetTheme = UI.setTheme;
+UI.setTheme = (mode) => {
+  codeSetTheme(mode);
+  for (const el of codeEditors) el._cm?.view.dispatch({ effects: el._cm.dark.reconfigure(UI.codeTheme.dark()) });
+};
+
+UI.kind("code-editor", {
+  leaf: true,
+  create(node) {
+    const el = UI.h("div", "ui-code-editor");
+    Object.assign(el, {
+      _timer: 0,
+      _cursorTimer: 0,
+      _echoes: [],
+      _early: [],
+      _chain: Promise.resolve(),
+      _ask: new Map(),
+    });
+    el._askSeq = 0;
+    el.style.height = node.p.height || "";
+    // a key the editor handled (CodeMirror calls preventDefault) is not for the app's shortcuts or the palette
+    el.addEventListener("keydown", (ev) => ev.defaultPrevented && ev.stopPropagation());
+    codeEditors.add(el);
+    UI.load("codemirror")
+      .then(() => codeStart(el))
+      .catch((err) => el.append(UI.h("p", "ui-code-editor-error", err.message)));
+    return el;
+  },
+  receive: codeReceive,
+  update(el, prop, value, node) {
+    if (prop === "height") el.style.height = value || "";
+    else if (prop === "debounce") return true;
+    else if (!el._cm)
+      return true; // not started: `codeStart` reads the props
+    else if (prop === "value") codeSetValue(el, value);
+    else if (prop === "language") el._cm.view.dispatch({ effects: el._cm.lang.reconfigure(codeLanguage(value)) });
+    else if (prop === "diagnostics") codeMark(el, value);
+    else if (CODE_SETTINGS.includes(prop))
+      el._cm.view.dispatch({ effects: el._cm.set.reconfigure(codeSettings(node.p)) });
+    else return false;
+    return true;
+  },
+  removed(el) {
+    el._dead = true;
+    if (el._cm) codeFlush(el);
+    clearTimeout(el._timer);
+    clearTimeout(el._cursorTimer);
+    for (const open of [...el._ask.values()]) open.done(null);
+    el._cm?.view.destroy();
+    el._cm = null;
+    codeEditors.delete(el);
   },
 });
 
@@ -6093,9 +8222,13 @@ function dataTreeVisible(st) {
   return out;
 }
 
+function dataTreeKids(item) {
+  return (item.children || []).length > 0 || item.lazy === true;
+}
+
 function dataTreeRow(_el, st, key, entry) {
   const item = entry.item;
-  const hasKids = (item.children || []).length > 0;
+  const hasKids = dataTreeKids(item);
   const open = st.expanded.has(key);
   const row = UI.h("div", "ui-tree-item");
   row.dataset.key = key;
@@ -6110,7 +8243,18 @@ function dataTreeRow(_el, st, key, entry) {
     ? UI.glyph("span", "ui-tree-caret", open ? "down" : "right", 14)
     : UI.h("span", "ui-tree-caret");
   caret.setAttribute("aria-hidden", "true");
-  row.append(caret, UI.h("span", "ui-tree-label", item.label || ""));
+  row.append(caret);
+  if (item.icon) row.append(UI.icon(item.icon, 14));
+  row.append(UI.h("span", "ui-tree-label", item.label || ""));
+  if (hasKids && open && item.loading) row.setAttribute("aria-busy", "true");
+  return row;
+}
+
+function dataTreeLoadingRow(entry) {
+  const row = UI.h("div", "ui-tree-item ui-tree-loading");
+  row.setAttribute("aria-hidden", "true");
+  row.style.setProperty("--level", String(entry.level));
+  row.append(UI.h("span", "ui-tree-caret"), UI.h("span", "ui-spinner"));
   return row;
 }
 
@@ -6119,7 +8263,11 @@ function dataTreeRender(el, st) {
   const visible = dataTreeVisible(st);
   if (st.active == null || !visible.includes(st.active)) st.active = visible[0] || null;
   el.replaceChildren();
-  for (const key of visible) el.append(dataTreeRow(el, st, key, st.index.get(key)));
+  for (const key of visible) {
+    const entry = st.index.get(key);
+    el.append(dataTreeRow(el, st, key, entry));
+    if (entry.item.loading && st.expanded.has(key)) el.append(dataTreeLoadingRow(entry));
+  }
   if (hadFocus && st.active) {
     const cur = [...el.children].find((row) => row.dataset.key === st.active);
     cur?.focus();
@@ -6176,7 +8324,7 @@ UI.kind("tree", {
       const key = row.dataset.key;
       const entry = st.index.get(key);
       if (!entry) return;
-      const hasKids = (entry.item.children || []).length > 0;
+      const hasKids = dataTreeKids(entry.item);
       if (ev.target.closest(".ui-tree-caret") && hasKids) dataTreeToggle(el, st, key, !st.expanded.has(key));
       else dataTreeSelect(el, st, key);
       const cur = [...el.children].find((item) => item.dataset.key === key);
@@ -6190,7 +8338,7 @@ UI.kind("tree", {
       if (!entry) return;
       const visible = dataTreeVisible(st);
       const at = visible.indexOf(key);
-      const hasKids = (entry.item.children || []).length > 0;
+      const hasKids = dataTreeKids(entry.item);
       const open = st.expanded.has(key);
       let handled = true;
       if (ev.key === "ArrowDown") dataTreeMove(el, st, visible[Math.min(visible.length - 1, at + 1)]);
@@ -6214,7 +8362,10 @@ UI.kind("tree", {
   },
   update(el, prop, value) {
     const st = el._tree;
-    if (prop === "expanded") {
+    if (prop === "nodes") {
+      st.index = dataTreeIndex(value || []);
+      dataTreeRender(el, st);
+    } else if (prop === "expanded") {
       st.expanded = new Set((value || []).map(String));
       dataTreeRender(el, st);
     } else if (prop === "selected") {
@@ -7307,7 +9458,7 @@ function wireFileDrop(el) {
   el.addEventListener("dragover", (ev) => {
     if (!carriesFiles(ev) || el.disabled) return;
     ev.preventDefault(); // without this the browser does not fire `drop`
-    ev.dataTransfer.dropEffect = DROP_NATIVE ? "copy" : "none";
+    ev.dataTransfer.dropEffect = DROP_NATIVE || UI.webRead.on(el) ? "copy" : "none";
     if (!el.hasAttribute("data-over")) setOver(true);
   });
   el.addEventListener("dragleave", () => setOver(false));
@@ -7315,8 +9466,9 @@ function wireFileDrop(el) {
     if (!carriesFiles(ev)) return;
     ev.preventDefault();
     setOver(false);
-    if (!DROP_NATIVE)
-      UI.toast({ text: "Dropping a file only works in the native app", description: "Click to choose." });
+    if (DROP_NATIVE || el.disabled) return;
+    if (UI.webRead.on(el)) UI.webRead.send(el, [...ev.dataTransfer.files]);
+    else UI.toast({ text: "Dropping a file only works in the native app", description: "Click to choose." });
   });
 }
 
@@ -7331,7 +9483,7 @@ UI.kind("file-drop", {
     el._desc = UI.h("span", "ui-file-drop-desc");
     el.append(icon, el._title, el._desc);
     paintFileDrop(el, node.p);
-    el.addEventListener("click", () => UI.emit(el._node.id, "click"));
+    el.addEventListener("click", () => (UI.webRead.on(el) ? UI.webRead.pick(el) : UI.emit(el._node.id, "click")));
     wireFileDrop(el);
     return el;
   },
@@ -10216,7 +12368,8 @@ function gridPaint(cell, col, v) {
   } else if (col.type === "select" && v) kids.push(gridBadge(col, v));
   else if (col.type === "multi" && v?.length) kids.push(...v.map((o) => gridBadge(col, o)));
   else if (col.type === "number" && v != null) {
-    kids.push(UI.h("span", "ui-grid-text", v.toLocaleString("pt-BR", { maximumFractionDigits: 10 })));
+    const money = col.format === "money" ? { style: "currency", currency: "BRL" } : { maximumFractionDigits: 10 };
+    kids.push(UI.h("span", "ui-grid-text", v.toLocaleString("pt-BR", money)));
   } else if (v != null && v !== "" && col.type !== "select" && col.type !== "multi") {
     kids.push(UI.h("span", col.type === "url" ? "ui-grid-text ui-grid-link" : "ui-grid-text", gridText(col, v)));
   }
@@ -10553,8 +12706,20 @@ function gridEmitColumns(el) {
   UI.emit(
     el._node.id,
     "columns",
-    el._cols.map((c) => [c.key, el._w[c.key] != null ? Math.round(el._w[c.key]) : (c.width ?? null)]),
+    el._cols.map((c) => {
+      if (el._w[c.key] != null) return [c.key, Math.round(el._w[c.key])];
+      return [c.key, el._reset.has(c.key) ? null : (c.width ?? null)];
+    }),
   );
+}
+
+// Double click on the edge of a column: back to the width Python gave it (emitted as null, "no width of its own").
+function gridResizeReset(el, col, ev) {
+  ev.preventDefault();
+  delete el._w[col.key];
+  el._reset.add(col.key);
+  el._table.style.setProperty("--gcols", gridTemplate(el));
+  gridEmitColumns(el);
 }
 
 function gridResizeStart(el, col, ev) {
@@ -10565,6 +12730,7 @@ function gridResizeStart(el, col, ev) {
   const handle = ev.currentTarget;
   handle.setPointerCapture(ev.pointerId);
   const move = (e) => {
+    el._reset.delete(col.key);
     el._w[col.key] = Math.max(GRID_MIN_COL, w0 + e.clientX - x0);
     el._table.style.setProperty("--gcols", gridTemplate(el));
   };
@@ -10638,6 +12804,7 @@ function gridHeadCell(el, col, c) {
   const grip = UI.h("span", "ui-grid-resize");
   grip.setAttribute("aria-hidden", "true");
   grip.addEventListener("pointerdown", (ev) => gridResizeStart(el, col, ev));
+  grip.addEventListener("dblclick", (ev) => gridResizeReset(el, col, ev));
   cell.append(grip);
   return cell;
 }
@@ -10702,7 +12869,7 @@ function gridRowEl(el, row, r) {
   check.append(box);
   rowEl.append(check);
   const cells = el._cols.map((col, c) => {
-    const cell = UI.h("div", `ui-grid-cell type-${col.type}`);
+    const cell = UI.h("div", `ui-grid-cell type-${col.type}${col.align ? ` align-${col.align}` : ""}`);
     cell.setAttribute("role", "gridcell");
     cell.setAttribute("aria-colindex", String(c + 2));
     cell.setAttribute("aria-selected", "false");
@@ -11097,6 +13264,7 @@ function gridMake(node) {
     _rows: gridClone(node.p.rows),
     _checked: new Set(),
     _w: {},
+    _reset: new Set(),
     _order: null,
     _editing: null,
     _cur: null,
@@ -11152,6 +13320,7 @@ UI.kind("datagrid", {
       if ((el._node.on || []).includes("columns")) {
         el._order = null;
         el._w = {};
+        el._reset.clear();
       }
       gridRender(el);
     } else return prop === "add_icon";
@@ -11817,9 +13986,9 @@ UI.kind("fit", {
 });
 
 // ---- src/kinds/md-editor-keys.js
-// MarkdownEditor, editing: the toolbar actions, the shortcuts and the help with lists. Every change goes through
-// `execCommand("insertText")`, so the native undo of the textarea keeps working; the textarea stays the only place
-// the text lives. Shortcuts: later numbers of a list are not renumbered (the preview numbers by itself).
+// MarkdownEditor, editing: the toolbar actions, the shortcuts and the help with lists. They work on a text model (see
+// md-model.js: `value`, `selectionStart`, `selectionEnd`, `readOnly` and `edit(from, to, text, a, b)`), so the textarea
+// and the live view share them. Shortcuts: later numbers of a list are not renumbered (the preview numbers by itself).
 
 const MD_INDENT = "  ";
 const MD_URL = /^https?:\/\/[^\s()]+$/i;
@@ -11834,22 +14003,9 @@ const MD_TOGGLE = {
   task: { is: (l) => /^[ \t]*[-*+][ \t]+\[[ xX]\][ \t]/.test(l), add: () => "- [ ] " },
 };
 
-/** Replaces `from..to` with `text` through the editing history, then selects `a..b` (the caret when `b` is left out). */
-function mdEdit(ta, from, to, text, a = from + text.length, b = a) {
-  ta.focus();
-  ta.setSelectionRange(from, to);
-  const done = text ? document.execCommand("insertText", false, text) : document.execCommand("delete");
-  if (!done) {
-    ta.setRangeText(text, from, to, "end");
-    ta.dispatchEvent(new Event("input", { bubbles: true }));
-  }
-  ta.setSelectionRange(a, b);
-  ta.dispatchEvent(new Event("mdcaret"));
-}
-
 /** Start of the first and end of the last line the selection touches. */
-function mdLines(ta) {
-  const { selectionStart: a, selectionEnd: b, value } = ta;
+function mdLines(m) {
+  const { selectionStart: a, selectionEnd: b, value } = m;
   const from = a ? value.lastIndexOf("\n", a - 1) + 1 : 0;
   const to = value.indexOf("\n", b > a && value[b - 1] === "\n" ? b - 1 : b);
   return [from, to < 0 ? value.length : to];
@@ -11859,80 +14015,80 @@ const mdIndent = (line) => /^[ \t]*/.exec(line)[0];
 const mdUnlist = (line) =>
   line.slice(mdIndent(line).length).replace(/^(?:[-*+]|\d{1,9}[.)])[ \t]+(?:\[[ xX]\][ \t]+)?/, "");
 
-function mdWrap(ta, mark) {
-  const { selectionStart: a, selectionEnd: b, value } = ta;
+function mdWrap(m, mark) {
+  const { selectionStart: a, selectionEnd: b, value } = m;
   const n = mark.length;
   const sel = value.slice(a, b);
   const around =
     a >= n && value.slice(a - n, a) === mark && value.slice(b, b + n) === mark && !(n === 1 && value[a - 2] === mark);
-  if (around) return mdEdit(ta, a - n, b + n, sel, a - n, b - n);
+  if (around) return m.edit(a - n, b + n, sel, a - n, b - n);
   if (sel.length > 2 * n && sel.startsWith(mark) && sel.endsWith(mark)) {
-    return mdEdit(ta, a, b, sel.slice(n, -n), a, b - 2 * n);
+    return m.edit(a, b, sel.slice(n, -n), a, b - 2 * n);
   }
-  mdEdit(ta, a, b, mark + sel + mark, a + n, b + n);
+  m.edit(a, b, mark + sel + mark, a + n, b + n);
 }
 
 /** `[selection](url)`: the url is selected to be typed over; pasted (`pasted`) it stays and the caret goes after. */
-function mdLink(ta, url = "url", pasted = false) {
-  const { selectionStart: a, selectionEnd: b, value } = ta;
+function mdLink(m, url = "url", pasted = false) {
+  const { selectionStart: a, selectionEnd: b, value } = m;
   const sel = value.slice(a, b);
   const at = a + sel.length + 3;
   const end = at + url.length + 1;
   const [x, y] = pasted ? [end, end] : sel ? [at, at + url.length] : [a + 1, a + 1];
-  mdEdit(ta, a, b, `[${sel}](${url})`, x, y);
+  m.edit(a, b, `[${sel}](${url})`, x, y);
 }
 
 /** The lines the selection touches, with `change(line)` applied to each. */
-function mdMapLines(ta, change) {
-  const [from, to] = mdLines(ta);
-  const text = ta.value
+function mdMapLines(m, change) {
+  const [from, to] = mdLines(m);
+  const text = m.value
     .slice(from, to)
     .split("\n")
     .map((line) => change(line))
     .join("\n");
-  const collapsed = ta.selectionStart === ta.selectionEnd;
-  mdEdit(ta, from, to, text, collapsed ? from + text.length : from, from + text.length);
+  const collapsed = m.selectionStart === m.selectionEnd;
+  m.edit(from, to, text, collapsed ? from + text.length : from, from + text.length);
 }
 
-function mdPrefix(ta, kind) {
-  const [from, to] = mdLines(ta);
-  const lines = ta.value.slice(from, to).split("\n");
+function mdPrefix(m, kind) {
+  const [from, to] = mdLines(m);
+  const lines = m.value.slice(from, to).split("\n");
   const live = (l) => l.trim() || lines.length === 1;
   if (kind === "heading") {
     const level = /^#{1,6}(?=[ \t])/.exec(lines[0])?.[0].length ?? 0;
     const next = level >= 3 ? 0 : level + 1; // cycles H1, H2, H3, plain
-    return mdMapLines(ta, (l) =>
+    return mdMapLines(m, (l) =>
       live(l) ? `${next ? `${"#".repeat(next)} ` : ""}${l.replace(/^#{1,6}[ \t]+/, "")}` : l,
     );
   }
   if (kind === "quote") {
     const off = lines.filter(live).every((l) => /^>/.test(l));
-    return mdMapLines(ta, (l) => (!live(l) ? l : off ? l.replace(/^>[ \t]?/, "") : `> ${l}`));
+    return mdMapLines(m, (l) => (!live(l) ? l : off ? l.replace(/^>[ \t]?/, "") : `> ${l}`));
   }
   const spec = MD_TOGGLE[kind];
   const off = lines.filter(live).every(spec.is);
   let n = 0;
-  mdMapLines(ta, (l) => (!live(l) ? l : mdIndent(l) + (off ? "" : spec.add(n++)) + mdUnlist(l)));
+  mdMapLines(m, (l) => (!live(l) ? l : mdIndent(l) + (off ? "" : spec.add(n++)) + mdUnlist(l)));
 }
 
-function mdFence(ta) {
-  const [from, to] = mdLines(ta);
-  const body = ta.value.slice(from, to);
-  mdEdit(ta, from, to, `\`\`\`\n${body}\n\`\`\``, from + 4, from + 4 + body.length);
+function mdFence(m) {
+  const [from, to] = mdLines(m);
+  const body = m.value.slice(from, to);
+  m.edit(from, to, `\`\`\`\n${body}\n\`\`\``, from + 4, from + 4 + body.length);
 }
 
-function mdAct(ta, name) {
-  if (ta.readOnly) return;
-  if (MD_WRAP[name]) mdWrap(ta, MD_WRAP[name]);
-  else if (name === "link") mdLink(ta);
-  else if (name === "codeblock") mdFence(ta);
-  else mdPrefix(ta, name);
+function mdAct(m, name) {
+  if (m.readOnly) return;
+  if (MD_WRAP[name]) mdWrap(m, MD_WRAP[name]);
+  else if (name === "link") mdLink(m);
+  else if (name === "codeblock") mdFence(m);
+  else mdPrefix(m, name);
 }
 
 /** Enter in a list, task or quote line: the next line starts with the same marker; an empty item ends the list. */
-function mdEnter(ta) {
-  const { selectionStart: at, value } = ta;
-  if (at !== ta.selectionEnd) return false;
+function mdEnter(m) {
+  const { selectionStart: at, value } = m;
+  if (at !== m.selectionEnd) return false;
   const from = value.lastIndexOf("\n", at - 1) + 1;
   const head = value.slice(from, at);
   const quote = /^[ \t]*(?:>[ \t]?)+/.exec(head);
@@ -11940,56 +14096,58 @@ function mdEnter(ta) {
   const marker = quote?.[0] ?? item?.[0];
   if (!marker || head.length < marker.length || (value[at] ?? "\n") !== "\n") return false;
   if (head.length === marker.length)
-    mdEdit(ta, from, at, ""); // an empty item ends the list
+    m.edit(from, at, ""); // an empty item ends the list
   else {
     const dot = item?.[2] ? `${Number(item[2]) + 1}${item[3]}` : marker.trim().charAt(0);
-    mdEdit(ta, at, at, `\n${quote ? marker : `${item[1]}${dot} ${item[4] ? "[ ] " : ""}`}`);
+    m.edit(at, at, `\n${quote ? marker : `${item[1]}${dot} ${item[4] ? "[ ] " : ""}`}`);
   }
   return true;
 }
 
 /** Tab and Shift+Tab on list items indent and outdent them; elsewhere Tab keeps moving the focus. */
-function mdTab(ta, back) {
-  const [from, to] = mdLines(ta);
-  const lines = ta.value.slice(from, to).split("\n");
+function mdTab(m, back) {
+  const [from, to] = mdLines(m);
+  const lines = m.value.slice(from, to).split("\n");
   if (!lines.every((l) => MD_LIST_ITEM.test(l))) return false;
   const change = (l) => (back ? l.replace(/^(?: {1,2}|\t)/, "") : MD_INDENT + l);
   const out = lines.map(change);
   if (out.every((l, i) => l === lines[i])) return false;
   const first = out[0].length - lines[0].length;
   const total = out.join("\n").length - (to - from);
-  const { selectionStart: a, selectionEnd: b } = ta;
-  mdEdit(ta, from, to, out.join("\n"), Math.max(from, a + first), b + total);
+  const { selectionStart: a, selectionEnd: b } = m;
+  m.edit(from, to, out.join("\n"), Math.max(from, a + first), b + total);
   return true;
 }
 
 /** A URL pasted over selected text makes it a link. */
-function mdPaste(ta, ev) {
+function mdPaste(m, ev) {
   const text = ev.clipboardData?.getData("text/plain")?.trim();
-  if (ta.readOnly || !text || !MD_URL.test(text) || ta.selectionStart === ta.selectionEnd) return;
+  if (m.readOnly || !text || !MD_URL.test(text) || m.selectionStart === m.selectionEnd) return;
   ev.preventDefault();
-  mdLink(ta, text, true);
+  mdLink(m, text, true);
 }
 
-function mdKey(ta, ev) {
-  if (ta.readOnly || ev.isComposing) return;
+function mdKey(m, ev) {
+  if (m.readOnly || ev.isComposing) return;
   const mod = ev.ctrlKey || ev.metaKey;
   const bare = !mod && !ev.altKey;
   let done = false;
   if (mod && !ev.altKey && !ev.shiftKey && MD_KEYS[ev.key.toLowerCase()]) {
-    mdAct(ta, MD_KEYS[ev.key.toLowerCase()]);
+    mdAct(m, MD_KEYS[ev.key.toLowerCase()]);
+    if (ev.key.toLowerCase() === "k") ev.stopPropagation(); // the link only: not the app's Ctrl+K or the palette
     done = true;
-  } else if (bare && ev.key === "Enter" && !ev.shiftKey) done = mdEnter(ta);
-  else if (bare && ev.key === "Tab") done = mdTab(ta, ev.shiftKey);
+  } else if (bare && ev.key === "Enter" && !ev.shiftKey) done = mdEnter(m);
+  else if (bare && ev.key === "Tab") done = mdTab(m, ev.shiftKey);
   if (done) ev.preventDefault();
 }
 
 UI.mdEdit = { act: mdAct, key: mdKey, paste: mdPaste };
 
 // ---- src/kinds/md-editor.js
-// MarkdownEditor: the text lives in a `<textarea>` with transparent text; a mirror behind it (md-tokens.js) draws the
-// same characters with the Markdown syntax in classes. Caret, selection, IME, undo and spellcheck stay native. The
-// preview HTML comes from Python (`render_markdown`). Typing goes through the `typing` helper of the other fields.
+// MarkdownEditor: "source" and "split" keep the text in a `<textarea>` with transparent text; a mirror behind it
+// (md-tokens.js) draws the same characters with the Markdown syntax in classes. Caret, selection, IME, undo and
+// spellcheck stay native. "live" is a `contenteditable` with one element per line (md-live.js). The preview HTML comes
+// from Python (`render_markdown`). Typing goes through the `typing` helper of the other fields: one for both views.
 
 const MD_MODES = [
   ["live", "Live"],
@@ -12019,7 +14177,7 @@ function mdButton(label, text) {
   btn.type = "button";
   btn.title = label;
   btn.setAttribute("aria-label", label);
-  btn.addEventListener("pointerdown", (ev) => ev.preventDefault()); // the textarea keeps the focus and the selection
+  btn.addEventListener("pointerdown", (ev) => ev.preventDefault()); // the editor keeps the focus and the selection
   return btn;
 }
 
@@ -12031,7 +14189,7 @@ function mdToolbar(el) {
     const btn = mdButton(label);
     btn.classList.add("icon-only");
     btn.append(UI.icon(el._node.p.icons[name], 16));
-    btn.addEventListener("click", () => UI.mdEdit.act(el._ta, name));
+    btn.addEventListener("click", () => UI.mdEdit.act(mdModel(el), name));
     return btn;
   });
   fmt.append(...el._tools);
@@ -12070,8 +14228,29 @@ function mdRoving(el, active) {
   for (const btn of el._bar.querySelectorAll("button")) btn.tabIndex = btn === (active || all[0]) ? 0 : -1;
 }
 
+/** The text model that has the view on screen. */
+const mdModel = (el) => (el.dataset.mode === "live" ? el._live : el._tam);
+
+/** The text and the selection go to the editor that shows next (live and the textarea views are two editors). */
+function mdHandOver(el, mode) {
+  const was = el.dataset.mode;
+  if (!was || (was === "live") === (mode === "live")) return;
+  const from = mdModel(el);
+  const [a, b] = [from.selectionStart, from.selectionEnd];
+  el._typing.flush();
+  if (mode === "live") {
+    el._live.setText(from.value);
+    el._live.sel = [a, b];
+  } else {
+    el._ta.value = from.value;
+    el._ta.setSelectionRange(a, b);
+    mdPaint(el);
+  }
+}
+
 function mdSetMode(el, mode, emit) {
   if (el.dataset.mode === mode) return;
+  mdHandOver(el, mode);
   el.dataset.mode = mode;
   mdSplit(el, el._percent);
   for (const btn of el._modes) btn.setAttribute("aria-pressed", String(btn.dataset.mode === mode));
@@ -12082,19 +14261,7 @@ function mdSetMode(el, mode, emit) {
 // ---------------------------------------------------------------- mirror and preview
 
 function mdPaint(el) {
-  el._lines = UI.mdTokens.mdMirror(el._mirror, el._ta.value);
-  el._cur = null;
-  mdCaret(el);
-}
-
-/** Marks the line with the caret: the markers of the others are dimmer in the live view. */
-function mdCaret(el) {
-  const { selectionStart: at, value } = el._ta;
-  const line = document.activeElement === el._ta ? value.slice(0, at).split("\n").length - 1 : -1;
-  if (line === el._cur) return;
-  el._lines[el._cur]?.classList.remove("cur");
-  el._lines[line]?.classList.add("cur");
-  el._cur = line;
+  UI.mdTokens.mdMirror(el._mirror, el._ta.value);
 }
 
 function mdPreview(el, html) {
@@ -12113,7 +14280,9 @@ function mdSyncScroll(el, from, to) {
   if (Math.abs(goal - to.scrollTop) > 1) to.scrollTop = goal;
 }
 
+/** A text from Python in the view on screen; the caret stays where it was, as far as the new text goes. */
 function mdSetText(el, text) {
+  if (el.dataset.mode === "live") return el._live.replaceAll(text);
   const ta = el._ta;
   const at = Math.min(ta.selectionStart, text.length);
   ta.value = text;
@@ -12163,34 +14332,71 @@ function mdHandle(el) {
 
 // ---------------------------------------------------------------- the kind
 
-function mdTextarea(el, node) {
+function mdTextarea(el) {
   const ta = UI.h("textarea", "ui-mdedit-ta");
   ta.spellcheck = true;
-  const out = typing(ta, node, (v) => UI.emit(el._node.id, "change", v));
-  ta._typing = out;
+  el._tam = UI.md.textareaModel(ta);
   ta.addEventListener("input", () => {
     mdPaint(el);
-    out.schedule();
+    el._typing.schedule();
   });
   ta.addEventListener("scroll", () => {
     el._mirror.scrollTop = ta.scrollTop;
     mdSyncScroll(el, ta, el._preview);
   });
-  ta.addEventListener("keydown", (ev) => UI.mdEdit.key(ta, ev));
-  ta.addEventListener("paste", (ev) => UI.mdEdit.paste(ta, ev));
-  for (const name of ["keyup", "pointerup", "focus", "blur", "mdcaret"]) ta.addEventListener(name, () => mdCaret(el));
+  ta.addEventListener("keydown", (ev) => UI.mdEdit.key(el._tam, ev));
+  ta.addEventListener("paste", (ev) => UI.mdEdit.paste(el._tam, ev));
   return ta;
+}
+
+function mdLive(el) {
+  const live = UI.md.live("Markdown editor");
+  live.onEdit = () => el._typing.schedule();
+  UI.md.wire(live);
+  return live;
+}
+
+/** One `typing` helper (debounce, echoes) for the two editors: it reads the text of the one on screen. */
+function mdTyping(el, node) {
+  const control = {
+    get value() {
+      return mdModel(el).value;
+    },
+    addEventListener: (name, fn) => {
+      el._ta.addEventListener(name, fn);
+      el._live.addEventListener(name, fn);
+    },
+  };
+  el._ctl = control;
+  return typing(control, node, (v) => UI.emit(el._node.id, "change", v));
+}
+
+function mdPlaceholder(el, text) {
+  el._ta.placeholder = text || "";
+  el._live.box.dataset.placeholder = text || "";
+}
+
+function mdReadonly(el, on) {
+  el._ta.readOnly = !!on;
+  el._live.setReadOnly(!!on);
+  el._fmt.hidden = !!on;
+}
+
+function mdLabel(el, text) {
+  const label = text || "Markdown editor";
+  el._ta.setAttribute("aria-label", label);
+  el._live.box.setAttribute("aria-label", label);
+  el._bar.setAttribute("aria-label", `${label} toolbar`);
 }
 
 function mdApply(el, p) {
   const ta = el._ta;
   ta.value = p.value ?? "";
-  ta.placeholder = p.placeholder || "";
-  ta.readOnly = !!p.readonly;
-  ta.setAttribute("aria-label", p.label || "Markdown editor");
-  el._bar.setAttribute("aria-label", `${p.label || "Markdown editor"} toolbar`);
+  el._live.setText(ta.value);
+  mdPlaceholder(el, p.placeholder);
+  mdReadonly(el, p.readonly);
+  mdLabel(el, p.label);
   el._bar.hidden = !p.toolbar;
-  el._fmt.hidden = !!p.readonly;
   el.style.height = p.height || "";
   mdPaint(el);
   mdPreview(el, p.html);
@@ -12204,14 +14410,16 @@ UI.kind("md-editor", {
     el._bar = mdToolbar(el);
     el._mirror = UI.h("pre", "ui-mdedit-mirror");
     el._mirror.setAttribute("aria-hidden", "true");
-    el._ta = mdTextarea(el, node);
+    el._ta = mdTextarea(el);
+    el._live = mdLive(el);
+    el._typing = mdTyping(el, node);
     el._src = UI.h("div", "ui-mdedit-src");
     el._src.append(el._mirror, el._ta);
     el._preview = UI.h("div", "ui-markdown ui-mdedit-preview");
     el._preview.addEventListener("scroll", () => mdSyncScroll(el, el._preview, el._ta));
     el._handle = mdHandle(el);
     el._body = UI.h("div", "ui-resizable ui-mdedit-body");
-    el._body.append(el._src, el._handle, el._preview);
+    el._body.append(el._src, el._live.box, el._handle, el._preview);
     el.append(el._bar, el._body);
     mdSplit(el, 50);
     mdApply(el, node.p);
@@ -12220,34 +14428,660 @@ UI.kind("md-editor", {
     return el;
   },
   removed(el) {
-    el._ta._typing.flush();
+    el._typing.flush();
+    UI.md.destroy(el._live);
   },
   update(el, prop, value) {
-    const ta = el._ta;
     if (prop === "value") {
-      if (ta._typing.pending() || ta._typing.isEcho(value ?? "")) return true; // a patch of an older text
-      if (ta.value !== (value ?? "") && value !== ta._sent) mdSetText(el, value ?? "");
-      ta._sent = undefined;
+      const text = value ?? "";
+      if (el._typing.pending() || el._typing.isEcho(text)) return true; // a patch of an older text
+      if (mdModel(el).value !== text && text !== el._ctl._sent) mdSetText(el, text);
+      el._ctl._sent = undefined;
     } else if (prop === "html") mdPreview(el, value);
     else if (prop === "mode") mdSetMode(el, value, false);
-    else if (prop === "placeholder") ta.placeholder = value || "";
+    else if (prop === "placeholder") mdPlaceholder(el, value);
     else if (prop === "height") el.style.height = value || "";
     else if (prop === "toolbar") el._bar.hidden = !value;
     else if (prop === "readonly") {
-      ta.readOnly = !!value;
-      el._fmt.hidden = !!value;
+      mdReadonly(el, value);
       mdRoving(el);
-    } else if (prop === "label") ta.setAttribute("aria-label", value || "Markdown editor");
+    } else if (prop === "label") mdLabel(el, value);
     else return prop === "debounce" || prop === "icons";
     return true;
   },
 });
 
+// ---- src/kinds/md-live-input.js
+// MarkdownEditor, live view, input. The browser never changes the lines itself: every `beforeinput` is cancelled and
+// turned into an edit of the source (`mdlEdit`), so the one-element-per-line structure cannot break. Two paths stay
+// native: an IME composition (nothing is touched between `compositionstart` and `compositionend`) and whatever else
+// mutates the DOM, which `mdlReconcile` reads back from the line with the caret. Keys: the shortcuts of
+// md-editor-keys.js, Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y for the history, Ctrl+Enter toggles the task of the caret line.
+
+const MDL_TASK = /^([ \t]*[-*+][ \t]+\[)([ xX])\]/;
+
+/** Source offsets of the first target range of the event, when it is inside the editor. */
+function mdlTarget(L, ev) {
+  const r = ev.getTargetRanges?.()[0];
+  if (!r || !L.box.contains(r.startContainer) || !L.box.contains(r.endContainer)) return null;
+  const p = mdlPoint(L, r.startContainer, r.startOffset);
+  const q = mdlPoint(L, r.endContainer, r.endOffset);
+  return p && q ? [mdlOffset(L, ...p), mdlOffset(L, ...q)] : null;
+}
+
+/** [from, to, text, kind] of a deletion; the browser says how far a word or a line goes. */
+function mdlDelete(L, type, [a, b]) {
+  if (a !== b) return [a, b, "", null];
+  const back = type.includes("Backward");
+  const [line, col] = mdlLocate(L, a);
+  if (back && col === 0) return line ? [a - 1, a, "", "back"] : null;
+  if (!back && col === L.lines[line].length) return line < L.lines.length - 1 ? [a, a + 1, "", "fwd"] : null;
+  const unit = type.includes("Word") ? "word" : type.includes("Line") ? "lineboundary" : "character";
+  getSelection().modify("extend", back ? "backward" : "forward", unit);
+  const [x, y] = mdlGetSel(L) ?? [a, a];
+  mdlPlace(L, a);
+  return x === y ? null : [x, y, "", unit === "character" ? (back ? "back" : "fwd") : null];
+}
+
+/** [from, to, text, kind] of an insertion event. */
+function mdlInsert(L, ev, sel) {
+  const type = ev.inputType;
+  const fromData = ev.dataTransfer?.getData("text/plain") ?? ev.data ?? "";
+  if (type === "insertText") {
+    const text = ev.data ?? fromData;
+    return [...sel, text, sel[0] === sel[1] && text.length <= 2 && !text.includes("\n") ? "type" : null];
+  }
+  if (type === "insertParagraph" || type === "insertLineBreak") return [...sel, "\n", null];
+  const range = type === "insertFromDrop" || type === "insertReplacementText" ? mdlTarget(L, ev) : null;
+  return [...(range ?? sel), fromData.replace(/\r\n?/g, "\n"), null];
+}
+
+function mdlBeforeInput(L, ev) {
+  const type = ev.inputType;
+  if (L.composing || ev.isComposing || type.includes("Composition")) return;
+  ev.preventDefault();
+  if (L.readOnly) return;
+  if (type === "historyUndo") return UI.md.undo.undo(L);
+  if (type === "historyRedo") return UI.md.undo.redo(L);
+  const sel = mdlGetSel(L);
+  if (!sel) return;
+  const plan = type.startsWith("insert")
+    ? mdlInsert(L, ev, sel)
+    : type.startsWith("delete")
+      ? mdlDelete(L, type, sel)
+      : null;
+  if (plan && (plan[2] || plan[0] !== plan[1])) mdlEdit(L, plan[0], plan[1], plan[2], undefined, undefined, plan[3]);
+}
+
+/** Reads back a change the browser made to the DOM (composition, a correction) from the line with the caret. */
+function mdlReconcile(L) {
+  const s = getSelection();
+  const point = s.rangeCount && L.box.contains(s.anchorNode) ? mdlPoint(L, s.anchorNode, s.anchorOffset) : null;
+  const intact = L.box.children.length === L.els.length && L.els.every((el, i) => L.box.children[i] === el);
+  if (!intact) return mdlRebuild(L, point);
+  if (!point) return;
+  const [line, col] = point;
+  const old = L.lines[line];
+  const text = L.els[line].textContent;
+  if (text === old) return;
+  let head = 0;
+  while (head < old.length && head < text.length && old[head] === text[head]) head++;
+  let tail = 0;
+  while (tail < old.length - head && tail < text.length - head && old.at(-1 - tail) === text.at(-1 - tail)) tail++;
+  const at = mdlOffset(L, line, head);
+  mdlEdit(L, at, at + old.length - head - tail, text.slice(head, text.length - tail), mdlOffset(L, line, col));
+}
+
+/** The structure is not ours any more: the text is read from the children and the editor is drawn again. */
+function mdlRebuild(L, point) {
+  const text = [...L.box.children].map((el) => el.textContent).join("\n");
+  const at = point ? Math.min(point[0], L.box.children.length - 1) : 0;
+  const caret = point ? point[1] : 0;
+  mdlSetText(L, text);
+  mdlPlace(L, mdlOffset(L, at, Math.min(caret, L.lines[at]?.length ?? 0)));
+  L.onEdit?.();
+}
+
+// ---------------------------------------------------------------- clipboard, tasks, keys
+
+function mdlCopy(L, ev, cut) {
+  const sel = mdlGetSel(L);
+  if (!sel || sel[0] === sel[1]) return;
+  ev.preventDefault();
+  ev.clipboardData.setData("text/plain", mdlSlice(L, ...sel));
+  if (cut && !L.readOnly) mdlEdit(L, sel[0], sel[1], "");
+}
+
+/** `[ ]` to `[x]` and back on the line; the caret stays where it was. */
+function mdlToggle(L, line) {
+  const m = MDL_TASK.exec(L.lines[line]);
+  if (!m || L.readOnly) return false;
+  const at = mdlOffset(L, line, m[1].length);
+  const sel = mdlGetSel(L) ?? L.sel;
+  mdlEdit(L, at, at + 1, m[2] === " " ? "x" : " ", ...sel);
+  return true;
+}
+
+/** A mouse press on the box drawn for a task (inactive line): toggles it instead of placing the caret. */
+function mdlPress(L, ev) {
+  const line = ev.target;
+  if (ev.button !== 0 || !line.classList?.contains("md-task") || line.classList.contains("act")) return;
+  const box = getComputedStyle(line, "::before");
+  const [left, width] = [parseFloat(box.left), parseFloat(box.width)];
+  if (ev.offsetX < left || ev.offsetX > left + width) return;
+  ev.preventDefault();
+  mdlToggle(L, L.els.indexOf(line));
+}
+
+function mdlKey(L, ev) {
+  if (ev.isComposing || L.composing) return;
+  const mod = (ev.ctrlKey || ev.metaKey) && !ev.altKey;
+  const key = ev.key.toLowerCase();
+  if (mod && (key === "z" || key === "y")) {
+    ev.preventDefault();
+    if (L.readOnly) return;
+    if (key === "y" || ev.shiftKey) UI.md.undo.redo(L);
+    else UI.md.undo.undo(L);
+  } else if (mod && key === "a") {
+    ev.preventDefault(); // the browser would start after the hidden marker of the first line
+    mdlPlace(L, 0, L.size);
+  } else if (mod && key === "enter") {
+    if (mdlToggle(L, mdlLocate(L, L.selectionStart)[0])) ev.preventDefault();
+  } else UI.mdEdit.key(L, ev);
+}
+
+/** Wires the events of the editor box. */
+function mdlWire(L) {
+  const box = L.box;
+  box.addEventListener("beforeinput", (ev) => mdlBeforeInput(L, ev));
+  box.addEventListener("input", () => {
+    if (!L.composing) mdlReconcile(L);
+  });
+  box.addEventListener("compositionstart", () => {
+    L.composing = true;
+  });
+  box.addEventListener("compositionend", () => {
+    L.composing = false;
+    mdlReconcile(L);
+  });
+  box.addEventListener("keydown", (ev) => mdlKey(L, ev));
+  box.addEventListener("paste", (ev) => UI.mdEdit.paste(L, ev));
+  box.addEventListener("copy", (ev) => mdlCopy(L, ev, false));
+  box.addEventListener("cut", (ev) => mdlCopy(L, ev, true));
+  box.addEventListener("mousedown", (ev) => mdlPress(L, ev));
+  box.addEventListener("dragstart", (ev) => ev.preventDefault()); // text is moved with cut and paste
+}
+
+UI.md ??= {};
+UI.md.wire = mdlWire;
+
+// ---- src/kinds/md-live-render.js
+// MarkdownEditor, live view, one line: the source line is drawn in its `.md-ln` element. Every character of the line
+// stays in the element as text (the markers in `.md-mk` spans, hidden by CSS on the lines without the caret), so the
+// `textContent` of a line is always its source. Only text nodes enter the DOM. The inline marks come from `mdInline`
+// (md-tokens.js); the block regexes are those of the mirror.
+
+const MDL_ITEM = /^([ \t]*)([-*+]|\d{1,9}[.)])([ \t]+)(\[[ xX]\][ \t]+)?/;
+const MDL_NONE = 0; // what a line is in a code fence
+const MDL_OPEN = 1;
+const MDL_BODY = 2;
+const MDL_CLOSE = 3;
+const MDL_TAB = 2; // a tab counts as this many spaces of list indentation
+const MDL_INDENT = 2; // spaces of one list level
+
+const mdlMark = (text) => (text ? UI.h("span", "md-mk", text) : null);
+const mdlDepth = (white) => Math.floor(white.replaceAll("\t", " ".repeat(MDL_TAB)).length / MDL_INDENT);
+
+/** The `md-t` span with the inline marks of `rest`, after the marker nodes `head`. */
+function mdlBody(cls, depth, head, rest) {
+  const text = UI.h("span", "md-t");
+  mdInline(text, rest);
+  return { cls, depth, kids: [...head.filter(Boolean), text] };
+}
+
+function mdlItem(line, m) {
+  const [all, white, bullet, gap, box] = m;
+  const ordered = /\d/.test(bullet);
+  const used = ordered ? white + bullet + gap : all; // a task box after a number stays plain text
+  const task = box && !ordered ? ` md-task${/[xX]/.test(box) ? " md-done" : ""}` : "";
+  const head = ordered ? [mdlMark(white), UI.h("span", "md-num", bullet + gap)] : [mdlMark(used)];
+  return mdlBody(` md-li ${ordered ? "md-ol" : "md-ul"}${task}`, mdlDepth(white), head, line.slice(used.length));
+}
+
+/** Class, indentation depth and child nodes of a line outside a fence. A marker with nothing after it stays plain. */
+function mdlBlock(line) {
+  if (!line) return { cls: " md-empty", depth: 0, kids: [UI.h("br")] };
+  if (MD_RULE.test(line)) return { cls: " md-hr", depth: 0, kids: [mdlMark(line)] };
+  const head = MD_HEAD.exec(line);
+  if (head && line.length > head[0].length) {
+    return mdlBody(` md-h md-h${head[0].trim().length}`, 0, [mdlMark(head[0])], line.slice(head[0].length));
+  }
+  const quote = MD_QUOTE.exec(line);
+  if (quote && line.length > quote[0].length) {
+    const depth = quote[0].split(">").length - 1;
+    return mdlBody(" md-q", depth, [mdlMark(quote[0])], line.slice(quote[0].length));
+  }
+  const item = MDL_ITEM.exec(line);
+  if (item && line.length > item[0].length) return mdlItem(line, item);
+  return mdlBody("", 0, [], line);
+}
+
+/** Draws `line` in `el`; `fence` tells whether the line starts inside a code fence. Returns the kind of the line. */
+function mdlDraw(el, line, fence) {
+  const act = el.classList.contains("act") ? " act" : "";
+  let kind = MDL_NONE;
+  let block = { cls: "", depth: 0, kids: [] };
+  if (MD_FENCE.test(line)) {
+    kind = fence ? MDL_CLOSE : MDL_OPEN;
+    block = { cls: ` md-fence ${fence ? "md-close" : "md-open"}`, depth: 0, kids: [mdlMark(line)] };
+  } else if (fence) {
+    kind = MDL_BODY;
+    block = { cls: " md-code", depth: 0, kids: line ? [line] : [UI.h("br")] };
+  } else block = mdlBlock(line);
+  el.className = `md-ln${block.cls}${act}`;
+  el.style.cssText = block.depth ? `--d:${block.depth}` : "";
+  if (kind) el.spellcheck = false;
+  else el.removeAttribute("spellcheck");
+  el.replaceChildren(...block.kids);
+  return kind;
+}
+
+UI.md ??= {};
+UI.md.draw = mdlDraw;
+
+// ---- src/kinds/md-live-undo.js
+// MarkdownEditor, live view, history. The editor replaces the nodes of the lines it draws again, which empties the
+// native undo of the browser, so it keeps its own: a stack of edits `{at, del, ins, before, after}` (text removed and
+// inserted at an offset, and the selection before and after). Typing, and runs of Backspace or Delete, within a pause
+// of each other are one step. Ctrl+Z, Ctrl+Shift+Z and Ctrl+Y (and the undo of the browser menu) call it.
+
+const MDL_UNDO_MAX = 200; // steps kept
+const MDL_UNDO_PAUSE = 800; // ms between two edits that still make one step
+
+/** Joins `op` into `last` when both are the same kind of run (typing, Backspace, Delete) and touch. */
+function mdlMerge(last, op) {
+  if (op.kind === "type" && op.at === last.at + last.ins.length) last.ins += op.ins;
+  else if (op.kind === "back" && op.at + op.del.length === last.at) {
+    last.at = op.at;
+    last.del = op.del + last.del;
+  } else if (op.kind === "fwd" && op.at === last.at) last.del += op.del;
+  else return false;
+  last.after = op.after;
+  return true;
+}
+
+function mdlUndoPush(L, op) {
+  const u = L.undo;
+  u.redo.length = 0;
+  op.t = performance.now();
+  const last = u.stack.at(-1);
+  if (last?.kind === op.kind && op.kind && op.t - last.t < MDL_UNDO_PAUSE && mdlMerge(last, op)) {
+    last.t = op.t;
+    return;
+  }
+  u.stack.push(op);
+  if (u.stack.length > MDL_UNDO_MAX) u.stack.shift();
+}
+
+function mdlUndoApply(L, at, from, to, sel) {
+  mdlSplice(L, at, at + from.length, to);
+  mdlPlace(L, ...sel);
+  L.onEdit?.();
+}
+
+function mdlUndo(L) {
+  const op = L.undo.stack.pop();
+  if (!op) return;
+  mdlUndoApply(L, op.at, op.ins, op.del, op.before);
+  L.undo.redo.push(op);
+  if (L.undo.stack.length) L.undo.stack.at(-1).t = 0; // what is typed next is a new step
+}
+
+function mdlRedo(L) {
+  const op = L.undo.redo.pop();
+  if (!op) return;
+  mdlUndoApply(L, op.at, op.del, op.ins, op.after);
+  op.t = 0;
+  L.undo.stack.push(op);
+}
+
+UI.md ??= {};
+UI.md.undo = { push: mdlUndoPush, undo: mdlUndo, redo: mdlRedo };
+
+// ---- src/kinds/md-live.js
+// MarkdownEditor, live view: ONE `contenteditable` element with one `.md-ln` element per source line. `lines` (strings)
+// and `els` (elements) are the model: the text is `lines.join("\n")`, and the DOM only shows it. Edits never trust the
+// browser to change the structure: md-live-input.js turns them into `mdlEdit(a, b, text)` on offsets of the source, and
+// only the lines that changed are drawn again (md-live-render.js). The lines with the caret, or touched by the
+// selection, get `.act`: CSS shows their markers (a whole code fence when the caret is in it). The caret is saved and
+// restored as (line, column).
+
+const MDL_MAX = 200000; // characters, as `MAX_MARKDOWN` in Python
+
+UI.md ??= {};
+
+// ---------------------------------------------------------------- positions
+
+/** [line, column] of the offset `off` in the source. */
+function mdlLocate(L, off) {
+  let rest = off;
+  for (let i = 0; i < L.lines.length; i++) {
+    const n = L.lines[i].length;
+    if (rest <= n) return [i, rest];
+    rest -= n + 1;
+  }
+  const last = L.lines.length - 1;
+  return [last, L.lines[last].length];
+}
+
+function mdlOffset(L, line, col) {
+  let off = col;
+  for (let i = 0; i < line; i++) off += L.lines[i].length + 1;
+  return off;
+}
+
+/** The source between two offsets. */
+function mdlSlice(L, a, b) {
+  const [l1, c1] = mdlLocate(L, a);
+  const [l2, c2] = mdlLocate(L, b);
+  if (l1 === l2) return L.lines[l1].slice(c1, c2);
+  return [L.lines[l1].slice(c1), ...L.lines.slice(l1 + 1, l2), L.lines[l2].slice(0, c2)].join("\n");
+}
+
+/** [line, column] of a DOM point inside the editor; null for a point outside the lines. */
+function mdlPoint(L, node, offset) {
+  if (node === L.box) {
+    const at = Math.min(offset, L.els.length - 1);
+    return [at, offset > at ? L.lines[at].length : 0];
+  }
+  let el = node;
+  while (el && el.parentNode !== L.box) el = el.parentNode;
+  const line = el ? L.els.indexOf(el) : -1;
+  if (line < 0) return null;
+  const range = document.createRange();
+  range.setStart(el, 0);
+  range.setEnd(node, offset);
+  return [line, range.toString().length];
+}
+
+/** The DOM point (text node and offset) of a [line, column]. */
+function mdlNode(L, line, col) {
+  const el = L.els[line];
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  let rest = col;
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    if (rest <= n.length) return [n, rest];
+    rest -= n.length;
+  }
+  return [el, 0];
+}
+
+/** The selection as source offsets [start, end], or null when it is not inside the editor. */
+function mdlGetSel(L) {
+  const s = getSelection();
+  if (!s.rangeCount || !L.box.contains(s.anchorNode) || !L.box.contains(s.focusNode)) return null;
+  const p = mdlPoint(L, s.anchorNode, s.anchorOffset);
+  const q = mdlPoint(L, s.focusNode, s.focusOffset);
+  if (!p || !q) return null;
+  const [x, y] = [mdlOffset(L, ...p), mdlOffset(L, ...q)];
+  return x <= y ? [x, y] : [y, x];
+}
+
+// ---------------------------------------------------------------- active lines
+
+/** The line to start from, or to end at, to take the whole code fence that holds `i`. */
+function mdlFenceEdge(L, i, dir) {
+  const last = L.lines.length - 1;
+  if (dir < 0 && (L.kinds[i] === MDL_BODY || L.kinds[i] === MDL_CLOSE)) {
+    while (i > 0 && L.kinds[i] !== MDL_OPEN) i--;
+  } else if (dir > 0 && mdlInside(L.kinds[i])) {
+    while (i < last && L.kinds[i] !== MDL_CLOSE) i++;
+  }
+  return i;
+}
+
+/** `.act` on the lines `range` ([first, last]) touches, a whole fence included; none for `null`. */
+function mdlSyncActive(L, range) {
+  const next = new Set(range ? L.els.slice(mdlFenceEdge(L, range[0], -1), mdlFenceEdge(L, range[1], 1) + 1) : []);
+  for (const el of L.act) if (!next.has(el)) el.classList.remove("act");
+  for (const el of next) if (!L.act.has(el)) el.classList.add("act");
+  L.act = next;
+}
+
+function mdlSelectionChange(L) {
+  if (document.activeElement !== L.box) return;
+  const sel = mdlGetSel(L);
+  if (!sel) return;
+  L.sel = sel;
+  mdlSyncActive(L, [mdlLocate(L, sel[0])[0], mdlLocate(L, sel[1])[0]]);
+}
+
+/** Selects `a..b` of the source (when the editor has the focus) and keeps the caret in view. */
+function mdlPlace(L, a, b = a) {
+  L.sel = [a, b];
+  if (document.activeElement !== L.box) return;
+  const [p, q] = [mdlLocate(L, a), mdlLocate(L, b)];
+  mdlSyncActive(L, [p[0], q[0]]);
+  const [n1, o1] = mdlNode(L, ...p);
+  const [n2, o2] = mdlNode(L, ...q);
+  getSelection().setBaseAndExtent(n1, o1, n2, o2);
+  mdlReveal(L, q[0]);
+}
+
+/** Scrolls the editor (only it) so that the focus point of the selection shows. */
+function mdlReveal(L, line) {
+  const s = getSelection();
+  const rect = (s.rangeCount && s.getRangeAt(0).getClientRects()[0]) || L.els[line].getBoundingClientRect();
+  const box = L.box.getBoundingClientRect();
+  const gap = rect.height;
+  if (rect.bottom > box.bottom - gap) L.box.scrollTop += rect.bottom - box.bottom + gap;
+  else if (rect.top < box.top + gap) L.box.scrollTop -= box.top + gap - rect.top;
+}
+
+// ---------------------------------------------------------------- the lines
+
+/** Replaces `del` items of `arr` at `at` with `items` (no spread: a paste can have thousands); returns the removed. */
+function mdlArr(arr, at, del, items) {
+  const gone = arr.slice(at, at + del);
+  if (del === items.length) {
+    for (let i = 0; i < del; i++) arr[at + i] = items[i];
+    return gone;
+  }
+  const tail = arr.splice(at + del);
+  arr.length = at;
+  for (const x of items) arr.push(x);
+  for (const x of tail) arr.push(x);
+  return gone;
+}
+
+/** A line is inside a code fence when the line before it opens the fence or is inside it. */
+const mdlInside = (kind) => kind === MDL_OPEN || kind === MDL_BODY;
+const mdlIn = (L, i) => i > 0 && mdlInside(L.kinds[i - 1]);
+
+/** Draws `count` lines from `from`, then the lines after them whose place in a code fence changed. */
+function mdlDrawFrom(L, from, count) {
+  let i = from;
+  for (; i < from + count; i++) L.kinds[i] = mdlDraw(L.els[i], L.lines[i], mdlIn(L, i));
+  const wasIn = (k) => k === MDL_BODY || k === MDL_CLOSE;
+  while (i < L.lines.length && wasIn(L.kinds[i]) !== mdlIn(L, i)) {
+    L.kinds[i] = mdlDraw(L.els[i], L.lines[i], mdlIn(L, i));
+    i++;
+  }
+}
+
+/** The primitive: `a..b` of the source becomes `text`. Lines, elements and the draw; no caret, no history. */
+function mdlSplice(L, a, b, text) {
+  const [l1, c1] = mdlLocate(L, a);
+  const [l2, c2] = mdlLocate(L, b);
+  const mid = (L.lines[l1].slice(0, c1) + text + L.lines[l2].slice(c2)).split("\n");
+  const del = l2 - l1 + 1;
+  const keep = Math.min(del, mid.length);
+  mdlArr(L.lines, l1, del, mid);
+  mdlArr(
+    L.kinds,
+    l1,
+    del,
+    mid.map(() => MDL_NONE),
+  );
+  const fresh = mid.slice(keep).map(() => UI.h("div", "md-ln"));
+  for (const el of mdlArr(L.els, l1 + keep, del - keep, fresh)) {
+    el.remove();
+    L.act.delete(el);
+  }
+  if (fresh.length) {
+    const frag = document.createDocumentFragment();
+    for (const el of fresh) frag.append(el);
+    L.els[l1 + keep - 1].after(frag);
+  }
+  L.size += text.length - (b - a);
+  L._v = null;
+  mdlDrawFrom(L, l1, mid.length);
+  L.box.toggleAttribute("data-empty", L.size === 0);
+}
+
+/** An edit by the user or a shortcut: history, the caret at `selA..selB` and the change for Python. */
+function mdlEdit(L, a, b, text, selA = a + text.length, selB = selA, kind = null) {
+  if (L.size - (b - a) + text.length > MDL_MAX) return false;
+  const before = mdlGetSel(L) ?? L.sel;
+  const removed = mdlSlice(L, a, b);
+  mdlSplice(L, a, b, text);
+  UI.md.undo.push(L, { at: a, del: removed, ins: text, before, after: [selA, selB], kind });
+  mdlPlace(L, selA, selB);
+  L.onEdit?.();
+  return true;
+}
+
+/** All the text at once (first draw, a new text from Python, a change of view). The history starts again. */
+function mdlSetText(L, text) {
+  L.lines = text.split("\n");
+  L.size = text.length;
+  L._v = text;
+  L.act = new Set();
+  L.kinds = [];
+  L.els = L.lines.map(() => UI.h("div", "md-ln"));
+  const frag = document.createDocumentFragment();
+  L.lines.forEach((line, i) => {
+    L.kinds[i] = mdlDraw(L.els[i], line, mdlIn(L, i));
+    frag.append(L.els[i]);
+  });
+  L.box.replaceChildren(frag);
+  L.box.toggleAttribute("data-empty", !text);
+  L.undo = { stack: [], redo: [] };
+  L.sel = [Math.min(L.sel[0], L.size), Math.min(L.sel[1], L.size)];
+}
+
+/** A text that comes from Python: the caret stays where it was, as far as the new text goes. */
+function mdlReplaceAll(L, text) {
+  const sel = mdlGetSel(L) ?? L.sel;
+  mdlSetText(L, text);
+  mdlPlace(L, Math.min(sel[0], L.size), Math.min(sel[1], L.size));
+}
+
+// ---------------------------------------------------------------- the editor
+
+function mdlBox(label) {
+  const box = UI.h("div", "ui-mdlive");
+  box.setAttribute("role", "textbox");
+  box.setAttribute("aria-multiline", "true");
+  box.setAttribute("aria-label", label);
+  box.spellcheck = true;
+  return box;
+}
+
+/** The live editor of `el`: it has the shape of the text model (md-model.js) plus what the kind needs. */
+function mdlCreate(label) {
+  const L = {
+    box: mdlBox(label),
+    lines: [""],
+    els: [],
+    kinds: [],
+    act: new Set(),
+    size: 0,
+    sel: [0, 0],
+    readOnly: false,
+    composing: false,
+    _v: null,
+    addEventListener: (...args) => L.box.addEventListener(...args),
+    get value() {
+      return (L._v ??= L.lines.join("\n"));
+    },
+    get selectionStart() {
+      return (mdlGetSel(L) ?? L.sel)[0];
+    },
+    get selectionEnd() {
+      return (mdlGetSel(L) ?? L.sel)[1];
+    },
+    edit(from, to, text, a, b) {
+      L.box.focus({ preventScroll: true });
+      mdlEdit(L, from, to, text, a, b);
+    },
+    setText: (text) => mdlSetText(L, text),
+    replaceAll: (text) => mdlReplaceAll(L, text),
+    setReadOnly(on) {
+      L.readOnly = on;
+      L.box.contentEditable = on ? "false" : "plaintext-only";
+      if (!on && L.box.contentEditable !== "plaintext-only") L.box.contentEditable = "true"; // no plaintext-only here
+      L.box.setAttribute("aria-readonly", String(on));
+    },
+  };
+  mdlSetText(L, "");
+  L.onSel = () => mdlSelectionChange(L);
+  document.addEventListener("selectionchange", L.onSel);
+  L.box.addEventListener("focusout", () => mdlSyncActive(L, null));
+  return L;
+}
+
+function mdlDestroy(L) {
+  document.removeEventListener("selectionchange", L.onSel);
+}
+
+UI.md.live = mdlCreate;
+UI.md.destroy = mdlDestroy;
+
+// ---- src/kinds/md-model.js
+// MarkdownEditor, the text model. The shortcuts and the toolbar (md-editor-keys.js) only need an object with `value`,
+// `selectionStart`, `selectionEnd`, `readOnly` and `edit(from, to, text, a, b)`: replace `from..to` with `text`, then
+// select `a..b` (the caret after the text when left out). The textarea has one here; the live view has its own.
+
+UI.md ??= {};
+
+/** Replaces `from..to` of the textarea through the editing history, so the native undo keeps working. */
+function mdTextareaEdit(ta, from, to, text, a = from + text.length, b = a) {
+  ta.focus();
+  ta.setSelectionRange(from, to);
+  const done = text ? document.execCommand("insertText", false, text) : document.execCommand("delete");
+  if (!done) {
+    ta.setRangeText(text, from, to, "end");
+    ta.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+  ta.setSelectionRange(a, b);
+}
+
+function mdTextareaModel(ta) {
+  return {
+    get value() {
+      return ta.value;
+    },
+    get selectionStart() {
+      return ta.selectionStart;
+    },
+    get selectionEnd() {
+      return ta.selectionEnd;
+    },
+    get readOnly() {
+      return ta.readOnly;
+    },
+    edit: (...args) => mdTextareaEdit(ta, ...args),
+  };
+}
+
+UI.md.textareaModel = mdTextareaModel;
+
 // ---- src/kinds/md-tokens.js
 // MarkdownEditor, the mirror: the text of the textarea drawn again behind it, one `.md-line` per line, with the
 // Markdown syntax in classes. The mirror holds exactly the same characters as the textarea (the markers are only
 // dimmed, never hidden), so a line wraps in the same place and the caret sits under the text. Only text nodes enter
-// the DOM. The inline marks are those of the BlockEditor (`BLOCKS_INLINE`).
+// the DOM. The inline marks are those of the BlockEditor (`BLOCKS_INLINE`); the live view draws them with `mdInline` too.
 
 const MD_HEAD = /^#{1,6}[ \t]+/;
 const MD_QUOTE = /^[ \t]*(?:>[ \t]?)+/;
@@ -12272,6 +15106,7 @@ function mdInline(parent, text) {
     const [all, code, bold, strike, italic, label, url] = m;
     if (code) {
       const span = UI.h("span", "md-c");
+      span.spellcheck = false;
       mdMark(span, "`");
       mdText(span, code);
       mdMark(span, "`");
@@ -12283,7 +15118,9 @@ function mdInline(parent, text) {
       mdInline(text, label);
       span.append(text);
       mdMark(span, "](");
-      span.append(UI.h("span", "md-url", url));
+      const addr = UI.h("span", "md-url", url);
+      addr.spellcheck = false;
+      span.append(addr);
       mdMark(span, ")");
       parent.append(span);
     } else {
@@ -13754,7 +16591,9 @@ UI.kind("popover", {
     if (p.open) requestAnimationFrame(() => panel.isConnected && panel.showPopover());
     return el;
   },
-  update(el, prop, value) {
+  update(el, prop, value, node) {
+    // icon-only: the name follows the tooltip; `title` comes from the common props
+    if (prop === "tooltip" && !node.p.trigger_text) el.firstChild.setAttribute("aria-label", value || "Open");
     if (prop !== "open") return false;
     const panel = el._slot;
     if (value !== panel.matches(":popover-open")) value ? panel.showPopover() : panel.hidePopover();
@@ -14013,7 +16852,11 @@ UI.kind("dropdown-menu", {
     panel.addEventListener("keydown", (ev) => menuKeydown(panel, ev));
     return el;
   },
-  update: menuUpdate,
+  update(el, prop, value, node) {
+    // icon-only: the name follows the tooltip; `title` comes from the common props
+    if (prop === "tooltip" && !node.p.trigger) el._trigger.setAttribute("aria-label", value || "Menu");
+    return menuUpdate(el, prop, value);
+  },
 });
 
 UI.kind("context-menu", {
@@ -14875,6 +17718,7 @@ function sortableDrag(el, row, index, ev) {
     el._list.classList.remove("reordering");
     row.classList.remove("dragging");
     for (const r of rows) r.style.transform = "";
+    el._byPointer = true; // the row is under the pointer: giving the focus back must not scroll the page
     if (moved && e.type === "pointerup") sortableMove(el, index, to);
   };
   row.addEventListener("pointermove", move);
@@ -14913,6 +17757,7 @@ function sortableRow(el, value, index) {
   grip.addEventListener("keydown", (ev) => {
     if (ev.key !== "ArrowUp" && ev.key !== "ArrowDown") return;
     ev.preventDefault();
+    el._byPointer = false; // by keyboard the page follows the item
     sortableMove(el, index, index + (ev.key === "ArrowUp" ? -1 : 1));
   });
   const remove = UI.glyph("button", "ui-sortable-remove", "x", 14);
@@ -14939,7 +17784,7 @@ function sortableRender(el) {
   el._list.replaceChildren(...el._value.map((value, i) => sortableRow(el, value, i)));
   if (held !== undefined) {
     const at = el._value.findIndex((v) => formSame(v, held));
-    el._list.children[at]?.querySelector(".ui-sortable-grip")?.focus();
+    el._list.children[at]?.querySelector(".ui-sortable-grip")?.focus({ preventScroll: !!el._byPointer });
   }
   const rest = (p.options || []).filter((o) => !el._value.some((v) => formSame(v, o.value)));
   el._extra.replaceChildren();
@@ -14976,6 +17821,284 @@ UI.kind("sortable-list", {
     el._value = (node.p.value || []).slice();
     sortableRender(el);
     return true;
+  },
+});
+
+// ---- src/kinds/terminal.js
+// Terminal on xterm.js (+ fit addon), loaded from libs/xterm only when one is on screen.
+// What the app writes arrives through `send` (kind `receive`) and goes only to term.write: never into the DOM as HTML.
+
+const TERM_FLUSH_MS = 16; // output waits this long to be written in one go
+const TERM_CHUNK = 262144; // characters per term.write; the next goes when xterm says it is done
+const TERM_PENDING_MAX = 1048576; // characters waiting for xterm; over this the oldest is dropped, with a marker
+const TERM_DROPPED = "\r\n\x1b[2m[output dropped]\x1b[0m\r\n";
+const TERM_INPUT_MAX = 16384; // same as `INPUT_MAX` in components/terminal.py
+const TERM_RESIZE_MS = 80;
+const TERM_COLS = [2, 1000]; // same limits as COLS_RANGE and ROWS_RANGE in Python
+const TERM_ROWS = [1, 1000];
+const TERM_FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace';
+const terminals = new Map(); // key -> element, for the theme
+
+// 16 ANSI colors: [dark, light, fixed fallback]. "--x" is a theme token; "#x" is a fixed color.
+const TERM_ANSI = [
+  ["--muted", "--foreground", "#3f3f46"], // black
+  ["--destructive", "--destructive", "#ef4444"],
+  ["--success", "--success", "#22c55e"],
+  ["--warning", "--warning", "#eab308"],
+  ["--info", "--info", "#3b82f6"],
+  ["#c084fc", "#a21caf", "#c084fc"],
+  ["#2dd4bf", "#0e7490", "#06b6d4"],
+  ["--secondary-foreground", "#a1a1aa", "#e4e4e7"], // white
+  ["--muted-foreground", "--muted-foreground", "#71717a"], // bright black
+  ["#f87171", "#dc2626", "#f87171"],
+  ["#4ade80", "#16a34a", "#4ade80"],
+  ["#facc15", "#a16207", "#facc15"],
+  ["#60a5fa", "#2563eb", "#60a5fa"],
+  ["#e879f9", "#c026d3", "#e879f9"],
+  ["#22d3ee", "#0891b2", "#22d3ee"],
+  ["--foreground", "#d4d4d8", "#fafafa"], // bright white
+];
+
+/** The theme token as hex (xterm cannot read oklch), or `fallback` when the app has no such token. */
+function termTone(name, fallback) {
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim() ? themeHex(name) : fallback;
+}
+
+function termTheme() {
+  const dark = document.documentElement.classList.contains("dark");
+  const [bg, fg, ring] = [
+    termTone("--background", "#09090b"),
+    termTone("--foreground", "#fafafa"),
+    termTone("--ring", "#71717a"),
+  ];
+  const ansi = TERM_ANSI.map(([d, l, fallback]) => {
+    const v = dark ? d : l;
+    return v.startsWith("--") ? termTone(v, fallback) : v;
+  });
+  const [black, red, green, yellow, blue, magenta, cyan, white, ...bright] = ansi;
+  return {
+    background: bg,
+    foreground: fg,
+    cursor: fg,
+    cursorAccent: bg,
+    selectionBackground: `${ring}80`,
+    selectionInactiveBackground: `${ring}40`,
+    black,
+    red,
+    green,
+    yellow,
+    blue,
+    magenta,
+    cyan,
+    white,
+    brightBlack: bright[0],
+    brightRed: bright[1],
+    brightGreen: bright[2],
+    brightYellow: bright[3],
+    brightBlue: bright[4],
+    brightMagenta: bright[5],
+    brightCyan: bright[6],
+    brightWhite: bright[7],
+  };
+}
+
+function termOptions(p) {
+  const mono = getComputedStyle(document.documentElement).getPropertyValue("--font-mono").trim();
+  return {
+    fontSize: p.font_size ?? 13,
+    fontFamily: mono || TERM_FONT,
+    scrollback: p.scrollback ?? 5000,
+    cursorBlink: p.cursor_blink ?? true,
+    disableStdin: !!p.readonly,
+    theme: termTheme(),
+  };
+}
+
+// ---------------------------------------------------------------- output: queue, batch, backpressure
+
+function termPush(el, data) {
+  el._q.push(data);
+  el._qSize += data.length;
+  while (el._qSize > TERM_PENDING_MAX && el._q.length > 1) {
+    el._qSize -= el._q.shift().length;
+    el._dropped = true;
+  }
+  termSchedule(el);
+}
+
+function termSchedule(el) {
+  if (!el._timer) el._timer = setTimeout(() => termFlush(el), TERM_FLUSH_MS);
+}
+
+function termFlush(el) {
+  el._timer = 0;
+  if (!el._x || el._busy || !el._q.length) return;
+  let text = el._q.join("");
+  el._q = [];
+  el._qSize = 0;
+  if (text.length > TERM_CHUNK) {
+    el._q.push(text.slice(TERM_CHUNK));
+    el._qSize = el._q[0].length;
+    text = text.slice(0, TERM_CHUNK);
+  }
+  if (el._dropped) text = TERM_DROPPED + text;
+  el._dropped = false;
+  el._busy = true;
+  el._x.term.write(text, () => {
+    el._busy = false;
+    if (el._q.length) termSchedule(el);
+  });
+}
+
+/** What Python's `send` delivers: write, replay (reset, then write), clear or focus. */
+function termReceive(el, act, data) {
+  if (act === "focus") return el._x?.term.focus();
+  if (act === "replay" || act === "clear") {
+    el._q = [];
+    el._qSize = 0;
+    el._dropped = false;
+    el._x?.term.reset();
+  }
+  if (data) termPush(el, data);
+}
+
+// ---------------------------------------------------------------- events to Python, in order
+
+/** Sends events one at a time: two requests in flight could swap keys. Typing that waits is joined in one event. */
+function termEmit(el, name, data) {
+  const last = el._events[el._events.length - 1];
+  if (name === "input" && last?.name === "input" && last !== el._inflight) last.data += data;
+  else el._events.push({ name, data });
+  if (!el._inflight) termPump(el);
+}
+
+function termPump(el) {
+  const item = el._events[0];
+  el._inflight = item;
+  if (!item || el._dead) return;
+  let data = item.data;
+  if (item.name === "input" && data.length > TERM_INPUT_MAX) {
+    const cut = TERM_INPUT_MAX - (data.charCodeAt(TERM_INPUT_MAX - 1) >> 10 === 0x36 ? 1 : 0); // not inside a surrogate pair
+    item.data = data.slice(cut);
+    data = data.slice(0, cut);
+  } else el._events.shift();
+  Promise.resolve(UI.emit(el._node.id, item.name, data))
+    .catch(() => {})
+    .then(() => termPump(el));
+}
+
+const termClamp = (n, [low, high]) => Math.min(Math.max(n, low), high);
+
+/** Fits the terminal to its box (or to `rows`/`cols`) and tells Python when the size changed. */
+function termFit(el) {
+  const { term, fit } = el._x;
+  if (!el.offsetWidth || !el.offsetHeight) return; // hidden: the observer calls again when it shows
+  const dims = fit.proposeDimensions();
+  if (!dims) return;
+  const p = el._node.p;
+  const cols = termClamp(p.cols || dims.cols, TERM_COLS);
+  const rows = termClamp(p.rows || dims.rows, TERM_ROWS);
+  if (cols !== term.cols || rows !== term.rows) term.resize(cols, rows);
+  const size = `${term.cols}x${term.rows}`;
+  if (el._size !== size) {
+    el._size = size;
+    termEmit(el, "resize", [term.cols, term.rows]);
+  }
+}
+
+// ---------------------------------------------------------------- keyboard
+
+/** Ctrl+Shift+<letter> (but C and V) and Cmd combos belong to the app, not to the shell. */
+function termForApp(ev) {
+  const key = ev.key.toLowerCase();
+  return ev.metaKey || (ev.ctrlKey && ev.shiftKey && !ev.altKey && key !== "c" && key !== "v");
+}
+
+function termKeys(el, term) {
+  term.attachCustomKeyEventHandler((ev) => {
+    if (ev.type !== "keydown") return true;
+    if (termForApp(ev)) return false; // xterm sends nothing; the page's listeners still see it
+    if (ev.ctrlKey && ev.shiftKey && !ev.altKey && ["c", "v"].includes(ev.key.toLowerCase())) {
+      // copy goes through the clipboard path the other components use; paste is the browser's paste event
+      if (ev.key.toLowerCase() === "c" && term.hasSelection()) {
+        ev.preventDefault();
+        navigator.clipboard?.writeText(term.getSelection());
+      }
+      return false;
+    }
+    return true;
+  });
+  // the shell needs Ctrl+K, Alt+arrows and the rest: they do not reach the app's shortcuts or the palette
+  el.addEventListener("keydown", (ev) => {
+    if (!termForApp(ev)) ev.stopPropagation();
+  });
+}
+
+// ---------------------------------------------------------------- start and stop
+
+function termStart(el) {
+  if (el._dead) return;
+  const term = new window.Terminal({
+    ...termOptions(el._node.p),
+    allowProposedApi: false,
+    // OSC 8 links stay inert: the default would confirm() and window.open() a URL the output chose
+    linkHandler: { activate() {}, allowNonHttpProtocols: false },
+  });
+  const fit = new window.FitAddon.FitAddon();
+  term.loadAddon(fit);
+  term.open(el);
+  term.textarea?.setAttribute("aria-label", el._node.p.label || "Terminal");
+  el._x = { term, fit };
+  termKeys(el, term);
+  term.onData((data) => termEmit(el, "input", data));
+  el._watch = new ResizeObserver(() => {
+    clearTimeout(el._fitTimer);
+    if (el._size === undefined) termFit(el);
+    else el._fitTimer = setTimeout(() => termFit(el), TERM_RESIZE_MS);
+  });
+  el._watch.observe(el);
+  termEmit(el, "ready", null); // Python answers with the output it kept, if any
+  termFlush(el);
+}
+
+const termSetTheme = UI.setTheme;
+UI.setTheme = (mode) => {
+  termSetTheme(mode);
+  for (const el of terminals.values()) if (el._x) el._x.term.options.theme = termTheme();
+};
+
+UI.kind("terminal", {
+  leaf: true,
+  create(node) {
+    const el = UI.h("div", "ui-terminal");
+    el.setAttribute("role", "group");
+    el.setAttribute("aria-label", node.p.label || "Terminal");
+    Object.assign(el, { _q: [], _qSize: 0, _events: [], _timer: 0, _busy: false, _dropped: false, _dead: false });
+    terminals.set(node.k, el);
+    UI.load("xterm")
+      .then(() => termStart(el))
+      .catch((err) => el.append(UI.h("p", "ui-terminal-error", err.message)));
+    return el;
+  },
+  receive: termReceive,
+  update(el, prop, value, node) {
+    if (prop === "label") {
+      el.setAttribute("aria-label", value || "Terminal");
+      el._x?.term.textarea?.setAttribute("aria-label", value || "Terminal");
+    } else if (["font_size", "scrollback", "cursor_blink", "readonly"].includes(prop)) {
+      if (el._x) Object.assign(el._x.term.options, termOptions(node.p));
+    } else if (!["rows", "cols"].includes(prop)) return false;
+    if (el._x) termFit(el);
+    return true;
+  },
+  removed(el) {
+    el._dead = true;
+    clearTimeout(el._timer);
+    clearTimeout(el._fitTimer);
+    el._watch?.disconnect();
+    el._x?.term.dispose();
+    el._x = null;
+    if (terminals.get(el._node.k) === el) terminals.delete(el._node.k);
   },
 });
 
@@ -15324,7 +18447,9 @@ function uploadWireDrop(el) {
     if (!carries(ev)) return;
     ev.preventDefault();
     el.toggleAttribute("data-over", false);
-    if (!DROP_NATIVE && !el._node.p.disabled) UI.emit(el._node.id, "files", uploadFiles(ev.dataTransfer.files));
+    if (DROP_NATIVE || el._node.p.disabled) return;
+    if (UI.webRead.on(el)) UI.webRead.send(el, [...ev.dataTransfer.files]);
+    else UI.emit(el._node.id, "files", uploadFiles(ev.dataTransfer.files));
   });
 }
 
@@ -15339,7 +18464,11 @@ UI.kind("file-upload", {
     el._pick = UI.h("button", "ui-button outline sm", "Choose");
     el._pick.type = "button";
     zone.append(el._icon, el._title, el._desc, el._pick);
-    zone.addEventListener("click", () => !el._node.p.disabled && UI.emit(el._node.id, "pick"));
+    zone.addEventListener("click", () => {
+      if (el._node.p.disabled) return;
+      if (UI.webRead.on(el)) UI.webRead.pick(el);
+      else UI.emit(el._node.id, "pick");
+    });
     el._list = UI.h("ul", "ui-file-upload-list");
     el.append(zone, el._list);
     uploadPaint(el, node.p);
@@ -15752,6 +18881,52 @@ UI.kind("treetable", {
   },
 });
 
+// ---- src/kinds/upload.js
+// `read=True` on FileUpload, FileDrop and ChatInput under --web: the page sends the picked files to Python in chunks
+// (uploads.py explains the steps); Python then calls the component's `drop` handler with the real paths.
+
+const WEB_READ_CHUNK = 512 * 1024; // under MAX_BODY (transport/web.py)
+const WEB_READ_FILES = 10; // Python refuses more than this at a time
+
+/** Does this component read files in the page? Native mode already has the paths. */
+const webReads = (el) => !DROP_NATIVE && !!el._node.p.read;
+
+/** Sends `files` (File objects) in three steps: ask for ids, send the chunks, say it is done. Failures toast. */
+async function webReadSend(el, files) {
+  const node = el._node.id;
+  const list = files.slice(0, WEB_READ_FILES);
+  const fail = (text) => UI.toast({ text, tone: "destructive" });
+  const ask = await UI.transport.upload("begin", { node, files: list.map(({ name, size }) => ({ name, size })) });
+  if (!ask.ok) return fail(ask.error || "Could not read the files");
+  const cancel = (error) => {
+    UI.transport.upload("cancel", { node, ids: ask.ids });
+    fail(error || "Upload failed");
+  };
+  for (const [i, file] of list.entries()) {
+    for (let at = 0, seq = 0; at < file.size; at += WEB_READ_CHUNK, seq++) {
+      const sent = await UI.transport.upload(
+        `chunk?id=${encodeURIComponent(ask.ids[i])}&seq=${seq}`,
+        file.slice(at, at + WEB_READ_CHUNK),
+      );
+      if (!sent.ok) return cancel(sent.error);
+    }
+  }
+  const done = await UI.transport.upload("done", { node, ids: ask.ids });
+  if (!done.ok) fail(done.error || "Upload failed");
+}
+
+/** The browser's own picker, for the click that native mode answers with a dialog. */
+function webReadPick(el) {
+  const input = UI.h("input");
+  input.type = "file";
+  input.multiple = !!el._node.p.multiple;
+  if (el._node.p.accept) input.accept = el._node.p.accept;
+  input.addEventListener("change", () => input.files.length && webReadSend(el, [...input.files]));
+  input.click();
+}
+
+UI.webRead = { on: webReads, send: webReadSend, pick: webReadPick };
+
 // ---- src/kinds/whiteboard-cards.js
 // Whiteboard: what the shapes besides the plain ones add to the drawing: the title of a frame, an image, rendered
 // Markdown, a file card and the placeholder of an embed with no component. Stateless; called by wbDraw.
@@ -16038,7 +19213,7 @@ function wbDuplicate(el) {
     end: ids.get(s.end) || "",
   }));
   const points = copies.flatMap((c) => c.points);
-  if (!copies.length || wbPointsFull(before, points) || UI.wb.srcFull(before, copies)) return;
+  if (!copies.length || wbPointsFull(before, points) || UI.wb.srcFull(el, before, copies)) return;
   el._shapes = [...before, ...copies];
   wbRender(el);
   wbSelect(el, new Set(copies.map((s) => s.id)));
@@ -16211,6 +19386,64 @@ function wbEmbeds(el) {
 }
 
 UI.wb = Object.assign(UI.wb ?? {}, { embedLayer: wbEmbedLayer, embeds: wbEmbeds });
+
+// ---- src/kinds/whiteboard-export.js
+// Whiteboard: PNG export in the page. Python sends the board as a standalone SVG (`shapes_to_svg`: resolved colours, no
+// remote images, no foreignObject, so the canvas stays clean); the page draws it and hands the PNG back: to Python
+// when the job has an `id` (native mode, which asks where to save), as a download otherwise (browser).
+
+const WB_PNG_PIXELS = 36_000_000; // most pixels of the canvas; a larger board is drawn at a smaller scale
+const WB_PNG_SIDE = 16_384; // most pixels of one side, the same limit as Python
+const WB_REVOKE_MS = 10_000; // how long a download link lives
+
+const wbImage = (url) =>
+  new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error("the board could not be drawn"));
+    img.src = url;
+  });
+
+/** The board SVG drawn at `scale` pixels per unit (less when it would not fit the canvas), as a PNG blob. */
+async function wbRaster(svg, scale) {
+  const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
+  try {
+    const img = await wbImage(url);
+    const [w, h] = [img.naturalWidth || 1, img.naturalHeight || 1];
+    const k = Math.min(scale, Math.sqrt(WB_PNG_PIXELS / (w * h)), WB_PNG_SIDE / Math.max(w, h));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(w * k));
+    canvas.height = Math.max(1, Math.round(h * k));
+    canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+    return await new Promise((resolve, reject) =>
+      canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("the canvas gave no image"))), "image/png"),
+    );
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+function wbDownload(blob, name) {
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), WB_REVOKE_MS);
+}
+
+/** The `png` patch: `{svg, scale, name, id?}`. */
+async function wbPng({ svg, scale, name, id }) {
+  try {
+    const blob = await wbRaster(svg, scale);
+    if (!id) return wbDownload(blob, name);
+    const url = await UI.wb.read(blob);
+    UI.transport.event(id, "done", url.slice(url.indexOf(",") + 1));
+  } catch (err) {
+    UI.toast({ text: "Could not export the PNG", description: err.message, tone: "destructive" });
+  }
+}
+
+UI.wb = Object.assign(UI.wb ?? {}, { png: wbPng });
 
 // ---- src/kinds/whiteboard-layers.js
 // Whiteboard: groups and layers. The order of the list is the order of the layers (last on top): the arrange
@@ -16388,12 +19621,9 @@ UI.wb = Object.assign(UI.wb ?? {}, {
 
 // ---- src/kinds/whiteboard-media.js
 // Whiteboard: images pasted or dropped on the board. An image file becomes an `image` shape holding a `data:` URL
-// (within the limits Python also enforces); any other file becomes a `file` card with its name. Nothing is read
+// (within the limits Python sends in `limits`); any other file becomes a `file` card with its name. Nothing is read
 // beyond that: the page has no file access.
 
-const WB_MAX_IMAGE = 2_000_000; // bytes of one image, the same limit as Python
-const WB_MAX_SRC = Math.floor((WB_MAX_IMAGE * 4) / 3) + 100; // characters of one `src`, as a base64 `data:` URL
-const WB_MAX_TOTAL_SRC = 5 * WB_MAX_SRC; // characters of all the images on the board, the same limit as Python
 const WB_IMAGE_TYPE = /^image\/(png|jpe?g|gif|webp|svg\+xml)$/; // what Python's `Image` check accepts as `data:`
 const WB_PIC_SIDE = 480; // longest side of a new picture, in board units
 const WB_PIC_FALLBACK = 200; // side of a picture whose size cannot be read
@@ -16407,8 +19637,8 @@ function wbMediaToast(text, description) {
 }
 
 /** Would `extra` more images pass the board's image limit? If not, warns and returns `true`. */
-function wbSrcFull(list, extra) {
-  const full = wbSrcSize(list) + wbSrcSize(extra) > WB_MAX_TOTAL_SRC;
+function wbSrcFull(el, list, extra) {
+  const full = wbSrcSize(list) + wbSrcSize(extra) > el._p.limits.total;
   if (full) wbMediaToast("Board image limit reached", "Remove an image to add another.");
   return full;
 }
@@ -16438,11 +19668,11 @@ async function wbFromFile(el, file, at) {
   });
   if (!file.type.startsWith("image/")) return { ...base("file", WB_FILE_SIZE), text: file.name.slice(0, 200) };
   if (!WB_IMAGE_TYPE.test(file.type)) return wbMediaToast("Image not supported", "Use PNG, JPEG, GIF, WebP or SVG.");
-  if (file.size > WB_MAX_IMAGE)
-    return wbMediaToast("Image too large", `Up to ${WB_MAX_IMAGE / 1_000_000} MB per image.`);
+  const { image, src: most } = el._p.limits;
+  const tooLarge = () => wbMediaToast("Image too large", `Up to ${Math.floor(image / 1000)} KB per image.`);
+  if (file.size > image) return tooLarge();
   const src = await wbRead(file);
-  if (src.length > WB_MAX_SRC)
-    return wbMediaToast("Image too large", `Up to ${WB_MAX_IMAGE / 1_000_000} MB per image.`);
+  if (src.length > most) return tooLarge();
   const [w, h] = await wbNaturalSize(src);
   const k = Math.min(1, WB_PIC_SIDE / Math.max(w, h));
   return { ...base("image", [Math.round(w * k), Math.round(h * k)]), src };
@@ -16457,7 +19687,7 @@ async function wbAddFiles(el, files, at) {
     if (s) made.push(s);
   }
   const before = el._shapes;
-  if (!made.length || before.length + made.length > UI.wb.maxShapes || wbSrcFull(before, made)) return;
+  if (!made.length || before.length + made.length > UI.wb.maxShapes || wbSrcFull(el, before, made)) return;
   el._shapes = [...before, ...made];
   wbRender(el);
   wbSelect(el, new Set(made.map((s) => s.id)));
@@ -16488,7 +19718,7 @@ function wbMedia(el) {
   });
 }
 
-UI.wb = Object.assign(UI.wb ?? {}, { media: wbMedia, srcFull: wbSrcFull });
+UI.wb = Object.assign(UI.wb ?? {}, { media: wbMedia, srcFull: wbSrcFull, read: wbRead });
 
 // ---- src/kinds/whiteboard-shapes.js
 // Whiteboard: geometry and drawing of the shapes in SVG, stateless. What whiteboard.js uses lives in UI.wb.
@@ -16676,12 +19906,12 @@ UI.wb = Object.assign(UI.wb ?? {}, {
 });
 
 // ---- src/kinds/whiteboard-sync.js
-// Whiteboard: the shape list as data. The wire format, the undo history and the exchange with Python (send on
-// release, adopt what Python returns). Called by whiteboard.js and whiteboard-tools.js.
+// Whiteboard: the shape list as data. The wire shape, the undo history and the exchange with Python (send on
+// release, adopt what Python returns; the change itself is built in whiteboard-wire.js). Called by whiteboard.js and
+// whiteboard-tools.js.
 
 const WB_DEBOUNCE = 250; // ms between releasing the pointer and sending the list to Python
 const WB_HISTORY = 100; // steps kept for undo
-const WB_SENT_MAX = 20; // sent lists still waiting for Python's echo
 
 const wbClamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 
@@ -16709,18 +19939,15 @@ function wbWire(s) {
   };
 }
 
-const wbKey = (list) => JSON.stringify(list.map(wbWire));
 const wbSame = (a, b) => a === b || (a.length === b.length && a.every((s, i) => s === b[i]));
-const wbShapes = (list) => (list || []).map((s) => ({ ...wbWire(s) }));
+const wbShapes = (list) => (list || []).map(wbWire);
+const wbBaseOf = (list) => new Map(list.map((s) => [s.id, s]));
 
 function wbFlush(el) {
   clearTimeout(el._timer);
   el._timer = 0;
   if (!el._node || el._held) return; // a Python value is waiting to be adopted: do not cover it with the old list
-  const wire = el._shapes.map(wbWire);
-  el._sent.push(JSON.stringify(wire));
-  if (el._sent.length > WB_SENT_MAX) el._sent.shift();
-  UI.emit(el._node.id, "change", wire);
+  UI.wb.send(el, UI.wb.plan(el._base, el._shapes.map(wbWire), el._p.limits));
 }
 
 /** End of gesture, of edit or loss of focus: adopts the Python value that was waiting, or sends what is pending. */
@@ -16758,7 +19985,8 @@ function wbStep(el, from, to) {
  */
 function wbAdopt(el, value) {
   const incoming = wbShapes(value);
-  const at = el._sent.indexOf(wbKey(incoming));
+  el._base = wbBaseOf(incoming); // what Python holds now: the next change is told against it
+  const at = el._sent.findIndex((list) => UI.wb.sameList(list, incoming));
   if (at >= 0) el._sent.splice(0, at + 1);
   else {
     el._held = incoming;
@@ -16773,15 +20001,24 @@ function wbSettle(el) {
   el._held = null;
   clearTimeout(el._timer); // the pending local change loses to Python's value
   el._timer = 0;
-  el._sent = [wbKey(incoming)];
-  if (wbKey(incoming) === wbKey(el._shapes)) return;
+  el._sent = [incoming];
+  if (UI.wb.sameList(incoming, el._shapes.map(wbWire))) return;
   el._undo.push(el._shapes);
   el._redo = [];
   el._shapes = incoming;
   wbRender(el);
 }
 
-UI.wb = Object.assign(UI.wb ?? {}, { sync: wbSync, record: wbRecord, step: wbStep, adopt: wbAdopt });
+UI.wb = Object.assign(UI.wb ?? {}, {
+  sync: wbSync,
+  record: wbRecord,
+  step: wbStep,
+  adopt: wbAdopt,
+  start: (el) => {
+    el._sent = [el._shapes.map(wbWire)];
+    el._base = wbBaseOf(el._sent[0]);
+  },
+});
 
 // ---- src/kinds/whiteboard-tools.js
 // Whiteboard: pointer gestures (pan, select, move, resize, draw, erase). Called by whiteboard.js.
@@ -17121,6 +20358,100 @@ function wbDown(el, ev) {
 
 Object.assign(UI.wb, { down: wbDown, id: wbId, maxShapes: WB_MAX_SHAPES, maxCoord: WB_MAX_COORD });
 
+// ---- src/kinds/whiteboard-wire.js
+// Whiteboard: the change as it travels. Python holds a copy of the board (`el._base`, the last list it sent or
+// returned). The page sends the ids in order, the shapes that are new and, for the others, only the fields that
+// changed. A change that does not fit one request (`limits.body`) goes in several, each a valid board. Called by
+// whiteboard-sync.js.
+
+const WB_ENVELOPE = 200; // bytes of an event around its data
+const WB_SENT_MAX = 8; // sent lists still waiting for Python's echo
+const WB_FIELDS = [
+  "type",
+  "x",
+  "y",
+  "w",
+  "h",
+  "points",
+  "text",
+  "color",
+  "fill",
+  "src",
+  "start",
+  "end",
+  "group",
+  "embed",
+  "locked",
+  "hidden",
+];
+
+const wbBytes = (value) => new TextEncoder().encode(JSON.stringify(value)).length;
+
+/** The same field on two wire shapes: `src` is one string (equal by identity is quick), points compare by value. */
+function wbSameField(key, a, b) {
+  if (key !== "points") return a[key] === b[key];
+  return (
+    a.points === b.points ||
+    (a.points.length === b.points.length &&
+      a.points.every((p, i) => p[0] === b.points[i][0] && p[1] === b.points[i][1]))
+  );
+}
+
+const wbSameShape = (a, b) => a === b || (a.id === b.id && WB_FIELDS.every((key) => wbSameField(key, a, b)));
+const wbSameList = (a, b) => a.length === b.length && a.every((s, i) => wbSameShape(s, b[i]));
+
+/** What Python needs to know about `s`: all of it when new, the fields that changed otherwise, `null` when none. */
+function wbPatch(old, s) {
+  if (!old) return s;
+  const patch = { id: s.id };
+  for (const key of WB_FIELDS) if (!wbSameField(key, old, s)) patch[key] = s[key];
+  return Object.keys(patch).length > 1 ? patch : null;
+}
+
+/** The sends for the board `wire`, told against `base`: `{data, after}` each, `after` being the list Python holds then. */
+function wbPlan(base, wire, limits) {
+  const order = wire.map((s) => s.id);
+  const patches = wire.map((s) => wbPatch(base.get(s.id), s)).filter(Boolean);
+  if (!patches.length && order.join() === [...base.keys()].join()) return [];
+  const room = limits.body - WB_ENVELOPE - wbBytes(order);
+  const parts = [[]];
+  let used = 0;
+  for (const patch of patches) {
+    const size = wbBytes(patch) + 1; // and the comma
+    if (used && used + size > room) {
+      parts.push([]);
+      used = 0;
+    }
+    parts.at(-1).push(patch);
+    used += size;
+  }
+  const now = new Map(wire.map((s) => [s.id, s]));
+  const held = new Map(base);
+  return parts.map((shapes, i) => {
+    for (const { id } of shapes) held.set(id, now.get(id));
+    const ids = i === parts.length - 1 ? order : order.filter((id) => held.has(id)); // the last one is the whole board
+    return { data: { order: ids, shapes }, after: ids.map((id) => held.get(id)) };
+  });
+}
+
+/** Sends the parts one after the other (the next goes when the last arrived) and notes what each should echo. */
+function wbSend(el, parts) {
+  const id = el._node.id;
+  el._sent.push(...parts.map((part) => part.after));
+  el._sent.splice(0, Math.max(0, el._sent.length - WB_SENT_MAX));
+  const run = async () => {
+    for (const { data } of parts) await UI.emit(id, "change", data);
+  };
+  el._out = el._out ? el._out.then(run) : run();
+  const last = el._out;
+  last.then(
+    () => el._out === last && (el._out = null),
+    () => el._out === last && (el._out = null),
+  );
+}
+
+UI.wb = Object.assign(UI.wb ?? {}, { plan: wbPlan, send: wbSend, sameList: wbSameList });
+
 // ---- src/kinds/whiteboard.js
 // Whiteboard: infinite whiteboard. Mount, toolbar, view (pan and zoom) and drawing. The data and history live in
 // whiteboard-sync.js, the user's edits and the keyboard in whiteboard-edit.js, pointer gestures in
@@ -17399,7 +20730,7 @@ UI.kind("whiteboard", {
       _html: p.html || {}, // the Markdown shapes, already rendered by Python
       _snap: "", // id of the shape a connector end is about to attach to
     });
-    el._sent = [wbKey(el._shapes)];
+    UI.wb.start(el);
     const ta = UI.h("textarea", "ui-wb-ta");
     ta.hidden = true;
     ta.maxLength = WB_MAX_TEXT;
@@ -17437,7 +20768,7 @@ UI.kind("whiteboard", {
     if (prop === "tool") wbSetTool(el, value || "select");
     else if (prop === "readonly") el.classList.toggle("ui-wb-readonly", !!value);
     else if (prop === "label") el._svg.setAttribute("aria-label", value ?? "");
-    else if (prop !== "grid" && prop !== "icons") return false;
+    else if (prop !== "grid" && prop !== "icons" && prop !== "limits") return false;
     wbView(el);
     return true;
   },
@@ -17547,7 +20878,7 @@ function wsMarkDrop(root, target) {
 }
 
 function wsDrop(pane, tab, target) {
-  const to = UI.ws.index(target.pane);
+  const to = UI.ws.path(target.pane);
   if (target.edge) UI.ws.split(pane, tab.id, to, target.edge);
   else UI.ws.move(pane, tab.id, to, target.at);
 }
@@ -17610,8 +20941,8 @@ function wsMenu(pane, tabEl, tab, ev) {
     return btn;
   };
   const many = pane._node.p.tabs.length > 1;
-  const index = UI.ws.index(pane);
-  panel.append(...WS_SPLITS.map(([text, dir]) => entry(text, many, () => UI.ws.split(pane, tab.id, index, dir))));
+  const path = UI.ws.path(pane);
+  panel.append(...WS_SPLITS.map(([text, dir]) => entry(text, many, () => UI.ws.split(pane, tab.id, path, dir))));
   if (tab.closable !== false) panel.append(entry("Close", true, () => UI.ws.close(pane, tab.id)));
   panel.addEventListener("keydown", (e) => {
     const items = [...panel.querySelectorAll(".ui-menu-item:not(:disabled)")];
@@ -17643,36 +20974,58 @@ function wsWire(pane, tabEl, tab) {
 UI.wsInput = { wire: wsWire };
 
 // ---- src/kinds/workspace.js
-// Workspace: document tabs in split panes (components/workspace.py). Every change sends the whole new layout to
+// Workspace: document tabs in nested split panes (components/workspace.py, workspace_tree.py). Every change sends the whole new layout to
 // Python; nothing is moved here until Python answers. Drag and menu: workspace-input.js.
 
 const wsRoot = (el) => el.closest(".ui-workspace");
 const wsEditable = (el) => !!el._node.p.editable;
-const wsIndexOf = (el) => el._node.p.index;
+const wsPathOf = (el) => el._node.p.path;
 
-// ---- the layout: a copy of what Python sent, changed and sent back
+// ---- the layout: a tree of panes ({tabs, active}) and splits ({direction, children, sizes}), copied, changed and
+// sent back
 
 const wsCopy = (el) => structuredClone(wsRoot(el)._node.p.layout);
 
+/** The panes under `node`, in reading order. */
+const wsPanes = (node) => (node.children ? node.children.flatMap(wsPanes) : [node]);
+
+const wsPaneAt = (layout, path) => wsPanes(path.reduce((node, i) => node.children[i], layout.root))[0];
+
+/** Drops empty panes, turns a split left with one child into that child and merges a split into its parent when
+ * both lie the same way. A split whose children changed in number loses its sizes. */
+function wsNorm(node) {
+  if (!node.children) return node.tabs.length ? node : null;
+  const kids = [];
+  let merged = false;
+  for (const child of node.children) {
+    const kid = wsNorm(child);
+    if (kid?.children && kid.direction === node.direction) {
+      kids.push(...kid.children);
+      merged = true;
+    } else if (kid) kids.push(kid);
+  }
+  if (kids.length < 2) return kids[0] ?? null;
+  const kept = !merged && kids.length === node.children.length;
+  return { direction: node.direction, children: kids, sizes: kept ? node.sizes : [] };
+}
+
 function wsEmit(el, layout) {
-  layout.panes = layout.panes.filter((pane) => pane.tabs.length);
+  layout.root = layout.root && wsNorm(layout.root);
   UI.emit(wsRoot(el)._node.id, "change", layout);
 }
 
 /** Takes `doc` out of its pane; a neighbor tab shows in its place if it was the active one. */
 function wsTake(layout, doc) {
-  for (const pane of layout.panes) {
-    const at = pane.tabs.indexOf(doc);
-    if (at < 0) continue;
-    pane.tabs.splice(at, 1);
-    if (pane.active === doc) pane.active = pane.tabs[Math.min(at, pane.tabs.length - 1)];
-    return;
-  }
+  const pane = wsPanes(layout.root).find((p) => p.tabs.includes(doc));
+  if (!pane) return;
+  const at = pane.tabs.indexOf(doc);
+  pane.tabs.splice(at, 1);
+  if (pane.active === doc) pane.active = pane.tabs[Math.min(at, pane.tabs.length - 1)];
 }
 
 function wsActivate(el, doc) {
   const layout = wsCopy(el);
-  layout.panes[wsIndexOf(el)].active = doc;
+  wsPaneAt(layout, wsPathOf(el)).active = doc;
   wsEmit(el, layout);
 }
 
@@ -17682,10 +21035,10 @@ function wsClose(el, doc) {
   wsEmit(el, layout);
 }
 
-/** Moves `doc` into pane `to`, before tab number `at` (counting the other tabs of that pane). */
-function wsMove(el, doc, to, at) {
+/** Moves `doc` into the pane at `path`, before tab number `at` (counting the other tabs of that pane). */
+function wsMove(el, doc, path, at) {
   const layout = wsCopy(el);
-  const target = layout.panes[to];
+  const target = wsPaneAt(layout, path);
   wsTake(layout, doc);
   target.tabs.splice(at, 0, doc);
   target.active = doc;
@@ -17693,14 +21046,16 @@ function wsMove(el, doc, to, at) {
   wsEmit(el, layout);
 }
 
-/** Moves `doc` into a new pane after pane `after`; `direction` is how the panes lie from now on. */
-function wsSplit(el, doc, after, direction) {
+/** Moves `doc` into a new pane next to the pane at `path`: that pane becomes a split of `direction` holding it and
+ * the new pane (or the new pane joins its parent when that split already lies that way). */
+function wsSplit(el, doc, path, direction) {
   const layout = wsCopy(el);
-  const target = layout.panes[after];
+  const target = wsPaneAt(layout, path);
   if (target.tabs.length === 1 && target.tabs[0] === doc) return;
   wsTake(layout, doc);
-  layout.panes.splice(layout.panes.indexOf(target) + 1, 0, { tabs: [doc], active: doc });
-  layout.direction = direction;
+  const old = { ...target };
+  for (const key of Object.keys(target)) delete target[key];
+  Object.assign(target, { direction, children: [old, { tabs: [doc], active: doc }], sizes: [] });
   UI.ws.focus = doc;
   wsEmit(el, layout);
 }
@@ -17810,8 +21165,33 @@ UI.kind("workspace-pane", {
     return el;
   },
   update(el, prop) {
-    if (!["tabs", "active", "index", "editable", "label"].includes(prop)) return false;
+    if (!["tabs", "active", "path", "editable", "label"].includes(prop)) return false;
     wsTabs(el);
+    return true;
+  },
+});
+
+/** A document stays mounted when its tab is not active: hidden, not focusable, not read out, with its scroll kept
+ * (some engines drop the scroll of a box that goes display:none). */
+function wsDocShow(el, active) {
+  if (!active && !el.hidden) el._scroll = [el.scrollLeft, el.scrollTop];
+  el.hidden = !active;
+  el.inert = !active;
+  if (active && el._scroll) {
+    [el.scrollLeft, el.scrollTop] = el._scroll;
+    el._scroll = null;
+  }
+}
+
+UI.kind("workspace-doc", {
+  create(node) {
+    const el = UI.h("div", "ui-ws-doc");
+    wsDocShow(el, node.p.active !== false);
+    return el;
+  },
+  update(el, prop, value) {
+    if (prop !== "active") return false;
+    wsDocShow(el, value !== false);
     return true;
   },
 });
@@ -17836,7 +21216,7 @@ UI.ws = {
   focus: null,
   root: wsRoot,
   editable: wsEditable,
-  index: wsIndexOf,
+  path: wsPathOf,
   move: wsMove,
   split: wsSplit,
   close: wsClose,
@@ -17872,6 +21252,16 @@ function webTransport() {
         UI.toast({ text: "Could not send the change", tone: "destructive" }),
       ),
     rows: (id, start, end) => post("/api/rows", { id, start, end }),
+    /** One step of `read=True` (uploads.py): JSON, or the bytes of a chunk. The answer carries the error text. */
+    upload: async (step, body) => {
+      const bytes = body instanceof Blob;
+      const r = await fetch(`/api/upload/${step}`, {
+        method: "POST",
+        headers: { "Content-Type": bytes ? "application/octet-stream" : "application/json", "X-Ardor-Token": token },
+        body: bytes ? body : JSON.stringify(body),
+      }).catch(() => null);
+      return { ok: !!r?.ok, ...(await r?.json().catch(() => ({}))) };
+    },
     start() {
       const stream = new EventSource(`/api/stream?token=${encodeURIComponent(token)}`);
       stream.onmessage = (ev) => UI.receive(JSON.parse(ev.data));

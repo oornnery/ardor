@@ -11,6 +11,7 @@ from typing import Any, Literal
 from ..effects import deliver, open_file, toast
 from ..icons import icon_svg
 from ..tree import Node
+from ..uploads import MAX_READ, read_props
 from .content import AlertTone
 from .markdown import inline_html
 
@@ -156,7 +157,9 @@ class FileDrop(Node):
     Dropping files on the area also works, but only in native mode: there pywebview delivers the real path of
     the file. Only those that exist, are files and match `types` reach `on_pick`; without `multiple`, dropping more
     than one file is refused with a notice. Under `--web` the browser does not reveal the path: dropping shows a
-    notice and clicking remains the way to choose.
+    notice and clicking remains the way to choose. With `read=True` it works under `--web` too: the page sends the
+    files (up to `max_read` bytes each, see `uploads.py`) to a temp folder and `on_pick` gets their paths, as in
+    native mode; clicking opens the browser's picker and `types` filters it by extension.
     """
 
     kind = "file-drop"
@@ -171,9 +174,19 @@ class FileDrop(Node):
         types: tuple[str, ...] = (),
         multiple: bool = False,
         disabled: bool | None = None,
+        read: bool = False,
+        max_read: int = MAX_READ,
         **props: Any,
     ) -> None:
-        super().__init__(title=title, description=description, icon=icon_svg(icon), disabled=disabled, **props)
+        extensions = ",".join(sorted(_suffixes(types)))
+        super().__init__(
+            title=title,
+            description=description,
+            icon=icon_svg(icon),
+            disabled=disabled,
+            **read_props("FileDrop", read, max_read, accept=extensions, multiple=multiple),
+            **props,
+        )
 
         def open_dialog(state: Any) -> None:
             open_file(on_pick, types=types, multiple=multiple)

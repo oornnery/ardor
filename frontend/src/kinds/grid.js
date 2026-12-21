@@ -45,8 +45,20 @@ function gridEmitColumns(el) {
   UI.emit(
     el._node.id,
     "columns",
-    el._cols.map((c) => [c.key, el._w[c.key] != null ? Math.round(el._w[c.key]) : (c.width ?? null)]),
+    el._cols.map((c) => {
+      if (el._w[c.key] != null) return [c.key, Math.round(el._w[c.key])];
+      return [c.key, el._reset.has(c.key) ? null : (c.width ?? null)];
+    }),
   );
+}
+
+// Double click on the edge of a column: back to the width Python gave it (emitted as null, "no width of its own").
+function gridResizeReset(el, col, ev) {
+  ev.preventDefault();
+  delete el._w[col.key];
+  el._reset.add(col.key);
+  el._table.style.setProperty("--gcols", gridTemplate(el));
+  gridEmitColumns(el);
 }
 
 function gridResizeStart(el, col, ev) {
@@ -57,6 +69,7 @@ function gridResizeStart(el, col, ev) {
   const handle = ev.currentTarget;
   handle.setPointerCapture(ev.pointerId);
   const move = (e) => {
+    el._reset.delete(col.key);
     el._w[col.key] = Math.max(GRID_MIN_COL, w0 + e.clientX - x0);
     el._table.style.setProperty("--gcols", gridTemplate(el));
   };
@@ -130,6 +143,7 @@ function gridHeadCell(el, col, c) {
   const grip = UI.h("span", "ui-grid-resize");
   grip.setAttribute("aria-hidden", "true");
   grip.addEventListener("pointerdown", (ev) => gridResizeStart(el, col, ev));
+  grip.addEventListener("dblclick", (ev) => gridResizeReset(el, col, ev));
   cell.append(grip);
   return cell;
 }
@@ -194,7 +208,7 @@ function gridRowEl(el, row, r) {
   check.append(box);
   rowEl.append(check);
   const cells = el._cols.map((col, c) => {
-    const cell = UI.h("div", `ui-grid-cell type-${col.type}`);
+    const cell = UI.h("div", `ui-grid-cell type-${col.type}${col.align ? ` align-${col.align}` : ""}`);
     cell.setAttribute("role", "gridcell");
     cell.setAttribute("aria-colindex", String(c + 2));
     cell.setAttribute("aria-selected", "false");
@@ -589,6 +603,7 @@ function gridMake(node) {
     _rows: gridClone(node.p.rows),
     _checked: new Set(),
     _w: {},
+    _reset: new Set(),
     _order: null,
     _editing: null,
     _cur: null,
@@ -644,6 +659,7 @@ UI.kind("datagrid", {
       if ((el._node.on || []).includes("columns")) {
         el._order = null;
         el._w = {};
+        el._reset.clear();
       }
       gridRender(el);
     } else return prop === "add_icon";

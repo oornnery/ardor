@@ -10,6 +10,9 @@
     background: var(--background);
     overflow: hidden;
   }
+  .ui-workspace[style*="height"] {
+    flex-basis: auto; /* an explicit height counts: with a 0 basis the workspace grows to its content */
+  }
   .ui-workspace:empty::after {
     content: attr(data-empty);
     margin: auto;
@@ -145,10 +148,19 @@
     left: 0;
   }
   .ui-ws-body {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .ui-ws-doc {
     flex: 1;
     min-height: 0;
     padding: 1rem;
     overflow: auto;
+  }
+  .ui-ws-doc[hidden] {
+    display: none;
   }
   .ui-ws-pane[data-drop]::after {
     content: "";

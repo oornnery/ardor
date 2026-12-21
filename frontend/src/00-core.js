@@ -15,17 +15,19 @@ const SPACING_REM = 0.25; // Tailwind scale: gap=4 → 1rem
 
 /**
  * Registers a kind: { create(node, ui) -> el, update?(el, prop, value, node) -> true, leaf?, leave? (exits animated),
- * removed?(el) (runs before the node leaves the DOM: drops document listeners and sends what is pending) }
+ * removed?(el) (runs before the node leaves the DOM: drops document listeners and sends what is pending),
+ * receive?(el, name, data) (what Python's `send(key, name, data)` delivers to the component with that key) }
  */
 UI.kind = (name, spec) => {
   UI.kinds[name] = spec;
 };
 
-/** Sends an event to Python, if the node has a handler for it (what nobody listens to does not cross the bridge). */
+/** Sends an event to Python, if the node has a handler for it (what nobody listens to does not cross the bridge).
+ *  Returns what the transport returns: a promise that settles when the event arrived. */
 UI.emit = (id, name, data = null) => {
   const el = UI.els.get(id);
-  if (el && !(el._node.on || []).includes(name)) return;
-  UI.transport.event(id, name, data);
+  if (el && !(el._node.on || []).includes(name)) return undefined;
+  return UI.transport.event(id, name, data);
 };
 
 const SCROLL_THROTTLE_MS = 100; // `on_scroll`: the interval between events while scrolling
@@ -113,7 +115,12 @@ UI.kbd = (keys) => {
 
 // Third-party libs of the extras (ardor[mermaid], ardor[map]), loaded only when a component asks.
 // `UI.vendor[name]` is the lib folder URL; the transport knows it (mount message).
-const VENDOR = { mermaid: ["mermaid.min.js"], leaflet: ["leaflet.css", "leaflet.js"] };
+const VENDOR = {
+  mermaid: ["mermaid.min.js"],
+  leaflet: ["leaflet.css", "leaflet.js"],
+  xterm: ["xterm.css", "xterm.js", "addon-fit.js"],
+  codemirror: ["codemirror.js"],
+};
 const vendorLoads = new Map();
 
 /** Injects a lib's `vendor/` files once; returns the Promise (the same on later calls). */
@@ -335,6 +342,8 @@ function missing(op, id) {
   if (UI.dev) console.warn(`ardor: patch ${op} for node ${id}, which does not exist`);
 }
 
+const sendWarned = new Set(); // keys already warned about (in dev), so a stream to a hidden component warns once
+
 const ops = {
   set(id, prop, value) {
     const el = UI.els.get(id);
@@ -392,6 +401,7 @@ const ops = {
   },
   toast: (props) => UI.toast(props),
   dialog: (props) => UI.dialog(props),
+  png: (job) => UI.wb.png(job),
   copy: (text) => navigator.clipboard?.writeText(text),
   focus(key) {
     const el = byKey(key);
@@ -401,6 +411,16 @@ const ops = {
     (target || el)?.focus();
   },
   scroll: (key) => byKey(key)?.scrollIntoView({ behavior: "smooth", block: "nearest" }),
+  /** Python's `send`: the component with this key, whose kind has `receive`, gets (name, data). No tree involved. */
+  send({ key, name, data }) {
+    const keyed = document.querySelectorAll(`[data-key="${CSS.escape(String(key))}"]`);
+    const el = [...keyed].find((e) => e._spec?.receive);
+    if (el) return el._spec.receive(el, name, data);
+    if (UI.dev && !sendWarned.has(key)) {
+      sendWarned.add(key);
+      console.warn(`ardor: send(${JSON.stringify(key)}): no component with that key and a receive()`);
+    }
+  },
 };
 
 function byKey(key) {

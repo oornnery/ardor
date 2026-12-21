@@ -389,6 +389,17 @@
     width: 1rem;
     color: var(--muted-foreground);
   }
+  .ui-tree-item > svg {
+    flex: none;
+    color: var(--muted-foreground);
+  }
+  .ui-tree-loading {
+    pointer-events: none;
+  }
+  .ui-tree-loading .ui-spinner {
+    width: 0.875rem;
+    height: 0.875rem;
+  }
   .ui-tree-label {
     overflow: hidden;
     text-overflow: ellipsis;

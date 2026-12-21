@@ -46,7 +46,8 @@ def markdown_editor(s):
         demo(
             editor_live,
             "Live",
-            "The source styled as it will look; the markers fade, except on the line with the caret.",
+            "The text as it will look. The markers hide, except on the line with the caret or in the selection. "
+            "Click a task box or press Ctrl+Enter to check it.",
             width=44,
         ),
         demo(editor_source, "Source", "Syntax colours only.", width=44),

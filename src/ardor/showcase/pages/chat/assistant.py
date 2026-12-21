@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from ardor import (
+    Button,
     Chat,
     ChatInput,
     ChatMessage,
@@ -12,7 +13,9 @@ from ardor import (
     ChatTool,
     ChatUsage,
     Column,
+    Row,
     Select,
+    Text,
     Toggle,
 )
 
@@ -91,6 +94,17 @@ def assistant(s):
         )
 
 
+def thread_push(s):
+    a = s.assistant
+    with Row(align="center", gap=3):
+        yield Button(
+            "Stop" if a.ticking else "Start",
+            icon="square" if a.ticking else "play",
+            on_click=AssistantState.tick_toggle,
+        )
+        yield Text(f"Ticks from a thread: {a.ticks}", muted=True)
+
+
 @docs("chat", "Assistant")
 def chat_assistant_page(s):
     yield page(
@@ -100,10 +114,17 @@ def chat_assistant_page(s):
         demo(
             assistant,
             "A whole assistant",
-            "Send a message: it thinks, asks to use a tool (Allow or Deny), then streams the answer. Change the model "
-            "or effort and the meta line changes. Try `/clear`, `/model`, `@README.md`, retry for a second version, "
-            "and edit your last message.",
+            "Send a message: it thinks, asks to use a tool (Allow or Deny), then streams the answer with "
+            "`chat_append` (plain text in the page; the Markdown is drawn once, at the end). Stop cancels the async "
+            "handler. Change the model or effort and the meta line changes. Try `/clear`, `/model`, `@README.md`, "
+            "retry for a second version, and edit your last message.",
             width=52,
+        ),
+        demo(
+            thread_push,
+            "A thread that pushes",
+            "A plain `threading.Thread` calls `app.post(AssistantState.tick, n)`: the handler runs on the worker as "
+            "if a click had fired it, and the view updates. The same call works from another asyncio loop.",
         ),
         also=("ChatInput", "ChatMessage", "ChatSources", "ChatUsage"),
     )

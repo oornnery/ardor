@@ -1,0 +1,2 @@
+# Vendored files keep their bytes: their hashes are recorded in SOURCE.txt.
+src/ardor/libs/** -text

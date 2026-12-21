@@ -1,7 +1,7 @@
 // MarkdownEditor, the mirror: the text of the textarea drawn again behind it, one `.md-line` per line, with the
 // Markdown syntax in classes. The mirror holds exactly the same characters as the textarea (the markers are only
 // dimmed, never hidden), so a line wraps in the same place and the caret sits under the text. Only text nodes enter
-// the DOM. The inline marks are those of the BlockEditor (`BLOCKS_INLINE`).
+// the DOM. The inline marks are those of the BlockEditor (`BLOCKS_INLINE`); the live view draws them with `mdInline` too.
 
 const MD_HEAD = /^#{1,6}[ \t]+/;
 const MD_QUOTE = /^[ \t]*(?:>[ \t]?)+/;
@@ -26,6 +26,7 @@ function mdInline(parent, text) {
     const [all, code, bold, strike, italic, label, url] = m;
     if (code) {
       const span = UI.h("span", "md-c");
+      span.spellcheck = false;
       mdMark(span, "`");
       mdText(span, code);
       mdMark(span, "`");
@@ -37,7 +38,9 @@ function mdInline(parent, text) {
       mdInline(text, label);
       span.append(text);
       mdMark(span, "](");
-      span.append(UI.h("span", "md-url", url));
+      const addr = UI.h("span", "md-url", url);
+      addr.spellcheck = false;
+      span.append(addr);
       mdMark(span, ")");
       parent.append(span);
     } else {

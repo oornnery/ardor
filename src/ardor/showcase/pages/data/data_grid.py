@@ -69,7 +69,7 @@ def data_grid(s):
         demo(grid_readonly, "Read-only", "Without `on_edit` nothing is edited; navigation and copy still work."),
         props={
             "rows": "Tuple of dicts or objects with an `id` (text or integer, unique).",
-            "columns": "List of `GridColumn(key, title, type, options, width, editable, required)`.",
+            "columns": "List of `GridColumn(key, title, type, options, width, editable, required, format, align)`.",
             "on_edit": "Handler `(state, edit)`: a validated and converted `GridEdit`; `edit.apply(rows)` writes it.",
             "on_add": 'Handler `(state)` for the "+ New" row.',
             "on_delete": "Handler `(state, ids)` for the checked rows (Delete or the row menu).",

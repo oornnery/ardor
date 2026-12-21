@@ -21,6 +21,9 @@ from ..tree import Node
 type Handler = Callable[..., Any]
 type GridType = Literal["text", "number", "checkbox", "select", "multi", "date", "url"]
 
+type GridFormat = Literal["money"]
+type GridAlign = Literal["left", "center", "right"]
+
 GRID_TYPES = ("text", "number", "checkbox", "select", "multi", "date", "url")
 MAX_EDITS = 2000  # cells in one `edit` event; the page cuts a paste and splits Delete into batches of this size
 MAX_TEXT = 10_000  # characters of a text or link cell
@@ -36,6 +39,8 @@ class GridColumn:
     `date` holds `datetime.date` (a `datetime` becomes its date); `number`, int or float; `url`, only `http`, `https`
     and `mailto`.
     `required` rejects the empty value; `editable=False` makes the column read-only; `width` is in px.
+    `format="money"` (number columns) shows `R$ 1.234,50`; editing still takes the plain number. `align` moves the
+    text of a cell (number columns are already on the right).
     """
 
     key: str
@@ -45,6 +50,8 @@ class GridColumn:
     width: int | None = None
     editable: bool = True
     required: bool = False
+    format: GridFormat | None = None
+    align: GridAlign | None = None
 
     def __post_init__(self) -> None:
         if self.type not in GRID_TYPES:
@@ -57,6 +64,10 @@ class GridColumn:
             raise ValueError(f"options of column {self.key!r} must be unique non-empty texts")
         if self.width is not None and not 0 < self.width <= MAX_WIDTH:
             raise ValueError(f"width of column {self.key!r} outside 1..{MAX_WIDTH}")
+        if self.format not in (None, "money") or (self.format and self.type != "number"):
+            raise ValueError(f"column {self.key!r}: format is `money`, for number columns")
+        if self.align not in (None, "left", "center", "right"):
+            raise ValueError(f"column {self.key!r}: align is left, center or right")
 
     def to_json(self) -> dict[str, Any]:
         out: dict[str, Any] = {"key": self.key, "title": self.title, "type": self.type, "editable": self.editable}
@@ -66,6 +77,10 @@ class GridColumn:
             out["width"] = self.width
         if self.required:
             out["required"] = True
+        if self.format:
+            out["format"] = self.format
+        if self.align:
+            out["align"] = self.align
         return out
 
     def wire(self, value: Any) -> Any:

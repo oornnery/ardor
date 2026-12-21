@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from ardor import DataField, DataView, Input, Sheet, Text, ViewSpec, formula_error
+from ardor import Button, DataField, DataView, Input, Row, Sheet, Text, TextArea, ViewSpec, formula_error
 
 from ...components import demo, page
 from ...registry import docs
@@ -20,13 +20,6 @@ TASK_FIELDS = (
     DataField("done", type="checkbox", width=80),
     DataField("cover", hidden=True),
 )
-TASK_VIEWS = (
-    ViewSpec("table"),
-    ViewSpec("board", group_by="status"),
-    ViewSpec("list", group_by="status"),
-    ViewSpec("gallery", cover="cover", fields=("status", "owner", "due")),
-    ViewSpec("calendar", date="due"),
-)
 TASK_LINES = ("status", "priority", "owner", "due", "hours", "tags")
 
 
@@ -35,12 +28,14 @@ def data_view_tasks(s):
     yield DataView(
         db.tasks,
         TASK_FIELDS,
-        views=TASK_VIEWS,
+        views=db.views,
         view=DatabaseState.view,
         query=DatabaseState.query,
         on_change=DatabaseState.change,
         on_open=DatabaseState.open,
-        on_create=DatabaseState.create_task,
+        on_add=DatabaseState.add_task,
+        on_delete=DatabaseState.delete_tasks,
+        on_views=DatabaseState.set_view_spec,
         label="Tasks",
         key="tasks",
     )
@@ -49,6 +44,27 @@ def data_view_tasks(s):
         with Sheet(open=DatabaseState.showing, title=row["title"], description="The row, opened with `on_open`."):
             for name in TASK_LINES:
                 yield Text(f"{name.capitalize()}: {row[name] or '-'}")
+
+
+def data_view_query(s):
+    yield DataView(
+        s.database.tasks,
+        TASK_FIELDS,
+        query=DatabaseState.query_nested,
+        on_change=DatabaseState.change,
+        label="Tasks, filtered",
+        key="nested",
+    )
+
+
+def data_view_csv(s):
+    db = s.database
+    with Row(gap=2):
+        yield Button("Export the table", variant="outline", on_click=DatabaseState.export_csv, value=TASK_FIELDS)
+        yield Button("Import the text as new rows", on_click=DatabaseState.import_csv, value=TASK_FIELDS)
+    yield TextArea(db.csv, rows=7, placeholder="title,status,due,hours\nA new task,To do,2026-12-31,3", key="csv")
+    if db.csv_problems:
+        yield Text(db.csv_problems, muted=True, size="sm", key="csv-problems")
 
 
 def data_view_links(s):
@@ -71,8 +87,8 @@ def data_view_links(s):
             DataField("team", type="relation", to=PEOPLE, to_label="name", many=True, width=130),
             DataField("roles", type="rollup", relation="team", field="role", fn="list", width=130),
             DataField("hours", type="number", width=70),
-            DataField("rate", type="money", width=70),
-            DataField("total", type="formula", formula=text, width=90),
+            DataField("rate", type="money", width=90),
+            DataField("total", type="formula", formula=text, format="money", width=110),
         ),
         on_change=DatabaseState.change_work,
         label="Work items",
@@ -85,7 +101,7 @@ def data_view_links(s):
             DataField("items", type="rollup", reverse=(db.work, "project"), fn="count", width=80),
             DataField("hours", type="rollup", reverse=(db.work, "project"), field="hours", fn="sum", width=80),
             DataField("average", type="rollup", reverse=(db.work, "project"), field="hours", fn="avg", width=90),
-            DataField("cost", type="formula", formula="round(hours * 55)", width=90),
+            DataField("cost", type="formula", formula="round(hours * 55)", format="money", width=110),
         ),
         on_change=DatabaseState.change_projects,
         label="Projects",
@@ -112,10 +128,29 @@ def data_view(s):
         demo(
             data_view_tasks,
             "Tasks in five views",
-            "Switch the view, search, open Filter, sort and group. The same rows reach every view. Edit a cell, "
+            "Switch the view, search, open Filter, Sort and Properties. The same rows reach every view. Edit a cell, "
             "drag a card to another column or an event to another day: `on_change` gets a `RowChange` checked "
-            "against the field. Click a card, a list row or an event (right click a table row) to open it in a "
-            "`Sheet`.",
+            "against the field. Add a row with New (a board column or an empty calendar day fills its value in), "
+            "tick rows and press Delete (several ask first). Drag a column header edge to resize it (double click "
+            "resets), drag a header to move it, hide a field in Properties: `on_views` keeps it. Click a card, a "
+            "list row or an event (right click a table row) to open it in a `Sheet`.",
+            width=56,
+        ),
+        demo(
+            data_view_query,
+            "Filters and sorting",
+            "Open Filter: each row is a field, a condition that fits its type, and a value. Groups nest up to three "
+            "levels and each has its own And/Or. This query reads: not done, and (high priority or due within a "
+            "week). Open Sort to order by several fields, move one up or down, or flip its direction.",
+            width=56,
+        ),
+        demo(
+            data_view_csv,
+            "CSV",
+            "`records_to_csv` writes the table as the view shows it (hidden columns left out, relations as titles, "
+            "formulas computed, a text cell that starts with `=`, `+`, `-` or `@` guarded with a `'`). "
+            "`csv_to_records` reads text back by header, field by field, and lists the cells that do not fit "
+            "instead of raising.",
             width=56,
         ),
         demo(
@@ -123,7 +158,8 @@ def data_view(s):
             "Projects and tasks",
             "A relation shows the linked rows as tags and edits them in a searchable picker. A rollup sums up "
             "the linked rows (`roles` lists, `hours` of a project adds its items). The Total column is a formula "
-            "you type: a wrong one shows why, and a row it cannot compute shows `#ERR`.",
+            "you type: a wrong one shows why, and a row it cannot compute shows `#ERR`. Numbers a rollup or formula "
+            'computes go right, and `format="money"` shows Total and Cost as money.',
             width=56,
         ),
         demo(
@@ -135,8 +171,10 @@ def data_view(s):
         props={
             "rows": "Dicts or objects with a unique `row_key` field.",
             "fields": "List of `DataField(name, label, type, ...)`: text, number, money, date, checkbox, select, "
-            "multiselect, relation, rollup and formula.",
-            "views": "List of `ViewSpec(kind, group_by, cover, date, fields)`, one per kind.",
+            "multiselect, relation, rollup and formula. `money` shows as `R$ 1.234,50` in every view; a rollup or "
+            "formula takes `format` (`number`, `money`, `percent`) for its result.",
+            "views": "List of `ViewSpec(kind, group_by, cover, date, fields, hidden, widths, order)`, one per kind. "
+            "`hidden`, `widths` and `order` are the columns the user changed.",
             "view": "The kind shown now: a state field, or a text with `on_view(state, kind)`.",
             "query": "A `DataQuery` (search, filters, sort, group): a state field, or a value with "
             "`on_query(state, query)`. Without a way to write it the toolbar is left out.",
@@ -145,8 +183,25 @@ def data_view(s):
             "on_change": "Handler `(state, change)`: a `RowChange` already validated for its field; "
             "`change.apply(rows)` writes it.",
             "on_open": "Handler `(state, key)` for a card, a list row, a calendar event or the table row menu.",
-            "on_create": "Handler `(state, day)` for a click on an empty calendar day.",
+            "on_create": "Handler `(state, day)` for a click on an empty calendar day (wins over `on_add` there).",
+            "on_add": "Handler `(state, defaults)` for New (the table, the list, the gallery), a board column's New "
+            "button and an empty calendar day. `defaults` holds the column's value or the day; `(state)` also works.",
+            "on_delete": "Handler `(state, keys)` for the rows deleted from the table (Delete, or the row menu); "
+            "more than one row asks first.",
+            "on_views": "Handler `(state, spec)` with the `ViewSpec` the user changed (columns resized, moved, "
+            "shown or hidden). With it the toolbar gets a Properties menu.",
+            "week_start": "The weekday the relative date filters start the week on, 0 Monday to 6 Sunday.",
             "label": "Name for screen readers.",
         },
-        also=("DataField", "ViewSpec", "DataQuery", "DataFilter", "RowChange", "formula_error"),
+        also=(
+            "DataField",
+            "ViewSpec",
+            "DataQuery",
+            "DataFilter",
+            "FilterGroup",
+            "RowChange",
+            "formula_error",
+            "records_to_csv",
+            "csv_to_records",
+        ),
     )

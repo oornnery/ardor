@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import date, datetime, time, timedelta
 
-from ardor import CalendarEvent
+from ardor import CalendarEvent, DataFilter, DataQuery, FilterGroup, ViewSpec
 
 from ...data.media import PHOTO, PHOTO_GREEN, PHOTO_WARM
 
@@ -42,6 +42,22 @@ TASKS = (
     _task(8, "Speed up the search", "To do", "High", "Dan", 12, 10, ("Backend", "Bug")),
     _task(9, "Record the demo video", "Review", "Low", "Ann", 15, 5, ("Docs",)),
     _task(10, "Triage the open issues", "In progress", "Medium", "Cara", 3, 3, ("Bug",)),
+)
+
+TASK_VIEWS = (
+    ViewSpec("table"),
+    ViewSpec("board", group_by="status"),
+    ViewSpec("list", group_by="status"),
+    ViewSpec("gallery", cover="cover", fields=("status", "owner", "due")),
+    ViewSpec("calendar", date="due"),
+)
+# Not done, and (high priority or due within a week), by owner and then by most hours.
+TASK_QUERY = DataQuery(
+    filters=(
+        DataFilter("status", "none_of", ("Done",)),
+        FilterGroup((DataFilter("priority", "any_of", ("High",)), DataFilter("due", "next_days", 7)), "or"),
+    ),
+    sort=(("owner", "asc"), ("hours", "desc")),
 )
 
 PROJECTS = (

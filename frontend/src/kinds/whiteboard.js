@@ -275,7 +275,7 @@ UI.kind("whiteboard", {
       _html: p.html || {}, // the Markdown shapes, already rendered by Python
       _snap: "", // id of the shape a connector end is about to attach to
     });
-    el._sent = [wbKey(el._shapes)];
+    UI.wb.start(el);
     const ta = UI.h("textarea", "ui-wb-ta");
     ta.hidden = true;
     ta.maxLength = WB_MAX_TEXT;
@@ -313,7 +313,7 @@ UI.kind("whiteboard", {
     if (prop === "tool") wbSetTool(el, value || "select");
     else if (prop === "readonly") el.classList.toggle("ui-wb-readonly", !!value);
     else if (prop === "label") el._svg.setAttribute("aria-label", value ?? "");
-    else if (prop !== "grid" && prop !== "icons") return false;
+    else if (prop !== "grid" && prop !== "icons" && prop !== "limits") return false;
     wbView(el);
     return true;
   },

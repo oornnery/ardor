@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import dataclasses
 import math
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any, Literal
 
-from .dataview_formula import is_number
+from .data import FORMATS
+from .dataview_formula import Err, is_number
 from .grid import GridColumn, _field
 
 type FieldType = Literal[
@@ -19,6 +20,7 @@ type FieldType = Literal[
 FIELD_TYPES = ("text", "number", "money", "date", "checkbox", "select", "multiselect", "relation", "rollup", "formula")
 COMPUTED = ("rollup", "formula")
 ROLLUPS = ("count", "sum", "avg", "min", "max", "list")
+RESULT_FORMATS = ("number", "money", "percent")  # the `TableColumn(format=...)` names that fit a computed number
 MAX_TEXT = 10_000  # characters of a text value
 
 
@@ -37,9 +39,18 @@ class DataField:
     the rows a relation field of this row points at (`relation="orders"`), or of the rows that point at this one
     (`reverse=(tasks, "project")`: the rows of `tasks` whose `project` holds this row's key).
 
+    A rollup `field` that is a formula (or a rollup) of the related table needs `to_fields`: that table's `DataField`s
+    (or a function that returns them, which lets two tables read each other). The related rows are computed first,
+    then rolled up; tables that read each other in a circle show `#CYCLE`.
+
     `formula` (read-only): a function `(row) -> value` that gets the row's values (stored, rollups and the formulas
     before it), or a text like `"price * qty"`: see `formula_error` for what it may hold. A cell that cannot be
     computed shows `#ERR` (`#CYCLE` when formulas use each other in a circle).
+
+    Numbers go right in the table, and `money` fields show as `R$ 1.234,50` in every view. A number a rollup or
+    formula computes goes right too; `format` (`"number"`, `"money"` or `"percent"`, rollup and formula only) says
+    how to show it. A rollup `sum`, `avg`, `min` or `max` over `field` is `money` by itself when this view has a
+    money field of that name; an `avg` shows two decimals at most.
     """
 
     name: str
@@ -58,6 +69,8 @@ class DataField:
     field: str = ""
     fn: str = "count"
     formula: str | Callable[[Any], Any] | None = None
+    format: Literal["number", "money", "percent"] | None = None
+    to_fields: Sequence[DataField] | Callable[[], Sequence[DataField]] = ()
     _index: dict[Any, Any] = dataclasses.field(default_factory=dict, init=False, repr=False)
 
     def __post_init__(self) -> None:
@@ -80,6 +93,12 @@ class DataField:
         valid = isinstance(self.formula, str) or callable(self.formula)
         if (self.type == "formula") != (self.formula is not None) or (self.formula is not None and not valid):
             raise ValueError(f"field {self.name!r}: a formula field needs formula= (a text or a function), others none")
+        if self.format is not None and (self.type not in COMPUTED or self.format not in RESULT_FORMATS):
+            raise ValueError(f"field {self.name!r}: format ({', '.join(RESULT_FORMATS)}) is for rollups and formulas")
+        if self.to_fields and self.type != "rollup":
+            raise ValueError(f"field {self.name!r}: to_fields is for rollups")
+        if not callable(self.to_fields):
+            object.__setattr__(self, "to_fields", tuple(self.to_fields))
         if self.type in COMPUTED:
             object.__setattr__(self, "editable", False)
 
@@ -125,10 +144,12 @@ class DataField:
             case "relation":
                 labels = dict(self.choices())
                 return ", ".join(labels.get(k, str(k)) for k in keys_of(value))
-            case "money":
-                return f"{value:,.2f}" if is_number(value) else str(value)
+            case _ if not is_number(value):
+                return str(value)
+            case _ if (fmt := "money" if self.type == "money" else self.format) is not None:
+                return FORMATS[fmt](value)
             case _:
-                return _number_text(value) if is_number(value) else str(value)
+                return _number_text(value)
 
     # ------------------------------------------------------------ what the page sends
 
@@ -192,7 +213,17 @@ class DataField:
 
     # ------------------------------------------------------------ the table view (DataGrid)
 
-    def grid_column(self) -> GridColumn:
+    def numeric(self, values: Iterable[Any] = ()) -> bool:
+        """Whether a computed column holds numbers (`values` are its cells): a rollup that is not a list, a formula
+        with a `format` or whose cells that are not errors or empty are all numbers."""
+        if self.type == "rollup":
+            return self.fn != "list"
+        if self.type != "formula":
+            return False
+        cells = [v for v in values if v not in (None, "") and not isinstance(v, Err)]
+        return self.format is not None or (bool(cells) and all(is_number(v) for v in cells))
+
+    def grid_column(self, values: Iterable[Any] = ()) -> GridColumn:
         kinds = {"money": "number", "multiselect": "multi", "rollup": "text", "formula": "text"}
         kind = ("multi" if self.many else "select") if self.type == "relation" else kinds.get(self.type, self.type)
         options = tuple(label for _, label in self.choices())
@@ -203,6 +234,8 @@ class DataField:
             options,
             width=self.width,
             editable=self.editable,
+            format="money" if self.type == "money" else None,
+            align="right" if self.numeric(values) else None,
         )
 
     def grid_value(self, value: Any) -> Any:
@@ -255,4 +288,7 @@ def check_fields(fields: Sequence[DataField]) -> dict[str, DataField]:
     for f in fields:
         if f.type == "rollup" and f.relation and (by_name.get(f.relation) or f).type != "relation":
             raise ValueError(f"rollup {f.name!r}: {f.relation!r} is not a relation field")
+        money = f.fn in ("sum", "avg", "min", "max") and (by_name.get(f.field) or f).type == "money"
+        if f.type == "rollup" and f.format is None and money:
+            by_name[f.name] = dataclasses.replace(f, format="money")
     return by_name

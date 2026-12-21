@@ -123,7 +123,8 @@ function gridPaint(cell, col, v) {
   } else if (col.type === "select" && v) kids.push(gridBadge(col, v));
   else if (col.type === "multi" && v?.length) kids.push(...v.map((o) => gridBadge(col, o)));
   else if (col.type === "number" && v != null) {
-    kids.push(UI.h("span", "ui-grid-text", v.toLocaleString("pt-BR", { maximumFractionDigits: 10 })));
+    const money = col.format === "money" ? { style: "currency", currency: "BRL" } : { maximumFractionDigits: 10 };
+    kids.push(UI.h("span", "ui-grid-text", v.toLocaleString("pt-BR", money)));
   } else if (v != null && v !== "" && col.type !== "select" && col.type !== "multi") {
     kids.push(UI.h("span", col.type === "url" ? "ui-grid-text ui-grid-link" : "ui-grid-text", gridText(col, v)));
   }

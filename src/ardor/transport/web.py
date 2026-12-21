@@ -16,8 +16,8 @@ import json
 import mimetypes
 import os
 import queue
+import re
 import secrets
-import shutil
 import threading
 import time
 import webbrowser
@@ -30,6 +30,7 @@ from urllib.parse import parse_qs, urlencode, urlparse
 
 from .. import media, reload, vendor
 from ..session import Session
+from ..uploads import UploadError, Uploads
 
 if TYPE_CHECKING:
     from ..app import App
@@ -43,12 +44,32 @@ MAX_ROWS = 500
 KEEPALIVE_S = 15
 
 
+MEDIA_CHUNK = 64 * 1024  # bytes read at a time from a media file
+_RANGE = re.compile(r"bytes=(\d*)-(\d*)")
+
+
+def _byte_range(header: str | None, size: int) -> tuple[int, int] | None:
+    """`(start, length)` for a `Range` header over `size` bytes: the whole file with no header, `None` if unmet."""
+    if not header:
+        return 0, size
+    match = _RANGE.fullmatch(header.strip())  # one range only: what a media player sends
+    if not match or not (match[1] or match[2]):
+        return None
+    if not match[1]:  # `-n`: the last n bytes
+        start = max(0, size - int(match[2]))
+        return (start, size - start) if int(match[2]) and size else None
+    start = int(match[1])
+    end = min(int(match[2]), size - 1) if match[2] else size - 1
+    return (start, end - start + 1) if start <= end else None
+
+
 class WebTransport:
     native = False  # the browser has its own frame: without `frameless`, the TitleBar shows only the title
 
     def __init__(self, token: str | None = None) -> None:
         self.outbox: queue.Queue[dict[str, Any] | None] = queue.Queue()
         self.server: ThreadingHTTPServer | None = None
+        self.uploads = Uploads()  # the files `read=True` components receive; removed when the run ends
         self.token = token or secrets.token_urlsafe(
             24
         )  # `media_url` puts it in the URL: a media tag cannot send headers
@@ -134,12 +155,24 @@ def _handler(session: Session, transport: WebTransport, token: str) -> type[Base
             if not 0 <= length <= MAX_BODY:
                 self._json(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"error": "too large"})
                 return
+            raw = self.rfile.read(length)
+            url = urlparse(self.path)
+            if url.path.startswith("/api/upload/"):
+                self._upload(url.path.removeprefix("/api/upload/"), parse_qs(url.query), raw)
+                return
             try:
-                body = json.loads(self.rfile.read(length) or b"{}")
+                body = json.loads(raw or b"{}")
             except ValueError:
                 self._json(HTTPStatus.BAD_REQUEST, {"error": "json"})
                 return
-            self._json(HTTPStatus.OK, self._api(urlparse(self.path).path, body))
+            self._json(HTTPStatus.OK, self._api(url.path, body))
+
+        def _upload(self, step: str, query: dict[str, list[str]], raw: bytes) -> None:
+            """`read=True` on a file component: the page sends the file in steps (see `uploads.py`)."""
+            try:
+                self._json(HTTPStatus.OK, transport.uploads.handle(step, query, raw, session))
+            except UploadError as exc:
+                self._json(exc.status, {"error": str(exc)})
 
         def _api(self, path: str, body: dict[str, Any]) -> Any:
             if path == "/api/ready":
@@ -190,15 +223,29 @@ def _handler(session: Session, transport: WebTransport, token: str) -> type[Base
                 self._json(HTTPStatus.NOT_FOUND, {"error": "not found"})
                 return
             with source:
-                self.send_response(HTTPStatus.OK)
+                span = _byte_range(self.headers.get("Range"), size)
+                if span is None:
+                    self.send_response(HTTPStatus.REQUESTED_RANGE_NOT_SATISFIABLE)
+                    self.send_header("Content-Range", f"bytes */{size}")
+                    self.end_headers()
+                    return
+                start, length = span
+                partial = length != size
+                self.send_response(HTTPStatus.PARTIAL_CONTENT if partial else HTTPStatus.OK)
+                if partial:
+                    self.send_header("Content-Range", f"bytes {start}-{start + length - 1}/{size}")
+                self.send_header("Accept-Ranges", "bytes")  # the player seeks with Range
                 self.send_header("Content-Type", mimetypes.guess_type(file.name)[0] or "application/octet-stream")
-                self.send_header("Content-Length", str(size))
+                self.send_header("Content-Length", str(length))
                 self.send_header("Cache-Control", "no-store")
                 self.send_header("X-Content-Type-Options", "nosniff")
                 self.send_header("Content-Security-Policy", "sandbox")  # an .html in the folder does not run as the app
                 self.end_headers()
                 try:
-                    shutil.copyfileobj(source, self.wfile)
+                    source.seek(start)
+                    while length > 0 and (chunk := source.read(min(length, MEDIA_CHUNK))):
+                        self.wfile.write(chunk)
+                        length -= len(chunk)
                 except OSError:
                     return  # the player closed the connection (seek, pause)
 
@@ -256,5 +303,6 @@ def run_web(app: App[Any], *, port: int = 0, smoke: float | None = None, headles
     finally:
         server.server_close()
         session.stop()
+        transport.uploads.close()
         time.sleep(0.05)
     return session.state

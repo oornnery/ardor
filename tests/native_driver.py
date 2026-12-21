@@ -13,13 +13,19 @@ import importlib.util
 import json
 import os
 import statistics
+import struct
 import sys
+import tempfile
 import time
 import traceback
 import tracemalloc
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
+
+from native_code_editor import code_editor, code_editor_app
+from native_page import chat_app, chat_stream, push, push_app
+from native_terminal import terminal, terminal_app
 
 from ardor import Alert, App, Button, Column, Dialog, Field, FileDrop, Input, Popover, State, Text
 from ardor.transport.native import NativeTransport, run_native
@@ -195,6 +201,10 @@ LOCAL_APPS: dict[str, Callable[[], App[Any]]] = {
     "dropzone": lambda: App(Dropzone(), dropzone_view),
     "windows": windows_app,
     "motion": lambda: App(Motion(), motion_view),
+    "terminal": terminal_app,
+    "code-editor": code_editor_app,
+    "push": push_app,
+    "chat-stream": chat_app,
 }
 
 
@@ -504,6 +514,42 @@ def showcase_pages(page: Page) -> dict[str, Any]:
     return {"pages": count}
 
 
+PLAN_PROBE = """(() => {
+  const shape = (id, more = {}) => ({ id, type: 'rect', x: 0, y: 0, w: 10, h: 10, points: [], text: '',
+    color: 'default', fill: false, src: '', start: '', end: '', group: '', embed: '', locked: false,
+    hidden: false, ...more });
+  const pic = 'data:image/png;base64,' + 'A'.repeat(600000);
+  const [a, p] = [shape('a'), shape('p', { type: 'image', src: pic })];
+  const base = new Map([[a.id, a], [p.id, p]]);
+  const moved = UI.wb.plan(base, [shape('a', { x: 5 }), { ...p }], { body: 1000000 });
+  const two = [shape('a'), p, shape('q', { type: 'image', src: pic }), shape('r', { type: 'image', src: pic })];
+  const added = UI.wb.plan(base, two, { body: 1000000 });
+  return { moved: moved.map((m) => m.data), added: added.map((m) => [m.data.order, m.data.shapes.map((s) => s.id)]),
+    sizes: added.map((m) => JSON.stringify(m.data).length), same: UI.wb.plan(base, [a, p], { body: 1000000 }) };
+})()"""
+
+
+def whiteboard(page: Page) -> dict[str, Any]:
+    """The whiteboard page tells Python only what changed (a move is a few bytes next to a 600 KB image; a change
+    too big for one request splits in valid boards), and the PNG the page draws is saved through Python."""
+    page.click_text(".ui-nav-item", "Whiteboard")
+    page.until("document.querySelector('[data-key=wb-export]')")
+    seen = page.js(PLAN_PROBE)
+    assert seen["moved"] == [{"order": ["a", "p"], "shapes": [{"id": "a", "x": 5}]}], seen["moved"]
+    assert seen["same"] == [], "a board equal to what Python holds sends nothing"
+    assert seen["added"] == [[["a", "p", "q"], ["q"]], [["a", "p", "q", "r"], ["r"]]], seen["added"]
+    assert max(seen["sizes"]) < 1_000_000, seen["sizes"]
+    target = Path(tempfile.mkdtemp()) / "board.png"
+    NativeTransport.file_dialog = lambda self, kind, options: str(target)  # the user picks `target`
+    page.click_text("button", "PNG")
+    deadline = time.monotonic() + 15
+    while time.monotonic() < deadline and not (target.exists() and target.stat().st_size):
+        time.sleep(POLL_S)
+    data = target.read_bytes()
+    assert data.startswith(b"\x89PNG\r\n\x1a\n"), data[:8]
+    return {"png": struct.unpack(">II", data[16:24])}
+
+
 def windows(page: Page) -> dict[str, Any]:
     """Opens the inspector: it starts hidden (headless applies to every window), follows the main state,
     sends events back and closes from the TitleBar X, which the main window learns about."""
@@ -577,8 +623,13 @@ SCENARIOS: dict[str, tuple[str, Callable[[Page], dict[str, Any]]]] = {
     "showcase-pages": ("showcase", showcase_pages),
     "mem-counter": ("counter", mem_counter),
     "mem-list": ("rotor", mem_list),
+    "whiteboard": ("showcase", whiteboard),
     "windows": ("windows", windows),
     "motion": ("motion", motion),
+    "terminal": ("terminal", terminal),
+    "code-editor": ("code-editor", code_editor),
+    "push": ("push", push),
+    "chat-stream": ("chat-stream", chat_stream),
 }
 
 

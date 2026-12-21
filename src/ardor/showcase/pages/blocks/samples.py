@@ -25,6 +25,39 @@ DOC = (
     Block("e", "paragraph", "The end."),
 )
 
+ZOOM = (
+    Block("z1", "h1", "Project plan"),
+    Block("z2", "toggle", "Design", open=True),
+    Block("z3", "todo", "Sketch the screens", parent="z2"),
+    Block("z4", "toggle", "Review", open=True, parent="z2"),
+    Block("z5", "paragraph", "Pick one block, open its menu from the handle and choose Focus.", parent="z4"),
+    Block("z6", "toggle", "Build", open=True),
+    Block("z7", "bullet", "Backend first", parent="z6"),
+    Block("z8", "bullet", "Then the page", parent="z6"),
+    Block("z9", "paragraph", "The breadcrumb above the blocks goes back up."),
+)
+VIDEO = "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4"
+AUDIO = "https://interactive-examples.mdn.mozilla.net/media/cc0-audio/t-rex-roar.mp3"
+FILES = (
+    Block("f1", "h2", "Attachments"),
+    Block("f2", "file", name="Quarterly report.xlsx", size=48_213, src="/documents/quarterly-report.xlsx"),
+    Block("f3", "pdf", name="Manual.pdf", size=2_480_000, src="/documents/manual.pdf"),
+    Block("f4", "file", name="Release.zip", size=15_700_000, src="/documents/release.zip"),
+    Block("f5", "h2", "Links and media"),
+    Block(
+        "f6",
+        "bookmark",
+        name="Example Domain",
+        description="The app fills the title and the description: the editor never fetches the network.",
+        src="https://example.com/",
+    ),
+    Block("f7", "audio", "A short roar", src=AUDIO),
+    Block("f8", "video", "A flower opening", src=VIDEO),
+    Block("f9", "h2", "Equation"),
+    Block("f10", "equation", r"x = \frac{-b \pm \sqrt{b^{2} - 4ac}}{2a}"),
+    Block("f11", "paragraph", "Type `/` and pick a type; an empty one asks for a web address."),
+)
+
 PAGES = (
     ("roadmap", "Roadmap Q3", "file-text"),
     ("meeting-notes", "Meeting notes"),

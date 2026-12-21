@@ -1,6 +1,7 @@
-// MarkdownEditor: the text lives in a `<textarea>` with transparent text; a mirror behind it (md-tokens.js) draws the
-// same characters with the Markdown syntax in classes. Caret, selection, IME, undo and spellcheck stay native. The
-// preview HTML comes from Python (`render_markdown`). Typing goes through the `typing` helper of the other fields.
+// MarkdownEditor: "source" and "split" keep the text in a `<textarea>` with transparent text; a mirror behind it
+// (md-tokens.js) draws the same characters with the Markdown syntax in classes. Caret, selection, IME, undo and
+// spellcheck stay native. "live" is a `contenteditable` with one element per line (md-live.js). The preview HTML comes
+// from Python (`render_markdown`). Typing goes through the `typing` helper of the other fields: one for both views.
 
 const MD_MODES = [
   ["live", "Live"],
@@ -30,7 +31,7 @@ function mdButton(label, text) {
   btn.type = "button";
   btn.title = label;
   btn.setAttribute("aria-label", label);
-  btn.addEventListener("pointerdown", (ev) => ev.preventDefault()); // the textarea keeps the focus and the selection
+  btn.addEventListener("pointerdown", (ev) => ev.preventDefault()); // the editor keeps the focus and the selection
   return btn;
 }
 
@@ -42,7 +43,7 @@ function mdToolbar(el) {
     const btn = mdButton(label);
     btn.classList.add("icon-only");
     btn.append(UI.icon(el._node.p.icons[name], 16));
-    btn.addEventListener("click", () => UI.mdEdit.act(el._ta, name));
+    btn.addEventListener("click", () => UI.mdEdit.act(mdModel(el), name));
     return btn;
   });
   fmt.append(...el._tools);
@@ -81,8 +82,29 @@ function mdRoving(el, active) {
   for (const btn of el._bar.querySelectorAll("button")) btn.tabIndex = btn === (active || all[0]) ? 0 : -1;
 }
 
+/** The text model that has the view on screen. */
+const mdModel = (el) => (el.dataset.mode === "live" ? el._live : el._tam);
+
+/** The text and the selection go to the editor that shows next (live and the textarea views are two editors). */
+function mdHandOver(el, mode) {
+  const was = el.dataset.mode;
+  if (!was || (was === "live") === (mode === "live")) return;
+  const from = mdModel(el);
+  const [a, b] = [from.selectionStart, from.selectionEnd];
+  el._typing.flush();
+  if (mode === "live") {
+    el._live.setText(from.value);
+    el._live.sel = [a, b];
+  } else {
+    el._ta.value = from.value;
+    el._ta.setSelectionRange(a, b);
+    mdPaint(el);
+  }
+}
+
 function mdSetMode(el, mode, emit) {
   if (el.dataset.mode === mode) return;
+  mdHandOver(el, mode);
   el.dataset.mode = mode;
   mdSplit(el, el._percent);
   for (const btn of el._modes) btn.setAttribute("aria-pressed", String(btn.dataset.mode === mode));
@@ -93,19 +115,7 @@ function mdSetMode(el, mode, emit) {
 // ---------------------------------------------------------------- mirror and preview
 
 function mdPaint(el) {
-  el._lines = UI.mdTokens.mdMirror(el._mirror, el._ta.value);
-  el._cur = null;
-  mdCaret(el);
-}
-
-/** Marks the line with the caret: the markers of the others are dimmer in the live view. */
-function mdCaret(el) {
-  const { selectionStart: at, value } = el._ta;
-  const line = document.activeElement === el._ta ? value.slice(0, at).split("\n").length - 1 : -1;
-  if (line === el._cur) return;
-  el._lines[el._cur]?.classList.remove("cur");
-  el._lines[line]?.classList.add("cur");
-  el._cur = line;
+  UI.mdTokens.mdMirror(el._mirror, el._ta.value);
 }
 
 function mdPreview(el, html) {
@@ -124,7 +134,9 @@ function mdSyncScroll(el, from, to) {
   if (Math.abs(goal - to.scrollTop) > 1) to.scrollTop = goal;
 }
 
+/** A text from Python in the view on screen; the caret stays where it was, as far as the new text goes. */
 function mdSetText(el, text) {
+  if (el.dataset.mode === "live") return el._live.replaceAll(text);
   const ta = el._ta;
   const at = Math.min(ta.selectionStart, text.length);
   ta.value = text;
@@ -174,34 +186,71 @@ function mdHandle(el) {
 
 // ---------------------------------------------------------------- the kind
 
-function mdTextarea(el, node) {
+function mdTextarea(el) {
   const ta = UI.h("textarea", "ui-mdedit-ta");
   ta.spellcheck = true;
-  const out = typing(ta, node, (v) => UI.emit(el._node.id, "change", v));
-  ta._typing = out;
+  el._tam = UI.md.textareaModel(ta);
   ta.addEventListener("input", () => {
     mdPaint(el);
-    out.schedule();
+    el._typing.schedule();
   });
   ta.addEventListener("scroll", () => {
     el._mirror.scrollTop = ta.scrollTop;
     mdSyncScroll(el, ta, el._preview);
   });
-  ta.addEventListener("keydown", (ev) => UI.mdEdit.key(ta, ev));
-  ta.addEventListener("paste", (ev) => UI.mdEdit.paste(ta, ev));
-  for (const name of ["keyup", "pointerup", "focus", "blur", "mdcaret"]) ta.addEventListener(name, () => mdCaret(el));
+  ta.addEventListener("keydown", (ev) => UI.mdEdit.key(el._tam, ev));
+  ta.addEventListener("paste", (ev) => UI.mdEdit.paste(el._tam, ev));
   return ta;
+}
+
+function mdLive(el) {
+  const live = UI.md.live("Markdown editor");
+  live.onEdit = () => el._typing.schedule();
+  UI.md.wire(live);
+  return live;
+}
+
+/** One `typing` helper (debounce, echoes) for the two editors: it reads the text of the one on screen. */
+function mdTyping(el, node) {
+  const control = {
+    get value() {
+      return mdModel(el).value;
+    },
+    addEventListener: (name, fn) => {
+      el._ta.addEventListener(name, fn);
+      el._live.addEventListener(name, fn);
+    },
+  };
+  el._ctl = control;
+  return typing(control, node, (v) => UI.emit(el._node.id, "change", v));
+}
+
+function mdPlaceholder(el, text) {
+  el._ta.placeholder = text || "";
+  el._live.box.dataset.placeholder = text || "";
+}
+
+function mdReadonly(el, on) {
+  el._ta.readOnly = !!on;
+  el._live.setReadOnly(!!on);
+  el._fmt.hidden = !!on;
+}
+
+function mdLabel(el, text) {
+  const label = text || "Markdown editor";
+  el._ta.setAttribute("aria-label", label);
+  el._live.box.setAttribute("aria-label", label);
+  el._bar.setAttribute("aria-label", `${label} toolbar`);
 }
 
 function mdApply(el, p) {
   const ta = el._ta;
   ta.value = p.value ?? "";
-  ta.placeholder = p.placeholder || "";
-  ta.readOnly = !!p.readonly;
-  ta.setAttribute("aria-label", p.label || "Markdown editor");
-  el._bar.setAttribute("aria-label", `${p.label || "Markdown editor"} toolbar`);
+  el._live.setText(ta.value);
+  mdPlaceholder(el, p.placeholder);
+  mdReadonly(el, p.readonly);
+  mdLabel(el, p.label);
   el._bar.hidden = !p.toolbar;
-  el._fmt.hidden = !!p.readonly;
   el.style.height = p.height || "";
   mdPaint(el);
   mdPreview(el, p.html);
@@ -215,14 +264,16 @@ UI.kind("md-editor", {
     el._bar = mdToolbar(el);
     el._mirror = UI.h("pre", "ui-mdedit-mirror");
     el._mirror.setAttribute("aria-hidden", "true");
-    el._ta = mdTextarea(el, node);
+    el._ta = mdTextarea(el);
+    el._live = mdLive(el);
+    el._typing = mdTyping(el, node);
     el._src = UI.h("div", "ui-mdedit-src");
     el._src.append(el._mirror, el._ta);
     el._preview = UI.h("div", "ui-markdown ui-mdedit-preview");
     el._preview.addEventListener("scroll", () => mdSyncScroll(el, el._preview, el._ta));
     el._handle = mdHandle(el);
     el._body = UI.h("div", "ui-resizable ui-mdedit-body");
-    el._body.append(el._src, el._handle, el._preview);
+    el._body.append(el._src, el._live.box, el._handle, el._preview);
     el.append(el._bar, el._body);
     mdSplit(el, 50);
     mdApply(el, node.p);
@@ -231,24 +282,24 @@ UI.kind("md-editor", {
     return el;
   },
   removed(el) {
-    el._ta._typing.flush();
+    el._typing.flush();
+    UI.md.destroy(el._live);
   },
   update(el, prop, value) {
-    const ta = el._ta;
     if (prop === "value") {
-      if (ta._typing.pending() || ta._typing.isEcho(value ?? "")) return true; // a patch of an older text
-      if (ta.value !== (value ?? "") && value !== ta._sent) mdSetText(el, value ?? "");
-      ta._sent = undefined;
+      const text = value ?? "";
+      if (el._typing.pending() || el._typing.isEcho(text)) return true; // a patch of an older text
+      if (mdModel(el).value !== text && text !== el._ctl._sent) mdSetText(el, text);
+      el._ctl._sent = undefined;
     } else if (prop === "html") mdPreview(el, value);
     else if (prop === "mode") mdSetMode(el, value, false);
-    else if (prop === "placeholder") ta.placeholder = value || "";
+    else if (prop === "placeholder") mdPlaceholder(el, value);
     else if (prop === "height") el.style.height = value || "";
     else if (prop === "toolbar") el._bar.hidden = !value;
     else if (prop === "readonly") {
-      ta.readOnly = !!value;
-      el._fmt.hidden = !!value;
+      mdReadonly(el, value);
       mdRoving(el);
-    } else if (prop === "label") ta.setAttribute("aria-label", value || "Markdown editor");
+    } else if (prop === "label") mdLabel(el, value);
     else return prop === "debounce" || prop === "icons";
     return true;
   },

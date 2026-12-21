@@ -2,6 +2,74 @@
 
 Versions are tagged in git. Up to 0.0.4 the package was called `leve` (a provisional name).
 
+## 0.0.38 (2026-12-21)
+
+Breaking:
+
+- `WorkspaceLayout` is a tree: `WorkspaceLayout(root)` of `WorkspaceSplit(direction, children, sizes=())` and
+  `WorkspacePane`. `WorkspaceLayout(panes, direction, sizes)` becomes `WorkspaceLayout.flat(panes, direction, sizes)`;
+  `layout.direction` and `layout.sizes` are gone. The change event carries `{"root": ...}`.
+- `Whiteboard` accepts a pasted or dropped image of about 641 KB at most (was 2 MB), in both modes, so one always
+  fits a web request. A larger image the app already holds still loads.
+
+New:
+
+- `Workspace` panes split in both directions, up to 8 panes and 4 levels; `split(layout, doc_id, direction)` splits
+  only the pane that holds the document.
+- `Terminal`, on bundled xterm.js 5.5.0 (about 72 KB more in the wheel), with `on_input`, `on_resize` and the effects
+  `terminal_write`, `terminal_clear` and `terminal_focus`. Output skips the state and the diff, and is kept per key so
+  a hidden or remounted terminal shows it again.
+- `CodeEditor`, on bundled CodeMirror 6 with 15 languages (about 326 KB more in the wheel): bound text, `language=`
+  by name or file name, `on_save`, `on_cursor`, `diagnostics=` (`CodeDiagnostic`), the effects `code_goto`,
+  `code_select` and `code_focus`, and the hooks `on_hover`, `on_complete` and `on_definition`.
+- `QRCode`, `qr_matrix`, `qr_svg` and `wifi_qr`: a pure-Python encoder (versions 1 to 40, levels L, M, Q, H), drawn as
+  SVG.
+- `export_png(shapes, name=, scale=, theme=)` saves the board as a PNG in any mode, with no Qt: a save dialog in
+  native mode, a download in `--web`.
+- `App.post(handler, value, key=)` queues a handler from any thread or asyncio loop; `key=` replaces a post still
+  waiting.
+- `send(key, name, data)` reaches a mounted `JsComponent` through its `receive(el, name, data)`, with no state or
+  diff.
+- `chat_append(key, delta)` and `chat_append_end(key)` stream text into a `ChatMessage` without rendering Markdown
+  per token. `cancellable(key)` in an `async def` handler lets `cancel(key)` stop it.
+- `DataView(on_add=, on_delete=, on_views=, week_start=)`: new and deleted rows, nested AND/OR filters
+  (`FilterGroup`) with conditions per field type and relative dates, up to 5 sort keys, and columns hidden, resized
+  and reordered per view (`ViewSpec.hidden`, `widths`, `order`). `Kanban(on_add=)`.
+- `records_to_csv` and `csv_to_records`. The query engine is public for code with no view: `read_records`,
+  `apply_query`, `group_records`, `rollup_values`, `evaluate_formula`.
+- A rollup reads a formula column of the related table (`DataField(to_fields=)`); a cycle shows `#CYCLE`.
+- `BlockEditor`: several blocks selected at once (delete, duplicate, copy, cut, paste, drag, indent), the block types
+  `file`, `audio`, `video`, `pdf`, `bookmark` and `equation` with `on_open=`, `on_blocks(state, changes)` with
+  `BlockChange` per block, and `root=` / `on_root=` to focus one block and its children. Documents hold up to 2,000
+  blocks. Columns survive `blocks_to_markdown` and back.
+- `TreeItem(icon=, has_children=, loading=)`: an icon per item and children loaded on demand.
+- `Workspace(keep_alive=True)` keeps inactive documents mounted, so scroll and caret survive a tab switch.
+- `FileUpload`, `FileDrop` and `ChatInput` take `read=True, max_read=`: in `--web` the page uploads the file and the
+  handler gets a real path, as in native mode.
+- `App(workers=4)`; file dialogs have their own threads. `ardor.testing.capture(app, path, page=, theme=, before=)`
+  and `--page NAME`. `keys=` and `Tester.press` accept `Cmd`, `Win`, `Control` and `Option`.
+- `GridColumn(format="money", align=)` and `DataField(format="number" | "money" | "percent")` for rollups and
+  formulas, which now align as numbers.
+
+Changed:
+
+- `Whiteboard` sends only the fields that changed, so a board with images no longer hits the 1 MB web limit on
+  each move.
+- `BlockEditor` sends only the blocks that changed. Esc selects the block, so leaving the editor by keyboard is Esc,
+  Esc, Tab. Ctrl+K in `BlockEditor` and `MarkdownEditor` opens the link prompt only, not the app's palette.
+- `MarkdownEditor` live mode is a rich editor: proportional font, headings at their size, lists, tasks and code drawn
+  as they look, and the markers shown only on the caret's line. It has its own undo (200 steps).
+
+Fixed:
+
+- An `async def` handler no longer overwrites what an event wrote between its start and its first `await`.
+- `on_toggle` and `on_pick` of a `Tree` run on the state that owns the handler.
+- A message's text selection survives when another prop of the chat changes.
+- `--dev` warns when the folder has no project file to watch.
+- `/media` in `--web` answers byte ranges, so audio and video can seek.
+- `Popover` and `DropdownMenu` update their `aria-label` after creation.
+- `SortableList` no longer scrolls the page when an item is dropped with the pointer.
+
 ## 0.0.37 (2026-12-21)
 
 New:

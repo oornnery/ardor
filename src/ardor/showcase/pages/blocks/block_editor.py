@@ -51,6 +51,24 @@ def blocks_notes(s):
             yield Text(f"Opened: {n.opened or 'nothing yet'}", muted=True, size="sm")
 
 
+def blocks_files(s):
+    yield BlockEditor(s.blocks.files, on_change=BlocksState.filed, on_open=BlocksState.file_open, key="files")
+    yield Text(f"Opened: {s.blocks.file_opened or 'nothing yet'}", muted=True, size="sm")
+
+
+def blocks_events(s):
+    yield BlockEditor(s.blocks.stored, on_change=BlocksState.stored_edit, on_blocks=BlocksState.persist, key="stored")
+    with Row(gap=1, wrap=True):
+        yield Text("Last changes:", muted=True, size="sm")
+        for entry in s.blocks.log or ("none yet",):
+            yield Badge(entry, tone="outline")
+
+
+def blocks_focus(s):
+    yield BlockEditor(s.blocks.zoom, root=s.blocks.root, on_change=BlocksState.zoomed, on_root=BlocksState.focus)
+    yield Text(f"Focused on: {s.blocks.root or 'the whole document'}", muted=True, size="sm")
+
+
 def blocks_bound(s):
     yield BlockEditor(BlocksState.doc, placeholder="Write here…")
 
@@ -65,7 +83,11 @@ def block_editor(s):
         "BlockEditor",
         "A block-based text editor: each paragraph is a block. Enter creates the next one, Backspace at the start "
         "turns it back into a paragraph and then merges with the one above, the arrows move between blocks, `/` "
-        "opens the type menu and the handle on the left drags (or Alt+arrows).",
+        "opens the type menu and the handle on the left drags (or Alt+arrows). Esc selects the block; Shift+click, "
+        "Shift+Arrow past the edge, a rectangle dragged in the margin and Ctrl+A twice select several. With a "
+        "selection: Delete removes, Ctrl+D duplicates, Ctrl+C, Ctrl+X and Ctrl+V copy, cut and paste (Markdown as "
+        "text and the blocks themselves for another editor), Tab indents, Alt+arrows and the handle move them, and "
+        "the handle menu (also Ctrl+/) turns them into another type, colours or removes them.",
         demo(
             blocks_basic,
             "Default",
@@ -80,6 +102,31 @@ def block_editor(s):
             width=44,
         ),
         demo(
+            blocks_files,
+            "Files, media, bookmark and equation",
+            "`file` and `pdf` are cards (name, size, icon by type) that run `on_open(state, block_id)`; the app gives "
+            "the path and the document holds no bytes. `audio` and `video` are native players, `bookmark` is a link "
+            "card the app fills (title, description, image) and `equation` keeps TeX in `text` and draws it as "
+            "MathML for the common subset (fractions, roots, scripts, Greek, operators); other TeX shows as source. "
+            "There is no PDF viewer yet: a `pdf` is a card, like a file.",
+            width=44,
+        ),
+        demo(
+            blocks_events,
+            "Per-block events",
+            "`on_blocks(state, changes)` gets a `BlockChange(kind, id, block, index)` for each block that was added, "
+            "updated, removed or moved: type in the editor and the list below shows only what you touched.",
+            width=44,
+        ),
+        demo(
+            blocks_focus,
+            "Focus on a block",
+            "`root=` shows only that toggle or columns block with what is inside it, under a breadcrumb that goes "
+            "back up. Pick a toggle with its handle, then choose Focus in the menu: `on_root(state, id)` runs, and "
+            "with `None` when the breadcrumb returns to the document.",
+            width=44,
+        ),
+        demo(
             blocks_bound,
             "Bound to a field",
             "`BlockEditor(BlocksState.doc)` writes by itself: both views share the text.",
@@ -87,8 +134,8 @@ def block_editor(s):
         demo(blocks_readonly, "Read only", "`readonly=True` shows the blocks without editing."),
         props={
             "blocks": "Tuple of `Block` (a state field or a value). Types: text, `h1`-`h3`, lists, `todo`, `quote`, "
-            "`code`, `callout`, `divider`, `toggle`, `table`, `image` and `columns`; a toggle or columns holds "
-            "blocks through `parent` (and `col`).",
+            "`code`, `callout`, `divider`, `toggle`, `table`, `image`, `columns`, `file`, `pdf`, `audio`, `video`, "
+            "`bookmark` and `equation`; a toggle or columns holds blocks through `parent` (and `col`).",
             "on_change": "Handler `(state, blocks)`; Python validates types, ids, sizes and links.",
             "placeholder": "Text of the empty paragraph block.",
             "readonly": "Display only; no handles, menu or editing. Page links still open.",
@@ -96,9 +143,17 @@ def block_editor(s):
             "mentions": "What `@` lists, in the same shape (`(id, description)`).",
             "on_page_query": "Handler `(state, text)` with what follows `[[`; update `pages` to answer.",
             "on_mention_query": "The same for `@` and `mentions`.",
+            "root": "Id of a toggle or columns block to focus on: only it and its children show, with a breadcrumb "
+            "back. Any other id shows the whole document.",
+            "on_root": "Handler `(state, id | None)` when the menu entry Focus or the breadcrumb changes the root; "
+            "without it the editor keeps the root itself.",
+            "on_open": "Handler `(state, block_id)` for a click or Enter on a file or pdf card; only ids the document "
+            "holds. Without it the card is not a button.",
+            "on_blocks": "Handler `(state, changes)` with a list of `BlockChange(kind, id, block, index)`, for an app "
+            "that stores each block. The page sends only what changed: the change event is `{order, blocks}`.",
             "on_open_page": "Handler `(state, page_id)` for a click on a page link; only ids the document links to.",
             "previews": "Maps a page id to the Markdown shown in a card when its link is hovered or focused (the "
             "Backlinks page demo); ids the document does not link to are ignored.",
         },
-        also=("Block", "blocks_to_markdown", "markdown_to_blocks", "block_links", "block_outline"),
+        also=("Block", "BlockChange", "blocks_to_markdown", "markdown_to_blocks", "block_links", "block_outline"),
     )

@@ -9,18 +9,20 @@ from datetime import date
 from typing import Any
 
 from ..tree import Node, Text, bind
+from .dataview_columns import properties_popover
+from .dataview_conditions import effective_kind
 from .dataview_fields import DataField, check_fields
 from .dataview_filters import filter_popover
 from .dataview_query import MAX_SEARCH, DataQuery, check_query, shown
 from .dataview_records import records
-from .dataview_views import VIEW_ICONS, VIEWS, Ctx, ViewSpec, groupable
-from .form import Button, Input, ToggleGroup
+from .dataview_sort_ui import sort_popover
+from .dataview_spec import VIEW_ICONS, ViewSpec, groupable
+from .dataview_views import VIEWS, Ctx
+from .form import Input, ToggleGroup
 from .layout import Column, Row
 from .pickers import Select
 
 type Handler = Callable[..., Any]
-
-_ASC, _DESC = "arrow-up", "arrow-down"
 
 
 def _text(data: Any) -> str:
@@ -40,24 +42,6 @@ def _name(data: Any, allowed: Iterable[str]) -> str:
     if data != "" and (not isinstance(data, str) or data not in allowed):
         raise ValueError("unknown field")
     return data
-
-
-def _sort_controls(q: DataQuery, by_name: dict[str, DataField], write: Handler) -> list[Node]:
-    names = [n for n, f in by_name.items() if f.type != "relation" or not f.many]
-    options = [("", "Default order"), *((n, by_name[n].title) for n in names)]
-    pick = Select(q.sort, options, size="sm", placeholder="Sort by", tooltip="Sort by", key="dv-sort")
-    pick.on("change", write, clean=lambda v: q.replace(sort=_name(v, names)))
-    flip = Button(
-        "",
-        icon=_DESC if q.desc else _ASC,
-        variant="outline",
-        size="sm",
-        key="dv-desc",
-        tooltip="Descending" if q.desc else "Ascending",
-        disabled=not q.sort or None,
-    )
-    flip.on("click", write, value=q.replace(desc=not q.desc))
-    return [pick, flip]
 
 
 def _group_control(q: DataQuery, by_name: dict[str, DataField], spec: ViewSpec, write: Handler) -> Node:
@@ -112,6 +96,16 @@ class DataView(Column):
     `change.apply(rows)`. Without it nothing is editable. `on_open(state, key)` receives the key of a row opened
     from a card, a list row, a calendar event or the table's row menu (right click, or Alt+Enter), to show it in a
     `Sheet` or `Dialog`. `on_create(state, day)` runs when an empty calendar day is clicked.
+
+    `on_add(state, defaults)` adds a row: the table and the list or gallery get a "New" row, each board column a
+    "New" button and, when there is no `on_create`, an empty calendar day adds there. `defaults` is a dict of the
+    fields the new row starts with (the board column's value, the calendar day; `{}` elsewhere). The handler may take
+    only `state`. `on_delete(state, keys)` receives the keys of the rows deleted from the table (Delete on ticked
+    rows, or the row menu); with more than one row the table first asks to confirm.
+
+    `on_views(state, spec)` receives the `ViewSpec` the user changed (columns resized, moved, shown or hidden), for
+    the app to keep in its `views`; with it the toolbar has a "Properties" menu. `week_start` is the weekday the
+    relative date filters begin the week on (0 Monday ... 6 Sunday).
     """
 
     def __init__(
@@ -127,8 +121,12 @@ class DataView(Column):
         on_change: Handler | None = None,
         on_open: Handler | None = None,
         on_create: Callable[[Any, date], Any] | None = None,
+        on_add: Handler | None = None,
+        on_delete: Handler | None = None,
         on_view: Handler | None = None,
+        on_views: Handler | None = None,
         on_query: Handler | None = None,
+        week_start: int = 0,
         label: str = "Database",
         **props: Any,
     ) -> None:
@@ -143,21 +141,40 @@ class DataView(Column):
             raise ValueError(f"title field {name!r} is not one of the fields")
         current, set_view = bind(view, kind="DataView")
         spec = specs.get(current) or views[0]
+        if name in spec.hidden:
+            raise ValueError(f"the title field {name!r} cannot be hidden")
         q, set_query = bind(query, kind="DataView")
         q = q if isinstance(q, DataQuery) else DataQuery()
         check_query(q, by_name, [n for n, f in by_name.items() if groupable(f)])
         write = on_query or set_query
-        recs = shown(records(rows, fields, row_key), by_name, q)
-        ctx = Ctx(by_name, recs, spec, name, q.group or spec.group_by, on_change, on_open, on_create, label)
+        every = records(rows, fields, row_key)
+        recs = shown(every, by_name, q, week_start=week_start)
+        ctx = Ctx(
+            by_name,
+            recs,
+            spec,
+            name,
+            q.group or spec.group_by,
+            on_change,
+            on_open,
+            on_create,
+            label,
+            on_add=on_add,
+            on_delete=on_delete,
+            on_views=on_views,
+        )
         parts: list[Node] = []
         if len(views) > 1 and (set_view or on_view):
             opts = [(v.kind, v.title, VIEW_ICONS[v.kind]) for v in views]
             tabs = ToggleGroup(spec.kind, opts, required=True, tooltip="View", key="dv-views")
             parts.append(tabs.on("change", on_view or set_view, clean=lambda raw: _kind(raw, specs)))
         if write:
-            parts += [_search(q, write), filter_popover(q, by_name, write), *_sort_controls(q, by_name, write)]
+            kinds = {n: effective_kind(f, (r.values.get(n) for r in every)) for n, f in by_name.items()}
+            parts += [_search(q, write), filter_popover(q, by_name, kinds, write), sort_popover(q, by_name, write)]
             if spec.kind in ("board", "list"):
                 parts.append(_group_control(q, by_name, spec, write))
+        if on_views:
+            parts.append(properties_popover(spec, by_name, name, on_views))
         body: list[Node] = [VIEWS[spec.kind](ctx)]
         if not recs:
             body.append(Text("No rows match.", muted=True, size="sm", key="dv-empty"))

@@ -1,6 +1,7 @@
 """Whiteboard: shapes validated in Python, a bound field writes by itself, on_change receives the already clean list."""
 
 import pytest
+from whiteboard_wire import wire
 
 from ardor import App, Shape, State, Whiteboard
 from ardor.components.whiteboard import MAX_POINTS, MAX_SHAPES, MAX_TEXT, MAX_TOTAL_POINTS
@@ -32,7 +33,7 @@ def make() -> Tester:
 def test_bound_field_is_written_as_shapes():
     t = make()
     pen = {"id": "p", "type": "pen", "x": 0, "y": 0, "w": 5, "h": 5, "points": [[0, 0], [5, 5]]}
-    t.send("bound", "change", [BOX, pen])
+    t.send("bound", "change", wire([BOX, pen]))
     assert t.state.shapes == (
         Shape("a", "rect", 10, 20, 100, 50, text="oi", color="primary"),
         Shape("p", "pen", 0, 0, 5, 5, points=((0, 0), (5, 5))),
@@ -41,7 +42,7 @@ def test_bound_field_is_written_as_shapes():
 
 def test_on_change_gets_the_clean_list_instead_of_the_setter():
     t = make()
-    t.send("manual", "change", [BOX])
+    t.send("manual", "change", wire([BOX]))
     assert t.state.calls == 1
     assert t.state.other == (Shape("a", "rect", 10, 20, 100, 50, text="oi", color="primary"),)
     assert t.state.shapes[0].w == 10  # the bound field did not change
@@ -49,7 +50,7 @@ def test_on_change_gets_the_clean_list_instead_of_the_setter():
 
 def test_empty_list_clears_the_board():
     t = make()
-    t.send("bound", "change", [])
+    t.send("bound", "change", wire([]))
     assert t.state.shapes == ()
 
 
@@ -89,7 +90,7 @@ def test_empty_list_clears_the_board():
 def test_invalid_shapes_are_refused_and_change_nothing(bad):
     t = make()
     before = t.state.shapes
-    t.send("bound", "change", bad)
+    t.send("bound", "change", wire(bad) if isinstance(bad, list) else bad)
     assert t.state.shapes == before
 
 
@@ -97,9 +98,9 @@ def test_total_points_are_capped_across_the_board():
     t = make()
     per = MAX_TOTAL_POINTS // MAX_POINTS
     pens = [{**BOX, "id": f"p{i}", "type": "pen", "points": [[0, 0]] * MAX_POINTS} for i in range(per)]
-    t.send("bound", "change", pens)
+    t.send("bound", "change", wire(pens))
     assert sum(len(s.points) for s in t.state.shapes) == MAX_TOTAL_POINTS
-    t.send("bound", "change", [*pens, {**BOX, "id": "extra", "type": "pen", "points": [[0, 0]]}])
+    t.send("bound", "change", wire([*pens, {**BOX, "id": "extra", "type": "pen", "points": [[0, 0]]}]))
     assert len(t.state.shapes) == per  # the list with 1 extra point was rejected whole
     with pytest.raises(ValueError, match="points"):
         Whiteboard(tuple(Shape(f"q{i}", "pen", points=((0, 0),) * MAX_POINTS) for i in range(per + 1)))
@@ -108,10 +109,10 @@ def test_total_points_are_capped_across_the_board():
 def test_text_stays_text_and_the_limits_are_inclusive():
     t = make()
     text = "<img src=x onerror=alert(1)>" + "a" * (MAX_TEXT - 28)
-    t.send("bound", "change", [{**BOX, "text": text}])
+    t.send("bound", "change", wire([{**BOX, "text": text}]))
     assert t.state.shapes[0].text == text
     pen = {**BOX, "id": "p", "type": "pen", "points": [[0, 0]] * MAX_POINTS}
-    t.send("bound", "change", [pen])
+    t.send("bound", "change", wire([pen]))
     assert len(t.state.shapes[0].points) == MAX_POINTS
 
 

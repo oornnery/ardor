@@ -194,3 +194,26 @@ def test_html_takes_a_file_src_only_from_media_url() -> None:
     assert _attr("src", Url("file:///srv/a.mp3"), {}) == 'src="file:///srv/a.mp3"'
     with pytest.raises(ValueError, match="URL rejected"):
         _attr("src", "file:///etc/passwd", {})
+
+
+def fetch_range(host: str, token: str, path: Path, value: str) -> tuple[int, bytes, str | None]:
+    conn = http.client.HTTPConnection(host, timeout=3)
+    conn.request("GET", f"/media?token={token}&path={quote(str(path))}", headers={"Range": value})
+    response = conn.getresponse()
+    return response.status, response.read(), response.getheader("Content-Range")
+
+
+def test_web_media_serves_a_byte_range(web_media) -> None:
+    host, token, inside, _ = web_media
+    file = inside / "a.txt"  # "hello"
+    assert fetch_range(host, token, file, "bytes=1-3") == (206, b"ell", "bytes 1-3/5")
+    assert fetch_range(host, token, file, "bytes=3-") == (206, b"lo", "bytes 3-4/5")
+    assert fetch_range(host, token, file, "bytes=-2") == (206, b"lo", "bytes 3-4/5")
+    assert fetch_range(host, token, file, "bytes=0-99") == (200, b"hello", None)
+
+
+def test_web_media_refuses_a_range_it_cannot_meet(web_media) -> None:
+    host, token, inside, _ = web_media
+    file = inside / "a.txt"
+    for value in ("bytes=9-", "bytes=3-1", "bytes=-0", "bytes=-", "lines=1-2", "bytes=0-1,3-4"):
+        assert fetch_range(host, token, file, value) == (416, b"", "bytes */5"), value

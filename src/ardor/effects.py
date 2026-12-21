@@ -252,7 +252,7 @@ def background(
 def cancel(key: Hashable) -> None:
     """Cancel a `background` task. If queued, it never starts. If running, a thread cannot be killed:
     it finishes on its own, but the result, error and progress are discarded (`on_done` does not run);
-    a generator stops at the next `yield`."""
+    a generator stops at the next `yield`. An `async def` handler that called `cancellable(key)` is cancelled too."""
     _sink("cancel").actions.append(lambda session: session.cancel_task(key))
 
 

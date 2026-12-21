@@ -6,6 +6,7 @@ The rows of a `Table` never go into the tree: they stay in `node.data`, and the 
 
 from __future__ import annotations
 
+import functools
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal
@@ -449,19 +450,46 @@ class Log(Node):
 
 @dataclass(frozen=True, slots=True)
 class TreeItem:
-    """`Tree` node: `TreeItem("db", "Database", [TreeItem("tables", "Tables")])`."""
+    """`Tree` node: `TreeItem("db", "Database", [TreeItem("tables", "Tables")])`.
+
+    `icon` is a Lucide name. `has_children=True` shows the expander before the children are loaded: opening it
+    sends the usual toggle event, the app loads, then passes the children. `loading=True` shows a spinner row
+    under the open item meanwhile.
+    """
 
     id: str
     label: str
     children: tuple[TreeItem, ...] = ()
+    icon: str | None = None
+    has_children: bool = False
+    loading: bool = False
 
-    def __init__(self, id: str, label: str, children: Iterable[TreeItem] = ()) -> None:
+    def __init__(
+        self,
+        id: str,
+        label: str,
+        children: Iterable[TreeItem] = (),
+        *,
+        icon: str | None = None,
+        has_children: bool = False,
+        loading: bool = False,
+    ) -> None:
         object.__setattr__(self, "id", id)
         object.__setattr__(self, "label", label)
         object.__setattr__(self, "children", tuple(children))
+        object.__setattr__(self, "icon", icon)
+        object.__setattr__(self, "has_children", has_children)
+        object.__setattr__(self, "loading", loading)
 
     def to_json(self) -> dict[str, Any]:
-        return {"id": self.id, "label": self.label, "children": [child.to_json() for child in self.children]}
+        out: dict[str, Any] = {"id": self.id, "label": self.label, "children": [c.to_json() for c in self.children]}
+        if self.icon:
+            out["icon"] = icon_svg(self.icon)
+        if self.has_children or self.loading:
+            out["lazy"] = True
+        if self.loading:
+            out["loading"] = True
+        return out
 
 
 def _walk_items(items: Iterable[TreeItem]) -> Iterator[TreeItem]:
@@ -483,7 +511,7 @@ def _tree_pick_handler(by_key: dict[str, Any], on_pick: Handler | None, setter: 
         else:
             setter(state, item_id)
 
-    return handler
+    return functools.wraps(on_pick)(handler) if on_pick is not None else handler  # wraps: the handler's owner state
 
 
 def _tree_toggle_handler(
@@ -509,7 +537,7 @@ def _tree_toggle_handler(
             ids = [value for value in ids if str(value) != key]
         setter(state, tuple(ids))
 
-    return handler
+    return functools.wraps(on_toggle)(handler) if on_toggle is not None else handler
 
 
 class Tree(Node):

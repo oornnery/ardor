@@ -26,7 +26,11 @@ function blocksOrder(el) {
       if (b.type === "columns" || b.open) walk(b.id);
     }
   };
-  walk("");
+  if (el._root) {
+    const root = el._blocks[blocksFind(el, el._root)];
+    if (root.type !== "columns") out.push(root);
+    if (root.type === "columns" || root.open) walk(root.id);
+  } else walk("");
   return out;
 }
 
@@ -142,7 +146,7 @@ function blocksPlaceIn(box, doms) {
 function blocksPlaceAll(el, doms) {
   const groups = new Map([[el._list, []]]);
   for (const dom of doms.values()) for (const box of dom._kids || []) groups.set(box, []);
-  for (const b of el._blocks) {
+  for (const b of blocksShown(el)) {
     const box = (b.parent && doms.get(b.parent)?._kids?.[b.col]) || el._list; // an orphan stays on top
     groups.get(box).push(doms.get(b.id));
   }
@@ -212,6 +216,7 @@ function blocksStep(el, b, dir) {
 function blocksDrag(el, dom, ev) {
   if (ev.button !== 0) return;
   ev.preventDefault();
+  if (el._sel.size > 1 && el._sel.has(dom.dataset.id)) return blocksGroupDrag(el, dom, ev);
   const doms = [...dom.parentElement.children].filter((d) => d.classList.contains("ui-block"));
   const rects = doms.map((d) => d.getBoundingClientRect());
   const from = doms.indexOf(dom);
@@ -240,6 +245,7 @@ function blocksDrag(el, dom, ev) {
     for (const d of doms) d.style.transform = "";
     dom.classList.remove("dragging");
     el.classList.remove("reordering");
+    if (!moving && e.type === "pointerup") return blocksGripClick(el, dom, e); // a click, not a drag
     if (!moving || e.type !== "pointerup" || to === from) return;
     const sibs = doms.map((d) => el._blocks[blocksFind(el, d.dataset.id)]);
     blocksMoveTo(el, sibs[from].id, sibs[to].id, to > from);

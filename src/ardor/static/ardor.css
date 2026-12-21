@@ -413,6 +413,145 @@
   }
 }
 
+/* BlockEditor: file, pdf, bookmark, audio, video and equation blocks. */
+@layer components {
+  .ui-block-mark {
+    flex: 1;
+    min-width: 0;
+    border-radius: calc(var(--radius) - 2px);
+    outline: none;
+  }
+  .ui-block-mark:focus-visible {
+    box-shadow: var(--ring-shadow);
+  }
+  .ui-block-file,
+  .ui-block-bookmark {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    width: 100%;
+    padding: 0.625rem 0.75rem;
+    border: 1px solid var(--border);
+    border-radius: calc(var(--radius) - 2px);
+    background: var(--card);
+    color: var(--card-foreground);
+    font: inherit;
+    text-align: left;
+    text-decoration: none;
+    outline: none;
+  }
+  .ui-block-file {
+    cursor: default;
+  }
+  button.ui-block-file,
+  .ui-block-bookmark {
+    cursor: pointer;
+  }
+  :is(button.ui-block-file, .ui-block-bookmark):hover {
+    background: var(--accent);
+  }
+  .ui-block-file:focus-visible,
+  .ui-block-bookmark:focus-visible {
+    box-shadow: var(--ring-shadow);
+  }
+  .ui-block-file > svg {
+    flex: none;
+    color: var(--muted-foreground);
+  }
+  .ui-block-file > svg:last-child {
+    margin-left: auto;
+  }
+  .ui-block-file-text,
+  .ui-block-bookmark-text {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    gap: 0.125rem;
+  }
+  .ui-block-file-name {
+    overflow: hidden;
+    font-size: var(--text-sm);
+    font-weight: 500;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .ui-block-file-meta {
+    overflow: hidden;
+    color: var(--muted-foreground);
+    font-size: var(--text-xs);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .ui-block-bookmark-desc {
+    display: -webkit-box;
+    overflow: hidden;
+    color: var(--muted-foreground);
+    font-size: var(--text-xs);
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+  .ui-block-bookmark-img {
+    flex: none;
+    width: 6rem;
+    height: 4rem;
+    border-radius: calc(var(--radius) - 4px);
+    object-fit: cover;
+  }
+  .ui-block-player audio {
+    display: block;
+    width: 100%;
+  }
+  .ui-block-player video {
+    display: block;
+    width: 100%;
+    max-height: 28rem;
+    border-radius: calc(var(--radius) - 2px);
+    background: var(--foreground);
+  }
+  .ui-block.t-audio .ui-block-text,
+  .ui-block.t-video .ui-block-text {
+    color: var(--muted-foreground);
+    font-size: var(--text-sm);
+    text-align: center;
+  }
+
+  /* equation */
+  .ui-block-eq {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 0.25rem;
+    min-width: 0;
+  }
+  .ui-block-eq-out {
+    padding: 0.5rem 0.75rem;
+    overflow-x: auto;
+    border-radius: calc(var(--radius) - 2px);
+    background: var(--muted);
+    font-size: 1.25em;
+    text-align: center;
+  }
+  .ui-block-radicand {
+    border-top: 1px solid currentcolor;
+    padding: 1px 2px 0;
+  }
+  .ui-block-eq-out.empty {
+    display: none;
+  }
+  .ui-block-eq-out.plain {
+    color: var(--muted-foreground);
+    font: var(--text-sm) / 1.6 var(--font-mono);
+    text-align: left;
+    white-space: pre-wrap;
+  }
+  .ui-block-text.ui-block-eq-src {
+    color: var(--muted-foreground);
+    font: var(--text-xs) / 1.6 var(--font-mono);
+    white-space: pre-wrap;
+  }
+}
+
 /* BlockEditor: marks inside the text (colour, page link, mention) and the colour swatches of the format bar. */
 @layer components {
   .ui-block-text s {
@@ -606,6 +745,82 @@
     color: var(--muted-foreground);
     font-size: var(--text-sm);
     text-align: center;
+  }
+}
+
+/* BlockEditor: whole blocks selected (rectangle, drop line) and the block menu. */
+@layer components {
+  .ui-blocks:focus {
+    outline: none;
+  }
+  .ui-block.selected > .ui-block-body {
+    border-radius: calc(var(--radius) - 4px);
+    background: color-mix(in oklab, var(--primary) 14%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--primary) 35%, transparent);
+  }
+  .ui-blocks.selecting .ui-block-text {
+    caret-color: transparent;
+  }
+  .ui-blocks.reordering .ui-block.selected {
+    opacity: 0.5;
+  }
+  .ui-blocks-marquee {
+    position: fixed;
+    z-index: 5;
+    border: 1px solid var(--primary);
+    border-radius: 2px;
+    background: color-mix(in oklab, var(--primary) 12%, transparent);
+    pointer-events: none;
+  }
+  .ui-blocks-drop {
+    position: absolute;
+    z-index: 5;
+    height: 2px;
+    border-radius: 1px;
+    background: var(--primary);
+    pointer-events: none;
+  }
+  .ui-block-actions .ui-menu-item[data-active] {
+    background: var(--accent);
+    color: var(--accent-foreground);
+  }
+
+  /* focus on one block: the breadcrumb back */
+  .ui-blocks-crumbs {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0 0.25rem 0.5rem;
+    font-size: var(--text-sm);
+  }
+  .ui-blocks-crumbs[hidden] {
+    display: none;
+  }
+  .ui-blocks-crumb {
+    padding: 0.125rem 0.375rem;
+    border: 0;
+    border-radius: calc(var(--radius) - 4px);
+    background: transparent;
+    color: var(--muted-foreground);
+    font: inherit;
+    cursor: pointer;
+  }
+  button.ui-blocks-crumb:hover {
+    background: var(--accent);
+    color: var(--accent-foreground);
+  }
+  button.ui-blocks-crumb:focus-visible {
+    outline: none;
+    box-shadow: var(--ring-shadow);
+  }
+  .ui-blocks-crumb.here {
+    color: var(--foreground);
+    font-weight: 500;
+    cursor: default;
+  }
+  .ui-blocks-crumb-sep {
+    color: var(--muted-foreground);
   }
 }
 
@@ -1143,6 +1358,25 @@
     border-radius: calc(var(--radius) - 2px);
     color: var(--muted-foreground);
     font-size: var(--text-sm);
+  }
+  .ui-kanban-add {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    height: 2rem;
+    padding: 0 0.5rem;
+    border: 0;
+    border-radius: calc(var(--radius) - 2px);
+    background: transparent;
+    color: var(--muted-foreground);
+    font: inherit;
+    font-size: var(--text-sm);
+    cursor: pointer;
+  }
+  .ui-kanban-add:is(:hover, :focus-visible) {
+    background: var(--accent);
+    color: var(--accent-foreground);
+    outline: none;
   }
   .ui-kanban-card {
     display: flex;
@@ -2051,6 +2285,17 @@
   .ui-chat-text pre {
     text-align: left;
   }
+  .ui-chat-tail {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .ui-chat-tail-code {
+    padding: 0.125rem 0.375rem;
+    border-radius: var(--radius-sm);
+    background: var(--muted);
+    font-family: var(--font-mono);
+    font-size: 0.875em;
+  }
   .ui-chat-message.user .ui-chat-bubble {
     max-width: 100%;
   }
@@ -2675,6 +2920,41 @@
 }
 
 @layer components {
+  /* CodeEditor (CodeMirror 6): the colors come from the theme tokens in code-editor-theme.js; the box is here */
+  .ui-code-editor {
+    height: 24rem;
+    min-height: 6rem;
+    border: 1px solid var(--input);
+    border-radius: var(--radius);
+    background: var(--background);
+    overflow: hidden;
+  }
+  .ui-code-editor:focus-within {
+    border-color: var(--ring);
+    box-shadow: var(--ring-shadow);
+  }
+  .ui-code-editor .cm-editor {
+    height: 100%;
+  }
+  .ui-code-editor .cm-scroller {
+    overflow: auto;
+  }
+  .ui-code-hover {
+    max-width: 28rem;
+    padding: 0.375rem 0.625rem;
+    font-size: 0.8125rem;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .ui-code-editor-error {
+    margin: 0;
+    padding: 0.5rem 0.75rem;
+    font-size: 0.875rem;
+    color: var(--muted-foreground);
+  }
+}
+
+@layer components {
   .ui-heading {
     margin: 0;
     font-weight: 600;
@@ -2895,6 +3175,24 @@
   .ui-badge.info {
     background: color-mix(in oklab, var(--info) 15%, transparent);
     color: var(--info);
+  }
+
+  /* QR code: dark modules on a light plate in both themes (scanners fail on light-on-dark) */
+  .ui-qr {
+    --qr-dark: var(--foreground);
+    --qr-light: var(--background);
+    display: inline-block;
+    line-height: 0;
+    overflow: hidden;
+    border-radius: var(--radius);
+    box-shadow: 0 0 0 1px var(--border);
+  }
+  :root.dark .ui-qr {
+    --qr-dark: var(--background);
+    --qr-light: var(--foreground);
+  }
+  .ui-qr svg {
+    display: block;
   }
 
   /* Avatar and image */
@@ -3955,6 +4253,17 @@
     flex: none;
     width: 1rem;
     color: var(--muted-foreground);
+  }
+  .ui-tree-item > svg {
+    flex: none;
+    color: var(--muted-foreground);
+  }
+  .ui-tree-loading {
+    pointer-events: none;
+  }
+  .ui-tree-loading .ui-spinner {
+    width: 0.875rem;
+    height: 0.875rem;
   }
   .ui-tree-label {
     overflow: hidden;
@@ -6386,6 +6695,13 @@
     justify-content: flex-end;
     font-variant-numeric: tabular-nums;
   }
+  .ui-grid-cell.align-right {
+    justify-content: flex-end;
+    font-variant-numeric: tabular-nums;
+  }
+  .ui-grid-cell.align-center {
+    justify-content: center;
+  }
   .ui-grid-cell.type-checkbox {
     justify-content: center;
   }
@@ -7180,9 +7496,9 @@
   }
 }
 
-/* MarkdownEditor: a textarea with transparent text over a mirror that draws the same characters with the Markdown
-   syntax in classes (md-tokens.js). Both share one box and one font, so the caret sits under the mirror text: the
-   styles of the mirror never change the width of a character (no size, padding or margin on its spans). */
+/* MarkdownEditor: the source and split views are a textarea with transparent text over a mirror that draws the same
+   characters with the Markdown syntax in classes (md-tokens.js). Both share one box and one font, so the caret sits
+   under the mirror text: the styles of the mirror never change the width of a character. The live view is md-live.css. */
 @layer components {
   .ui-mdedit {
     display: flex;
@@ -7234,11 +7550,15 @@
     flex: 1 1 0;
     overflow: hidden;
   }
+  .ui-mdedit-body > .ui-mdlive {
+    flex: 1 1 0;
+  }
   .ui-mdedit-body > .ui-mdedit-preview {
     flex: 1 1 0;
     padding: 0.75rem 1rem;
   }
-  .ui-mdedit[data-mode="preview"] .ui-mdedit-src,
+  .ui-mdedit:is([data-mode="preview"], [data-mode="live"]) .ui-mdedit-src,
+  .ui-mdedit:not([data-mode="live"]) .ui-mdlive,
   .ui-mdedit[data-mode="preview"] .ui-mdedit-handle,
   .ui-mdedit:is([data-mode="live"], [data-mode="source"]) :is(.ui-mdedit-handle, .ui-mdedit-preview) {
     display: none;
@@ -7294,57 +7614,210 @@
     color: var(--muted-foreground);
   }
 
-  /* source colours: every view but live */
-  .ui-mdedit:not([data-mode="live"]) .ui-mdedit-mirror .md-h,
-  .ui-mdedit:not([data-mode="live"]) .ui-mdedit-mirror .md-al {
+  /* source colours: the mirror of the source and split views */
+  .ui-mdedit-mirror .md-h,
+  .ui-mdedit-mirror .md-al {
     color: color-mix(in oklab, var(--info) 80%, var(--foreground));
   }
-  .ui-mdedit:not([data-mode="live"]) .ui-mdedit-mirror .md-b {
+  .ui-mdedit-mirror .md-b {
     color: color-mix(in oklab, var(--warning) 80%, var(--foreground));
   }
-  .ui-mdedit:not([data-mode="live"]) .ui-mdedit-mirror .md-i {
+  .ui-mdedit-mirror .md-i {
     color: color-mix(in oklab, color-mix(in oklab, var(--success) 50%, var(--info)) 80%, var(--foreground));
   }
-  .ui-mdedit:not([data-mode="live"]) .ui-mdedit-mirror .md-s {
+  .ui-mdedit-mirror .md-s {
     color: var(--muted-foreground);
   }
-  .ui-mdedit:not([data-mode="live"]) .ui-mdedit-mirror .md-c,
-  .ui-mdedit:not([data-mode="live"]) .ui-mdedit-mirror .md-code {
+  .ui-mdedit-mirror .md-c,
+  .ui-mdedit-mirror .md-code {
     color: color-mix(in oklab, var(--destructive) 80%, var(--foreground));
   }
+}
 
-  /* live: the text looks as it will, the markers fade except on the line with the caret */
-  .ui-mdedit[data-mode="live"] .ui-mdedit-mirror .md-mk,
-  .ui-mdedit[data-mode="live"] .ui-mdedit-mirror .md-url {
-    opacity: 0.5;
+/* MarkdownEditor, live view: one `contenteditable` with a `.md-ln` block per source line (md-live-render.js). The text
+   looks as in the preview (same sizes, rules and colours as `.ui-markdown`). The syntax markers (`.md-mk`, `.md-url`)
+   are in the DOM as text but out of the layout (`display: none`) except on the lines with `.act`: the line with the
+   caret or touched by the selection, and a whole code fence when the caret is in it. */
+@layer components {
+  .ui-mdlive {
+    position: relative;
+    box-sizing: border-box;
+    min-width: 0;
+    padding: 0.75rem 1rem;
+    overflow-x: hidden;
+    overflow-y: auto;
+    color: var(--foreground);
+    caret-color: var(--foreground);
+    font: var(--text-base) / 1.75 var(--font-sans);
+    outline: none;
+    overflow-wrap: break-word;
+    scrollbar-gutter: stable;
+    tab-size: 4;
+    white-space: pre-wrap;
   }
-  .ui-mdedit[data-mode="live"] .ui-mdedit-mirror .md-line.cur .md-mk,
-  .ui-mdedit[data-mode="live"] .ui-mdedit-mirror .md-line.cur .md-url {
-    opacity: 1;
+  .ui-mdlive::selection,
+  .ui-mdlive ::selection {
+    background: color-mix(in oklab, var(--primary) 25%, transparent);
   }
-  .ui-mdedit[data-mode="live"] .ui-mdedit-mirror .md-h,
-  .ui-mdedit[data-mode="live"] .ui-mdedit-mirror .md-b {
-    font-weight: 700;
+  .ui-mdlive[data-empty]::before {
+    content: attr(data-placeholder);
+    position: absolute;
+    inset-block-start: 0.75rem;
+    inset-inline-start: 1rem;
+    color: var(--muted-foreground);
+    pointer-events: none;
   }
-  .ui-mdedit[data-mode="live"] .ui-mdedit-mirror .md-i,
-  .ui-mdedit[data-mode="live"] .ui-mdedit-mirror .md-q {
+  .ui-mdlive .md-ln {
+    position: relative;
+    contain: layout style; /* an edit lays out its own line, not the document */
+  }
+  .ui-mdlive .md-empty {
+    height: 1rem; /* the gap between two blocks of the preview */
+  }
+
+  /* markers: out of the layout, or dimmed on the active line */
+  .ui-mdlive .md-ln:not(.act) :is(.md-mk, .md-url) {
+    display: none;
+  }
+  .ui-mdlive .md-ln.act :is(.md-mk, .md-url, .md-num, .md-fence) {
+    color: var(--muted-foreground);
+    font-style: normal;
+    font-weight: 400;
+  }
+
+  /* headings */
+  .ui-mdlive .md-h {
+    font-weight: 600;
+    letter-spacing: -0.025em;
+  }
+  .ui-mdlive .md-h1 {
+    font-size: 2.25rem;
+    font-weight: 800;
+    line-height: 1.2;
+  }
+  .ui-mdlive .md-h2 {
+    padding-bottom: 0.5rem;
+    border-bottom: 1px solid var(--border);
+    font-size: 1.875rem;
+    line-height: 1.3;
+  }
+  .ui-mdlive .md-h3 {
+    font-size: 1.5rem;
+  }
+  .ui-mdlive .md-h4 {
+    font-size: 1.25rem;
+  }
+  .ui-mdlive .md-h6 {
+    font-size: 0.875rem;
+  }
+
+  /* quote */
+  .ui-mdlive .md-q {
+    padding-inline-start: calc(1.5rem * var(--d, 1));
+    border-inline-start: 2px solid var(--border);
+    color: var(--muted-foreground);
     font-style: italic;
   }
-  .ui-mdedit[data-mode="live"] .ui-mdedit-mirror .md-s,
-  .ui-mdedit[data-mode="live"] .ui-mdedit-mirror .md-done {
+
+  /* lists: the bullet and the task box are drawn by CSS, the number is the text */
+  .ui-mdlive .md-li:not(.act) {
+    padding-inline-start: calc(1.5rem * (var(--d, 0) + 1));
+  }
+  .ui-mdlive .md-ul:not(.act, .md-task)::before {
+    content: "";
+    position: absolute;
+    inset-block-start: 0.8em;
+    inset-inline-start: calc(1.5rem * var(--d, 0) + 0.5rem);
+    width: 0.375rem;
+    height: 0.375rem;
+    border-radius: 50%;
+    background: currentColor;
+  }
+  .ui-mdlive .md-ol:not(.act) .md-num {
+    display: inline-block;
+    min-width: 1.5rem;
+    margin-inline-start: -1.5rem;
+    white-space: pre;
+  }
+  .ui-mdlive .md-task:not(.act)::before {
+    content: "";
+    position: absolute;
+    box-sizing: border-box;
+    inset-block-start: 0.375rem;
+    inset-inline-start: calc(1.5rem * var(--d, 0));
+    width: 1rem;
+    height: 1rem;
+    border: 1px solid var(--primary);
+    border-radius: 4px;
+    cursor: pointer;
+  }
+  .ui-mdlive .md-task.md-done:not(.act)::before {
+    content: "\2713";
+    background: var(--primary);
+    color: var(--primary-foreground);
+    font-size: 0.75rem;
+    line-height: calc(1rem - 2px);
+    text-align: center;
+  }
+  .ui-mdlive .md-done .md-t {
+    color: var(--muted-foreground);
     text-decoration: line-through;
   }
-  .ui-mdedit[data-mode="live"] .ui-mdedit-mirror .md-c {
-    border-radius: 0.25rem;
-    background: var(--muted);
+
+  /* rule: the text stays (transparent) so the caret can reach the line; the rule is its background */
+  .ui-mdlive .md-ln.md-hr:not(.act) {
+    background: linear-gradient(var(--border), var(--border)) center / 100% 1px no-repeat;
   }
-  .ui-mdedit[data-mode="live"] .ui-mdedit-mirror .md-code {
-    background: var(--muted);
+  .ui-mdlive .md-ln.md-hr:not(.act) .md-mk {
+    display: inline;
+    color: transparent;
   }
-  .ui-mdedit[data-mode="live"] .ui-mdedit-mirror .md-al {
+
+  /* code fence: the fence lines are the padding of the box until the caret is in it */
+  .ui-mdlive .md-code,
+  .ui-mdlive .md-fence {
+    padding-inline: 1rem;
+    border-inline: 1px solid var(--border);
+    background: var(--muted);
+    font: var(--text-sm) / 1.6 var(--font-mono);
+    font-variant-ligatures: none;
+  }
+  .ui-mdlive .md-open {
+    border-top: 1px solid var(--border);
+    border-radius: var(--radius) var(--radius) 0 0;
+  }
+  .ui-mdlive .md-close {
+    border-bottom: 1px solid var(--border);
+    border-radius: 0 0 var(--radius) var(--radius);
+  }
+  .ui-mdlive .md-fence:not(.act) {
+    padding-block: 0.375rem;
+    line-height: 0;
+  }
+
+  /* inline marks */
+  .ui-mdlive .md-b {
+    font-weight: 700;
+  }
+  .ui-mdlive .md-i {
+    font-style: italic;
+  }
+  .ui-mdlive .md-s {
+    text-decoration: line-through;
+  }
+  .ui-mdlive .md-c {
+    padding: 0.2rem 0.3rem;
+    border-radius: calc(var(--radius) - 4px);
+    background: var(--muted);
+    font-family: var(--font-mono);
+    font-size: 0.875em;
+    font-weight: 600;
+  }
+  .ui-mdlive .md-al {
     color: var(--primary);
+    font-weight: 500;
     text-decoration: underline;
-    text-underline-offset: 3px;
+    text-underline-offset: 4px;
   }
 }
 
@@ -8231,7 +8704,7 @@
     inset: auto;
     margin: 0;
     min-width: 12rem;
-    max-width: min(360px, calc(100vw - 1rem));
+    max-width: min(var(--popover-max, 360px), calc(100vw - 1rem));
     max-height: calc(100vh - 1rem);
     padding: 1rem;
     overflow: auto;
@@ -8842,6 +9315,32 @@
     border-color: var(--primary);
     background: var(--primary);
     color: var(--primary-foreground);
+  }
+}
+
+@layer components {
+  /* Terminal (xterm.js): the lib's css loads with it; the theme look and the box come from here */
+  .ui-terminal {
+    height: 16rem;
+    min-height: 6rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--background);
+    overflow: hidden;
+  }
+  .ui-terminal:focus-within {
+    border-color: var(--ring);
+    box-shadow: var(--ring-shadow);
+  }
+  .ui-terminal .xterm {
+    height: 100%;
+    padding: 0.5rem;
+  }
+  .ui-terminal-error {
+    margin: 0;
+    padding: 0.5rem 0.75rem;
+    font-size: 0.875rem;
+    color: var(--muted-foreground);
   }
 }
 
@@ -9727,6 +10226,9 @@
     background: var(--background);
     overflow: hidden;
   }
+  .ui-workspace[style*="height"] {
+    flex-basis: auto; /* an explicit height counts: with a 0 basis the workspace grows to its content */
+  }
   .ui-workspace:empty::after {
     content: attr(data-empty);
     margin: auto;
@@ -9862,10 +10364,19 @@
     left: 0;
   }
   .ui-ws-body {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .ui-ws-doc {
     flex: 1;
     min-height: 0;
     padding: 1rem;
     overflow: auto;
+  }
+  .ui-ws-doc[hidden] {
+    display: none;
   }
   .ui-ws-pane[data-drop]::after {
     content: "";

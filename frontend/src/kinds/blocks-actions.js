@@ -1,0 +1,123 @@
+// BlockEditor, the block menu: turn into, colour, duplicate, focus and remove, for the blocks that are selected. It opens
+// from the handle, Ctrl+/ or the menu key. Focus stays on the editor: the arrows, Enter and Esc come through its keydown
+// (blocks-select.js calls `blocksActionsKey`).
+
+const BLOCKS_ACTION_TONES = [
+  ["", "Default"],
+  ["muted", "Gray"],
+  ["destructive", "Red"],
+  ["success", "Green"],
+  ["warning", "Yellow"],
+  ["info", "Blue"],
+];
+
+/** `[group, label, glyph, hint, run]` for each entry, by what is selected. */
+function blocksActionItems(el) {
+  const list = blocksSelList(el);
+  const turn = list.some((b) => BLOCKS_TURN.includes(b.type));
+  const items = [
+    ["Block", "Duplicate", "⧉", "Ctrl+D", () => blocksSelDuplicate(el)],
+    ["Block", "Delete", "×", "Del", () => blocksSelDelete(el)],
+  ];
+  const [only, ...more] = blocksSelRoots(el);
+  if (only && !more.length && BLOCKS_CONTAINERS.includes(only.type))
+    items.splice(1, 0, ["Block", "Focus", "⌖", "", () => blocksSetRoot(el, only.id)]);
+  if (turn)
+    for (const type of BLOCKS_TURN) {
+      const glyph = BLOCKS_MENU.find(([t]) => t === type)[2];
+      items.push(["Turn into", BLOCK_LABELS[type], glyph, "", () => blocksSelTurn(el, type)]);
+    }
+  if (list.some((b) => BLOCKS_COLORED.includes(b.type)))
+    for (const [tone, name] of BLOCKS_ACTION_TONES)
+      items.push(["Colour", name, tone ? "A" : "–", tone, () => blocksSelColor(el, tone)]);
+  return items;
+}
+
+function blocksActionsOpen(el, anchor = null) {
+  if (!el._sel.size || el._node.p.readonly) return;
+  if (!el._abox) {
+    const panel = UI.h("div", "ui-menu ui-blocks-menu ui-block-actions");
+    panel.setAttribute("popover", "manual");
+    panel.setAttribute("role", "menu");
+    panel.setAttribute("aria-label", "Block actions");
+    panel.id = `ui-block-actions-${el._node.id}`;
+    el.append(panel);
+    el._abox = panel;
+  }
+  blocksMenuClose(el);
+  el._bmenu = { items: blocksActionItems(el), active: 0 };
+  blocksActionsDraw(el);
+  if (!el._abox.matches(":popover-open")) el._abox.showPopover();
+  positionPanel(el._abox, anchor || el._doms.get(el._head), { side: anchor ? "right" : "bottom", align: "start" });
+}
+
+function blocksActionsDraw(el) {
+  const m = el._bmenu;
+  let group = "";
+  const nodes = [];
+  m.items.forEach(([name, label, glyph, hint, run], k) => {
+    if (name !== group) {
+      group = name;
+      nodes.push(UI.h("div", "ui-menu-label", name));
+    }
+    const item = UI.h("button", "ui-menu-item");
+    item.type = "button";
+    item.id = `${el._abox.id}-${k}`;
+    item.tabIndex = -1;
+    item.setAttribute("role", "menuitem");
+    const mark = UI.h("span", `ui-blocks-glyph${name === "Colour" && hint ? ` ui-block-tone t-${hint}` : ""}`, glyph);
+    item.append(mark, UI.h("span", "ui-menu-text", label));
+    if (hint && name !== "Colour") item.append(UI.h("span", "ui-menu-shortcut", hint));
+    item.addEventListener("pointerdown", (ev) => ev.preventDefault()); // focus stays on the editor
+    item.addEventListener("pointerenter", () => {
+      m.active = k;
+      blocksActionsPaint(el);
+    });
+    item.addEventListener("click", () => {
+      blocksActionsClose(el);
+      run();
+    });
+    nodes.push(item);
+  });
+  el._abox.replaceChildren(...nodes);
+  blocksActionsPaint(el);
+}
+
+function blocksActionsPaint(el) {
+  const items = [...el._abox.querySelectorAll(".ui-menu-item")];
+  items.forEach((item, k) => {
+    item.toggleAttribute("data-active", k === el._bmenu.active);
+    if (k === el._bmenu.active) {
+      el.setAttribute("aria-activedescendant", item.id);
+      item.scrollIntoView({ block: "nearest" });
+    }
+  });
+}
+
+function blocksActionsClose(el) {
+  if (!el._bmenu) return;
+  el._bmenu = null;
+  el.removeAttribute("aria-activedescendant");
+  if (el._abox.matches(":popover-open")) el._abox.hidePopover();
+}
+
+/** Keys while the block menu is open; `true` when it used the key. */
+function blocksActionsKey(el, ev) {
+  const m = el._bmenu;
+  const step = { ArrowDown: 1, ArrowUp: -1 }[ev.key];
+  if (step) {
+    m.active = (m.active + step + m.items.length) % m.items.length;
+    blocksActionsPaint(el);
+  } else if (ev.key === "Enter" || ev.key === " ") {
+    const run = m.items[m.active][4];
+    blocksActionsClose(el);
+    run();
+  } else if (ev.key === "Escape") blocksActionsClose(el);
+  else return false;
+  ev.preventDefault();
+  ev.stopPropagation(); // Esc does not close a dialog around the editor
+  return true;
+}
+
+// used by other files: Biome looks at one file at a time and would flag them as unused
+UI.blocksActions = { blocksActionsOpen, blocksActionsClose, blocksActionsKey };

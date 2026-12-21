@@ -6,6 +6,7 @@ ARDOR_SHOW=1 uv run pytest -m native  # with the windows visible
 
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -74,3 +75,29 @@ def test_second_window_is_headless_shares_state_and_closes_by_its_titlebar():
 
 def test_dialog_popover_and_removed_nodes_leave_animated_and_come_back():
     run("motion")
+
+
+def test_whiteboard_sends_changes_not_the_board_and_the_page_draws_the_png():
+    from ardor import shapes_to_svg
+    from ardor.showcase.pages.board.samples import DRAWING
+
+    size = re.search(r'width="([\d.]+)" height="([\d.]+)"', shapes_to_svg(DRAWING))
+    assert size
+    width, height = (float(n) for n in size.groups())
+    assert run("whiteboard")["png"] == [round(width * 2), round(height * 2)]
+
+
+def test_terminal_shows_output_sends_keys_and_resize_and_survives_a_rebuild():
+    assert run("terminal")["flood_s"] < 15
+
+
+def test_code_editor_types_saves_marks_completes_and_keeps_caret_and_undo_through_the_echo():
+    run("code-editor")
+
+
+def test_send_reaches_the_receive_of_a_component_without_touching_the_tree():
+    run("push")
+
+
+def test_chat_append_grows_a_tail_that_keeps_the_selection_and_ends_in_one_markdown_render():
+    run("chat-stream")

@@ -136,6 +136,17 @@
   .ui-chat-text pre {
     text-align: left;
   }
+  .ui-chat-tail {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .ui-chat-tail-code {
+    padding: 0.125rem 0.375rem;
+    border-radius: var(--radius-sm);
+    background: var(--muted);
+    font-family: var(--font-mono);
+    font-size: 0.875em;
+  }
   .ui-chat-message.user .ui-chat-bubble {
     max-width: 100%;
   }

@@ -1,0 +1,202 @@
+// BlockEditor, the clipboard for whole blocks. Copy and cut put two things there: Markdown as `text/plain` (the same
+// text `blocks_to_markdown` writes in Python; a copy of it, because a clipboard event cannot wait for Python) and the
+// blocks as JSON in a private type, for a lossless paste in an editor. A pasted JSON is checked here (sizes, fields,
+// addresses), gets new ids, and Python checks the result again like any other event.
+
+const BLOCKS_CLIP_MIME = "application/x-ardor-blocks";
+const BLOCKS_CLIP_MAX = 4_000_000; // characters of a pasted JSON
+const BLOCKS_CLIP_VERSION = 1;
+const BLOCKS_CLIP_TEXT = ["id", "type", "text", "language", "parent", "src", "name", "description", "image", "ref"];
+const BLOCKS_ADDRESS = /^https?:\/\/\S+$/i;
+const BLOCKS_PREFIX = { h1: "# ", h2: "## ", h3: "### ", bullet: "- ", todo: "- [ ] ", quote: "> " };
+const BLOCKS_MD_MARKS =
+  /`[^`]+`|\*\*(.+?)\*\*|~~(.+?)~~|\*([^*\s](?:[^*]*[^*\s])?)\*|\[([^\][]{1,500})\]\(([^)\s(]{1,2048})\)/g;
+
+// ---------------------------------------------------------------- Markdown (what blocks_to_markdown writes)
+
+/** The line markdown of a text: page link as `[[id]]`, mention as `@id`, colour as its label. */
+function blocksMdText(text) {
+  return text.replace(BLOCKS_MD_MARKS, (all, bold, strike, italic, label, url) => {
+    if (bold) return `**${blocksMdText(bold)}**`;
+    if (strike) return `~~${blocksMdText(strike)}~~`;
+    if (italic) return `*${blocksMdText(italic)}*`;
+    if (!label) return all;
+    const [kind, ...rest] = url.split(":");
+    const value = rest.join(":");
+    const inner = blocksMdText(label);
+    if (kind === "page") return inner === value ? `[[${value}]]` : `[[${value}|${inner}]]`;
+    return { mention: `@${value}`, color: inner }[kind] ?? `[${inner}](${url})`;
+  });
+}
+
+function blocksMdTable(rows, header) {
+  const cols = rows[0].length;
+  const lines = [...(header ? [] : [Array(cols).fill("")]), ...rows].map(
+    (r) => `| ${r.map((c) => c.replaceAll("|", "\\|")).join(" | ")} |`,
+  );
+  return [lines[0], `|${" --- |".repeat(cols)}`, ...lines.slice(1)].join("\n");
+}
+
+/** The Markdown of one block (`runs` counts the numbered list it is in). */
+function blocksMdBlock(b, runs) {
+  const text = b.type === "code" ? b.text : blocksMdText(b.text);
+  const pad = "  ".repeat(b.indent);
+  if (b.type === "number") {
+    for (const k of Object.keys(runs)) if (Number(k) > b.indent) delete runs[k];
+    runs[b.indent] = (runs[b.indent] || 0) + 1;
+    return `${pad}${runs[b.indent]}. ${text}`;
+  }
+  const link = (label) => (b.src ? `[${label.replace(/[\][]/g, "")}](${b.src})` : label);
+  const simple = {
+    code: `\`\`\`${b.language}\n${text}\n\`\`\``,
+    divider: "---",
+    callout: `> [!NOTE] ${text}`,
+    table: b.rows.length ? blocksMdTable(b.rows, b.header) : "",
+    image: b.src ? `![${text}](${b.src})` : text,
+    file: link(b.name || b.src),
+    pdf: link(b.name || b.src),
+    bookmark: link(b.name || b.src),
+    audio: link(text || b.src),
+    video: link(text || b.src),
+    equation: b.text ? `$$ ${b.text} $$` : "",
+  };
+  if (b.type in simple) return simple[b.type];
+  return `${pad}${b.checked ? "- [x] " : (BLOCKS_PREFIX[b.type] ?? "")}${text}`;
+}
+
+/** The Markdown of `list` (blocks in list order): toggles as `<details>`, columns one after the other. */
+function blocksMarkdown(list) {
+  const ids = new Set(list.map((b) => b.id));
+  const kids = new Map();
+  for (const b of [...list].sort((a, c) => a.col - c.col)) {
+    const key = ids.has(b.parent) ? b.parent : "";
+    kids.set(key, [...(kids.get(key) || []), b]);
+  }
+  const pieces = [];
+  const emit = (parent, col = null) => {
+    let runs = {};
+    for (const b of kids.get(parent) || []) {
+      if (col !== null && b.col !== col) continue;
+      if (b.type !== "number") runs = {};
+      if (b.type === "toggle") {
+        pieces.push(["toggle", `<details${b.open ? " open" : ""}>\n<summary>${blocksMdText(b.text)}</summary>`]);
+        emit(b.id);
+        pieces.push(["toggle", "</details>"]);
+      } else if (b.type === "columns") {
+        pieces.push(["columns", "<!-- columns -->"]);
+        for (let n = 0; n < b.cols; n++) {
+          if (n) pieces.push(["columns", "<!-- column -->"]);
+          emit(b.id, n);
+        }
+        pieces.push(["columns", "<!-- /columns -->"]);
+      } else pieces.push([b.type, blocksMdBlock(b, runs)]);
+    }
+  };
+  emit("");
+  let [out, prev] = ["", ""];
+  for (const [kind, text] of pieces) {
+    out += (out ? (BLOCK_LISTS.includes(kind) && kind === prev ? "\n" : "\n\n") : "") + text;
+    prev = kind;
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- copy and cut
+
+function blocksClipCopy(el, ev, cut) {
+  if (!el._sel.size || ev.target !== el) return;
+  const list = blocksSelList(el);
+  const roots = new Set(blocksSelRoots(el));
+  const blocks = list.map((b) => (roots.has(b) ? { ...b, parent: "", col: 0 } : b));
+  ev.preventDefault();
+  ev.clipboardData.setData("text/plain", blocksMarkdown(list));
+  ev.clipboardData.setData(BLOCKS_CLIP_MIME, JSON.stringify({ v: BLOCKS_CLIP_VERSION, blocks }));
+  blocksSay(el, `${roots.size} ${roots.size === 1 ? "block" : "blocks"} ${cut ? "cut" : "copied"}.`);
+  if (cut) blocksSelDelete(el);
+}
+
+// ---------------------------------------------------------------- paste
+
+/** The address of a pasted block: a web address or a picture inline, or one this document already holds. */
+function blocksClipAddress(el, b, value) {
+  const known = el._blocks.some((x) => x.src === value || x.image === value);
+  if (!value || known || BLOCKS_ADDRESS.test(value)) return value;
+  return b.type === "image" && /^data:image\/(png|jpe?g|gif|webp);base64,[\w+/=]+$/i.test(value) ? value : "";
+}
+
+/** The blocks in a pasted JSON, or `null` if it is not ours or not valid (no new ids yet). */
+function blocksClipRead(el, raw) {
+  if (!raw || raw.length > BLOCKS_CLIP_MAX) return null;
+  let data;
+  try {
+    data = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  const p = el._node.p;
+  const list = data?.blocks;
+  if (data?.v !== BLOCKS_CLIP_VERSION || !Array.isArray(list) || !list.length || list.length > p.max_blocks)
+    return null;
+  const seen = new Set();
+  for (const b of list) {
+    const ok =
+      b &&
+      typeof b === "object" &&
+      Object.keys(b).every((k) => BLOCK_FIELDS.includes(k)) &&
+      BLOCKS_CLIP_TEXT.every((k) => b[k] === undefined || typeof b[k] === "string") &&
+      b.id &&
+      b.id.length <= 64 &&
+      !seen.has(b.id) &&
+      BLOCK_LABELS[b.type] &&
+      (b.text || "").length <= p.max_text;
+    if (!ok) return null;
+    seen.add(b.id);
+  }
+  return blocksFrom(list).map((b) => ({
+    ...b,
+    src: blocksClipAddress(el, b, b.src),
+    image: blocksClipAddress(el, b, b.image),
+  }));
+}
+
+/** Puts pasted `blocks` after block `at` (which an empty paragraph gives up its place to); they come out selected. */
+function blocksClipInsert(el, blocks, at) {
+  if (blocksFull(el, blocks.length)) return false;
+  const deep = at && blocksDepth(el, at) + blocksForestHeight(blocks) > el._node.p.max_depth;
+  const where = at && !deep ? { parent: at.parent, col: at.col } : { parent: "", col: 0 };
+  const { made, roots } = blocksClone(el, blocks, where);
+  const blank = at && at.type === "paragraph" && !at.text && !blocksKids(el, at.id).length;
+  const spot = at ? blocksFind(el, at.id) + (blank ? 0 : 1) : el._blocks.length;
+  el._blocks.splice(spot, blank ? 1 : 0, ...made);
+  blocksSync(el);
+  blocksSelSet(
+    el,
+    roots.map((b) => b.id),
+  );
+  blocksCommit(el, true);
+  return true;
+}
+
+/** Paste in a text block: our blocks go after it; anything else is left to the text paste. */
+function blocksClipPaste(el, t, ev) {
+  const blocks = blocksClipRead(el, ev.clipboardData?.getData(BLOCKS_CLIP_MIME));
+  if (!blocks) return false;
+  ev.preventDefault();
+  blocksClipInsert(el, blocks, el._blocks[blocksFind(el, t.closest(".ui-block").dataset.id)]);
+  return true;
+}
+
+function blocksClipWire(el) {
+  el.addEventListener("copy", (ev) => blocksClipCopy(el, ev, false));
+  el.addEventListener("cut", (ev) => blocksClipCopy(el, ev, true));
+  el.addEventListener("paste", (ev) => {
+    if (!el._sel.size || ev.target !== el) return;
+    const blocks = blocksClipRead(el, ev.clipboardData?.getData(BLOCKS_CLIP_MIME));
+    if (!blocks) return;
+    ev.preventDefault();
+    blocksClipInsert(el, blocks, blocksSelList(el).at(-1));
+  });
+}
+
+// used by other files: Biome looks at one file at a time and would flag them as unused
+UI.blocksClip = { blocksClipPaste, blocksClipWire, blocksMarkdown };

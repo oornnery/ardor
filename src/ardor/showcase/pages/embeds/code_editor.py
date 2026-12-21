@@ -1,0 +1,129 @@
+"""The CodeEditor page."""
+
+from __future__ import annotations
+
+from ardor import Button, CodeEditor, Column, Number, Row, Select, Switch, Text
+
+from ...components import demo, page
+from ...registry import docs
+from .code_editor_demo import LANGUAGES, problems
+from .state import EmbedsState
+
+
+def editor_main(s):
+    e = s.embeds
+    with Row(gap=4, align="center", wrap=True):
+        yield Select(EmbedsState.language, LANGUAGES, size="sm")
+        yield Switch(EmbedsState.readonly, "Read only")
+        yield Switch(EmbedsState.wrap, "Wrap")
+        yield Switch(EmbedsState.numbers, "Line numbers")
+    yield CodeEditor(
+        EmbedsState.source,
+        key="code-main",
+        language=e.language,
+        readonly=e.readonly,
+        wrap=e.wrap,
+        line_numbers=e.numbers,
+        on_cursor=EmbedsState.moved,
+        on_save=EmbedsState.saved,
+        height="18rem",
+        label="Python source",
+    )
+    yield Text(f"{len(e.source)} characters, {e.source.count(chr(10)) + 1} lines. {e.where}.", muted=True, size="sm")
+
+
+def editor_marks(s):
+    found = problems(s.embeds.lint_text)
+    yield CodeEditor(
+        EmbedsState.lint_text,
+        key="lint",
+        language="python",
+        diagnostics=found,
+        height="12rem",
+        label="Code with problems",
+    )
+    with Row(gap=2, align="end"):
+        yield Number(EmbedsState.goto_line, min=1, label="Go to line")
+        yield Button("Go", variant="outline", on_click=EmbedsState.go)
+    with Column(gap=1):
+        for d in found:
+            yield Button(
+                f"Line {d.line}: {d.message}", variant="ghost", size="sm", on_click=EmbedsState.jump, value=d.line
+            )
+
+
+def editor_smart(s):
+    yield CodeEditor(
+        EmbedsState.smart_text,
+        key="smart",
+        language="python",
+        on_hover=EmbedsState.hover_word,
+        on_complete=EmbedsState.complete_word,
+        on_definition=EmbedsState.define_word,
+        height="14rem",
+        label="Code with hints",
+    )
+
+
+@docs("embeds", "CodeEditor")
+def code_editor(s):
+    yield page(
+        "CodeEditor",
+        "A code editor on CodeMirror 6 (it ships in the package and loads only when one appears): syntax colors for "
+        "15 languages, search, undo, marks for problems and, if you ask for them, hover, completion and "
+        "go to definition answered by the app.",
+        demo(
+            editor_main,
+            "Editor",
+            "The text lives in the state; it goes to Python a moment after typing stops. Ctrl+S calls `on_save`, "
+            "Tab indents (Esc then Tab leaves the editor). The language, read only, wrap and line numbers change "
+            "without losing the text or the caret.",
+            width=44,
+        ),
+        demo(
+            editor_marks,
+            "Problems and go to",
+            "A small linter in Python flags long lines, `print(` and `TODO`; the list gives `CodeDiagnostic`s. "
+            "`code_goto(key, line)` moves the caret and scrolls.",
+            width=44,
+        ),
+        demo(
+            editor_smart,
+            "Hover, completion and definition",
+            "Rest the mouse on a name for its definition, type for suggestions (Ctrl+Space asks without typing), "
+            "Ctrl+click or F12 on a name to jump to where it is defined. A word index made in Python answers.",
+            width=44,
+        ),
+        also=(
+            "CodeDiagnostic",
+            "CodeCursor",
+            "CodePosition",
+            "CodeCompletion",
+            "CodeLocation",
+            "code_goto",
+            "code_select",
+            "code_focus",
+        ),
+        props={
+            "target": "The text: a field (two-way) or use `value` with `on_change`.",
+            "value": "The text, when there is no field.",
+            "on_change": "Handler `(state, text)`; replaces the field write.",
+            "language": "A name (`python`, `ts`, `yml`...) or a file name (`app.py`); unknown means plain text.",
+            "readonly": "Shows the text and takes no edit.",
+            "line_numbers": "Numbers in the gutter.",
+            "wrap": "Wrap long lines.",
+            "tab_size": "Width of a tab and of one indent step, 1 to 16.",
+            "indent_with_tabs": "Tab inserts a tab character, not spaces.",
+            "height": "Box height: `18rem`, `300`... (`24rem` by default).",
+            "placeholder": "Hint shown while the text is empty.",
+            "debounce": "Milliseconds after typing stops before the text goes to Python.",
+            "key": "Names the editor for `code_goto`, `code_select`, `code_focus`; needed with a hook.",
+            "on_save": "Handler `(state, text)` for Ctrl/Cmd+S.",
+            "on_cursor": "Handler `(state, CodeCursor)` when the caret or selection moves.",
+            "diagnostics": "`CodeDiagnostic`s to mark: squiggles, gutter markers and tooltips.",
+            "on_hover": "Handler `(state, CodePosition) -> str | None`: text for a tooltip.",
+            "on_complete": "Handler `(state, CodePosition, prefix) -> list[CodeCompletion]`.",
+            "on_definition": "Handler `(state, CodePosition) -> CodeLocation | None` on Ctrl/Cmd+click or F12.",
+            "label": "Description for screen readers.",
+        },
+    )

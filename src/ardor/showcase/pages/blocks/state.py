@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from ardor import Block, State, blocks_to_markdown
+from ardor import Block, BlockChange, State, blocks_to_markdown
 
-from .samples import DOC, GUIDE, NOTES, PAGES, WIKI
+from .samples import DOC, FILES, GUIDE, NOTES, PAGES, WIKI, ZOOM
 
 
 class BlocksState(State):
@@ -18,6 +18,12 @@ class BlocksState(State):
     outline_pick: str = ""
     wiki: tuple[tuple[str, tuple[Block, ...]], ...] = WIKI
     wiki_page: str = "home"
+    files: tuple[Block, ...] = FILES
+    file_opened: str = ""
+    stored: tuple[Block, ...] = DOC[:6]
+    log: tuple[str, ...] = ()
+    zoom: tuple[Block, ...] = ZOOM
+    root: str | None = None
 
     def edited(self, blocks: tuple[Block, ...]) -> None:
         self.doc = blocks
@@ -44,3 +50,21 @@ class BlocksState(State):
 
     def wiki_open(self, page_id: str) -> None:
         self.wiki_page = page_id
+
+    def filed(self, blocks: tuple[Block, ...]) -> None:
+        self.files = blocks
+
+    def file_open(self, block_id: str) -> None:
+        self.file_opened = next(b.name for b in self.files if b.id == block_id)
+
+    def stored_edit(self, blocks: tuple[Block, ...]) -> None:
+        self.stored = blocks
+
+    def persist(self, changes: list[BlockChange]) -> None:
+        self.log = (*(f"{c.kind} {c.id}" for c in changes), *self.log)[:8]
+
+    def zoomed(self, blocks: tuple[Block, ...]) -> None:
+        self.zoom = blocks
+
+    def focus(self, block_id: str | None) -> None:
+        self.root = block_id

@@ -1,6 +1,6 @@
-/* MarkdownEditor: a textarea with transparent text over a mirror that draws the same characters with the Markdown
-   syntax in classes (md-tokens.js). Both share one box and one font, so the caret sits under the mirror text: the
-   styles of the mirror never change the width of a character (no size, padding or margin on its spans). */
+/* MarkdownEditor: the source and split views are a textarea with transparent text over a mirror that draws the same
+   characters with the Markdown syntax in classes (md-tokens.js). Both share one box and one font, so the caret sits
+   under the mirror text: the styles of the mirror never change the width of a character. The live view is md-live.css. */
 @layer components {
   .ui-mdedit {
     display: flex;
@@ -52,11 +52,15 @@
     flex: 1 1 0;
     overflow: hidden;
   }
+  .ui-mdedit-body > .ui-mdlive {
+    flex: 1 1 0;
+  }
   .ui-mdedit-body > .ui-mdedit-preview {
     flex: 1 1 0;
     padding: 0.75rem 1rem;
   }
-  .ui-mdedit[data-mode="preview"] .ui-mdedit-src,
+  .ui-mdedit:is([data-mode="preview"], [data-mode="live"]) .ui-mdedit-src,
+  .ui-mdedit:not([data-mode="live"]) .ui-mdlive,
   .ui-mdedit[data-mode="preview"] .ui-mdedit-handle,
   .ui-mdedit:is([data-mode="live"], [data-mode="source"]) :is(.ui-mdedit-handle, .ui-mdedit-preview) {
     display: none;
@@ -112,56 +116,22 @@
     color: var(--muted-foreground);
   }
 
-  /* source colours: every view but live */
-  .ui-mdedit:not([data-mode="live"]) .ui-mdedit-mirror .md-h,
-  .ui-mdedit:not([data-mode="live"]) .ui-mdedit-mirror .md-al {
+  /* source colours: the mirror of the source and split views */
+  .ui-mdedit-mirror .md-h,
+  .ui-mdedit-mirror .md-al {
     color: color-mix(in oklab, var(--info) 80%, var(--foreground));
   }
-  .ui-mdedit:not([data-mode="live"]) .ui-mdedit-mirror .md-b {
+  .ui-mdedit-mirror .md-b {
     color: color-mix(in oklab, var(--warning) 80%, var(--foreground));
   }
-  .ui-mdedit:not([data-mode="live"]) .ui-mdedit-mirror .md-i {
+  .ui-mdedit-mirror .md-i {
     color: color-mix(in oklab, color-mix(in oklab, var(--success) 50%, var(--info)) 80%, var(--foreground));
   }
-  .ui-mdedit:not([data-mode="live"]) .ui-mdedit-mirror .md-s {
+  .ui-mdedit-mirror .md-s {
     color: var(--muted-foreground);
   }
-  .ui-mdedit:not([data-mode="live"]) .ui-mdedit-mirror .md-c,
-  .ui-mdedit:not([data-mode="live"]) .ui-mdedit-mirror .md-code {
+  .ui-mdedit-mirror .md-c,
+  .ui-mdedit-mirror .md-code {
     color: color-mix(in oklab, var(--destructive) 80%, var(--foreground));
-  }
-
-  /* live: the text looks as it will, the markers fade except on the line with the caret */
-  .ui-mdedit[data-mode="live"] .ui-mdedit-mirror .md-mk,
-  .ui-mdedit[data-mode="live"] .ui-mdedit-mirror .md-url {
-    opacity: 0.5;
-  }
-  .ui-mdedit[data-mode="live"] .ui-mdedit-mirror .md-line.cur .md-mk,
-  .ui-mdedit[data-mode="live"] .ui-mdedit-mirror .md-line.cur .md-url {
-    opacity: 1;
-  }
-  .ui-mdedit[data-mode="live"] .ui-mdedit-mirror .md-h,
-  .ui-mdedit[data-mode="live"] .ui-mdedit-mirror .md-b {
-    font-weight: 700;
-  }
-  .ui-mdedit[data-mode="live"] .ui-mdedit-mirror .md-i,
-  .ui-mdedit[data-mode="live"] .ui-mdedit-mirror .md-q {
-    font-style: italic;
-  }
-  .ui-mdedit[data-mode="live"] .ui-mdedit-mirror .md-s,
-  .ui-mdedit[data-mode="live"] .ui-mdedit-mirror .md-done {
-    text-decoration: line-through;
-  }
-  .ui-mdedit[data-mode="live"] .ui-mdedit-mirror .md-c {
-    border-radius: 0.25rem;
-    background: var(--muted);
-  }
-  .ui-mdedit[data-mode="live"] .ui-mdedit-mirror .md-code {
-    background: var(--muted);
-  }
-  .ui-mdedit[data-mode="live"] .ui-mdedit-mirror .md-al {
-    color: var(--primary);
-    text-decoration: underline;
-    text-underline-offset: 3px;
   }
 }

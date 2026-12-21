@@ -221,6 +221,24 @@
     color: var(--info);
   }
 
+  /* QR code: dark modules on a light plate in both themes (scanners fail on light-on-dark) */
+  .ui-qr {
+    --qr-dark: var(--foreground);
+    --qr-light: var(--background);
+    display: inline-block;
+    line-height: 0;
+    overflow: hidden;
+    border-radius: var(--radius);
+    box-shadow: 0 0 0 1px var(--border);
+  }
+  :root.dark .ui-qr {
+    --qr-dark: var(--background);
+    --qr-light: var(--foreground);
+  }
+  .ui-qr svg {
+    display: block;
+  }
+
   /* Avatar and image */
   .ui-avatar {
     display: inline-flex;

@@ -1,0 +1,479 @@
+"""BlockEditor in the real (headless) window: selection, clipboard, new block types and the change events.
+
+    uv run python tests/native_blocks.py selection
+
+Used by tests/test_blocks_native.py (`uv run pytest -m native`). Each scenario runs in its own process.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import sys
+import traceback
+from collections.abc import Callable
+from typing import Any
+
+from native_driver import Page
+
+from ardor import App, Block, BlockEditor, Field, MarkdownEditor, State, Text, blocks_to_markdown
+from ardor.transport.native import NativeTransport, run_native
+
+DOC = (
+    Block("a", "h1", "Title"),
+    Block("b", "paragraph", "First **bold** line"),
+    Block("c", "bullet", "one"),
+    Block("d", "bullet", "two", indent=1),
+    Block("t", "toggle", "More", open=True),
+    Block("k", "paragraph", "inside", parent="t"),
+    Block("e", "todo", "Done", checked=True),
+    Block("f", "paragraph", "Last"),
+)
+
+HELPERS = """
+window.MIME = 'application/x-ardor-blocks';
+window.ed = () => document.querySelector('.ui-blocks');
+window.txt = (id) => document.querySelector(`[data-id="${id}"] .ui-block-text`);
+window.key = (target, key, opts = {}) =>
+  target.dispatchEvent(new KeyboardEvent('keydown', {key, bubbles: true, cancelable: true, ...opts}));
+window.ids = () => [...document.querySelectorAll('.ui-block')].map((d) => d.dataset.id);
+window.picked = () => [...document.querySelectorAll('.ui-block.selected')].map((d) => d.dataset.id);
+window.pick = (id) => { txt(id).focus(); key(txt(id), 'Escape'); };
+window.menu = (label) => [...document.querySelectorAll('.ui-block-actions .ui-menu-item')]
+  .find((i) => i.querySelector('.ui-menu-text').textContent === label).click();
+window.grip = (id) => document.querySelector(`[data-id="${id}"] > .ui-block-grip`);
+window.clip = (type) => {
+  const dt = new DataTransfer();
+  const ev = new ClipboardEvent(type, {clipboardData: dt, bubbles: true, cancelable: true});
+  ed().dispatchEvent(ev);
+  return dt;
+};
+window.paste = (target, data) => {
+  const dt = new DataTransfer();
+  for (const [k, v] of Object.entries(data)) dt.setData(k, v);
+  target.dispatchEvent(new ClipboardEvent('paste', {clipboardData: dt, bubbles: true, cancelable: true}));
+};
+true
+"""
+
+
+class Doc(State):
+    doc: tuple[Block, ...] = DOC
+    events: int = 0
+
+    def edited(self, blocks: tuple[Block, ...]) -> None:
+        self.doc = blocks
+        self.events += 1
+
+
+def view(s: Doc):
+    yield BlockEditor(s.doc, on_change=Doc.edited, key="ed")
+    yield Text(",".join(b.id for b in s.doc), key="ids")
+    yield Text(str(len(s.doc)), key="n")
+    yield Text(blocks_to_markdown(s.doc), key="md")
+
+
+def app() -> App[Any]:
+    return App(Doc(), view)
+
+
+class Files(State):
+    doc: tuple[Block, ...] = (
+        Block("f", "file", name="report.xlsx", size=48_213, src="/data/report.xlsx"),
+        Block("p", "pdf", name="Manual.pdf", size=2_000_000, src="https://example.invalid/manual.pdf"),
+        Block("a", "audio", "Interview", src="https://example.invalid/a.mp3"),
+        Block("v", "video", src="https://example.invalid/v.mp4"),
+        Block("e", "audio"),
+        Block("k", "bookmark", name="Example", description="A page", src="https://example.invalid/x"),
+        Block("q", "equation", r"\frac{a}{b} + x^{2} + \sqrt{y_1}"),
+        Block("r", "equation", r"\unknown{x}"),
+    )
+    opened: str = ""
+
+    def got(self, blocks: tuple[Block, ...]) -> None:
+        self.doc = blocks
+
+    def open(self, block_id: str) -> None:
+        self.opened = block_id
+
+
+def files_view(s: Files):
+    yield BlockEditor(s.doc, on_change=Files.got, on_open=Files.open, key="ed")
+    yield Text(s.opened, key="opened")
+
+
+def files_app() -> App[Any]:
+    return App(Files(), files_view)
+
+
+RICH = (
+    Block("h1", "h1", "Title with [@ana](mention:ana)"),
+    Block(
+        "p",
+        "paragraph",
+        "Plain **bold** *it* ~~old~~ `code` [site](https://example.com) [x](color:success) [P](page:home)",
+    ),
+    Block("n1", "number", "one"),
+    Block("n2", "number", "two"),
+    Block("n3", "number", "nested", indent=1),
+    Block("n4", "number", "three"),
+    Block("b1", "bullet", "dot"),
+    Block("t1", "todo", "open"),
+    Block("t2", "todo", "done", checked=True),
+    Block("q", "quote", "said"),
+    Block("co", "callout", "heads up"),
+    Block("cd", "code", "x = 1\ny = 2", language="python"),
+    Block("dv", "divider"),
+    Block("tb", "table", rows=(("a", "b|c"), ("1", "2")), header=True),
+    Block("tn", "table", rows=(("a", "b"),)),
+    Block("im", "image", "cap", src="https://example.com/a.png"),
+    Block("tg", "toggle", "More", open=True),
+    Block("tk", "paragraph", "inside", parent="tg"),
+    Block("tg2", "toggle", "Closed"),
+    Block("cl", "columns", cols=3),
+    Block("c0", "paragraph", "left", parent="cl"),
+    Block("c0b", "number", "n", parent="cl"),
+    Block("c2", "bullet", "right", parent="cl", col=2),
+    Block("fi", "file", name="a [b].xlsx", src="/data/a.xlsx"),
+    Block("fn", "file", name="no address"),
+    Block("pd", "pdf", name="m.pdf", src="https://example.com/m.pdf"),
+    Block("au", "audio", "cap", src="https://example.com/a.mp3"),
+    Block("vi", "video", src="https://example.com/v.mp4"),
+    Block("bk", "bookmark", name="Example", src="https://example.com/"),
+    Block("eq", "equation", r"x^2"),
+    Block("eq2", "equation"),
+)
+
+
+class Rich(Doc):
+    doc: tuple[Block, ...] = RICH
+
+
+def rich_app() -> App[Any]:
+    return App(Rich(), view)
+
+
+class Both(Doc):
+    source: Field = Field("some text")
+    live: Field = Field("more text")
+
+
+def both_view(s: Both):
+    yield BlockEditor(s.doc, on_change=Both.edited, key="ed")
+    yield MarkdownEditor(s.source, mode="source", key="source")
+    yield MarkdownEditor(s.live, mode="live", key="live")
+
+
+def both_app() -> App[Any]:
+    return App(Both(), both_view)
+
+
+class Zoom(Doc):
+    root: str = ""
+
+    def focus(self, block_id: str | None) -> None:
+        self.root = block_id or ""
+
+
+def zoom_view(s: Zoom):
+    yield BlockEditor(s.doc, on_change=Zoom.edited, root=s.root or None, on_root=Zoom.focus, key="ed")
+    yield Text(s.root, key="root")
+
+
+def focus_app() -> App[Any]:
+    return App(Zoom(), zoom_view)
+
+
+class Big(State):
+    doc: tuple[Block, ...] = tuple(Block(f"b{n}", "paragraph", f"line number {n} with some words") for n in range(2000))
+    edits: int = 0
+
+    def got(self, blocks: tuple[Block, ...]) -> None:
+        self.doc = blocks
+        self.edits += 1
+
+
+def big_view(s: Big):
+    yield BlockEditor(s.doc, on_change=Big.got, key="ed")
+    yield Text(str(s.edits), key="edits")
+
+
+def big_app() -> App[Any]:
+    return App(Big(), big_view)
+
+
+def count(page: Page) -> int:
+    return page.js("ids().length")
+
+
+def python_has(page: Page, n: int) -> None:
+    """The change reached Python (and came back): the state holds `n` blocks."""
+    page.until(f"document.querySelector('[data-key=n]').textContent === '{n}'")
+
+
+def selection(page: Page) -> dict[str, Any]:
+    """Esc picks the block, Shift+Arrow grows it, the rest acts on the selection."""
+    page.js(HELPERS)
+    page.js("txt('b').focus(); key(txt('b'), 'Escape'); true")
+    assert page.js("picked()") == ["b"], page.js("picked()")
+    assert (
+        page.js("document.activeElement === ed() && txt('b').closest('.ui-block').getAttribute('aria-selected')")
+        == "true"
+    )
+    page.js("key(ed(), 'ArrowDown', {shiftKey: true}); true")
+    assert page.js("picked()") == ["b", "c"]
+    page.js("key(ed(), 'ArrowDown', {shiftKey: true}); true")
+    assert page.js("picked()") == ["b", "c", "d"]
+    page.js("key(ed(), 'Escape'); true")
+    assert page.js("picked()") == []
+    # Shift+Arrow past the last line of a block
+    page.js("txt('c').focus(); key(txt('c'), 'ArrowDown', {shiftKey: true}); true")
+    assert page.js("picked()") == ["c", "d"], page.js("picked()")
+    # Ctrl+A twice
+    page.js("txt('f').focus(); key(txt('f'), 'a', {ctrlKey: true}); true")
+    assert page.js("picked()") == []  # the first press is the browser's: the text of the block
+    page.js("getSelection().selectAllChildren(txt('f')); key(txt('f'), 'a', {ctrlKey: true}); true")
+    assert page.js("picked().length") == count(page)
+    return {}
+
+
+def duplicate_copy_paste(page: Page) -> dict[str, Any]:
+    page.js(HELPERS)
+    page.js("txt('t').focus(); key(txt('t'), 'Escape'); true")  # a toggle brings its child
+    assert page.js("picked()") == ["t", "k"]
+    page.js("key(ed(), 'd', {ctrlKey: true}); true")
+    python_has(page, len(DOC) + 2)
+    ids = page.js("ids()")
+    assert len(ids) == len(set(ids)) == len(DOC) + 2
+    assert page.js("picked().length") == 2
+    assert not set(page.js("picked()")) & {"t", "k"}
+    page.js("key(ed(), 'Delete'); true")
+    python_has(page, len(DOC))
+    # copy: Markdown as text/plain, the blocks as JSON, and the text is what Python writes
+    page.js("txt('b').focus(); key(txt('b'), 'Escape'); key(ed(), 'ArrowDown', {shiftKey: true}); true")
+    got = page.js("(() => { const dt = clip('copy'); return ['text/plain', MIME].map((t) => dt.getData(t)); })()")
+    expected = blocks_to_markdown(DOC[1:3])
+    assert got[0] == expected, (got[0], expected)
+    assert json.loads(got[1])["blocks"][0]["id"] == "b"
+    page.js("key(ed(), 'ArrowDown'); true")
+    page.js("paste(ed(), {'application/x-ardor-blocks': " + json.dumps(got[1]) + "}); true")
+    python_has(page, len(DOC) + 2)
+    ids = page.js("ids()")
+    assert len(ids) == len(set(ids))
+    page.js("key(ed(), 'x', {ctrlKey: true}); clip('cut'); true")
+    python_has(page, len(DOC))
+    return {}
+
+
+def paste_refuses_bad_json(page: Page) -> dict[str, Any]:
+    page.js(HELPERS)
+    page.js("txt('f').focus(); true")
+    for bad in (
+        "not json",
+        json.dumps({"v": 1, "blocks": [{"id": "x", "type": "paragraph", "evil": 1}]}),
+        json.dumps({"v": 1, "blocks": [{"id": "x", "type": "nope"}]}),
+        json.dumps({"v": 2, "blocks": [{"id": "x", "type": "paragraph"}]}),
+        json.dumps({"v": 1, "blocks": [{"id": "x", "type": "paragraph", "text": 5}]}),
+        json.dumps({"v": 1, "blocks": [{"id": "x", "type": "paragraph"}] * 3}),
+        "x" * 5_000_000,
+    ):
+        page.js("paste(txt('f'), {'application/x-ardor-blocks': " + json.dumps(bad) + "}); true")
+    assert count(page) == len(DOC)
+    return {}
+
+
+def group_move(page: Page) -> dict[str, Any]:
+    """Alt+Arrow moves the selected blocks together, in order."""
+    page.js(HELPERS)
+    page.js("pick('b'); key(ed(), 'ArrowDown', {shiftKey: true}); key(ed(), 'ArrowUp', {altKey: true}); true")
+    page.until("ids().slice(0, 3).join() === 'b,c,d' || ids().slice(0, 3).join() === 'b,c,a'", timeout=5)
+    return {"ids": page.js("ids()")}
+
+
+MOUSE = """
+window.mouse = (target, type, x, y, opts = {}) => target.dispatchEvent(
+  new MouseEvent(type, {bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0, ...opts}));
+window.mid = (id) => {
+  const r = document.querySelector(`[data-id="${id}"] > .ui-block-body`).getBoundingClientRect();
+  return [r.left + 40, r.top + r.height / 2];
+};
+window.pointer = (target, type, x, y) => target.dispatchEvent(
+  new PointerEvent(type, {bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0, pointerId: 1}));
+window.click = (g) => { pointer(g, 'pointerdown', 5, 5); pointer(document, 'pointerup', 5, 5); };
+true
+"""
+
+
+def mouse_and_menu(page: Page) -> dict[str, Any]:
+    """Shift and Ctrl click, a rectangle in the margin, the handle (click, menu, drag) and the menu actions."""
+    page.js(HELPERS)
+    page.js(MOUSE)
+    page.js("txt('b').focus(); const [x, y] = mid('e'); mouse(txt('e'), 'mousedown', x, y, {shiftKey: true}); true")
+    assert page.js("picked()") == ["b", "c", "d", "t", "k", "e"], page.js("picked()")
+    page.js("const [x, y] = mid('f'); mouse(txt('f'), 'mousedown', x, y, {ctrlKey: true}); true")
+    assert page.js("picked().includes('f')")
+    page.js("key(ed(), 'Escape'); true")
+    # a rectangle that starts in the margin
+    page.js("""const box = ed().getBoundingClientRect(); const [, y1] = mid('c'); const [, y2] = mid('e');
+      mouse(ed(), 'mousedown', box.left + 6, y1); mouse(document, 'mousemove', box.left + 200, y2);
+      mouse(document, 'mouseup', box.left + 200, y2); mouse(ed(), 'click', box.left + 200, y2); true""")
+    assert page.js("picked()") == ["c", "d", "t", "k", "e"], page.js("picked()")
+    assert page.js("document.querySelectorAll('.ui-blocks-marquee').length") == 0
+    # the handle: a click picks the block and opens the menu
+    page.js("key(ed(), 'Escape'); click(grip('f')); true")
+    assert page.js("picked()") == ["f"]
+    assert page.js("document.querySelector('.ui-block-actions').matches(':popover-open')")
+    page.js("menu('Heading 2'); true")
+    page.until("document.querySelector('[data-id=f]').dataset.type === 'h2'")
+    page.js("click(grip('f')); menu('Red'); true")
+    page.until("document.querySelector('[data-id=f] .ui-block-tone.t-destructive')")
+    # dragging the handle of a selected block moves the whole selection
+    page.js("""key(ed(), 'Escape'); pick('c'); key(ed(), 'ArrowDown', {shiftKey: true}); const [, y] = mid('f');
+      pointer(grip('c'), 'pointerdown', 5, 5); pointer(document, 'pointermove', 5, y + 40);
+      pointer(document, 'pointerup', 5, y + 40); true""")
+    page.until("ids().join() === 'a,b,t,k,e,f,c,d'", timeout=5)
+    return {"ids": page.js("ids()")}
+
+
+def new_types(page: Page) -> dict[str, Any]:
+    """Each new type draws what it should, from text and attributes only, and a file opens through `on_open`."""
+    page.js(HELPERS)
+    card = "document.querySelector('[data-id=f] .ui-block-file')"
+    assert page.js(f"{card}.querySelector('.ui-block-file-name').textContent") == "report.xlsx"
+    assert page.js(f"{card}.querySelector('.ui-block-file-meta').textContent") == "XLSX · 48 KB"
+    assert page.js(f"{card}.querySelector('svg')") is not None
+    assert page.js("document.querySelector('[data-id=p] .ui-block-file-meta').textContent") == "PDF · 2.0 MB"
+    assert page.js("document.querySelector('[data-id=a] audio').controls")
+    assert page.js("document.querySelector('[data-id=a] audio').getAttribute('src')") == "https://example.invalid/a.mp3"
+    assert page.js("document.querySelector('[data-id=v] video').controls")
+    assert page.js(
+        "!!document.querySelector('[data-id=e] .ui-block-pic-url')"
+    )  # no source yet: an address can be typed
+    link = "document.querySelector('[data-id=k] a.ui-block-bookmark')"
+    assert page.js(f"{link}.getAttribute('href')") == "https://example.invalid/x"
+    assert page.js(f"{link}.rel") == "noopener noreferrer"
+    assert page.js("document.querySelector('[data-id=q] math mfrac') !== null")
+    assert page.js("document.querySelector('[data-id=q] math msup') !== null")
+    assert page.js("document.querySelector('[data-id=q] math .ui-block-radicand') !== null")
+    assert page.js("document.querySelector('[data-id=r] .ui-block-eq-out').classList.contains('plain')")
+    assert page.js("document.querySelector('[data-id=r] .ui-block-eq-out').textContent") == "\\unknown{x}"
+    page.js(f"{card}.click(); true")
+    page.until("document.querySelector('[data-key=opened]').textContent === 'f'")
+    # typing an address into an empty player fills it, and Python holds it
+    page.js("""const i = document.querySelector('[data-id=e] .ui-block-pic-url'); i.value = 'https://example.invalid/b.mp3';
+      i.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true, cancelable: true})); true""")
+    page.until("document.querySelector('[data-id=e] audio')")
+    return {}
+
+
+def markdown_mirror(page: Page) -> dict[str, Any]:
+    """The Markdown the page puts on the clipboard is the text `blocks_to_markdown` writes in Python."""
+    page.js(HELPERS)
+    got = page.js("blocksMarkdown(ed()._blocks)")
+    expected = blocks_to_markdown(RICH)
+    assert got == expected, f"\n{got}\n---\n{expected}"
+    return {"chars": len(got)}
+
+
+def ctrl_k_stays_in_the_editor(page: Page) -> dict[str, Any]:
+    """Ctrl+K in a text editor opens its link prompt and goes no further: the palette listens on the document."""
+    page.js(HELPERS)
+    page.js("""window.__k = 0; document.addEventListener('keydown', (e) => { if (e.key === 'k') __k++; });
+      window.ctrlK = (t) => t.dispatchEvent(new KeyboardEvent('keydown',
+        {key: 'k', ctrlKey: true, bubbles: true, cancelable: true})); true""")
+    page.js("txt('b').focus(); getSelection().selectAllChildren(txt('b')); ctrlK(txt('b')); true")
+    page.until("document.querySelector('.ui-blocks-bar.linking')")
+    page.js("ctrlK(document.querySelector('.ui-blocks-bar-url')); true")  # and again, in the prompt itself
+    assert page.js("__k") == 0
+    page.js(
+        """const ta = document.querySelector('[data-key=source] textarea'); ta.focus(); ta.select(); ctrlK(ta); true"""
+    )
+    assert page.js("document.querySelector('[data-key=source] textarea').value").startswith("[some text](")
+    assert page.js("__k") == 0
+    page.js(
+        """const live = document.querySelector('[data-key=live] [contenteditable]'); live.focus(); ctrlK(live); true"""
+    )
+    assert page.js("__k") == 0
+    return {}
+
+
+def focus_on_a_block(page: Page) -> dict[str, Any]:
+    """The menu entry Focus shows only that block and what is in it, with a breadcrumb back."""
+    page.js(HELPERS)
+    page.js(MOUSE)
+    page.js("pick('t'); click(grip('t')); menu('Focus'); true")
+    page.until("ids().join() === 't,k'", timeout=5)
+    assert page.js("document.querySelector('.ui-blocks-crumbs').textContent") == "Document/More"
+    page.js("txt('k').focus(); key(txt('k'), 'Enter'); true")  # a new block is born inside, not outside
+    page.until("ids().length === 3")
+    page.until("document.querySelector('[data-key=root]').textContent === 't'")
+    page.js("document.querySelector('.ui-blocks-crumb').click(); true")
+    page.until("ids().length === 9", timeout=5)
+    page.until("document.querySelector('[data-key=root]').textContent === ''")
+    assert page.js("document.querySelector('.ui-blocks-crumbs').hidden")
+    return {}
+
+
+def typing_in_a_big_document(page: Page) -> dict[str, Any]:
+    """One letter in a 2,000 block document is one small event, and Python has it a moment later."""
+    page.js(HELPERS)
+    page.js("""window.__sent = []; const emit = UI.emit;
+      UI.emit = (id, name, data) => {
+        __sent.push([name, JSON.stringify(data).length]);
+        return emit(id, name, data);
+      }; true""")
+    page.js("""const t = txt('b1000'); t.focus(); t.textContent = 'line number 1000 with some words!';
+      window.__t0 = performance.now(); t.dispatchEvent(new Event('input', {bubbles: true})); true""")
+    page.until("document.querySelector('[data-key=edits]').textContent === '1'", timeout=10)
+    sent = page.js("__sent")
+    ms = page.js("performance.now() - __t0")
+    assert sent[0][0] == "change"
+    assert sent[0][1] < 200, sent
+    return {"event_bytes": sent[0][1], "events": len(sent), "typed_to_python_ms": round(ms)}
+
+
+SCENARIOS: dict[str, Callable[[Page], dict[str, Any]]] = {
+    "ctrl-k": ctrl_k_stays_in_the_editor,
+    "markdown-mirror": markdown_mirror,
+    "new-types": new_types,
+    "focus-on-a-block": focus_on_a_block,
+    "typing-in-a-big-document": typing_in_a_big_document,
+    "selection": selection,
+    "duplicate-copy-paste": duplicate_copy_paste,
+    "paste-refuses-bad-json": paste_refuses_bad_json,
+    "group-move": group_move,
+    "mouse-and-menu": mouse_and_menu,
+}
+
+
+def run_scenario(name: str) -> dict[str, Any]:
+    result: dict[str, Any] = {"scenario": name}
+
+    def drive(transport: NativeTransport) -> None:
+        try:
+            page = Page(transport)
+            page.until("document.querySelectorAll('[data-id]').length > 3", timeout=15)
+            result.update(SCENARIOS[name](page), ok=True)
+        except Exception as exc:  # the report goes back for the test to show
+            result.update(ok=False, error=f"{type(exc).__name__}: {exc}", trace=traceback.format_exc(limit=3))
+        finally:
+            transport.close()
+
+    apps = {
+        "ctrl-k": both_app,
+        "markdown-mirror": rich_app,
+        "focus-on-a-block": focus_app,
+        "new-types": files_app,
+        "typing-in-a-big-document": big_app,
+    }
+    run_native(apps.get(name, app)(), driver=drive, headless=not os.environ.get("ARDOR_SHOW"))
+    return result
+
+
+def child(name: str, queue: Any) -> None:
+    """Runs in a process of its own (Qt wants one window system per process) and sends the result back."""
+    queue.put(run_scenario(name))
+
+
+if __name__ == "__main__":
+    print(json.dumps(run_scenario(sys.argv[1]), ensure_ascii=False))

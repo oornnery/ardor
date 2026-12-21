@@ -8,68 +8,24 @@ from __future__ import annotations
 import dataclasses
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any, Literal
+from typing import Any
 
+from ..effects import confirm, deliver
 from ..tree import Node, Text
 from .board import Kanban, KanbanCard, KanbanColumn
 from .content import Badge, _image_src
 from .dataview_fields import DataField
 from .dataview_query import group_records
 from .dataview_records import Record, RowChange
+from .dataview_spec import ViewSpec
 from .event_calendar import CalendarEvent, EventCalendar, EventMove
+from .form import Button
 from .grid import DataGrid, GridEdit
 from .groups import Item, ItemGroup
 from .layout import Column
 
 type Handler = Callable[..., Any]
-type ViewKind = Literal["table", "board", "list", "gallery", "calendar"]
-
-VIEW_ICONS = {"table": "table", "board": "kanban", "list": "list", "gallery": "layout-grid", "calendar": "calendar"}
 MAX_LINES = 3  # fields a card or a row shows besides its title
-
-
-@dataclass(frozen=True, slots=True)
-class ViewSpec:
-    """One way to show the rows of a `DataView`. `kind` is `table`, `board`, `list`, `gallery` or `calendar`.
-
-    `group_by`: the select (or single relation) field that makes the board columns, and the list groups (a list may
-    leave it empty). `cover`: the field with the image of a gallery card. `date`: the date field of the calendar.
-    `fields`: the fields a card or a row shows besides the title (default: the first few). `label` names the tab.
-    """
-
-    kind: ViewKind
-    label: str | None = None
-    group_by: str = ""
-    cover: str = ""
-    date: str = ""
-    fields: tuple[str, ...] = ()
-
-    def __post_init__(self) -> None:
-        if self.kind not in VIEW_ICONS:
-            raise ValueError(f"unknown view {self.kind!r}; use {', '.join(VIEW_ICONS)}")
-        object.__setattr__(self, "fields", tuple(self.fields))
-
-    @property
-    def title(self) -> str:
-        return self.label or self.kind.capitalize()
-
-    def check(self, by_name: dict[str, DataField]) -> None:
-        """`ValueError` if the view needs a field the data does not have or that does not fit."""
-        for name in (self.group_by, self.cover, self.date, *self.fields):
-            if name and name not in by_name:
-                raise ValueError(f"view {self.kind!r} uses an unknown field {name!r}")
-        if self.group_by and not groupable(by_name[self.group_by]):
-            raise ValueError(
-                f"view {self.kind!r}: cannot group by {self.group_by!r} (use a select or a single relation)"
-            )
-        if self.kind == "board" and not self.group_by:
-            raise ValueError("a board view needs group_by=")
-        if self.kind == "calendar" and (not self.date or by_name[self.date].type != "date"):
-            raise ValueError("a calendar view needs date= with a date field")
-
-
-def groupable(field: DataField) -> bool:
-    return field.type == "select" or (field.type == "relation" and not field.many)
 
 
 @dataclass(frozen=True, slots=True)
@@ -85,15 +41,18 @@ class Ctx:
     on_open: Handler | None
     on_create: Handler | None
     label: str
+    on_add: Handler | None = None
+    on_delete: Handler | None = None
+    on_views: Handler | None = None
 
     def text(self, rec: Record, name: str) -> str:
         return self.fields[name].show(rec.values.get(name))
 
     def shown_fields(self) -> list[str]:
         """The fields a card or a row lists: the view's own, or the first few that are not the title or the group."""
-        skip = {self.title, self.group, self.spec.cover}
+        skip = {self.title, self.group, self.spec.cover, *self.spec.hidden}
         names = self.spec.fields or tuple(n for n, f in self.fields.items() if n not in skip and not f.hidden)
-        return [n for n in names if n != self.title][: MAX_LINES + 1]
+        return [n for n in names if n != self.title and n not in self.spec.hidden][: MAX_LINES + 1]
 
     def lines(self, rec: Record) -> list[tuple[str, str]]:
         return [(self.fields[n].title, self.text(rec, n)) for n in self.shown_fields() if self.text(rec, n)]
@@ -120,20 +79,68 @@ def _grid_change(edit: GridEdit, ctx: Ctx) -> RowChange:
     return dataclasses.replace(cells[0], more=tuple(cells[1:]))
 
 
+def table_fields(ctx: Ctx) -> list[DataField]:
+    """The columns of the table: the fields that are not hidden, in the view's `order` (the rest follow)."""
+    spec = ctx.spec
+    rank = {name: i for i, name in enumerate(spec.order)}
+    visible = [f for f in ctx.fields.values() if not f.hidden and f.name not in spec.hidden]
+    return sorted(visible, key=lambda f: rank.get(f.name, len(rank)))
+
+
+def layout_spec(layout: tuple[tuple[str, int | None], ...], ctx: Ctx) -> ViewSpec:
+    """The view after the user moved or resized columns: `layout` is the `(field, width)` list the grid sent. A width
+    the field already has by itself is not kept; `None` (a double click on the edge) drops the width of the view."""
+    spec = ctx.spec
+    widths = spec.width_of
+    for name, width in layout:
+        if width is None or width == ctx.fields[name].width:
+            widths.pop(name, None)
+        else:
+            widths[name] = width
+    moved = tuple(name for name, _ in layout)
+    rest = tuple(n for n in (spec.order or tuple(ctx.fields)) if n not in moved)
+    return spec.replace(order=(*moved, *rest), widths=widths)
+
+
+def ask_delete(handler: Handler) -> Handler:
+    """The handler of the table's delete: one row goes straight to `handler(state, keys)`, several first ask."""
+
+    def ask(state: Any, keys: tuple[Any, ...]) -> None:
+        if len(keys) == 1:
+            deliver(handler, keys)
+        else:
+            confirm(
+                f"Delete {len(keys)} rows? This cannot be undone.", handler, value=keys, destructive=True, yes="Delete"
+            )
+
+    return ask
+
+
 def table_view(ctx: Ctx) -> Node:
-    shown = [f for f in ctx.fields.values() if not f.hidden]
+    shown = table_fields(ctx)
+    widths = ctx.spec.width_of
     rows = [{**{f.name: f.grid_value(r.values.get(f.name)) for f in shown}, "id": r.key} for r in ctx.recs]
+    columns = [f.grid_column([r.values.get(f.name) for r in ctx.recs]) for f in shown]
+    columns = [dataclasses.replace(c, width=widths[c.key]) if c.key in widths else c for c in columns]
     grid = DataGrid(
         rows,
-        [f.grid_column() for f in shown],
+        columns,
         on_edit=ctx.on_change,
         on_open=ctx.on_open,
+        on_add=ctx.on_add,
+        on_delete=ask_delete(ctx.on_delete) if ctx.on_delete else None,
+        on_columns=ctx.on_views,
         label=ctx.label,
         key="dv-table",
     )
     if ctx.on_change:
-        inner = grid.events["edit"].clean or (lambda d: d)
+        inner = _clean_of(grid, "edit")
         grid.on("edit", ctx.on_change, clean=lambda d: _grid_change(inner(d), ctx))
+    if ctx.on_add:
+        grid.on("add", ctx.on_add, clean=lambda d: {})
+    if ctx.on_views:
+        layout = _clean_of(grid, "columns")
+        grid.on("columns", ctx.on_views, clean=lambda d: layout_spec(layout(d), ctx))
     return grid
 
 
@@ -161,7 +168,7 @@ def board_view(ctx: Ctx) -> Node:
         columns.append(KanbanColumn(column, label, cards))
     ids = ctx.ids()
     movable = ctx.on_change if field.editable else None
-    board = Kanban(columns, on_move=movable, on_open=ctx.on_open, label=ctx.label, key="dv-board")
+    board = Kanban(columns, on_move=movable, on_open=ctx.on_open, on_add=ctx.on_add, label=ctx.label, key="dv-board")
 
     if movable:
         inner = _clean_of(board, "move")
@@ -169,6 +176,9 @@ def board_view(ctx: Ctx) -> Node:
     if ctx.on_open:
         opened = _clean_of(board, "open")
         board.on("open", ctx.on_open, clean=lambda d: ids[opened(d).id])
+    if ctx.on_add:
+        column = _clean_of(board, "add")
+        board.on("add", ctx.on_add, clean=lambda d: {field.name: values[column(d)]})
     return board
 
 
@@ -197,19 +207,29 @@ def _item(ctx: Ctx, rec: Record) -> Node:
     )
 
 
+def new_button(ctx: Ctx, defaults: dict[str, Any], key: str) -> Node:
+    """The "New" button at the foot of a list, a gallery or a group: `on_add` gets `defaults`, the values the new
+    row starts with."""
+    return Button("New", icon="plus", variant="ghost", size="sm", key=key).on("click", ctx.on_add, value=defaults)
+
+
 def list_view(ctx: Ctx) -> Node:
     parts: list[Node] = []
-    groups = (
-        [(label, recs) for _, label, recs in group_records(ctx.recs, ctx.fields[ctx.group])]
-        if ctx.group
-        else [("", ctx.recs)]
-    )
-    for label, recs in groups:
-        if not recs:
+    if ctx.group:
+        field = ctx.fields[ctx.group]
+        groups = [
+            (value, label, recs) for value, label, recs in group_records(ctx.recs, field, always=bool(ctx.on_add))
+        ]
+    else:
+        groups = [(None, "", ctx.recs)]
+    for value, label, recs in groups:
+        if not recs and not ctx.on_add:
             continue
         if label:
             parts.append(Text(f"{label} · {len(recs)}", muted=True, size="sm", weight="medium", key=f"head-{label}"))
         parts.append(ItemGroup(*[_item(ctx, r) for r in recs], key=f"group-{label}"))
+        if ctx.on_add:
+            parts.append(new_button(ctx, {ctx.group: value} if ctx.group else {}, f"new-{label}"))
     return Column(*parts, gap=3, key="dv-list")
 
 
@@ -243,7 +263,7 @@ def gallery_view(ctx: Ctx) -> Node:
     ids = ctx.ids()
     gallery = _Gallery(items=items, openable=True if ctx.on_open else None, label=ctx.label, key="dv-gallery")
     gallery.on("open", ctx.on_open, clean=lambda d: _unknown(d, ids))
-    return gallery
+    return Column(gallery, new_button(ctx, {}, "dv-new"), gap=3, key="dv-gallery-box") if ctx.on_add else gallery
 
 
 # ---------------------------------------------------------------- calendar
@@ -259,7 +279,7 @@ def calendar_view(ctx: Ctx) -> Node:
         events,
         on_move=movable,
         on_open=ctx.on_open,
-        on_create=ctx.on_create,
+        on_create=ctx.on_create or ctx.on_add,
         label=ctx.label,
         key="dv-calendar",
     )
@@ -269,6 +289,9 @@ def calendar_view(ctx: Ctx) -> Node:
     if ctx.on_open:
         opened = _clean_of(cal, "open")
         cal.on("open", ctx.on_open, clean=lambda d: ids[opened(d).id])
+    if ctx.on_add and not ctx.on_create:
+        day = _clean_of(cal, "create")
+        cal.on("create", ctx.on_add, clean=lambda d: {field.name: day(d)})
     return cal
 
 

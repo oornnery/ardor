@@ -12,7 +12,9 @@ from pathlib import Path
 from typing import Any, Literal
 
 from ..effects import deliver, open_file
+from ..effects_page import _stream_replay
 from ..tree import Node, bind
+from ..uploads import MAX_READ, read_props
 from ._validate import _clean_handler, _clean_text
 from .chat_llm import _clean_version, _commands, _mentions, _meta, _version
 from .content import _initials
@@ -134,7 +136,8 @@ class ChatMessage(Node):
 
     `avatar` is an image (`src`) or `True` for the initials of `name`. `pending=True` shows three animated
     dots (the reply is on its way); `pending="Searching the web…"` shows that status, shimmering, instead.
-    `streaming=True` puts a blinking caret at the end of the text while it grows. `meta=["Sonnet", "1.2k tokens"]`
+    `streaming=True` puts a blinking caret at the end of the text while it grows; with a `key=`,
+    `chat_append(key, text)` adds text to it straight in the page (see `chat_append`). `meta=["Sonnet", "1.2k tokens"]`
     is a muted line under the message (texts, or `(icon, text)`). `attachments=` shows read-only chips (the same
     format as `ChatInput`). `version=(2, 3)` shows "2/3" with arrows beside the actions; `on_version` receives the
     new 1-based number.
@@ -182,6 +185,7 @@ class ChatMessage(Node):
         if not isinstance(streaming, bool):
             raise ValueError(f"ChatMessage: streaming must be True or False, got {streaming!r}")
         steps = _version(version)
+        key = props.get("key")
         if on_version and not steps:
             raise ValueError("ChatMessage: on_version needs version=(current, total)")
         super().__init__(
@@ -206,6 +210,8 @@ class ChatMessage(Node):
             feedback=feedback,
             **props,
         )
+        if key is not None and streaming:  # a rebuilt streaming message asks for the text `chat_append` added
+            self.on("ready", lambda state: _stream_replay(key))
         self.on("retry", on_retry)
         self.on("edit", on_edit, clean=_clean_message)
         self.on("feedback", on_feedback, clean=lambda data: _clean_choice(data, _FEEDBACK))
@@ -225,6 +231,8 @@ class ChatInput(Node):
     "type"}` (plus
     `"path"` when the file came from the dialog or a drag in native mode; pasted images and drags under `--web`
     have no path). Storing the list is up to the handler. With an attachment, sending works even with empty text.
+    With `read=True`, under `--web` too the handler gets a `"path"`: the page sends each file (up to `max_read`
+    bytes, see `uploads.py`) to a temp folder first, as `FileUpload(read=True)` does.
 
     Children are `controls`, in the bottom row left of the send button: a model `Select`, a `Toggle`, a `ChatUsage`...
 
@@ -254,6 +262,8 @@ class ChatInput(Node):
         mentions: Iterable[Any] = (),
         on_command: Handler | None = None,
         on_mention_query: Handler | None = None,
+        read: bool = False,
+        max_read: int = MAX_READ,
         **props: Any,
     ) -> None:
         current, setter = bind(target, kind="ChatInput")
@@ -273,6 +283,7 @@ class ChatInput(Node):
             loading=loading or None,
             attachments=chips or None,
             attachable=bool(on_attach) or None,
+            **read_props("ChatInput", read and bool(on_attach), max_read),
             **props,
         )
         self.on("change", on_change or _clean_handler(_clean_text, setter))

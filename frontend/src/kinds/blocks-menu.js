@@ -22,6 +22,12 @@ const BLOCKS_MENU = [
   ["image", "", "▣", "image picture photo"],
   ["columns", "", "▥", "columns side by side layout"],
   ["divider", "---", "—", "divider line separator"],
+  ["file", "", "▤", "file attachment document"],
+  ["pdf", "", "▧", "pdf document file"],
+  ["audio", "", "♪", "audio sound music player"],
+  ["video", "", "▶", "video movie player"],
+  ["bookmark", "", "⌁", "bookmark link url preview web"],
+  ["equation", "", "Σ", "equation math formula tex latex"],
 ];
 
 const blocksPlain = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
@@ -86,7 +92,7 @@ function blocksPickSearch(el, kind, text) {
 /** Opens, updates or closes the list from the text before the cursor. */
 function blocksMenuCheck(el, t, b) {
   const sel = getSelection();
-  if (b.type === "code" || b.type === "image" || !sel.rangeCount || !t.contains(sel.anchorNode))
+  if (BLOCKS_RAW.includes(b.type) || BLOCKS_ATOMS.includes(b.type) || !sel.rangeCount || !t.contains(sel.anchorNode))
     return blocksMenuClose(el);
   const hit = blocksTrigger(el, t, b);
   const sig = hit && `${hit.kind}|${hit.start}`;

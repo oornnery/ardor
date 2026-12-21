@@ -153,6 +153,13 @@
     justify-content: flex-end;
     font-variant-numeric: tabular-nums;
   }
+  .ui-grid-cell.align-right {
+    justify-content: flex-end;
+    font-variant-numeric: tabular-nums;
+  }
+  .ui-grid-cell.align-center {
+    justify-content: center;
+  }
   .ui-grid-cell.type-checkbox {
     justify-content: center;
   }

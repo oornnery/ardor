@@ -243,9 +243,13 @@ function dataTreeVisible(st) {
   return out;
 }
 
+function dataTreeKids(item) {
+  return (item.children || []).length > 0 || item.lazy === true;
+}
+
 function dataTreeRow(_el, st, key, entry) {
   const item = entry.item;
-  const hasKids = (item.children || []).length > 0;
+  const hasKids = dataTreeKids(item);
   const open = st.expanded.has(key);
   const row = UI.h("div", "ui-tree-item");
   row.dataset.key = key;
@@ -260,7 +264,18 @@ function dataTreeRow(_el, st, key, entry) {
     ? UI.glyph("span", "ui-tree-caret", open ? "down" : "right", 14)
     : UI.h("span", "ui-tree-caret");
   caret.setAttribute("aria-hidden", "true");
-  row.append(caret, UI.h("span", "ui-tree-label", item.label || ""));
+  row.append(caret);
+  if (item.icon) row.append(UI.icon(item.icon, 14));
+  row.append(UI.h("span", "ui-tree-label", item.label || ""));
+  if (hasKids && open && item.loading) row.setAttribute("aria-busy", "true");
+  return row;
+}
+
+function dataTreeLoadingRow(entry) {
+  const row = UI.h("div", "ui-tree-item ui-tree-loading");
+  row.setAttribute("aria-hidden", "true");
+  row.style.setProperty("--level", String(entry.level));
+  row.append(UI.h("span", "ui-tree-caret"), UI.h("span", "ui-spinner"));
   return row;
 }
 
@@ -269,7 +284,11 @@ function dataTreeRender(el, st) {
   const visible = dataTreeVisible(st);
   if (st.active == null || !visible.includes(st.active)) st.active = visible[0] || null;
   el.replaceChildren();
-  for (const key of visible) el.append(dataTreeRow(el, st, key, st.index.get(key)));
+  for (const key of visible) {
+    const entry = st.index.get(key);
+    el.append(dataTreeRow(el, st, key, entry));
+    if (entry.item.loading && st.expanded.has(key)) el.append(dataTreeLoadingRow(entry));
+  }
   if (hadFocus && st.active) {
     const cur = [...el.children].find((row) => row.dataset.key === st.active);
     cur?.focus();
@@ -326,7 +345,7 @@ UI.kind("tree", {
       const key = row.dataset.key;
       const entry = st.index.get(key);
       if (!entry) return;
-      const hasKids = (entry.item.children || []).length > 0;
+      const hasKids = dataTreeKids(entry.item);
       if (ev.target.closest(".ui-tree-caret") && hasKids) dataTreeToggle(el, st, key, !st.expanded.has(key));
       else dataTreeSelect(el, st, key);
       const cur = [...el.children].find((item) => item.dataset.key === key);
@@ -340,7 +359,7 @@ UI.kind("tree", {
       if (!entry) return;
       const visible = dataTreeVisible(st);
       const at = visible.indexOf(key);
-      const hasKids = (entry.item.children || []).length > 0;
+      const hasKids = dataTreeKids(entry.item);
       const open = st.expanded.has(key);
       let handled = true;
       if (ev.key === "ArrowDown") dataTreeMove(el, st, visible[Math.min(visible.length - 1, at + 1)]);
@@ -364,7 +383,10 @@ UI.kind("tree", {
   },
   update(el, prop, value) {
     const st = el._tree;
-    if (prop === "expanded") {
+    if (prop === "nodes") {
+      st.index = dataTreeIndex(value || []);
+      dataTreeRender(el, st);
+    } else if (prop === "expanded") {
       st.expanded = new Set((value || []).map(String));
       dataTreeRender(el, st);
     } else if (prop === "selected") {

@@ -119,7 +119,7 @@ function wireFileDrop(el) {
   el.addEventListener("dragover", (ev) => {
     if (!carriesFiles(ev) || el.disabled) return;
     ev.preventDefault(); // without this the browser does not fire `drop`
-    ev.dataTransfer.dropEffect = DROP_NATIVE ? "copy" : "none";
+    ev.dataTransfer.dropEffect = DROP_NATIVE || UI.webRead.on(el) ? "copy" : "none";
     if (!el.hasAttribute("data-over")) setOver(true);
   });
   el.addEventListener("dragleave", () => setOver(false));
@@ -127,8 +127,9 @@ function wireFileDrop(el) {
     if (!carriesFiles(ev)) return;
     ev.preventDefault();
     setOver(false);
-    if (!DROP_NATIVE)
-      UI.toast({ text: "Dropping a file only works in the native app", description: "Click to choose." });
+    if (DROP_NATIVE || el.disabled) return;
+    if (UI.webRead.on(el)) UI.webRead.send(el, [...ev.dataTransfer.files]);
+    else UI.toast({ text: "Dropping a file only works in the native app", description: "Click to choose." });
   });
 }
 
@@ -143,7 +144,7 @@ UI.kind("file-drop", {
     el._desc = UI.h("span", "ui-file-drop-desc");
     el.append(icon, el._title, el._desc);
     paintFileDrop(el, node.p);
-    el.addEventListener("click", () => UI.emit(el._node.id, "click"));
+    el.addEventListener("click", () => (UI.webRead.on(el) ? UI.webRead.pick(el) : UI.emit(el._node.id, "click")));
     wireFileDrop(el);
     return el;
   },

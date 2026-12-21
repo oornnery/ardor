@@ -17,6 +17,7 @@ class ChromeState(State):
     files: tuple[tuple[str, int], ...] = ()
     photo: tuple[tuple[str, int], ...] = ()
     last_removed: str = ""
+    summary: tuple[str, ...] = ()
 
     def search(self) -> None:
         self.searches += 1
@@ -39,6 +40,12 @@ class ChromeState(State):
     def remove(self, index: int) -> None:
         self.last_removed = self.files[index][0]
         self.files = self.files[:index] + self.files[index + 1 :]
+
+    def summarize(self, files: tuple[dict, ...]) -> None:
+        """Reads each file from its `path`: the same code in the window and in the browser."""
+        self.summary = tuple(
+            f"{f['name']}: {f['size']} bytes, {len(Path(f['path']).read_bytes().splitlines())} lines" for f in files
+        )
 
     def set_photo(self, files: tuple[dict, ...]) -> None:
         self.photo = tuple((f["name"], f["size"]) for f in files)

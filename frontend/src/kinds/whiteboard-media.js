@@ -1,10 +1,7 @@
 // Whiteboard: images pasted or dropped on the board. An image file becomes an `image` shape holding a `data:` URL
-// (within the limits Python also enforces); any other file becomes a `file` card with its name. Nothing is read
+// (within the limits Python sends in `limits`); any other file becomes a `file` card with its name. Nothing is read
 // beyond that: the page has no file access.
 
-const WB_MAX_IMAGE = 2_000_000; // bytes of one image, the same limit as Python
-const WB_MAX_SRC = Math.floor((WB_MAX_IMAGE * 4) / 3) + 100; // characters of one `src`, as a base64 `data:` URL
-const WB_MAX_TOTAL_SRC = 5 * WB_MAX_SRC; // characters of all the images on the board, the same limit as Python
 const WB_IMAGE_TYPE = /^image\/(png|jpe?g|gif|webp|svg\+xml)$/; // what Python's `Image` check accepts as `data:`
 const WB_PIC_SIDE = 480; // longest side of a new picture, in board units
 const WB_PIC_FALLBACK = 200; // side of a picture whose size cannot be read
@@ -18,8 +15,8 @@ function wbMediaToast(text, description) {
 }
 
 /** Would `extra` more images pass the board's image limit? If not, warns and returns `true`. */
-function wbSrcFull(list, extra) {
-  const full = wbSrcSize(list) + wbSrcSize(extra) > WB_MAX_TOTAL_SRC;
+function wbSrcFull(el, list, extra) {
+  const full = wbSrcSize(list) + wbSrcSize(extra) > el._p.limits.total;
   if (full) wbMediaToast("Board image limit reached", "Remove an image to add another.");
   return full;
 }
@@ -49,11 +46,11 @@ async function wbFromFile(el, file, at) {
   });
   if (!file.type.startsWith("image/")) return { ...base("file", WB_FILE_SIZE), text: file.name.slice(0, 200) };
   if (!WB_IMAGE_TYPE.test(file.type)) return wbMediaToast("Image not supported", "Use PNG, JPEG, GIF, WebP or SVG.");
-  if (file.size > WB_MAX_IMAGE)
-    return wbMediaToast("Image too large", `Up to ${WB_MAX_IMAGE / 1_000_000} MB per image.`);
+  const { image, src: most } = el._p.limits;
+  const tooLarge = () => wbMediaToast("Image too large", `Up to ${Math.floor(image / 1000)} KB per image.`);
+  if (file.size > image) return tooLarge();
   const src = await wbRead(file);
-  if (src.length > WB_MAX_SRC)
-    return wbMediaToast("Image too large", `Up to ${WB_MAX_IMAGE / 1_000_000} MB per image.`);
+  if (src.length > most) return tooLarge();
   const [w, h] = await wbNaturalSize(src);
   const k = Math.min(1, WB_PIC_SIDE / Math.max(w, h));
   return { ...base("image", [Math.round(w * k), Math.round(h * k)]), src };
@@ -68,7 +65,7 @@ async function wbAddFiles(el, files, at) {
     if (s) made.push(s);
   }
   const before = el._shapes;
-  if (!made.length || before.length + made.length > UI.wb.maxShapes || wbSrcFull(before, made)) return;
+  if (!made.length || before.length + made.length > UI.wb.maxShapes || wbSrcFull(el, before, made)) return;
   el._shapes = [...before, ...made];
   wbRender(el);
   wbSelect(el, new Set(made.map((s) => s.id)));
@@ -99,4 +96,4 @@ function wbMedia(el) {
   });
 }
 
-UI.wb = Object.assign(UI.wb ?? {}, { media: wbMedia, srcFull: wbSrcFull });
+UI.wb = Object.assign(UI.wb ?? {}, { media: wbMedia, srcFull: wbSrcFull, read: wbRead });

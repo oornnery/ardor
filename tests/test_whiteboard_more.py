@@ -3,9 +3,10 @@
 from typing import Any
 
 import pytest
+from whiteboard_wire import wire
 
 from ardor import App, Shape, State, Text, Whiteboard, snap_connectors
-from ardor.components.whiteboard import MAX_ID, MAX_SRC, MAX_TOTAL_SRC
+from ardor.components.whiteboard import MAX_HELD_SRC, MAX_ID, MAX_SRC, MAX_TOTAL_SRC
 from ardor.testing import Tester
 
 PNG = "data:image/png;base64,iVBORw0KGgo="
@@ -36,7 +37,7 @@ def make() -> Tester:
 
 
 def sent(t: Tester, data) -> None:
-    t.send("wb", "change", data)
+    t.send("wb", "change", wire(data))
 
 
 def test_new_fields_keep_old_data_valid():
@@ -64,7 +65,7 @@ def test_new_fields_reach_the_page():
         {"type": "image", "src": "http://localhost/a.png"},
         {"type": "image", "src": "data:text/html;base64,PHNjcmlwdD4="},
         {"type": "image", "src": 5},
-        {"type": "image", "src": "data:image/png;base64," + "A" * MAX_SRC},
+        {"type": "image", "src": "data:image/png;base64," + "A" * MAX_HELD_SRC},
         {"start": "b"},  # only a line or an arrow has ends
         {"type": "line", "start": 5},
         {"type": "line", "end": "x" * (MAX_ID + 1)},

@@ -19,11 +19,11 @@ from ardor import (
     State,
     canvas_losses,
     canvas_to_shapes,
+    export_png,
     open_file,
     save_file,
     shapes_to_canvas,
     shapes_to_pdf,
-    shapes_to_png,
     shapes_to_svg,
     toast,
 )
@@ -122,7 +122,7 @@ class WhiteboardState(State):
         save_file(WhiteboardState.write_svg, name="board.svg", types=("SVG (*.svg)",))
 
     def export_png(self) -> None:
-        save_file(WhiteboardState.write_png, name="board.png", types=("PNG (*.png)",))
+        export_png(self.export_board, name="board.png")  # the page draws it: works in every mode
 
     def export_pdf(self) -> None:
         save_file(WhiteboardState.write_pdf, name="board.pdf", types=("PDF (*.pdf)",))
@@ -136,9 +136,6 @@ class WhiteboardState(State):
     def write_svg(self, path: str) -> None:
         self.write(path, lambda: shapes_to_svg(self.export_board).encode())
 
-    def write_png(self, path: str) -> None:
-        self.write(path, lambda: shapes_to_png(self.export_board))
-
     def write_pdf(self, path: str) -> None:
         self.write(path, lambda: shapes_to_pdf(self.export_board))
 
@@ -149,7 +146,7 @@ class WhiteboardState(State):
             toast("Left out of the canvas: " + ", ".join(f"{n} {kind}" for kind, n in lost.items()), tone="warning")
 
     def write(self, path: str, make: Callable[[], bytes]) -> None:
-        """Writes what `make` builds and says where; the reason when it cannot (PNG and PDF need Qt)."""
+        """Writes what `make` builds and says where; the reason when it cannot (the PDF needs Qt)."""
         try:
             Path(path).write_bytes(make())
         except (RuntimeError, OSError) as exc:

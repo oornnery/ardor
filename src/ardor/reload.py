@@ -175,7 +175,10 @@ class Reloader:
 
     def start(self) -> None:
         threading.Thread(target=self._loop, name="ardor-reload", daemon=True).start()
-        log.info("ardor: watching %s to reload on save", self.root)
+        if self.seen:
+            log.info("ardor: watching %s to reload on save", self.root)
+        else:  # an installed app (`ardor-demo`): its modules live outside the folder of the main file
+            log.warning("ardor: --dev found no project file in %s, so nothing reloads on save", self.root)
 
     def _loop(self) -> None:
         while self.session.worker.is_alive():

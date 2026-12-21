@@ -354,20 +354,18 @@ def test_every_view_draws_the_same_filtered_rows():
 def test_toolbar_writes_search_filter_sort_and_group_to_the_query():
     t = make_tester()
     t.send("dv-search", "change", "fix")
-    t.send("dv-sort", "change", "hours")
-    t.send("dv-desc", "click")
-    assert (t.state.query.search, t.state.query.sort, t.state.query.desc) == ("fix", "hours", True)
-    t.send("dv-filter-status", "change", "Done")
-    assert t.state.query.filters == (DataFilter("status", "eq", "Done"),)
+    t.send("dv-sort-add", "click")
+    t.send("dv-sort-0-field", "change", "hours")
+    t.send("dv-sort-0-dir", "click")
+    assert (t.state.query.search, t.state.query.sort) == ("fix", (("hours", "desc"),))
+    t.send("dv-g-root-add", "click")
+    t.send("dv-f-0-field", "change", "status")
+    t.send("dv-f-0-value", "change", ["Done"])
+    assert t.state.query.filters == (DataFilter("status", "any_of", ("Done",)),)
     assert shown_ids(t) == [2]
-    t.send("dv-filter-status", "change", "")
+    t.send("dv-f-0-remove", "click")
     assert t.state.query.filters == ()
-    t.send("dv-filter-done", "change", "no")
-    t.send("dv-filter-title", "change", "ri")
-    t.send("dv-filter-due", "change", ["2026-05-01", "2026-05-05"])
-    assert {f.field for f in t.state.query.filters} == {"done", "title", "due"}
     t.send("dv-clear", "click")
-    assert t.state.query.filters == ()
     t.send("dv-search", "change", "")
     t.send("dv-views", "change", "board")
     t.send("dv-group", "change", "project")
@@ -380,13 +378,6 @@ def test_toolbar_writes_search_filter_sort_and_group_to_the_query():
     [
         ("dv-search", "change", 5),
         ("dv-search", "change", "x" * 500),
-        ("dv-sort", "change", "nope"),
-        ("dv-sort", "change", ["title"]),
-        ("dv-filter-status", "change", "Nope"),
-        ("dv-filter-status", "change", True),
-        ("dv-filter-done", "change", "maybe"),
-        ("dv-filter-due", "change", ["not a date", ""]),
-        ("dv-filter-due", "change", "2026-05-01"),
         ("dv-views", "change", "kanban"),
         ("dv-views", "change", 3),
     ],

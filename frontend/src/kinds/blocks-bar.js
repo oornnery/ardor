@@ -178,6 +178,10 @@ function blocksLinkOpen(el, t) {
 
 function blocksLinkKey(el, ev) {
   const bar = el._bar;
+  if (ev.key.toLowerCase() === "k" && (ev.ctrlKey || ev.metaKey)) {
+    ev.preventDefault();
+    return ev.stopPropagation(); // Ctrl+K in the prompt does not open the command palette either
+  }
   if (ev.key !== "Enter" && ev.key !== "Escape") return;
   ev.preventDefault();
   ev.stopPropagation();

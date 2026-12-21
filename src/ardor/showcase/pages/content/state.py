@@ -38,6 +38,10 @@ class ContentState(State):
     period: str = "month"
     icon_size: int = 24
     group_max: int = 4
+    qr_text: Field = Field("https://example.com")
+    qr_ssid: Field = Field("Home network")
+    qr_password: Field = Field("correct horse")
+    qr_palette: str = "navy"
 
     def notify(self) -> None:
         self.notified = True

@@ -56,6 +56,25 @@
     color: var(--muted-foreground);
     font-size: var(--text-sm);
   }
+  .ui-kanban-add {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    height: 2rem;
+    padding: 0 0.5rem;
+    border: 0;
+    border-radius: calc(var(--radius) - 2px);
+    background: transparent;
+    color: var(--muted-foreground);
+    font: inherit;
+    font-size: var(--text-sm);
+    cursor: pointer;
+  }
+  .ui-kanban-add:is(:hover, :focus-visible) {
+    background: var(--accent);
+    color: var(--accent-foreground);
+    outline: none;
+  }
   .ui-kanban-card {
     display: flex;
     flex-direction: column;

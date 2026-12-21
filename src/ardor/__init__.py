@@ -6,6 +6,7 @@
 from .app import App, JsComponent, Menu
 from .components.blocks import (
     Block,
+    BlockChange,
     BlockEditor,
     block_links,
     block_outline,
@@ -17,6 +18,17 @@ from .components.charts import AreaChart, BarChart, LineChart, PieChart, RadialC
 from .components.chat import Chat, ChatInput, ChatMessage, ChatSuggestions, ChatThinking, ChatTool
 from .components.chat_llm import ChatSources, ChatUsage
 from .components.chrome import Appearance, Fab, SearchButton, Shortcuts, ThemeToggle
+from .components.code_editor import (
+    CodeCompletion,
+    CodeCursor,
+    CodeDiagnostic,
+    CodeEditor,
+    CodeLocation,
+    CodePosition,
+    code_focus,
+    code_goto,
+    code_select,
+)
 from .components.content import (
     Alert,
     Avatar,
@@ -43,11 +55,22 @@ from .components.content import (
 from .components.data import List, Log, Pagination, Table, TableColumn, Tree, TreeItem
 from .components.datatable import DataTable, TableState
 from .components.dataview import DataView
+from .components.dataview_engine import (
+    apply_query,
+    csv_to_records,
+    evaluate_formula,
+    filters_from_wire,
+    filters_to_wire,
+    group_records,
+    read_records,
+    records_to_csv,
+    rollup_values,
+)
 from .components.dataview_fields import DataField
 from .components.dataview_formula import formula_error
-from .components.dataview_query import DataFilter, DataQuery
-from .components.dataview_records import RowChange
-from .components.dataview_views import ViewSpec
+from .components.dataview_query import DataFilter, DataQuery, FilterGroup
+from .components.dataview_records import Record, RowChange
+from .components.dataview_spec import ViewSpec
 from .components.diff import Diff
 from .components.embeds import Map, Marker, Mermaid
 from .components.emoji import EmojiPicker
@@ -148,18 +171,21 @@ from .components.pickers import (
     Tags,
 )
 from .components.properties import Properties, Property
+from .components.qr import QRCode, qr_matrix, qr_svg, wifi_qr
 from .components.search import SearchResults
 from .components.taglist import TagList, count_tags
+from .components.terminal import Terminal
 from .components.timepicker import TimePicker
 from .components.transfer import FileUpload, TransferList
 from .components.treetable import TreeRow, TreeTable
 from .components.whiteboard import Shape, Whiteboard
 from .components.whiteboard_canvas import canvas_losses, canvas_to_shapes, shapes_to_canvas
 from .components.whiteboard_connect import snap_connectors
-from .components.whiteboard_raster import shapes_to_pdf, shapes_to_png
+from .components.whiteboard_raster import export_png, shapes_to_pdf, shapes_to_png
 from .components.whiteboard_svg import shapes_to_svg
 from .components.window import TitleBar
-from .components.workspace import Workspace, WorkspaceLayout, WorkspacePane, WorkspaceTab, close_doc, open_doc, split
+from .components.workspace import Workspace, WorkspaceTab
+from .components.workspace_tree import WorkspaceLayout, WorkspacePane, WorkspaceSplit, close_doc, open_doc, split
 from .effects import (
     Outlet,
     alert,
@@ -192,6 +218,15 @@ from .effects import (
     window,
     window_open,
 )
+from .effects_page import (
+    cancellable,
+    chat_append,
+    chat_append_end,
+    send,
+    terminal_clear,
+    terminal_focus,
+    terminal_write,
+)
 from .html import Element, Html, raw
 from .state import Field, FieldRef, FrozenStateError, State
 from .theme import Look
@@ -211,6 +246,7 @@ __all__ = [
     "Banner",
     "BarChart",
     "Block",
+    "BlockChange",
     "BlockEditor",
     "Breadcrumb",
     "Button",
@@ -232,6 +268,12 @@ __all__ = [
     "ChatUsage",
     "Checkbox",
     "Code",
+    "CodeCompletion",
+    "CodeCursor",
+    "CodeDiagnostic",
+    "CodeEditor",
+    "CodeLocation",
+    "CodePosition",
     "Collapsible",
     "ColorPicker",
     "Column",
@@ -261,6 +303,7 @@ __all__ = [
     "Fieldset",
     "FileDrop",
     "FileUpload",
+    "FilterGroup",
     "Fit",
     "FlowChange",
     "FlowEdge",
@@ -329,9 +372,11 @@ __all__ = [
     "Progress",
     "Properties",
     "Property",
+    "QRCode",
     "RadialChart",
     "RadioGroup",
     "Rating",
+    "Record",
     "RelativeTime",
     "Resizable",
     "Row",
@@ -369,6 +414,7 @@ __all__ = [
     "Tabs",
     "TagList",
     "Tags",
+    "Terminal",
     "Text",
     "TextArea",
     "ThemeToggle",
@@ -391,8 +437,10 @@ __all__ = [
     "Workspace",
     "WorkspaceLayout",
     "WorkspacePane",
+    "WorkspaceSplit",
     "WorkspaceTab",
     "alert",
+    "apply_query",
     "auto_layout",
     "background",
     "backlinks",
@@ -400,19 +448,31 @@ __all__ = [
     "block_outline",
     "blocks_to_markdown",
     "cancel",
+    "cancellable",
     "canvas_losses",
     "canvas_to_shapes",
+    "chat_append",
+    "chat_append_end",
     "choose",
     "close_doc",
     "close_window",
+    "code_focus",
+    "code_goto",
+    "code_select",
     "confirm",
     "copy",
     "count_tags",
+    "csv_to_records",
     "current_page",
+    "evaluate_formula",
     "every",
+    "export_png",
+    "filters_from_wire",
+    "filters_to_wire",
     "focus",
     "focus_window",
     "formula_error",
+    "group_records",
     "keep_open",
     "lazy",
     "link_graph",
@@ -426,13 +486,19 @@ __all__ = [
     "open_window",
     "pick_folder",
     "prompt",
+    "qr_matrix",
+    "qr_svg",
     "quit_app",
     "raw",
+    "read_records",
+    "records_to_csv",
     "reveal_path",
+    "rollup_values",
     "save_file",
     "scroll_to",
     "search_documents",
     "search_snippets",
+    "send",
     "set_theme",
     "set_title",
     "shapes_to_canvas",
@@ -442,9 +508,13 @@ __all__ = [
     "snap_connectors",
     "split",
     "stop_every",
+    "terminal_clear",
+    "terminal_focus",
+    "terminal_write",
     "text_stats",
     "toast",
     "unmask",
+    "wifi_qr",
     "window",
     "window_open",
 ]

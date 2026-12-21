@@ -11,6 +11,7 @@ from ardor import App, Look
 from .bindings import app_keys
 from .components import DemoUi
 from .data.media import sample_folder
+from .pages.chat.ticker import bind
 from .pages.effects.open_window import INSPECTOR, inspector
 from .pages.home import home
 from .pages.settings import settings
@@ -36,7 +37,7 @@ def build_app() -> App[Showcase]:
         collapsed=bool(os.environ.get("SHOWCASE_COLLAPSED")),
         **opened,
     )
-    return App(
+    app = App(
         state,
         pages=views,
         layout=shell,
@@ -47,3 +48,5 @@ def build_app() -> App[Showcase]:
         windows={INSPECTOR: inspector},
         media=[sample_folder()],
     )
+    bind(app)
+    return app
