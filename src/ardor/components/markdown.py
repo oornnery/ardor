@@ -300,13 +300,27 @@ def _fence(lines: list[str], i: int) -> tuple[str, int]:
     return code_block(code, lang), i + 1
 
 
-def _block(lines: list[str], i: int) -> tuple[str, int]:
+_TAGS = re.compile(r"<[^>]+>")
+MAX_SLUG = 48  # characters of a heading id after `md-`
+
+
+def _heading(level: int, text: str, seen: dict[str, int] | None) -> str:
+    """`<hN>`; with `seen` it gets a stable id `md-<slug>` (`-2`, `-3`... for a repeated title)."""
+    body = inline(text.rstrip().rstrip("#").rstrip())
+    if seen is None:
+        return f"<h{level}>{body}</h{level}>"
+    plain = html.unescape(_TAGS.sub("", body)).lower()
+    slug = re.sub(r"\W+", "-", plain).strip("-")[:MAX_SLUG].strip("-") or "section"
+    seen[slug] = seen.get(slug, 0) + 1
+    return f'<h{level} id="md-{slug}{"" if seen[slug] == 1 else f"-{seen[slug]}"}">{body}</h{level}>'
+
+
+def _block(lines: list[str], i: int, seen: dict[str, int] | None = None) -> tuple[str, int]:
     line = lines[i]
     if _FENCE.match(line):
         return _fence(lines, i)
     if m := _HEADING.match(line):
-        level = len(m[1])
-        return f"<h{level}>{inline(m[2].rstrip().rstrip('#').rstrip())}</h{level}>", i + 1
+        return _heading(len(m[1]), m[2], seen), i + 1
     if _RULE.match(line):
         return "<hr>", i + 1
     for pattern, tag in ((_BULLET, "ul"), (_ORDERED, "ol")):
@@ -327,15 +341,27 @@ def _block(lines: list[str], i: int) -> tuple[str, int]:
     return f"<p>{inline(' '.join(para))}</p>", i
 
 
-def render_markdown(text: str) -> str:
-    """Subset of Markdown → safe HTML."""
+def render_markdown(text: str, *, ids: bool = False) -> str:
+    """Subset of Markdown → safe HTML. `ids=True` gives each heading an id (`markdown_outline` lists them)."""
     lines = text.replace("\r\n", "\n").split("\n")
     out: list[str] = []
+    seen: dict[str, int] | None = {} if ids else None
     i = 0
     while i < len(lines):
         if not lines[i].strip():
             i += 1
             continue
-        chunk, i = _block(lines, i)
+        chunk, i = _block(lines, i, seen)
         out.append(chunk)
     return "".join(out)
+
+
+_HEADING_TAG = re.compile(r'<h([1-4]) id="([^"]+)">(.*?)</h\1>')
+
+
+def markdown_outline(text: str) -> tuple[tuple[int, str, str], ...]:
+    """The headings of a Markdown text as `(level, text, id)`; the ids are the ones `Markdown` puts on its headings."""
+    return tuple(
+        (int(level), html.unescape(_TAGS.sub("", body)), ident)
+        for level, ident, body in _HEADING_TAG.findall(render_markdown(text, ids=True))
+    )

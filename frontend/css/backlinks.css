@@ -1,0 +1,57 @@
+/* Backlinks: pages that link to the current one, with the snippet around the link. */
+@layer components {
+  .ui-backlinks-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .ui-backlinks-item {
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
+    width: 100%;
+    padding: 0.5rem 0.625rem;
+    border: 1px solid var(--border);
+    border-radius: calc(var(--radius) - 2px);
+    background: var(--card);
+    color: var(--card-foreground);
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+    transition: background-color 0.15s;
+  }
+  .ui-backlinks-item:hover {
+    background: var(--accent);
+  }
+  .ui-backlinks-item:focus-visible {
+    outline: none;
+    box-shadow: var(--ring-shadow);
+  }
+  .ui-backlinks-title {
+    font-size: 0.875rem;
+    font-weight: 500;
+  }
+  .ui-backlinks-snippet {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    color: var(--muted-foreground);
+    font-size: 0.8125rem;
+    line-height: 1.4;
+  }
+  .ui-backlinks-snippet mark {
+    padding: 0 0.125rem;
+    border-radius: 0.125rem;
+    background: var(--accent);
+    color: var(--accent-foreground);
+  }
+  .ui-backlinks-empty {
+    margin: 0;
+    color: var(--muted-foreground);
+    font-size: 0.875rem;
+  }
+}

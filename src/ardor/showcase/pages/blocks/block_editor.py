@@ -97,6 +97,8 @@ def block_editor(s):
             "on_page_query": "Handler `(state, text)` with what follows `[[`; update `pages` to answer.",
             "on_mention_query": "The same for `@` and `mentions`.",
             "on_open_page": "Handler `(state, page_id)` for a click on a page link; only ids the document links to.",
+            "previews": "Maps a page id to the Markdown shown in a card when its link is hovered or focused (the "
+            "Backlinks page demo); ids the document does not link to are ignored.",
         },
         also=("Block", "blocks_to_markdown", "markdown_to_blocks", "block_links", "block_outline"),
     )

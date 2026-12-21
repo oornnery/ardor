@@ -56,3 +56,115 @@ NOTES = (
     Block("n12", "paragraph", "Left column: what shipped.", parent="n11", col=0),
     Block("n13", "paragraph", "Right column: what is next, see [Ideas](page:ideas).", parent="n11", col=1),
 )
+
+GUIDE = (
+    Block("g1", "h1", "Field guide"),
+    Block("g2", "paragraph", "Edit a heading here and the outline beside it follows."),
+    Block("g3", "h2", "Getting started"),
+    Block(
+        "g4", "paragraph", "Install the package, open a window and put a component in it. The first run is the slowest."
+    ),
+    Block("g5", "h3", "Install"),
+    Block("g6", "paragraph", "One command, no build step on your side: the renderer ships with the library."),
+    Block("g7", "h3", "First window"),
+    Block("g8", "paragraph", "A state class, a view function and `App(...)`. That is the whole shape of an app."),
+    Block("g9", "h2", "Everyday use"),
+    Block("g10", "paragraph", "Handlers are named on the state class, so a click reads like a method call."),
+    Block("g11", "h3", "Forms"),
+    Block("g12", "paragraph", "A field bound to state writes by itself; use `on_change` only when you need the value."),
+    Block("g13", "h2", "Going further"),
+    Block("g14", "paragraph", "Pages, windows, shortcuts and the system tray all live in the same frame."),
+    Block("g15", "paragraph", "That is the end of the guide."),
+)
+
+LOREM = (
+    "A short paragraph so each section has some height to scroll through. It repeats on purpose: the point is the "
+    "length. Keep scrolling and the highlighted item in the outline follows the heading at the top."
+)
+WIKI = (
+    (
+        "home",
+        (
+            Block("h1", "h1", "Home"),
+            Block(
+                "h2",
+                "paragraph",
+                "Start with the [Roadmap](page:roadmap) or collect loose thoughts in [Ideas](page:ideas).",
+            ),
+            Block("h3", "h2", "How this wiki works"),
+            Block(
+                "h4",
+                "paragraph",
+                "Type `[[` to link a page. Every link shows up as a backlink on the page it points to.",
+            ),
+            Block("h5", "h2", "Where things live"),
+            Block("h6", "paragraph", LOREM),
+            Block("h7", "h2", "Rules of thumb"),
+            Block("h8", "paragraph", LOREM),
+            Block("h9", "h2", "Next steps"),
+            Block("h10", "paragraph", "Read the [Roadmap](page:roadmap) first."),
+        ),
+    ),
+    (
+        "roadmap",
+        (
+            Block("r1", "h1", "Roadmap"),
+            Block(
+                "r2",
+                "paragraph",
+                "What ships and when. Back to [Home](page:home); loose thoughts are in [Ideas](page:ideas).",
+            ),
+            Block("r3", "h2", "This quarter"),
+            Block("r4", "bullet", "Notes app: outline, backlinks and previews"),
+            Block("r5", "bullet", "Database views"),
+            Block("r6", "h2", "Later"),
+            Block("r7", "paragraph", LOREM),
+            Block("r8", "h2", "Risks"),
+            Block("r9", "paragraph", LOREM),
+        ),
+    ),
+    (
+        "ideas",
+        (
+            Block("i1", "h1", "Ideas"),
+            Block("i2", "paragraph", "Anything goes. The good ones move to the [Roadmap](page:roadmap)."),
+            Block("i3", "h2", "Maybe"),
+            Block("i4", "paragraph", LOREM),
+            Block("i5", "h2", "Not now"),
+            Block("i6", "paragraph", LOREM),
+        ),
+    ),
+)
+
+OUTLINE_MD = """# Handbook
+
+How the team works, in short.
+
+## Setup
+
+Clone the repository and run the checks once.
+
+```python
+print("hello")
+```
+
+## Daily flow
+
+Pick a task, branch, push, review.
+
+### Branches
+
+Work lands on `dev`.
+
+### Reviews
+
+Small changes, fast answers.
+
+## Releases
+
+Each release is the next patch.
+
+## Handbook
+
+A repeated title gets its own id.
+"""

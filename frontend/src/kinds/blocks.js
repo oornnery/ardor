@@ -633,6 +633,7 @@ UI.kind("block_editor", {
     tail.addEventListener("click", () => blocksTailClick(el));
     el.addEventListener("focusout", (ev) => blocksFocusOut(el, ev));
     blocksBarInit(el);
+    blocksPreviewWire(el);
     el.addEventListener("click", (ev) => blocksOpenPage(el, ev.target.closest?.("[data-page]")));
     el.addEventListener("keydown", (ev) => {
       if (ev.key === "Enter" && ev.target.matches?.("a[data-page]")) blocksOpenPage(el, ev.target);
@@ -650,6 +651,7 @@ UI.kind("block_editor", {
       if (open) blocksMenuCheck(el, open.t, el._blocks[blocksFind(el, open.id)]);
       return true;
     }
+    if (prop === "previews") return true; // read when a link opens its card
     if (prop === "hl") {
       el._hl = value;
       for (const b of el._blocks) blocksHighlight(el, el._doms.get(b.id), b);

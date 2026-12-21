@@ -9,7 +9,7 @@ the markdown in `blocks_markdown.py`.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from typing import Any
 
 from ..icons import icon_svg
@@ -39,7 +39,7 @@ from .blocks_model import (
     clean_blocks,
 )
 from .chat_llm import _entries
-from .markdown import highlight
+from .markdown import highlight, render_markdown
 from .overlay import _clean_query
 
 type Handler = Callable[..., Any]
@@ -54,6 +54,7 @@ __all__ = [
     "MAX_ID",
     "MAX_IMAGE_BYTES",
     "MAX_INDENT",
+    "MAX_PREVIEW",
     "MAX_ROWS",
     "MAX_SRC",
     "MAX_TABLE_COLS",
@@ -69,6 +70,7 @@ __all__ = [
     "markdown_to_blocks",
 ]
 MAX_PICKS = 200  # pages or people listed in the `[[` and `@` lists
+MAX_PREVIEW = 1_000  # characters of the Markdown of a page preview
 
 
 def _picks(items: Iterable[Any], owner: str) -> list[dict[str, Any]] | None:
@@ -84,6 +86,18 @@ def _clean_page(data: object, linked: tuple[str, ...]) -> str:
     if not isinstance(data, str) or data not in linked:
         raise ValueError("not a page this document links to")
     return data
+
+
+def _previews(previews: Mapping[str, str] | None, linked: tuple[str, ...]) -> dict[str, str] | None:
+    """The preview of each linked page as HTML (Markdown text in, `render_markdown`): ids the document does not link
+    to are dropped, so the page never has a preview for them."""
+    out = {}
+    for page_id, text in (previews or {}).items():
+        if not isinstance(page_id, str) or not isinstance(text, str):
+            raise ValueError("BlockEditor previews: page id and Markdown text, both strings")
+        if page_id in linked:
+            out[page_id] = render_markdown(text[:MAX_PREVIEW])
+    return out or None
 
 
 class BlockEditor(Node):
@@ -106,7 +120,10 @@ class BlockEditor(Node):
     `[title](page:id)` or `[@id](mention:id)` mark. `on_page_query(state, text)` and `on_mention_query(state, text)`
     receive what follows `[[` or `@` (after a pause) so the app can search and update the lists, which the page then
     does not filter. `on_open_page(state, page_id)` runs when a page link is clicked, only for an id the document
-    links to. `block_links(blocks)` and `block_outline(blocks)` read a document for backlinks and an outline.
+    links to. `previews` maps a page id to the Markdown of a short preview (`blocks_to_markdown(doc)` of that page,
+    cut to `MAX_PREVIEW` characters): hovering or focusing a link to that page shows it in a card after a short
+    pause, Esc closes it, and ids the document does not link to are ignored. `block_links(blocks)` and
+    `block_outline(blocks)` read a document for backlinks and an outline.
     """
 
     kind = "block_editor"
@@ -123,10 +140,12 @@ class BlockEditor(Node):
         on_page_query: Handler | None = None,
         on_mention_query: Handler | None = None,
         on_open_page: Handler | None = None,
+        previews: Mapping[str, str] | None = None,
         **props: Any,
     ) -> None:
         current, setter = bind(blocks, kind="BlockEditor")
         items = clean_blocks(current)
+        links = block_links(items)
         hl = {b.id: [b.text, highlight(b.text, b.language)] for b in items if b.type == "code"}
         super().__init__(
             blocks=[block_json(b) for b in items],
@@ -138,6 +157,7 @@ class BlockEditor(Node):
             search_pages=bool(on_page_query) or None,
             search_mentions=bool(on_mention_query) or None,
             opens_pages=bool(on_open_page) or None,
+            previews=_previews(previews, links),
             max_indent=MAX_INDENT,
             max_blocks=MAX_BLOCKS,
             max_text=MAX_TEXT,
@@ -152,7 +172,6 @@ class BlockEditor(Node):
             chevron_icon=icon_svg("chevron-right"),
             **props,
         )
-        links = block_links(items)
         self.on("page_query", on_page_query, clean=_clean_query)
         self.on("mention_query", on_mention_query, clean=_clean_query)
         self.on("open_page", on_open_page, clean=lambda data: _clean_page(data, links))

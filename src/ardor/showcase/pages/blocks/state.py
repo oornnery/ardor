@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from ardor import Block, State, blocks_to_markdown
 
-from .samples import DOC, NOTES, PAGES
+from .samples import DOC, GUIDE, NOTES, PAGES, WIKI
 
 
 class BlocksState(State):
@@ -14,6 +14,10 @@ class BlocksState(State):
     notes: tuple[Block, ...] = NOTES
     shown_pages: tuple[tuple[str, ...], ...] = PAGES
     opened: str = ""
+    guide: tuple[Block, ...] = GUIDE
+    outline_pick: str = ""
+    wiki: tuple[tuple[str, tuple[Block, ...]], ...] = WIKI
+    wiki_page: str = "home"
 
     def edited(self, blocks: tuple[Block, ...]) -> None:
         self.doc = blocks
@@ -31,3 +35,12 @@ class BlocksState(State):
 
     def open_page(self, page_id: str) -> None:
         self.opened = page_id
+
+    def pick_heading(self, heading_id: str) -> None:
+        self.outline_pick = heading_id
+
+    def wiki_edit(self, blocks: tuple[Block, ...]) -> None:
+        self.wiki = tuple((pid, blocks if pid == self.wiki_page else doc) for pid, doc in self.wiki)
+
+    def wiki_open(self, page_id: str) -> None:
+        self.wiki_page = page_id

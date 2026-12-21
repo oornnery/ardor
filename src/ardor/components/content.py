@@ -294,12 +294,13 @@ class Code(Node):
 
 class Markdown(Node):
     """Markdown text: `#`–`####` headings, paragraphs, **bold**, *italic*, `code`, ```lang blocks,
-    `-` and `1.` lists, links (http, https, mailto), `>` quote and `---`. Everything else is escaped text."""
+    `-` and `1.` lists, links (http, https, mailto), `>` quote and `---`. Everything else is escaped text.
+    Each heading has a stable id (`markdown_outline(text)` lists them, for an `Outline`)."""
 
     kind = "markdown"
 
     def __init__(self, text: str = "", **props: Any) -> None:
-        super().__init__(text=text, html=render_markdown(text), **props)
+        super().__init__(text=text, html=render_markdown(text, ids=True), **props)
 
 
 class Empty(Node):
