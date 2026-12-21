@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any, Literal
 
+from ..l10n import format_date, format_number, t
 from .data import FORMATS
 from .dataview_formula import Err, is_number
 from .grid import GridColumn, _field
@@ -19,7 +20,8 @@ type FieldType = Literal[
 
 FIELD_TYPES = ("text", "number", "money", "date", "checkbox", "select", "multiselect", "relation", "rollup", "formula")
 COMPUTED = ("rollup", "formula")
-ROLLUPS = ("count", "sum", "avg", "min", "max", "list")
+DATE_ROLLUPS = ("earliest", "latest")  # `min` and `max` of dates
+ROLLUPS = ("count", "sum", "avg", "min", "max", "list", *DATE_ROLLUPS)
 RESULT_FORMATS = ("number", "money", "percent")  # the `TableColumn(format=...)` names that fit a computed number
 MAX_TEXT = 10_000  # characters of a text value
 
@@ -35,7 +37,10 @@ class DataField:
     `relation`: `to` are the rows it points at, `to_key` their key field and `to_label` the field shown. The row
     stores one key (`many=False`) or a tuple of keys (`many=True`); the labels must be unique.
 
-    `rollup` (read-only) sums up other rows with `fn`: `count`, `sum`, `avg`, `min`, `max` or `list`, over `field` of
+    `required=True` marks the field a form view must have a value for (a checkbox is never missing).
+
+    `rollup` (read-only) sums up other rows with `fn`: `count`, `sum`, `avg`, `min`, `max`, `list`,
+    `earliest` or `latest` (`min` and `max` also take dates), over `field` of
     the rows a relation field of this row points at (`relation="orders"`), or of the rows that point at this one
     (`reverse=(tasks, "project")`: the rows of `tasks` whose `project` holds this row's key).
 
@@ -44,13 +49,14 @@ class DataField:
     then rolled up; tables that read each other in a circle show `#CYCLE`.
 
     `formula` (read-only): a function `(row) -> value` that gets the row's values (stored, rollups and the formulas
-    before it), or a text like `"price * qty"`: see `formula_error` for what it may hold. A cell that cannot be
+    before it), or a text like `"price * qty"` (it may use dates, `days(due, today())`, and lists, `join(tags)`): see
+    `formula_error` for what it may hold. A cell that cannot be
     computed shows `#ERR` (`#CYCLE` when formulas use each other in a circle).
 
-    Numbers go right in the table, and `money` fields show as `R$ 1.234,50` in every view. A number a rollup or
-    formula computes goes right too; `format` (`"number"`, `"money"` or `"percent"`, rollup and formula only) says
-    how to show it. A rollup `sum`, `avg`, `min` or `max` over `field` is `money` by itself when this view has a
-    money field of that name; an `avg` shows two decimals at most.
+    Numbers go right in the table, and `money` fields show as `$1,234.50` (the app's currency and separators) in every
+    view. A number a rollup or formula computes goes right too; `format` (`"number"`, `"money"` or `"percent"`, rollup
+    and formula only) says how to show it. A rollup `sum`, `avg`, `min` or `max` over `field` is `money` by itself
+    when this view has a money field of that name; an `avg` shows two decimals at most.
     """
 
     name: str
@@ -59,6 +65,7 @@ class DataField:
     options: tuple[str, ...] = ()
     editable: bool = True
     hidden: bool = False
+    required: bool = False
     width: int | None = None
     to: Sequence[Any] = ()
     to_key: str = "id"
@@ -138,12 +145,14 @@ class DataField:
             case "date":
                 return value.isoformat() if isinstance(value, date) else str(value)
             case "checkbox":
-                return "Yes" if value else "No"
+                return t("common.yes") if value else t("common.no")
             case "multiselect":
                 return ", ".join(map(str, value))
             case "relation":
                 labels = dict(self.choices())
                 return ", ".join(labels.get(k, str(k)) for k in keys_of(value))
+            case _ if isinstance(value, date):
+                return format_date(value)  # a date a rollup or a formula computed, in the locale's order
             case _ if not is_number(value):
                 return str(value)
             case _ if (fmt := "money" if self.type == "money" else self.format) is not None:
@@ -217,7 +226,7 @@ class DataField:
         """Whether a computed column holds numbers (`values` are its cells): a rollup that is not a list, a formula
         with a `format` or whose cells that are not errors or empty are all numbers."""
         if self.type == "rollup":
-            return self.fn != "list"
+            return self.fn not in ("list", *DATE_ROLLUPS) and not any(isinstance(v, date) for v in values)
         if self.type != "formula":
             return False
         cells = [v for v in values if v not in (None, "") and not isinstance(v, Err)]
@@ -269,7 +278,7 @@ def keys_of(value: Any) -> tuple[Any, ...]:
 def _number_text(value: int | float) -> str:
     if isinstance(value, int):
         return str(value)
-    return str(int(value)) if value.is_integer() else f"{value:,.2f}"
+    return str(int(value)) if value.is_integer() else format_number(value)
 
 
 def row_key(row: Any, name: str) -> str | int:

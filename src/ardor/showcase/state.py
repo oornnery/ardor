@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from ardor import Look, State, copy, toast
 
-from .components import DemoUi, reset_look, set_app_mode
+from .components import DemoUi, RegionUi, reset_look, set_app_mode
 from .pages.actions.state import ActionsState
 from .pages.blocks.md_state import MarkdownState
 from .pages.blocks.note_state import NoteState
@@ -21,6 +21,7 @@ from .pages.content.state import ContentState, DiffState
 from .pages.custom.state import CustomState
 from .pages.data.state import DatabaseState, DataState, GridState, TreeTableState
 from .pages.effects.state import EffectsState, WindowsState
+from .pages.embeds.pdf_state import PdfState
 from .pages.embeds.state import EmbedsState
 from .pages.flow.state import FlowState, GraphState
 from .pages.inputs.state import InputsState
@@ -35,6 +36,7 @@ class Showcase(State):
     shortcuts_open: bool = False
     look: Look = Look(mode="light")
     ui: DemoUi = DemoUi()
+    region: RegionUi = RegionUi()
     # one sub-state per demo group: when you write a new group, add its line here
     actions: ActionsState = ActionsState()
     inputs: InputsState = InputsState()
@@ -47,6 +49,7 @@ class Showcase(State):
     chrome: ChromeState = ChromeState()
     charts: ChartsState = ChartsState()
     embeds: EmbedsState = EmbedsState()
+    pdf: PdfState = PdfState()
     effects: EffectsState = EffectsState()
     windows: WindowsState = WindowsState()
     custom: CustomState = CustomState()

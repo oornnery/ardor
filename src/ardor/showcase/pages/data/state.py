@@ -22,7 +22,7 @@ from ardor import (
     toast,
 )
 
-from .database_samples import EVENTS, FORMULA, PROJECTS, TASK_QUERY, TASK_VIEWS, WORK
+from .database_samples import BIG_TASKS, EVENTS, FORMULA, PLAN, PLAN_VIEWS, PROJECTS, TASK_QUERY, TASK_VIEWS, WORK
 from .database_samples import TASKS as DB_TASKS
 from .samples import BOOT_LOG, TASKS, Order, Task, make_orders
 
@@ -121,6 +121,19 @@ class TreeTableState(State):
     open: tuple[str, ...] = ("src",)
     picked: str | None = "main.py"
     open_all: tuple[str, ...] = ("src", "ardor", "docs")
+    lazy_open: tuple[str, ...] = ()
+    lazy_loading: tuple[str, ...] = ()
+    lazy_loaded: tuple[str, ...] = ()
+
+    def lazy_toggle(self, node: str, open_: bool) -> None:
+        self.lazy_open = (*(n for n in self.lazy_open if n != node), *((node,) if open_ else ()))
+        if open_ and node not in self.lazy_loaded and node not in self.lazy_loading:
+            self.lazy_loading = (*self.lazy_loading, node)
+            background(_slow_load, node, on_done=TreeTableState.lazy_done, key=("lazy-treetable", node))
+
+    def lazy_done(self, node: str) -> None:
+        self.lazy_loading = tuple(n for n in self.lazy_loading if n != node)
+        self.lazy_loaded = (*self.lazy_loaded, node)
 
 
 class DatabaseState(State):
@@ -135,6 +148,14 @@ class DatabaseState(State):
     csv_problems: str = ""
     opened: int | None = None
     showing: bool = False
+    big: tuple[dict, ...] = BIG_TASKS
+    big_query: DataQuery = DataQuery()
+    plan: tuple[dict, ...] = PLAN
+    plan_views: tuple[ViewSpec, ...] = PLAN_VIEWS
+    plan_view: str = "timeline"
+    plan_query: DataQuery = DataQuery()
+    plan_opened: int | None = None
+    chart_query: DataQuery = DataQuery()
     projects: tuple[dict, ...] = PROJECTS
     work: tuple[dict, ...] = WORK
     formula: Field = Field(FORMULA)
@@ -145,6 +166,27 @@ class DatabaseState(State):
 
     def change(self, change: RowChange) -> None:
         self.tasks = change.apply(self.tasks)
+
+    def change_big(self, change: RowChange) -> None:
+        self.big = change.apply(self.big)
+
+    def delete_big(self, keys: tuple[int, ...]) -> None:
+        gone = set(keys)
+        self.big = tuple(r for r in self.big if r["id"] not in gone)
+
+    def change_plan(self, change: RowChange) -> None:
+        self.plan = change.apply(self.plan)
+
+    def open_plan(self, key: int) -> None:
+        self.plan_opened = key
+
+    def add_plan(self, values: dict | None = None) -> None:
+        """A new plan row: the table's New button, or the form view's Submit with its typed values."""
+        row = {"title": "New step", "status": "To do", "start": None, "end": None, "tags": (), "done": False}
+        self.plan = (*self.plan, {**row, **(values or {}), "id": max(r["id"] for r in self.plan) + 1})
+
+    def set_plan_spec(self, spec: ViewSpec) -> None:
+        self.plan_views = tuple(spec if v.kind == spec.kind else v for v in self.plan_views)
 
     def change_work(self, change: RowChange) -> None:
         self.work = change.apply(self.work)

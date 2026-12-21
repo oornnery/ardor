@@ -6,6 +6,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
+from ..l10n import t
 from ..tree import Node
 from .dataview_fields import DataField
 from .dataview_query import DataQuery
@@ -48,20 +49,22 @@ def _row(q: DataQuery, at: int, names: list[str], by_name: dict[str, DataField],
         "",
         icon="arrow-up" if direction == ASC else "arrow-down",
         variant="outline",
-        tooltip="Ascending" if direction == ASC else "Descending",
+        tooltip=t("dataview.ascending") if direction == ASC else t("dataview.descending"),
         key=f"{key}-dir",
     )
     flip.on("click", write, value=put([*keys[:at], (name, DESC if direction == ASC else ASC), *keys[at + 1 :]]))
-    up = Button("", icon="chevron-up", variant="ghost", disabled=at == 0 or None, tooltip="Move up", key=f"{key}-up")
+    up = Button(
+        "", icon="chevron-up", variant="ghost", disabled=at == 0 or None, tooltip=t("dataview.move_up"), key=f"{key}-up"
+    )
     down = Button(
         "",
         icon="chevron-down",
         variant="ghost",
         disabled=at == len(keys) - 1 or None,
-        tooltip="Move down",
+        tooltip=t("dataview.move_down"),
         key=f"{key}-down",
     )
-    drop = Button("", icon="x", variant="ghost", tooltip="Remove sort", key=f"{key}-remove")
+    drop = Button("", icon="x", variant="ghost", tooltip=t("dataview.remove_sort"), key=f"{key}-remove")
     if at > 0:
         up.on("click", write, value=swap(at - 1))
     if at < len(keys) - 1:
@@ -75,7 +78,7 @@ def sort_popover(q: DataQuery, by_name: dict[str, DataField], write: Handler) ->
     rows = [_row(q, i, names, by_name, write) for i in range(len(q.sort))]
     free = next((n for n in names if n not in {k for k, _ in q.sort}), None)
     add = Button(
-        "Sort",
+        t("dataview.sort"),
         icon="plus",
         variant="ghost",
         size="sm",
@@ -84,12 +87,12 @@ def sort_popover(q: DataQuery, by_name: dict[str, DataField], write: Handler) ->
     )
     if free is not None and len(q.sort) < MAX_SORTS:
         add.on("click", write, value=q.replace(sort=(*q.sort, (free, ASC))))
-    clear = Button("Clear", variant="ghost", size="sm", disabled=not q.sort or None, key="dv-sort-clear")
+    clear = Button(t("common.clear"), variant="ghost", size="sm", disabled=not q.sort or None, key="dv-sort-clear")
     clear.on("click", write, value=q.replace(sort=()))
     count = len(q.sort)
     return Popover(
         Column(*rows, Row(add, clear, gap=1), gap=2),
-        trigger_text=f"Sort · {count}" if count else "Sort",
+        trigger_text=t("dataview.sort_count", count=count) if count else t("dataview.sort"),
         trigger_icon="arrow-up-down",
         variant="outline",
         size="sm",

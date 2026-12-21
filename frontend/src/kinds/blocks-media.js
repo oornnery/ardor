@@ -10,11 +10,11 @@ function blocksImageBuild(el, root, b, body) {
   const fig = UI.h("figure", "ui-block-fig");
   const pic = UI.h("div", "ui-block-pic");
   pic.tabIndex = 0;
-  pic.setAttribute("aria-label", "Image (Delete removes it)");
+  pic.setAttribute("aria-label", UI.t("blocks.image_remove"));
   pic.addEventListener("keydown", (ev) => blocksAtomKey(el, root, ev));
   const t = blocksTextEl(el, b);
-  t.dataset.ph = "Caption";
-  t.setAttribute("aria-label", "Image caption");
+  t.dataset.ph = UI.t("blocks.caption");
+  t.setAttribute("aria-label", UI.t("blocks.image_caption"));
   Object.assign(root, { _pic: pic, _fig: fig, _text: t, _focus: pic });
   fig.append(pic, t);
   body.append(fig);
@@ -33,18 +33,18 @@ function blocksImageDraw(el, root, b) {
     img.draggable = false;
     img.addEventListener("error", () => pic.classList.add("broken"));
     pic.classList.remove("broken");
-    pic.append(img, UI.h("span", "ui-block-pic-error", "The image could not load"));
+    pic.append(img, UI.h("span", "ui-block-pic-error", UI.t("blocks.image_load_failed")));
   } else pic.append(blocksImageEmpty(el, root));
   pic.append(...blocksImageWidths(el, root, b));
 }
 
 function blocksImageEmpty(el, root) {
   const box = UI.h("div", "ui-block-pic-empty");
-  box.append(UI.h("span", "", "Paste or drop an image, or enter an address"));
+  box.append(UI.h("span", "", UI.t("blocks.image_prompt")));
   if (el._node.p.readonly) return box;
   const input = UI.h("input", "ui-block-pic-url");
   input.placeholder = "https://";
-  input.setAttribute("aria-label", "Image address");
+  input.setAttribute("aria-label", UI.t("blocks.image_address"));
   input.addEventListener("keydown", (ev) => {
     if (ev.key !== "Enter") return;
     ev.preventDefault();
@@ -62,7 +62,7 @@ function blocksImageWidths(el, root, b) {
   if (el._node.p.readonly || !b.src) return [];
   const bar = UI.h("div", "ui-block-picbar");
   bar.setAttribute("role", "group");
-  bar.setAttribute("aria-label", "Image width");
+  bar.setAttribute("aria-label", UI.t("blocks.image_width"));
   for (const w of BLOCKS_WIDTHS) {
     const btn = UI.h("button", "ui-button ghost sm", `${w}%`);
     btn.type = "button";
@@ -90,7 +90,11 @@ function blocksImageRefresh(el, root, b) {
 function blocksImageAdd(el, file, after) {
   const max = el._node.p.max_image;
   if (file.size > max) {
-    UI.toast({ text: "Image too large", description: `At most ${Math.round(max / 1_000_000)} MB.`, tone: "warning" });
+    UI.toast({
+      text: UI.t("image.too_large"),
+      description: UI.t("blocks.image_max", { kb: Math.floor(max / 1000) }),
+      tone: "warning",
+    });
     return;
   }
   if (blocksFull(el)) return;
@@ -105,7 +109,7 @@ function blocksImageAdd(el, file, after) {
     blocksFocus(el, nb.id);
     blocksCommit(el, true);
   };
-  reader.onerror = () => UI.toast({ text: "The image could not be read", tone: "warning" });
+  reader.onerror = () => UI.toast({ text: UI.t("blocks.image_read_failed"), tone: "warning" });
   reader.readAsDataURL(file);
 }
 
@@ -115,7 +119,7 @@ function blocksImages(el, files, from) {
   const at = from ? el._blocks[blocksFind(el, from.dataset.id)] : el._blocks.at(-1);
   for (const f of list) {
     if (BLOCKS_IMAGE_TYPE.test(f.type)) blocksImageAdd(el, f, at);
-    else UI.toast({ text: "Image type not supported", description: "Use PNG, JPEG, GIF or WebP.", tone: "warning" });
+    else UI.toast({ text: UI.t("image.type_unsupported"), description: UI.t("blocks.image_types"), tone: "warning" });
   }
   return list.length > 0;
 }

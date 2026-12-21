@@ -12,6 +12,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from typing import Any
 
+from ..l10n import pick, t
 from ..state import read_path
 from ..tree import Setter, Text, bind
 from .data import Handler, Table, TableColumn
@@ -126,7 +127,7 @@ def _facets(rows: tuple[Any, ...], cols: tuple[TableColumn, ...]) -> dict[str, l
 
 
 def _count_text(picked: int, total: int, select: bool) -> str:
-    return f"{picked} of {total} row(s) selected." if select else f"{total} row(s)."
+    return t("table.selected_count", picked=picked, count=total) if select else t("table.count", count=total)
 
 
 class DataTable(Column):
@@ -152,8 +153,8 @@ class DataTable(Column):
         select: bool = True,
         actions: Iterable[MenuEntry] = (),
         on_pick: Handler | None = None,
-        placeholder: str = "Filter...",
-        label: str = "Data table",
+        placeholder: str | None = None,
+        label: str | None = None,
         row_height: int = 44,
         **props: Any,
     ) -> None:
@@ -195,14 +196,14 @@ class DataTable(Column):
             on_picks=lambda state, name, values: update(state, lambda ts: _picked(ts, name, values)),
             row_height=row_height,
             fit=bool(page_size),
-            label=label,
+            label=pick(label, "table.label"),
             key=f"{key}-table" if key else None,
         )
         super().__init__(
             Row(
                 Input(
                     current.query,
-                    placeholder=placeholder,
+                    placeholder=pick(placeholder, "table.filter_default"),
                     icon="search",
                     width="20rem",
                     key=f"{key}-filter" if key else None,
@@ -275,7 +276,7 @@ def _columns_menu(cols: tuple[TableColumn, ...], hidden: tuple[str, ...], update
             update(state, lambda ts: _toggled(cols, ts, name))
 
     items = [MenuItem(c.label, toggle, value=c.name, icon="check" if c.name not in hidden else None) for c in cols]
-    return DropdownMenu("Columns", items=items, trigger_icon="columns-3")
+    return DropdownMenu(t("table.columns"), items=items, trigger_icon="columns-3")
 
 
 def _footer(picked: int, total: int, select: bool, view: _View, update: Any) -> Row:
@@ -286,11 +287,11 @@ def _footer(picked: int, total: int, select: bool, view: _View, update: Any) -> 
     return Row(
         Text(_count_text(picked, total, select), muted=True),
         Spacer(),
-        Text(f"Page {view.page} of {view.pages}", muted=True) if paged else None,
-        Button("Previous", on_click=go, value=-1, variant="outline", size="sm", disabled=view.page <= 1)
+        Text(t("table.page", at=view.page, total=view.pages), muted=True) if paged else None,
+        Button(t("common.previous"), on_click=go, value=-1, variant="outline", size="sm", disabled=view.page <= 1)
         if paged
         else None,
-        Button("Next", on_click=go, value=1, variant="outline", size="sm", disabled=view.page >= view.pages)
+        Button(t("common.next"), on_click=go, value=1, variant="outline", size="sm", disabled=view.page >= view.pages)
         if paged
         else None,
         align="center",

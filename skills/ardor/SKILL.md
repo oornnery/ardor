@@ -71,7 +71,7 @@ if __name__ == "__main__":
 | Text and status               | `Text`, `Heading`, `Card`, `Stat`, `Badge`, `Alert`, `Markdown`, `Code`, `Empty`, `Skeleton`    |
 | Fields                        | `Input`, `TextArea`, `Number`, `Select`, `Combobox`, `Switch`, `Checkbox`, `DatePicker`, `Form` |
 | A table of records            | `DataTable` (ready-made: filter, sort, paging), `Table` (virtual), `DataGrid` (editable cells)  |
-| One dataset, several views    | `DataView` + `DataField` + `ViewSpec`; relations, rollups, formulas (`formula_error`)           |
+| One dataset, several views    | `DataView` + `DataField` + `ViewSpec` (8 view kinds); relations, rollups, formulas (`formula_error`)           |
 | Dates and plans               | `Calendar`, `EventCalendar`, `Gantt`, `Timeline`                                                |
 | Boards and canvases           | `Kanban`, `Whiteboard`, `FlowEditor`, `Graph`                                                   |
 | Code, terminal, QR            | `CodeEditor` (`code_goto`), `Terminal` (`terminal_write`), `QRCode`                             |
@@ -81,6 +81,9 @@ if __name__ == "__main__":
 | Overlays                      | `Dialog`, `Sheet`, `Drawer`, `Popover`, `DropdownMenu`, `ContextMenu`, `CommandPalette`         |
 | Chat and LLM                  | `Chat`, `ChatMessage`, `ChatInput`, `ChatTool`, `ChatUsage`, `ChatSources`                      |
 | Charts                        | `LineChart`, `AreaChart`, `BarChart`, `PieChart`, `RadialChart`, `Sparkline`                    |
+| A PDF with selection, marks   | `PdfView`, `PdfHighlight`, `pdf_goto`, `pdf_find`                                               |
+| Language, money, dates        | `App(locale=, labels=)`, `Locale`, `format_money`, `format_date`, `set_locale`                  |
+| Notification and tray icon    | `notify(title, text)`, `App(tray=Tray(...))`                                                    |
 | Something the lib lacks       | `Html` (t-string), `Element`, `JsComponent`, `App(css=, js=)`                                   |
 
 A component the lib has beats one built from `Html`. The full list with one

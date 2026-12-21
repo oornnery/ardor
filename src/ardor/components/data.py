@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from typing import Any, Literal
 
 from ..icons import icon_svg
+from ..l10n import format_date, format_datetime, format_money, format_number, format_percent, pick
 from ..tree import UNSET, Node, Text, bind, coerce, current_builder
 from .content import Tone
 from .layout import _clean_scroll
@@ -21,26 +22,21 @@ type Handler = Callable[..., Any]
 type Align = Literal["left", "center", "right"]
 
 
-def _group(text: str) -> str:
-    """Swap the separators of `1,234.50` to the Brazilian standard `1.234,50`."""
-    return text.replace(",", "\0").replace(".", ",").replace("\0", ".")
-
-
-def _number(value: Any) -> str:
-    return _group(f"{value:,}" if isinstance(value, int) else f"{value:,.2f}")
-
-
 def _date(value: Any) -> str:
-    return value.strftime("%d/%m/%Y") if hasattr(value, "strftime") else str(value)
+    return format_date(value) if hasattr(value, "strftime") else str(value)
 
 
-# shortcuts of `TableColumn(format=...)`; a value that does not match the format shows as text
+def _datetime(value: Any) -> str:
+    return format_datetime(value) if hasattr(value, "strftime") else str(value)
+
+
+# shortcuts of `TableColumn(format=...)`, in the app's locale; a value that does not match the format shows as text
 FORMATS: dict[str, Callable[[Any], str]] = {
-    "number": _number,
-    "money": lambda value: f"R$ {_group(f'{value:,.2f}')}",
-    "percent": lambda value: f"{_group(f'{value:,.1f}')}%",
+    "number": format_number,
+    "money": format_money,
+    "percent": format_percent,
     "date": _date,
-    "datetime": lambda value: value.strftime("%d/%m/%Y %H:%M") if hasattr(value, "strftime") else str(value),
+    "datetime": _datetime,
 }
 _NUMERIC = frozenset({"number", "money", "percent"})
 
@@ -228,7 +224,7 @@ class Table(Node):
         on_pick: Handler | None = None,
         selected: int | None = None,
         row_height: int = 40,
-        empty: str = "No results",
+        empty: str | None = None,
         ids: Sequence[int] | None = None,
         checked: Iterable[int] | None = None,
         on_check: Handler | None = None,
@@ -269,7 +265,7 @@ class Table(Node):
             columns=[col.to_json() for _, col in self.shown],
             version=version,
             row_height=row_height,
-            empty=empty,
+            empty=pick(empty, "common.no_results"),
             selected=selected,
             sort=list(sort_prop) if sort_prop is not None else None,
             checked=None if checked is None else list(checked),
@@ -375,9 +371,12 @@ class List(Node):
         on_pick: Handler | None = None,
         selected: int | None = None,
         disabled: Callable[[Any], bool] | None = None,
-        empty: str = "No items",
+        empty: str | None = None,
         **props: Any,
     ) -> None:
+        empty = pick(empty, "list.empty")
+        empty = pick(empty, "list.empty")
+        empty = pick(empty, "list.empty")
         data = tuple(items)
         off = frozenset(i for i, item in enumerate(data) if disabled is not None and disabled(item))
         children: list[Node] = []

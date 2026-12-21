@@ -100,7 +100,7 @@ function wsTab(pane, tab) {
   el.dataset.doc = tab.id;
   el.setAttribute("role", "tab");
   el.setAttribute("aria-selected", String(selected));
-  el.setAttribute("aria-label", tab.dirty ? `${tab.title}, unsaved changes` : tab.title);
+  el.setAttribute("aria-label", tab.dirty ? UI.t("workspace.unsaved", { title: tab.title }) : tab.title);
   if (selected) el.setAttribute("aria-controls", pane._slot.id);
   el.tabIndex = selected ? 0 : -1;
   if (tab.icon) el.append(UI.icon(tab.icon, 14));
@@ -125,7 +125,7 @@ function wsTabs(pane) {
   const p = pane._node.p;
   const bar = pane._bar;
   const had = pane._refocus || bar.contains(document.activeElement);
-  bar.setAttribute("aria-label", p.label || "Documents");
+  bar.setAttribute("aria-label", p.label || UI.t("workspace.label"));
   bar.replaceChildren(...p.tabs.map((tab) => wsTab(pane, tab)));
   const active = bar.querySelector(".active");
   const wanted = bar.querySelector(`[data-doc="${CSS.escape(UI.ws.focus ?? "")}"]`);
@@ -224,13 +224,13 @@ UI.kind("workspace", {
   create(node) {
     const el = UI.h("div", "ui-workspace");
     el.setAttribute("role", "group");
-    el.setAttribute("aria-label", node.p.label || "Documents");
+    el.setAttribute("aria-label", node.p.label || UI.t("workspace.label"));
     el.dataset.empty = node.p.empty || "";
     return el;
   },
   update(el, prop, value) {
     if (prop === "empty") el.dataset.empty = value || "";
-    else if (prop === "label") el.setAttribute("aria-label", value || "Documents");
+    else if (prop === "label") el.setAttribute("aria-label", value || UI.t("workspace.label"));
     else if (prop !== "layout") return false;
     return true;
   },

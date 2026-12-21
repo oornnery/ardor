@@ -131,7 +131,7 @@ UI.kind("avatar", {
       el.addEventListener("error", () => {
         const fb = UI.h("span", "ui-avatar ui-avatar-fallback", p.initials || "?");
         fb.setAttribute("role", "img");
-        fb.setAttribute("aria-label", p.name || p.initials || "avatar");
+        fb.setAttribute("aria-label", p.name || p.initials || UI.t("avatar.label"));
         fb.className = `${el.className} ui-avatar-fallback`;
         fb.style.cssText = el.style.cssText;
         el.replaceWith(fb);
@@ -139,7 +139,7 @@ UI.kind("avatar", {
     } else {
       el = UI.h("span", "ui-avatar ui-avatar-fallback", p.initials || "?");
       el.setAttribute("role", "img");
-      el.setAttribute("aria-label", p.name || p.initials || "avatar");
+      el.setAttribute("aria-label", p.name || p.initials || UI.t("avatar.label"));
     }
     // "sm"/"lg" are classes; a number (or CSS text) goes to --avatar-size, which the image and initials follow
     if (p.size === "sm" || p.size === "lg") el.classList.add(p.size);
@@ -295,7 +295,7 @@ UI.kind("alert", {
     if ((node.on || []).includes("close")) {
       const close = UI.h("button", "ui-alert-close");
       close.type = "button";
-      close.setAttribute("aria-label", p.close_label || "Close alert");
+      close.setAttribute("aria-label", p.close_label || UI.t("alert.close"));
       close.append(UI.icon('<path d="M18 6 6 18"/><path d="m6 6 12 12"/>', 16));
       close.addEventListener("click", () => UI.emit(el._node.id, "close"));
       el.append(close);
@@ -354,7 +354,7 @@ UI.kind("spinner", {
   create(node) {
     const el = UI.h("span", "ui-spinner");
     el.setAttribute("role", "status");
-    el.setAttribute("aria-label", node.p.label || "Loading");
+    el.setAttribute("aria-label", node.p.label || UI.t("common.loading"));
     return el;
   },
 });

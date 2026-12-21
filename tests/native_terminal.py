@@ -69,7 +69,8 @@ KEYS_PROBE = """(() => {
 
 def terminal(page: Any) -> dict[str, Any]:
     """Output reaches xterm with colours and UTF-8; keys, a paste and a resize reach Python; the output comes back after
-    the terminal is rebuilt; the shell's keys do not reach the app; 5 MB in 4 KB writes does not take long."""
+    the terminal is rebuilt; the shell's keys do not reach the app; Ctrl+F6 and Ctrl+Shift+F6 leave the terminal by
+    keyboard; 5 MB in 4 KB writes does not take long."""
     page.until("!!document.querySelector('[data-key=t]')?._x")
     page.until("document.querySelector('[data-key=size]').textContent !== 'none'")  # the resize after mount
     page.click("[data-key=hello]")
@@ -96,6 +97,14 @@ def terminal(page: Any) -> dict[str, Any]:
     )
     keys = page.js(KEYS_PROBE)
     assert keys == ["P+ctrl+shift"], f"only the Ctrl+Shift combo should reach the app, got {keys}"
+    for combo, name in (("ctrlKey: true", "forward"), ("ctrlKey: true, shiftKey: true", "back")):
+        page.js(f"{area}.focus()")
+        page.js(
+            f"{area}.dispatchEvent(new KeyboardEvent('keydown', {{key: 'F6', keyCode: 117, {combo}, bubbles: true}}))"
+        )
+        outside = page.js("!document.querySelector('[data-key=t]').contains(document.activeElement)")
+        assert outside, f"Ctrl+F6 ({name}) should leave the terminal, the focus stayed inside"
+    assert page.js(f"{area}.getAttribute('aria-description')") == "Ctrl+F6 leaves the terminal; Ctrl+Shift+F6 goes back"
     page.click("[data-key=toggle]")  # destroy the terminal ...
     page.until("!document.querySelector('[data-key=t]')")
     page.click("[data-key=toggle]")  # ... and rebuild it with the same key: the output is replayed

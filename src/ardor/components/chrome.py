@@ -8,6 +8,7 @@ from typing import Any
 
 from ..effects import set_theme
 from ..icons import icon_svg
+from ..l10n import pick
 from ..theme import ACCENTS, BASES, RADII, SCALES, Look, look_css
 from ..tree import UNSET, Node, bind
 from ._validate import _clean_handler
@@ -94,14 +95,16 @@ class SearchButton(Node):
 
     def __init__(
         self,
-        text: str = "Search...",
+        text: str | None = None,
         *,
         on_click: Handler | None = None,
         value: Any = UNSET,
         shortcut: str = "ctrl+k",
         **props: Any,
     ) -> None:
-        super().__init__(text=text, shortcut=shortcut, search_icon=icon_svg("search"), **props)
+        super().__init__(
+            text=pick(text, "palette.placeholder"), shortcut=shortcut, search_icon=icon_svg("search"), **props
+        )
         self.on("click", on_click, value)
 
 

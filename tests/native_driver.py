@@ -24,7 +24,11 @@ from pathlib import Path
 from typing import Any
 
 from native_code_editor import code_editor, code_editor_app
+from native_desktop import desktop, desktop_app
+from native_l10n import l10n, l10n_app
+from native_md_live import md_live, md_live_app
 from native_page import chat_app, chat_stream, push, push_app
+from native_pdf_view import pdf_view, pdf_view_app
 from native_terminal import terminal, terminal_app
 
 from ardor import Alert, App, Button, Column, Dialog, Field, FileDrop, Input, Popover, State, Text
@@ -42,6 +46,7 @@ class Page:
     def __init__(self, transport: NativeTransport) -> None:
         assert transport.win is not None
         self.win = transport.win
+        self.transport = transport
 
     def js(self, code: str) -> Any:
         try:
@@ -203,8 +208,12 @@ LOCAL_APPS: dict[str, Callable[[], App[Any]]] = {
     "motion": lambda: App(Motion(), motion_view),
     "terminal": terminal_app,
     "code-editor": code_editor_app,
+    "pdf-view": pdf_view_app,
+    "md-live": md_live_app,
     "push": push_app,
+    "l10n": l10n_app,
     "chat-stream": chat_app,
+    "desktop": desktop_app,
 }
 
 
@@ -550,6 +559,29 @@ def whiteboard(page: Page) -> dict[str, Any]:
     return {"png": struct.unpack(">II", data[16:24])}
 
 
+def chart_export(page: Page) -> dict[str, Any]:
+    """The chart page picks a bar (the handler runs with the mark Python holds) and saves the chart as a PNG, drawn by
+    the page from the resolved SVG, and as an SVG, written by Python."""
+    page.click_text(".ui-nav-item", "BarChart")
+    page.until("document.querySelector('[data-key=regions]')")
+    page.js(
+        "document.querySelectorAll('.ui-chart [data-pick]')[5].dispatchEvent(new MouseEvent('click', {bubbles: true}))"
+    )
+    page.until("[...document.querySelectorAll('.ui-text')].some((e) => e.textContent === 'Picked East, Actual: 295')")
+    saved: dict[str, bytes] = {}
+    for label, name in (("Save PNG", "regions.png"), ("Save SVG", "regions.svg")):
+        target = Path(tempfile.mkdtemp()) / name
+        NativeTransport.file_dialog = lambda self, kind, options, target=target: str(target)  # the user picks `target`
+        page.click_text("button", label)
+        deadline = time.monotonic() + 15
+        while time.monotonic() < deadline and not (target.exists() and target.stat().st_size):
+            time.sleep(POLL_S)
+        saved[name] = target.read_bytes()
+    assert saved["regions.png"].startswith(b"\x89PNG\r\n\x1a\n"), saved["regions.png"][:8]
+    assert saved["regions.svg"].startswith(b"<svg width="), saved["regions.svg"][:20]
+    return {"png": struct.unpack(">II", saved["regions.png"][16:24])}
+
+
 def windows(page: Page) -> dict[str, Any]:
     """Opens the inspector: it starts hidden (headless applies to every window), follows the main state,
     sends events back and closes from the TitleBar X, which the main window learns about."""
@@ -624,12 +656,17 @@ SCENARIOS: dict[str, tuple[str, Callable[[Page], dict[str, Any]]]] = {
     "mem-counter": ("counter", mem_counter),
     "mem-list": ("rotor", mem_list),
     "whiteboard": ("showcase", whiteboard),
+    "chart-export": ("showcase", chart_export),
     "windows": ("windows", windows),
     "motion": ("motion", motion),
     "terminal": ("terminal", terminal),
     "code-editor": ("code-editor", code_editor),
+    "pdf-view": ("pdf-view", pdf_view),
+    "md-live": ("md-live", md_live),
     "push": ("push", push),
+    "l10n": ("l10n", l10n),
     "chat-stream": ("chat-stream", chat_stream),
+    "desktop": ("desktop", desktop),
 }
 
 

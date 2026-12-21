@@ -8,6 +8,7 @@ from datetime import date
 from typing import Any, Literal
 from urllib.parse import urlsplit
 
+from ..l10n import pick, t
 from ..tree import Node, Text
 from .content import Avatar, Badge, Icon, Link
 from .dataview_fields import DataField
@@ -121,7 +122,7 @@ def _url(raw: Any) -> str:
 
 
 def _empty() -> Text:
-    return Text("Empty", muted=True, size="sm")
+    return Text(t("transfer.empty"), muted=True, size="sm")
 
 
 def _read_only(prop: Property, value: Any) -> Any:
@@ -185,7 +186,7 @@ class Properties(Column):
         on_change: Handler | None = None,
         *,
         on_add: Handler | None = None,
-        add_label: str = "Add property",
+        add_label: str | None = None,
         **props: Any,
     ) -> None:
         props_ = [Property.of(f) for f in fields]
@@ -195,7 +196,9 @@ class Properties(Column):
             raise ValueError(f"Properties: up to {MAX_PROPERTIES} fields with different names")
         rows: list[Node] = [self._row(p, p.coerce(data.get(p.name)), on_change) for p in props_]
         if on_add:
-            rows.append(Button(add_label, on_click=on_add, icon="plus", variant="ghost", size="sm"))
+            rows.append(
+                Button(pick(add_label, "properties.add"), on_click=on_add, icon="plus", variant="ghost", size="sm")
+            )
         super().__init__(*rows, gap=1, **props)
 
     @staticmethod

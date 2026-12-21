@@ -10,10 +10,12 @@ list of `BlockChange`.
 from __future__ import annotations
 
 from bisect import bisect_left
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass, fields
 from typing import Any, Literal
 
+from ..tree import Args
+from .blocks_media import MAX_SRC
 from .blocks_model import MAX_BLOCKS, Block, block_json, check_tree, clean_blocks
 
 FIELDS = frozenset(f.name for f in fields(Block))
@@ -52,6 +54,15 @@ def _check_origin(held: dict[str, Block], blocks: list[Block]) -> None:
             raise ValueError(f"{field} {value!r:.60} is a local file the document does not hold; only the app adds one")
 
 
+def _check_refs(held: dict[str, Block], blocks: list[Block], sources: Collection[str]) -> None:
+    """A synced block the page makes (or whose `ref` it changes) names a block Python already holds, in the document or
+    in `sources`: the page makes one only from "Copy and sync" on a block that exists."""
+    for b in blocks:
+        before = held.get(b.id)
+        if b.type == "synced" and not (before and before.ref == b.ref) and b.ref not in held and b.ref not in sources:
+            raise ValueError(f"ref {b.ref!r:.40} is not a block this document holds")
+
+
 def _check_total(blocks: tuple[Block, ...]) -> None:
     if sum(len(b.src) + len(b.image) for b in blocks) > MAX_TOTAL_SRC:
         raise ValueError(f"a document holds up to {MAX_TOTAL_SRC} characters of picture data and addresses")
@@ -64,6 +75,8 @@ def _delta(held: dict[str, Block], raw_blocks: Any) -> dict[str, Block]:
             raise ValueError("invalid block")
         if raw["id"] in sent:
             raise ValueError("duplicate block ids")
+        if any(isinstance(raw.get(f), str) and len(raw[f]) > MAX_SRC for f in ("src", "image")):
+            raise ValueError("image too large")  # the page's own cap; a larger one the app holds is never resent
         before = held.get(raw["id"])
         try:
             sent[raw["id"]] = Block(**((block_json(before) if before else {}) | raw))
@@ -72,11 +85,13 @@ def _delta(held: dict[str, Block], raw_blocks: Any) -> dict[str, Block]:
     return sent
 
 
-def merge(items: tuple[Block, ...], data: Any) -> tuple[Block, ...]:
-    """The document the page means: `items` with `data` applied (see the module doc); any defect raises ValueError."""
+def merge(items: tuple[Block, ...], data: Any, sources: Collection[str] = ()) -> tuple[Block, ...]:
+    """The document the page means: `items` with `data` applied (see the module doc); any defect raises ValueError.
+    `sources` are the ids of the blocks the editor gets from other documents: a synced block may point at them."""
     if isinstance(data, (list, tuple)):  # the whole document: the same origin and size checks as a delta
         whole = clean_blocks(data)
         _check_origin({b.id: b for b in items}, list(whole))
+        _check_refs({b.id: b for b in items}, list(whole), sources)
         _check_total(whole)
         return whole
     if not isinstance(data, dict) or set(data) != {"order", "blocks"}:
@@ -101,13 +116,14 @@ def merge(items: tuple[Block, ...], data: Any) -> tuple[Block, ...]:
     out = tuple(sent[i] if i in sent else held[i] for i in ids)
     check_tree({b.id: b for b in out})
     _check_origin(held, list(sent.values()))
+    _check_refs(held, list(sent.values()), sources)
     _check_total(out)
     return out
 
 
-def page_cleaner(items: tuple[Block, ...]) -> Callable[[Any], tuple[Block, ...]]:
+def page_cleaner(items: tuple[Block, ...], sources: Collection[str] = ()) -> Callable[[Any], tuple[Block, ...]]:
     """Validates what the page sends on `change`: the whole document as `items` would be after the event."""
-    return lambda data: merge(items, data)
+    return lambda data: merge(items, data, sources)
 
 
 def _moved(old_ids: list[str], new_ids: list[str]) -> set[str]:
@@ -146,6 +162,25 @@ def block_changes(old: tuple[Block, ...], new: tuple[Block, ...]) -> list[BlockC
     return out
 
 
-def changes_cleaner(items: tuple[Block, ...]) -> Callable[[Any], list[BlockChange]]:
+def changes_cleaner(items: tuple[Block, ...], sources: Collection[str] = ()) -> Callable[[Any], list[BlockChange]]:
     """Validates what the page sends and gives the handler of `on_blocks` the list of changes."""
-    return lambda data: block_changes(items, merge(items, data))
+    return lambda data: block_changes(items, merge(items, data, sources))
+
+
+def source_cleaner(sources: dict[str, tuple[Block, ...]]) -> Callable[[Any], Args]:
+    """Validates an edit of a source from another document, `{"id", "order", "blocks"}`, and gives `on_source` its
+    `(source_id, changes)`. Only changes to blocks the source holds are accepted: the page adds, removes and moves
+    nothing there, and no synced block."""
+
+    def clean(data: Any) -> Args:
+        if not isinstance(data, dict) or set(data) != {"id", "order", "blocks"} or data["order"] is not None:
+            raise ValueError("invalid source change")
+        held = sources.get(data["id"]) if isinstance(data["id"], str) else None
+        if held is None:
+            raise ValueError("not a source this editor holds")
+        new = merge(held, {"order": None, "blocks": data["blocks"]})
+        if any(b.type == "synced" for b in new):
+            raise ValueError("a source holds no synced block")
+        return Args((data["id"], block_changes(held, new)))
+
+    return clean

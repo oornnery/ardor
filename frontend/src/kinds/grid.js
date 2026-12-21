@@ -131,7 +131,7 @@ function gridReorderStart(el, cell, ev) {
 }
 
 function gridHeadCell(el, col, c) {
-  const cell = UI.h("div", "ui-grid-head-cell");
+  const cell = UI.h("div", `ui-grid-head-cell type-${col.type}${col.align ? ` align-${col.align}` : ""}`);
   cell.setAttribute("role", "columnheader");
   cell.setAttribute("aria-colindex", String(c + 2));
   cell.dataset.c = String(c);
@@ -148,10 +148,23 @@ function gridHeadCell(el, col, c) {
   return cell;
 }
 
+// Ticked rows. A windowed grid cannot list every id: "select all" is a flag plus the ids left out.
+const gridIsOn = (el, id) => (el._allOn ? !el._skip.has(id) : el._checked.has(id));
+const gridOnCount = (el) => (el._allOn ? el._rows.length - el._skip.size : el._checked.size);
+/** What Delete sends: the ticked ids, or `{all: [ids left out]}` after "select all" over a window. */
+const gridOnIds = (el) => (el._allOn ? { all: [...el._skip] } : [...el._checked]);
+
+function gridSetOn(el, id, on) {
+  if (el._allOn) el._skip[on ? "delete" : "add"](id);
+  else el._checked[on ? "add" : "delete"](id);
+}
+
 function gridCheckAll(el, on) {
-  el._checked = on ? new Set(el._rows.map((r) => r.id)) : new Set();
+  el._allOn = !!(on && el._win);
+  el._skip = new Set();
+  el._checked = on && !el._win ? new Set(el._rows.map((r) => r.id)) : new Set();
   gridPaintChecks(el);
-  gridSay(el, on ? "All rows checked." : "Row checks removed.");
+  gridSay(el, on ? UI.t("grid.all_checked") : UI.t("grid.none_checked"));
 }
 
 function gridRenderHead(el) {
@@ -163,7 +176,7 @@ function gridRenderHead(el) {
   const all = UI.h("input", "ui-checkbox");
   all.type = "checkbox";
   all.tabIndex = -1;
-  all.setAttribute("aria-label", "Select all rows");
+  all.setAttribute("aria-label", UI.t("table.select_all"));
   all.addEventListener("change", () => gridCheckAll(el, all.checked));
   el._all = all;
   check.append(all);
@@ -175,12 +188,12 @@ function gridRenderHead(el) {
 // ---------------------------------------------------------------- rows
 
 function gridPaintChecks(el) {
-  for (const [r, row] of el._rowEls.entries()) {
-    const on = el._checked.has(el._rows[r].id);
+  el._rowEls.forEach((row, r) => {
+    const on = gridIsOn(el, el._rows[r].id);
     row.classList.toggle("checked", on);
     row.firstChild.firstChild.checked = on;
-  }
-  const n = el._checked.size;
+  });
+  const n = gridOnCount(el);
   el._all.checked = n > 0 && n === el._rows.length;
   el._all.indeterminate = n > 0 && n < el._rows.length;
 }
@@ -200,9 +213,9 @@ function gridRowEl(el, row, r) {
   const box = UI.h("input", "ui-checkbox");
   box.type = "checkbox";
   box.tabIndex = -1;
-  box.setAttribute("aria-label", `Select row ${r + 1}`);
+  box.setAttribute("aria-label", UI.t("table.select_row", { n: r + 1 }));
   box.addEventListener("change", () => {
-    el._checked[box.checked ? "add" : "delete"](row.id);
+    gridSetOn(el, row.id, box.checked);
     gridPaintChecks(el);
   });
   check.append(box);
@@ -225,6 +238,7 @@ function gridRowEl(el, row, r) {
 }
 
 function gridRenderBody(el) {
+  if (el._win) return UI.gridWin.render(el);
   const had = el._cur;
   const hadAnchor = el._anchor;
   const focused = el._table.contains(document.activeElement) && !el._editing;
@@ -245,7 +259,7 @@ function gridRenderBody(el) {
   const find = (at) => {
     const r = Math.max(
       0,
-      el._rows.findIndex((row) => row.id === at?.id),
+      el._rows.findIndex((row) => row?.id === at?.id),
     );
     const c = Math.max(
       0,
@@ -268,10 +282,10 @@ function gridKeepEditing(el, render) {
   ed.kids = ed.input ? [...el._cells[ed.r][ed.c].children] : null;
   render();
   ed.moving = false;
-  const r = el._rows.findIndex((row) => row.id === ed.id);
+  const r = el._rows.findIndex((row) => row?.id === ed.id);
   const c = el._cols.findIndex((col) => col.key === ed.key);
   if (r < 0 || c < 0) {
-    gridSay(el, "The row changed on the server: the edit was discarded.");
+    gridSay(el, UI.t("grid.row_changed"));
     if (ed.pop) return ed.pop.hidePopover();
     el._editing = null;
     return;
@@ -300,10 +314,11 @@ function gridSettle(el) {
   el._settle = setTimeout(() => {
     if (!el.isConnected) return;
     if (el._editing) return gridSettle(el);
+    if (el._win) return UI.gridWin.refetch(el);
     if (JSON.stringify(el._rows) === JSON.stringify(el._node.p.rows)) return;
     el._rows = gridClone(el._node.p.rows);
     gridRenderBody(el);
-    gridSay(el, "Value refused: the cell went back to the previous one.");
+    gridSay(el, UI.t("grid.value_refused"));
   }, GRID_SETTLE);
 }
 
@@ -323,7 +338,9 @@ function gridPaintSel(el) {
   if (!el._cur) return;
   const [r0, c0, r1, c1] = gridRange(el);
   const multi = r0 !== r1 || c0 !== c1;
-  for (let r = r0; r <= r1; r++) {
+  const [from, to] = gridDrawn(el, r0, r1);
+  for (let r = from; r <= to; r++) {
+    if (!el._cells[r]) continue; // windowed: not drawn
     for (let c = c0; c <= c1; c++) {
       const cell = el._cells[r][c];
       cell.classList.add("in-range");
@@ -332,21 +349,31 @@ function gridPaintSel(el) {
     }
   }
   el._table.classList.toggle("ranged", multi);
-  const cur = el._cells[el._cur.r][el._cur.c];
+  const cur = el._cells[el._cur.r]?.[el._cur.c];
+  if (!cur) return;
   cur.classList.add("active");
   if (el._tab && el._tab !== cur) el._tab.tabIndex = -1;
   cur.tabIndex = 0;
   el._tab = cur;
 }
 
+/** The rows of `r0..r1` that are on the page: all of them, or in a windowed grid the ones drawn. */
+function gridDrawn(el, r0, r1) {
+  return el._win ? UI.gridWin.clamp(el, r0, r1) : [r0, r1];
+}
+
 function gridFocusCur(el) {
-  if (el._cur) el._cells[el._cur.r][el._cur.c].focus();
+  if (!el._cur) return;
+  const { r, c } = el._cur;
+  if (el._win) UI.gridWin.when(el, r, () => el._cells[r][c].focus());
+  else el._cells[r][c].focus();
 }
 
 function gridSetCur(el, r, c, extend, focus = true) {
   if (!el._rows.length || !el._cols.length) return;
   el._cur = gridAt(el, gridClamp(r, 0, el._rows.length - 1), gridClamp(c, 0, el._cols.length - 1));
   if (!extend) el._anchor = { ...el._cur };
+  if (el._win) UI.gridWin.reveal(el, el._cur.r);
   gridPaintSel(el);
   if (focus) gridFocusCur(el);
 }
@@ -366,7 +393,8 @@ function gridTab(el, back, ev) {
 
 function gridEachInRange(el, fn) {
   const [r0, c0, r1, c1] = gridRange(el);
-  for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) fn(r, c);
+  const [from, to] = gridDrawn(el, r0, r1);
+  for (let r = from; r <= to; r++) for (let c = c0; c <= c1; c++) fn(r, c);
 }
 
 function gridClear(el) {
@@ -387,9 +415,10 @@ function gridToggle(el) {
 }
 
 function gridDelete(el, ids) {
-  if (!el._node.p.deletable || !ids.length) return;
+  if (!el._node.p.deletable || (Array.isArray(ids) && !ids.length)) return;
   UI.emit(el._node.id, "delete", ids);
   el._checked = new Set();
+  el._allOn = false;
   gridPaintChecks(el);
 }
 
@@ -407,17 +436,17 @@ function gridHeadAlt(el, c, dir, resize) {
     el._w[col.key] = w;
     el._table.style.setProperty("--gcols", gridTemplate(el));
     gridEmitColumns(el);
-    return gridSay(el, `Column ${col.title}: width ${w} px`);
+    return gridSay(el, UI.t("grid.column_width", { name: col.title, width: w }));
   }
   const to = c + dir;
   if (to < 0 || to >= el._cols.length)
-    return gridSay(el, `Column ${col.title} is already ${dir < 0 ? "first" : "last"}`);
+    return gridSay(el, UI.t(dir < 0 ? "grid.column_first" : "grid.column_last", { name: col.title }));
   const [key] = el._order.splice(c, 1);
   el._order.splice(to, 0, key);
   gridRender(el);
   gridEmitColumns(el);
   gridFocusHead(el, to);
-  gridSay(el, `Column ${col.title} moved to position ${to + 1} of ${el._cols.length}`);
+  gridSay(el, UI.t("grid.column_moved", { name: col.title, at: to + 1, total: el._cols.length }));
 }
 
 function gridHeadKey(el, ev) {
@@ -426,27 +455,34 @@ function gridHeadKey(el, ev) {
   if (dir && ev.altKey && c >= 0) gridHeadAlt(el, c, dir, ev.shiftKey);
   else if (dir) gridFocusHead(el, gridClamp(c + dir, -1, el._cols.length - 1));
   else if (ev.key === "ArrowDown" && el._rows.length) {
-    if (c < 0) el._checks[0].focus();
+    if (c < 0) gridFocusCheck(el, 0);
     else gridSetCur(el, 0, c, false);
   } else if (ev.key === " " && c < 0) gridCheckAll(el, !el._all.checked);
   else return;
   ev.preventDefault();
 }
 
+/** Focus the tick box of row `r` (a windowed grid first draws the row). */
+function gridFocusCheck(el, r) {
+  if (r < 0 || r >= el._rows.length) return;
+  if (el._win) UI.gridWin.when(el, r, () => el._checks[r].focus());
+  else el._checks[r].focus();
+}
+
 function gridCheckKey(el, ev) {
   const r = ev.target._r;
   if (ev.key === "ArrowUp") {
-    if (r > 0) el._checks[r - 1].focus();
+    if (r > 0) gridFocusCheck(el, r - 1);
     else gridFocusHead(el, -1);
-  } else if (ev.key === "ArrowDown") el._checks[r + 1]?.focus();
+  } else if (ev.key === "ArrowDown") gridFocusCheck(el, r + 1);
   else if (ev.key === "ArrowRight") gridSetCur(el, r, 0, false);
   else if (ev.key === " ") {
     const id = el._rows[r].id;
-    const on = !el._checked.has(id);
-    el._checked[on ? "add" : "delete"](id);
+    const on = !gridIsOn(el, id);
+    gridSetOn(el, id, on);
     gridPaintChecks(el);
-    gridSay(el, `Row ${r + 1} ${on ? "checked" : "unchecked"}`);
-  } else if (ev.key === "Delete") gridDelete(el, [...el._checked]);
+    gridSay(el, UI.t(on ? "grid.row_checked" : "grid.row_unchecked", { n: r + 1 }));
+  } else if (ev.key === "Delete") gridDelete(el, gridOnIds(el));
   else return;
   ev.preventDefault();
 }
@@ -476,8 +512,8 @@ function gridKey(el, ev) {
     else gridEdit(el, r, c);
   } else if (ev.key === "F2") gridEdit(el, r, c);
   else if (ev.key === " " && col.type === "checkbox") gridToggle(el);
-  else if (ev.key === "Backspace" || (ev.key === "Delete" && !el._checked.size)) gridClear(el);
-  else if (ev.key === "Delete") gridDelete(el, [...el._checked]);
+  else if (ev.key === "Backspace" || (ev.key === "Delete" && !gridOnCount(el))) gridClear(el);
+  else if (ev.key === "Delete") gridDelete(el, gridOnIds(el));
   else if (ev.key === "Escape") gridSetCur(el, r, c, false);
   else if (mod && ev.key.toLowerCase() === "a") {
     el._anchor = gridAt(el, 0, 0);
@@ -530,7 +566,9 @@ function gridMenu(el, ev) {
   const rowEl = ev.target.closest(".ui-grid-row");
   if (!rowEl || !(el._node.p.deletable || el._node.p.openable)) return;
   ev.preventDefault();
-  const ids = el._checked.has(el._rows[rowEl._r].id) ? [...el._checked] : [el._rows[rowEl._r].id];
+  const id = el._rows[rowEl._r].id;
+  const ticked = gridIsOn(el, id);
+  const ids = ticked ? gridOnIds(el) : [id];
   if (cell?._c !== undefined) gridSetCur(el, cell._r, cell._c, false, false);
   const panel = UI.h("div", "ui-menu ui-grid-menu");
   panel.setAttribute("popover", "auto");
@@ -546,11 +584,10 @@ function gridMenu(el, ev) {
     return btn;
   };
   if (el._node.p.openable)
-    panel.append(entry("Open row", "", () => UI.emit(el._node.id, "open", el._rows[rowEl._r].id)));
+    panel.append(entry(UI.t("grid.open_row"), "", () => UI.emit(el._node.id, "open", el._rows[rowEl._r].id)));
   if (el._node.p.deletable) {
-    panel.append(
-      entry(ids.length > 1 ? `Delete ${ids.length} rows` : "Delete row", "destructive", () => gridDelete(el, ids)),
-    );
+    const count = ticked ? gridOnCount(el) : 1;
+    panel.append(entry(UI.t("grid.delete_rows", { count }), "destructive", () => gridDelete(el, ids)));
   }
   const item = panel.firstChild;
   panel.addEventListener("toggle", (e) => {
@@ -587,7 +624,7 @@ function gridMake(node) {
   if (node.p.addable) {
     const add = UI.h("button", "ui-grid-add");
     add.type = "button";
-    add.append(UI.icon(node.p.add_icon, 14), UI.h("span", "", "New"));
+    add.append(UI.icon(node.p.add_icon, 14), UI.h("span", "", UI.t("common.new")));
     add.addEventListener("click", () => {
       el._added = el._rows.length;
       UI.emit(el._node.id, "add");
@@ -600,8 +637,10 @@ function gridMake(node) {
     _head: head,
     _body: body,
     _live: live,
-    _rows: gridClone(node.p.rows),
+    _rows: gridClone(node.p.rows || []),
     _checked: new Set(),
+    _allOn: false,
+    _skip: new Set(),
     _w: {},
     _reset: new Set(),
     _order: null,
@@ -611,6 +650,7 @@ function gridMake(node) {
     _lit: [],
   });
   el._node = node;
+  if (node.p.windowed) UI.gridWin.init(el);
   table.addEventListener("keydown", (ev) => gridKey(el, ev));
   table.addEventListener("pointerdown", (ev) => gridPointer(el, ev));
   table.addEventListener("click", (ev) => gridClick(el, ev));
@@ -653,9 +693,16 @@ function gridRows(el) {
 UI.kind("datagrid", {
   leaf: true,
   create: gridMake,
+  mounted(el) {
+    if (el._win) queueMicrotask(() => UI.gridWin.fill(el)); // the element is not in the document yet: measure next
+  },
   update(el, prop) {
-    if (prop === "rows") gridRows(el);
-    else if (prop === "columns") {
+    if (el._win && (prop === "count" || prop === "version")) UI.gridWin.refresh(el);
+    else if (prop === "windowed")
+      return false; // the grid changed mode: rebuild it
+    else if (prop === "rows") {
+      if (!el._win) gridRows(el);
+    } else if (prop === "columns") {
       if ((el._node.on || []).includes("columns")) {
         el._order = null;
         el._w = {};

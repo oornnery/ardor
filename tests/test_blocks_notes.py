@@ -3,7 +3,7 @@
 import pytest
 
 from ardor import App, Block, BlockEditor, State, block_links, block_outline, blocks_to_markdown, markdown_to_blocks
-from ardor.components.blocks import MAX_CELL, MAX_DEPTH, MAX_ROWS, MAX_SRC, MAX_TABLE_COLS
+from ardor.components.blocks import MAX_CELL, MAX_DEPTH, MAX_HELD_SRC, MAX_ROWS, MAX_TABLE_COLS
 from ardor.testing import Tester
 
 PNG = "data:image/png;base64,iVBORw0KGgo="
@@ -66,7 +66,7 @@ def raw(**kw):
         raw(rows=[["a"]]),
         raw(type="image", src="javascript:alert(1)"),
         raw(type="image", src="http://localhost/a.png"),
-        raw(type="image", src="data:image/png;base64," + "A" * MAX_SRC),
+        raw(type="image", src="data:image/png;base64," + "A" * MAX_HELD_SRC),
         raw(type="image", width=33),
         raw(width=50),
         raw(src="https://example.com/a.png"),

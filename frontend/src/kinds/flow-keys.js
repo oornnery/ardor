@@ -35,7 +35,7 @@ function flowLinkShow(el) {
   flowPortEl(el, to.id, to.port)?.classList.add("hot");
   const from = UI.flow.portAt(el, src, src.outputs.indexOf(sp), src.outputs.length, true);
   UI.flow.ghost(el, from, UI.flow.portAt(el, dst, dst.inputs.indexOf(to.port), dst.inputs.length, false));
-  UI.flow.say(el, `Target ${i + 1} of ${cands.length}: ${dst.title}. Enter links, Tab switches, Esc cancels`);
+  UI.flow.say(el, UI.t("flow.target", { at: i + 1, total: cands.length, title: dst.title }));
 }
 
 function flowLinkStart(el, id) {
@@ -48,7 +48,7 @@ function flowLinkStart(el, id) {
       const edge = { source: id, source_port: sp, target: n.id, target_port: port };
       if (sp && !UI.flow.linkError(el._m, edge)) cands.push({ id: n.id, port });
     }
-  if (!cands.length) return UI.flow.say(el, `${src.title} has no possible target`);
+  if (!cands.length) return UI.flow.say(el, UI.t("flow.no_target", { title: src.title }));
   el._link = { id, sp, cands, i: 0 };
   flowLinkShow(el);
 }
@@ -59,7 +59,7 @@ function flowLinkEnd(el, confirm) {
   for (const p of el._stage.querySelectorAll(".ui-flow-port.hot")) p.classList.remove("hot");
   UI.flow.ghost(el);
   if (confirm) UI.flow.addEdge(el, id, sp, cands[i].id, cands[i].port);
-  else UI.flow.say(el, "Link cancelled");
+  else UI.flow.say(el, UI.t("flow.link_cancelled"));
   el._cards.get(id)?.focus({ preventScroll: true });
 }
 

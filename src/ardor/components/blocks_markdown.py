@@ -3,7 +3,8 @@
 Task is `- [x]`, callout is `> [!NOTE]`, a toggle is `<details>` with a `<summary>` and its blocks, a table is a GFM
 table (a table without a header gets an empty header row), an image is `![caption](src)`. Page links are `[[id]]` and
 mentions `@name`. Columns are `<!-- columns -->`, `<!-- column -->` between the columns and `<!-- /columns -->`:
-comments that markdown shows as nothing and `markdown_to_blocks` reads back. File, audio, video and bookmark blocks
+comments that markdown shows as nothing and `markdown_to_blocks` reads back. A synced block is written as its source
+content (once at each place, nothing marks it) and reads back as plain blocks. File, audio, video and bookmark blocks
 are links, an equation is `$$ tex $$` (only the equation comes back as a block). Text colours and image widths are
 lost.
 """
@@ -11,7 +12,7 @@ lost.
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import replace
 from typing import Any, cast
 
@@ -74,10 +75,19 @@ def _text(b: Block, runs: dict[int, int]) -> str:
     return f"{pad}{'- [x] ' if b.checked else _PREFIX.get(b.type, '')}{text}"
 
 
-def _emit(kids: dict[str, list[Block]], parent: str, out: list[tuple[str, str]], col: int | None = None) -> None:
+def _emit(
+    kids: dict[str, list[Block]],
+    parent: str,
+    out: list[tuple[str, str]],
+    held: dict[str, Block],
+    col: int | None = None,
+) -> None:
     runs: dict[int, int] = {}
-    for b in kids.get(parent, ()):
-        if col is not None and b.col != col:
+    for item in kids.get(parent, ()):
+        if col is not None and item.col != col:
+            continue
+        b = held.get(item.ref) if item.type == "synced" else item  # a synced block gives way to its source
+        if b is None:
             continue
         if b.type != "number":
             runs = {}
@@ -85,23 +95,27 @@ def _emit(kids: dict[str, list[Block]], parent: str, out: list[tuple[str, str]],
             out.append(
                 ("toggle", f"<details{' open' if b.open else ''}>\n<summary>{inline_to_markdown(b.text)}</summary>")
             )
-            _emit(kids, b.id, out)
+            _emit(kids, b.id, out, held)
             out.append(("toggle", "</details>"))
         elif b.type == "columns":
             out.append(("columns", COLUMNS_OPEN))
             for n in range(b.cols):
                 if n:
                     out.append(("columns", COLUMN_NEXT))
-                _emit(kids, b.id, out, n)
+                _emit(kids, b.id, out, held, n)
             out.append(("columns", COLUMNS_CLOSE))
         else:
             out.append((b.type, _text(b, runs)))
 
 
-def blocks_to_markdown(blocks: Iterable[Block]) -> str:
-    """The document as markdown (task, callout, toggle, table, image and columns forms; see the module doc)."""
+def blocks_to_markdown(blocks: Iterable[Block], sources: Mapping[str, Iterable[Block]] | None = None) -> str:
+    """The document as markdown (task, callout, toggle, table, image and columns forms; see the module doc).
+    `sources` are the blocks of other documents that synced blocks point at (as given to `BlockEditor`)."""
+    items = tuple(blocks)
+    extra = tuple(b for part in (sources or {}).values() for b in part)
+    held = {b.id: b for b in (*items, *extra)}
     pieces: list[tuple[str, str]] = []
-    _emit(children(tuple(blocks)), "", pieces)
+    _emit(children((*items, *(b for b in extra if b.parent))), "", pieces, held)
     out, prev = "", ""
     for kind, text in pieces:
         out += (("\n" if kind in LISTS and kind == prev else "\n\n") if out else "") + text

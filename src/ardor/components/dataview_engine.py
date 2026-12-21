@@ -1,5 +1,6 @@
 """The data engine of `DataView`, for an app that wants the rows without a view: read, search, filter, sort, group,
-roll up, compute formulas, and CSV in and out. Nothing here draws or opens a window.
+roll up, add up for a chart (`aggregate_records`), compute formulas, and CSV in and out. Nothing here draws or opens
+a window.
 
 `read_records` turns rows into `Record`s with the rollups and formulas computed; `apply_query` is what every view
 shows of them. The other names are the pieces: `group_records`, `rollup_values`, `evaluate_formula`,
@@ -11,6 +12,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from datetime import date
 
+from .dataview_aggregate import Aggregation, Category, aggregate_records
 from .dataview_csv import csv_to_records, records_to_csv
 from .dataview_fields import DataField, check_fields
 from .dataview_filter_tree import filters_from_wire, filters_to_wire
@@ -37,7 +39,10 @@ def apply_query(
 
 
 __all__ = [
+    "Aggregation",
+    "Category",
     "Record",
+    "aggregate_records",
     "apply_query",
     "csv_to_records",
     "evaluate_formula",

@@ -4,26 +4,32 @@
 
 const BLOCKS_BAR_GAP = 8; // px between the bar and the selection
 const BLOCKS_BAR_ACTIONS = [
-  ["bold", "B", "Bold (Ctrl+B)", "b"],
-  ["italic", "I", "Italic (Ctrl+I)", "i"],
-  ["strike", "S", "Strikethrough", "s"],
-  ["code", "</>", "Code (Ctrl+E)", "e"],
-  ["color", "A", "Text colour"],
-  ["link", "Link", "Link (Ctrl+K)"],
+  ["bold", "B", "format.bold", "b"],
+  ["italic", "I", "format.italic", "i"],
+  ["strike", "S", "format.strike", "s"],
+  ["code", "</>", "format.code", "e"],
+  ["color", "A", "format.colour"],
+  ["link", "format.link_text", "format.link"],
 ];
-const BLOCKS_TONE_NAMES = { muted: "Gray", destructive: "Red", success: "Green", warning: "Yellow", info: "Blue" };
+const BLOCKS_TONE_NAMES = UI.tmap({
+  muted: "blocks.tone.muted",
+  destructive: "blocks.tone.destructive",
+  success: "blocks.tone.success",
+  warning: "blocks.tone.warning",
+  info: "blocks.tone.info",
+});
 
 function blocksBarInit(el) {
   const panel = UI.h("div", "ui-menu ui-blocks-bar");
   panel.setAttribute("popover", "manual");
   panel.setAttribute("role", "toolbar");
-  panel.setAttribute("aria-label", "Text formatting");
+  panel.setAttribute("aria-label", UI.t("blocks.format"));
   const keep = (btn) => btn.addEventListener("pointerdown", (ev) => ev.preventDefault()); // keeps the text selection
   const buttons = BLOCKS_BAR_ACTIONS.map(([name, label, tip]) => {
-    const btn = UI.h("button", `ui-button ghost sm ui-blocks-bar-${name}`, label);
+    const btn = UI.h("button", `ui-button ghost sm ui-blocks-bar-${name}`, UI.t(label));
     btn.type = "button";
-    btn.title = tip;
-    btn.setAttribute("aria-label", tip);
+    btn.title = UI.t(tip);
+    btn.setAttribute("aria-label", UI.t(tip));
     keep(btn);
     btn.addEventListener("click", () => blocksBarAct(el, name));
     return btn;
@@ -31,14 +37,14 @@ function blocksBarInit(el) {
   const swatches = ["", ...BLOCKS_TONES].map((tone) => {
     const btn = UI.h("button", `ui-blocks-swatch${tone ? ` t-${tone}` : ""}`, tone ? "A" : "×");
     btn.type = "button";
-    btn.setAttribute("aria-label", tone ? BLOCKS_TONE_NAMES[tone] : "Default colour");
+    btn.setAttribute("aria-label", tone ? BLOCKS_TONE_NAMES[tone] : UI.t("blocks.color_default"));
     keep(btn);
     btn.addEventListener("click", () => blocksBarColor(el, tone));
     return btn;
   });
   const input = UI.h("input", "ui-blocks-bar-url");
   input.placeholder = "https://";
-  input.setAttribute("aria-label", "Link address");
+  input.setAttribute("aria-label", UI.t("blocks.link_address"));
   input.addEventListener("keydown", (ev) => blocksLinkKey(el, ev));
   panel.append(...buttons, ...swatches, input);
   panel.addEventListener("keydown", (ev) => blocksBarKey(el, ev));

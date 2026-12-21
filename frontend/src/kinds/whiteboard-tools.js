@@ -31,8 +31,8 @@ const wbUsed = (list) => list.reduce((n, s) => n + s.points.length, 0);
 
 const wbPointsWarn = () =>
   UI.toast({
-    text: "Board point limit reached",
-    description: "Erase strokes to draw more.",
+    text: UI.t("whiteboard.point_limit"),
+    description: UI.t("whiteboard.point_limit_hint"),
     tone: "warning",
   });
 

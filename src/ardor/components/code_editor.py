@@ -7,9 +7,11 @@ import posixpath
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from functools import wraps
+from types import MethodType
 from typing import Any
 
 from ..effects_page import PAGE_KEY_MAX, send
+from ..l10n import pick
 from ..tree import Node, bind
 from ._validate import Handler, _clean_handler
 from .form import _debounce
@@ -252,15 +254,17 @@ def _answering(fn: Callable[..., Any], key: str | int, what: str, convert: Calla
     A handler that raises answers nothing: the page gives up after its timeout."""
     if inspect.iscoroutinefunction(fn):
         raise TypeError(f"CodeEditor: on_{what} must be a plain function, not async")
+    func = getattr(fn, "__func__", fn)  # the session calls the function on the state it finds, as for any handler
 
-    @wraps(fn)
+    @wraps(func)
     def call(state: Any, request: tuple[int, CodePosition, str]) -> None:
         req_id, position, prefix = request
         args = (position, prefix) if what == "complete" else (position,)
-        result = convert(fn(state, *args))
+        result = convert(func(state, *args))
         send(key, "answer", {"id": req_id, "what": what, "result": result})
 
-    return call
+    instance = getattr(fn, "__self__", None)  # `doc.hover`: a bound method keeps its instance (a list item)
+    return call if instance is None else MethodType(call, instance)
 
 
 def _page_key(key: Any) -> str | int:
@@ -324,7 +328,8 @@ class CodeEditor(Node):
 
     A hook runs in the app's handler queue and its answer goes back through `send`; the page waits 1.5 seconds
     and then gives up on a slow one, so typing never waits, and an answer that arrives late is dropped. A hook
-    must be a plain function (not async) and must not raise: an error is reported like any handler error.
+    must be a plain function (not async) and must not raise: an error is reported like any handler error. A bound
+    method of an item (`doc.hover`) runs on that item, as `item.toggle` does elsewhere.
 
     Keys: the usual editor keys, Ctrl+F search, Ctrl+Z undo, Tab indents and Shift+Tab outdents. Tab is taken by
     the editor, so to leave it with the keyboard press Esc and then Tab within two seconds (CodeMirror's escape
@@ -357,7 +362,7 @@ class CodeEditor(Node):
         on_hover: Callable[..., Any] | None = None,
         on_complete: Callable[..., Any] | None = None,
         on_definition: Callable[..., Any] | None = None,
-        label: str = "Code editor",
+        label: str | None = None,
         **props: Any,
     ) -> None:
         if target is not None and value is not None:
@@ -379,7 +384,7 @@ class CodeEditor(Node):
             placeholder=placeholder,
             debounce=_debounce(debounce),
             diagnostics=_diagnostics(diagnostics) or None,
-            label=str(label),
+            label=str(pick(label, "code_editor.label")),
             **props,
         )
         if not readonly:

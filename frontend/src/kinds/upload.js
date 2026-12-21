@@ -13,10 +13,10 @@ async function webReadSend(el, files) {
   const list = files.slice(0, WEB_READ_FILES);
   const fail = (text) => UI.toast({ text, tone: "destructive" });
   const ask = await UI.transport.upload("begin", { node, files: list.map(({ name, size }) => ({ name, size })) });
-  if (!ask.ok) return fail(ask.error || "Could not read the files");
+  if (!ask.ok) return fail(ask.error || UI.t("upload.read_failed"));
   const cancel = (error) => {
     UI.transport.upload("cancel", { node, ids: ask.ids });
-    fail(error || "Upload failed");
+    fail(error || UI.t("upload.failed"));
   };
   for (const [i, file] of list.entries()) {
     for (let at = 0, seq = 0; at < file.size; at += WEB_READ_CHUNK, seq++) {
@@ -28,7 +28,7 @@ async function webReadSend(el, files) {
     }
   }
   const done = await UI.transport.upload("done", { node, ids: ask.ids });
-  if (!done.ok) fail(done.error || "Upload failed");
+  if (!done.ok) fail(done.error || UI.t("upload.failed"));
 }
 
 /** The browser's own picker, for the click that native mode answers with a dialog. */

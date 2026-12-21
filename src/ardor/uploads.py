@@ -10,17 +10,21 @@ The browser never tells Python a path, so with `read=True` the page sends the fi
 
 Everything is checked here: ids exist only for a pick Python agreed to, chunks come in order and never past the
 declared size, a file is at most `max_read` and a session keeps at most `MAX_SESSION_BYTES`, and the name is
-reduced to a safe basename inside a random folder. The temp folder goes away with the transport.
+reduced to a safe basename inside a random folder. A pick that stops coming is forgotten after `PENDING_MINUTES`; a
+delivered file stays until the app calls `release_upload(path)` (or the input refuses it), which deletes it and gives
+its bytes back to the quota. The temp folder goes away with the transport.
 """
 
 from __future__ import annotations
 
 import json
+import os
 import re
 import secrets
 import shutil
 import tempfile
 import threading
+import time
 from dataclasses import dataclass
 from http import HTTPStatus
 from pathlib import Path
@@ -34,11 +38,16 @@ if TYPE_CHECKING:
 MAX_READ = 5_000_000  # default `max_read`: bytes of one file
 MAX_READ_CEILING = 100_000_000  # the most an app may ask for in `max_read`
 MAX_SESSION_BYTES = 500_000_000  # bytes kept by one session; they go away when it ends
+PENDING_MINUTES = 30  # a pick with no chunk for this long is forgotten and its bytes go back to the quota
 MAX_FILES = 10  # files in one pick (the same limit as `ChatInput`)
 CHUNK = 512 * 1024  # bytes the page sends at a time; under `MAX_BODY` of the web transport
 MAX_NAME = 120
 _FORBIDDEN = re.compile(r"[\x00-\x1f\x7f/\\:*?\"<>|]")
 _READ_KINDS = {"file-upload", "file-drop", "chat-input"}
+
+
+def _now() -> float:
+    return time.monotonic()
 
 
 class UploadError(Exception):
@@ -75,6 +84,7 @@ class _Pending:
     path: Path
     seq: int = 0  # the next chunk expected
     received: int = 0
+    touched: float = 0.0  # when it began, or when its last chunk came
 
 
 class Uploads:
@@ -84,6 +94,7 @@ class Uploads:
         self._lock = threading.Lock()
         self._dir: tempfile.TemporaryDirectory[str] | None = None
         self._pending: dict[str, _Pending] = {}
+        self._delivered: dict[Path, int] = {}  # received files the handler has, by real path, with their size
         self._total = 0  # bytes reserved or kept
 
     def close(self) -> None:
@@ -92,6 +103,7 @@ class Uploads:
                 self._dir.cleanup()
                 self._dir = None
             self._pending.clear()
+            self._delivered.clear()
             self._total = 0
 
     # ------------------------------------------------------------ the steps
@@ -128,6 +140,7 @@ class Uploads:
                 raise UploadError(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, f"larger than {_size_text(limit)}")
             asked.append((safe_name(item.get("name")), size))
         with self._lock:
+            self._expire()
             if self._total + sum(size for _, size in asked) > MAX_SESSION_BYTES:
                 raise UploadError(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, "too many files received in this session")
             if self._dir is None:
@@ -139,7 +152,7 @@ class Uploads:
                 path = folder / name
                 path.touch()
                 ids.append(secrets.token_urlsafe(16))
-                self._pending[ids[-1]] = _Pending(node, size, path)
+                self._pending[ids[-1]] = _Pending(node, size, path, touched=_now())
                 self._total += size
             return ids
 
@@ -155,6 +168,7 @@ class Uploads:
                 out.write(data)
             item.seq += 1
             item.received += len(data)
+            item.touched = _now()
 
     def _finish(self, node: int, ids: list[str]) -> list[str]:
         if not 0 < len(ids) <= MAX_FILES:
@@ -167,13 +181,40 @@ class Uploads:
                         self._forget(upload)
                 raise UploadError(HTTPStatus.BAD_REQUEST, "upload incomplete")
             for upload in ids:
-                del self._pending[upload]  # delivered once: the ids are spent, the files stay until the end
-            return [str(i.path) for i in items if i]
+                del self._pending[upload]  # delivered once: the ids are spent, the files stay until released or the end
+            kept = [i for i in items if i]
+            self._delivered.update({i.path.resolve(): i.size for i in kept})
+            return [str(i.path) for i in kept]
+
+    def owned(self, path: str | os.PathLike[str]) -> Path:
+        """The real path of a file this run delivered and nobody released; `ValueError` for any other."""
+        target = Path(path).expanduser().resolve()
+        with self._lock:
+            known = target in self._delivered
+        if not known:
+            raise ValueError(
+                f"release_upload: {os.fspath(path)!r:.80} is not a file received in this run (or it is gone)"
+            )
+        return target
+
+    def release(self, target: Path) -> None:
+        """Delete a delivered file and give its bytes back; releasing twice does nothing the second time."""
+        with self._lock:
+            size = self._delivered.pop(target, None)
+            if size is not None:
+                self._total -= size
+                shutil.rmtree(target.parent, ignore_errors=True)
 
     def _discard(self, ids: list[str]) -> None:
         with self._lock:
             for upload in ids:
                 self._forget(upload)
+
+    def _expire(self) -> None:
+        """Forget the picks that stopped coming. Call with the lock held; there is no timer: `begin` looks."""
+        limit = _now() - PENDING_MINUTES * 60
+        for upload in [u for u, item in self._pending.items() if item.touched < limit]:
+            self._forget(upload)
 
     def _forget(self, upload: str) -> None:
         """Drop a pending file and give its bytes back. Call with the lock held."""

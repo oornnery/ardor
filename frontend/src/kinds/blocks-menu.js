@@ -115,7 +115,10 @@ function blocksMenuCheck(el, t, b) {
   }
   const keep = el._menu?.id === b.id && el._menu.sig === sig ? el._menu.active : 0;
   el._menu = { id: b.id, t, items, hit, sig, active: Math.min(keep, items.length - 1) };
-  el._panel.setAttribute("aria-label", { type: "Block types", page: "Pages", mention: "People and items" }[hit.kind]);
+  el._panel.setAttribute(
+    "aria-label",
+    UI.t({ type: "blocks.menu_types", page: "blocks.menu_pages", mention: "blocks.menu_mentions" }[hit.kind]),
+  );
   blocksMenuDraw(el);
   if (!el._panel.matches(":popover-open")) el._panel.showPopover();
   positionPanel(el._panel, t, { side: "bottom", align: "start" });
@@ -207,7 +210,7 @@ function blocksMenuKeyup(el, t, ev) {
 function blocksInsertRef(el, t, hit, item) {
   const kind = hit.kind;
   const label = item.label.replace(/[\][]/g, "").slice(0, 500);
-  if (!BLOCKS_REF.test(item.key)) return blocksSay(el, "This item cannot be linked.");
+  if (!BLOCKS_REF.test(item.key)) return blocksSay(el, UI.t("blocks.cannot_link"));
   const node = blocksMark(kind, item.key);
   node.append(label);
   const end = getSelection().getRangeAt(0);

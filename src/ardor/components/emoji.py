@@ -6,6 +6,7 @@ from collections.abc import Iterable
 from typing import Any
 
 from ..icons import icon_svg
+from ..l10n import pick, t
 from ..tree import Node, bind
 from ._validate import Handler, _clean_handler
 from .emoji_data import CATEGORIES, EMOJI
@@ -55,7 +56,7 @@ class EmojiPicker(Popover):
         *,
         on_pick: Handler | None = None,
         recent: Iterable[str] = (),
-        trigger_text: str = "Pick an emoji",
+        trigger_text: str | None = None,
         variant: str = "outline",
         size: str = "md",
         **props: Any,
@@ -65,7 +66,8 @@ class EmojiPicker(Popover):
         seen = tuple(dict.fromkeys(check_emoji(e) for e in recent))
         if len(seen) > MAX_RECENT:
             raise ValueError(f"EmojiPicker: up to {MAX_RECENT} recent emoji")
-        panel = _Panel(current, seen, label=f"{trigger_text}: choose an emoji")
+        trigger_text = pick(trigger_text, "emoji.pick")
+        panel = _Panel(current, seen, label=t("emoji.panel_label", text=trigger_text))
         if on_pick:
             panel.on("pick", on_pick, clean=check_emoji)
         else:

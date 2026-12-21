@@ -21,6 +21,7 @@ import secrets
 import threading
 import time
 import webbrowser
+from collections.abc import Callable
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -28,7 +29,7 @@ from socketserver import TCPServer
 from typing import TYPE_CHECKING, Any
 from urllib.parse import parse_qs, urlencode, urlparse
 
-from .. import media, reload, vendor
+from .. import desktop, media, reload, vendor
 from ..session import Session
 from ..uploads import UploadError, Uploads
 
@@ -91,6 +92,12 @@ class WebTransport:
 
     def open_path(self, path: str, *, reveal: bool) -> None:
         """In the browser the server opens nothing on the machine of whoever is viewing the page."""
+
+    def notify(self, session: Session, note: desktop.Notice, on_click: Callable[..., Any] | None) -> None:
+        desktop.page_notice(session, note, on_click)  # the browser's Notification API, a toast if it refuses
+
+    def set_tray(self, session: Session, tray: desktop.Tray, items: tuple[desktop.TrayEntry, ...]) -> None:
+        desktop.tray_unavailable(session, desktop.TRAY_WEB)
 
     def open_window(self, session: Session, name: str, options: dict[str, Any]) -> WebTransport:
         # shortcut: --web serves one tab; another window would need a Session per tab (see "Future plans")
@@ -235,7 +242,7 @@ def _handler(session: Session, transport: WebTransport, token: str) -> type[Base
                 if partial:
                     self.send_header("Content-Range", f"bytes {start}-{start + length - 1}/{size}")
                 self.send_header("Accept-Ranges", "bytes")  # the player seeks with Range
-                self.send_header("Content-Type", mimetypes.guess_type(file.name)[0] or "application/octet-stream")
+                self.send_header("Content-Type", _content_type(file.name))
                 self.send_header("Content-Length", str(length))
                 self.send_header("Cache-Control", "no-store")
                 self.send_header("X-Content-Type-Options", "nosniff")
@@ -260,7 +267,7 @@ def _handler(session: Session, transport: WebTransport, token: str) -> type[Base
                 return
             data = file.read_bytes()
             self.send_response(HTTPStatus.OK)
-            self.send_header("Content-Type", mimetypes.guess_type(file.name)[0] or "application/octet-stream")
+            self.send_header("Content-Type", _content_type(file.name))
             self.send_header("Content-Length", str(len(data)))
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
@@ -278,6 +285,14 @@ class _Server(ThreadingHTTPServer):
         """Skip `HTTPServer`'s `socket.getfqdn`: on macOS the reverse lookup of 127.0.0.1 delays startup by seconds."""
         TCPServer.server_bind(self)
         self.server_name, self.server_port = str(self.server_address[0]), self.server_address[1]
+
+
+# the Windows registry may call scripts text/plain, and a browser refuses to run a module served like that
+SCRIPT_TYPES = {".js": "text/javascript", ".mjs": "text/javascript"}
+
+
+def _content_type(name: str) -> str:
+    return SCRIPT_TYPES.get(Path(name).suffix.lower()) or mimetypes.guess_type(name)[0] or "application/octet-stream"
 
 
 def run_web(app: App[Any], *, port: int = 0, smoke: float | None = None, headless: bool = False) -> State:

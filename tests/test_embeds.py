@@ -134,6 +134,7 @@ def test_mount_tells_the_page_where_each_extra_lives():
         "leaflet": "vendor/leaflet",
         "xterm": "vendor/xterm",
         "codemirror": "vendor/codemirror",
+        "pdfjs": "vendor/pdfjs",
     }
 
 

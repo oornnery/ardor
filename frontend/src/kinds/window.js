@@ -2,9 +2,9 @@
 // the children and the window buttons stay outside it, so the click does not become a drag.
 
 const TITLEBAR_BUTTONS = [
-  ["minimize", "Minimize"],
-  ["maximize", "Maximize"],
-  ["close", "Close"],
+  ["minimize", "window.minimize"],
+  ["maximize", "window.maximize"],
+  ["close", "common.close"],
 ];
 
 UI.kind("titlebar", {
@@ -34,8 +34,8 @@ function titlebarControls(el, p) {
   for (const [action, label] of TITLEBAR_BUTTONS) {
     const button = UI.h("button", `ui-titlebar-button ${action}`);
     button.type = "button";
-    button.setAttribute("aria-label", label);
-    button.title = label;
+    button.setAttribute("aria-label", UI.t(label));
+    button.title = UI.t(label);
     button.append(UI.icon(p[`icon_${action}`], 14));
     button.addEventListener("click", () => UI.emit(el._node.id, "window", action));
     if (action === "maximize") button._icons = [p.icon_maximize, p.icon_restore];
@@ -51,7 +51,7 @@ function syncMaximized() {
   for (const button of document.querySelectorAll(".ui-titlebar-button.maximize")) {
     if (button._full === full) continue;
     button._full = full;
-    const label = full ? "Restore" : "Maximize";
+    const label = UI.t(full ? "window.restore" : "window.maximize");
     button.setAttribute("aria-label", label);
     button.title = label;
     button.replaceChildren(UI.icon(button._icons[full ? 1 : 0], 14));

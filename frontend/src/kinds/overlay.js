@@ -12,7 +12,7 @@ function applyModalText(el, p) {
     el.removeAttribute("aria-label");
   } else {
     el.removeAttribute("aria-labelledby");
-    el.setAttribute("aria-label", el.classList.contains("ui-sheet") ? "Panel" : "Dialog");
+    el.setAttribute("aria-label", el.classList.contains("ui-sheet") ? UI.t("overlay.panel") : UI.t("overlay.dialog"));
   }
 }
 
@@ -26,7 +26,7 @@ function buildModalHeader(el, node) {
   titles.append(title, desc);
   const close = UI.glyph("button", "ui-modal-close", "x");
   close.type = "button";
-  close.setAttribute("aria-label", "Close");
+  close.setAttribute("aria-label", UI.t("common.close"));
   close.addEventListener("click", () => el.close("close"));
   head.append(titles, close);
   el._title = title;

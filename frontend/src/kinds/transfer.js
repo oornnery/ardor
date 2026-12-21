@@ -28,7 +28,7 @@ function uploadPaint(el, p) {
         const remove = UI.glyph("button", "ui-button ghost icon-only sm ui-file-upload-remove", "x", 14);
         remove.type = "button";
         remove.disabled = !!p.disabled;
-        remove.setAttribute("aria-label", `Remove ${file.name}`);
+        remove.setAttribute("aria-label", UI.t("common.remove_item", { label: file.name }));
         remove.addEventListener("click", () => {
           UI.emit(el._node.id, "remove", index);
           el._pick.focus();
@@ -70,7 +70,7 @@ UI.kind("file-upload", {
     el._icon = UI.h("span", "ui-file-upload-icon");
     el._title = UI.h("span", "ui-file-upload-title");
     el._desc = UI.h("span", "ui-file-upload-desc");
-    el._pick = UI.h("button", "ui-button outline sm", "Choose");
+    el._pick = UI.h("button", "ui-button outline sm", UI.t("transfer.choose"));
     el._pick.type = "button";
     zone.append(el._icon, el._title, el._desc, el._pick);
     zone.addEventListener("click", () => {
@@ -197,7 +197,7 @@ function transferPanel(el, side) {
   const search = UI.h("div", "ui-input ui-transfer-search");
   const field = UI.h("input", "ui-input-control");
   field.type = "search";
-  field.placeholder = "Search";
+  field.placeholder = UI.t("common.search");
   field.addEventListener("input", () => {
     el._q[side] = field.value;
     transferPaint(el);
@@ -246,18 +246,18 @@ function transferPaint(el) {
     panel.box.setAttribute("aria-label", p.titles[side]);
     panel.list.setAttribute("aria-label", p.titles[side]);
     panel.title.textContent = p.titles[side];
-    panel.count.textContent = `${marked.size} of ${items.length}`;
+    panel.count.textContent = UI.t("common.n_of", { n: marked.size, total: items.length });
     panel.all.checked = !!visible.length && on === visible.length;
     panel.all.indeterminate = on > 0 && on < visible.length;
     panel.all.disabled = off || !visible.length;
-    panel.all.setAttribute("aria-label", `Check all in ${p.titles[side]}`);
+    panel.all.setAttribute("aria-label", UI.t("transfer.check_all", { title: p.titles[side] }));
     panel.search.hidden = !p.searchable;
     panel.field.disabled = off;
-    panel.field.setAttribute("aria-label", `Search in ${p.titles[side]}`);
+    panel.field.setAttribute("aria-label", UI.t("transfer.search_in", { title: p.titles[side] }));
     panel.list.replaceChildren(
       ...(visible.length
         ? visible.map((o) => transferItem(el, side, o, formSame(o.value, tabbable)))
-        : [UI.h("p", "ui-transfer-empty", items.length ? "Nothing found" : "Empty")]),
+        : [UI.h("p", "ui-transfer-empty", items.length ? UI.t("transfer.nothing_found") : UI.t("transfer.empty"))]),
     );
   }
   if (held) transferRefocus(el, held.side, held);
@@ -268,10 +268,10 @@ function transferButtons(el, sides, p, off) {
   const [from0, from1] = [TL_AVAILABLE, TL_CHOSEN];
   const visible = (side) => transferVisible(sides[side], el._q[side]).map((o) => o.value);
   const rules = [
-    [el._btns.allRight, `Move all to ${p.titles[1]}`, visible(from0).length],
-    [el._btns.right, `Move checked to ${p.titles[1]}`, transferMarked(el, from0).length],
-    [el._btns.left, `Move checked to ${p.titles[0]}`, transferMarked(el, from1).length],
-    [el._btns.allLeft, `Move all to ${p.titles[0]}`, visible(from1).length],
+    [el._btns.allRight, UI.t("transfer.all_to", { title: p.titles[1] }), visible(from0).length],
+    [el._btns.right, UI.t("transfer.checked_to", { title: p.titles[1] }), transferMarked(el, from0).length],
+    [el._btns.left, UI.t("transfer.checked_to", { title: p.titles[0] }), transferMarked(el, from1).length],
+    [el._btns.allLeft, UI.t("transfer.all_to", { title: p.titles[0] }), visible(from1).length],
   ];
   for (const [btn, label, count] of rules) {
     btn.disabled = off || !count;

@@ -8,8 +8,9 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Literal
 
-from ..effects import deliver, open_file, toast
+from ..effects import _discard, deliver, open_file, toast
 from ..icons import icon_svg
+from ..l10n import format_datetime, pick, t
 from ..tree import Node
 from ..uploads import MAX_READ, read_props
 from .content import AlertTone
@@ -64,14 +65,14 @@ class Banner(Node):
         tone: AlertTone = "default",
         icon: str | None = None,
         on_close: Handler | None = None,
-        close_label: str = "Close alert",
+        close_label: str | None = None,
         **props: Any,
     ) -> None:
         super().__init__(
             text=text,
             tone=tone,
             icon=icon_svg(icon) if icon else None,
-            close_label=close_label,
+            close_label=pick(close_label, "alert.close"),
             **props,
         )
         self.on("close", on_close)
@@ -108,27 +109,23 @@ class DescriptionList(Node):
 _MINUTE, _HOUR, _DAY = 60, 3600, 86400
 
 
-def _unit(n: int, one: str, many: str) -> str:
-    return f"{n} {one if n == 1 else many}"
-
-
 def relative_text(when: datetime, now: datetime) -> str:
-    """ "3 min ago", "in 2 days", "now": the text for the distance between the two dates."""
+    """ "3 min ago", "in 2 days", "now": the text for the distance between the two dates, in the app's language."""
     seconds = int((now - when).total_seconds())
     span = abs(seconds)
     if span < _MINUTE:
-        return "now"
+        return t("relative.now")
     if span < _HOUR:
-        label = f"{span // _MINUTE} min"
+        label = t("relative.minutes", count=span // _MINUTE)
     elif span < _DAY:
-        label = f"{span // _HOUR} h"
+        label = t("relative.hours", count=span // _HOUR)
     elif span < 30 * _DAY:
-        label = _unit(span // _DAY, "day", "days")
+        label = t("relative.days", count=span // _DAY)
     elif span < 365 * _DAY:
-        label = _unit(span // (30 * _DAY), "month", "months")
+        label = t("relative.months", count=span // (30 * _DAY))
     else:
-        label = _unit(span // (365 * _DAY), "year", "years")
-    return f"{label} ago" if seconds > 0 else f"in {label}"
+        label = t("relative.years", count=span // (365 * _DAY))
+    return t("relative.ago" if seconds > 0 else "relative.in", span=label)
 
 
 class RelativeTime(Node):
@@ -142,7 +139,7 @@ class RelativeTime(Node):
 
     def __init__(self, when: datetime, *, now: datetime | None = None, **props: Any) -> None:
         text = relative_text(when, now or datetime.now(when.tzinfo))
-        super().__init__(text=text, datetime=when.isoformat(), full=when.strftime("%d/%m/%Y %H:%M"), **props)
+        super().__init__(text=text, datetime=when.isoformat(), full=format_datetime(when), **props)
 
 
 # ---------------------------------------------------------------- FileDrop
@@ -168,7 +165,7 @@ class FileDrop(Node):
         self,
         *,
         on_pick: Handler,
-        title: str = "Choose files",
+        title: str | None = None,
         description: str | None = None,
         icon: str = "upload",
         types: tuple[str, ...] = (),
@@ -180,7 +177,7 @@ class FileDrop(Node):
     ) -> None:
         extensions = ",".join(sorted(_suffixes(types)))
         super().__init__(
-            title=title,
+            title=pick(title, "filedrop.title"),
             description=description,
             icon=icon_svg(icon),
             disabled=disabled,
@@ -192,15 +189,16 @@ class FileDrop(Node):
             open_file(on_pick, types=types, multiple=multiple)
 
         def dropped(state: Any, names: Any) -> None:
-            if disabled:
-                return
-            paths = _accepted(names, types)
-            if not paths:
-                toast("No file accepted", description=_wanted(types))
+            names = names if isinstance(names, (list, tuple)) else ()
+            paths = [] if disabled else _accepted(names, types)
+            if not disabled and not paths:
+                toast(t("filedrop.none_accepted"), description=_wanted(types))
             elif len(paths) > 1 and not multiple:
-                toast("Drop a single file")
-            else:
+                toast(t("filedrop.single"))
+                paths = []
+            elif paths:
                 deliver(on_pick, tuple(paths))
+            _discard(n for n in names if n not in paths)  # what was received and not delivered
 
         self.on("click", open_dialog)
         self.on("drop", dropped)  # the page never sends `drop`: the native transport calls it, with the real path
@@ -213,7 +211,7 @@ def _suffixes(types: tuple[str, ...]) -> set[str]:
 
 
 def _wanted(types: tuple[str, ...]) -> str | None:
-    return f"Accepted types: {', '.join(sorted(_suffixes(types)))}" if _suffixes(types) else None
+    return t("filedrop.types", types=", ".join(sorted(_suffixes(types)))) if _suffixes(types) else None
 
 
 def _accepted(names: Any, types: tuple[str, ...]) -> list[str]:

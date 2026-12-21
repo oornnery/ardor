@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any, Literal
 
 from ..icons import icon_svg
+from ..l10n import pick
 from ..tree import Node, bind
 from ._validate import Handler, _clean_handler
 from .form import _debounce
@@ -81,7 +82,7 @@ class MarkdownEditor(Node):
         height: float | str | None = None,
         toolbar: bool = True,
         readonly: bool = False,
-        label: str = "Markdown editor",
+        label: str | None = None,
         debounce: int = 300,
         **props: Any,
     ) -> None:
@@ -98,7 +99,7 @@ class MarkdownEditor(Node):
             height=_css_length(height, "MarkdownEditor: height"),
             toolbar=bool(toolbar),
             readonly=bool(readonly),
-            label=label,
+            label=pick(label, "md.label"),
             debounce=_debounce(debounce),
             icons={name: icon_svg(icon) for name, icon in _ICONS.items()},
             **props,

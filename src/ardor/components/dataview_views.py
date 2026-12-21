@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from ..effects import confirm, deliver
+from ..l10n import t
 from ..tree import Node, Text
 from .board import Kanban, KanbanCard, KanbanColumn
 from .content import Badge, _image_src
@@ -44,6 +45,8 @@ class Ctx:
     on_add: Handler | None = None
     on_delete: Handler | None = None
     on_views: Handler | None = None
+    query: Any = None  # the `DataQuery` shown, and `write` takes a new one: the chart view filters through them
+    write: Handler | None = None
 
     def text(self, rec: Record, name: str) -> str:
         return self.fields[name].show(rec.values.get(name))
@@ -110,7 +113,11 @@ def ask_delete(handler: Handler) -> Handler:
             deliver(handler, keys)
         else:
             confirm(
-                f"Delete {len(keys)} rows? This cannot be undone.", handler, value=keys, destructive=True, yes="Delete"
+                t("dataview.delete_rows", count=len(keys)),
+                handler,
+                value=keys,
+                destructive=True,
+                yes=t("blocks.delete"),
             )
 
     return ask
@@ -189,14 +196,14 @@ def _board_change(move: Any, ids: dict[str, Any], values: dict[str, Any], field:
 # ---------------------------------------------------------------- list
 
 
-def _item(ctx: Ctx, rec: Record) -> Node:
+def row_item(ctx: Ctx, rec: Record) -> Node:
     picks = [n for n in ctx.shown_fields() if ctx.fields[n].type in ("select", "multiselect", "relation")]
     rest = [
         f"{ctx.fields[n].title}: {ctx.text(rec, n)}" for n in ctx.shown_fields() if n not in picks and ctx.text(rec, n)
     ]
     badges = [Badge(ctx.text(rec, n), tone="secondary") for n in picks if ctx.text(rec, n)]
     return Item(
-        title=ctx.text(rec, ctx.title) or "Untitled",
+        title=ctx.text(rec, ctx.title) or t("whiteboard.untitled"),
         description=" · ".join(rest) or None,
         actions=badges,
         size="sm",
@@ -227,7 +234,7 @@ def list_view(ctx: Ctx) -> Node:
             continue
         if label:
             parts.append(Text(f"{label} · {len(recs)}", muted=True, size="sm", weight="medium", key=f"head-{label}"))
-        parts.append(ItemGroup(*[_item(ctx, r) for r in recs], key=f"group-{label}"))
+        parts.append(ItemGroup(*[row_item(ctx, r) for r in recs], key=f"group-{label}"))
         if ctx.on_add:
             parts.append(new_button(ctx, {ctx.group: value} if ctx.group else {}, f"new-{label}"))
     return Column(*parts, gap=3, key="dv-list")
@@ -254,7 +261,7 @@ def gallery_view(ctx: Ctx) -> Node:
     items = [
         {
             "id": str(r.key),
-            "title": ctx.text(r, ctx.title) or "Untitled",
+            "title": ctx.text(r, ctx.title) or t("whiteboard.untitled"),
             "cover": _cover(ctx, r),
             "fields": [list(line) for line in ctx.lines(r)[:MAX_LINES]],
         }
@@ -272,7 +279,10 @@ def gallery_view(ctx: Ctx) -> Node:
 def calendar_view(ctx: Ctx) -> Node:
     field = ctx.fields[ctx.spec.date]
     dated = [r for r in ctx.recs if r.values.get(field.name) is not None]
-    events = tuple(CalendarEvent(str(r.key), ctx.text(r, ctx.title) or "Untitled", r.values[field.name]) for r in dated)
+    events = tuple(
+        CalendarEvent(str(r.key), ctx.text(r, ctx.title) or t("whiteboard.untitled"), r.values[field.name])
+        for r in dated
+    )
     ids = ctx.ids()
     movable = ctx.on_change if field.editable else None
     cal = EventCalendar(

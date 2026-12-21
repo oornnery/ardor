@@ -11,7 +11,7 @@ function formPaintTags(chips, values, disabled, onRemove) {
     x.type = "button";
     x.tabIndex = -1;
     x.disabled = disabled;
-    x.setAttribute("aria-label", `Remove ${tag}`);
+    x.setAttribute("aria-label", UI.t("common.remove_item", { label: tag }));
     x.addEventListener("click", (ev) => {
       ev.stopPropagation();
       onRemove(i);
@@ -38,7 +38,7 @@ UI.kind("tags", {
     input.id = id;
     input.placeholder = p.placeholder || "";
     input.disabled = !!p.disabled;
-    input.setAttribute("aria-label", p.label || p.placeholder || "Tags");
+    input.setAttribute("aria-label", p.label || p.placeholder || UI.t("tags.label"));
     box.append(chips, input);
     wrap.append(box);
     const help = UI.h("p", "ui-field-help");
@@ -129,7 +129,7 @@ UI.kind("colorpicker", {
     input.type = "color";
     input.value = colorHex(p.value) || "#000000";
     input.disabled = !!p.disabled;
-    input.setAttribute("aria-label", p.label ? `${p.label} (picker)` : "Color picker");
+    input.setAttribute("aria-label", p.label ? UI.t("color.picker_of", { label: p.label }) : UI.t("color.label"));
     const hex = UI.h("input", "ui-input-control ui-color-hex");
     hex.type = "text";
     hex.value = input.value;
@@ -137,7 +137,7 @@ UI.kind("colorpicker", {
     hex.spellcheck = false;
     hex.autocomplete = "off";
     hex.disabled = !!p.disabled;
-    hex.setAttribute("aria-label", p.label ? `${p.label} (hex)` : "Hex color");
+    hex.setAttribute("aria-label", p.label ? UI.t("color.hex_of", { label: p.label }) : UI.t("color.hex"));
     const wrap = formBox(node, input, "ui-color-box");
     input.parentElement.append(hex);
     wrap._hex = hex;
@@ -269,7 +269,7 @@ UI.kind("otp", {
       input.maxLength = 1;
       input.disabled = !!p.disabled;
       if (i === 0) input.id = `ui-control-${node.id}`;
-      input.setAttribute("aria-label", `Digit ${i + 1} of ${length}`);
+      input.setAttribute("aria-label", UI.t("otp.digit", { at: i + 1, total: length }));
       inputs.push(input);
       group.append(input);
     }
@@ -305,7 +305,7 @@ UI.kind("rating", {
     if (p.label) wrap.append(UI.label(p));
     const group = UI.h("div", "ui-rating");
     group.setAttribute("role", "radiogroup");
-    group.setAttribute("aria-label", p.label || "Rating");
+    group.setAttribute("aria-label", p.label || UI.t("rating.label"));
     const st = { value: Number(p.value) || 0 };
     const stars = [];
     const sync = () => {
@@ -326,7 +326,7 @@ UI.kind("rating", {
       star.type = "button";
       star.dataset.star = String(n);
       star.setAttribute("role", "radio");
-      star.setAttribute("aria-label", `${n} of ${max}`);
+      star.setAttribute("aria-label", UI.t("common.n_of", { n, total: max }));
       star.disabled = !!p.disabled;
       star.addEventListener("click", () => pick(n, true));
       stars.push(star);

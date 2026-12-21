@@ -6,29 +6,30 @@
 const BLOCKS_DEBOUNCE_MS = 300; // ms of typing pause before sending the blocks to Python
 const BLOCKS_INFLIGHT_MAX = 20; // sends without an echo kept (Python refusing does not make the list grow forever)
 const BLOCKS_FOCUSABLE = 'a[href],button,input,select,textarea,[tabindex],[contenteditable="true"]';
-const BLOCK_LABELS = {
-  paragraph: "Text",
-  h1: "Heading 1",
-  h2: "Heading 2",
-  h3: "Heading 3",
-  bullet: "Bulleted list",
-  number: "Numbered list",
-  todo: "To-do",
-  quote: "Quote",
-  code: "Code",
-  callout: "Callout",
-  divider: "Divider",
-  toggle: "Toggle",
-  table: "Table",
-  image: "Image",
-  columns: "Columns",
-  file: "File",
-  audio: "Audio",
-  video: "Video",
-  pdf: "PDF",
-  bookmark: "Bookmark",
-  equation: "Equation",
-};
+const BLOCK_LABELS = UI.tmap({
+  paragraph: "blocks.type.paragraph",
+  h1: "blocks.type.h1",
+  h2: "blocks.type.h2",
+  h3: "blocks.type.h3",
+  bullet: "blocks.type.bullet",
+  number: "blocks.type.number",
+  todo: "blocks.type.todo",
+  quote: "blocks.type.quote",
+  code: "blocks.type.code",
+  callout: "blocks.type.callout",
+  divider: "blocks.type.divider",
+  toggle: "blocks.type.toggle",
+  table: "blocks.type.table",
+  image: "blocks.type.image",
+  columns: "blocks.type.columns",
+  file: "blocks.type.file",
+  audio: "blocks.type.audio",
+  video: "blocks.type.video",
+  pdf: "blocks.type.pdf",
+  bookmark: "blocks.type.bookmark",
+  equation: "blocks.type.equation",
+  synced: "blocks.type.synced",
+});
 const BLOCK_LISTS = ["bullet", "number", "todo"];
 const BLOCKS_CONTAINERS = ["toggle", "columns"];
 // markdown shortcuts: what is in the block (and only that) becomes the type
@@ -69,6 +70,7 @@ const BLOCK_FIELDS = [
   "size",
   "description",
   "image",
+  "ref",
 ];
 const blocksKey = (list) => JSON.stringify(list.map((b) => BLOCK_FIELDS.map((k) => b[k])));
 // the fields of a block that only some types use, with their defaults and the type that owns them
@@ -85,8 +87,9 @@ const BLOCKS_OWN = {
   size: ["file", "pdf"],
   description: ["bookmark"],
   image: ["bookmark"],
+  ref: ["synced"],
 };
-const BLOCKS_ATOMS = ["image", "file", "pdf", "audio", "video", "bookmark"]; // blocks the cursor cannot type in
+const BLOCKS_ATOMS = ["image", "file", "pdf", "audio", "video", "bookmark", "synced"]; // blocks the cursor cannot type in
 const BLOCKS_DEFAULT = {
   checked: false,
   language: "",
@@ -100,6 +103,7 @@ const BLOCKS_DEFAULT = {
   size: 0,
   description: "",
   image: "",
+  ref: "",
 };
 const blocksFrom = (list) =>
   list.map((b) => ({
@@ -121,6 +125,7 @@ const blocksFrom = (list) =>
     size: b.size || 0,
     description: b.description || "",
     image: b.image || "",
+    ref: b.ref || "",
   }));
 const blocksSig = (b) => `${b.type}|${b.indent}|${b.cols}`;
 
@@ -146,21 +151,24 @@ function blocksSay(el, text) {
 /** Reached `max_blocks`? Warns through the aria-live region (whoever inserts a block checks before touching anything). */
 function blocksFull(el, more = 1) {
   const full = el._blocks.length + more > el._node.p.max_blocks;
-  if (full) blocksSay(el, `Block limit of ${el._node.p.max_blocks} reached.`);
+  if (full) blocksSay(el, UI.t("blocks.block_limit", { max: el._node.p.max_blocks }));
   return full;
 }
 
 /** Sends the whole list to Python; `now` skips the pause (structure change, leaving focus). */
 function blocksCommit(el, now = false) {
+  if (el._main) return blocksCommit(el._main, now); // an edit in a synced copy goes out through the main editor
+  blocksSyncedRefresh(el);
   clearTimeout(el._timer);
   const send = () => {
     el._timer = 0;
+    blocksSyncedSend(el);
     const key = blocksKey(el._blocks);
     if (key === el._sent) return; // the same content that already went (and was maybe refused): do not send again
     el._sent = key;
+    if (!blocksEmit(el)) return; // Python keeps the document it holds and sends nothing back
     if (el._inflight.at(-1) !== key) el._inflight.push(key);
     if (el._inflight.length > BLOCKS_INFLIGHT_MAX) el._inflight.shift();
-    blocksEmit(el);
   };
   if (now) send();
   else el._timer = setTimeout(send, BLOCKS_DEBOUNCE_MS);
@@ -176,9 +184,9 @@ function blocksMarker(el, b) {
   const box = UI.h("button", "ui-block-check");
   box.type = "button";
   box.setAttribute("role", "checkbox");
-  box.setAttribute("aria-label", "Done");
+  box.setAttribute("aria-label", UI.t("blocks.done"));
   box.append(UI.icon(UI.ICONS.check, 12));
-  box.disabled = !!el._node.p.readonly;
+  box.disabled = !!el._node.p.readonly && !el._synced;
   box.addEventListener("click", () => {
     const cur = el._blocks[blocksFind(el, box.closest(".ui-block").dataset.id)];
     cur.checked = !cur.checked;
@@ -191,17 +199,18 @@ function blocksMarker(el, b) {
 function blocksTextEl(el, b) {
   const p = el._node.p;
   const t = UI.h("div", `ui-block-text${b.type === "code" ? " ui-code" : ""}`);
-  t.contentEditable = p.readonly ? "false" : BLOCKS_RAW.includes(b.type) ? "plaintext-only" : "true";
+  const ro = p.readonly && !el._synced; // a synced copy is `readonly` for the structure, not for the text
+  t.contentEditable = ro ? "false" : BLOCKS_RAW.includes(b.type) ? "plaintext-only" : "true";
   t.setAttribute("role", "textbox");
   t.setAttribute("aria-label", BLOCK_LABELS[b.type]);
   if (b.type === "code") t.setAttribute("aria-multiline", "true");
-  if (p.readonly) t.setAttribute("aria-readonly", "true");
+  if (ro) t.setAttribute("aria-readonly", "true");
   t.spellcheck = b.type !== "code";
   t.dataset.ph = b.type === "paragraph" ? p.placeholder : BLOCK_LABELS[b.type];
   blocksFill(t, b);
   t.addEventListener("input", () => blocksInput(el, t));
-  t.addEventListener("keydown", (ev) => blocksKeydown(el, t, ev));
-  t.addEventListener("keyup", (ev) => blocksMenuKeyup(el, t, ev));
+  t.addEventListener("keydown", (ev) => (el._synced ? blocksSyncedKey(ev, t) : blocksKeydown(el, t, ev)));
+  t.addEventListener("keyup", (ev) => el._synced || blocksMenuKeyup(el, t, ev));
   t.addEventListener("paste", (ev) => blocksPaste(el, t, ev));
   t.addEventListener("blur", () => {
     const cur = el._blocks[blocksFind(el, b.id)];
@@ -213,7 +222,7 @@ function blocksTextEl(el, b) {
 function blocksHandles(el, root) {
   const add = UI.h("button", "ui-block-add");
   add.type = "button";
-  add.setAttribute("aria-label", "Insert block below");
+  add.setAttribute("aria-label", UI.t("blocks.insert_below"));
   add.append(UI.icon(el._node.p.plus_icon, 16));
   add.addEventListener("click", () => {
     if (blocksFull(el)) return;
@@ -226,10 +235,7 @@ function blocksHandles(el, root) {
   });
   const grip = UI.h("button", "ui-block-grip");
   grip.type = "button";
-  grip.setAttribute(
-    "aria-label",
-    "Block (Enter picks it and opens its menu; drag or arrows move it; Delete removes it)",
-  );
+  grip.setAttribute("aria-label", UI.t("blocks.block_help"));
   grip.append(UI.icon(el._node.p.grip_icon, 16));
   grip.addEventListener("pointerdown", (ev) => blocksDrag(el, root, ev));
   grip.addEventListener("click", (ev) => ev.detail === 0 && blocksGripClick(el, root, ev)); // Enter or Space on it
@@ -273,6 +279,7 @@ function blocksBuild(el, b) {
     root._focus = hr;
   } else if (b.type === "table") blocksTableBuild(el, root, b, body);
   else if (b.type === "image") blocksImageBuild(el, root, b, body);
+  else if (b.type === "synced") blocksSyncedBuild(el, root, body);
   else if (BLOCKS_POINTING.includes(b.type)) blocksPointBuild(el, root, b, body);
   else if (b.type === "equation") blocksEquationBuild(el, root, b, body);
   else if (b.type !== "columns") {
@@ -287,9 +294,9 @@ function blocksBuild(el, b) {
 
 function blocksLangInput(el, root, b) {
   const input = UI.h("input", "ui-block-lang");
-  input.placeholder = "language";
+  input.placeholder = UI.t("blocks.code_language");
   input.maxLength = 32;
-  input.setAttribute("aria-label", "Code language");
+  input.setAttribute("aria-label", UI.t("blocks.code_language"));
   input.readOnly = !!el._node.p.readonly;
   input.value = b.language;
   input.addEventListener("input", () => {
@@ -301,6 +308,7 @@ function blocksLangInput(el, root, b) {
 
 /** Applies to the DOM of an existing block what changed in the data: task mark, text, toggle, table, image, highlight. */
 function blocksRefresh(el, dom, b) {
+  if (b.type === "synced") return blocksSyncedDraw(el, dom, b);
   const t = dom._text;
   dom.classList.toggle("checked", b.checked);
   dom.querySelector(".ui-block-check")?.setAttribute("aria-checked", String(b.checked));
@@ -352,6 +360,7 @@ function blocksSync(el) {
     else blocksRefresh(el, dom, b);
     keep.set(b.id, dom);
   }
+  for (const [id, dom] of el._doms) if (keep.get(id) !== dom) blocksPdfDispose(dom); // a viewer goes with its block
   el._doms = keep;
   blocksPlaceAll(el, keep);
   blocksNumbers(el);
@@ -406,7 +415,7 @@ function blocksRetype(el, b, type, text = b.text) {
 function blocksInput(el, t) {
   const b = el._blocks[blocksFind(el, t.closest(".ui-block").dataset.id)];
   if (!t.textContent) t.replaceChildren(); // removes the <br> the browser leaves
-  const shortcut = b.type === "paragraph" && BLOCKS_SHORTCUTS[t.textContent.replaceAll(" ", " ")];
+  const shortcut = b.type === "paragraph" && !el._synced && BLOCKS_SHORTCUTS[t.textContent.replaceAll(" ", " ")];
   if (shortcut) {
     blocksRetype(el, b, shortcut, "");
     return;
@@ -415,23 +424,23 @@ function blocksInput(el, t) {
   if (text.length > el._node.p.max_text) {
     blocksFill(t, b); // went over the limit: what was valid stays
     blocksPlace(t, null);
-    return blocksSay(el, `Limit of ${el._node.p.max_text} characters per block reached.`);
+    return blocksSay(el, UI.t("blocks.text_limit", { max: el._node.p.max_text }));
   }
   b.text = text;
   if (b.type === "equation") blocksEquationDraw(el._doms.get(b.id), b);
-  blocksMenuCheck(el, t, b);
+  if (!el._synced) blocksMenuCheck(el, t, b);
   blocksCommit(el);
 }
 
 function blocksPaste(el, t, ev) {
-  if (blocksClipPaste(el, t, ev)) return;
+  if (!el._synced && blocksClipPaste(el, t, ev)) return;
   ev.preventDefault();
   const code = t.classList.contains("ui-code");
   const raw = ev.clipboardData.getData("text/plain");
   const text = code ? raw : raw.replace(/\s*\n\s*/g, " ");
   const room =
     el._node.p.max_text - blocksRead(t, code ? "code" : "paragraph").length + getSelection().toString().length;
-  if (text.length > room) blocksSay(el, `Paste cut at the limit of ${el._node.p.max_text} characters per block.`);
+  if (text.length > room) blocksSay(el, UI.t("blocks.paste_cut", { max: el._node.p.max_text }));
   document.execCommand("insertText", false, text.slice(0, Math.max(room, 0)));
 }
 
@@ -650,9 +659,9 @@ UI.kind("block_editor", {
     const el = UI.h("div", "ui-blocks");
     const list = UI.h("div", "ui-blocks-list");
     list.setAttribute("role", "group");
-    list.setAttribute("aria-label", "Document (Esc, Esc, then Tab leave the editor)");
+    list.setAttribute("aria-label", UI.t("blocks.document_help"));
     const crumbs = UI.h("nav", "ui-blocks-crumbs");
-    crumbs.setAttribute("aria-label", "Focused block");
+    crumbs.setAttribute("aria-label", UI.t("blocks.focused"));
     crumbs.hidden = true;
     const tail = UI.h("div", "ui-blocks-tail");
     const live = UI.h("div", "ui-blocks-live");
@@ -676,6 +685,7 @@ UI.kind("block_editor", {
       _anchor: "",
       _head: "",
       _query: { timer: 0, sent: { page: "", mention: "" } },
+      _sources: blocksSyncedSources(node.p.sources),
     });
     el._node = node; // the first draw already needs the node (the core restores it later)
     el._blocks = blocksFrom(node.p.blocks);
@@ -705,6 +715,14 @@ UI.kind("block_editor", {
       return true;
     }
     if (prop === "previews") return true; // read when a link opens its card
+    if (prop === "media") {
+      blocksPointMedia(el);
+      return true;
+    }
+    if (prop === "sources") {
+      blocksSyncedUpdate(el, value);
+      return true;
+    }
     if (prop === "root") {
       blocksSetRoot(el, value || "", false);
       return true;

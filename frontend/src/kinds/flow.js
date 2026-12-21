@@ -92,7 +92,7 @@ function flowCard(el, n) {
   if (el._node.p.runnable) {
     const run = UI.h("button", "ui-flow-run");
     run.type = "button";
-    run.setAttribute("aria-label", `Run ${n.title}`);
+    run.setAttribute("aria-label", UI.t("flow.run", { title: n.title }));
     run.append(UI.icon(el._node.p.icons.play, 12));
     run.addEventListener("click", () => UI.emit(el._node.id, "run", n.id));
     head.append(run);
@@ -199,7 +199,7 @@ function flowDelete(el) {
 function flowAddEdge(el, source, sp, target, tp) {
   const edge = { id: "", source, target, source_port: sp, target_port: tp, label: "" };
   const why = UI.flow.linkError(el._m, edge);
-  if (why) return flowSay(el, `Link refused: ${why}`);
+  if (why) return flowSay(el, UI.t("flow.refused", { why }));
   const used = new Set(el._m.edges.map((e) => e.id));
   let n = el._m.edges.length + 1;
   while (used.has(`e${n}`)) n++;
@@ -208,7 +208,7 @@ function flowAddEdge(el, source, sp, target, tp) {
   el._m.edges.push(edge);
   flowPaint(el);
   flowCommit(el, before);
-  flowSay(el, `Linked: ${el._by.get(source).title} to ${el._by.get(target).title}`);
+  flowSay(el, UI.t("flow.linked", { from: el._by.get(source).title, to: el._by.get(target).title }));
 }
 
 // ---------------------------------------------------------------- pointer
@@ -373,16 +373,16 @@ function flowButton(label, child, onClick) {
 
 function flowChrome(el, icons) {
   const bar = UI.h("div", "ui-flow-controls");
-  el._pct = flowButton("Zoom 100%", "100%", () => {
+  el._pct = flowButton(UI.t("flow.zoom_reset"), "100%", () => {
     el._touched = true;
     UI.viewport.zoomAt(el._v, el._box.width / 2, el._box.height / 2, 1 / el._v.k);
     flowApplyView(el);
   });
   bar.append(
-    flowButton("Zoom out", UI.icon(icons.minus, 14), () => flowZoomBy(el, 1 / FLOW_ZOOM_STEP)),
+    flowButton(UI.t("common.zoom_out"), UI.icon(icons.minus, 14), () => flowZoomBy(el, 1 / FLOW_ZOOM_STEP)),
     el._pct,
-    flowButton("Zoom in", UI.icon(icons.plus, 14), () => flowZoomBy(el, FLOW_ZOOM_STEP)),
-    flowButton("Fit to screen", UI.icon(icons.maximize, 14), () => flowFit(el)),
+    flowButton(UI.t("common.zoom_in"), UI.icon(icons.plus, 14), () => flowZoomBy(el, FLOW_ZOOM_STEP)),
+    flowButton(UI.t("flow.fit"), UI.icon(icons.maximize, 14), () => flowFit(el)),
   );
   const mini = UI.h("div", "ui-flow-mini");
   el._miniSvg = UI.flow.svg("svg", { width: UI.flow.mini[0], height: UI.flow.mini[1], "aria-hidden": "true" });
@@ -404,13 +404,13 @@ function flowChrome(el, icons) {
   return [bar, mini];
 }
 
-/** "Add" button (only with `palette`): opens the model menu; the node is born at the center of the view. */
+/** UI.t("common.add") button (only with `palette`): opens the model menu; the node is born at the center of the view. */
 function flowAddBar(el) {
   const bar = UI.h("div", "ui-flow-addbar");
   const btn = UI.h("button", "ui-flow-btn");
   btn.type = "button";
   btn.setAttribute("aria-haspopup", "menu");
-  btn.append(UI.icon(el._node.p.icons.plus, 14), UI.h("span", "", "Add"));
+  btn.append(UI.icon(el._node.p.icons.plus, 14), UI.h("span", "", UI.t("common.add")));
   btn.addEventListener("click", () => flowAddMenu(el));
   el._addBtn = btn;
   bar.hidden = !el._node.p.editable;
@@ -458,7 +458,7 @@ UI.kind("flow", {
   create(node) {
     const el = UI.h("div", "ui-flow");
     const p = node.p;
-    el.setAttribute("aria-label", p.label || "Flow editor");
+    el.setAttribute("aria-label", p.label || UI.t("flow.label"));
     Object.assign(el, { _m: { nodes: structuredClone(p.nodes), edges: structuredClone(p.edges) } });
     Object.assign(el, { _v: UI.viewport.make(), _size: new Map(), _box: { width: 0, height: 0 } });
     Object.assign(el, { _selN: new Set(), _selE: new Set(), _undo: [], _redo: [], _lastSel: null });

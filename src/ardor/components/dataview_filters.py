@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Any, cast
 
+from ..l10n import t
 from ..tree import Node, Text
 from .dataview_conditions import CONDITIONS, LEGACY, default_op, label, shape
 from .dataview_fields import DataField
@@ -135,12 +136,21 @@ def _editors(cell: _Cell) -> list[Node]:
     if sh == "none":
         return []
     if sh == "text":
-        return [cell.box(value, _text, "Value", "value", width=_WIDTH)]
+        return [cell.box(value, _text, t("dataview.value"), "value", width=_WIDTH)]
     if sh in ("number", "count"):
-        return [cell.box(value, _number, "Days" if sh == "count" else "Number", "value", type="number", width=_WIDTH)]
+        return [
+            cell.box(
+                value,
+                _number,
+                t("dataview.days") if sh == "count" else t("dataview.number"),
+                "value",
+                type="number",
+                width=_WIDTH,
+            )
+        ]
     if sh == "pair":
         return [
-            cell.box(value[0], _number, "From", "low", 0, type="number", width="4.4rem"),
+            cell.box(value[0], _number, t("dataview.from"), "low", 0, type="number", width="4.4rem"),
             cell.box(value[1], _number, "To", "high", 1, type="number", width="4.4rem"),
         ]
     if sh == "day":
@@ -150,9 +160,13 @@ def _editors(cell: _Cell) -> list[Node]:
         return [picker.on("change", write, clean=cell.sets(_span))]
     choices = cell.b.fields[flt.field].choices()
     if sh == "picks":
-        picks = Combobox(list(value), choices, multi=True, placeholder="Choose", key=f"{key}-value", width=_WIDTH)
+        picks = Combobox(
+            list(value), choices, multi=True, placeholder=t("dataview.choose"), key=f"{key}-value", width=_WIDTH
+        )
         return [picks.on("change", write, clean=cell.sets(_pick))]
-    one = Select("" if value is None else value, [("", "Choose"), *choices], key=f"{key}-value", width=_WIDTH)
+    one = Select(
+        "" if value is None else value, [("", t("dataview.choose")), *choices], key=f"{key}-value", width=_WIDTH
+    )
     return [one.on("change", write, clean=cell.sets(_key))]
 
 
@@ -163,7 +177,7 @@ def _row(b: _Builder, path: tuple[int, ...], at: int, flt: DataFilter) -> Node:
     ops = (*CONDITIONS[kind], *((flt.op,) if flt.op in LEGACY.get(kind, ()) else ()))
     which = Select(flt.field, names, width=_WIDTH, key=f"{key}-field")
     cond = Select(flt.op, [(op, label(op, kind)) for op in ops], width=_WIDTH, key=f"{key}-op")
-    drop = Button("", icon="x", variant="ghost", tooltip="Remove filter", key=f"{key}-remove")
+    drop = Button("", icon="x", variant="ghost", tooltip=t("dataview.remove_filter"), key=f"{key}-remove")
     which.on("change", b.write, clean=lambda raw: b.put(path, at, _moved(b, flt, _known(raw, b.names))))
     cond.on("change", b.write, clean=lambda raw: b.put(path, at, _recond(b, flt, _known(raw, ops, "condition"))))
     drop.on("click", b.write, value=b.put(path, at, None))
@@ -196,8 +210,10 @@ def _footer(b: _Builder, path: tuple[int, ...], key: str) -> Row:
     """The "Filter" and "Group" buttons: off when the query is full or the groups are as deep as they may be."""
     full = sum(1 for _ in b.q.leaves()) >= MAX_FILTERS or not b.names
     deep = len(path) >= MAX_FILTER_DEPTH - 1
-    add = Button("Filter", icon="plus", variant="ghost", size="sm", disabled=full or None, key=f"{key}-add")
-    nest = Button("Group", icon="plus", variant="ghost", size="sm", disabled=full or deep or None, key=f"{key}-nest")
+    add = Button(t("dataview.filter"), icon="plus", variant="ghost", size="sm", disabled=full or None, key=f"{key}-add")
+    nest = Button(
+        t("dataview.group"), icon="plus", variant="ghost", size="sm", disabled=full or deep or None, key=f"{key}-nest"
+    )
     if not full:
         first = b.fresh(b.names[0])
         add.on("click", b.write, value=b.edit(path, lambda g: with_item(g, None, first)))
@@ -212,14 +228,16 @@ def _group(b: _Builder, path: tuple[int, ...], group: FilterGroup, drop: Any = N
     mode.on("change", b.write, clean=lambda raw: b.edit(path, lambda g: with_mode(g, _known(raw, MODES, "mode"))))
     head: list[Node] = [mode]
     if drop is not None:
-        head.append(Button("", icon="x", variant="ghost", size="sm", tooltip="Remove group", key=f"{key}-remove"))
+        head.append(
+            Button("", icon="x", variant="ghost", size="sm", tooltip=t("dataview.remove_group"), key=f"{key}-remove")
+        )
         head[-1].on("click", b.write, value=drop)
     rows = [
         _group(b, (*path, i), item, b.put(path, i, None)) if isinstance(item, FilterGroup) else _row(b, path, i, item)
         for i, item in enumerate(group.items)
     ]
     if not rows:
-        rows = [Text("No filters yet.", muted=True, size="sm", key=f"{key}-none")]
+        rows = [Text(t("dataview.no_filters"), muted=True, size="sm", key=f"{key}-none")]
     box = {"pad": 2, "css": _BOX} if path else {}
     top = Row(*head, gap=2, align="center", justify="between")
     return Column(top, *rows, _footer(b, path, key), gap=2, key=key, **box)
@@ -228,12 +246,14 @@ def _group(b: _Builder, path: tuple[int, ...], group: FilterGroup, drop: Any = N
 def filter_popover(q: DataQuery, fields: dict[str, DataField], kinds: dict[str, str], write: Handler) -> Node:
     """The button and the panel of the builder. `kinds` is how each field is filtered (`effective_kind`)."""
     b = _Builder(q, fields, tuple(n for n, f in fields.items() if not f.hidden), kinds, write)
-    clear = Button("Clear filters", variant="ghost", size="sm", disabled=not q.filters or None, key="dv-clear")
+    clear = Button(
+        t("dataview.clear_filters"), variant="ghost", size="sm", disabled=not q.filters or None, key="dv-clear"
+    )
     clear.on("click", write, value=q.replace(filters=(), match="and"))
     count = sum(1 for _ in q.leaves())
     return Popover(
         Column(_group(b, (), q.root), clear, gap=3),
-        trigger_text=f"Filter · {count}" if count else "Filter",
+        trigger_text=t("dataview.filter_count", count=count) if count else t("dataview.filter"),
         trigger_icon="list-filter",
         variant="outline",
         size="sm",

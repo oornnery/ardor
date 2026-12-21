@@ -2,13 +2,16 @@
 // from the handle, Ctrl+/ or the menu key. Focus stays on the editor: the arrows, Enter and Esc come through its keydown
 // (blocks-select.js calls `blocksActionsKey`).
 
+const BLOCKS_GROUP_BLOCK = "blocks.group.block"; // the menu groups are label keys; the draw reads them
+const BLOCKS_GROUP_TURN = "blocks.group.turn";
+const BLOCKS_GROUP_COLOUR = "blocks.group.colour";
 const BLOCKS_ACTION_TONES = [
-  ["", "Default"],
-  ["muted", "Gray"],
-  ["destructive", "Red"],
-  ["success", "Green"],
-  ["warning", "Yellow"],
-  ["info", "Blue"],
+  ["", "blocks.tone.default"],
+  ["muted", "blocks.tone.muted"],
+  ["destructive", "blocks.tone.destructive"],
+  ["success", "blocks.tone.success"],
+  ["warning", "blocks.tone.warning"],
+  ["info", "blocks.tone.info"],
 ];
 
 /** `[group, label, glyph, hint, run]` for each entry, by what is selected. */
@@ -16,20 +19,22 @@ function blocksActionItems(el) {
   const list = blocksSelList(el);
   const turn = list.some((b) => BLOCKS_TURN.includes(b.type));
   const items = [
-    ["Block", "Duplicate", "⧉", "Ctrl+D", () => blocksSelDuplicate(el)],
-    ["Block", "Delete", "×", "Del", () => blocksSelDelete(el)],
+    [BLOCKS_GROUP_BLOCK, UI.t("blocks.duplicate"), "⧉", "Ctrl+D", () => blocksSelDuplicate(el)],
+    [BLOCKS_GROUP_BLOCK, UI.t("blocks.delete"), "×", "Del", () => blocksSelDelete(el)],
   ];
   const [only, ...more] = blocksSelRoots(el);
+  if (only && !more.length && only.type !== "synced")
+    items.splice(1, 0, [BLOCKS_GROUP_BLOCK, UI.t("blocks.copy_sync"), "⇄", "", () => blocksSyncedMake(el, only)]);
   if (only && !more.length && BLOCKS_CONTAINERS.includes(only.type))
-    items.splice(1, 0, ["Block", "Focus", "⌖", "", () => blocksSetRoot(el, only.id)]);
+    items.splice(1, 0, [BLOCKS_GROUP_BLOCK, UI.t("blocks.focus"), "⌖", "", () => blocksSetRoot(el, only.id)]);
   if (turn)
     for (const type of BLOCKS_TURN) {
       const glyph = BLOCKS_MENU.find(([t]) => t === type)[2];
-      items.push(["Turn into", BLOCK_LABELS[type], glyph, "", () => blocksSelTurn(el, type)]);
+      items.push([BLOCKS_GROUP_TURN, BLOCK_LABELS[type], glyph, "", () => blocksSelTurn(el, type)]);
     }
   if (list.some((b) => BLOCKS_COLORED.includes(b.type)))
     for (const [tone, name] of BLOCKS_ACTION_TONES)
-      items.push(["Colour", name, tone ? "A" : "–", tone, () => blocksSelColor(el, tone)]);
+      items.push([BLOCKS_GROUP_COLOUR, UI.t(name), tone ? "A" : "–", tone, () => blocksSelColor(el, tone)]);
   return items;
 }
 
@@ -39,7 +44,7 @@ function blocksActionsOpen(el, anchor = null) {
     const panel = UI.h("div", "ui-menu ui-blocks-menu ui-block-actions");
     panel.setAttribute("popover", "manual");
     panel.setAttribute("role", "menu");
-    panel.setAttribute("aria-label", "Block actions");
+    panel.setAttribute("aria-label", UI.t("blocks.actions"));
     panel.id = `ui-block-actions-${el._node.id}`;
     el.append(panel);
     el._abox = panel;
@@ -58,16 +63,20 @@ function blocksActionsDraw(el) {
   m.items.forEach(([name, label, glyph, hint, run], k) => {
     if (name !== group) {
       group = name;
-      nodes.push(UI.h("div", "ui-menu-label", name));
+      nodes.push(UI.h("div", "ui-menu-label", UI.t(name)));
     }
     const item = UI.h("button", "ui-menu-item");
     item.type = "button";
     item.id = `${el._abox.id}-${k}`;
     item.tabIndex = -1;
     item.setAttribute("role", "menuitem");
-    const mark = UI.h("span", `ui-blocks-glyph${name === "Colour" && hint ? ` ui-block-tone t-${hint}` : ""}`, glyph);
+    const mark = UI.h(
+      "span",
+      `ui-blocks-glyph${name === BLOCKS_GROUP_COLOUR && hint ? ` ui-block-tone t-${hint}` : ""}`,
+      glyph,
+    );
     item.append(mark, UI.h("span", "ui-menu-text", label));
-    if (hint && name !== "Colour") item.append(UI.h("span", "ui-menu-shortcut", hint));
+    if (hint && name !== BLOCKS_GROUP_COLOUR) item.append(UI.h("span", "ui-menu-shortcut", hint));
     item.addEventListener("pointerdown", (ev) => ev.preventDefault()); // focus stays on the editor
     item.addEventListener("pointerenter", () => {
       m.active = k;

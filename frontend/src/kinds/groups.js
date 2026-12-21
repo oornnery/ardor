@@ -241,7 +241,7 @@ function makeHandle(el) {
   const h = UI.h("div", "ui-resizable-handle");
   h.setAttribute("role", "separator");
   h.tabIndex = 0;
-  h.setAttribute("aria-label", "Resize panels");
+  h.setAttribute("aria-label", UI.t("groups.resize"));
   if (el._node.p.grip) {
     const grip = UI.h("span", "ui-resizable-grip");
     grip.append(UI.icon(el._node.p.grip, 10));
@@ -372,7 +372,7 @@ UI.kind("sidepanel", {
     const h = UI.h("div", "ui-sidepanel-handle");
     h.setAttribute("role", "separator");
     h.setAttribute("aria-orientation", "vertical");
-    h.setAttribute("aria-label", "Resize side panel");
+    h.setAttribute("aria-label", UI.t("groups.resize_side"));
     h.tabIndex = 0;
     el.append(body, h);
     el._slot = body;

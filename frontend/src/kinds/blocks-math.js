@@ -191,7 +191,10 @@ function blocksEquationDraw(root, b) {
   const math = blocksTexToMathml(b.text);
   out.classList.toggle("plain", !math && !!b.text);
   out.classList.toggle("empty", !b.text);
-  out.setAttribute("aria-label", b.text ? `Equation ${b.text}` : "Equation");
+  out.setAttribute(
+    "aria-label",
+    b.text ? UI.t("blocks.equation_label", { text: b.text }) : UI.t("blocks.type.equation"),
+  );
   if (math) out.replaceChildren(math);
   else out.textContent = b.text;
 }

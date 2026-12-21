@@ -11,7 +11,7 @@ from datetime import date, datetime
 from types import MappingProxyType
 from typing import Any, NamedTuple
 
-from .dataview_fields import DataField, check_fields, keys_of, row_key
+from .dataview_fields import DATE_ROLLUPS, DataField, check_fields, keys_of, row_key
 from .dataview_formula import CYCLE, ERR, Err, evaluate, is_number, names_in
 from .grid import _field, _with
 
@@ -20,9 +20,14 @@ MAX_CHAIN = 5  # tables read one through another by rollups of formulas, before 
 _CHAIN: ContextVar[int] = ContextVar("dataview_chain", default=0)
 
 
+def _day(value: Any) -> Any:
+    return value.date() if isinstance(value, datetime) else value
+
+
 def rollup(fn: str, values: Iterable[Any]) -> Any:
-    """`values` summed up with `fn`; `None` when there is nothing to sum, `ERR` for text where numbers are needed."""
-    items = [v for v in values if v not in (None, "")]
+    """`values` summed up with `fn`; `None` when there is nothing to sum, `ERR` for text where numbers are needed.
+    `min`, `max` and their date names `earliest` and `latest` also take dates and give a date."""
+    items = [_day(v) for v in values if v not in (None, "")]
     if fn == "list":
         return ", ".join(map(str, items))
     if fn == "count":
@@ -31,6 +36,11 @@ def rollup(fn: str, values: Iterable[Any]) -> Any:
         return None
     if failed := next((v for v in items if isinstance(v, Err)), None):
         return failed  # the cause (`#ERR`, `#CYCLE`) goes on to the cell that rolls it up
+    days = all(isinstance(v, date) for v in items)
+    if fn in DATE_ROLLUPS:
+        return (min if fn == "earliest" else max)(items) if days else ERR
+    if days and fn in ("min", "max"):
+        return (min if fn == "min" else max)(items)
     if not all(is_number(v) for v in items):
         return ERR
     if fn == "avg":
@@ -84,15 +94,16 @@ def _rollup_value(
 
 
 def _scalar(value: Any, kind: str) -> Any:
-    """A stored value as a formula sees it: a number, a text or a bool (empty numbers are 0, empty others "")."""
+    """A stored value as a formula sees it: a number, a text, a bool, a date or a list (empty numbers are 0, empty
+    others "")."""
     if value is None:
         return 0 if kind in _NUMBER_TYPES else False if kind == "checkbox" else ""
     if isinstance(value, (bool, int, float, str)):
         return value
     if isinstance(value, (date, datetime)):
-        return value.isoformat()
+        return value.date() if isinstance(value, datetime) else value
     if isinstance(value, (tuple, list)):
-        return ", ".join(map(str, value))
+        return tuple(value)
     return str(value)
 
 
@@ -125,7 +136,7 @@ def _formula_order(formulas: dict[str, DataField]) -> list[str]:
     return order
 
 
-def _formula_value(f: DataField, values: dict[str, Any], kinds: dict[str, Any]) -> Any:
+def _formula_value(f: DataField, values: dict[str, Any], kinds: dict[str, Any], today: date | None) -> Any:
     if callable(f.formula):
         try:
             return f.formula(MappingProxyType(values))
@@ -138,7 +149,7 @@ def _formula_value(f: DataField, values: dict[str, Any], kinds: dict[str, Any]) 
     bad = next((values[n] for n in names if isinstance(values.get(n), Err)), None)
     if bad is not None:
         return bad
-    return evaluate(f.formula or "", {n: _scalar(v, kinds.get(n, "text")) for n, v in values.items()})
+    return evaluate(f.formula or "", {n: _scalar(v, kinds.get(n, "text")) for n, v in values.items()}, today)
 
 
 class Record(NamedTuple):
@@ -148,8 +159,11 @@ class Record(NamedTuple):
     values: dict[str, Any]
 
 
-def records(rows: Iterable[Any], fields: Sequence[DataField], key: str = "id") -> list[Record]:
-    """Read the rows once: the stored values, then the rollups, then the formulas in dependency order."""
+def records(
+    rows: Iterable[Any], fields: Sequence[DataField], key: str = "id", *, today: date | None = None
+) -> list[Record]:
+    """Read the rows once: the stored values, then the rollups, then the formulas in dependency order. `today` is
+    the day the formula function `today()` gives (default: the real day)."""
     by_name = check_fields(fields)
     kinds = {f.name: f.type for f in fields}
     reverse = {f.name: _reverse_index(f) for f in fields if f.type == "rollup" and f.reverse}
@@ -166,7 +180,7 @@ def records(rows: Iterable[Any], fields: Sequence[DataField], key: str = "id") -
         for name in formulas:
             values[name] = CYCLE
         for name in order:
-            values[name] = _formula_value(formulas[name], values, kinds)
+            values[name] = _formula_value(formulas[name], values, kinds, today)
         out.append(Record(owner, values))
     if len({r.key for r in out}) != len(out):
         raise ValueError(f"the `{key}` of the rows must be unique")

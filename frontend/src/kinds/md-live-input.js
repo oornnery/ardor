@@ -2,7 +2,8 @@
 // turned into an edit of the source (`mdlEdit`), so the one-element-per-line structure cannot break. Two paths stay
 // native: an IME composition (nothing is touched between `compositionstart` and `compositionend`) and whatever else
 // mutates the DOM, which `mdlReconcile` reads back from the line with the caret. Keys: the shortcuts of
-// md-editor-keys.js, Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y for the history, Ctrl+Enter toggles the task of the caret line.
+// md-editor-keys.js, Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y for the history, Ctrl+Enter toggles the task of the caret line
+// (the box is one textbox, so a task cannot be a checkbox of its own: the change is announced by `onTask`).
 
 const MDL_TASK = /^([ \t]*[-*+][ \t]+\[)([ xX])\]/;
 
@@ -105,6 +106,7 @@ function mdlToggle(L, line) {
   const at = mdlOffset(L, line, m[1].length);
   const sel = mdlGetSel(L) ?? L.sel;
   mdlEdit(L, at, at + 1, m[2] === " " ? "x" : " ", ...sel);
+  L.onTask?.(m[2] === " ", L.lines[line].slice(m[0].length).trim());
   return true;
 }
 
@@ -117,6 +119,30 @@ function mdlPress(L, ev) {
   if (ev.offsetX < left || ev.offsetX > left + width) return;
   ev.preventDefault();
   mdlToggle(L, L.els.indexOf(line));
+}
+
+const MDL_VERTICAL = { ArrowDown: 1, ArrowUp: -1 };
+
+/** A fence line out of the caret's reach shows nothing to land on, so the browser steps over it: the arrow keys enter
+ *  the block at that fence line instead (the whole block then shows its markers) and the next key goes on from there. */
+function mdlEnterFence(L, ev) {
+  const step = MDL_VERTICAL[ev.key];
+  const sel = getSelection();
+  if (!step || ev.shiftKey || ev.altKey || ev.ctrlKey || ev.metaKey || !sel.rangeCount || !sel.isCollapsed)
+    return false;
+  const at = mdlGetSel(L);
+  if (!at) return false;
+  const [line, col] = mdlLocate(L, at[0]);
+  const next = line + step;
+  const kind = L.kinds[next];
+  if ((kind !== MDL_OPEN && kind !== MDL_CLOSE) || L.els[next].classList.contains("act")) return false;
+  const caret = sel.getRangeAt(0).getClientRects()[0] ?? L.els[line].getBoundingClientRect();
+  const box = L.els[line].getBoundingClientRect();
+  const edge = step > 0 ? box.bottom - caret.bottom : caret.top - box.top; // only the last row of a wrapped line
+  if (edge > caret.height / 2) return false;
+  ev.preventDefault();
+  mdlPlace(L, mdlOffset(L, next, Math.min(col, L.lines[next].length)));
+  return true;
 }
 
 function mdlKey(L, ev) {
@@ -133,7 +159,7 @@ function mdlKey(L, ev) {
     mdlPlace(L, 0, L.size);
   } else if (mod && key === "enter") {
     if (mdlToggle(L, mdlLocate(L, L.selectionStart)[0])) ev.preventDefault();
-  } else UI.mdEdit.key(L, ev);
+  } else if (!mdlEnterFence(L, ev)) UI.mdEdit.key(L, ev);
 }
 
 /** Wires the events of the editor box. */

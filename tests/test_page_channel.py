@@ -435,6 +435,27 @@ def test_cancel_stops_an_async_handler_runs_its_finally_and_keeps_what_it_wrote(
     t.close()
 
 
+def test_an_async_handler_keeps_what_another_event_wrote_between_its_awaits():
+    woke, go = threading.Event(), threading.Event()
+
+    async def slow(s: Feed) -> None:
+        await asyncio.sleep(0)
+        woke.set()  # past the await: the draft is as old as this moment
+        go.wait(2)
+        s.steps = 5
+        await asyncio.sleep(0)
+
+    t = Tester(App(Feed(), view))
+    start(t, slow)
+    assert woke.wait(2)
+    run(t, Feed.stop)  # lands while `slow` is between two awaits
+    go.set()
+    t.settle()
+    assert t.state.steps == 5
+    assert t.state.stopped
+    t.close()
+
+
 def test_cancel_with_no_running_handler_is_harmless():
     t = Tester(App(Feed(), view))
     run(t, Feed.stop)

@@ -17,10 +17,9 @@ function blocksPatch(old, b) {
   return Object.keys(patch).length > 1 ? patch : null;
 }
 
-/** `{ order, blocks }` for the local list against what Python holds, or `null` when there is nothing to tell. */
-function blocksDelta(el) {
-  const { ids, by } = el._base;
-  const list = el._blocks;
+/** `{ order, blocks }` for `list` against what Python holds (`base`), or `null` when there is nothing to tell. */
+function blocksDeltaOf(base, list) {
+  const { ids, by } = base;
   const blocks = [];
   for (const b of list) {
     const patch = blocksPatch(by.get(b.id), b);
@@ -30,17 +29,24 @@ function blocksDelta(el) {
   return blocks.length || !same ? { order: same ? null : list.map((b) => b.id), blocks } : null;
 }
 
-/** Sends the change to each handler the node has (`blocks` first: it must see the document as it was), in order. */
+const BLOCKS_ECHO_FREE_MAX = 8; // same as `ECHO_FREE_MAX` in components/blocks.py
+
+/** Python takes a change of this size without sending the document back (typing in blocks that exist). */
+const blocksEchoFree = (data) => data.order === null && data.blocks.length <= BLOCKS_ECHO_FREE_MAX;
+
+/** Sends the change to each handler the node has (`blocks` first: it must see the document as it was), in order.
+ *  Returns whether Python will send the document back (the page then recognises the echo: `el._inflight`). */
 function blocksEmit(el) {
-  const data = blocksDelta(el);
+  const data = blocksDeltaOf(el._base, el._blocks);
   const names = ["blocks", "change"].filter((name) => el._node.on?.includes(name));
-  if (!data || !names.length) return;
+  if (!data || !names.length) return false;
   const id = el._node.id;
   const run = async () => {
     for (const name of names) await UI.emit(id, name, data);
   };
   el._out = (el._out || Promise.resolve()).then(run).catch(() => {});
+  return !(names.includes("change") && blocksEchoFree(data));
 }
 
 // used by other files: Biome looks at one file at a time and would flag them as unused
-UI.blocksWire = { blocksBaseOf, blocksEmit };
+UI.blocksWire = { blocksBaseOf, blocksDeltaOf, blocksEmit };

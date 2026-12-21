@@ -10,6 +10,7 @@ from functools import wraps
 from typing import Any
 
 from ..effects_page import TERMINAL_KEY_MAX, _terminal_replay
+from ..l10n import pick
 from ..tree import Node
 
 INPUT_MAX = 16_384  # characters of one `on_input` event; the page splits a bigger paste
@@ -75,7 +76,8 @@ class Terminal(Node):
     Output is untrusted: it only goes to xterm's parser, never into the page as HTML, and links in it are not opened.
     While the terminal has the focus, app shortcuts (`App(keys=...)`) and `ctrl+k` do not fire, because the shell
     needs those keys. `ctrl+shift+<letter>` (except C and V) still reaches the app: `ctrl+shift+p` works as always.
-    `ctrl+shift+c` copies the selection and `ctrl+shift+v` pastes. Tab goes to the shell.
+    `ctrl+shift+c` copies the selection and `ctrl+shift+v` pastes. Tab goes to the shell; `ctrl+f6` leaves the
+    terminal for the next control (`ctrl+shift+f6` for the previous one).
     """
 
     kind = "terminal"
@@ -93,7 +95,7 @@ class Terminal(Node):
         cursor_blink: bool = True,
         readonly: bool = False,
         height: str | int | None = None,
-        label: str = "Terminal",
+        label: str | None = None,
         **props: Any,
     ) -> None:
         if not isinstance(key, str) or not 0 < len(key) <= TERMINAL_KEY_MAX:
@@ -107,7 +109,7 @@ class Terminal(Node):
             cursor_blink=bool(cursor_blink),
             readonly=bool(readonly),
             height=height,
-            label=str(label),
+            label=str(pick(label, "terminal.label")),
             **props,
         )
         self.on("ready", _mounted(key))

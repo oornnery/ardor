@@ -21,7 +21,10 @@ from typing import TYPE_CHECKING, Any, ClassVar, Literal, cast
 
 from . import reload
 from .components.overlay import MenuItem, MenuSeparator
+from .desktop import Tray
 from .effects import MAIN, Outlet
+from .l10n import L10n, Locale
+from .labels import Label, check_keys
 from .media import folders as media_folders
 from .state import State
 from .theme import contrast_warnings, theme_css
@@ -142,6 +145,8 @@ class App[S: State]:
         title: str = "ardor",
         theme: ThemeMode = "system",
         density: Density = "default",
+        locale: Locale | str = "en",
+        labels: Mapping[str, Label] | None = None,
         toast_position: ToastPosition = "bottom-right",
         tokens: Mapping[str, str] | None = None,
         tokens_dark: Mapping[str, str] | None = None,
@@ -152,6 +157,8 @@ class App[S: State]:
         on_start: Handler | None = None,
         on_close: Handler | None = None,
         confirm_close: bool = False,
+        tray: Tray | None = None,
+        close_to_tray: bool = False,
         size: tuple[int, int] = (1100, 720),
         min_size: tuple[int, int] = (480, 360),
         frameless: bool = False,
@@ -181,6 +188,8 @@ class App[S: State]:
         if toast_position not in TOAST_POSITIONS:
             raise ValueError(f"toast_position must be one of {TOAST_POSITIONS}, got {toast_position!r}")
         self.density = density
+        self.labels = check_keys(labels or {})  # the app's own text for the library's labels
+        self.l10n = L10n.build(locale, self.labels)  # `locale`: a `Locale` or a preset name such as "pt-BR"
         self.toast_position = toast_position  # the corner for `toast(...)`
         self.tokens = dict(tokens or {})
         self.tokens_dark = dict(tokens_dark or {})
@@ -194,6 +203,10 @@ class App[S: State]:
         self.on_close = on_close  # runs when the window closes (native), when the server stops (web) and in the Tester;
         # the handler calls `keep_open()` to keep the window open (native)
         self.confirm_close = confirm_close  # native only: the system asks before closing the window
+        if tray is not None and not isinstance(tray, Tray):
+            raise TypeError(f"tray= takes a Tray, got {tray!r}")
+        self.tray = tray  # the system tray icon (Linux with Qt only); see `Tray`
+        self.close_to_tray = close_to_tray  # the window's X hides it while the tray is up; `quit_app()` really quits
         self.size = size
         self.min_size = min_size
         self.frameless = frameless  # native only: no system frame; the view adds a TitleBar

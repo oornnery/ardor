@@ -4,7 +4,7 @@
 const CODE_CURSOR_MS = 150; // the caret must rest this long before `on_cursor` fires
 const CODE_SELECTED_MAX = 10000; // same as `SELECTED_MAX` in components/code_editor.py
 const CODE_ECHO_MAX = 4; // texts sent and not yet echoed back by Python
-const CODE_LABEL = "Code editor";
+const CODE_LABEL = UI.t("code_editor.label");
 const CODE_SETTINGS = ["readonly", "line_numbers", "wrap", "tab_size", "indent_with_tabs", "placeholder", "label"];
 const codeEditors = new Set(); // elements, for the theme
 let codeRemoteNote = null; // marks a change that came from Python: it is not sent back

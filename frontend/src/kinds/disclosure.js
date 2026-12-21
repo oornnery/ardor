@@ -6,7 +6,7 @@ function renderTabButtons(el, node) {
   const p = node.p;
   const tabs = p.tabs || [];
   el._tablist.replaceChildren();
-  el._tablist.setAttribute("aria-label", p.label || "Tabs");
+  el._tablist.setAttribute("aria-label", p.label || UI.t("tabs.label"));
   tabs.forEach(([id, label, opts], index) => {
     const btn = UI.h("button", "ui-tab");
     if (opts?.icon) btn.append(UI.icon(opts.icon, 16));

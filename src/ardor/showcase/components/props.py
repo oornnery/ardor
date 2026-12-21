@@ -44,15 +44,20 @@ def fmt_default(p: inspect.Parameter) -> str:
     return _NO_DEFAULT  # internal value (UNSET...) or object: nothing useful to show
 
 
-def props_rows(name: str, props: Mapping[str, str]) -> list[tuple[str, str, str, str]]:
-    """(name, type, default, description) of each parameter in `props`, read from the component signature."""
+def _parameters(name: str) -> Mapping[str, inspect.Parameter]:
     try:
-        params = inspect.signature(getattr(ardor, name), eval_str=True).parameters
-    except ValueError, TypeError:  # no readable signature (`raw` is a builtin type): type and default come out empty
-        params = {}
+        return inspect.signature(getattr(ardor, name), eval_str=True).parameters
+    except ValueError, TypeError, AttributeError:  # no signature (`raw`, or a page that is no name): empty
+        return {}
+
+
+def props_rows(name: str, props: Mapping[str, str]) -> list[tuple[str, str, str, str]]:
+    """(name, type, default, description) of each parameter in `props`, read from the component signature.
+    A page with several owners writes `"Owner.param"` (`"notify.title"`) to read it from that one's signature."""
     rows = []
     for pname, text in props.items():
-        p = params.get(pname)
+        owner, _, param = pname.rpartition(".")
+        p = _parameters(owner or name).get(param or pname)
         rows.append((pname, fmt_type(p.annotation) if p else _NO_DEFAULT, fmt_default(p) if p else _NO_DEFAULT, text))
     return rows
 

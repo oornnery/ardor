@@ -6,6 +6,7 @@ from ardor import Button, DataField, DataView, Input, Row, Sheet, Text, TextArea
 
 from ...components import demo, page
 from ...registry import docs
+from .data_view_plan import data_view_chart, data_view_form, data_view_timeline
 from .database_samples import OWNERS, PEOPLE, PRIORITY, STATUS, TAGS
 from .state import DatabaseState
 
@@ -54,6 +55,18 @@ def data_view_query(s):
         on_change=DatabaseState.change,
         label="Tasks, filtered",
         key="nested",
+    )
+
+
+def data_view_big(s):
+    yield DataView(
+        s.database.big,
+        TASK_FIELDS,
+        query=DatabaseState.big_query,
+        on_change=DatabaseState.change_big,
+        on_delete=DatabaseState.delete_big,
+        label="Twenty thousand tasks",
+        key="big",
     )
 
 
@@ -123,7 +136,8 @@ def data_view_readonly(s):
 def data_view(s):
     yield page(
         "DataView",
-        "One set of rows shown as a table, a board, a list, a gallery or a calendar, with the same search, "
+        "One set of rows shown as a table, a board, a list, a gallery, a calendar, a timeline, a form or a chart, "
+        "with the same search, "
         "filter, sort and group on top. Relations, rollups and formulas make it a small database.",
         demo(
             data_view_tasks,
@@ -142,6 +156,45 @@ def data_view(s):
             "Open Filter: each row is a field, a condition that fits its type, and a value. Groups nest up to three "
             "levels and each has its own And/Or. This query reads: not done, and (high priority or due within a "
             "week). Open Sort to order by several fields, move one up or down, or flip its direction.",
+            width=56,
+        ),
+        demo(
+            data_view_timeline,
+            "Timeline",
+            "A `timeline` view draws each row as a bar from its `start` date to its `end` date, with a day, week or "
+            "month scale (saved through `on_views`) and a line on today. Drag a bar to move it, drag an edge to "
+            "change its end or its start: `on_change` gets a `RowChange` for the date fields. Pick Group by to make "
+            "one lane group per value. Click a bar, or press Enter on it, to open the row. Keys: Up and Down move "
+            "between the bars, Alt+Left and Alt+Right move the focused bar by a day, Shift+Alt+Left and Right "
+            "change its end. Rows with no start date wait under the chart, in Unscheduled.",
+            width=56,
+        ),
+        demo(
+            data_view_form,
+            "Form",
+            "A `form` view asks for one row: a control for each field (text, number, money, date, checkbox, "
+            "select, multi-select; a relation is a searchable picker), with `required=True` fields marked `*`. "
+            "Submit checks every field and shows what is wrong under it; when all fit, `on_add` gets the typed "
+            "values and the form clears. Computed and read-only fields are left out; `ViewSpec(fields=...)` picks "
+            "and orders the rest. It needs `on_add`.",
+            width=56,
+        ),
+        demo(
+            data_view_chart,
+            "Chart",
+            "A `chart` view adds up the rows that search and filter leave: here the hours of the plan by status. "
+            "Open Chart to change the type (bar, line, area, pie), the x field, what to add up (hours, budget or "
+            "a count of rows), how (sum, average, lowest, highest, count) and a series field that splits the marks; "
+            "dates group by month unless you pick day, week or year. `on_views` keeps the settings. Click a mark "
+            "(or press Enter on it): the query gets a filter for that value, shown as a chip you click to remove.",
+            width=56,
+        ),
+        demo(
+            data_view_big,
+            "Twenty thousand rows",
+            "A table with more than `WINDOW_ROWS` rows draws only the ones in view, at a fixed row height, and asks "
+            "Python for the rest as you scroll: a filter or an edit sends the page a row count, not the rows. Search, "
+            "scroll far, edit a cell, use Page Down, tick every row with the header box and press Delete.",
             width=56,
         ),
         demo(
@@ -172,9 +225,13 @@ def data_view(s):
             "rows": "Dicts or objects with a unique `row_key` field.",
             "fields": "List of `DataField(name, label, type, ...)`: text, number, money, date, checkbox, select, "
             "multiselect, relation, rollup and formula. `money` shows as `R$ 1.234,50` in every view; a rollup or "
-            "formula takes `format` (`number`, `money`, `percent`) for its result.",
-            "views": "List of `ViewSpec(kind, group_by, cover, date, fields, hidden, widths, order)`, one per kind. "
-            "`hidden`, `widths` and `order` are the columns the user changed.",
+            "formula takes `format` (`number`, `money`, `percent`) for its result. A rollup `fn` is "
+            "`count`, `sum`, `avg`, `min`, `max`, `list`, or `earliest` and `latest` for dates. A formula may use "
+            "dates (`days(due, today())`) and lists (`join(tags)`).",
+            "views": "List of `ViewSpec(kind, group_by, cover, date, fields, hidden, widths, order, start, end, "
+            "scale, chart, x, y, agg, series, bucket)`, one per kind: table, board, list, gallery, calendar, "
+            "timeline (`start`, `end`, `scale`), form (`fields`) and chart (`chart`, `x`, `y`, `agg`, `series`, "
+            "`bucket`). `hidden`, `widths` and `order` are the columns the user changed.",
             "view": "The kind shown now: a state field, or a text with `on_view(state, kind)`.",
             "query": "A `DataQuery` (search, filters, sort, group): a state field, or a value with "
             "`on_query(state, query)`. Without a way to write it the toolbar is left out.",
@@ -185,11 +242,12 @@ def data_view(s):
             "on_open": "Handler `(state, key)` for a card, a list row, a calendar event or the table row menu.",
             "on_create": "Handler `(state, day)` for a click on an empty calendar day (wins over `on_add` there).",
             "on_add": "Handler `(state, defaults)` for New (the table, the list, the gallery), a board column's New "
-            "button and an empty calendar day. `defaults` holds the column's value or the day; `(state)` also works.",
+            "button and an empty calendar day. `defaults` holds the column's value or the day; `(state)` also works. "
+            "The form view calls it with the typed values of the whole row, and needs it.",
             "on_delete": "Handler `(state, keys)` for the rows deleted from the table (Delete, or the row menu); "
             "more than one row asks first.",
             "on_views": "Handler `(state, spec)` with the `ViewSpec` the user changed (columns resized, moved, "
-            "shown or hidden). With it the toolbar gets a Properties menu.",
+            "shown or hidden, the timeline scale, the chart settings). With it the toolbar gets a Properties menu.",
             "week_start": "The weekday the relative date filters start the week on, 0 Monday to 6 Sunday.",
             "label": "Name for screen readers.",
         },
@@ -200,6 +258,9 @@ def data_view(s):
             "DataFilter",
             "FilterGroup",
             "RowChange",
+            "aggregate_records",
+            "Aggregation",
+            "Category",
             "formula_error",
             "records_to_csv",
             "csv_to_records",

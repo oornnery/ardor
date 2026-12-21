@@ -214,7 +214,7 @@ GROUPS: dict[str, Group] = {
             "Chrome",
             "app-window",
             "App chrome parts: theme, search, shortcuts and appearance.",
-            ("ThemeToggle", "SearchButton", "Shortcuts", "Appearance", "FileDrop", "FileUpload", "TitleBar"),
+            ("ThemeToggle", "SearchButton", "Shortcuts", "Appearance", "FileDrop", "FileUpload", "TitleBar", "Desktop"),
         ),
         Group(
             "charts",
@@ -228,7 +228,7 @@ GROUPS: dict[str, Group] = {
             "External",
             "puzzle",
             "Components backed by an outside lib (optional extras).",
-            ("Mermaid", "Map", "Terminal", "CodeEditor"),
+            ("Mermaid", "Map", "Terminal", "CodeEditor", "PdfView"),
         ),
         Group(
             "effects",
@@ -249,6 +249,7 @@ GROUPS: dict[str, Group] = {
                 "current_page",
                 "Outlet",
                 "set_theme",
+                "set_locale",
                 "set_title",
                 "window",
                 "open_window",
@@ -285,20 +286,29 @@ COVERED: dict[str, str] = {
     "ChatSuggestions": "Chat", "ChatSources": "ChatMessage", "ChatUsage": "ChatInput",
     "TreeItem": "Tree", "TreeRow": "TreeTable", "Marker": "Map", "Look": "Appearance",
     "close_window": "open_window", "window_open": "open_window",
-    "AvatarGroup": "Avatar",
+    "AvatarGroup": "Avatar", "release_upload": "FileUpload",
+    "DiffHunk": "Diff", "DiffLine": "Diff", "DiffComment": "Diff", "apply_hunks": "Diff",
+    "ChartPick": "BarChart", "chart_svg": "BarChart", "export_chart": "BarChart",
     "terminal_write": "Terminal", "terminal_clear": "Terminal", "terminal_focus": "Terminal",
     "CodeDiagnostic": "CodeEditor", "CodeCursor": "CodeEditor", "CodePosition": "CodeEditor",
     "CodeCompletion": "CodeEditor", "CodeLocation": "CodeEditor", "code_goto": "CodeEditor",
     "code_select": "CodeEditor", "code_focus": "CodeEditor",
+    "PdfSelection": "PdfView", "PdfSelectionPage": "PdfView", "PdfHighlight": "PdfView",
+    "pdf_goto": "PdfView", "pdf_find": "PdfView",
     "cancellable": "cancel", "chat_append": "Assistant", "chat_append_end": "Assistant", "send": "JsComponent",
     "qr_matrix": "QRCode", "qr_svg": "QRCode", "wifi_qr": "QRCode",
     "reveal_path": "open_path", "focus_window": "window", "keep_open": "quit_app", "ScrollEvent": "Scroll",
     "unmask": "Input",
+    "notify": "Desktop", "Tray": "Desktop",
+    "Locale": "set_locale", "format_number": "set_locale", "format_money": "set_locale",
+    "format_percent": "set_locale", "format_date": "set_locale", "format_time": "set_locale",
+    "format_datetime": "set_locale", "parse_number": "set_locale", "label_keys": "set_locale", "t": "set_locale",
     "FlowNode": "FlowEditor", "FlowEdge": "FlowEditor", "FlowChange": "FlowEditor", "auto_layout": "FlowEditor",
     "GraphNode": "Graph",
     "GridColumn": "DataGrid", "GridEdit": "DataGrid",
     "DataField": "DataView", "DataFilter": "DataView", "DataQuery": "DataView", "ViewSpec": "DataView",
     "RowChange": "DataView", "formula_error": "DataView",
+    "aggregate_records": "DataView", "Aggregation": "DataView", "Category": "DataView",
     "FilterGroup": "DataView", "Record": "DataView", "apply_query": "DataView", "read_records": "DataView",
     "group_records": "DataView", "rollup_values": "DataView", "evaluate_formula": "DataView",
     "records_to_csv": "DataView", "csv_to_records": "DataView", "filters_to_wire": "DataView",
@@ -342,8 +352,8 @@ DOCS: dict[str, Doc] = {}
 
 
 def slugify(name: str) -> str:
-    """`ButtonGroup` → `button-group`; `set_theme` → `set-theme`."""
-    return re.sub(r"(?<!^)(?=[A-Z])", "-", name).replace("_", "-").lower()
+    """`ButtonGroup` → `button-group`; `QRCode` → `qr-code`; `set_theme` → `set-theme`."""
+    return re.sub(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])", "-", name).replace("_", "-").lower()
 
 
 def slug_of(name: str) -> str:

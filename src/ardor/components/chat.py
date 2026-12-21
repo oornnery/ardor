@@ -11,8 +11,9 @@ from html import escape
 from pathlib import Path
 from typing import Any, Literal
 
-from ..effects import deliver, open_file
+from ..effects import _discard, deliver, open_file
 from ..effects_page import _stream_replay
+from ..l10n import format_number
 from ..tree import Node, bind
 from ..uploads import MAX_READ, read_props
 from ._validate import _clean_handler, _clean_text
@@ -91,7 +92,7 @@ def _size_text(size: int) -> str:
         return f"{size} B"
     if size < _KILOBYTE**2:
         return f"{size // _KILOBYTE} KB"
-    return f"{size / _KILOBYTE**2:.1f} MB".replace(".0 ", " ").replace(".", ",")
+    return f"{format_number(size / _KILOBYTE**2, digits=(0, 1))} MB"
 
 
 def _chips(attachments: tuple[Any, ...], owner: str = "ChatInput") -> list[dict[str, Any]]:
@@ -297,12 +298,15 @@ class ChatInput(Node):
 
     def _wire_attach(self, on_attach: Handler, disabled: bool | None) -> None:
         def picked(state: Any, paths: Any) -> None:  # the native picker and drag deliver paths
-            if files := tuple(_file_info(p) for p in _accepted(paths, ())[:_MAX_FILES]):
+            paths = paths if isinstance(paths, (list, tuple)) else ()
+            kept = _accepted(paths, ())[:_MAX_FILES]
+            if files := tuple(_file_info(p) for p in kept):
                 deliver(on_attach, files)
+            _discard(p for p in paths if p not in kept)  # received and not delivered (past the limit, not a file)
 
         self.on("attach", on_attach, clean=_clean_files)  # paste and (under --web) drop: only what the page knows
         self.on("pick", lambda state: None if disabled else open_file(picked, multiple=True))
-        self.on("drop", lambda state, paths: None if disabled else picked(state, paths))
+        self.on("drop", lambda state, paths: _discard(paths) if disabled else picked(state, paths))
 
 
 def _clean_index(data: object, size: int) -> int:

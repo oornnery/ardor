@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from ardor import Card, Column, Switch, ToggleGroup
+from ardor import Card, Column, Select, Switch, ToggleGroup
 
-from ..components import READING, DemoUi, intro
+from ..components import CURRENCIES, NOT_SET, READING, REGIONS, WEEKDAYS, ZONES, DemoUi, RegionUi, intro
 
 
 def settings(s):
@@ -26,4 +26,34 @@ def settings(s):
                 DemoUi.show_props,
                 "Show the props table",
                 description="Name, type and default, read from the signature.",
+            )
+        with Card(
+            title="Language and region",
+            description="Language, number, money and date formats of the whole window.",
+            key="region",
+        ):
+            yield Select(RegionUi.region, REGIONS, label="Language / region", on_change=RegionUi.set_region)
+            yield Select(
+                RegionUi.currency,
+                [(NOT_SET, "Region default"), *((c, c) for c in CURRENCIES)],
+                label="Currency",
+                on_change=RegionUi.set_currency,
+            )
+            yield Select(
+                RegionUi.zone,
+                [(NOT_SET, "As the dates come"), *((z, z) for z in ZONES)],
+                label="Time zone",
+                on_change=RegionUi.set_zone,
+            )
+            yield Select(
+                RegionUi.week,
+                [(NOT_SET, "Region default"), *((str(i), d) for i, d in enumerate(WEEKDAYS))],
+                label="Week starts on",
+                on_change=RegionUi.set_week,
+            )
+            yield ToggleGroup(
+                RegionUi.clock,
+                [("24", "24 h"), ("12", "12 h")],
+                label="Clock",
+                on_change=RegionUi.set_clock,
             )

@@ -17,7 +17,7 @@ function wbMediaToast(text, description) {
 /** Would `extra` more images pass the board's image limit? If not, warns and returns `true`. */
 function wbSrcFull(el, list, extra) {
   const full = wbSrcSize(list) + wbSrcSize(extra) > el._p.limits.total;
-  if (full) wbMediaToast("Board image limit reached", "Remove an image to add another.");
+  if (full) wbMediaToast(UI.t("whiteboard.image_limit"), UI.t("whiteboard.image_limit_hint"));
   return full;
 }
 
@@ -45,9 +45,11 @@ async function wbFromFile(el, file, at) {
     h: size[1],
   });
   if (!file.type.startsWith("image/")) return { ...base("file", WB_FILE_SIZE), text: file.name.slice(0, 200) };
-  if (!WB_IMAGE_TYPE.test(file.type)) return wbMediaToast("Image not supported", "Use PNG, JPEG, GIF, WebP or SVG.");
+  if (!WB_IMAGE_TYPE.test(file.type))
+    return wbMediaToast(UI.t("whiteboard.image_unsupported"), UI.t("whiteboard.image_types"));
   const { image, src: most } = el._p.limits;
-  const tooLarge = () => wbMediaToast("Image too large", `Up to ${Math.floor(image / 1000)} KB per image.`);
+  const tooLarge = () =>
+    wbMediaToast(UI.t("image.too_large"), UI.t("whiteboard.image_max", { kb: Math.floor(image / 1000) }));
   if (file.size > image) return tooLarge();
   const src = await wbRead(file);
   if (src.length > most) return tooLarge();

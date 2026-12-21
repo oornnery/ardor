@@ -25,10 +25,28 @@ function ttRow(el, row) {
   tr.setAttribute("aria-level", String(row.level));
   tr.setAttribute("aria-selected", String(st.selected === row.id));
   if (row.kids) tr.setAttribute("aria-expanded", String(row.open));
+  if (row.kids && row.open && row.loading) tr.setAttribute("aria-busy", "true");
   tr.classList.toggle("selected", st.selected === row.id);
   tr.tabIndex = row.id === st.active ? 0 : -1;
   st.cols.forEach((col, i) => {
     tr.append(ttCell(col, row.cells[i], row, i === 0));
+  });
+  return tr;
+}
+
+/** The spinner row under an open row whose children are being loaded. */
+function ttLoadingRow(st, row) {
+  const tr = UI.h("div", "ui-tt-row ui-tree-loading");
+  tr.setAttribute("role", "presentation");
+  tr.setAttribute("aria-hidden", "true");
+  st.cols.forEach((_col, i) => {
+    const cell = UI.h("div", "ui-table-cell");
+    if (i === 0) {
+      cell.classList.add("ui-tt-first");
+      cell.style.setProperty("--level", String(row.level));
+      cell.append(UI.h("span", "ui-tree-caret"), UI.h("span", "ui-spinner"));
+    }
+    tr.append(cell);
   });
   return tr;
 }
@@ -59,7 +77,9 @@ function ttRender(el) {
     const shown = st.rows.some((r) => r.id === st.selected);
     st.active = shown ? st.selected : (st.rows[0]?.id ?? null);
   }
-  st.body.replaceChildren(...st.rows.map((r) => ttRow(el, r)));
+  st.body.replaceChildren(
+    ...st.rows.flatMap((r) => (r.loading && r.open ? [ttRow(el, r), ttLoadingRow(st, r)] : [ttRow(el, r)])),
+  );
   if (hadFocus)
     ttRows(el)
       .find((tr) => tr.dataset.key === st.active)

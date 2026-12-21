@@ -32,7 +32,7 @@ def ids(t: Tester[S]) -> list[str]:
 def test_only_visible_rows_and_cells_are_formatted():
     t = fresh()
     assert ids(t) == ["src", "readme"]
-    assert t.find("tt").props["rows"][0]["cells"] == ["src", "1.500"]
+    assert t.find("tt").props["rows"][0]["cells"] == ["src", "1,500"]
     t.send("tt", "toggle", ["src", True])
     assert t.state.open == ("src",)
     assert ids(t) == ["src", "app", "readme"]

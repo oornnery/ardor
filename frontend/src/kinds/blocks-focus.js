@@ -22,7 +22,7 @@ function blocksChain(el, id) {
   return chain;
 }
 
-/** The breadcrumb: "Document", the blocks above the root (buttons) and the root (the current one). */
+/** The breadcrumb: UI.t("blocks.document"), the blocks above the root (buttons) and the root (the current one). */
 function blocksCrumbs(el) {
   const nav = el._crumbs;
   nav.hidden = !el._root;
@@ -35,7 +35,7 @@ function blocksCrumbs(el) {
     btn.addEventListener("click", () => blocksSetRoot(el, id));
     return btn;
   };
-  nav.append(step("Document", ""));
+  nav.append(step(UI.t("blocks.document"), ""));
   for (const b of chain.slice(0, -1))
     nav.append(UI.h("span", "ui-blocks-crumb-sep", "/"), step(blocksCrumbLabel(b), b.id));
   const here = UI.h("span", "ui-blocks-crumb here", blocksCrumbLabel(chain.at(-1)));
@@ -57,7 +57,9 @@ function blocksSetRoot(el, id, tell = true) {
   if (first) blocksFocus(el, first.id, 0);
   blocksSay(
     el,
-    next ? `Focus on ${blocksCrumbLabel(el._blocks[blocksFind(el, next)])}.` : "Back to the whole document.",
+    next
+      ? UI.t("blocks.focus_on", { name: blocksCrumbLabel(el._blocks[blocksFind(el, next)]) })
+      : UI.t("blocks.back_to_document"),
   );
   if (tell && el._node.on?.includes("root")) UI.emit(el._node.id, "root", next || null);
 }

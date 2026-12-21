@@ -47,7 +47,7 @@ function graphLoad(el) {
 
 function graphList(el) {
   const items = el._data.map((n, i) => {
-    const li = UI.h("li", "ui-graph-item", `${n.label}, ${el._adj[i].length} links`);
+    const li = UI.h("li", "ui-graph-item", UI.t("graph.links", { label: n.label, count: el._adj[i].length }));
     li.id = `${el._uid}-${i}`;
     li.setAttribute("role", "option");
     li.setAttribute("aria-selected", String(i === el._sel));
@@ -330,10 +330,13 @@ UI.kind("graph", {
     el._uid = `ui-graph-${++graphSeq}`;
     el._canvas = UI.h("canvas", "ui-graph-canvas");
     el._canvas.setAttribute("role", "img");
-    el._canvas.setAttribute("aria-label", `${node.p.label || "Note graph"}: ${node.p.nodes.length} nodes`);
+    el._canvas.setAttribute(
+      "aria-label",
+      UI.t("graph.summary", { label: node.p.label || UI.t("graph.default_label"), count: node.p.nodes.length }),
+    );
     el._list = UI.h("ul", "ui-graph-list");
     el._list.setAttribute("role", "listbox");
-    el._list.setAttribute("aria-label", node.p.label || "Linked notes");
+    el._list.setAttribute("aria-label", node.p.label || UI.t("graph.label"));
     el._list.tabIndex = 0;
     el.append(el._canvas, el._list);
     Object.assign(el, { _v: UI.viewport.make(), _w: 0, _h: 0, _dpr: 1, _visible: true, _touched: false });

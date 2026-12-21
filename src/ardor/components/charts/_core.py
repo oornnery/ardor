@@ -10,8 +10,10 @@ from __future__ import annotations
 import html
 import json
 import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from typing import Any, NamedTuple
+
+from ...l10n import format_number, t
 
 _COLORS = 5
 _WIDTH, _HEIGHT, _PLOT = 480, 240, 200  # viewBox; the SVG scales with the container width
@@ -19,6 +21,36 @@ _CHAR = 6.4  # average character width at 12px: Python does not measure text
 _PIE = 240.0
 
 Center = str | tuple[str, str] | None
+DASH = "6 4"  # a dashed series (the comparison one): stroke dash in screen pixels
+
+
+class ChartPick(NamedTuple):
+    """The mark the user picked. Python looks it up in the chart's own data: `series` is "" for a pie, a radial
+    chart and a single-series bar chart; `label` is the category (or the slice or ring name)."""
+
+    series: str
+    index: int
+    label: str
+    value: float
+
+
+class _Picker(NamedTuple):
+    """Whether the marks can be picked (`on_pick` given) and which one is drawn selected."""
+
+    on: bool = False
+    selected: tuple[str, int] | None = None
+
+    def attrs(self, series: str, index: int, label: str, value: float) -> str:
+        chosen = self.selected == (series, index)
+        if not self.on:
+            return 'data-sel="true"' if chosen else ""
+        who = ", ".join(part for part in (label, series) if part)
+        spoken = f"{who}: {_text(value)}" if who else _text(value)
+        mark = ' data-sel="true" aria-pressed="true"' if chosen else ""
+        return (
+            f'tabindex="0" role="button" aria-label="{_escape(spoken)}" '
+            f'data-pick="{_escape(json.dumps([series, index]))}"{mark}'
+        )
 
 
 def _number(value: Any, *, what: str) -> float:
@@ -42,20 +74,61 @@ def _escape(text: Any) -> str:
 
 
 def _text(number: float) -> str:
-    """Value for tooltip and screen reader, in pt-BR format (1.234,5)."""
-    return f"{number:,.2f}".rstrip("0").rstrip(".").translate(str.maketrans(",.", ".,"))
+    """Value for tooltip and screen reader, in the app's locale: `1,234.5` or `1.234,5`."""
+    return format_number(number, digits=(0, 2))
 
 
 def _color(index: int) -> str:
     return f"var(--chart-{index % _COLORS + 1})"
 
 
-def _svg(width: float, height: float, label: str, body: str, *, stretch: bool = False) -> str:
-    """`stretch`: the SVG stretches to the box (the stroke does not thicken: vector-effect on the drawing itself)."""
+NO_PICK = _Picker()
+
+
+def _marks(rows: Iterable[tuple[str, int, str, float]]) -> dict[tuple[str, int], ChartPick]:
+    """The marks a chart holds, by (series, index): what a pick is checked against."""
+    return {(series, index): ChartPick(series, index, label, value) for series, index, label, value in rows}
+
+
+def _marks_cartesian(data: Mapping[str, Sequence[Any]], labels: Sequence[Any]) -> dict[tuple[str, int], ChartPick]:
+    return _marks(
+        (name, i, str(labels[i]) if i < len(labels) else "", value)
+        for name, values in _clean(data)
+        for i, value in enumerate(values)
+    )
+
+
+def _picker(marks: Mapping[tuple[str, int], ChartPick], on_pick: Any, selected: Any) -> _Picker:
+    """`selected=(series, index)` must be a mark of the chart."""
+    if selected is not None:
+        selected = tuple(selected)
+        if selected not in marks:
+            raise ValueError(f"chart: selected {selected!r} is not a mark of the chart")
+    return _Picker(on_pick is not None, selected)
+
+
+def _pick_event(marks: Mapping[tuple[str, int], ChartPick]) -> Callable[[Any], ChartPick]:
+    """Checks what the page sent ([series, index]) and gives the mark Python holds: label and value never come
+    from the page."""
+
+    def clean(data: Any) -> ChartPick:
+        ok = isinstance(data, (list, tuple)) and len(data) == 2 and isinstance(data[0], str)
+        ok = ok and isinstance(data[1], int) and not isinstance(data[1], bool)
+        if not ok or (data[0], data[1]) not in marks:
+            raise ValueError(f"chart: {data!r} is not a mark of the chart")
+        return marks[data[0], data[1]]
+
+    return clean
+
+
+def _svg(width: float, height: float, label: str, body: str, *, stretch: bool = False, picked: bool = False) -> str:
+    """`stretch`: the SVG stretches to the box (the stroke does not thicken: vector-effect on the drawing itself).
+    `picked`: a mark is selected, so the others are dimmed."""
     fit = ' preserveAspectRatio="none"' if stretch else ""
+    mark = ' data-picked="true"' if picked else ""
     return (
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {_fmt(width)} {_fmt(height)}"{fit} role="img" '
-        f'aria-label="{_escape(label)}">{body}</svg>'
+        f'aria-label="{_escape(label)}"{mark}>{body}</svg>'
     )
 
 
@@ -65,16 +138,24 @@ def _clean(data: Mapping[str, Sequence[Any]]) -> list[tuple[str, list[float]]]:
 
 def _summary(label: str, series: list[tuple[str, list[float]]]) -> str:
     """Text for screen readers: range of each series (the first five)."""
-    parts = [f"{name or 'values'}: from {_text(min(v))} to {_text(max(v))}" for name, v in series[:5] if v]
+    parts = [
+        t("chart.range", name=name or t("chart.values"), low=_text(min(v)), high=_text(max(v)))
+        for name, v in series[:5]
+        if v
+    ]
     return f"{label}. " + "; ".join(parts) if parts else label
 
 
-def _tip(title: str, rows: Sequence[tuple[str, float, int]]) -> str:
-    """Attributes of a tooltip target: keyboard focus, accessible name and the data for the JS."""
+def _tip(title: str, rows: Sequence[tuple[str, float, int]], *, focus: bool = True) -> str:
+    """Attributes of a tooltip target: keyboard focus, accessible name and the data for the JS. Without `focus`
+    (its marks are the ones to focus) only the data."""
     payload = [title, [[name, _text(value), index % _COLORS + 1] for name, value, index in rows]]
+    data = f'data-tip="{_escape(json.dumps(payload))}"'
+    if not focus:
+        return data
     spoken = ", ".join(f"{name} {_text(value)}".strip() for name, value, _ in rows)
     aria = f"{title}: {spoken}" if title else spoken
-    return f'tabindex="0" role="img" data-tip="{_escape(json.dumps(payload))}" aria-label="{_escape(aria)}"'
+    return f'tabindex="0" role="img" {data} aria-label="{_escape(aria)}"'
 
 
 # ---------------------------------------------------------------- eixos e grade
@@ -176,21 +257,32 @@ def _legend_h(names: Sequence[str], width: float) -> float:
     return 12 + 20 * len(_legend_rows(names, width)) if names else 0.0
 
 
-def _legend(names: Sequence[str], width: float, bottom: float) -> str:
-    """Centered legend at the bottom (up to `bottom`), with a color swatch for each series."""
+def _legend(names: Sequence[str], width: float, bottom: float, dashed: Collection[str] = ()) -> str:
+    """Centered legend at the bottom (up to `bottom`), with a color swatch for each series (dimmed if dashed)."""
     rows = _legend_rows(names, width)
     parts, index = [], 0
     for r, row in enumerate(rows):
         y = bottom - 20 * (len(rows) - r) + 6
         x = (width - sum(size for _, size in row) - 10 * (len(row) - 1)) / 2
         for name, size in row:
+            fade = ' opacity="0.45"' if name in dashed else ""
             parts.append(
-                f'<rect x="{_fmt(x)}" y="{_fmt(y - 4)}" width="8" height="8" rx="2" fill="{_color(index)}"/>'
+                f'<rect x="{_fmt(x)}" y="{_fmt(y - 4)}" width="8" height="8" rx="2" fill="{_color(index)}"{fade}/>'
                 f'<text class="key" x="{_fmt(x + 14)}" y="{_fmt(y)}">{_escape(name)}</text>'
             )
             x += size + 10
             index += 1
     return "".join(parts)
+
+
+def _dashed(series: Sequence[tuple[str, Any]], dashed: Collection[str]) -> frozenset[str]:
+    """The names of the series drawn dashed and dimmed; a name that is not a series raises."""
+    if isinstance(dashed, str):
+        dashed = (dashed,)
+    unknown = [name for name in dashed if name not in {n for n, _ in series}]
+    if unknown:
+        raise ValueError(f"chart: dashed names {unknown[0]!r}, which is not a series")
+    return frozenset(dashed)
 
 
 def _legend_names(series: Sequence[tuple[str, Any]]) -> list[str]:

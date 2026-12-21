@@ -13,7 +13,7 @@ UI.toast = ({ text, tone = "default", description, duration = 4 }) => {
     region = UI.h("section", "ui-toasts");
     region.id = "ui-toasts";
     region.setAttribute("aria-live", "polite");
-    region.setAttribute("aria-label", "Notifications");
+    region.setAttribute("aria-label", UI.t("toast.region"));
     region.dataset.position = UI.toastPosition || "bottom-right";
     document.body.append(region);
   }
@@ -24,7 +24,7 @@ UI.toast = ({ text, tone = "default", description, duration = 4 }) => {
   if (description) toast.append(UI.h("div", "ui-toast-description", description));
   const close = UI.glyph("button", "ui-toast-close", "x", 14);
   close.type = "button";
-  close.setAttribute("aria-label", "Close notification");
+  close.setAttribute("aria-label", UI.t("toast.close"));
   close.addEventListener("click", () => dismiss(toast));
   toast.append(close);
   region.append(toast);
@@ -38,8 +38,8 @@ UI.dialog = ({
   kind,
   title,
   message,
-  yes = "OK",
-  no = "Cancel",
+  yes = UI.t("common.ok"),
+  no = UI.t("common.cancel"),
   destructive,
   initial = "",
   placeholder = "",

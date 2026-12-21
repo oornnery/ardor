@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from ardor import AreaChart, Switch, ToggleGroup
+from ardor import AreaChart, Switch, Text, ToggleGroup
 
 from ...components import demo, page
 from ...registry import docs
-from .samples import HALF_YEAR, WIDE
+from .samples import HALF_YEAR, WIDE, chosen, picked
 from .state import ChartsState
 
 VISITORS = {
@@ -36,6 +36,20 @@ def area_straight(s):
     yield AreaChart({"Orders": (12, 18, 15, 24, 21, 30)}, HALF_YEAR, smooth=False, aspect=3, label="Orders")
 
 
+def area_pick(s):
+    series = {"This year": VISITORS["Desktop"], "Last year": (150, 240, 220, 230, 180, 260)}
+    yield AreaChart(
+        series,
+        HALF_YEAR,
+        legend=True,
+        dashed=("Last year",),
+        on_pick=ChartsState.pick_area,
+        selected=chosen(s.charts.area_pick),
+        label="Desktop visitors against the previous year",
+    )
+    yield Text(picked(s.charts.area_pick), muted=True)
+
+
 @docs("charts", "AreaChart")
 def area_chart(s):
     yield page(
@@ -54,9 +68,18 @@ def area_chart(s):
             "`smooth=False` uses straight segments; `aspect=3` flattens.",
             width=WIDE,
         ),
+        demo(
+            area_pick,
+            "Compare and pick",
+            "`dashed` draws the previous period light; click a point to pick it.",
+            width=WIDE,
+        ),
         props={
             "series": "Map of series name to list of values.",
             "labels": "The X axis labels.",
+            "dashed": "Names of the series drawn dashed and dimmed, like a previous period.",
+            "on_pick": "`handler(state, ChartPick)` on a click or Enter on a point: series, index, label, value.",
+            "selected": "`(series, index)` of the point to draw highlighted.",
             "stacked": "Stacks the series.",
             "smooth": "Smooth curves (default) or straight segments.",
             "legend": "Shows the legend.",

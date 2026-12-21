@@ -26,7 +26,7 @@ import webview
 import webview.menu as wm
 from webview.dom import DOMEventHandler, _dnd_state
 
-from .. import reload, vendor
+from .. import desktop, reload, vendor
 from ..components.overlay import MenuItem, MenuSeparator
 from ..effects import MAIN
 from ..session import Session
@@ -77,6 +77,7 @@ class NativeTransport:
         self.maximized = (
             False  # pywebview does not report the window state: it comes from the maximized/restored events
         )
+        self.notifications: list[desktop.Notice] = []  # headless: what `notify` asked for; nothing is shown
 
     def attach(self, win: webview.Window) -> None:
         self.win = win
@@ -120,6 +121,27 @@ class NativeTransport:
 
     def open_path(self, path: str, *, reveal: bool) -> None:
         _open_path(Path(path), reveal=reveal)
+
+    def qt_desktop(self) -> Any:
+        """The process's tray and notification host (Qt, Linux only)."""
+        from . import qt_desktop  # Qt is loaded only when a tray or a notification needs it
+
+        win: Any = self.win
+        return qt_desktop.get(win.native, headless=self.headless)
+
+    def notify(self, session: Session, note: desktop.Notice, on_click: Callable[..., Any] | None) -> None:
+        if self.headless:  # a headless run must never reach the developer's desktop: it only records
+            self.notifications.append(note)
+        elif sys.platform.startswith("linux") and self.win is not None:
+            self.qt_desktop().notify(session, note, desktop.click_handler(session, on_click))
+        else:  # WebView2 and WKWebView have no tray API from here; the page's Notification API, or a toast
+            desktop.page_notice(session, note, on_click)
+
+    def set_tray(self, session: Session, tray: desktop.Tray, items: tuple[desktop.TrayEntry, ...]) -> None:
+        if sys.platform.startswith("linux") and self.win is not None:
+            self.qt_desktop().set_tray(session, tray, items)
+        else:  # shortcut: pywebview is not Qt here; a second event loop in the process is not sound
+            desktop.tray_unavailable(session, desktop.TRAY_NOT_QT)
 
     def media_url(self, path: Path) -> str:
         return path.as_uri()  # the page is file://: it loads the file where it is

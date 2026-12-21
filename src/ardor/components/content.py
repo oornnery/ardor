@@ -14,6 +14,7 @@ from urllib.parse import urlsplit
 
 from ..effects import go
 from ..icons import icon_svg
+from ..l10n import pick
 from ..tree import UNSET, Node, bind
 from ._validate import _clean_number
 from .markdown import code_block, highlight_tokens, inline_html, render_markdown
@@ -349,11 +350,11 @@ class Alert(Node):
         tone: AlertTone = "default",
         icon: str | None = None,
         on_close: Handler | None = None,
-        close_label: str = "Close alert",
+        close_label: str | None = None,
         **props: Any,
     ) -> None:
         super().__init__(
-            close_label=close_label,
+            close_label=pick(close_label, "alert.close"),
             title=title,
             text=text,
             title_html=inline_html(title),
@@ -401,8 +402,8 @@ class Spinner(Node):
 
     kind = "spinner"
 
-    def __init__(self, *, label: str = "Loading", **props: Any) -> None:
-        super().__init__(label=label, **props)
+    def __init__(self, *, label: str | None = None, **props: Any) -> None:
+        super().__init__(label=pick(label, "common.loading"), **props)
 
 
 TIMELINE_TONES = ("success", "warning", "info", "destructive")

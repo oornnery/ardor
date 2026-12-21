@@ -12,27 +12,27 @@ const WB_GRID = 24; // space between the grid dots, in board units
 const WB_FIT_PAD = 60; // px of slack when fitting
 const WB_FIT_MAX = 2; // maximum zoom when fitting
 const WB_COLORS = [
-  ["default", "Default"],
-  ["primary", "Primary"],
-  ["destructive", "Destructive"],
-  ["success", "Success"],
-  ["warning", "Warning"],
-  ["info", "Info"],
+  ["default", "whiteboard.color.default"],
+  ["primary", "whiteboard.color.primary"],
+  ["destructive", "whiteboard.color.destructive"],
+  ["success", "whiteboard.color.success"],
+  ["warning", "whiteboard.color.warning"],
+  ["info", "whiteboard.color.info"],
 ];
 const WB_TOOLS = [
-  ["select", "Select", "V"],
-  ["hand", "Hand", "H"],
-  ["rect", "Rectangle", "R"],
-  ["ellipse", "Ellipse", "O"],
-  ["diamond", "Diamond", "D"],
-  ["line", "Line", "L"],
-  ["arrow", "Arrow", "A"],
-  ["pen", "Pencil", "P"],
-  ["text", "Text", "T"],
-  ["note", "Note", "N"],
-  ["frame", "Frame", "F"],
-  ["markdown", "Markdown", "M"],
-  ["eraser", "Eraser", "E"],
+  ["select", "whiteboard.tool.select", "V"],
+  ["hand", "whiteboard.tool.hand", "H"],
+  ["rect", "whiteboard.tool.rect", "R"],
+  ["ellipse", "whiteboard.tool.ellipse", "O"],
+  ["diamond", "whiteboard.tool.diamond", "D"],
+  ["line", "whiteboard.tool.line", "L"],
+  ["arrow", "whiteboard.tool.arrow", "A"],
+  ["pen", "whiteboard.tool.pen", "P"],
+  ["text", "whiteboard.tool.text", "T"],
+  ["note", "whiteboard.tool.note", "N"],
+  ["frame", "whiteboard.tool.frame", "F"],
+  ["markdown", "whiteboard.tool.markdown", "M"],
+  ["eraser", "whiteboard.tool.eraser", "E"],
 ];
 let wbSeq = 0;
 
@@ -152,10 +152,10 @@ function wbButton(icon, label, onClick, cls = "ui-wb-btn") {
 function wbToolbar(el, icons) {
   const bar = UI.h("div", "ui-wb-bar ui-wb-tools");
   bar.setAttribute("role", "toolbar");
-  bar.setAttribute("aria-label", "Board tools");
+  bar.setAttribute("aria-label", UI.t("whiteboard.tools"));
   el._toolBtns = {};
   for (const [tool, name, key] of WB_TOOLS) {
-    const b = wbButton(icons[tool], `${name} (${key})`, () => wbSetTool(el, tool));
+    const b = wbButton(icons[tool], `${UI.t(name)} (${key})`, () => wbSetTool(el, tool));
     b.setAttribute("aria-pressed", "false");
     b.setAttribute("aria-keyshortcuts", key);
     el._toolBtns[tool] = b;
@@ -168,7 +168,7 @@ function wbToolbar(el, icons) {
 function wbColors(el, icons) {
   const bar = UI.h("div", "ui-wb-bar ui-wb-colors");
   bar.setAttribute("role", "toolbar");
-  bar.setAttribute("aria-label", "Color and fill");
+  bar.setAttribute("aria-label", UI.t("whiteboard.color_fill"));
   el._colorBtns = {};
   for (const [color, name] of WB_COLORS) {
     const b = wbButton(null, `Color: ${name}`, () => UI.wb.style(el, { _color: color }), "ui-wb-btn ui-wb-swatch");
@@ -178,7 +178,7 @@ function wbColors(el, icons) {
     bar.append(b);
   }
   bar.append(UI.h("span", "ui-wb-sep"));
-  el._fillBtn = wbButton(icons.fill, "Fill", () => UI.wb.style(el, { _fill: !el._fill }));
+  el._fillBtn = wbButton(icons.fill, UI.t("whiteboard.fill"), () => UI.wb.style(el, { _fill: !el._fill }));
   bar.append(el._fillBtn);
   return bar;
 }
@@ -186,21 +186,21 @@ function wbColors(el, icons) {
 function wbZoomBar(el, icons) {
   const bar = UI.h("div", "ui-wb-bar ui-wb-zoom");
   bar.setAttribute("role", "toolbar");
-  bar.setAttribute("aria-label", "Zoom and history");
-  el._undoBtn = wbButton(icons.undo, "Undo (Ctrl+Z)", () => UI.wb.step(el, el._undo, el._redo));
-  el._redoBtn = wbButton(icons.redo, "Redo (Ctrl+Shift+Z)", () => UI.wb.step(el, el._redo, el._undo));
+  bar.setAttribute("aria-label", UI.t("whiteboard.zoom_history"));
+  el._undoBtn = wbButton(icons.undo, UI.t("whiteboard.undo"), () => UI.wb.step(el, el._undo, el._redo));
+  el._redoBtn = wbButton(icons.redo, UI.t("whiteboard.redo"), () => UI.wb.step(el, el._redo, el._undo));
   el._zoomLabel = wbButton(
     null,
-    "Zoom 100%: back to 100%",
+    UI.t("whiteboard.zoom_reset"),
     () => {
       wbZoomBy(el, 1 / el._view.z);
     },
     "ui-wb-btn ui-wb-pct",
   );
-  const minus = wbButton(null, "Zoom out", () => wbZoomBy(el, 1 / WB_ZOOM_STEP));
+  const minus = wbButton(null, UI.t("common.zoom_out"), () => wbZoomBy(el, 1 / WB_ZOOM_STEP));
   minus.append(UI.h("span", "ui-wb-glyph", "−"));
-  const plus = wbButton(icons.plus, "Zoom in", () => wbZoomBy(el, WB_ZOOM_STEP));
-  const fit = wbButton(icons.fit, "Fit to content", () => wbFit(el));
+  const plus = wbButton(icons.plus, UI.t("common.zoom_in"), () => wbZoomBy(el, WB_ZOOM_STEP));
+  const fit = wbButton(icons.fit, UI.t("whiteboard.fit"), () => wbFit(el));
   bar.append(el._undoBtn, el._redoBtn, UI.h("span", "ui-wb-sep"), minus, el._zoomLabel, plus, fit);
   return bar;
 }
@@ -279,7 +279,7 @@ UI.kind("whiteboard", {
     const ta = UI.h("textarea", "ui-wb-ta");
     ta.hidden = true;
     ta.maxLength = WB_MAX_TEXT;
-    ta.setAttribute("aria-label", "Shape text");
+    ta.setAttribute("aria-label", UI.t("whiteboard.shape_text"));
     el._ta = ta;
     el.append(
       wbSvg(el, p.label),

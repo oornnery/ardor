@@ -15,6 +15,7 @@ from typing import Any, Literal
 
 from ..effects import current_page, go, is_current
 from ..icons import icon_svg
+from ..l10n import pick
 from ..tree import UNSET, Node, bind
 from ._validate import _clean_choice, _clean_number
 from .markdown import inline_html
@@ -155,11 +156,13 @@ class SidebarTrigger(Node):
         collapsed: Any = False,
         *,
         on_change: Handler | None = None,
-        label: str = "Collapse sidebar",
+        label: str | None = None,
         **props: Any,
     ) -> None:
         current, setter = bind(collapsed, kind="SidebarTrigger")
-        super().__init__(collapsed=bool(current), label=label, icon=icon_svg("panel-left"), **props)
+        super().__init__(
+            collapsed=bool(current), label=pick(label, "layout.collapse"), icon=icon_svg("panel-left"), **props
+        )
         self.on("change", on_change or setter)
 
 
@@ -343,7 +346,7 @@ class Carousel(Node):
         autoplay: float | None = None,
         indicators: bool = True,
         on_change: Handler | None = None,
-        label: str = "Carousel",
+        label: str | None = None,
         **props: Any,
     ) -> None:
         if autoplay is not None and autoplay <= 0:
@@ -355,7 +358,7 @@ class Carousel(Node):
             loop=bool(loop),
             autoplay=autoplay,
             indicators=bool(indicators),
-            label=label,
+            label=pick(label, "carousel.label"),
             **props,
         )
         self.on("change", on_change or setter, clean=lambda data: _clean_number(data, minimum=0, integer=True))
@@ -481,7 +484,7 @@ class Breadcrumb(Node):
         *,
         on_click: Handler | None = None,
         to: bool = False,
-        label: str = "Breadcrumb",
+        label: str | None = None,
         **props: Any,
     ) -> None:
         rows = list(items)
@@ -489,7 +492,7 @@ class Breadcrumb(Node):
         menus = {n: tuple(row[2]) for n, row in enumerate(rows) if len(row) > 2 and row[2]}
         for n, menu in menus.items():
             entries[n].append(_menu_data(menu, f"{n}:"))
-        super().__init__(items=entries, label=label, **props)
+        super().__init__(items=entries, label=pick(label, "breadcrumb.label"), **props)
         self.on("click", go if to else on_click)
         for n, menu in menus.items():
             _bind_items(self, menu, prefix=f"item:{n}")
@@ -528,7 +531,7 @@ class NavigationMenu(Node):
 
     kind = "navigation-menu"
 
-    def __init__(self, items: Iterable[NavGroup | NavLink] = (), *, label: str = "Navigation", **props: Any) -> None:
+    def __init__(self, items: Iterable[NavGroup | NavLink] = (), *, label: str | None = None, **props: Any) -> None:
         data: list[dict[str, Any]] = []
         links: list[tuple[str, NavLink]] = []  # (event, link): bound after super().__init__
         for g, item in enumerate(items):
@@ -540,7 +543,7 @@ class NavigationMenu(Node):
                 links.append((f"link:{g}", item))
             else:
                 raise TypeError(f"NavigationMenu accepts NavGroup or NavLink, got {type(item).__name__}")
-        super().__init__(items=data, label=label, **props)
+        super().__init__(items=data, label=pick(label, "navigation.label"), **props)
         for event, link in links:
             self.on(event, *((go, link.to) if link.to is not None else (link.on_click, link.value)))
 

@@ -58,7 +58,11 @@ UI.mermaid = (el, code) => {
       if (el._run !== run) return;
       el.classList.add("error");
       el.replaceChildren(
-        UI.h("p", "ui-mermaid-error", `Invalid diagram: ${String(err.message || err).split("\n")[0]}`),
+        UI.h(
+          "p",
+          "ui-mermaid-error",
+          UI.t("embeds.invalid_diagram", { error: String(err.message || err).split("\n")[0] }),
+        ),
       );
     }
   });
@@ -118,7 +122,7 @@ const ATTRIBUTION =
 function drawMarkers(el) {
   el._layer.clearLayers();
   el._view.markers.forEach(([lat, lon, label], index) => {
-    const marker = L.marker([lat, lon], { title: label || undefined, alt: label || "Marker" });
+    const marker = L.marker([lat, lon], { title: label || undefined, alt: label || UI.t("map.marker") });
     if (label) marker.bindPopup(UI.h("span", "", label)); // element, not string: the text does not become HTML
     marker.on("click", () => UI.emit(el._node.id, "marker", index));
     el._layer.addLayer(marker);
@@ -143,7 +147,7 @@ UI.kind("map", {
   create(node) {
     const el = UI.h("div", "ui-map");
     el.setAttribute("role", "region");
-    el.setAttribute("aria-label", node.p.label || "Map");
+    el.setAttribute("aria-label", node.p.label || UI.t("map.label"));
     el._view = { center: node.p.center, zoom: node.p.zoom, markers: node.p.markers || [] };
     UI.load("leaflet")
       .then(() => startMap(el))
@@ -152,7 +156,7 @@ UI.kind("map", {
   },
   update(el, prop, value) {
     if (prop === "label") {
-      el.setAttribute("aria-label", value || "Map");
+      el.setAttribute("aria-label", value || UI.t("map.label"));
       return true;
     }
     if (!["center", "zoom", "markers"].includes(prop)) return false;

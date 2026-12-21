@@ -69,7 +69,9 @@ def file_upload(s):
         demo(
             upload_read,
             "Read the file",
-            "`read=True`: the handler gets a real `path` in the browser too; the page uploads the file first.",
+            "`read=True`: the handler gets a real `path` in the browser too; the page uploads the file first. This one "
+            "reads the file and then calls `release_upload(path)`, which deletes the copy and gives its bytes back to "
+            "the session quota.",
             width=28,
         ),
         demo(upload_disabled, "Disabled", width=28),
@@ -83,7 +85,8 @@ def file_upload(s):
             "read": "Under `--web`, upload each file to a temp folder so `on_files` gets a `path` as in native mode. "
             "Clicking opens the browser's picker.",
             "max_read": "With `read`, the biggest file accepted, in bytes (5 MB by default). A session keeps at most "
-            "500 MB.",
+            "500 MB; a file the handler is done with goes back to that quota with `release_upload(path)`, and one "
+            "that `accept` or `max_size` refuses is deleted at once.",
             "title": "Main text of the area.",
             "description": "Supporting text; by default it sums up `accept` and `max_size`.",
             "disabled": "Turns the area and the list off.",

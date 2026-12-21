@@ -93,18 +93,22 @@ function blocksHolderBuild(el, root, b, body) {
 /** The empty state (an address can be typed) or the card; the card is what takes the focus. */
 function blocksCardDraw(el, root, b) {
   const holder = root._holder;
+  blocksPdfDispose(root);
   holder.replaceChildren();
   const bookmark = b.type === "bookmark";
   const empty = bookmark ? !BLOCKS_WEB.test(b.src) : !b.src && !b.name;
   holder.tabIndex = empty ? 0 : -1;
   root._focus = holder;
   if (empty) {
-    const what = bookmark ? "link" : b.type === "pdf" ? "PDF" : "file";
-    return holder.append(blocksSourceInput(el, root, `Address of the ${what}`, `No ${what} yet: enter an address`));
+    const what = bookmark ? UI.t("blocks.what_link") : b.type === "pdf" ? "PDF" : UI.t("blocks.what_file");
+    return holder.append(
+      blocksSourceInput(el, root, UI.t("blocks.address_of", { what }), UI.t("blocks.none_yet", { what })),
+    );
   }
   const card = bookmark ? blocksBookmarkCard(b) : blocksFileCard(el, root, b);
   holder.append(card);
   root._focus = card;
+  if (b.type === "pdf") holder.append(blocksPdfPanel(el, root, b));
 }
 
 function blocksFileCard(el, root, b) {
@@ -125,7 +129,10 @@ function blocksFileCard(el, root, b) {
   );
   card.append(blocksFileIcon(el, b), text);
   if (opens) card.append(UI.icon(el._node.p.icons["external-link"], 16));
-  card.setAttribute("aria-label", `${BLOCK_LABELS[b.type]}: ${title}${opens ? ", Enter opens it" : ""}`);
+  card.setAttribute(
+    "aria-label",
+    UI.t(opens ? "blocks.file_opens" : "blocks.file_label", { type: BLOCK_LABELS[b.type], title }),
+  );
   return card;
 }
 
@@ -157,11 +164,11 @@ function blocksPlayerBuild(el, root, b, body) {
   const fig = UI.h("figure", "ui-block-fig ui-block-player");
   const box = UI.h("div", "ui-block-pic");
   box.tabIndex = 0;
-  box.setAttribute("aria-label", `${BLOCK_LABELS[b.type]} (Delete removes it)`);
+  box.setAttribute("aria-label", UI.t("blocks.file_remove", { type: BLOCK_LABELS[b.type] }));
   box.addEventListener("keydown", (ev) => blocksPointKey(el, root, ev));
   const t = blocksTextEl(el, b);
-  t.dataset.ph = "Caption";
-  t.setAttribute("aria-label", `${BLOCK_LABELS[b.type]} caption`);
+  t.dataset.ph = UI.t("blocks.caption");
+  t.setAttribute("aria-label", UI.t("blocks.file_caption", { type: BLOCK_LABELS[b.type] }));
   Object.assign(root, { _pic: box, _fig: fig, _text: t, _focus: box });
   fig.append(box, t);
   body.append(fig);
@@ -171,13 +178,21 @@ function blocksPlayerBuild(el, root, b, body) {
 function blocksPlayerDraw(el, root, b) {
   const box = root._pic;
   box.replaceChildren();
-  if (!blocksSafeSource(b.src))
-    return box.append(blocksSourceInput(el, root, `Address of the ${b.type}`, `No ${b.type} yet: enter an address`));
+  const src = blocksMediaSrc(el, b);
+  if (!blocksSafeSource(src))
+    return box.append(
+      blocksSourceInput(
+        el,
+        root,
+        UI.t("blocks.address_of", { what: BLOCK_LABELS[b.type].toLowerCase() }),
+        UI.t("blocks.none_yet", { what: BLOCK_LABELS[b.type].toLowerCase() }),
+      ),
+    );
   const media = UI.h(b.type);
   media.controls = true;
   media.preload = "none";
   if (b.type === "video") media.preload = "metadata";
-  media.src = b.src;
+  media.src = src;
   media.setAttribute("aria-label", root._text.textContent || BLOCK_LABELS[b.type]);
   box.append(media);
 }
@@ -200,5 +215,15 @@ function blocksPointRefresh(el, root, b) {
   else blocksCardDraw(el, root, b);
 }
 
+/** Python sent other media URLs: the cards and players that depend on them draw again. */
+function blocksPointMedia(el) {
+  for (const b of el._blocks) {
+    const dom = BLOCKS_POINTING.includes(b.type) && el._doms.get(b.id);
+    if (!dom) continue;
+    dom._seen = null;
+    blocksPointRefresh(el, dom, b);
+  }
+}
+
 // used by other files: Biome looks at one file at a time and would flag them as unused
-UI.blocksFiles = { blocksPointBuild, blocksPointRefresh, BLOCKS_POINTING };
+UI.blocksFiles = { blocksPointBuild, blocksPointRefresh, blocksPointMedia, BLOCKS_POINTING };

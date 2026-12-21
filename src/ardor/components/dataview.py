@@ -8,21 +8,27 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from datetime import date
 from typing import Any
 
+from ..l10n import pick, t
 from ..tree import Node, Text, bind
+from .dataview_chart import chart_view
 from .dataview_columns import properties_popover
 from .dataview_conditions import effective_kind
 from .dataview_fields import DataField, check_fields
 from .dataview_filters import filter_popover
+from .dataview_form import form_view
 from .dataview_query import MAX_SEARCH, DataQuery, check_query, shown
 from .dataview_records import records
 from .dataview_sort_ui import sort_popover
 from .dataview_spec import VIEW_ICONS, ViewSpec, groupable
-from .dataview_views import VIEWS, Ctx
+from .dataview_timeline import timeline_view
+from .dataview_views import VIEWS as BASE_VIEWS
+from .dataview_views import Ctx
 from .form import Input, ToggleGroup
 from .layout import Column, Row
 from .pickers import Select
 
 type Handler = Callable[..., Any]
+VIEWS = {**BASE_VIEWS, "timeline": timeline_view, "form": form_view, "chart": chart_view}
 
 
 def _text(data: Any) -> str:
@@ -46,10 +52,15 @@ def _name(data: Any, allowed: Iterable[str]) -> str:
 
 def _group_control(q: DataQuery, by_name: dict[str, DataField], spec: ViewSpec, write: Handler) -> Node:
     names = [n for n, f in by_name.items() if groupable(f)]
-    options = [] if spec.kind == "board" else [("", "No groups")]
+    options = [] if spec.kind == "board" else [("", t("dataview.no_groups"))]
     options += [(n, by_name[n].title) for n in names]
     pick = Select(
-        q.group or spec.group_by, options, size="sm", placeholder="Group by", tooltip="Group by", key="dv-group"
+        q.group or spec.group_by,
+        options,
+        size="sm",
+        placeholder=t("dataview.group_by"),
+        tooltip=t("dataview.group_by"),
+        key="dv-group",
     )
     pick.on(
         "change",
@@ -61,7 +72,13 @@ def _group_control(q: DataQuery, by_name: dict[str, DataField], spec: ViewSpec, 
 
 def _search(q: DataQuery, write: Handler) -> Node:
     box = Input(
-        q.search, placeholder="Search", icon="search", clearable=True, debounce=250, width="13rem", key="dv-search"
+        q.search,
+        placeholder=t("common.search"),
+        icon="search",
+        clearable=True,
+        debounce=250,
+        width="13rem",
+        key="dv-search",
     )
     box.on("change", write, clean=lambda t: q.replace(search=_text(t)))
     return box
@@ -127,7 +144,7 @@ class DataView(Column):
         on_views: Handler | None = None,
         on_query: Handler | None = None,
         week_start: int = 0,
-        label: str = "Database",
+        label: str | None = None,
         **props: Any,
     ) -> None:
         by_name = check_fields(fields)
@@ -136,6 +153,8 @@ class DataView(Column):
             raise ValueError("DataView needs views, at most one of each kind")
         for spec in views:
             spec.check(by_name)
+        if "form" in specs and on_add is None:
+            raise ValueError("a form view needs on_add=")
         name = title or next((f.name for f in fields if f.type == "text"), fields[0].name)
         if name not in by_name:
             raise ValueError(f"title field {name!r} is not one of the fields")
@@ -158,25 +177,27 @@ class DataView(Column):
             on_change,
             on_open,
             on_create,
-            label,
+            pick(label, "dataview.label"),
             on_add=on_add,
             on_delete=on_delete,
             on_views=on_views,
+            query=q,
+            write=write,
         )
         parts: list[Node] = []
         if len(views) > 1 and (set_view or on_view):
             opts = [(v.kind, v.title, VIEW_ICONS[v.kind]) for v in views]
-            tabs = ToggleGroup(spec.kind, opts, required=True, tooltip="View", key="dv-views")
+            tabs = ToggleGroup(spec.kind, opts, required=True, tooltip=t("calendar.view"), key="dv-views")
             parts.append(tabs.on("change", on_view or set_view, clean=lambda raw: _kind(raw, specs)))
         if write:
             kinds = {n: effective_kind(f, (r.values.get(n) for r in every)) for n, f in by_name.items()}
             parts += [_search(q, write), filter_popover(q, by_name, kinds, write), sort_popover(q, by_name, write)]
-            if spec.kind in ("board", "list"):
+            if spec.kind in ("board", "list", "timeline"):
                 parts.append(_group_control(q, by_name, spec, write))
         if on_views:
             parts.append(properties_popover(spec, by_name, name, on_views))
         body: list[Node] = [VIEWS[spec.kind](ctx)]
         if not recs:
-            body.append(Text("No rows match.", muted=True, size="sm", key="dv-empty"))
+            body.append(Text(t("dataview.no_rows"), muted=True, size="sm", key="dv-empty"))
         bar = [Row(*parts, gap=2, wrap=True, align="center", key="dv-toolbar")] if parts else []
         super().__init__(*bar, *body, gap=3, **props)

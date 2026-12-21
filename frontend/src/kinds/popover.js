@@ -57,14 +57,14 @@ UI.kind("popover", {
     trigger.type = "button";
     if (p.trigger_icon) trigger.append(UI.icon(p.trigger_icon, 16));
     if (p.trigger_text) trigger.append(UI.h("span", "", p.trigger_text));
-    else trigger.setAttribute("aria-label", p.tooltip || "Open");
+    else trigger.setAttribute("aria-label", p.tooltip || UI.t("common.open"));
     trigger.setAttribute("aria-haspopup", "dialog");
     trigger.setAttribute("aria-expanded", "false");
     const panel = UI.h("div", "ui-popover-panel");
     panel.id = `ui-popover-${node.id}`;
     panel.setAttribute("popover", "auto");
     panel.setAttribute("role", "dialog");
-    panel.setAttribute("aria-label", p.trigger_text || "Popover");
+    panel.setAttribute("aria-label", p.trigger_text || UI.t("popover.label"));
     trigger.setAttribute("aria-controls", panel.id);
     trigger.setAttribute("popovertarget", panel.id);
     el.append(trigger, panel);
@@ -91,7 +91,8 @@ UI.kind("popover", {
   },
   update(el, prop, value, node) {
     // icon-only: the name follows the tooltip; `title` comes from the common props
-    if (prop === "tooltip" && !node.p.trigger_text) el.firstChild.setAttribute("aria-label", value || "Open");
+    if (prop === "tooltip" && !node.p.trigger_text)
+      el.firstChild.setAttribute("aria-label", value || UI.t("common.open"));
     if (prop !== "open") return false;
     const panel = el._slot;
     if (value !== panel.matches(":popover-open")) value ? panel.showPopover() : panel.hidePopover();
@@ -326,7 +327,7 @@ UI.kind("dropdown-menu", {
     trigger.type = "button";
     if (p.trigger_icon) trigger.append(UI.icon(p.trigger_icon, 16));
     if (p.trigger) trigger.append(UI.h("span", "", p.trigger));
-    else trigger.setAttribute("aria-label", p.tooltip || "Menu");
+    else trigger.setAttribute("aria-label", p.tooltip || UI.t("menu.label"));
     trigger.setAttribute("aria-haspopup", "menu");
     trigger.setAttribute("aria-expanded", "false");
     const panel = UI.h("div", "ui-menu");
@@ -352,7 +353,7 @@ UI.kind("dropdown-menu", {
   },
   update(el, prop, value, node) {
     // icon-only: the name follows the tooltip; `title` comes from the common props
-    if (prop === "tooltip" && !node.p.trigger) el._trigger.setAttribute("aria-label", value || "Menu");
+    if (prop === "tooltip" && !node.p.trigger) el._trigger.setAttribute("aria-label", value || UI.t("menu.label"));
     return menuUpdate(el, prop, value);
   },
 });
@@ -514,7 +515,7 @@ UI.kind("menubar", {
   create(node) {
     const el = UI.h("div", "ui-menubar");
     el.setAttribute("role", "menubar");
-    el.setAttribute("aria-label", node.p.label || "Menu");
+    el.setAttribute("aria-label", node.p.label || UI.t("menu.label"));
     el._menus = (node.p.menus || []).map((menu, m) => menubarMenu(el, node, menu, m));
     return el;
   },

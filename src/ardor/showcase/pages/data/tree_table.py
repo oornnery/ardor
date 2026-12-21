@@ -53,6 +53,28 @@ def treetable_open(s):
     yield TreeTable(FILES, COLUMNS, expanded=TreeTableState.open_all, label="All open")
 
 
+def _lazy_folder(path: str, s) -> TreeRow:
+    """A folder whose files exist only after `lazy_done`; the files are made up."""
+    t = s.treetable
+    kids = ()
+    if path in t.lazy_loaded:
+        files = (file(f"{path}/{name}", size, 20) for name, size in (("index.py", 1800), ("utils.py", 4200)))
+        sub = (_lazy_folder(f"{path}/lib", s),) if path.count("/") < 2 else ()
+        kids = (*sub, *files)
+    cells = {"name": path.rsplit("/", 1)[-1], "size": 0, "date": date(2026, 12, 20), "kind": "Folder"}
+    return TreeRow(path, cells, kids, has_children=True, loading=path in t.lazy_loading)
+
+
+def treetable_lazy(s):
+    yield TreeTable(
+        [_lazy_folder(name, s) for name in ("src", "docs", "assets")],
+        COLUMNS,
+        expanded=TreeTableState.lazy_open,
+        on_expand=TreeTableState.lazy_toggle,
+        label="Lazy files",
+    )
+
+
 def treetable_local(s):
     yield TreeTable(FILES, COLUMNS, label="No state")
 
@@ -70,13 +92,24 @@ def treetable_page(s):
         ),
         demo(treetable_open, "Starting open", "`expanded` with the ids that start open.", width=48),
         demo(
+            treetable_lazy,
+            "Lazy children",
+            "`TreeRow(has_children=True)` shows the arrow at once; `loading=True` shows a spinner row until the "
+            "children arrive. Open a folder: `on_expand` loads it (a made-up 0.8 s wait), then the rows are passed.",
+            width=48,
+        ),
+        demo(
             treetable_local,
             "No state",
             "Without `expanded` bound to a field, the page opens and closes the rows by itself.",
             width=48,
         ),
         props={
-            "rows": "List of `TreeRow(id, cells, children)`; `cells` is a dict, tuple or object, as in `Table`.",
+            "rows": (
+                "List of `TreeRow(id, cells, children, has_children=, loading=)`; `cells` is a dict, tuple or object, "
+                "as in `Table`. `has_children=True` shows the arrow before the children are loaded; `loading=True` "
+                "adds a spinner row."
+            ),
             "columns": "List of `TableColumn`; the first one carries the indent and the arrow.",
             "expanded": (
                 "Open ids; bind to a state field, which the table writes on open and close. "

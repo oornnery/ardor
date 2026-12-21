@@ -36,7 +36,7 @@ function galleryCard(el, item) {
 
 function galleryRender(el) {
   const p = el._node.p;
-  el.setAttribute("aria-label", p.label || "Gallery");
+  el.setAttribute("aria-label", p.label || UI.t("gallery.label"));
   el.replaceChildren(...p.items.map((item) => galleryCard(el, item)));
 }
 

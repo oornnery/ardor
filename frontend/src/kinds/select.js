@@ -203,7 +203,7 @@ UI.kind("select", {
     trigger.setAttribute("aria-haspopup", "listbox");
     trigger.setAttribute("aria-expanded", "false");
     trigger.setAttribute("aria-controls", `${id}-list`);
-    trigger.setAttribute("aria-label", p.label || p.placeholder || "Select");
+    trigger.setAttribute("aria-label", p.label || p.placeholder || UI.t("select.label"));
     trigger.disabled = !!p.disabled;
     const labelSpan = UI.h("span", "ui-select-label");
     const caret = UI.glyph("span", "ui-select-caret", "down");
@@ -269,14 +269,14 @@ function formComboboxController(wrap, input, popup, chips, p) {
     if (st.visible.length) formPaintList(popup, st.visible, selected, st.active);
     else if (loading) popup.replaceChildren();
     else {
-      const empty = UI.h("div", "ui-option-empty", "No options");
+      const empty = UI.h("div", "ui-option-empty", UI.t("common.no_options"));
       empty.setAttribute("role", "presentation");
       popup.replaceChildren(empty);
     }
     if (loading) {
       const row = UI.h("div", "ui-option-empty ui-option-loading");
       row.setAttribute("role", "presentation");
-      row.append(UI.h("span", "ui-spinner-inline"), "Loading...");
+      row.append(UI.h("span", "ui-spinner-inline"), UI.t("select.loading"));
       popup.append(row);
     }
     formSetActive(popup, input, st.open ? st.active : -1);
@@ -306,7 +306,7 @@ function formComboboxController(wrap, input, popup, chips, p) {
       x.type = "button";
       x.tabIndex = -1;
       x.disabled = !!p.disabled;
-      x.setAttribute("aria-label", `Remove ${label}`);
+      x.setAttribute("aria-label", UI.t("common.remove_item", { label }));
       x.addEventListener("click", (ev) => {
         ev.stopPropagation();
         st.values = st.values.filter((item) => !formSame(item, v));
@@ -479,7 +479,7 @@ UI.kind("combobox", {
     input.setAttribute("aria-expanded", "false");
     input.setAttribute("aria-autocomplete", "list");
     input.setAttribute("aria-controls", `${id}-list`);
-    input.setAttribute("aria-label", p.label || p.placeholder || "Search options");
+    input.setAttribute("aria-label", p.label || p.placeholder || UI.t("select.search"));
     input.placeholder = p.placeholder || "";
     input.disabled = !!p.disabled;
     const caret = UI.glyph("span", "ui-select-caret", "updown");

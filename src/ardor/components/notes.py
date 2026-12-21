@@ -7,6 +7,7 @@ import re
 from collections.abc import Callable, Iterable, Mapping
 from typing import Any
 
+from ..l10n import pick
 from ..tree import Node
 from .blocks_inline import REF, inline_links, inline_plain
 from .blocks_model import MAX_ID, NO_INLINE, Block, block_outline, ordered
@@ -102,7 +103,7 @@ class Outline(Node):
         *,
         on_select: Handler | None = None,
         target: str | None = None,
-        label: str = "On this page",
+        label: str | None = None,
         **props: Any,
     ) -> None:
         rows = [self._row(item) for item in items]
@@ -112,7 +113,11 @@ class Outline(Node):
         if active is not None and active not in ids:
             raise ValueError(f"Outline: active {active!r} is not an item")
         super().__init__(
-            items=rows, active=active, target=None if target is None else str(target), label=label, **props
+            items=rows,
+            active=active,
+            target=None if target is None else str(target),
+            label=pick(label, "outline.label"),
+            **props,
         )
         self.on("select", on_select, clean=_picked(ids))
 
@@ -145,8 +150,8 @@ class Backlinks(Node):
         *,
         titles: Mapping[str, str] | None = None,
         on_open: Handler | None = None,
-        label: str = "Linked from",
-        empty: str = "No page links here yet.",
+        label: str | None = None,
+        empty: str | None = None,
         **props: Any,
     ) -> None:
         names = titles or {}
@@ -156,7 +161,9 @@ class Backlinks(Node):
         mark = _text(names.get(current, current), "Backlinks: title", MAX_TITLE)
         for row in rows:
             row["before"], row["hit"], row["after"] = self._split(row.pop("snippet"), mark)
-        super().__init__(items=rows, label=label, empty=empty, **props)
+        super().__init__(
+            items=rows, label=pick(label, "backlinks.label"), empty=pick(empty, "backlinks.empty"), **props
+        )
         self.on("open", on_open, clean=_picked({r["id"] for r in rows}))
 
     @staticmethod

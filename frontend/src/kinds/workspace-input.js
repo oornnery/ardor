@@ -3,8 +3,8 @@
 const WS_DRAG_START = 4; // px of movement before a press becomes a drag
 const WS_EDGE = 0.7; // beyond this fraction of a pane's width (or height) a drop splits it
 const WS_SPLITS = [
-  ["Split right", "horizontal"],
-  ["Split down", "vertical"],
+  ["workspace.split_right", "horizontal"],
+  ["workspace.split_down", "vertical"],
 ];
 
 /** Where a drop at (x, y) would go: a tab strip (pane and position) or the right or bottom edge of a pane. */
@@ -103,8 +103,8 @@ function wsMenu(pane, tabEl, tab, ev) {
   };
   const many = pane._node.p.tabs.length > 1;
   const path = UI.ws.path(pane);
-  panel.append(...WS_SPLITS.map(([text, dir]) => entry(text, many, () => UI.ws.split(pane, tab.id, path, dir))));
-  if (tab.closable !== false) panel.append(entry("Close", true, () => UI.ws.close(pane, tab.id)));
+  panel.append(...WS_SPLITS.map(([text, dir]) => entry(UI.t(text), many, () => UI.ws.split(pane, tab.id, path, dir))));
+  if (tab.closable !== false) panel.append(entry(UI.t("common.close"), true, () => UI.ws.close(pane, tab.id)));
   panel.addEventListener("keydown", (e) => {
     const items = [...panel.querySelectorAll(".ui-menu-item:not(:disabled)")];
     const by = { ArrowDown: 1, ArrowUp: -1 }[e.key];

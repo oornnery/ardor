@@ -227,7 +227,7 @@ def post(host: str, token: str, path: str, body: dict[str, Any]) -> int:
     try:
         conn.request("POST", path, json.dumps(body), {"X-Ardor-Token": token, "Content-Type": "application/json"})
         status = conn.getresponse().status
-    except BrokenPipeError, ConnectionResetError:
+    except ConnectionError:  # reset, aborted or broken pipe, by system
         status = HUNG_UP  # the server answered 413 and closed before the whole body left (seen on macOS)
     conn.close()
     return status

@@ -64,7 +64,7 @@ UI.kind("sidebar", {
   create(node) {
     const p = node.p;
     const el = UI.h("aside", "ui-sidebar");
-    el.setAttribute("aria-label", p.title || "Sidebar");
+    el.setAttribute("aria-label", p.title || UI.t("layout.sidebar"));
     el.id = `ui-sidebar-${node.id}`;
     el.classList.toggle("collapsed", !!p.collapsed);
     const head = UI.h("div", "ui-sidebar-header");

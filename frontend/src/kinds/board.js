@@ -39,7 +39,7 @@ function kanbanCardEl(el, card) {
   if (card.description) box.append(UI.h("p", "ui-kanban-card-text", card.description));
   if (card.badge) box.append(UI.h("span", `ui-badge ${card.tone || "secondary"}`, card.badge));
   if (p.movable) {
-    box.setAttribute("aria-roledescription", "draggable card");
+    box.setAttribute("aria-roledescription", UI.t("board.draggable"));
     box.addEventListener("pointerdown", (ev) => kanbanPointer(el, box, ev));
   }
   if (p.openable) {
@@ -54,7 +54,7 @@ function kanbanCardEl(el, card) {
 function kanbanAddEl(el, col) {
   const add = UI.h("button", "ui-kanban-add");
   add.type = "button";
-  add.append(UI.icon(el._node.p.add_icon, 14), UI.h("span", "", "New"));
+  add.append(UI.icon(el._node.p.add_icon, 14), UI.h("span", "", UI.t("common.new")));
   add.addEventListener("click", () => UI.emit(el._node.id, "add", col.id));
   return add;
 }
@@ -78,7 +78,7 @@ function kanbanRender(el) {
       list.setAttribute("role", "list");
       list.setAttribute("aria-label", col.title);
       list.append(...col.cards.map((card) => kanbanCardEl(el, card)));
-      if (!col.cards.length) list.append(UI.h("div", "ui-kanban-empty", "No cards"));
+      if (!col.cards.length) list.append(UI.h("div", "ui-kanban-empty", UI.t("board.empty")));
       sec.append(head, list);
       if (el._node.p.addable) sec.append(kanbanAddEl(el, col));
       return sec;
@@ -110,7 +110,7 @@ function kanbanEmit(el, id, ci, ki) {
 
 function kanbanHolds(el, card, [ci, ki]) {
   const col = el._cols[ci];
-  return `Card ${card.title}, position ${ki + 1} of ${col.cards.length} in ${col.title}.`;
+  return UI.t("board.holds", { title: card.title, at: ki + 1, total: col.cards.length, column: col.title });
 }
 
 function kanbanGrabMove(el, key) {
@@ -137,10 +137,7 @@ function kanbanDrop(el, cancel) {
   if (cancel || (ci === g.from[0] && ki === g.from[1])) {
     el._cols = kanbanCopy(el._node.p.columns);
     kanbanRender(el);
-    kanbanSay(
-      el,
-      cancel ? `Move cancelled. ${card.title} returned to its place.` : `${card.title} did not change place.`,
-    );
+    kanbanSay(el, UI.t(cancel ? "board.move_cancelled" : "board.not_moved", { title: card.title }));
     return;
   }
   kanbanRender(el);
@@ -174,10 +171,7 @@ function kanbanKey(el, card, ev) {
       const at = kanbanFind(el._cols, id);
       el._grab = { id, from: at };
       card.classList.add("grabbed");
-      kanbanSay(
-        el,
-        `${kanbanHolds(el, el._cols[at[0]].cards[at[1]], at)} Picked up. Arrows move, space drops, Esc cancels.`,
-      );
+      kanbanSay(el, UI.t("board.picked_up", { holds: kanbanHolds(el, el._cols[at[0]].cards[at[1]], at) }));
     } else if (arrow) {
       ev.preventDefault();
       kanbanFocusNear(el, card, ev.key);
@@ -350,16 +344,16 @@ function tourCard(el, step, at, total) {
   text.id = `ui-tour-${id}-text`;
   text.hidden = !step.text;
   const last = at === total - 1;
-  const skip = tourButton("Skip", "ghost", () => UI.emit(id, "close"));
+  const skip = tourButton(UI.t("tour.skip"), "ghost", () => UI.emit(id, "close"));
   skip.hidden = last;
-  const back = tourButton("Back", "outline", () => UI.emit(id, "step", at - 1));
+  const back = tourButton(UI.t("tour.back"), "outline", () => UI.emit(id, "step", at - 1));
   back.hidden = at === 0;
-  const next = tourButton(last ? "Finish" : "Next", "default", () =>
+  const next = tourButton(last ? UI.t("tour.finish") : UI.t("common.next"), "default", () =>
     last ? UI.emit(id, "close") : UI.emit(id, "step", at + 1),
   );
   next.dataset.primary = "";
   const foot = UI.h("div", "ui-tour-foot");
-  foot.append(UI.h("span", "ui-tour-count", `${at + 1} of ${total}`), UI.h("div", "ui-tour-actions"));
+  foot.append(UI.h("span", "ui-tour-count", UI.t("common.n_of", { n: at + 1, total })), UI.h("div", "ui-tour-actions"));
   foot.lastChild.append(skip, back, next);
   el._card.replaceChildren(title, text, foot);
   el._card.setAttribute("aria-labelledby", title.id);

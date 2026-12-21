@@ -34,7 +34,7 @@ function flowSettle(el) {
     el._selN = new Set([...el._selN].filter((id) => el._m.nodes.some((n) => n.id === id)));
     el._selE = new Set([...el._selE].filter((id) => el._m.edges.some((e) => e.id === id)));
     flowRender(el);
-    flowSay(el, "Change refused: the flow went back to what Python has.");
+    flowSay(el, UI.t("flow.change_refused"));
   }, FLOW_SETTLE);
 }
 
@@ -59,7 +59,7 @@ function flowAddNode(el, model, at) {
   flowCommit(el, before);
   flowSelect(el, [id]);
   el._cards.get(id)?.focus({ preventScroll: true });
-  flowSay(el, `Node added: ${title}`);
+  flowSay(el, UI.t("flow.node_added", { title }));
 }
 
 /** The center of the view, in the world, minus half a card: where the node of the "Add" button is born. */
@@ -78,7 +78,7 @@ function flowAddMenu(el, at, point) {
   const panel = UI.h("div", "ui-menu ui-flow-menu");
   panel.setAttribute("popover", "auto");
   panel.setAttribute("role", "menu");
-  panel.setAttribute("aria-label", "Add node");
+  panel.setAttribute("aria-label", UI.t("flow.add_node"));
   panel._trigger = el._addBtn;
   panel._items = models.map((model) => {
     const item = UI.h("button", "ui-menu-item");
@@ -130,11 +130,11 @@ function flowRename(el, id) {
   const title = el._cards.get(id)?.querySelector(".ui-flow-title");
   const node = el._by.get(id);
   if (!el._node.p.editable || !title) return;
-  const input = flowField(`Title of ${node.title}`, node.title, (value, keys) => {
+  const input = flowField(UI.t("flow.title_of", { title: node.title }), node.title, (value, keys) => {
     const before = flowSnapshot(el);
     if (value) node.title = value;
     flowRender(el);
-    if (value && flowCommit(el, before)) flowSay(el, `Node renamed: ${value}`);
+    if (value && flowCommit(el, before)) flowSay(el, UI.t("flow.node_renamed", { title: value }));
     if (keys) el._cards.get(id)?.focus({ preventScroll: true });
   });
   title.replaceWith(input);
@@ -147,12 +147,13 @@ function flowEditLabel(el, edgeId) {
   if (!el._node.p.editable || !edge) return;
   const [a, b] = flowEdgePoints(el, edge);
   const { mid } = flowCurve(a, b);
-  const input = flowField("Wire label", edge.label, (value, keys) => {
+  const input = flowField(UI.t("flow.wire_label"), edge.label, (value, keys) => {
     const before = flowSnapshot(el);
     input.remove();
     if (value !== null) edge.label = value;
     flowPaint(el, keys && edgeId);
-    if (value !== null && flowCommit(el, before)) flowSay(el, value ? `Wire label: ${value}` : "Label removed");
+    if (value !== null && flowCommit(el, before))
+      flowSay(el, value ? UI.t("flow.wire_labelled", { label: value }) : UI.t("flow.label_removed"));
   });
   input.classList.add("ui-flow-label-input");
   input.style.left = `${mid.x}px`;

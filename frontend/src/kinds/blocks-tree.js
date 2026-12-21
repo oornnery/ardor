@@ -48,7 +48,7 @@ function blocksKidsBox(el, parent, col) {
   if (!el._node.p.readonly) {
     const add = UI.h("button", "ui-block-kidadd");
     add.type = "button";
-    add.setAttribute("aria-label", "Add a block inside");
+    add.setAttribute("aria-label", UI.t("blocks.add_inside"));
     add.append(UI.icon(el._node.p.plus_icon, 14));
     add.addEventListener("click", () => blocksAddKid(el, parent, col));
     box.append(add);
@@ -71,7 +71,7 @@ function blocksAddKid(el, parent, col) {
 function blocksToggleBuild(el, root, b, body) {
   const chev = UI.h("button", "ui-block-chev");
   chev.type = "button";
-  chev.setAttribute("aria-label", "Toggle");
+  chev.setAttribute("aria-label", UI.t("blocks.toggle"));
   chev.append(UI.icon(el._node.p.chevron_icon, 16));
   chev.disabled = !!el._node.p.readonly && !blocksKids(el, b.id).length;
   chev.addEventListener("click", () => {
@@ -91,7 +91,7 @@ function blocksColumnsBuild(el, root, b) {
   grid.style.setProperty("--cols", b.cols);
   root._kids = Array.from({ length: b.cols }, (_, c) => {
     const box = blocksKidsBox(el, b.id, c);
-    box.setAttribute("aria-label", `Column ${c + 1} of ${b.cols}`);
+    box.setAttribute("aria-label", UI.t("blocks.column_of", { at: c + 1, total: b.cols }));
     return box;
   });
   grid.append(...root._kids);
@@ -99,7 +99,7 @@ function blocksColumnsBuild(el, root, b) {
   if (el._node.p.readonly) return;
   const count = UI.h("div", "ui-block-colcount");
   count.setAttribute("role", "group");
-  count.setAttribute("aria-label", "Number of columns");
+  count.setAttribute("aria-label", UI.t("blocks.columns_count"));
   for (const n of BLOCKS_COLUMN_COUNTS) {
     const btn = UI.h("button", "ui-button ghost sm", String(n));
     btn.type = "button";
@@ -201,7 +201,7 @@ function blocksMoveTo(el, id, targetId, after) {
   el._blocks.splice(blocksFind(el, targetId) + (after ? 1 : 0), 0, b);
   const sibs = blocksSiblings(el, b);
   blocksSync(el);
-  blocksSay(el, `${BLOCK_LABELS[b.type]} moved to position ${sibs.indexOf(b) + 1} of ${sibs.length}.`);
+  blocksSay(el, UI.t("blocks.moved", { type: BLOCK_LABELS[b.type], at: sibs.indexOf(b) + 1, total: sibs.length }));
   blocksCommit(el, true);
 }
 

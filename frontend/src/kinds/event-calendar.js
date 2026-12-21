@@ -1,16 +1,16 @@
 // EventCalendar: a month or a week of days with events that open, move to another day and add.
 // The pointer drag is in event-calendar-drag.js.
 
-const EVC_TITLE = new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric" });
-const EVC_SHORT = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" });
-const EVC_WEEKDAY = new Intl.DateTimeFormat("en-GB", { weekday: "short" });
-const EVC_LONG = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+const EVC_TITLE = (date) => UI.fmt.date(date, "month_year");
+const EVC_SHORT = (date) => UI.fmt.date(date, "day_month");
+const EVC_WEEKDAY = (date) => UI.locale.weekdays_short[(date.getDay() + 6) % 7];
+const EVC_LONG = (date) => UI.fmt.date(date, "full");
 const EVC_MAX_SPAN = 62; // days of a long event that are drawn
 const EVC_SETTLE = 600; // ms until the calendar goes back to Python's events, if it did not answer a move
 const EVC_STEPS = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 };
 
 const evcDay = (text) => calParse(text.slice(0, 10));
-const evcTime = (text) => (text.length > 10 ? text.slice(11, 16) : "");
+const evcTime = (text) => (text.length > 10 ? UI.fmt.time(text) : "");
 const evcShift = (text, days) => calIso(calAddDays(evcDay(text), days)) + text.slice(10);
 
 // The first day drawn and how many weeks: the month with its edge days, or the week of the focus day.
@@ -35,7 +35,7 @@ function evcByDay(events, range) {
       if (iso >= first && iso <= last) map.set(iso, [...(map.get(iso) || []), ev]);
     }
   }
-  const order = (ev) => `${ev.start.length > 10 ? `1${evcTime(ev.start)}` : "0"}${ev.title}`;
+  const order = (ev) => `${ev.start.length > 10 ? `1${ev.start.slice(11, 16)}` : "0"}${ev.title}`;
   for (const list of map.values()) list.sort((a, b) => order(a).localeCompare(order(b)));
   return map;
 }
@@ -50,9 +50,9 @@ function evcChip(el, ev, iso) {
   const time = evcTime(ev.start);
   if (time) chip.append(UI.h("span", "ui-evcal-time", time));
   chip.append(UI.h("span", "ui-evcal-name", ev.title));
-  chip.setAttribute("aria-label", `${ev.title}, ${EVC_LONG.format(calParse(iso))}${time ? `, ${time}` : ""}`);
+  chip.setAttribute("aria-label", `${ev.title}, ${EVC_LONG(calParse(iso))}${time ? `, ${time}` : ""}`);
   if (p.movable) {
-    chip.setAttribute("aria-roledescription", "draggable event");
+    chip.setAttribute("aria-roledescription", UI.t("calendar.draggable"));
     chip.addEventListener("pointerdown", (down) => UI.evcPointer(el, chip, down));
   }
   chip.addEventListener("click", (e) => {
@@ -84,8 +84,11 @@ function evcCell(el, date, evs) {
   cell.dataset.iso = iso;
   cell.tabIndex = iso === calIso(st.focus) ? 0 : -1;
   cell.classList.toggle("outside", st.view === "month" && date.getMonth() !== st.focus.getMonth());
-  cell.setAttribute("aria-label", `${EVC_LONG.format(date)}${evs.length ? `, ${evs.length} events` : ""}`);
-  const num = UI.h("span", "ui-evcal-num", date.getDate() === 1 ? EVC_SHORT.format(date) : String(date.getDate()));
+  cell.setAttribute(
+    "aria-label",
+    `${EVC_LONG(date)}${evs.length ? `, ${UI.t("calendar.events", { count: evs.length })}` : ""}`,
+  );
+  const num = UI.h("span", "ui-evcal-num", date.getDate() === 1 ? EVC_SHORT(date) : String(date.getDate()));
   if (iso === calIso(new Date())) {
     num.classList.add("today");
     cell.setAttribute("aria-current", "date");
@@ -95,7 +98,8 @@ function evcCell(el, date, evs) {
   const list = UI.h("div", "ui-evcal-events");
   list.append(...shown.map((ev) => evcChip(el, ev, iso)));
   if (evs.length > shown.length) list.append(evcMore(el, iso, `+${evs.length - shown.length} more`));
-  else if (st.view === "month" && open && evs.length > p.max_events) list.append(evcMore(el, iso, "Show less"));
+  else if (st.view === "month" && open && evs.length > p.max_events)
+    list.append(evcMore(el, iso, UI.t("calendar.show_less")));
   cell.append(num, list);
   cell.addEventListener("click", () => {
     st.focus = date;
@@ -106,9 +110,9 @@ function evcCell(el, date, evs) {
 }
 
 function evcTitle(st, range) {
-  if (st.view === "month") return EVC_TITLE.format(st.focus);
+  if (st.view === "month") return EVC_TITLE(st.focus);
   const end = calAddDays(range.start, 6);
-  return `${EVC_SHORT.format(range.start)} – ${EVC_SHORT.format(end)} ${end.getFullYear()}`;
+  return `${EVC_SHORT(range.start)} – ${EVC_SHORT(end)} ${end.getFullYear()}`;
 }
 
 function evcFocused(el) {
@@ -129,7 +133,7 @@ function evcRender(el, want = evcFocused(el)) {
   for (const btn of el._views) btn.setAttribute("aria-pressed", String(btn.dataset.view === st.view));
   el._body.dataset.view = st.view;
   const heads = Array.from({ length: 7 }, (_, i) => {
-    const th = UI.h("div", "ui-evcal-weekday", EVC_WEEKDAY.format(calAddDays(range.start, i)));
+    const th = UI.h("div", "ui-evcal-weekday", EVC_WEEKDAY(calAddDays(range.start, i)));
     th.setAttribute("role", "columnheader");
     return th;
   });
@@ -209,7 +213,7 @@ function evcMoveBy(el, id, fromIso, days) {
   );
   st.focus = calParse(toIso);
   evcRender(el, { id, iso: toIso });
-  el._live.textContent = `${ev.title} moved to ${EVC_LONG.format(calParse(toIso))}.`;
+  el._live.textContent = UI.t("calendar.event_moved", { title: ev.title, date: UI.fmt.date(toIso, "full") });
   clearTimeout(el._settle);
   el._settle = setTimeout(() => {
     st.events = el._node.p.events;
@@ -222,20 +226,24 @@ function evcHead(el) {
   const prev = UI.glyph("button", "ui-calendar-nav", "left");
   const next = UI.glyph("button", "ui-calendar-nav", "right");
   prev.type = next.type = "button";
-  prev.setAttribute("aria-label", "Previous");
-  next.setAttribute("aria-label", "Next");
+  prev.setAttribute("aria-label", UI.t("common.previous"));
+  next.setAttribute("aria-label", UI.t("common.next"));
   prev.addEventListener("click", () => evcNav(el, -1));
   next.addEventListener("click", () => evcNav(el, 1));
-  const today = UI.h("button", "ui-button outline sm", "Today");
+  const today = UI.h("button", "ui-button outline sm", UI.t("calendar.today"));
   today.type = "button";
   today.addEventListener("click", () => evcGo(el, new Date()));
   el._title = UI.h("h2", "ui-evcal-heading");
   el._title.setAttribute("aria-live", "polite");
   const views = UI.h("div", "ui-evcal-views");
   views.setAttribute("role", "group");
-  views.setAttribute("aria-label", "View");
+  views.setAttribute("aria-label", UI.t("calendar.view"));
   el._views = ["month", "week"].map((view) => {
-    const btn = UI.h("button", "ui-button outline sm", view === "month" ? "Month" : "Week");
+    const btn = UI.h(
+      "button",
+      "ui-button outline sm",
+      view === "month" ? UI.t("calendar.month_view") : UI.t("calendar.week_view"),
+    );
     btn.type = "button";
     btn.dataset.view = view;
     btn.addEventListener("click", () => {
@@ -258,14 +266,14 @@ UI.kind("eventcalendar", {
     el._evc = {
       events: p.events,
       view: p.view,
-      first: p.first_day || 0,
+      first: p.first_day ?? 0,
       focus: (p.day && calParse(p.day)) || new Date(),
       expanded: new Set(),
       byDay: new Map(),
     };
     el._body = UI.h("div", "ui-evcal-grid");
     el._body.setAttribute("role", "grid");
-    el._body.setAttribute("aria-label", p.label || "Calendar");
+    el._body.setAttribute("aria-label", p.label || UI.t("calendar.label"));
     el._live = UI.h("div", "ui-evcal-live");
     el._live.setAttribute("aria-live", "assertive");
     el.append(evcHead(el), el._body, el._live);
@@ -280,9 +288,9 @@ UI.kind("eventcalendar", {
       st.events = value;
     } else if (prop === "view") st.view = value;
     else if (prop === "day") st.focus = (value && calParse(value)) || st.focus;
-    else if (prop === "first_day") st.first = value || 0;
+    else if (prop === "first_day") st.first = value ?? 0;
     else if (!["max_events", "movable", "openable", "creatable", "label"].includes(prop)) return false;
-    el._body.setAttribute("aria-label", node.p.label || "Calendar");
+    el._body.setAttribute("aria-label", node.p.label || UI.t("calendar.label"));
     evcRender(el);
     return true;
   },

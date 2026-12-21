@@ -149,6 +149,8 @@
   .ui-grid-table.ranged .ui-grid-cell.active {
     background-image: none;
   }
+  .ui-grid-head-cell.type-number,
+  .ui-grid-head-cell.align-right,
   .ui-grid-cell.type-number {
     justify-content: flex-end;
     font-variant-numeric: tabular-nums;
@@ -157,6 +159,7 @@
     justify-content: flex-end;
     font-variant-numeric: tabular-nums;
   }
+  .ui-grid-head-cell.align-center,
   .ui-grid-cell.align-center {
     justify-content: center;
   }
@@ -298,5 +301,16 @@
   }
   .ui-grid-clear {
     color: var(--muted-foreground);
+  }
+  /* windowed: the body has the height of all the rows and the ones in view sit at their place */
+  .ui-grid-table.windowed .ui-grid-body {
+    position: relative;
+    overflow-anchor: none;
+  }
+  .ui-grid-table.windowed .ui-grid-row {
+    position: absolute;
+    right: 0;
+    left: 0;
+    content-visibility: visible;
   }
 }

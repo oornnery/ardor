@@ -8,6 +8,7 @@ from datetime import date, datetime, timedelta
 from functools import wraps
 from typing import Any, Literal
 
+from ..l10n import pick
 from ..tree import Node
 from ._validate import _DATE_RE, _clean_color
 
@@ -153,7 +154,7 @@ class Gantt(Node):
         on_open: Handler | None = None,
         today: bool = True,
         height: float | str | None = None,
-        label: str = "Gantt chart",
+        label: str | None = None,
         **props: Any,
     ) -> None:
         if scale not in SCALES:
@@ -170,7 +171,7 @@ class Gantt(Node):
             editable=True if on_change else None,
             openable=True if on_open else None,
             height=height,
-            label=label,
+            label=pick(label, "gantt.label"),
             **props,
         )
         ids = {t.id for t in items}

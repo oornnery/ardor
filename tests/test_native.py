@@ -87,12 +87,24 @@ def test_whiteboard_sends_changes_not_the_board_and_the_page_draws_the_png():
     assert run("whiteboard")["png"] == [round(width * 2), round(height * 2)]
 
 
+def test_chart_pick_reaches_python_and_the_chart_saves_as_a_png_and_an_svg():
+    assert run("chart-export")["png"] == [960, 544]
+
+
 def test_terminal_shows_output_sends_keys_and_resize_and_survives_a_rebuild():
     assert run("terminal")["flood_s"] < 15
 
 
+def test_markdown_live_view_walks_every_line_selects_all_and_announces_a_task():
+    run("md-live")
+
+
 def test_code_editor_types_saves_marks_completes_and_keeps_caret_and_undo_through_the_echo():
     run("code-editor")
+
+
+def test_pdf_view_draws_pages_selects_text_marks_highlights_goes_to_a_page_and_reports_a_bad_file():
+    assert run("pdf-view")["canvases_at_end"] <= 6
 
 
 def test_send_reaches_the_receive_of_a_component_without_touching_the_tree():
@@ -101,3 +113,14 @@ def test_send_reaches_the_receive_of_a_component_without_touching_the_tree():
 
 def test_chat_append_grows_a_tail_that_keeps_the_selection_and_ends_in_one_markdown_render():
     run("chat-stream")
+
+
+@pytest.mark.skipif(not LINUX, reason="the tray and the D-Bus notifications are Linux/Qt only")
+def test_tray_menu_runs_handlers_and_notify_never_reaches_the_desktop_when_headless():
+    result = run("desktop")
+    print(f"\nbandeja disponivel no offscreen: {result['tray_available']}")
+    assert result["dbus_sent"] == 0
+
+
+def test_page_formats_numbers_money_dates_and_times_like_python_in_every_preset_and_zone():
+    assert run("l10n")["cases"] > 1000

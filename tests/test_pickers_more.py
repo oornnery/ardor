@@ -107,7 +107,7 @@ def test_range_value_is_a_pair_and_respects_limits():
     "make",
     [
         lambda: Calendar(mode="week"),
-        lambda: DatePicker(first_day=2),
+        lambda: DatePicker(first_day=7),
         lambda: Calendar(min="26/12/2026"),
     ],
 )

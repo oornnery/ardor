@@ -12,18 +12,22 @@ from __future__ import annotations
 
 import os
 import re
-from collections.abc import Callable, Hashable, Sequence
+from collections.abc import Callable, Hashable, Iterable, Mapping, Sequence
+from contextlib import suppress
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from itertools import count
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
+from .l10n import Locale, pick
+from .labels import Label
 from .media import Url
 from .tree import UNSET, current_builder
 
 if TYPE_CHECKING:
     from .session import Session
+    from .uploads import Uploads
 
 type Handler = Callable[..., Any]
 type MediaUrl = Callable[[str | os.PathLike[str]], str]
@@ -42,6 +46,7 @@ class Effects:
     window: str = MAIN  # the window the event came from: screen effects go to it
     windows: frozenset[str] = frozenset({MAIN})  # the windows open at the start of the handler, for `window_open()`
     media: MediaUrl | None = None  # `Session.media_url`, for `media_url()`
+    uploads: Uploads | None = None  # the files `--web` received (`read=True`), for `release_upload()`
 
 
 @dataclass(frozen=True)
@@ -86,6 +91,13 @@ def toast(text: str, *, tone: Tone = "default", description: str | None = None, 
 def set_theme(mode: Literal["light", "dark", "system"]) -> None:
     """Light, dark or the system one (which changes along with the system)."""
     _sink("set_theme").actions.append(lambda session: session.set_theme(mode))
+
+
+def set_locale(locale: Locale | str, labels: Mapping[str, Label] | None = None) -> None:
+    """Change the language, formats and time zone of the app: the page mounts again with the view run anew. `labels`
+    replaces the app's `App(labels=...)` for the new language; left out, the app's stay."""
+    loc = Locale.of(locale)
+    _sink("set_locale").actions.append(lambda session: session.set_locale(loc, labels))
 
 
 def copy(text: str) -> None:
@@ -155,11 +167,12 @@ def confirm(
     value: Any = UNSET,
     on_no: Handler | None = None,
     title: str | None = None,
-    yes: str = "Confirm",
-    no: str = "Cancel",
+    yes: str | None = None,
+    no: str | None = None,
     destructive: bool = False,
 ) -> None:
     """Yes/no question. The answer calls `on_yes` (or `on_no`) like a regular handler, with `value=`."""
+    yes, no = pick(yes, "dialog.confirm"), pick(no, "common.cancel")
     _sink("confirm").actions.append(
         lambda session: session.open_dialog(
             "confirm",
@@ -177,10 +190,11 @@ def prompt(
     title: str | None = None,
     initial: str = "",
     placeholder: str = "",
-    ok: str = "OK",
-    cancel: str = "Cancel",
+    ok: str | None = None,
+    cancel: str | None = None,
 ) -> None:
     """Ask for text. `on_submit(state, text)`; with `value=`, `on_submit(state, value, text)`."""
+    ok, cancel = pick(ok, "common.ok"), pick(cancel, "common.cancel")
     _sink("prompt").actions.append(
         lambda session: session.open_dialog(
             "prompt",
@@ -204,10 +218,11 @@ def choose(
     *,
     value: Any = UNSET,
     title: str | None = None,
-    cancel: str = "Cancel",
+    cancel: str | None = None,
 ) -> None:
     """Ask for an option from the list. `on_pick(state, option)`; with `value=`, `on_pick(state, value, option)`.
     Esc cancels."""
+    cancel = pick(cancel, "common.cancel")
     _sink("choose").actions.append(
         lambda session: session.open_dialog(
             "choose",
@@ -217,8 +232,9 @@ def choose(
     )
 
 
-def alert(message: str, *, title: str | None = None, ok: str = "OK") -> None:
+def alert(message: str, *, title: str | None = None, ok: str | None = None) -> None:
     """Notice that needs a click to close."""
+    ok = pick(ok, "common.ok")
     _sink("alert").actions.append(
         lambda session: session.open_dialog("alert", {"title": title, "message": message, "yes": ok}, {})
     )
@@ -343,6 +359,25 @@ def _existing(name: str, path: str | os.PathLike[str]) -> str:
     if not resolved.exists():
         raise ValueError(f"{name}({text!r}): the path does not exist")
     return str(resolved)
+
+
+def release_upload(path: str | os.PathLike[str]) -> None:
+    """Delete a file `--web` received (`read=True`) and give its bytes back to the session quota (`MAX_SESSION_BYTES`).
+    Call it from a handler once the app has copied the file. Only a path this run received is accepted, and each once:
+    any other (a file of the user, one already released, native mode) raises `ValueError`."""
+    uploads = _sink("release_upload").uploads
+    if uploads is None:
+        raise ValueError("release_upload: this run received no files (only `--web` with `read=True` does)")
+    target = uploads.owned(path)
+    _sink("release_upload").actions.append(lambda session: uploads.release(target))
+
+
+def _discard(paths: Iterable[Any]) -> None:
+    """Release the received files an input refused; a path that was not received (a real file picked natively) stays."""
+    for path in paths if isinstance(paths, Iterable) and not isinstance(paths, str) else ():
+        if isinstance(path, str) and path:
+            with suppress(ValueError):
+                release_upload(path)
 
 
 def open_path(path: str | os.PathLike[str]) -> None:
