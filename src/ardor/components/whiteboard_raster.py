@@ -8,25 +8,15 @@ fetched: they are left out of the PNG and the PDF.
 
 from __future__ import annotations
 
-import base64
 import re
-import struct
 from collections.abc import Iterable
-from pathlib import Path
 from typing import Any
 
-from ..effects import _sink, save_file, toast
-from ..tree import Callback
+from .svg_export import MAX_SCALE, check_export, export_svg
 from .whiteboard_svg import field, shapes_to_svg
 
 DATA_IMAGE = re.compile(r"^data:image/", re.I)
 PDF_DPI = 72  # one unit of the board is one point on the page
-MAX_SCALE = 8  # pixels per board unit
-MAX_PNG = 32_000_000  # bytes of the PNG the page sends back (native mode: its bridge has no request limit)
-MAX_SIDE = 16_384  # pixels of one side of that PNG; the page never draws more
-PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
-PNG_HEADER = 33  # signature, IHDR chunk header and its 13 bytes of data
-PNG_NAME = re.compile(r"\w[\w .()-]{0,98}\.png", re.IGNORECASE)  # a plain file name: no folder, no dot-dot
 
 
 def _qt() -> Any:
@@ -54,8 +44,8 @@ def _renderer(shapes: Iterable[Any], theme: str, qt: Any) -> tuple[Any, float, f
 
 def shapes_to_png(shapes: Iterable[Any], *, scale: float = 2, theme: str = "light") -> bytes:
     """The board as PNG bytes, `scale` pixels per board unit. Raises `RuntimeError` without Qt (see the module)."""
-    if not 0 < scale <= 8:
-        raise ValueError("scale must be above 0 and at most 8")
+    if not 0 < scale <= MAX_SCALE:
+        raise ValueError(f"scale must be above 0 and at most {MAX_SCALE}")
     qt = _qt()
     renderer, w, h = _renderer(shapes, theme, qt)
     image = qt[1].QImage(max(1, round(w * scale)), max(1, round(h * scale)), qt[1].QImage.Format.Format_ARGB32)
@@ -90,52 +80,9 @@ def shapes_to_pdf(shapes: Iterable[Any], *, theme: str = "light") -> bytes:
     return bytes(data)
 
 
-def _page_png(data: Any) -> bytes:
-    """The PNG the page sends back (base64 text): the signature, the header and the sizes are checked."""
-    if not isinstance(data, str) or len(data) > MAX_PNG * 4 // 3 + 4:
-        raise ValueError(f"the PNG must be base64 text of at most {MAX_PNG} bytes")
-    try:
-        png = base64.b64decode(data, validate=True)
-    except ValueError:
-        raise ValueError("the PNG is not valid base64") from None
-    if len(png) < PNG_HEADER or not png.startswith(PNG_SIGNATURE) or png[12:16] != b"IHDR":
-        raise ValueError("the page did not send a PNG")
-    width, height = struct.unpack(">II", png[16:24])
-    if not (0 < width <= MAX_SIDE and 0 < height <= MAX_SIDE):
-        raise ValueError(f"the PNG sides must be 1 to {MAX_SIDE} pixels")
-    return png
-
-
-def _write(path: str, png: bytes) -> None:
-    try:
-        Path(path).write_bytes(png)
-    except OSError as exc:
-        toast(f"Could not save the PNG: {exc}", tone="destructive")
-    else:
-        toast(f"Saved {path}", tone="success")
-
-
-def _ask_where(name: str) -> Any:
-    """The handler of the PNG that came back: asks where to save it, and writes it there."""
-
-    def ask(state: Any, png: bytes) -> None:
-        save_file(lambda _state, path: _write(path, png), name=name, types=("PNG (*.png)",))
-
-    return ask
-
-
 def export_png(shapes: Iterable[Any], *, name: str = "board.png", scale: float = 2, theme: str = "light") -> None:
     """Saves the board as a PNG, in any mode: the page draws `shapes_to_svg` on a canvas (no Qt needed). Native mode
     asks where to save it; `--web` downloads `name` in the browser. `scale` is pixels per board unit (a very large
     board is drawn smaller). Call it from a handler. Remote images are left out, as in `shapes_to_png`."""
-    if isinstance(scale, bool) or not isinstance(scale, (int, float)) or not 0 < scale <= MAX_SCALE:
-        raise ValueError(f"scale must be above 0 and at most {MAX_SCALE}")
-    if not isinstance(name, str) or not PNG_NAME.fullmatch(name):
-        raise ValueError(f"name must be a plain file name ending in .png, got {name!r:.40}")
-    job = {"svg": shapes_to_svg(_local(shapes), theme=theme), "scale": scale, "name": name}
-
-    def send(session: Any) -> None:
-        answer = Callback(_ask_where(name), clean=_page_png) if session.screen.transport.native else None
-        session.run_in_page("png", job, answer)
-
-    _sink("export_png").actions.append(send)
+    check_export(name, scale)
+    export_svg(shapes_to_svg(_local(shapes), theme=theme), name=name, scale=scale)

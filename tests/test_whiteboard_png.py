@@ -9,7 +9,8 @@ from pathlib import Path
 import pytest
 
 from ardor import App, Shape, State, Whiteboard, export_png
-from ardor.components.whiteboard_raster import MAX_PNG, MAX_SIDE, PNG_SIGNATURE, _page_png
+from ardor.components.svg_export import MAX_PNG, MAX_SIDE, PNG_SIGNATURE
+from ardor.components.svg_export import page_png as _page_png
 from ardor.testing import Tester
 
 SHAPES = (

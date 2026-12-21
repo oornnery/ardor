@@ -69,7 +69,8 @@
     pointer-events: none;
   }
   .ui-chart .col:hover .dot,
-  .ui-chart .col:focus .dot {
+  .ui-chart .col:focus .dot,
+  .ui-chart .col:focus-within .dot {
     opacity: 1;
   }
   .ui-chart .col:hover .cursor,
@@ -99,12 +100,38 @@
   .ui-chart .ring:focus .ring-arc {
     opacity: 0.8;
   }
+  /* picking (on_pick): the marks are buttons; the one selected is outlined and the others dimmed */
+  .ui-chart [data-pick],
+  .ui-chart .col:has([data-pick]) {
+    cursor: pointer;
+  }
+  .ui-chart .bar[data-pick],
+  .ui-chart .col .dot[data-pick] {
+    pointer-events: all;
+  }
   .ui-chart .slice:focus-visible,
   .ui-chart .ring:focus-visible,
-  .ui-chart .col:focus-visible {
+  .ui-chart .col:focus-visible,
+  .ui-chart [data-pick]:focus-visible {
     outline: 2px solid var(--ring);
     outline-offset: 2px;
     border-radius: var(--radius);
+  }
+
+  .ui-chart [data-pick]:focus-visible {
+    outline-offset: 0;
+  }
+  .ui-chart svg[data-picked] :is(.bar, .slice, .ring):not([data-sel]) {
+    opacity: 0.45;
+  }
+  .ui-chart :is(.bar, .slice)[data-sel] {
+    stroke: var(--foreground);
+    stroke-width: 2;
+  }
+  .ui-chart .col .dot[data-sel] {
+    opacity: 1;
+    r: 6;
+    stroke: var(--foreground);
   }
 
   /* tooltip in the shadcn style */

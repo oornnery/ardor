@@ -3,16 +3,19 @@
 from __future__ import annotations
 
 import itertools
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from typing import Any
 
 from ._core import (
     _CHAR,
     _WIDTH,
+    DASH,
+    NO_PICK,
     _axis,
     _Box,
     _clean,
     _color,
+    _dashed,
     _escape,
     _fmt,
     _grid,
@@ -21,6 +24,7 @@ from ._core import (
     _legend_h,
     _legend_names,
     _number,
+    _Picker,
     _plot,
     _summary,
     _svg,
@@ -107,7 +111,9 @@ def _line_shapes(
     *,
     area: bool,
     smooth: bool,
+    faded: Collection[int] = (),
 ) -> str:
+    """`faded`: the series drawn dashed and dimmed (no entrance animation: its dash is the line itself)."""
     gradients, fills, strokes = [], [], []
     for k, (up, lo) in enumerate(zip(uppers, lowers, strict=True)):
         color = _color(k)
@@ -115,8 +121,11 @@ def _line_shapes(
         if len(top) == 1:
             strokes.append(f'<circle cx="{_fmt(top[0][0])}" cy="{_fmt(top[0][1])}" r="3" fill="{color}"/>')
             continue
+        look = (
+            f'class="dash" stroke-dasharray="{DASH}" opacity="0.6"' if k in faded else 'class="stroke" pathLength="1"'
+        )
         strokes.append(
-            f'<path class="stroke" pathLength="1" d="{_curve(top, smooth)}" fill="none" stroke="{color}" '
+            f'<path {look} d="{_curve(top, smooth)}" fill="none" stroke="{color}" '
             'stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>'
         )
         if area:
@@ -127,7 +136,8 @@ def _line_shapes(
                 f'<stop offset="5%" stop-color="{color}" stop-opacity="0.8"/>'
                 f'<stop offset="95%" stop-color="{color}" stop-opacity="0.1"/></linearGradient>'
             )
-            fills.append(f'<path class="fill" d="{shape}" fill="url(#ardor-fill-{k})"/>')
+            fade = ' opacity="0.4"' if k in faded else ""
+            fills.append(f'<path class="fill" d="{shape}" fill="url(#ardor-fill-{k})"{fade}/>')
     defs = f"<defs>{''.join(gradients)}</defs>" if gradients else ""
     return defs + "".join(fills) + "".join(strokes)
 
@@ -139,8 +149,10 @@ def _columns(
     box: _Box,
     x_at: Any,
     y_at: Any,
+    pick: _Picker,
 ) -> str:
-    """One column per point: hover/focus area, vertical cursor and a dot per series."""
+    """One column per point: hover/focus area, vertical cursor and a dot per series (the dots are the marks
+    to pick)."""
     count = len(cats)
     step = box.w / (count - 1) if count > 1 else box.w
     parts = []
@@ -150,12 +162,13 @@ def _columns(
         right = min(box.right, x + step / 2)
         rows = [(name, values[i], k) for k, (name, values) in enumerate(series) if i < len(values)]
         dots = "".join(
-            f'<circle class="dot" cx="{_fmt(x)}" cy="{_fmt(y_at(uppers[k][i]))}" r="4" fill="{_color(k)}"/>'
-            for k, (_, values) in enumerate(series)
+            f'<circle class="dot" cx="{_fmt(x)}" cy="{_fmt(y_at(uppers[k][i]))}" r="4" fill="{_color(k)}" '
+            f"{pick.attrs(name, i, title, values[i])}/>"
+            for k, (name, values) in enumerate(series)
             if i < len(values)
         )
         parts.append(
-            f'<g class="col" {_tip(title, rows)}>'
+            f'<g class="col" {_tip(title, rows, focus=not pick.on)}>'
             f'<rect class="hit" x="{_fmt(left)}" y="{_fmt(box.top)}" width="{_fmt(right - left)}" '
             f'height="{_fmt(box.h)}" fill="none" pointer-events="all"/>'
             f'<line class="cursor" x1="{_fmt(x)}" y1="{_fmt(box.top)}" x2="{_fmt(x)}" y2="{_fmt(box.bottom)}"/>'
@@ -174,8 +187,11 @@ def _line_area(
     stacked: bool,
     smooth: bool,
     aspect: float = 2.0,
+    dashed: Collection[str] = (),
+    pick: _Picker = NO_PICK,
 ) -> str:
     series = _clean(data)
+    faded = _dashed(series, dashed)
     length = max((len(values) for _, values in series), default=0)
     names = _legend_names(series) if legend else []
     box, height = _layout(plot=_plot(aspect), legend=_legend_h(names, _WIDTH))
@@ -193,12 +209,20 @@ def _line_area(
     cats = [str(labels[i]) if i < len(labels) else "" for i in range(length)]
     body = (
         _grid(box, axis)
-        + _line_shapes(uppers, lowers, x_at, y_at, area=area, smooth=smooth)
+        + _line_shapes(
+            uppers,
+            lowers,
+            x_at,
+            y_at,
+            area=area,
+            smooth=smooth,
+            faded={k for k, (n, _) in enumerate(series) if n in faded},
+        )
         + _x_labels(cats, [x_at(i) for i in range(length)], box.bottom + 18, box.w)
-        + _columns(cats, series, uppers, box, x_at, y_at)
-        + (_legend(names, _WIDTH, height) if names else "")
+        + _columns(cats, series, uppers, box, x_at, y_at, pick)
+        + (_legend(names, _WIDTH, height, faded) if names else "")
     )
-    return _svg(_WIDTH, height, _summary(label, series), body)
+    return _svg(_WIDTH, height, _summary(label, series), body, picked=pick.selected is not None)
 
 
 # ---------------------------------------------------------------- barras
@@ -221,13 +245,16 @@ def _bar_category(
     *,
     horizontal: bool,
     stacked: bool,
+    title: str = "",
+    pick: _Picker = NO_PICK,
+    faded: Collection[str] = (),
 ) -> str:
     """The bars of one category: side by side or stacked."""
     parts = []
     gap = 4.0
     width = thick if stacked else (thick - gap * (len(series) - 1)) / len(series)
     run = 0.0
-    for k, (_, values) in enumerate(series):
+    for k, (name, values) in enumerate(series):
         if i >= len(values):
             continue
         start = center - thick / 2 + (0 if stacked else k * (width + gap))
@@ -235,9 +262,11 @@ def _bar_category(
         run += values[i]
         x, y, w, h = _rect(start, start + width, a, b, horizontal=horizontal)
         edge = ' stroke="var(--card)" stroke-width="2"' if stacked else ""
+        if name in faded:
+            edge = f' fill-opacity="0.4" stroke="{_color(k)}" stroke-width="1.5" stroke-dasharray="4 3"'
         parts.append(
             f'<rect class="bar{" h" if horizontal else ""}" x="{_fmt(x)}" y="{_fmt(y)}" width="{_fmt(w)}" '
-            f'height="{_fmt(h)}" rx="4" fill="{_color(k)}"{edge}/>'
+            f'height="{_fmt(h)}" rx="4" fill="{_color(k)}"{edge} {pick.attrs(name, i, title, values[i])}/>'
         )
     return "".join(parts)
 
@@ -251,8 +280,11 @@ def _bars(
     horizontal: bool,
     stacked: bool,
     aspect: float = 2.0,
+    dashed: Collection[str] = (),
+    pick: _Picker = NO_PICK,
 ) -> str:
     series = _clean(data)
+    faded = _dashed(series, dashed)
     count = max((len(values) for _, values in series), default=0)
     cats = [str(labels[i]) if i < len(labels) else "" for i in range(count)]
     names = _legend_names(series) if legend else []
@@ -278,9 +310,22 @@ def _bars(
         band = (box.left, origin + slot * i, box.w, slot) if horizontal else (origin + slot * i, box.top, slot, box.h)
         rows = [(name, values[i], k) for k, (name, values) in enumerate(series) if i < len(values)]
         parts.append(
-            f'<g class="col" {_tip(title, rows)}><rect class="band" x="{_fmt(band[0])}" y="{_fmt(band[1])}" '
+            f'<g class="col" {_tip(title, rows, focus=not pick.on)}>'
+            f'<rect class="band" x="{_fmt(band[0])}" y="{_fmt(band[1])}" '
             f'width="{_fmt(band[2])}" height="{_fmt(band[3])}" rx="4" fill="none" pointer-events="all"/>'
-            + _bar_category(i, series, pos, pos(0.0), center, thick, horizontal=horizontal, stacked=stacked)
+            + _bar_category(
+                i,
+                series,
+                pos,
+                pos(0.0),
+                center,
+                thick,
+                horizontal=horizontal,
+                stacked=stacked,
+                title=title,
+                pick=pick,
+                faded=faded,
+            )
             + "</g>"
         )
     centers = [origin + slot * (i + 0.5) for i in range(count)]
@@ -292,5 +337,5 @@ def _bars(
         ]
     else:
         parts.append(_x_labels(cats, centers, box.bottom + 18, box.w))
-    parts.append(_legend(names, _WIDTH, height) if names else "")
-    return _svg(_WIDTH, height, _summary(label, series), "".join(parts))
+    parts.append(_legend(names, _WIDTH, height, faded) if names else "")
+    return _svg(_WIDTH, height, _summary(label, series), "".join(parts), picked=pick.selected is not None)

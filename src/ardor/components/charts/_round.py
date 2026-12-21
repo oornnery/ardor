@@ -9,6 +9,7 @@ from typing import Any
 from ._core import (
     _COLORS,
     _PIE,
+    NO_PICK,
     Center,
     _color,
     _escape,
@@ -16,6 +17,7 @@ from ._core import (
     _legend,
     _legend_h,
     _number,
+    _Picker,
     _svg,
     _text,
     _tip,
@@ -66,7 +68,13 @@ def _pairs(data: Mapping[str, Any] | Sequence[tuple[Any, Any]], what: str) -> li
 
 
 def _pie(
-    data: Mapping[str, Any] | Sequence[tuple[Any, Any]], *, label: str, donut: bool, center: Center, legend: bool
+    data: Mapping[str, Any] | Sequence[tuple[Any, Any]],
+    *,
+    label: str,
+    donut: bool,
+    center: Center,
+    legend: bool,
+    pick: _Picker = NO_PICK,
 ) -> str:
     pairs = _pairs(data, "fatia")
     total = sum(value for _, value in pairs)
@@ -81,11 +89,12 @@ def _pie(
             continue
         end = angle + 2 * math.pi * value / total
         d = _slice(outer, inner, angle, min(end, angle + 2 * math.pi - 1e-4))
-        parts.append(f'<path class="slice" d="{d}" fill="{_color(k)}" {_tip("", [(name, value, k)])}/>')
+        tip = _tip("", [(name, value, k)], focus=not pick.on)
+        parts.append(f'<path class="slice" d="{d}" fill="{_color(k)}" {tip} {pick.attrs("", k, name, value)}/>')
         angle = end
     body = "".join(parts) + (_center(center) if donut else "") + (_legend(names, _PIE, height) if names else "")
     share = "; ".join(f"{name} {_text(value)} ({_text(100 * value / total)}%)" for name, value in pairs[:8])
-    return _svg(_PIE, height, f"{label}. {share}", body)
+    return _svg(_PIE, height, f"{label}. {share}", body, picked=pick.selected is not None)
 
 
 def _ring(index: int, radius: float, thick: float, fraction: float) -> str:
@@ -104,9 +113,21 @@ def _ring(index: int, radius: float, thick: float, fraction: float) -> str:
     )
 
 
-def _radial(data: Mapping[str, Any] | float, *, maximum: float, label: str, center: Center, legend: bool) -> str:
+def _ring_pairs(data: Mapping[str, Any] | float) -> list[tuple[str, float]]:
+    return _pairs(data, "ring") if isinstance(data, Mapping) else [("", _number(data, what="value"))]
+
+
+def _radial(
+    data: Mapping[str, Any] | float,
+    *,
+    maximum: float,
+    label: str,
+    center: Center,
+    legend: bool,
+    pick: _Picker = NO_PICK,
+) -> str:
     single = not isinstance(data, Mapping)
-    pairs = [("", _number(data, what="value"))] if single else _pairs(data, "ring")
+    pairs = _ring_pairs(data)
     if not 0 < len(pairs) <= _COLORS:
         raise ValueError(f"RadialChart: from 1 to {_COLORS} rings, got {len(pairs)}")
     thick = 18.0 if len(pairs) == 1 else 14.0
@@ -117,9 +138,10 @@ def _radial(data: Mapping[str, Any] | float, *, maximum: float, label: str, cent
         radius = _PIE / 2 - thick / 2 - 4 - k * (thick + 6)
         fraction = max(0.0, min(value / maximum, 1.0))
         track_and_arc = _ring(k, radius, thick, fraction)
-        parts.append(f'<g class="ring" {_tip("", [(name, value, k)])}>{track_and_arc}</g>')
+        tip = _tip("", [(name, value, k)], focus=not pick.on)
+        parts.append(f'<g class="ring" {tip} {pick.attrs("", k, name, value)}>{track_and_arc}</g>')
     if single and center is None:
         center = f"{_text(100 * pairs[0][1] / maximum)}%"
     body = "".join(parts) + _center(center) + (_legend(names, _PIE, height) if names else "")
     spoken = "; ".join(f"{name or 'value'} {_text(value)} of {_text(maximum)}" for name, value in pairs)
-    return _svg(_PIE, height, f"{label}. {spoken}", body)
+    return _svg(_PIE, height, f"{label}. {spoken}", body, picked=pick.selected is not None)

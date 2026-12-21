@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from ardor import LineChart, Switch
+from ardor import LineChart, Switch, Text
 
 from ...components import demo, page
 from ...registry import docs
-from .samples import HALF_YEAR, MONTHS, WIDE
+from .samples import HALF_YEAR, MONTHS, WIDE, chosen, picked
 from .state import ChartsState
 
 SALES = {
@@ -28,6 +28,20 @@ def line_single(s):
     yield LineChart({"Visits": (320, 410, 380, 520, 480, 610)}, HALF_YEAR, smooth=True, label="Visits")
 
 
+def line_compare(s):
+    series = {"This year": SALES["Revenue"], "Last year": (15, 18, 21, 22, 26, 27, 30, 33, 35, 36, 40, 44)}
+    yield LineChart(
+        series,
+        MONTHS,
+        legend=True,
+        dashed=("Last year",),
+        on_pick=ChartsState.pick_line,
+        selected=chosen(s.charts.line_pick),
+        label="Revenue against the previous year",
+    )
+    yield Text(picked(s.charts.line_pick), muted=True)
+
+
 @docs("charts", "LineChart")
 def line_chart(s):
     yield page(
@@ -41,12 +55,21 @@ def line_chart(s):
         ),
         demo(line_wide, "Shorter", "`aspect=4` (width:height) suits a full-width card.", width=WIDE),
         demo(line_single, "One smooth series", width=WIDE),
+        demo(
+            line_compare,
+            "Compare and pick",
+            "`dashed` draws a previous period light, as one more series. Click a point to pick it.",
+            width=WIDE,
+        ),
         props={
             "series": "Map of series name to list of values.",
             "labels": "The X axis labels, one per point.",
             "legend": "Shows the legend below.",
             "smooth": "Smooth curves that never overshoot the values.",
             "aspect": "Width:height ratio. Larger, shorter.",
+            "dashed": "Names of the series drawn dashed and dimmed, like a previous period.",
+            "on_pick": "`handler(state, ChartPick)` on a click or Enter on a point: series, index, label, value.",
+            "selected": "`(series, index)` of the point to draw highlighted.",
             "label": "Description for screen readers.",
         },
     )

@@ -7,13 +7,27 @@ Series use `var(--chart-1..5)`. The SVG goes ready into a leaf node; the tooltip
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from typing import Any
 
 from ...tree import Node
 from ._cartesian import _bars, _line_area, _sparkline
-from ._core import Center
-from ._round import _pie, _radial
+from ._core import Center, ChartPick, _marks, _marks_cartesian, _pick_event, _picker
+from ._export import chart_svg, export_chart
+from ._round import _pairs, _pie, _radial, _ring_pairs
+
+__all__ = [
+    "AreaChart",
+    "BarChart",
+    "ChartPick",
+    "LineChart",
+    "PieChart",
+    "RadialChart",
+    "Sparkline",
+    "chart_svg",
+    "export_chart",
+]
+
 
 # ---------------------------------------------------------------- componentes
 
@@ -31,7 +45,9 @@ class LineChart(Node):
     """Lines, one per series: `LineChart({"Revenue": (10, 12, 9), "Cost": (5, 6, 7)}, labels=("Jan", "Feb", "Mar"))`.
 
     `legend=True` shows the legend; `smooth=True` smooths the curves; `aspect=4` makes the chart shorter
-    (width:height, default 2), for full-width cards.
+    (width:height, default 2), for full-width cards. `dashed=("Previous",)` draws those series dashed and dimmed:
+    a comparison with the previous period is one more series, with its own legend entry and tooltip line.
+    `on_pick` and `selected`: see `BarChart`.
     """
 
     kind = "chart"
@@ -44,20 +60,35 @@ class LineChart(Node):
         legend: bool = False,
         smooth: bool = False,
         aspect: float = 2.0,
+        dashed: Collection[str] = (),
+        on_pick: Callable[..., Any] | None = None,
+        selected: tuple[str, int] | None = None,
         label: str = "Line chart",
         **props: Any,
     ) -> None:
+        marks = _marks_cartesian(series, labels)
+        pick = _picker(marks, on_pick, selected)
         svg = _line_area(
-            series, labels, label=label, legend=legend, area=False, stacked=False, smooth=smooth, aspect=aspect
+            series,
+            labels,
+            label=label,
+            legend=legend,
+            area=False,
+            stacked=False,
+            smooth=smooth,
+            aspect=aspect,
+            dashed=dashed,
+            pick=pick,
         )
         super().__init__(svg=svg, chart="line", **props)
+        self.on("pick", on_pick, clean=_pick_event(marks))
 
 
 class AreaChart(Node):
     """Areas with gradient, one per series: `AreaChart({"Desktop": (186, 305)}, labels=("Jan", "Feb"))`.
 
-    `stacked=True` stacks the series (non-negative values); `smooth=False` uses straight segments; `aspect=`
-    as in `LineChart`.
+    `stacked=True` stacks the series (non-negative values); `smooth=False` uses straight segments; `aspect=`,
+    `dashed=` as in `LineChart`; `on_pick` and `selected`: see `BarChart`.
     """
 
     kind = "chart"
@@ -71,19 +102,40 @@ class AreaChart(Node):
         smooth: bool = True,
         legend: bool = False,
         aspect: float = 2.0,
+        dashed: Collection[str] = (),
+        on_pick: Callable[..., Any] | None = None,
+        selected: tuple[str, int] | None = None,
         label: str = "Area chart",
         **props: Any,
     ) -> None:
+        marks = _marks_cartesian(series, labels)
+        pick = _picker(marks, on_pick, selected)
         svg = _line_area(
-            series, labels, label=label, legend=legend, area=True, stacked=stacked, smooth=smooth, aspect=aspect
+            series,
+            labels,
+            label=label,
+            legend=legend,
+            area=True,
+            stacked=stacked,
+            smooth=smooth,
+            aspect=aspect,
+            dashed=dashed,
+            pick=pick,
         )
         super().__init__(svg=svg, chart="area", **props)
+        self.on("pick", on_pick, clean=_pick_event(marks))
 
 
 class BarChart(Node):
     """Bars. One series: `BarChart([("Jan", 4), ("Feb", 7)])`. Several: `BarChart({"A": (1, 2), "B": (3, 4)},
     labels=("Jan", "Feb"))`. `horizontal=True` lays the bars down; `stacked=True` stacks the series;
-    `aspect=` as in `LineChart` (upright bars)."""
+    `aspect=` and `dashed=` as in `LineChart` (upright bars; a dashed series is a light bar with a dashed edge).
+
+    Click or Enter on a bar calls `on_pick(state, ChartPick(series, index, label, value))`, looked up in the
+    chart's own data (`series` is "" for a one-series chart; the page never sends label or value). The arrow keys
+    move between the marks; they get a pointer cursor and a name ("March, Revenue: 1.200") only with `on_pick`.
+    `selected=(series, index)` draws that mark highlighted, for a drill-down. The same on every chart.
+    `chart_svg(chart)` and `export_chart(key)` turn a chart into a standalone SVG or a PNG file."""
 
     kind = "chart"
 
@@ -96,18 +148,35 @@ class BarChart(Node):
         stacked: bool = False,
         legend: bool = False,
         aspect: float = 2.0,
+        dashed: Collection[str] = (),
+        on_pick: Callable[..., Any] | None = None,
+        selected: tuple[str, int] | None = None,
         label: str = "Bar chart",
         **props: Any,
     ) -> None:
         if not isinstance(data, Mapping):
             labels, data = [name for name, _ in data], {"": [value for _, value in data]}
-        svg = _bars(data, labels, label=label, legend=legend, horizontal=horizontal, stacked=stacked, aspect=aspect)
+        marks = _marks_cartesian(data, labels)
+        pick = _picker(marks, on_pick, selected)
+        svg = _bars(
+            data,
+            labels,
+            label=label,
+            legend=legend,
+            horizontal=horizontal,
+            stacked=stacked,
+            aspect=aspect,
+            dashed=dashed,
+            pick=pick,
+        )
         super().__init__(svg=svg, chart="bar", **props)
+        self.on("pick", on_pick, clean=_pick_event(marks))
 
 
 class PieChart(Node):
     """Pie: `PieChart({"Chrome": 275, "Safari": 200})`. `donut=True` opens the hole, where `center`
-    writes a text (`"1.125"` or `("1.125", "Visitors")`)."""
+    writes a text (`"1.125"` or `("1.125", "Visitors")`). `on_pick` and `selected` as in `BarChart`: a slice is
+    `ChartPick("", index, name, value)`."""
 
     kind = "chart"
 
@@ -118,16 +187,22 @@ class PieChart(Node):
         donut: bool = False,
         center: Center = None,
         legend: bool = False,
+        on_pick: Callable[..., Any] | None = None,
+        selected: tuple[str, int] | None = None,
         label: str = "Pie chart",
         **props: Any,
     ) -> None:
-        svg = _pie(data, label=label, donut=donut, center=center, legend=legend)
+        marks = _marks((("", i, name, value) for i, (name, value) in enumerate(_pairs(data, "fatia"))))
+        pick = _picker(marks, on_pick, selected)
+        svg = _pie(data, label=label, donut=donut, center=center, legend=legend, pick=pick)
         super().__init__(svg=svg, chart="pie", **props)
+        self.on("pick", on_pick, clean=_pick_event(marks))
 
 
 class RadialChart(Node):
     """Radial progress: `RadialChart(72)` (single ring, shows "72%") or `RadialChart({"A": 60, "B": 30})`
-    (up to 5 concentric rings). `maximum` is the value of the full ring."""
+    (up to 5 concentric rings). `maximum` is the value of the full ring. `on_pick` and `selected` as in `BarChart`:
+    a ring is `ChartPick("", index, name, value)`."""
 
     kind = "chart"
 
@@ -138,10 +213,15 @@ class RadialChart(Node):
         maximum: float = 100,
         center: Center = None,
         legend: bool = False,
+        on_pick: Callable[..., Any] | None = None,
+        selected: tuple[str, int] | None = None,
         label: str = "Radial chart",
         **props: Any,
     ) -> None:
         if not maximum > 0:
             raise ValueError(f"RadialChart: maximum must be positive, got {maximum!r}")
-        svg = _radial(data, maximum=float(maximum), label=label, center=center, legend=legend)
+        marks = _marks((("", i, name, value) for i, (name, value) in enumerate(_ring_pairs(data))))
+        pick = _picker(marks, on_pick, selected)
+        svg = _radial(data, maximum=float(maximum), label=label, center=center, legend=legend, pick=pick)
         super().__init__(svg=svg, chart="radial", **props)
+        self.on("pick", on_pick, clean=_pick_event(marks))
