@@ -191,6 +191,12 @@ function termKeys(el, term) {
   term.attachCustomKeyEventHandler((ev) => {
     if (ev.type !== "keydown") return true;
     if (termForApp(ev)) return false; // xterm sends nothing; the page's listeners still see it
+    if (ev.key === "F6" && ev.ctrlKey) {
+      // Tab belongs to the shell, so this is the keyboard's way out: forward, or back with Shift
+      ev.preventDefault();
+      termLeave(el, ev.shiftKey);
+      return false;
+    }
     if (ev.ctrlKey && ev.shiftKey && !ev.altKey && ["c", "v"].includes(ev.key.toLowerCase())) {
       // copy goes through the clipboard path the other components use; paste is the browser's paste event
       if (ev.key.toLowerCase() === "c" && term.hasSelection()) {
@@ -207,6 +213,17 @@ function termKeys(el, term) {
   });
 }
 
+/** Moves the focus to what comes after the terminal in the page (before it when `back`). */
+function termLeave(el, back) {
+  const all = [
+    ...document.querySelectorAll('a[href], button, input, select, textarea, [tabindex]:not([tabindex="-1"])'),
+  ];
+  const outside = all.filter((n) => !el.contains(n) && !n.disabled && n.getClientRects().length);
+  const after = outside.filter((n) => el.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_FOLLOWING);
+  const before = outside.filter((n) => el.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_PRECEDING);
+  (back ? (before.at(-1) ?? after.at(-1)) : (after[0] ?? before[0]))?.focus();
+}
+
 // ---------------------------------------------------------------- start and stop
 
 function termStart(el) {
@@ -220,7 +237,7 @@ function termStart(el) {
   const fit = new window.FitAddon.FitAddon();
   term.loadAddon(fit);
   term.open(el);
-  term.textarea?.setAttribute("aria-label", el._node.p.label || "Terminal");
+  term.textarea?.setAttribute("aria-label", el._node.p.label || UI.t("terminal.label"));
   el._x = { term, fit };
   termKeys(el, term);
   term.onData((data) => termEmit(el, "input", data));
@@ -245,7 +262,7 @@ UI.kind("terminal", {
   create(node) {
     const el = UI.h("div", "ui-terminal");
     el.setAttribute("role", "group");
-    el.setAttribute("aria-label", node.p.label || "Terminal");
+    el.setAttribute("aria-label", node.p.label || UI.t("terminal.label"));
     Object.assign(el, { _q: [], _qSize: 0, _events: [], _timer: 0, _busy: false, _dropped: false, _dead: false });
     terminals.set(node.k, el);
     UI.load("xterm")
@@ -256,8 +273,8 @@ UI.kind("terminal", {
   receive: termReceive,
   update(el, prop, value, node) {
     if (prop === "label") {
-      el.setAttribute("aria-label", value || "Terminal");
-      el._x?.term.textarea?.setAttribute("aria-label", value || "Terminal");
+      el.setAttribute("aria-label", value || UI.t("terminal.label"));
+      el._x?.term.textarea?.setAttribute("aria-label", value || UI.t("terminal.label"));
     } else if (["font_size", "scrollback", "cursor_blink", "readonly"].includes(prop)) {
       if (el._x) Object.assign(el._x.term.options, termOptions(node.p));
     } else if (!["rows", "cols"].includes(prop)) return false;
