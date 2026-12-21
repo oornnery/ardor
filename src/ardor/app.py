@@ -203,6 +203,7 @@ class App[S: State]:
         self.on_start = on_start
         self.on_close = on_close  # runs when the window closes (native), when the server stops (web) and in the Tester;
         # the handler calls `keep_open()` to keep the window open (native)
+        # the window waits for it: keep it short and hand slow work (a network stop) to a thread, or the window freezes
         self.confirm_close = confirm_close  # native only: the system asks before closing the window
         if tray is not None and not isinstance(tray, Tray):
             raise TypeError(f"tray= takes a Tray, got {tray!r}")
