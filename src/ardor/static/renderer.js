@@ -362,6 +362,13 @@ const ops = {
     if (applyCommon(el, prop, value, node)) return;
     rebuild(el); // the component cannot update this prop: rebuild the element, keeping the children
   },
+  /** Python's answer to an edit: what it holds, shown even if it equals what the field last got (a clamp). */
+  echo(id, prop, value) {
+    const control = UI.els.get(id)?._control;
+    if (control) control._sent = undefined;
+    control?._typing?.forget();
+    ops.set(id, prop, value);
+  },
   insert(parentId, index, node) {
     const parent = UI.els.get(parentId);
     if (!parent) return missing("insert", parentId);
@@ -11486,7 +11493,7 @@ function typing(control, node, send) {
     timer = setTimeout(flush, node.p.debounce || 0);
   };
   control.addEventListener("blur", flush);
-  return { schedule, flush, isEcho, pending: () => timer !== null };
+  return { schedule, flush, isEcho, forget: () => echoes.splice(0), pending: () => timer !== null };
 }
 
 const EYE = {
@@ -11810,6 +11817,10 @@ UI.kind("number", {
       input._sent = String(out);
       clearTimeout(timer);
       timer = setTimeout(() => UI.emit(wrap._node.id, "change", out), INPUT_DEBOUNCE_MS);
+    });
+    // leaving the field: it shows what was sent (the clamp), not what was typed
+    input.addEventListener("change", () => {
+      if (Number.isFinite(input.valueAsNumber)) input.value = String(formNumberOut(input.valueAsNumber, node.p));
     });
     return wrap;
   },

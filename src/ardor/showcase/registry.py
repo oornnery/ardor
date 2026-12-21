@@ -331,7 +331,19 @@ COVERED: dict[str, str] = {
     "shapes_to_canvas": "Whiteboard", "canvas_to_shapes": "Whiteboard", "canvas_losses": "Whiteboard",
 }  # fmt: skip
 # Public names that are not components (the lib base).
-INFRA = frozenset({"App", "Menu", "State", "Field", "FieldRef", "FrozenStateError", "Node"})
+INFRA = frozenset(
+    {"App", "Menu", "State", "Field", "FieldRef", "FrozenStateError", "Node"}
+    | {
+        "AlertTone",
+        "AvatarSize",
+        "ButtonVariant",
+        "ChatRole",
+        "Density",
+        "Handler",
+        "MenuEntry",
+    }  # types to annotate with
+    | {"ThemeMode", "ToastPosition", "Tone", "TrayEntry"}
+)
 
 
 # The pages that are not a component's: (title, icon).

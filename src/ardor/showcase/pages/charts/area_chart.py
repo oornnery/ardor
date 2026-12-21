@@ -84,6 +84,7 @@ def area_chart(s):
             "smooth": "Smooth curves (default) or straight segments.",
             "legend": "Shows the legend.",
             "aspect": "Width:height ratio.",
+            "y_axis": "Value labels at the left (as in `LineChart`). `False` hides them.",
             "label": "Description for screen readers.",
         },
     )

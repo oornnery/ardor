@@ -3,7 +3,8 @@
 `from ardor import App, State, Button, Column, toast`. It only re-exports; each name lives in its own module.
 """
 
-from .app import App, JsComponent, Menu
+from .app import App, Density, JsComponent, Menu, ThemeMode, ToastPosition
+from .components._validate import Handler
 from .components.blocks import (
     BLOCK_FIELDS,
     Block,
@@ -26,7 +27,7 @@ from .components.charts import (
     chart_svg,
     export_chart,
 )
-from .components.chat import Chat, ChatInput, ChatMessage, ChatSuggestions, ChatThinking, ChatTool
+from .components.chat import Chat, ChatInput, ChatMessage, ChatRole, ChatSuggestions, ChatThinking, ChatTool
 from .components.chat_llm import ChatSources, ChatUsage
 from .components.chat_tools import ChatToolOption
 from .components.chrome import Appearance, Fab, SearchButton, Shortcuts, ThemeToggle
@@ -43,8 +44,10 @@ from .components.code_editor import (
 )
 from .components.content import (
     Alert,
+    AlertTone,
     Avatar,
     AvatarGroup,
+    AvatarSize,
     Badge,
     Card,
     CardAction,
@@ -63,6 +66,7 @@ from .components.content import (
     Stat,
     Stepper,
     Timeline,
+    Tone,
 )
 from .components.data import List, Log, Pagination, Table, TableColumn, Tree, TreeItem
 from .components.datatable import DataTable, TableState
@@ -95,6 +99,7 @@ from .components.extras import Banner, DescriptionList, Fieldset, FileDrop, Rela
 from .components.flow import FlowChange, FlowEdge, FlowEditor, FlowNode, auto_layout
 from .components.form import (
     Button,
+    ButtonVariant,
     Checkbox,
     Form,
     Input,
@@ -167,6 +172,7 @@ from .components.overlay import (
     Menubar,
     MenubarMenu,
     MenuCheck,
+    MenuEntry,
     MenuItem,
     MenuLabel,
     MenuRadio,
@@ -205,7 +211,7 @@ from .components.whiteboard_svg import shapes_to_svg
 from .components.window import TitleBar
 from .components.workspace import Workspace, WorkspaceTab
 from .components.workspace_tree import WorkspaceLayout, WorkspacePane, WorkspaceSplit, close_doc, open_doc, split
-from .desktop import Tray, notify
+from .desktop import Tray, TrayEntry, notify
 from .effects import (
     Outlet,
     alert,
@@ -271,12 +277,14 @@ __all__ = [
     "Accordion",
     "Aggregation",
     "Alert",
+    "AlertTone",
     "App",
     "Appearance",
     "AreaChart",
     "AspectRatio",
     "Avatar",
     "AvatarGroup",
+    "AvatarSize",
     "Backlinks",
     "Badge",
     "Banner",
@@ -287,6 +295,7 @@ __all__ = [
     "Breadcrumb",
     "Button",
     "ButtonGroup",
+    "ButtonVariant",
     "Calendar",
     "CalendarEvent",
     "Card",
@@ -299,6 +308,7 @@ __all__ = [
     "Chat",
     "ChatInput",
     "ChatMessage",
+    "ChatRole",
     "ChatSources",
     "ChatSuggestions",
     "ChatThinking",
@@ -326,6 +336,7 @@ __all__ = [
     "DataTable",
     "DataView",
     "DatePicker",
+    "Density",
     "DescriptionList",
     "Dialog",
     "Diff",
@@ -360,6 +371,7 @@ __all__ = [
     "Grid",
     "GridColumn",
     "GridEdit",
+    "Handler",
     "Header",
     "Heading",
     "HoverCard",
@@ -390,6 +402,7 @@ __all__ = [
     "Marker",
     "Menu",
     "MenuCheck",
+    "MenuEntry",
     "MenuItem",
     "MenuLabel",
     "MenuRadio",
@@ -465,18 +478,22 @@ __all__ = [
     "Terminal",
     "Text",
     "TextArea",
+    "ThemeMode",
     "ThemeToggle",
     "TimePicker",
     "Timeline",
     "TitleBar",
+    "ToastPosition",
     "Toggle",
     "ToggleGroup",
+    "Tone",
     "Toolbar",
     "Tooltip",
     "Tour",
     "TourStep",
     "TransferList",
     "Tray",
+    "TrayEntry",
     "Tree",
     "TreeItem",
     "TreeMove",

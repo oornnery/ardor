@@ -7,6 +7,7 @@ from ardor import ChartPick, State, export_chart
 
 class ChartsState(State):
     smooth: bool = False
+    y_axis: bool = True
     period: str | None = "6m"
     stacked: bool = True
     horizontal: bool = False

@@ -30,6 +30,8 @@ from ._core import (
     _svg,
     _tip,
     _x_labels,
+    _y_labels,
+    _y_room,
 )
 
 # ---------------------------------------------------------------- sparkline
@@ -189,6 +191,7 @@ def _line_area(
     aspect: float = 2.0,
     dashed: Collection[str] = (),
     pick: _Picker = NO_PICK,
+    y_axis: bool = True,
 ) -> str:
     series = _clean(data)
     faded = _dashed(series, dashed)
@@ -199,6 +202,8 @@ def _line_area(
         return _svg(_WIDTH, height, label, "")
     uppers, lowers = _stack(series, length, stacked)
     axis = _axis([v for up in uppers for v in up])
+    if y_axis:
+        box = box._replace(left=_y_room(axis))
 
     def x_at(index: int) -> float:
         return box.left + (box.w / 2 if length == 1 else box.w * index / (length - 1))
@@ -209,6 +214,7 @@ def _line_area(
     cats = [str(labels[i]) if i < len(labels) else "" for i in range(length)]
     body = (
         _grid(box, axis)
+        + (_y_labels(box, axis) if y_axis else "")
         + _line_shapes(
             uppers,
             lowers,
@@ -282,6 +288,7 @@ def _bars(
     aspect: float = 2.0,
     dashed: Collection[str] = (),
     pick: _Picker = NO_PICK,
+    y_axis: bool = True,
 ) -> str:
     series = _clean(data)
     faded = _dashed(series, dashed)
@@ -297,6 +304,9 @@ def _bars(
         return _svg(_WIDTH, height, label, "")
     uppers, _ = _stack(series, count, stacked)
     axis = _axis([v for up in uppers for v in up] + [v for _, values in series for v in values])
+    labelled = y_axis and not horizontal
+    if labelled:
+        box = box._replace(left=_y_room(axis))
 
     def pos(value: float) -> float:
         return box.left + axis.ratio(value) * box.w if horizontal else box.bottom - axis.ratio(value) * box.h
@@ -304,7 +314,7 @@ def _bars(
     slot = (box.h if horizontal else box.w) / count
     origin = box.top if horizontal else box.left
     thick = min(slot * 0.7, 56.0)
-    parts = [_grid(box, axis, vertical=horizontal)]
+    parts = [_grid(box, axis, vertical=horizontal), _y_labels(box, axis) if labelled else ""]
     for i, title in enumerate(cats):
         center = origin + slot * (i + 0.5)
         band = (box.left, origin + slot * i, box.w, slot) if horizontal else (origin + slot * i, box.top, slot, box.h)

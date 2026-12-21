@@ -27,6 +27,7 @@ class Callback:
     fn: Callable[..., Any]
     value: Any = UNSET
     clean: Callable[[Any], Any] | None = None  # validates the page data before the user's handler sees it
+    echo: bool = False  # the page is told what ended up stored, even when the state did not change
 
 
 class Args(tuple[Any, ...]):
@@ -50,12 +51,20 @@ class Node:
         self._entered = False
 
     def on(
-        self, name: str, fn: Callable[..., Any] | None, value: Any = UNSET, *, clean: Callable[[Any], Any] | None = None
+        self,
+        name: str,
+        fn: Callable[..., Any] | None,
+        value: Any = UNSET,
+        *,
+        clean: Callable[[Any], Any] | None = None,
+        echo: bool = False,
     ) -> Self:
         """Bind an event to a handler. `fn=None` binds nothing (makes passing optional arguments easy).
-        `clean` validates the data coming from the page; the handler receives what it returns."""
+        `clean` validates the data coming from the page; the handler receives what it returns.
+        `echo`: after the handler, the page shows the node's `value` again if it differs from what the page sent
+        (a clamp, or a state that kept the old value, still reaches the field)."""
         if fn is not None:
-            self.events[name] = Callback(fn, value, clean)
+            self.events[name] = Callback(fn, value, clean, echo)
         return self
 
     def __enter__(self) -> Self:

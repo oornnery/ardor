@@ -102,7 +102,7 @@ function typing(control, node, send) {
     timer = setTimeout(flush, node.p.debounce || 0);
   };
   control.addEventListener("blur", flush);
-  return { schedule, flush, isEcho, pending: () => timer !== null };
+  return { schedule, flush, isEcho, forget: () => echoes.splice(0), pending: () => timer !== null };
 }
 
 const EYE = {
@@ -426,6 +426,10 @@ UI.kind("number", {
       input._sent = String(out);
       clearTimeout(timer);
       timer = setTimeout(() => UI.emit(wrap._node.id, "change", out), INPUT_DEBOUNCE_MS);
+    });
+    // leaving the field: it shows what was sent (the clamp), not what was typed
+    input.addEventListener("change", () => {
+      if (Number.isFinite(input.valueAsNumber)) input.value = String(formNumberOut(input.valueAsNumber, node.p));
     });
     return wrap;
   },

@@ -226,6 +226,20 @@ def _grid(box: _Box, axis: _Axis, *, vertical: bool = False) -> str:
     return "".join(lines)
 
 
+def _y_room(axis: _Axis) -> float:
+    """Left margin that fits the widest value label of the axis."""
+    return 12.0 + _CHAR * max(len(_text(tick)) for tick in axis.ticks()) + 6
+
+
+def _y_labels(box: _Box, axis: _Axis) -> str:
+    """Value labels at the left of each grid line (Recharts style: muted, no axis line)."""
+    return "".join(
+        f'<text class="tick" x="{_fmt(box.left - 8)}" y="{_fmt(box.bottom - axis.ratio(tick) * box.h)}" '
+        f'text-anchor="end" dominant-baseline="central">{_text(tick)}</text>'
+        for tick in axis.ticks()
+    )
+
+
 def _x_labels(names: Sequence[str], xs: Sequence[float], y: float, room: float) -> str:
     """X axis labels; skips some when they do not all fit."""
     if not names:

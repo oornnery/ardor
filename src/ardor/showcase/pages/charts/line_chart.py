@@ -16,8 +16,11 @@ SALES = {
 
 
 def line_basic(s):
-    yield LineChart(SALES, MONTHS, legend=True, smooth=s.charts.smooth, label="Revenue and cost in 2026")
+    yield LineChart(
+        SALES, MONTHS, legend=True, smooth=s.charts.smooth, y_axis=s.charts.y_axis, label="Revenue and cost in 2026"
+    )
     yield Switch(ChartsState.smooth, "Smooth curves")
+    yield Switch(ChartsState.y_axis, "Value labels")
 
 
 def line_wide(s):
@@ -66,6 +69,7 @@ def line_chart(s):
             "labels": "The X axis labels, one per point.",
             "legend": "Shows the legend below.",
             "smooth": "Smooth curves that never overshoot the values.",
+            "y_axis": "Value labels at the left, in the app's number format. `False` hides them.",
             "aspect": "Width:height ratio. Larger, shorter.",
             "dashed": "Names of the series drawn dashed and dimmed, like a previous period.",
             "on_pick": "`handler(state, ChartPick)` on a click or Enter on a point: series, index, label, value.",

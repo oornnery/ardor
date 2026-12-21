@@ -20,7 +20,6 @@ from ._validate import (
     _choice_cleaner,
     _clean_bool,
     _clean_choice,
-    _clean_handler,
     _clean_number,
     _clean_slider,
     _clean_text,
@@ -204,7 +203,7 @@ class Input(Node):
             mask=(masks[0] if len(masks) == 1 else list(masks)) if masks else None,
             **props,
         )
-        self.on("change", on_change or _clean_handler(clean, setter), value)
+        self.on("change", on_change or setter, value, clean=clean, echo=on_change is None)
         self.on("submit", on_submit, value)
 
 
@@ -245,7 +244,7 @@ class TextArea(Node):
             disabled=disabled,
             **props,
         )
-        self.on("change", on_change or _clean_handler(_clean_text, setter), value)
+        self.on("change", on_change or setter, value, clean=_clean_text, echo=on_change is None)
 
 
 class Number(Node):
@@ -296,7 +295,7 @@ class Number(Node):
             disabled=disabled,
             **props,
         )
-        self.on("change", on_change or _clean_handler(clean, setter), value)
+        self.on("change", on_change or setter, value, clean=clean, echo=on_change is None)
 
 
 class Switch(Node):
@@ -331,7 +330,7 @@ class Switch(Node):
             disabled=disabled,
             **props,
         )
-        self.on("change", on_change or _clean_handler(_clean_bool, setter), value)
+        self.on("change", on_change or setter, value, clean=_clean_bool)
 
 
 class Checkbox(Node):
@@ -362,7 +361,7 @@ class Checkbox(Node):
             disabled=disabled,
             **props,
         )
-        self.on("change", on_change or _clean_handler(_clean_bool, setter), value)
+        self.on("change", on_change or setter, value, clean=_clean_bool)
 
 
 # ---------------------------------------------------------------- choosing options
@@ -409,7 +408,7 @@ class RadioGroup(Node):
             disabled=disabled,
             **props,
         )
-        self.on("change", on_change or _clean_handler(clean, setter), value)
+        self.on("change", on_change or setter, value, clean=clean)
 
 
 class Toggle(Node):
@@ -436,7 +435,7 @@ class Toggle(Node):
             disabled=disabled,
             **props,
         )
-        self.on("change", on_change or _clean_handler(_clean_bool, setter), value)
+        self.on("change", on_change or setter, value, clean=_clean_bool)
 
 
 class ToggleGroup(Node):
@@ -481,7 +480,7 @@ class ToggleGroup(Node):
             disabled=disabled,
             **props,
         )
-        self.on("change", on_change or _clean_handler(clean_fn, setter), value)
+        self.on("change", on_change or setter, value, clean=clean_fn)
 
 
 # ---------------------------------------------------------------- continuous value and structured text
@@ -547,7 +546,7 @@ class Slider(Node):
             disabled=disabled,
             **props,
         )
-        self.on("input", on_change or _clean_handler(clean, setter), value)
+        self.on("input", on_change or setter, value, clean=clean, echo=on_change is None)
 
 
 class Form(Node):

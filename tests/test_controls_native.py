@@ -42,3 +42,11 @@ def test_a_queueing_chat_input_sends_while_running_with_enter_and_the_button():
 
 def test_a_nav_row_action_fits_the_sidebar_shows_on_focus_and_runs():
     run("row-action")
+
+
+def test_a_number_field_shows_the_clamp_python_stored_even_when_the_state_did_not_change():
+    run("number-clamp")
+
+
+def test_a_grid_that_cannot_be_edited_keeps_the_normal_text_colour():
+    run("grid-text-color")

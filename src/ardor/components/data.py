@@ -98,16 +98,6 @@ class TableColumn:
         return {"t": text, "tone": tone}
 
 
-def _validated(clean: Callable[[Any], Any], setter: Any) -> Handler | None:
-    if setter is None:
-        return None
-
-    def handler(state: Any, data: Any) -> None:
-        setter(state, clean(data))
-
-    return handler
-
-
 # ---------------------------------------------------------------- tabela virtual
 
 
@@ -429,7 +419,7 @@ class Pagination(Node):
             return max(1, min(data, total))
 
         super().__init__(page=page, pages=total, **props)
-        self.on("change", on_change or _validated(clean, setter), value)
+        self.on("change", on_change or setter, value, clean=clean)
 
 
 class Log(Node):

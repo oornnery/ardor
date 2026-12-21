@@ -7154,7 +7154,8 @@
   .ui-grid-cell.type-checkbox {
     justify-content: center;
   }
-  .ui-grid-cell[aria-readonly="true"] {
+  /* a read-only column beside editable ones is muted; a grid with no editing at all keeps the normal text */
+  .ui-grid-table:not([aria-readonly="true"]) .ui-grid-cell[aria-readonly="true"] {
     color: var(--muted-foreground);
   }
   .ui-grid-text {

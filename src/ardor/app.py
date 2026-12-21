@@ -17,7 +17,7 @@ from collections.abc import Callable, Hashable, Iterable, Mapping
 from dataclasses import dataclass, field
 from os import PathLike
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, ClassVar, Literal, cast
+from typing import TYPE_CHECKING, Any, ClassVar, Literal, cast, get_args
 
 from . import reload
 from .components.overlay import MenuItem, MenuSeparator
@@ -286,7 +286,8 @@ class App[S: State]:
         On the command line: `--web`, `--port N`, `--dev`, `--smoke SECONDS` (open, wait and close),
         `--headless` (window not shown; with `--web`, the browser is not opened), `--screenshot FILE.png`
         (implies headless: saves a PNG of `size` and closes; native mode only) and `--size WxH`
-        (overrides `size`, for photos); `--page NAME` starts an app with `pages=` on that page (an unknown name raises
+        (overrides `size`, for photos); `--theme light|dark|system` (overrides `theme`, in every mode, so a photo
+        can be taken in either theme); `--page NAME` starts an app with `pages=` on that page (an unknown name raises
         `ValueError`). For a photo of any state, see `ardor.testing.capture`.
         """
         if reload.capture(self):  # reloading (--dev): the reloader only wants this app, not another window
@@ -296,6 +297,8 @@ class App[S: State]:
         self.dev = self.dev or args.dev
         if args.size:
             self.size = args.size
+        if args.theme:
+            self.theme = args.theme
         if args.page is not None:
             self.start_at(args.page)
         smoke = args.smoke if smoke is None else smoke
@@ -335,6 +338,7 @@ def _parse_args() -> argparse.Namespace:
     parser.add_argument("--screenshot", default=None, metavar="FILE.png")
     parser.add_argument("--size", type=_size, default=None, metavar="WxH")
     parser.add_argument("--page", default=None, metavar="NAME")
+    parser.add_argument("--theme", default=None, choices=get_args(ThemeMode.__value__), metavar="light|dark|system")
     args, _ = parser.parse_known_args(sys.argv[1:])
     return args
 

@@ -21,10 +21,13 @@ from ardor import (
     App,
     ChatInput,
     Column,
+    DataGrid,
     DropdownMenu,
+    GridColumn,
     MenuItem,
     NavAction,
     NavItem,
+    Number,
     Sidebar,
     State,
     Text,
@@ -176,16 +179,58 @@ def queue_send(page: Page) -> dict[str, Any]:
     return {}
 
 
+class Level(State):
+    n: int = 255
+
+
+def level_view(s: Level):
+    yield Number(Level.n, min=1, max=255, key="n")
+
+
+def number_clamp(page: Page) -> dict[str, Any]:
+    """The field shows what Python stored: the clamp on leaving it, and a clamp the page did not make (the echo)."""
+    page.type("[data-key=n] input", "500")
+    page.js("document.querySelector('[data-key=n] input').dispatchEvent(new Event('change', {bubbles: true})); true")
+    page.until("document.querySelector('[data-key=n] input').value === '255'", timeout=5)
+    page.js(  # a page that sent 500 as it is: Python clamps to the state it already has and tells the field
+        "const i = document.querySelector('[data-key=n] input'); i.value = '500';"
+        " UI.emit(Number(document.querySelector('[data-key=n]').dataset.id), 'change', 500); true"
+    )
+    page.until("document.querySelector('[data-key=n] input').value === '255'", timeout=5)
+    return {}
+
+
+class Cells(State):
+    rows: tuple = ({"id": 1, "name": "Ana"},)
+
+
+def grid_view(s: Cells):
+    yield DataGrid(s.rows, [GridColumn("name", "Name")], key="g")
+
+
+def grid_text_color(page: Page) -> dict[str, Any]:
+    """A grid that cannot be edited at all keeps the normal text colour; muting is for a read-only column."""
+    page.until("document.querySelector('.ui-grid-cell')")
+    color = page.js("getComputedStyle(document.querySelector('.ui-grid-cell')).color")
+    root = page.js("getComputedStyle(document.querySelector('.ui-datagrid')).getPropertyValue('--foreground').trim()")
+    assert color == root, (color, root)
+    return {}
+
+
 APPS: dict[str, Callable[[], App[Any]]] = {
     "event-calendar": lambda: _showcase("event-calendar"),
     "rail": lambda: App(Rail(), rail_view),
     "queue": lambda: App(Queue(), queue_view),
+    "level": lambda: App(Level(), level_view),
+    "cells": lambda: App(Cells(), grid_view),
     **{slug: (lambda slug=slug: _showcase(slug)) for slug in KINDS},
 }
 SCENARIOS: dict[str, tuple[str, Callable[[Page], dict[str, Any]]]] = {
     "event-calendar-open": ("event-calendar", event_calendar_open),
     "row-action": ("rail", row_action),
     "queue-send": ("queue", queue_send),
+    "number-clamp": ("level", number_clamp),
+    "grid-text-color": ("cells", grid_text_color),
     **{f"select-{slug}": (slug, lambda page, slug=slug: select_kinds(page, slug)) for slug in KINDS},
 }
 

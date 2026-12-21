@@ -69,6 +69,7 @@ class Screen:
     tree: Node | None = None
     handlers: dict[int | str, dict[str, Callback]] = field(default_factory=dict)
     data_nodes: dict[int, Node] = field(default_factory=dict)
+    echo_nodes: dict[int, Node] = field(default_factory=dict)  # nodes with an `echo` event, by id
     lazy_cache: dict[Any, Node] = field(default_factory=dict)
     tables: dict[int, tuple[Any, int]] = field(default_factory=dict)  # tree.TableRows by id
     rows_kept: list[Any] = field(default_factory=list)
@@ -406,6 +407,16 @@ class Session:
             screen.handlers.pop(node_id, None)  # dialogs answer only once
         if callback.fn is not None:
             self._apply(callback, data)
+        if callback.echo:
+            self._echo(screen, node_id, data)
+
+    def _echo(self, screen: Screen, node_id: int | str, sent: Any) -> None:
+        """Tell the page what Python holds when it differs from what the page sent. The diff cannot: a clamp that
+        lands on the previous state changes nothing there."""
+        node = screen.echo_nodes.get(node_id) if isinstance(node_id, int) else None
+        shown = node.props.get("value") if node is not None else None
+        if shown is not None and (list(shown) if isinstance(shown, tuple) else shown) != sent:
+            screen.transport.send({"op": "patch", "patches": [["echo", node_id, "value", shown]]})
 
     # ------------------------------------------------------------ running a handler
 
@@ -569,10 +580,12 @@ class Session:
 
     def _index(self, screen: Screen, tree: Node) -> None:
         screen.handlers = {k: v for k, v in screen.handlers.items() if isinstance(k, str)}  # dialogs stay
-        screen.data_nodes = {}
+        screen.data_nodes, screen.echo_nodes = {}, {}
         for node in iter_nodes(tree):
             if node.events:
                 screen.handlers[node.id] = node.events
+                if any(callback.echo for callback in node.events.values()):
+                    screen.echo_nodes[node.id] = node
             if node.data is not None:
                 screen.data_nodes[node.id] = node
 

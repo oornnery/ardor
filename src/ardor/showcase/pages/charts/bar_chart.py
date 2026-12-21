@@ -103,6 +103,7 @@ def bar_chart(s):
             "stacked": "Stacks the series.",
             "legend": "Shows the legend.",
             "aspect": "Width:height ratio (vertical bars).",
+            "y_axis": "Value labels at the left of upright bars (as in `LineChart`). `False` hides them.",
             "dashed": "Names of the series drawn dashed and dimmed, like a previous period.",
             "on_pick": "`handler(state, ChartPick)` on a click or Enter on a bar: series, index, label, value.",
             "selected": "`(series, index)` of the bar to draw highlighted.",
