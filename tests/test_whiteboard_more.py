@@ -3,6 +3,7 @@
 from typing import Any
 
 import pytest
+from whiteboard_wire import wire
 
 from ardor import App, Shape, State, Text, Whiteboard, snap_connectors
 from ardor.components.whiteboard import MAX_ID, MAX_SRC, MAX_TOTAL_SRC
@@ -36,7 +37,7 @@ def make() -> Tester:
 
 
 def sent(t: Tester, data) -> None:
-    t.send("wb", "change", data)
+    t.send("wb", "change", wire(data))
 
 
 def test_new_fields_keep_old_data_valid():

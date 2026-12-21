@@ -74,7 +74,7 @@ function wbDuplicate(el) {
     end: ids.get(s.end) || "",
   }));
   const points = copies.flatMap((c) => c.points);
-  if (!copies.length || wbPointsFull(before, points) || UI.wb.srcFull(before, copies)) return;
+  if (!copies.length || wbPointsFull(before, points) || UI.wb.srcFull(el, before, copies)) return;
   el._shapes = [...before, ...copies];
   wbRender(el);
   wbSelect(el, new Set(copies.map((s) => s.id)));

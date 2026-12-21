@@ -123,10 +123,12 @@ def whiteboard(s):
         demo(
             board_export,
             "Export",
-            "`shapes_to_svg` writes an SVG; `shapes_to_png` and `shapes_to_pdf` draw it with Qt, so they need native "
-            "mode on Linux and raise `RuntimeError` elsewhere. `shapes_to_canvas` writes JSON Canvas (the toast lists "
-            "what it cannot hold, `canvas_losses`) and `canvas_to_shapes` reads one back. Native mode only: the "
-            "buttons open the file dialogs.",
+            "`shapes_to_svg` writes an SVG. The PNG button calls the `export_png` effect: the page draws the board on "
+            "a canvas, so it works in every mode (native asks where to save, `--web` downloads it). `shapes_to_png` "
+            "and `shapes_to_pdf` draw with Qt instead, so they need native mode on Linux and raise `RuntimeError` "
+            "elsewhere. `shapes_to_canvas` writes JSON Canvas (the toast lists what it cannot hold, "
+            "`canvas_losses`) and `canvas_to_shapes` reads one back. The other buttons open the native file "
+            "dialogs.",
             width=BOARD,
         ),
         demo(
@@ -138,7 +140,8 @@ def whiteboard(s):
         props={
             "shapes": "Tuple of `Shape` (a state field, which writes itself) or a fixed value with `on_change`.",
             "*children": "Components drawn inside the `embed` shapes: the child with the shape's `embed` as its `key`.",
-            "on_change": "Handler `(state, shapes)` with the whole validated list, on pointer release.",
+            "on_change": "Handler `(state, shapes)` with the whole validated list, on pointer release (the page sends "
+            "only what changed).",
             "on_open": "Handler `(state, shape)` for a double-clicked `file` card.",
             "tool": "Initial tool: select, hand, rect, ellipse, diamond, line, arrow, pen, text, note, frame, "
             "markdown, eraser.",
@@ -153,6 +156,7 @@ def whiteboard(s):
             "Shape",
             "snap_connectors",
             "shapes_to_svg",
+            "export_png",
             "shapes_to_png",
             "shapes_to_pdf",
             "shapes_to_canvas",

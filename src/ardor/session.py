@@ -598,6 +598,15 @@ class Session:
         screen.handlers[dialog_id] = {name: Callback(fn, value) for name, (fn, value) in answers.items()}
         screen.transport.send({"op": "patch", "patches": [["dialog", {"id": dialog_id, "kind": kind, **props}]]})
 
+    def run_in_page(self, op: str, props: dict[str, Any], answer: Callback | None = None) -> None:
+        """Gives the page a job (a patch `op`). `answer` handles, once, what the page sends back for it: only the id
+        Python made for this job is accepted, as an event named `done`."""
+        if answer is not None:
+            job_id = f"{op}-{next(self.dialogs)}"
+            self.screen.handlers[job_id] = {"done": answer}
+            props = {**props, "id": job_id}
+        self.screen.transport.send({"op": "patch", "patches": [[op, props]]})
+
     def run_background(
         self,
         fn: Callable[..., Any],

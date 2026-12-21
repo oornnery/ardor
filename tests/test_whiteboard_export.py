@@ -5,6 +5,7 @@ import struct
 import sys
 
 import pytest
+from whiteboard_wire import wire
 
 import ardor
 from ardor import App, Shape, State, Whiteboard
@@ -14,7 +15,15 @@ from ardor.testing import Tester
 
 PNG = "data:image/png;base64,iVBORw0KGgo="
 BOX = (Shape("a", "rect", 0, 0, 100, 50, text="Hi"),)  # with the 16 padding: 132 x 82
-NAMES = ("shapes_to_svg", "shapes_to_png", "shapes_to_pdf", "shapes_to_canvas", "canvas_to_shapes", "canvas_losses")
+NAMES = (
+    "shapes_to_svg",
+    "export_png",
+    "shapes_to_png",
+    "shapes_to_pdf",
+    "shapes_to_canvas",
+    "canvas_to_shapes",
+    "canvas_losses",
+)
 
 
 def size_of(png: bytes) -> tuple[int, int]:
@@ -114,7 +123,7 @@ def make() -> Tester:
 @pytest.mark.parametrize("src", [HELD, PNG, "https://example.com/a.png"])
 def test_page_may_keep_the_local_picture_the_app_put_there_and_bring_remote_ones(src):
     t = make()
-    t.send("bound", "change", [{**PICTURE, "src": src}])
+    t.send("bound", "change", wire([{**PICTURE, "src": src}]))
     assert t.state.shapes[0].src == src
     t.close()
 
@@ -122,16 +131,16 @@ def test_page_may_keep_the_local_picture_the_app_put_there_and_bring_remote_ones
 @pytest.mark.parametrize("src", ["file:///etc/passwd", "/etc/passwd", "other.png", "C:\\secret.png"])
 def test_page_cannot_name_a_new_local_file(src):
     t = make()
-    t.send("bound", "change", [{**PICTURE, "src": src}])  # refused: the error is logged, the state stays
+    t.send("bound", "change", wire([{**PICTURE, "src": src}]))  # refused: the error is logged, the state stays
     assert t.state.shapes[0].src == HELD
     t.close()
 
 
 def test_the_rule_also_holds_with_an_on_change_handler():
     t = make()
-    t.send("manual", "change", [{**PICTURE, "src": "pictures/mine.png"}])
+    t.send("manual", "change", wire([{**PICTURE, "src": "pictures/mine.png"}]))
     assert t.state.got[0].src == "pictures/mine.png"
-    t.send("manual", "change", [{**PICTURE, "src": HELD}])  # held by the other board, not by this one
+    t.send("manual", "change", wire([{**PICTURE, "src": HELD}]))  # held by the other board, not by this one
     assert t.state.got[0].src == "pictures/mine.png"
     t.close()
 

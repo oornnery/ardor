@@ -2,8 +2,9 @@
 Markdown, file cards and embedded components.
 
 The shapes live in the app state (a tuple of `Shape`; the tuple order is the layer order, last on top). The page edits
-locally (move, resize, undo, pan and zoom do not go through Python) and sends the whole list on pointer release;
-Python validates everything.
+locally (move, resize, undo, pan and zoom do not go through Python) and on pointer release sends what changed:
+the ids in order, plus the shapes that are new and, for the others, only the fields that changed. Python rebuilds the
+list from its own shapes and validates the result.
 
 The `Shape` model, for readers of the board data (export and the like):
 
@@ -31,6 +32,7 @@ from dataclasses import dataclass, fields, replace
 from typing import Any, Literal, get_args
 
 from ..icons import icon_svg
+from ..transport.web import MAX_BODY
 from ..tree import UNSET, Node, bind
 from ._validate import _clean_handler
 from .content import _image_src
@@ -67,8 +69,10 @@ MAX_TOTAL_POINTS = 200_000  # points of all strokes on the board together
 MAX_TEXT = 2000  # characters of a shape text
 MAX_ID = 64  # characters of the id, of a group and of the id a connector end points at
 MAX_EMBED = 64  # characters of an embed key
-MAX_IMAGE_BYTES = 2_000_000  # an image the page accepts (paste or drop), before the base64
-MAX_SRC = MAX_IMAGE_BYTES * 4 // 3 + 100  # characters of one `src` (a base64 `data:` URL of that image)
+BODY_SPARE = 8_000  # bytes of a change besides its id list and its shapes: the event envelope and the other fields
+# One `src` must fit in a web request (`MAX_BODY`) next to the longest id list the board can have.
+MAX_SRC = MAX_BODY - MAX_SHAPES * (MAX_ID + 4) - BODY_SPARE  # characters of one `src` (a base64 `data:` URL)
+MAX_IMAGE_BYTES = (MAX_SRC - 100) * 3 // 4  # an image the page accepts (paste or drop), before the base64
 MAX_TOTAL_SRC = 5 * MAX_SRC  # characters of all the `src` on the board together
 REMOTE_SRC = ("data:", "http://", "https://")  # the `src` a page may bring; anything else is a local file
 MAX_COORD = 1_000_000  # limit of each coordinate and size, in board units
@@ -234,23 +238,35 @@ def _check_all(shapes: Iterable[Any]) -> tuple[Shape, ...]:
     return _unlink(items)
 
 
-def _clean_shapes(data: Any) -> tuple[Shape, ...]:
-    """What the page sent (list of dicts) as a tuple of `Shape`; `ValueError` if anything is invalid."""
-    if not isinstance(data, (list, tuple)) or len(data) > MAX_SHAPES:
-        raise ValueError("invalid shape list")
-    items: list[Shape] = []
+def _merge(items: tuple[Shape, ...], data: Any) -> list[Shape]:
+    """The list the page means. `data` is `{"order": [id, ...], "shapes": [...]}`: the ids of the new list in order,
+    and a dict for each shape that is new (all fields) or changed (`id` plus the fields that changed). Every id of
+    `order` must be a shape the board holds or one of `shapes`; the page cannot name what neither side has."""
+    if not isinstance(data, dict) or set(data) != {"order", "shapes"}:
+        raise ValueError("invalid change")
+    order, delta = data["order"], data["shapes"]
+    if not isinstance(order, list) or not isinstance(delta, list) or max(len(order), len(delta)) > MAX_SHAPES:
+        raise ValueError("invalid change")
+    now = {s.id: s for s in items}
+    sent: dict[str, Shape] = {}
     points = 0
-    for raw in data:
-        if not isinstance(raw, dict) or not set(raw) <= FIELDS:
+    for raw in delta:
+        if not isinstance(raw, dict) or not set(raw) <= FIELDS or not isinstance(raw.get("id"), str):
             raise ValueError("invalid shape")
+        if raw["id"] in sent:
+            raise ValueError("shape `id`s must be unique")
         try:
-            items.append(Shape(**raw))
-        except TypeError as exc:  # missing field (`id` or `type`)
+            sent[raw["id"]] = Shape(**((now[raw["id"]].to_json() if raw["id"] in now else {}) | raw))
+        except TypeError as exc:  # missing field (`type` of a new shape)
             raise ValueError("invalid shape") from exc
-        points += len(items[-1].points)
+        points += len(sent[raw["id"]].points)
         if points > MAX_TOTAL_POINTS:  # refuse early, without validating the rest
             raise ValueError(f"the board accepts up to {MAX_TOTAL_POINTS} stroke points in total")
-    return _check_all(items)
+    if not all(isinstance(i, str) for i in order) or len(set(order)) != len(order):
+        raise ValueError("`order` must list each shape id once")
+    if unknown := [i for i in order if i not in now and i not in sent] or [i for i in sent if i not in order]:
+        raise ValueError(f"shape id {unknown[0]!r:.40} is not on the board or not in `order`")
+    return [sent[i] if i in sent else now[i] for i in order]
 
 
 def _page_cleaner(items: tuple[Shape, ...]) -> Callable[[Any], tuple[Shape, ...]]:
@@ -259,7 +275,7 @@ def _page_cleaner(items: tuple[Shape, ...]) -> Callable[[Any], tuple[Shape, ...]
     known = {s.src for s in items if s.src}
 
     def clean(data: Any) -> tuple[Shape, ...]:
-        shapes = _clean_shapes(data)
+        shapes = _check_all(_merge(items, data))
         for s in shapes:
             if s.src and s.src not in known and not s.src.strip().lower().startswith(REMOTE_SRC):
                 raise ValueError(f"src {s.src!r:.60} is a local file the board does not hold; only the app can add one")
@@ -284,9 +300,11 @@ class Whiteboard(Node):
     """Infinite whiteboard: toolbar, colors, pan and zoom, selection, undo, text editing, connectors, groups, layers.
 
     `Whiteboard(Board.shapes)` binds the `Shape` tuple to a state field and writes on its own; `Whiteboard(shapes,
-    on_change=Board.draw)` calls `draw(state, shapes)` instead. The page sends the whole list on pointer release,
-    already validated (`ValueError` rejects the change). `tool` is the starting tool (`TOOLS`); `readonly=True` only
-    allows pan and zoom; `grid=False` removes the dot grid; `height` is the board height.
+    on_change=Board.draw)` calls `draw(state, shapes)` instead. On pointer release the page sends only what changed;
+    the handler gets the whole list, already validated (`ValueError` rejects the change). A change travels in one
+    web request of at most `MAX_BODY` bytes, so one image holds up to `MAX_IMAGE_BYTES` (about 640 KB). `tool` is the
+    starting tool (`TOOLS`); `readonly=True` only allows pan and zoom; `grid=False` removes the dot grid; `height` is
+    the board height.
 
     The children are components drawn inside the `embed` shapes: the child whose `key` is `Shape.embed` fills the
     box and stays interactive. `on_open(state, shape)` runs when a `file` card is double-clicked (the page has no
@@ -327,6 +345,7 @@ class Whiteboard(Node):
             height=height,
             label=label,
             icons={name: icon_svg(icon) for name, icon in ICONS.items()},
+            limits={"body": MAX_BODY, "image": MAX_IMAGE_BYTES, "src": MAX_SRC, "total": MAX_TOTAL_SRC},
             **props,
         )
         if any(c.key is None for c in self.children):

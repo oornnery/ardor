@@ -1,9 +1,9 @@
-// Whiteboard: the shape list as data. The wire format, the undo history and the exchange with Python (send on
-// release, adopt what Python returns). Called by whiteboard.js and whiteboard-tools.js.
+// Whiteboard: the shape list as data. The wire shape, the undo history and the exchange with Python (send on
+// release, adopt what Python returns; the change itself is built in whiteboard-wire.js). Called by whiteboard.js and
+// whiteboard-tools.js.
 
 const WB_DEBOUNCE = 250; // ms between releasing the pointer and sending the list to Python
 const WB_HISTORY = 100; // steps kept for undo
-const WB_SENT_MAX = 20; // sent lists still waiting for Python's echo
 
 const wbClamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 
@@ -31,18 +31,15 @@ function wbWire(s) {
   };
 }
 
-const wbKey = (list) => JSON.stringify(list.map(wbWire));
 const wbSame = (a, b) => a === b || (a.length === b.length && a.every((s, i) => s === b[i]));
-const wbShapes = (list) => (list || []).map((s) => ({ ...wbWire(s) }));
+const wbShapes = (list) => (list || []).map(wbWire);
+const wbBaseOf = (list) => new Map(list.map((s) => [s.id, s]));
 
 function wbFlush(el) {
   clearTimeout(el._timer);
   el._timer = 0;
   if (!el._node || el._held) return; // a Python value is waiting to be adopted: do not cover it with the old list
-  const wire = el._shapes.map(wbWire);
-  el._sent.push(JSON.stringify(wire));
-  if (el._sent.length > WB_SENT_MAX) el._sent.shift();
-  UI.emit(el._node.id, "change", wire);
+  UI.wb.send(el, UI.wb.plan(el._base, el._shapes.map(wbWire), el._p.limits));
 }
 
 /** End of gesture, of edit or loss of focus: adopts the Python value that was waiting, or sends what is pending. */
@@ -80,7 +77,8 @@ function wbStep(el, from, to) {
  */
 function wbAdopt(el, value) {
   const incoming = wbShapes(value);
-  const at = el._sent.indexOf(wbKey(incoming));
+  el._base = wbBaseOf(incoming); // what Python holds now: the next change is told against it
+  const at = el._sent.findIndex((list) => UI.wb.sameList(list, incoming));
   if (at >= 0) el._sent.splice(0, at + 1);
   else {
     el._held = incoming;
@@ -95,12 +93,21 @@ function wbSettle(el) {
   el._held = null;
   clearTimeout(el._timer); // the pending local change loses to Python's value
   el._timer = 0;
-  el._sent = [wbKey(incoming)];
-  if (wbKey(incoming) === wbKey(el._shapes)) return;
+  el._sent = [incoming];
+  if (UI.wb.sameList(incoming, el._shapes.map(wbWire))) return;
   el._undo.push(el._shapes);
   el._redo = [];
   el._shapes = incoming;
   wbRender(el);
 }
 
-UI.wb = Object.assign(UI.wb ?? {}, { sync: wbSync, record: wbRecord, step: wbStep, adopt: wbAdopt });
+UI.wb = Object.assign(UI.wb ?? {}, {
+  sync: wbSync,
+  record: wbRecord,
+  step: wbStep,
+  adopt: wbAdopt,
+  start: (el) => {
+    el._sent = [el._shapes.map(wbWire)];
+    el._base = wbBaseOf(el._sent[0]);
+  },
+});

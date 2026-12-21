@@ -21,11 +21,12 @@ UI.kind = (name, spec) => {
   UI.kinds[name] = spec;
 };
 
-/** Sends an event to Python, if the node has a handler for it (what nobody listens to does not cross the bridge). */
+/** Sends an event to Python, if the node has a handler for it (what nobody listens to does not cross the bridge).
+ *  Returns what the transport returns: a promise that settles when the event arrived. */
 UI.emit = (id, name, data = null) => {
   const el = UI.els.get(id);
-  if (el && !(el._node.on || []).includes(name)) return;
-  UI.transport.event(id, name, data);
+  if (el && !(el._node.on || []).includes(name)) return undefined;
+  return UI.transport.event(id, name, data);
 };
 
 const SCROLL_THROTTLE_MS = 100; // `on_scroll`: the interval between events while scrolling
@@ -392,6 +393,7 @@ const ops = {
   },
   toast: (props) => UI.toast(props),
   dialog: (props) => UI.dialog(props),
+  png: (job) => UI.wb.png(job),
   copy: (text) => navigator.clipboard?.writeText(text),
   focus(key) {
     const el = byKey(key);

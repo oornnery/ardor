@@ -6,6 +6,7 @@ ARDOR_SHOW=1 uv run pytest -m native  # with the windows visible
 
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -74,3 +75,13 @@ def test_second_window_is_headless_shares_state_and_closes_by_its_titlebar():
 
 def test_dialog_popover_and_removed_nodes_leave_animated_and_come_back():
     run("motion")
+
+
+def test_whiteboard_sends_changes_not_the_board_and_the_page_draws_the_png():
+    from ardor import shapes_to_svg
+    from ardor.showcase.pages.board.samples import DRAWING
+
+    size = re.search(r'width="([\d.]+)" height="([\d.]+)"', shapes_to_svg(DRAWING))
+    assert size
+    width, height = (float(n) for n in size.groups())
+    assert run("whiteboard")["png"] == [round(width * 2), round(height * 2)]
