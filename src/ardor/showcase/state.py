@@ -5,7 +5,9 @@ A group contributes its sub-states from `pages/<group>/state.py`; add one line h
 
 from __future__ import annotations
 
-from ardor import Look, State, copy, toast
+from dataclasses import replace
+
+from ardor import Look, State, copy, quit_app, toast
 
 from .components import DemoUi, RegionUi, reset_look, set_app_mode
 from .pages.actions.state import ActionsState
@@ -28,12 +30,15 @@ from .pages.inputs.state import InputsState
 from .pages.layout.state import LayoutState, WorkspaceState
 from .pages.overlay.state import OverlayState
 
+COMPACT_SCALE = 90  # percent: the View > Compact menu
+
 
 class Showcase(State):
     collapsed: bool = False
     palette: bool = False
     themes_open: bool = False
     shortcuts_open: bool = False
+    about_open: bool = False
     look: Look = Look(mode="light")
     ui: DemoUi = DemoUi()
     region: RegionUi = RegionUi()
@@ -81,6 +86,15 @@ class Showcase(State):
 
     def open_shortcuts(self) -> None:
         self.shortcuts_open = True
+
+    def open_about(self) -> None:
+        self.about_open = True
+
+    def set_compact(self, on: bool) -> None:
+        self.look = replace(self.look, scale=COMPACT_SCALE if on else 100)
+
+    def quit(self) -> None:
+        quit_app()
 
     def open_palette(self) -> None:
         self.palette = True

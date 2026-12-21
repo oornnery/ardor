@@ -247,7 +247,7 @@ function dataTreeKids(item) {
   return (item.children || []).length > 0 || item.lazy === true;
 }
 
-function dataTreeRow(_el, st, key, entry) {
+function dataTreeRow(el, st, key, entry) {
   const item = entry.item;
   const hasKids = dataTreeKids(item);
   const open = st.expanded.has(key);
@@ -257,7 +257,6 @@ function dataTreeRow(_el, st, key, entry) {
   row.setAttribute("aria-level", String(entry.level));
   row.setAttribute("aria-selected", String(st.selected === key));
   row.classList.toggle("selected", st.selected === key);
-  row.tabIndex = key === st.active ? 0 : -1;
   row.style.setProperty("--level", String(entry.level - 1));
   if (hasKids) row.setAttribute("aria-expanded", String(open));
   const caret = hasKids
@@ -267,6 +266,8 @@ function dataTreeRow(_el, st, key, entry) {
   row.append(caret);
   if (item.icon) row.append(UI.icon(item.icon, 14));
   row.append(UI.h("span", "ui-tree-label", item.label || ""));
+  if (el._node.p.actions_icon && (item.actions ?? el._node.p.actions)) row.append(treeActionButton(el, key, item));
+  dataTreeTab(row, key === st.active);
   if (hasKids && open && item.loading) row.setAttribute("aria-busy", "true");
   return row;
 }
@@ -295,10 +296,17 @@ function dataTreeRender(el, st) {
   }
 }
 
+// The active row is the tree's tab stop; its ⋯ action is the next one.
+function dataTreeTab(row, on) {
+  row.tabIndex = on ? 0 : -1;
+  const action = row.querySelector(":scope > .ui-tree-action");
+  if (action) action.tabIndex = on ? 0 : -1;
+}
+
 function dataTreeMove(el, st, key) {
   if (!key) return;
   st.active = key;
-  for (const row of el.children) row.tabIndex = row.dataset.key === key ? 0 : -1;
+  for (const row of el.querySelectorAll(":scope > .ui-tree-item")) dataTreeTab(row, row.dataset.key === key);
   const cur = [...el.children].find((row) => row.dataset.key === key);
   cur?.focus();
 }
@@ -306,11 +314,11 @@ function dataTreeMove(el, st, key) {
 function dataTreeSelect(el, st, key) {
   st.selected = key;
   st.active = key;
-  for (const row of el.children) {
+  for (const row of el.querySelectorAll(":scope > .ui-tree-item")) {
     const on = row.dataset.key === key;
     row.classList.toggle("selected", on);
     row.setAttribute("aria-selected", String(on));
-    row.tabIndex = on ? 0 : -1;
+    dataTreeTab(row, on);
   }
   UI.emit(el._node.id, "pick", key);
 }
@@ -328,8 +336,9 @@ function dataTreeToggle(el, st, key, open) {
 UI.kind("tree", {
   create(node) {
     const p = node.p;
-    const el = UI.h("div", "ui-tree");
+    const el = UI.h("div", `ui-tree${p.variant === "flush" ? " flush" : ""}`);
     el.setAttribute("role", "tree");
+    if (p.max_height != null) el.style.maxHeight = UI.size(p.max_height);
     el.tabIndex = -1;
     if (p.label) el.setAttribute("aria-label", p.label);
     const st = {
@@ -341,7 +350,7 @@ UI.kind("tree", {
     el._tree = st;
     el.addEventListener("click", (ev) => {
       const row = ev.target.closest(".ui-tree-item");
-      if (!row || row.parentElement !== el) return;
+      if (!row || row.parentElement !== el || el._dragged || ev.target.closest(".ui-tree-action")) return;
       const key = row.dataset.key;
       const entry = st.index.get(key);
       if (!entry) return;
@@ -353,10 +362,11 @@ UI.kind("tree", {
     });
     el.addEventListener("keydown", (ev) => {
       const row = ev.target.closest(".ui-tree-item");
-      if (!row) return;
+      if (!row || ev.target !== row) return; // the ⋯ action keeps its own keys
       const key = row.dataset.key;
       const entry = st.index.get(key);
       if (!entry) return;
+      if (treeKey(el, key, ev)) return ev.preventDefault();
       const visible = dataTreeVisible(st);
       const at = visible.indexOf(key);
       const hasKids = dataTreeKids(entry.item);
@@ -378,6 +388,14 @@ UI.kind("tree", {
       else handled = false;
       if (handled) ev.preventDefault();
     });
+    el.addEventListener("focusin", (ev) => {
+      // a row focused by the pointer or a script becomes the tab stop, and its ⋯ action the next one
+      const key = ev.target.parentElement === el ? ev.target.dataset.key : undefined;
+      if (key && key !== st.active) dataTreeMove(el, st, key);
+    });
+    el.addEventListener("contextmenu", (ev) => treeContextMenu(el, ev));
+    if (p.movable) el.addEventListener("pointerdown", (ev) => treeDrag(el, ev));
+    el._node = node; // the rows read the props (the ⋯ action) before UI.build sets it
     dataTreeRender(el, st);
     return el;
   },
@@ -392,11 +410,11 @@ UI.kind("tree", {
     } else if (prop === "selected") {
       st.selected = value != null ? String(value) : null;
       if (st.selected) st.active = st.selected;
-      for (const row of el.children) {
+      for (const row of el.querySelectorAll(":scope > .ui-tree-item")) {
         const on = row.dataset.key === st.selected;
         row.classList.toggle("selected", on);
         row.setAttribute("aria-selected", String(on));
-        row.tabIndex = row.dataset.key === st.active ? 0 : -1;
+        dataTreeTab(row, row.dataset.key === st.active);
       }
     } else return false;
     return true;

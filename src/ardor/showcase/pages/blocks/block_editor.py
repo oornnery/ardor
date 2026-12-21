@@ -36,6 +36,7 @@ def blocks_notes(s):
         on_change=BlocksState.noted,
         on_page_query=BlocksState.find_page,
         on_open_page=BlocksState.open_page,
+        on_create_link=BlocksState.create_page,
         key="notes",
     )
     with Row(gap=6, align="start"):
@@ -100,7 +101,8 @@ def block_editor(s):
         "Shift+Arrow past the edge, a rectangle dragged in the margin and Ctrl+A twice select several. With a "
         "selection: Delete removes, Ctrl+D duplicates, Ctrl+C, Ctrl+X and Ctrl+V copy, cut and paste (Markdown as "
         "text and the blocks themselves for another editor), Tab indents, Alt+arrows and the handle move them, and "
-        "the handle menu (also Ctrl+/) turns them into another type, colours or removes them.",
+        "the handle menu (also Ctrl+/) turns them into another type, colours or removes them. "
+        "`BLOCK_FIELDS` maps each optional field of `Block` to the types that may set it.",
         demo(
             blocks_basic,
             "Default",
@@ -110,8 +112,11 @@ def block_editor(s):
             blocks_notes,
             "Notes page",
             "A toggle, a table, an image and columns, with formatted text, a `[[` page link and an `@` mention: "
-            "type `[[` or `@`, select text for the bar, press `/` for the blocks. The outline and the links under "
-            "the editor come from `block_outline` and `block_links`; clicking a page link runs `on_open_page`.",
+            "type `[[` or `@`, select text for the bar (bold, italic, underline, strike, highlight, code, colour, "
+            "link), "
+            "press `/` for the blocks. Pages show a muted `path`, and typing a title nobody has adds a "
+            '"Create" row that runs `on_create_link`. The outline and the links under the editor come from '
+            "`block_outline` and `block_links`; clicking a page link runs `on_open_page`.",
             width=44,
         ),
         demo(
@@ -162,7 +167,8 @@ def block_editor(s):
             "on_change": "Handler `(state, blocks)`; Python validates types, ids, sizes and links.",
             "placeholder": "Text of the empty paragraph block.",
             "readonly": "Display only; no handles, menu or editing. Page links still open.",
-            "pages": 'What `[[` lists: `"id"`, `(id, title)` or `(id, title, icon)`; the id has no spaces.',
+            "pages": 'What `[[` lists: `"id"`, `(id, title)`, `(id, title, icon)` or `(id, title, icon, path)`; the id '
+            "has no spaces and the path is shown muted, cut at its start when it does not fit.",
             "mentions": "What `@` lists, in the same shape (`(id, description)`).",
             "on_page_query": "Handler `(state, text)` with what follows `[[`; update `pages` to answer.",
             "on_mention_query": "The same for `@` and `mentions`.",
@@ -174,6 +180,11 @@ def block_editor(s):
             "holds. Without it the card is not a button.",
             "on_blocks": "Handler `(state, changes)` with a list of `BlockChange(kind, id, block, index)`, for an app "
             "that stores each block. The page sends only what changed: the change event is `{order, blocks}`.",
+            "on_create_link": 'Handler `(state, title)` for the "Create" row of `[[`, shown when the typed text is no '
+            "page's title. It returns the new page's id, or `(id, title)`, and the editor inserts that link; "
+            "`None` inserts nothing. Needs a `key=`.",
+            "gutter": "Space left of the text for the handles, a CSS length (default `3.25rem`; keep it at least "
+            "`3rem` to show both handles). Also the CSS variable `--blocks-gutter`.",
             "on_open_page": "Handler `(state, page_id)` for a click on a page link; only ids the document links to.",
             "sources": "Maps a block id to `[Block, ...]` (that block, then what is inside it) from another document, "
             "for `synced` blocks that point at it. The id is not one of the document's.",
@@ -182,5 +193,13 @@ def block_editor(s):
             "previews": "Maps a page id to the Markdown shown in a card when its link is hovered or focused (the "
             "Backlinks page demo); ids the document does not link to are ignored.",
         },
-        also=("Block", "BlockChange", "blocks_to_markdown", "markdown_to_blocks", "block_links", "block_outline"),
+        also=(
+            "Block",
+            "BlockChange",
+            "BLOCK_FIELDS",
+            "blocks_to_markdown",
+            "markdown_to_blocks",
+            "block_links",
+            "block_outline",
+        ),
     )

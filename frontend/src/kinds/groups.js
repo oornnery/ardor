@@ -88,7 +88,7 @@ UI.kind("input-group", {
 const isClickable = (el) => (el._node.on || []).includes("click");
 
 function paintItem(el, p) {
-  el.className = `ui-item ${p.variant || "default"} ${p.size || "default"}`;
+  el.className = `ui-item ${p.variant || "default"} ${p.size || "default"}${p.inset ? " inset" : ""}`;
 }
 
 UI.kind("item", {
@@ -112,7 +112,7 @@ UI.kind("item", {
     return el;
   },
   update(el, prop, _value, node) {
-    if (prop !== "variant" && prop !== "size") return false;
+    if (!["variant", "size", "inset"].includes(prop)) return false;
     const clickable = el.classList.contains("clickable");
     paintItem(el, node.p);
     el.classList.toggle("clickable", clickable);

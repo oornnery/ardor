@@ -1,4 +1,4 @@
-// BlockEditor, the floating format bar: it shows over selected text (bold, italic, strike, code, colour, link). Mouse
+// BlockEditor, the floating format bar: it shows over selected text (bold, italic, underline, strike, highlight, code, colour, link). Mouse
 // buttons keep the selection; the keyboard reaches the bar with Alt+F10 (arrows move, Esc goes back to the text).
 // The panel is `popover="manual"` (focus stays in the text) and uses popover.js positioning.
 
@@ -6,7 +6,9 @@ const BLOCKS_BAR_GAP = 8; // px between the bar and the selection
 const BLOCKS_BAR_ACTIONS = [
   ["bold", "B", "format.bold", "b"],
   ["italic", "I", "format.italic", "i"],
+  ["underline", "U", "format.underline", "u"],
   ["strike", "S", "format.strike", "s"],
+  ["highlight", "H", "format.highlight", "h"],
   ["code", "</>", "format.code", "e"],
   ["color", "A", "format.colour"],
   ["link", "format.link_text", "format.link"],
@@ -100,7 +102,9 @@ function blocksBarSync(el) {
   const on = {
     bold: document.queryCommandState("bold"),
     italic: document.queryCommandState("italic"),
+    underline: !!within("u"),
     strike: !!within("s,strike,del"),
+    highlight: !!within("mark"),
     code: !!within("code"),
     color: !!within("[data-color]"),
     link: !!within("a:not([data-page])"),

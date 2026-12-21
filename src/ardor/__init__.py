@@ -5,6 +5,7 @@
 
 from .app import App, JsComponent, Menu
 from .components.blocks import (
+    BLOCK_FIELDS,
     Block,
     BlockChange,
     BlockEditor,
@@ -27,6 +28,7 @@ from .components.charts import (
 )
 from .components.chat import Chat, ChatInput, ChatMessage, ChatSuggestions, ChatThinking, ChatTool
 from .components.chat_llm import ChatSources, ChatUsage
+from .components.chat_tools import ChatToolOption
 from .components.chrome import Appearance, Fab, SearchButton, Shortcuts, ThemeToggle
 from .components.code_editor import (
     CodeCompletion,
@@ -128,6 +130,7 @@ from .components.layout import (
     Fit,
     Grid,
     Header,
+    NavAction,
     NavGroup,
     NavigationMenu,
     NavItem,
@@ -192,6 +195,7 @@ from .components.taglist import TagList, count_tags
 from .components.terminal import Terminal
 from .components.timepicker import TimePicker
 from .components.transfer import FileUpload, TransferList
+from .components.tree import TreeMove
 from .components.treetable import TreeRow, TreeTable
 from .components.whiteboard import Shape, Whiteboard
 from .components.whiteboard_canvas import canvas_losses, canvas_to_shapes, shapes_to_canvas
@@ -263,6 +267,7 @@ from .theme import Look
 from .tree import Node, Text, lazy
 
 __all__ = [
+    "BLOCK_FIELDS",
     "Accordion",
     "Aggregation",
     "Alert",
@@ -298,6 +303,7 @@ __all__ = [
     "ChatSuggestions",
     "ChatThinking",
     "ChatTool",
+    "ChatToolOption",
     "ChatUsage",
     "Checkbox",
     "Code",
@@ -392,6 +398,7 @@ __all__ = [
     "Menubar",
     "MenubarMenu",
     "Mermaid",
+    "NavAction",
     "NavGroup",
     "NavItem",
     "NavLink",
@@ -472,6 +479,7 @@ __all__ = [
     "Tray",
     "Tree",
     "TreeItem",
+    "TreeMove",
     "TreeRow",
     "TreeTable",
     "ViewSpec",

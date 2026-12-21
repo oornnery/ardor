@@ -447,7 +447,7 @@ def _step_entry(step: Any) -> list[str]:
 
 
 class Stepper(Node):
-    """Steps of a wizard; `current` is the active index (0-based).
+    """Steps of a wizard; `current` is the active index (0-based), and `len(steps)` marks every step done.
 
     With `on_change=` (or `current` bound to a field) the steps become buttons and emit the index. `error=` marks
     a step with an error; `orientation="vertical"` stacks the steps.

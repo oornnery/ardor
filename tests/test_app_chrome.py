@@ -171,3 +171,12 @@ def test_theme_toggle_sets_the_theme_and_the_bound_field():
     t.change("theme-bound", "night")  # outside light/dark: ignored
     assert t.session.theme == "dark"
     assert t.state.dark is True
+
+
+def test_app_icon_is_kept_as_a_full_path_and_a_missing_file_is_refused(tmp_path):
+    file = tmp_path / "app.png"
+    file.write_bytes(b"\x89PNG")
+    assert App(State(), lambda s: [], icon=file).icon == str(file.resolve())
+    assert App(State(), lambda s: []).icon is None
+    with pytest.raises(ValueError, match="icon="):
+        App(State(), lambda s: [], icon=tmp_path / "nope.ico")

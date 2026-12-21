@@ -70,21 +70,25 @@ FILES = (
     Block("f12", "paragraph", "Type `/` and pick a type; an empty one asks for a web address."),
 )
 
-PAGES = (
-    ("roadmap", "Roadmap Q3", "file-text"),
-    ("meeting-notes", "Meeting notes"),
-    ("ideas", "Ideas"),
-    ("retro", "Retro"),
+PAGES = (  # (id, title, icon, path)
+    ("roadmap", "Roadmap Q3", "file-text", "Projects/Atlas/Planning"),
+    ("meeting-notes", "Meeting notes", None, "Team/2025/Weekly"),
+    ("ideas", "Ideas", None, "Personal"),
+    ("retro", "Retro", None, "Team/2025/Sprint 12/Retrospective"),
 )
 PEOPLE = (("ana", "Ana Souza, design"), ("bruno", "Bruno Lima, backend"), ("carla", "Carla Reis, product"))
-TITLES = {pid: (rest[0] if rest else pid) for pid, *rest in PAGES}
+TITLES = {pid: title for pid, title, *_ in PAGES}
 
 NOTES = (
     Block("n1", "h1", "Weekly sync"),
     Block(
         "n2", "paragraph", "Talk to [@ana](mention:ana) about the [Roadmap Q3](page:roadmap): **two items** slipped."
     ),
-    Block("n3", "paragraph", "Select text to *format* it: ~~old plan~~, [new date](color:success) and `code`."),
+    Block(
+        "n3",
+        "paragraph",
+        "Select text to *format* it: ~~old plan~~, <u>underline</u>, ==highlight==, [new date](color:success), `code`.",
+    ),
     Block("n4", "toggle", "Agenda", open=True),
     Block("n5", "todo", "Review the [Roadmap Q3](page:roadmap) draft", parent="n4"),
     Block("n6", "todo", "Plan the [retro](page:retro)", checked=True, parent="n4"),

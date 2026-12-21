@@ -77,8 +77,8 @@
 
   /* quote */
   .ui-mdlive .md-q {
-    padding-inline-start: calc(1.5rem * var(--d, 1));
-    border-inline-start: 2px solid var(--border);
+    padding-inline: calc(1.5rem * var(--d, 1)) 0.5rem;
+    background: color-mix(in oklab, var(--muted) 50%, transparent);
     color: var(--muted-foreground);
     font-style: italic;
   }

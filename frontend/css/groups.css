@@ -2,6 +2,7 @@
   .ui-item-group {
     display: flex;
     flex-direction: column;
+    gap: var(--gap, 0);
   }
   .ui-item-group > .ui-separator {
     margin: 0;
@@ -187,6 +188,13 @@
   .ui-item.sm {
     gap: 0.625rem;
     padding: 0.75rem 1rem;
+  }
+  /* the width of the icon or media of another row, and the gap after it */
+  .ui-item.inset {
+    padding-left: calc(1rem + 2rem + 1rem);
+  }
+  .ui-item.sm.inset {
+    padding-left: calc(1rem + 2rem + 0.625rem);
   }
   .ui-item.outline {
     border-color: var(--border);

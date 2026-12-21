@@ -107,5 +107,7 @@ def dropdown_menu(s):
             "trigger": "The trigger button text.",
             "items": "List of `MenuItem`, `MenuLabel`, `MenuSeparator`, `MenuSub`, `MenuCheck` and `MenuRadio`.",
             "trigger_icon": "Lucide icon of the trigger.",
+            "variant": "The trigger `Button` look (default `outline`; `ghost` for a toolbar or a row action).",
+            "size": "The trigger `Button` size (default `md`).",
         },
     )

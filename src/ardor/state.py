@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import copy
 import dataclasses
+from annotationlib import Format, get_annotations
 from collections.abc import Iterator
 from typing import Any, Self, dataclass_transform
 
@@ -74,7 +75,8 @@ class State:
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
-        clash = _RESERVED & set(getattr(cls, "__annotations__", {}))
+        # FORWARDREF: a type imported only under TYPE_CHECKING must not be evaluated here
+        clash = _RESERVED & set(get_annotations(cls, format=Format.FORWARDREF))
         if clash:
             raise TypeError(
                 f"{cls.__name__}: the field {sorted(clash)[0]!r} would hide a State method; use another name"

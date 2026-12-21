@@ -23,8 +23,10 @@ function mdInline(parent, text) {
   let last = 0;
   for (const m of text.matchAll(BLOCKS_INLINE)) {
     mdText(parent, text.slice(last, m.index));
-    const [all, code, bold, strike, italic, label, url] = m;
-    if (code) {
+    const [all, code, bold, strike, italic, under, mark, label, url] = m;
+    // the BlockEditor's underline and highlight: plain text here
+    if (under || mark) mdText(parent, all);
+    else if (code) {
       const span = UI.h("span", "md-c");
       span.spellcheck = false;
       mdMark(span, "`");

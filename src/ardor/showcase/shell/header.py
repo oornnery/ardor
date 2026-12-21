@@ -6,6 +6,7 @@ from ardor import Breadcrumb, Button, Header, SearchButton, Separator, SidebarTr
 
 from ..registry import DOCS, FIXED, GROUPS, ordered
 from ..state import Showcase
+from .menubar import menubar
 from .themes import themes_popover
 
 
@@ -20,6 +21,8 @@ def breadcrumb(here: str):
 def header(s: Showcase):
     with Header():
         yield SidebarTrigger(Showcase.collapsed)
+        yield Separator(orientation="vertical", height=4)
+        yield from menubar(s)
         yield Separator(orientation="vertical", height=4)
         yield Breadcrumb(breadcrumb(current_page()), to=True)
         yield Spacer()

@@ -37,7 +37,8 @@ const chatFiles = (list) =>
 
 UI.kind("chat", {
   create(node) {
-    const el = UI.h("div", "ui-chat");
+    const el = UI.h("div", `ui-chat${node.p.variant === "flush" ? " flush" : ""}`);
+    if (node.p.max_width) el.style.setProperty("--chat-max-width", node.p.max_width);
     el.setAttribute("role", "log");
     el.setAttribute("aria-live", "polite");
     el.tabIndex = 0;
@@ -204,7 +205,7 @@ function chatSlot(blocks, actions) {
 UI.kind("chat-message", {
   create(node) {
     const p = node.p;
-    const el = UI.h("div", `ui-chat-message ${p.role}`);
+    const el = UI.h("div", `ui-chat-message ${p.role}${p.actions_visible === "always" ? " actions-always" : ""}`);
     const avatar = chatAvatar(p);
     if (avatar) el.append(avatar);
     const body = UI.h("div", "ui-chat-body");
@@ -342,7 +343,7 @@ UI.kind("chat-input", {
     ta._typing = out;
     const sync = () => {
       const loading = !!el._node.p.loading;
-      send.hidden = loading;
+      send.hidden = loading && !el._node.p.queue; // `queue`: the stop button joins send, it does not replace it
       stop.hidden = !loading;
       send.disabled = (!ta.value.trim() && !el._node.p.attachments?.length) || !!el._node.p.disabled;
     };
@@ -356,7 +357,7 @@ UI.kind("chat-input", {
     const submit = () => {
       const text = ta.value;
       const p = el._node.p;
-      if ((!text.trim() && !p.attachments?.length) || p.loading || p.disabled) return;
+      if ((!text.trim() && !p.attachments?.length) || (p.loading && !p.queue) || p.disabled) return;
       out.flush();
       UI.emit(el._node.id, "submit", text);
       ta.value = "";
@@ -400,7 +401,7 @@ UI.kind("chat-input", {
       ta.disabled = !!value;
       paintChips(el, el._node.p);
     } else if (prop === "attachments" || prop === "attachable") paintChips(el, el._node.p);
-    else if (prop !== "loading") return false;
+    else if (prop !== "loading" && prop !== "queue") return false;
     el._sync();
     return true;
   },

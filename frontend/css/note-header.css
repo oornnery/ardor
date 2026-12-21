@@ -28,6 +28,7 @@
   .ui-note-body {
     position: relative; /* above the cover, which is positioned too */
     padding: 0.5rem 0.25rem 0;
+    padding-left: calc(0.25rem + var(--note-inset, var(--blocks-gutter, 0px)));
   }
   .ui-note-covered .ui-note-body > :first-child {
     margin-top: -2.25rem;

@@ -130,6 +130,8 @@ UI.kind("sidebar-group", {
   },
 });
 
+UI.kind("nav-row", { create: () => UI.h("div", "ui-nav-row") });
+
 UI.kind("sidebar-footer", { create: () => UI.h("div", "ui-sidebar-footer") });
 
 /** Scrolls the sidebar the minimum to show the active item. Only the sidebar body scrolls: the page and focus stay. */

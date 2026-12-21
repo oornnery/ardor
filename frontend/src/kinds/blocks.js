@@ -551,10 +551,10 @@ function blocksLeave(el, ev) {
   else document.activeElement.blur();
 }
 
-/** Ctrl+B, Ctrl+I, Ctrl+E (code) and Ctrl+K (link): only in a text block, over the selection. */
+/** Ctrl+B, Ctrl+I, Ctrl+U (underline), Ctrl+E (code) and Ctrl+K (link): only in a text block, over the selection. */
 function blocksFormat(el, t, b, ev) {
   const key = ev.key.toLowerCase();
-  if (!(ev.ctrlKey || ev.metaKey) || ev.altKey || !["b", "i", "e", "k"].includes(key)) return false;
+  if (!(ev.ctrlKey || ev.metaKey) || ev.altKey || !["b", "i", "u", "e", "k"].includes(key)) return false;
   ev.preventDefault();
   if (key === "k") ev.stopPropagation(); // the link prompt only: not the app's Ctrl+K or the command palette
   if (BLOCKS_RAW.includes(b.type)) return true;
@@ -703,6 +703,9 @@ UI.kind("block_editor", {
     });
     if (!node.p.readonly) blocksMediaWire(el);
     return el;
+  },
+  receive(el, name, data) {
+    if (name === "link") UI.blocksMenu.blocksLinkMade(el, data);
   },
   removed(el) {
     document.removeEventListener("selectionchange", el._onSel);

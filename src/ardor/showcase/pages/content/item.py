@@ -47,6 +47,17 @@ def item_list(s):
     yield Text(f"Picked: {s.content.item_pick or 'nobody'}", muted=True, size="sm")
 
 
+def item_inset():
+    with Column(gap=2, width="100%"):
+        yield Item(title="With an icon", description="Its text starts after the icon.", icon="file", variant="outline")
+        yield Item(
+            title="Inset",
+            description="`inset=True` lines the text up with the row above.",
+            variant="outline",
+            inset=True,
+        )
+
+
 @docs("content", "Item")
 def item_doc(s):
     yield page(
@@ -60,6 +71,12 @@ def item_doc(s):
             "`ItemGroup` groups the items; a `Separator()` between them becomes the divider.",
             width=30,
         ),
+        demo(
+            item_inset,
+            "Inset",
+            "`inset=True` pads a row without an icon so its text lines up with one that has it.",
+            width=30,
+        ),
         props={
             "title": "The first line, highlighted.",
             "description": "The supporting line.",
@@ -68,6 +85,7 @@ def item_doc(s):
             "actions": "List of components aligned to the right.",
             "variant": "`default`, `outline` or `muted`.",
             "size": "`default` or `sm`.",
+            "inset": "Pads the row on the left by the width of an icon, to line up with rows that have one.",
             "on_click": "Makes the item clickable (Enter and Space too).",
             "value": "What the handler receives.",
         },

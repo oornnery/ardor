@@ -44,6 +44,21 @@ function positionPanel(panel, trigger, options = {}) {
   panel.style.top = `${Math.max(0, top)}px`;
 }
 
+// Keeps an open panel beside its trigger: the page around may still be laying out when it opens (a side panel
+// arriving, a theme change) and the panel's own content may grow.
+function followTrigger(panel, trigger, options) {
+  let seen = "";
+  const step = () => {
+    if (!panel.isConnected || !panel.matches(":popover-open")) return;
+    const r = trigger.getBoundingClientRect();
+    const now = `${r.left},${r.top},${r.width},${r.height},${panel.offsetWidth},${panel.offsetHeight}`;
+    if (now !== seen) positionPanel(panel, trigger, options());
+    seen = now;
+    requestAnimationFrame(step);
+  };
+  step();
+}
+
 // ---------------------------------------------------------------- Popover
 
 UI.kind("popover", {
@@ -75,7 +90,7 @@ UI.kind("popover", {
       if (el._node && el._node.p.open !== undefined && el._node.p.open !== isOpen)
         UI.emit(el._node.id, "change", isOpen);
       if (!isOpen) return;
-      positionPanel(panel, trigger, { side: el._node?.p.side, align: el._node?.p.align });
+      followTrigger(panel, trigger, () => ({ side: el._node?.p.side, align: el._node?.p.align }));
       const focusable = panel.querySelector("button, [href], input, select, textarea, [tabindex]:not([tabindex='-1'])");
       focusable?.focus();
     });
@@ -93,6 +108,13 @@ UI.kind("popover", {
     // icon-only: the name follows the tooltip; `title` comes from the common props
     if (prop === "tooltip" && !node.p.trigger_text)
       el.firstChild.setAttribute("aria-label", value || UI.t("common.open"));
+    const label = el.firstChild.querySelector(":scope > span");
+    if (prop === "trigger_text" && label && value) {
+      // "Filter" becomes "Filter · 1": the open panel must stay open, so the text changes in place
+      label.textContent = value;
+      el._slot.setAttribute("aria-label", value);
+      return true;
+    }
     if (prop !== "open") return false;
     const panel = el._slot;
     if (value !== panel.matches(":popover-open")) value ? panel.showPopover() : panel.hidePopover();
@@ -323,7 +345,10 @@ UI.kind("dropdown-menu", {
   create(node) {
     const p = node.p;
     const el = UI.h("div", "ui-menu-wrap");
-    const trigger = UI.h("button", `ui-button outline md${p.trigger ? "" : " icon-only"}`);
+    const trigger = UI.h(
+      "button",
+      `ui-button ${p.variant || "outline"} ${p.size || "md"}${p.trigger ? "" : " icon-only"}`,
+    );
     trigger.type = "button";
     if (p.trigger_icon) trigger.append(UI.icon(p.trigger_icon, 16));
     if (p.trigger) trigger.append(UI.h("span", "", p.trigger));

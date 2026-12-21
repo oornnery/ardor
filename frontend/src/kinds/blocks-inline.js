@@ -1,13 +1,24 @@
-// BlockEditor, inline text: the line markdown a block holds <-> DOM nodes, the marks (bold, italic, strike, code, link,
-// colour, page link, mention) and the cursor helpers. Python checks the same text; the page only builds nodes with
+// BlockEditor, inline text: the line markdown a block holds <-> DOM nodes, the marks (bold, italic, strike, underline,
+// highlight, code, link, colour, page link, mention) and the cursor helpers. Python checks the same text; the page only builds nodes with
 // `append` and `textContent`, never HTML.
 
 const BLOCKS_INLINE =
-  /`([^`]+)`|\*\*(.+?)\*\*|~~(.+?)~~|\*([^*\s](?:[^*]*[^*\s])?)\*|\[([^\][]{1,500})\]\(([^)\s(]{1,2048})\)/g;
+  /`([^`]+)`|\*\*(.+?)\*\*|~~(.+?)~~|\*([^*\s](?:[^*]*[^*\s])?)\*|<u>(.+?)<\/u>|==([^=\s](?:[^=]*[^=\s])?)==|\[([^\][]{1,500})\]\(([^)\s(]{1,2048})\)/g;
 const BLOCKS_SAFE_LINK = /^(?:https?:|mailto:)/i;
 const BLOCKS_REF = /^[\w.~:/@+-]{1,128}$/; // a page or mention id (Python checks the same)
 const BLOCKS_TONES = ["muted", "destructive", "success", "warning", "info"]; // the same as `TONES` in Python
-const BLOCKS_WRAP = { B: "**", STRONG: "**", I: "*", EM: "*", CODE: "`", S: "~~", STRIKE: "~~", DEL: "~~" };
+const BLOCKS_WRAP = {
+  B: "**",
+  STRONG: "**",
+  I: "*",
+  EM: "*",
+  CODE: "`",
+  S: "~~",
+  STRIKE: "~~",
+  DEL: "~~",
+  U: "<u>",
+  MARK: "==",
+};
 
 // ---------------------------------------------------------------- line markdown <-> DOM
 
@@ -34,18 +45,18 @@ function blocksInline(parent, text) {
   let last = 0;
   for (const m of text.matchAll(BLOCKS_INLINE)) {
     parent.append(text.slice(last, m.index));
-    const [all, code, bold, strike, italic, label, url] = m;
-    const tag = bold ? "strong" : strike ? "s" : "em";
+    const [all, code, bold, strike, italic, under, mark, label, url] = m;
+    const wrapped = bold || strike || italic || under || mark;
     let node = null;
     if (code) parent.append(UI.h("code", "", code));
-    else if (bold || strike || italic) node = UI.h(tag);
+    else if (wrapped) node = UI.h(bold ? "strong" : strike ? "s" : italic ? "em" : under ? "u" : "mark");
     else if (BLOCKS_SAFE_LINK.test(url)) {
       node = UI.h("a");
       node.href = url;
       node.rel = "noopener noreferrer";
     } else node = blocksMark(...url.split(/:(.*)/s, 2));
     if (node) {
-      blocksInline(node, bold || strike || italic || label);
+      blocksInline(node, wrapped || label);
       parent.append(node);
     } else if (!code) parent.append(all);
     last = m.index + all.length;
@@ -75,7 +86,7 @@ function blocksMd(node) {
       const mark = BLOCKS_WRAP[n.tagName];
       const target = mark ? null : blocksTarget(n);
       if (!inner || n.tagName === "BR") continue;
-      if (mark) out += mark + inner + mark;
+      if (mark) out += mark + inner + (mark === "<u>" ? "</u>" : mark);
       else out += target ? blocksWrapLink(inner, target) : inner;
     }
   }
@@ -127,10 +138,10 @@ function blocksSetColor(t, tone) {
   }
 }
 
-/** Bold, italic, code (Ctrl+E) or strike over the selection. */
+/** Bold, italic, code (Ctrl+E), underline (Ctrl+U), strike or highlight (`h`, only from the bar) over the selection. */
 function blocksApply(el, t, key) {
-  if (key === "e") blocksToggleWrap(t, "code", () => document.createElement("code"));
-  else if (key === "s") blocksToggleWrap(t, "s,strike,del", () => document.createElement("s"));
+  const wraps = { e: ["code", "code"], s: ["s,strike,del", "s"], u: ["u", "u"], h: ["mark", "mark"] }[key];
+  if (wraps) blocksToggleWrap(t, wraps[0], () => document.createElement(wraps[1]));
   else document.execCommand(key === "b" ? "bold" : "italic");
   blocksInput(el, t);
   blocksBarSync(el);

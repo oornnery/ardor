@@ -16,11 +16,9 @@
   .ui-outline-item {
     display: block;
     width: 100%;
-    margin-inline-start: -1px;
     padding-block: 0.25rem;
     padding-inline-end: 0.5rem;
     border: 0;
-    border-inline-start: 1px solid transparent;
     background: none;
     color: var(--muted-foreground);
     font: inherit;
@@ -35,7 +33,6 @@
     color: var(--foreground);
   }
   .ui-outline-item[aria-current] {
-    border-inline-start-color: var(--foreground);
     color: var(--foreground);
     font-weight: 500;
   }

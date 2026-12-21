@@ -55,6 +55,19 @@ def message_actions(s):
         )
 
 
+def message_always(s):
+    with Chat(height=64, width="100%"):
+        for mode in ("hover", "always"):
+            yield ChatMessage(
+                f'`actions_visible="{mode}"`',
+                Button(icon="copy", variant="ghost", size="sm", tooltip="Copy"),
+                Button(icon="thumbs-up", variant="ghost", size="sm", tooltip="Like"),
+                name=BOT,
+                avatar=True,
+                actions_visible=mode,
+            )
+
+
 def message_blocks():
     with Chat(height=96, width="100%"), ChatMessage("Found three results.", name=BOT, avatar=True):
         yield ChatThinking("I need to **search** the docs before answering.", duration=2.4, open=True)
@@ -220,6 +233,13 @@ def chat_message_page(s):
         ),
         demo(message_actions, "Loose actions", "Children that are not blocks go below the message.", width=44),
         demo(
+            message_always,
+            "Always visible actions",
+            "Loose actions show on hover or focus, like the ready-made ones, and stay on the last message. "
+            '`actions_visible="always"` keeps them showing on every message.',
+            width=44,
+        ),
+        demo(
             message_blocks,
             "Reasoning and tools",
             "`ChatThinking` and `ChatTool` sit above the text; click to open the input and output.",
@@ -241,6 +261,8 @@ def chat_message_page(s):
             "on_edit": "`role='user'` only: handler that receives the new text.",
             "on_feedback": "Handler that receives 'up' or 'down'.",
             "feedback": "'up' or 'down': the thumb marked now.",
+            "actions_visible": "`hover` (default): actions show on hover or focus, and always on the last "
+            "message; `always` shows them on every message.",
             "ChatThinking(text)": "Collapsible reasoning, in Markdown. `open`, `duration` (seconds) and `pending`.",
             "ChatTool(name)": "Tool call. `status` ('running', 'waiting', 'done', 'error'), `input` and `output`.",
             **MESSAGE_PROPS,

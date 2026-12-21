@@ -10,6 +10,10 @@
     background: var(--background);
     overflow: hidden;
   }
+  .ui-workspace.flush {
+    border: 0;
+    border-radius: 0;
+  }
   .ui-workspace[style*="height"] {
     flex-basis: auto; /* an explicit height counts: with a 0 basis the workspace grows to its content */
   }
@@ -36,7 +40,7 @@
     position: relative;
     display: flex;
     flex: none;
-    height: 2.25rem;
+    height: var(--ws-tab-height, 2.25rem);
     border-bottom: 1px solid var(--border);
     background: color-mix(in oklab, var(--muted) 50%, transparent);
     overflow-x: auto;
@@ -171,7 +175,7 @@
     pointer-events: none;
   }
   .ui-ws-pane[data-drop="horizontal"]::after {
-    top: 2.25rem;
+    top: var(--ws-tab-height, 2.25rem);
     right: 0;
     bottom: 0;
     width: 30%;

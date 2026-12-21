@@ -6,7 +6,7 @@ from ardor import Column, Outlet, Page, Row
 
 from ..state import Showcase
 from .header import header
-from .panels import palette, shortcuts_dialog
+from .panels import about_dialog, palette, shortcuts_dialog
 from .sidebar import sidebar
 from .status import status
 
@@ -21,4 +21,5 @@ def shell(s: Showcase):
                     yield Outlet()
         yield status(s)
     yield shortcuts_dialog(s)
+    yield about_dialog(s)
     yield palette(s)

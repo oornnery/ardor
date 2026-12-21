@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import inspect
 from collections.abc import Callable, Iterable, Iterator
+from contextlib import suppress
 from contextvars import ContextVar
 from dataclasses import dataclass
 from itertools import count
@@ -143,16 +144,19 @@ def coerce(value: Any) -> Node:
 # ---------------------------------------------------------------- building
 
 
+TableRows = tuple[Any, int]  # a table's rows object and its version
+
+
 class Builder:
     """Run the view and gather the nodes. Exists only during the build (via ContextVar)."""
 
-    def __init__(self, state: State, lazy_cache: dict[Any, Node], tables: dict[int, int]) -> None:
+    def __init__(self, state: State, lazy_cache: dict[Any, Node], tables: dict[int, TableRows]) -> None:
         self.state = state
         self.stack: list[Node] = []
         self.lazy_prev = lazy_cache
         self.lazy_next: dict[Any, Node] = {}
         self.tables_prev = tables
-        self.tables_next: dict[int, int] = {}
+        self.tables_next: dict[int, TableRows] = {}
         self.rows_kept: list[Any] = []  # holds the build's rows so their id is not reused
 
     def add(self, node: Node) -> None:
@@ -181,12 +185,26 @@ class Builder:
             self.add(coerce(result))
 
     def table_version(self, rows: Any) -> int:
-        """Version of a table's rows: changes when the rows object changes (state is immutable)."""
+        """Version of a table's rows: kept while the same rows object, or rows equal to the last build's, come back.
+        A view that slices or sorts on every build makes a new, equal list; that must not refetch every row."""
         key = id(rows)
-        version = self.tables_prev.get(key) or self.tables_next.get(key) or next(_versions)
-        self.tables_next[key] = version
+        known = self.tables_next.get(key) or self.tables_prev.get(key)
+        if known is None or known[0] is not rows:
+            known = _equal_rows(rows, self.tables_prev.values())
+        version = known[1] if known else next(_versions)
+        self.tables_next[key] = (rows, version)
         self.rows_kept.append(rows)
         return version
+
+
+def _equal_rows(rows: Any, previous: Iterable[TableRows]) -> TableRows | None:
+    for entry in previous:
+        old = entry[0]
+        if type(old) is type(rows) and len(old) == len(rows):
+            with suppress(TypeError, ValueError):  # rows whose `==` is not a bool (arrays) count as changed
+                if old == rows:
+                    return entry
+    return None
 
 
 _builder: ContextVar[Builder] = ContextVar("ardor_builder")
@@ -204,7 +222,7 @@ def build(
     view: Callable[..., Any],
     state: State,
     lazy_cache: dict[Any, Node] | None = None,
-    tables: dict[int, int] | None = None,
+    tables: dict[int, TableRows] | None = None,
 ) -> tuple[Node, Builder]:
     builder = Builder(state, lazy_cache or {}, tables or {})
     token = _builder.set(builder)

@@ -10,6 +10,7 @@ from ardor import (
     Field,
     Marker,
     State,
+    background,
     code_goto,
     every,
     stop_every,
@@ -19,7 +20,7 @@ from ardor import (
 )
 
 from . import code_editor_demo as demo_code
-from .terminal_shell import BANNER, PROMPT, answer
+from .terminal_shell import BANNER, EXITED, PROMPT, REAL, SHELL, answer
 
 SAMPLE = "graph TD\n    Python --> ardor\n    ardor --> Window"
 LEVELS = (("INFO", "36"), ("INFO", "36"), ("INFO", "32"), ("WARN", "33"), ("INFO", "36"), ("ERROR", "31"))
@@ -54,12 +55,44 @@ class EmbedsState(State):
     ticks: int = 0
 
     def echo_resized(self, cols: int, rows: int) -> None:
-        """Fires once the terminal is on screen: the greeting is written only the first time."""
+        """Fires once the terminal is on screen: the real shell starts (or takes the new size); the fake greets once."""
+        if REAL:
+            SHELL.resize(cols, rows)
+            if not SHELL.pid:
+                self.shell_start()
+            return
         if not self.greeted:
             self.greeted = True
             terminal_write("echo", BANNER)
 
+    def shell_start(self) -> None:
+        SHELL.start()
+        background(
+            SHELL.read,
+            SHELL.pid,
+            SHELL.fd,
+            on_progress=EmbedsState.shell_output,
+            on_done=EmbedsState.shell_exited,
+            key="shell",
+        )
+
+    def shell_output(self, data: bytes) -> None:
+        terminal_write("echo", data)
+
+    def shell_close(self) -> None:
+        SHELL.stop()  # its reader thread ends with it, so the app can exit
+
+    def shell_exited(self, pid: int) -> None:
+        SHELL.stop(pid)
+        terminal_write("echo", EXITED)
+
     def echo_typed(self, data: str) -> None:
+        if REAL:
+            if not SHELL.pid:
+                self.shell_start()
+            else:
+                SHELL.write(data)
+            return
         for char in data:
             if char == "\r":
                 reply = answer(self.line)

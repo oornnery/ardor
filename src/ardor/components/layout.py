@@ -222,6 +222,18 @@ class NavItem(Node):
         self.on("click", on_click, value)
 
 
+class NavAction(Node):
+    """A `NavItem` with an action at its end, like shadcn `SidebarMenuAction`: `NavAction(NavItem("Inbox"),
+    DropdownMenu(trigger_icon="ellipsis", variant="ghost", size="sm", items=[...]))`. The action shows on hover and
+    on focus (it is a normal tab stop) and stays while its menu is open; a `Button` works too."""
+
+    kind = "nav-row"
+
+    def __init__(self, item: NavItem, action: Node, **props: Any) -> None:
+        item.props["grow"] = True
+        super().__init__(item, action, **props)
+
+
 @dataclass(frozen=True, slots=True)
 class ScrollEvent:
     """What `on_scroll` receives: `top` (px scrolled) and whether the area is at the start or the end."""

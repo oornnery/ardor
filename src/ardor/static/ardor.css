@@ -557,6 +557,12 @@
   .ui-block-text s {
     text-decoration-thickness: 1px;
   }
+  .ui-block-text mark {
+    padding: 0 0.125rem;
+    border-radius: calc(var(--radius) - 6px);
+    background: color-mix(in oklab, var(--warning) 30%, transparent);
+    color: inherit;
+  }
   .ui-block-tone.t-muted {
     color: var(--muted-foreground);
   }
@@ -633,6 +639,9 @@
   }
   .ui-blocks-bar-strike {
     text-decoration: line-through;
+  }
+  .ui-blocks-bar-underline {
+    text-decoration: underline;
   }
 
   /* page preview card: the HoverCard look, wider, with the Markdown of the page */
@@ -1013,7 +1022,7 @@
   .ui-block-cols {
     display: grid;
     grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr));
-    gap: 0.5rem 3.25rem; /* the gap holds the handles of the next column */
+    gap: 0.5rem var(--blocks-gutter, 3.25rem); /* the gap holds the handles of the next column */
     padding: 0.25rem 0;
   }
   .ui-block-cols > .ui-block-kids {
@@ -1058,7 +1067,7 @@
     position: relative;
     width: 100%;
     min-width: 0;
-    padding-left: 3.25rem; /* the gutter for the handles (+ and drag) */
+    padding-left: var(--blocks-gutter, 3.25rem); /* the gutter for the handles (+ and drag); `gutter=` sets it */
     container-type: inline-size; /* columns stack when the editor is narrow */
   }
   .ui-blocks-list {
@@ -1157,8 +1166,9 @@
     line-height: 1.35;
   }
   .ui-block.t-quote .ui-block-text {
-    padding-left: 0.875rem;
-    border-left: 3px solid var(--border);
+    padding: 0.375rem 0.875rem;
+    border-radius: calc(var(--radius) - 2px);
+    background: color-mix(in oklab, var(--muted) 50%, transparent);
     color: var(--muted-foreground);
     font-style: italic;
   }
@@ -1299,7 +1309,23 @@
   }
 
   /* "/" menu and format bar (`popover` panels, reuse the look of .ui-menu) */
+  .ui-blocks-path {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 16rem;
+    margin-left: auto;
+    overflow: hidden;
+    color: var(--muted-foreground);
+    font-size: var(--text-xs);
+    text-align: left;
+    text-overflow: ellipsis;
+    direction: rtl; /* the ellipsis goes at the start of the path */
+  }
+  .ui-blocks-path + .ui-menu-shortcut {
+    margin-left: 0;
+  }
   .ui-blocks-menu {
+    max-width: min(32rem, 90vw);
     min-width: 14rem;
     max-height: 18rem;
     overflow-y: auto;
@@ -1999,6 +2025,9 @@
     > .ui-chat-send {
       margin-left: auto;
     }
+    > .ui-chat-send + .ui-chat-send {
+      margin-left: 0; /* send and stop side by side (`queue`) */
+    }
   }
   /* a Select or Toggle here is compact and borderless until hovered */
   .ui-chat-controls .ui-field {
@@ -2073,6 +2102,63 @@
     align-items: center;
     padding: 0.25rem;
     color: var(--muted-foreground);
+  }
+  .ui-chat-usage-button {
+    display: inline-flex;
+    padding: 0.25rem;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+  }
+  .ui-chat-usage-button:hover {
+    background: var(--accent);
+  }
+  .ui-chat-usage-panel {
+    min-width: 14rem;
+    font-size: var(--text-sm);
+  }
+  .ui-chat-usage-title {
+    font-weight: 500;
+  }
+  .ui-chat-usage-rows {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 0.25rem 1rem;
+    margin: 0;
+    color: var(--muted-foreground);
+  }
+  .ui-chat-usage-rows dd {
+    margin: 0;
+    color: var(--foreground);
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+  .ui-chat-usage-items {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .ui-chat-usage-item {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+  }
+  .ui-chat-usage-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .ui-chat-usage-detail {
+    margin-left: auto;
+    color: var(--muted-foreground);
+    font-size: var(--text-xs);
   }
   .ui-chat-usage-track {
     stroke: color-mix(in oklab, currentColor 28%, transparent);
@@ -2252,6 +2338,12 @@
     border-radius: var(--radius);
     background: var(--background);
   }
+  .ui-chat.flush {
+    flex: 1 1 auto;
+    height: 100%;
+    border: 0;
+    border-radius: 0;
+  }
   .ui-chat:focus-visible {
     outline: 2px solid var(--ring);
     outline-offset: 2px;
@@ -2260,6 +2352,9 @@
     display: flex;
     flex-direction: column;
     gap: 1.25rem;
+    width: 100%;
+    max-width: var(--chat-max-width, none);
+    margin-inline: auto;
     padding: 1rem;
   }
   .ui-chat-list > * {
@@ -2403,22 +2498,25 @@
   .ui-chat-message.user .ui-chat-actions {
     justify-content: flex-end;
   }
-  /* the ready-made buttons show on hover and on message focus, and always stay on the last one (and on touch screens) */
+  /* the ready-made buttons and the loose actions show on hover and on message focus, and always stay on the last
+     one (and on touch screens); `actions_visible="always"` keeps them all showing */
   .ui-chat-bar {
     display: flex;
     gap: 0.125rem;
-    opacity: 0;
-    transition: opacity var(--duration-fast);
   }
   .ui-chat-bar[hidden] {
     display: none;
   }
-  .ui-chat-message:is(:hover, :focus-within) .ui-chat-bar,
-  .ui-chat-list > .ui-chat-message:last-child .ui-chat-bar {
+  .ui-chat-message:not(.actions-always) .ui-chat-actions > :not(.ui-chat-foot, .ui-chat-sources) {
+    opacity: 0;
+    transition: opacity var(--duration-fast);
+  }
+  .ui-chat-message:is(:hover, :focus-within) .ui-chat-actions > :not(.ui-chat-foot, .ui-chat-sources),
+  .ui-chat-list > .ui-chat-message:last-child .ui-chat-actions > :not(.ui-chat-foot, .ui-chat-sources) {
     opacity: 1;
   }
   @media (hover: none) {
-    .ui-chat-bar {
+    .ui-chat-actions > :not(.ui-chat-foot, .ui-chat-sources) {
       opacity: 1;
     }
   }
@@ -2515,7 +2613,6 @@
   .ui-chat-block-body {
     margin: 0.25rem 0 0.25rem 0.375rem;
     padding-left: 0.75rem;
-    border-left: 2px solid var(--border);
   }
   .ui-chat-block-body[hidden] {
     display: none;
@@ -3391,10 +3488,14 @@
     font: inherit;
     white-space: pre;
   }
+  /* a header row over the code holds the language and the copy button, so the text never runs under them */
+  .ui-code-block > .ui-code {
+    padding-top: 2.5rem;
+  }
   .ui-code-lang {
     position: absolute;
     top: 0.375rem;
-    right: 2.5rem;
+    left: 1rem;
     color: var(--muted-foreground);
     font: var(--text-xs) / 1.75rem var(--font-mono); /* the copy button's height, so both sit on the same line */
   }
@@ -3515,8 +3616,9 @@
   }
   .ui-markdown blockquote {
     margin-inline: 0;
-    padding-left: 1.5rem;
-    border-left: 2px solid var(--border);
+    padding: 0.5rem 1rem;
+    border-radius: calc(var(--radius) - 2px);
+    background: color-mix(in oklab, var(--muted) 50%, transparent);
     color: var(--muted-foreground);
     font-style: italic;
   }
@@ -4309,6 +4411,7 @@
     word-break: break-word;
   }
   .ui-tree {
+    position: relative; /* the drop line is placed against it */
     display: flex;
     flex-direction: column;
     gap: 1px;
@@ -4358,9 +4461,87 @@
     height: 0.875rem;
   }
   .ui-tree-label {
+    flex: 1 1 auto;
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  /* dragging: the row being moved fades; a highlight (inside) or a line (between rows) shows where it lands */
+  .ui-tree.dragging,
+  .ui-tree.dragging .ui-tree-item {
+    cursor: grabbing;
+  }
+  .ui-tree-item.drag-source {
+    opacity: 0.5;
+  }
+  .ui-tree-item.drop-inside {
+    outline: 2px solid var(--primary);
+    outline-offset: -2px;
+  }
+  .ui-tree-drop-line {
+    position: absolute;
+    right: 0.25rem;
+    left: calc(0.5rem + var(--level, 0) * 1rem);
+    height: 2px;
+    margin-top: -1px;
+    border-radius: 1px;
+    background: var(--primary);
+    pointer-events: none;
+  }
+  /* flush: no card, rows drawn like NavItem, to sit in a Sidebar */
+  .ui-tree.flush {
+    gap: 0.25rem;
+    max-height: none;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    color: inherit;
+  }
+  .ui-tree.flush .ui-tree-item {
+    gap: 0.5rem;
+    height: 2rem;
+    padding-block: 0;
+    padding-right: 0.5rem;
+    border-radius: calc(var(--radius) - 2px);
+  }
+  .ui-tree.flush .ui-tree-item:hover,
+  .ui-tree.flush .ui-tree-item.selected {
+    background: var(--sidebar-accent);
+    color: var(--sidebar-accent-foreground);
+  }
+  .ui-tree.flush .ui-tree-item.selected {
+    font-weight: 500;
+  }
+  .ui-tree.flush .ui-tree-item > svg {
+    width: 1rem;
+    height: 1rem;
+  }
+  /* the ⋯ row action, like shadcn SidebarMenuAction: shown on hover, on focus and while its menu is open */
+  .ui-tree-action {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 1.25rem;
+    height: 1.25rem;
+    padding: 0;
+    border: 0;
+    border-radius: calc(var(--radius) - 4px);
+    background: transparent;
+    color: var(--muted-foreground);
+    cursor: pointer;
+    opacity: 0;
+  }
+  .ui-tree-action:hover,
+  .ui-tree-action[aria-expanded="true"] {
+    background: color-mix(in oklab, var(--foreground) 10%, transparent);
+    color: var(--foreground);
+  }
+  .ui-tree-item:is(:hover, :focus-visible, :focus-within) > .ui-tree-action,
+  .ui-tree-action[aria-expanded="true"] {
+    opacity: 1;
   }
 }
 
@@ -5000,7 +5181,6 @@
     min-width: 0;
     padding: 0.125rem 0.375rem;
     border: 0;
-    border-left: 3px solid var(--tone);
     border-radius: calc(var(--radius) - 4px);
     background: color-mix(in oklab, var(--tone) 14%, transparent);
     color: var(--foreground);
@@ -5008,6 +5188,15 @@
     font-size: var(--text-xs);
     text-align: left;
     cursor: pointer;
+  }
+  .ui-evcal-event::before {
+    content: "";
+    flex: none;
+    align-self: center;
+    width: 0.375rem;
+    height: 0.375rem;
+    border-radius: 999px;
+    background: var(--tone);
   }
   .ui-evcal-event.secondary {
     --tone: var(--muted-foreground);
@@ -6224,10 +6413,13 @@
     padding: 0.375rem 0.5rem;
     border-radius: calc(var(--radius) - 4px);
     font-size: var(--text-base);
-    cursor: default;
+    cursor: pointer;
     user-select: none;
   }
-  .ui-option.active {
+  /* every select-like control shares this: a trigger and an option lift on hover and show the pointer */
+  .ui-option:hover,
+  .ui-option.active,
+  .ui-select-trigger:hover:not(:disabled) {
     background: var(--accent);
     color: var(--accent-foreground);
   }
@@ -6380,7 +6572,7 @@
   .ui-tags-input,
   .ui-combobox-input {
     flex: 1;
-    min-width: 6rem;
+    min-width: 3rem;
     height: 1.75rem;
   }
   .ui-color-box {
@@ -7115,6 +7307,7 @@
   .ui-item-group {
     display: flex;
     flex-direction: column;
+    gap: var(--gap, 0);
   }
   .ui-item-group > .ui-separator {
     margin: 0;
@@ -7300,6 +7493,13 @@
   .ui-item.sm {
     gap: 0.625rem;
     padding: 0.75rem 1rem;
+  }
+  /* the width of the icon or media of another row, and the gap after it */
+  .ui-item.inset {
+    padding-left: calc(1rem + 2rem + 1rem);
+  }
+  .ui-item.sm.inset {
+    padding-left: calc(1rem + 2rem + 0.625rem);
   }
   .ui-item.outline {
     border-color: var(--border);
@@ -7668,7 +7868,6 @@
   .ui-nav-item {
     display: flex;
     align-items: center;
-    flex: none;
     gap: 0.5rem;
     width: 100%;
     height: 2rem;
@@ -7682,6 +7881,26 @@
     text-align: left;
     white-space: nowrap;
     cursor: pointer;
+  }
+  .ui-nav-item:not(.ui-grow) {
+    flex: none; /* a grow= item shares the row (an action beside it) */
+  }
+  .ui-nav-row {
+    display: flex;
+    align-items: center;
+    gap: 0.125rem;
+    min-width: 0;
+  }
+  .ui-nav-row > :not(.ui-nav-item) {
+    flex: none;
+    opacity: 0;
+  }
+  .ui-nav-row:is(:hover, :focus-within) > :not(.ui-nav-item),
+  .ui-nav-row > :has([aria-expanded="true"]) {
+    opacity: 1;
+  }
+  .ui-sidebar.collapsed .ui-nav-row > :not(.ui-nav-item) {
+    display: none;
   }
   .ui-nav-item:hover,
   .ui-nav-item.active {
@@ -7988,8 +8207,8 @@
 
   /* quote */
   .ui-mdlive .md-q {
-    padding-inline-start: calc(1.5rem * var(--d, 1));
-    border-inline-start: 2px solid var(--border);
+    padding-inline: calc(1.5rem * var(--d, 1)) 0.5rem;
+    background: color-mix(in oklab, var(--muted) 50%, transparent);
     color: var(--muted-foreground);
     font-style: italic;
   }
@@ -8878,6 +9097,7 @@
   .ui-note-body {
     position: relative; /* above the cover, which is positioned too */
     padding: 0.5rem 0.25rem 0;
+    padding-left: calc(0.25rem + var(--note-inset, var(--blocks-gutter, 0px)));
   }
   .ui-note-covered .ui-note-body > :first-child {
     margin-top: -2.25rem;
@@ -8931,11 +9151,9 @@
   .ui-outline-item {
     display: block;
     width: 100%;
-    margin-inline-start: -1px;
     padding-block: 0.25rem;
     padding-inline-end: 0.5rem;
     border: 0;
-    border-inline-start: 1px solid transparent;
     background: none;
     color: var(--muted-foreground);
     font: inherit;
@@ -8950,7 +9168,6 @@
     color: var(--foreground);
   }
   .ui-outline-item[aria-current] {
-    border-inline-start-color: var(--foreground);
     color: var(--foreground);
     font-weight: 500;
   }
@@ -8994,6 +9211,10 @@
     flex-direction: column;
     gap: 0.5rem;
   }
+  /* an open select inside (the filter builder) must not be cut by the panel's own scrolling */
+  .ui-popover-panel:has(.ui-select-popup:not([hidden])) {
+    overflow: visible;
+  }
 
   /* Menus */
   .ui-menu-wrap {
@@ -9031,7 +9252,7 @@
     font-size: var(--text-base);
     text-align: left;
     white-space: nowrap;
-    cursor: default;
+    cursor: pointer;
   }
   .ui-menu-item:hover,
   .ui-menu-item:focus {
@@ -9507,7 +9728,7 @@
     font: inherit;
     font-size: var(--text-base);
     font-weight: 500;
-    cursor: default;
+    cursor: pointer;
   }
   .ui-menubar-trigger:is(:hover, :focus-visible, .open) {
     outline: none;
@@ -10637,6 +10858,10 @@
     background: var(--background);
     overflow: hidden;
   }
+  .ui-workspace.flush {
+    border: 0;
+    border-radius: 0;
+  }
   .ui-workspace[style*="height"] {
     flex-basis: auto; /* an explicit height counts: with a 0 basis the workspace grows to its content */
   }
@@ -10663,7 +10888,7 @@
     position: relative;
     display: flex;
     flex: none;
-    height: 2.25rem;
+    height: var(--ws-tab-height, 2.25rem);
     border-bottom: 1px solid var(--border);
     background: color-mix(in oklab, var(--muted) 50%, transparent);
     overflow-x: auto;
@@ -10798,7 +11023,7 @@
     pointer-events: none;
   }
   .ui-ws-pane[data-drop="horizontal"]::after {
-    top: 2.25rem;
+    top: var(--ws-tab-height, 2.25rem);
     right: 0;
     bottom: 0;
     width: 30%;

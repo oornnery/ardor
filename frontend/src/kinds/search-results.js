@@ -8,7 +8,7 @@ function searchText(parent, segments) {
 function searchBuild(el) {
   const { items, label, empty } = el._node.p;
   el.setAttribute("aria-label", label);
-  const count = UI.h("p", "ui-search-count", `${items.length} ${items.length === 1 ? "result" : "results"}`);
+  const count = UI.h("p", "ui-search-count", UI.t("search.count", { count: items.length }));
   count.setAttribute("role", "status");
   if (!items.length) {
     el.replaceChildren(count, UI.h("p", "ui-search-empty", empty));

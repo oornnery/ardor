@@ -220,9 +220,17 @@ UI.kind("workspace-doc", {
   },
 });
 
+/** The look props: `variant="flush"` drops the border and the radius; `tab_height` is the tab strip's height. */
+function wsLook(el, p) {
+  el.classList.toggle("flush", p.variant === "flush");
+  if (p.tab_height) el.style.setProperty("--ws-tab-height", p.tab_height);
+  else el.style.removeProperty("--ws-tab-height");
+}
+
 UI.kind("workspace", {
   create(node) {
     const el = UI.h("div", "ui-workspace");
+    wsLook(el, node.p);
     el.setAttribute("role", "group");
     el.setAttribute("aria-label", node.p.label || UI.t("workspace.label"));
     el.dataset.empty = node.p.empty || "";
@@ -231,6 +239,7 @@ UI.kind("workspace", {
   update(el, prop, value) {
     if (prop === "empty") el.dataset.empty = value || "";
     else if (prop === "label") el.setAttribute("aria-label", value || UI.t("workspace.label"));
+    else if (prop === "variant" || prop === "tab_height") wsLook(el, el._node.p);
     else if (prop !== "layout") return false;
     return true;
   },
