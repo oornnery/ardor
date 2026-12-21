@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 from datetime import datetime, timedelta
 
-from ardor import Field, State, toast
+from ardor import DiffComment, DiffHunk, DiffLine, Field, State, toast
 
 SAMPLE_MARKDOWN = """## Release notes
 
@@ -121,3 +121,33 @@ class DiffState(State):
     mode: str = "unified"
     wrap: bool = False
     text: Field = Field("First line\nSecond line\nThird line\n")
+    resolved: tuple[tuple[int, str], ...] = ()
+    comments: tuple[DiffComment, ...] = (
+        DiffComment("new", 4, "Why `Path` and not a plain string?", author="Ana", time="2 min ago", markdown=True),
+    )
+    target: DiffLine | None = None
+    remark: Field = Field()
+
+    def decide(self, hunk: DiffHunk, how: str) -> None:
+        self.resolved = (*(r for r in self.resolved if r[0] != hunk.index), (hunk.index, how))
+
+    def accept(self, hunk: DiffHunk) -> None:
+        self.decide(hunk, "accepted")
+
+    def reject(self, hunk: DiffHunk) -> None:
+        self.decide(hunk, "rejected")
+
+    def undo(self) -> None:
+        self.resolved = ()
+
+    def comment_on(self, line: DiffLine) -> None:
+        self.target = line
+
+    def send_remark(self) -> None:
+        text = self.remark.value.strip()
+        if self.target is not None and text:
+            self.comments = (*self.comments, DiffComment(self.target.side, self.target.line, text, author="You"))
+        self.cancel_remark()
+
+    def cancel_remark(self) -> None:
+        self.target, self.remark = None, Field()
