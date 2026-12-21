@@ -73,7 +73,8 @@ BODY_SPARE = 8_000  # bytes of a change besides its id list and its shapes: the 
 # One `src` must fit in a web request (`MAX_BODY`) next to the longest id list the board can have.
 MAX_SRC = MAX_BODY - MAX_SHAPES * (MAX_ID + 4) - BODY_SPARE  # characters of one `src` (a base64 `data:` URL)
 MAX_IMAGE_BYTES = (MAX_SRC - 100) * 3 // 4  # an image the page accepts (paste or drop), before the base64
-MAX_TOTAL_SRC = 5 * MAX_SRC  # characters of all the `src` on the board together
+MAX_HELD_SRC = 2_000_000 * 4 // 3 + 100  # a `src` the app itself may hold (boards saved before the page cap)
+MAX_TOTAL_SRC = 5 * MAX_HELD_SRC  # characters of all the `src` on the board together
 REMOTE_SRC = ("data:", "http://", "https://")  # the `src` a page may bring; anything else is a local file
 MAX_COORD = 1_000_000  # limit of each coordinate and size, in board units
 ICONS = {
@@ -191,7 +192,7 @@ class Shape:
 
     def _check_links(self) -> None:
         for name in ("start", "end", "group", "src", "embed"):
-            _text(getattr(self, name), name, {"src": MAX_SRC, "embed": MAX_EMBED}.get(name, MAX_ID))
+            _text(getattr(self, name), name, {"src": MAX_HELD_SRC, "embed": MAX_EMBED}.get(name, MAX_ID))
         if (self.start or self.end) and self.type not in LINEAR:
             raise ValueError(f"start and end only belong to a line or an arrow, got a {self.type!r}")
         if self.embed and (self.type != "embed" or not self.embed.isprintable()):
@@ -255,6 +256,8 @@ def _merge(items: tuple[Shape, ...], data: Any) -> list[Shape]:
             raise ValueError("invalid shape")
         if raw["id"] in sent:
             raise ValueError("shape `id`s must be unique")
+        if isinstance(raw.get("src"), str) and len(raw["src"]) > MAX_SRC:
+            raise ValueError("image too large")  # the page's own cap; a larger one the app holds is never resent
         try:
             sent[raw["id"]] = Shape(**((now[raw["id"]].to_json() if raw["id"] in now else {}) | raw))
         except TypeError as exc:  # missing field (`type` of a new shape)

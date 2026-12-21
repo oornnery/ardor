@@ -38,7 +38,7 @@ def _cell(field: DataField, value: Any, safe: bool) -> str:
     if field.type in ("multiselect", "relation"):
         labels = dict(field.choices()) if field.type == "relation" else {}
         text = MULTI_SEP.join(str(labels.get(k, k)) for k in keys_of(value))
-        return GUARD + text if safe and text.startswith(GUARDED) else text
+        return GUARD + text if safe and _risky(text) else text
     if isinstance(value, bool):
         return "true" if value else "false"
     if is_number(value):
@@ -46,7 +46,7 @@ def _cell(field: DataField, value: Any, safe: bool) -> str:
     if isinstance(value, (date, datetime)):
         return (value.date() if isinstance(value, datetime) else value).isoformat()
     text = str(value)
-    return GUARD + text if safe and text.startswith(GUARDED) else text
+    return GUARD + text if safe and _risky(text) else text
 
 
 def export_fields(fields: Sequence[DataField], view: ViewSpec | None) -> list[DataField]:
@@ -100,6 +100,11 @@ def _day(text: str) -> date | None:
         return date.fromisoformat(text) if text else None
     except ValueError:
         raise ValueError(f"{text!r} is not a date (use YYYY-MM-DD)") from None
+
+
+def _risky(text: str) -> bool:
+    """Starts like a formula, or like a guarded one (so a text that already has the `'` comes back with it)."""
+    return text.startswith(GUARDED) or (text.startswith(GUARD) and text[1:].startswith(GUARDED))
 
 
 def _unguard(text: str) -> str:

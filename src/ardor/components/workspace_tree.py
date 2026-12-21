@@ -157,8 +157,7 @@ def split(layout: WorkspaceLayout, doc_id: str, direction: Direction = "horizont
         return p if rest is None else WorkspaceSplit(direction, (rest, WorkspacePane((doc_id,), doc_id)))
 
     out = WorkspaceLayout(_map(layout.root, divide))
-    _check_shape(out)
-    return out
+    return check_layout(out, {d for p in out.panes for d in p.tabs})
 
 
 def with_sizes(layout: WorkspaceLayout, path: tuple[int, ...], sizes: tuple[float, ...]) -> WorkspaceLayout:

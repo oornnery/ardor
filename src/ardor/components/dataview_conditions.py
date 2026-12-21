@@ -158,6 +158,8 @@ def _value_ok(op: str, value: Any, kind: str, field: DataField) -> bool:
         return value is None or (picks and len(set(value)) == len(value))
     if op in COUNTED:
         return value is None or (isinstance(value, int) and not isinstance(value, bool) and 1 <= value <= MAX_DAYS)
+    if kind == "computed" and op in ("range", "lt", "le", "gt", "ge"):
+        kind = "number"  # a text bound would raise against a number cell on every render
     if op == "range":
         return isinstance(value, tuple) and len(value) == 2 and all(_scalar_ok(v, kind, field) for v in value)
     return _scalar_ok(value, kind, field)

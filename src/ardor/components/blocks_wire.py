@@ -74,8 +74,11 @@ def _delta(held: dict[str, Block], raw_blocks: Any) -> dict[str, Block]:
 
 def merge(items: tuple[Block, ...], data: Any) -> tuple[Block, ...]:
     """The document the page means: `items` with `data` applied (see the module doc); any defect raises ValueError."""
-    if isinstance(data, (list, tuple)):
-        return clean_blocks(data)
+    if isinstance(data, (list, tuple)):  # the whole document: the same origin and size checks as a delta
+        whole = clean_blocks(data)
+        _check_origin({b.id: b for b in items}, list(whole))
+        _check_total(whole)
+        return whole
     if not isinstance(data, dict) or set(data) != {"order", "blocks"}:
         raise ValueError("invalid change")
     order, raw_blocks = data["order"], data["blocks"]

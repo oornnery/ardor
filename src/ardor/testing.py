@@ -239,6 +239,7 @@ def capture(
         before(tester)
         tester.settle()
         shot.state, shot.start = tester.state, tester.page
+        tester.session.closed = True  # the app's `on_close` is for the real run, not for this rehearsal
         tester.close()
     run_native(shot, screenshot=path)
     return Path(path)
