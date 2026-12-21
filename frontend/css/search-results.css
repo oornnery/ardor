@@ -1,0 +1,60 @@
+/* SearchResults: pages that match a search, with the words marked. */
+@layer components {
+  .ui-search-count {
+    margin: 0 0 0.5rem;
+    color: var(--muted-foreground);
+    font-size: 0.8125rem;
+  }
+  .ui-search-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .ui-search-item {
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
+    width: 100%;
+    padding: 0.5rem 0.625rem;
+    border: 1px solid var(--border);
+    border-radius: calc(var(--radius) - 2px);
+    background: var(--card);
+    color: var(--card-foreground);
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+    transition: background-color 0.15s;
+  }
+  .ui-search-item:hover {
+    background: var(--accent);
+  }
+  .ui-search-item:focus-visible {
+    outline: none;
+    box-shadow: var(--ring-shadow);
+  }
+  .ui-search-title {
+    font-size: 0.875rem;
+    font-weight: 500;
+  }
+  .ui-search-snippet {
+    overflow-wrap: anywhere;
+    color: var(--muted-foreground);
+    font-size: 0.8125rem;
+    line-height: 1.4;
+  }
+  .ui-search mark {
+    padding: 0 0.125rem;
+    border-radius: 0.125rem;
+    background: color-mix(in oklab, var(--primary) 18%, transparent);
+    color: inherit;
+    font-weight: 600;
+  }
+  .ui-search-empty {
+    margin: 0;
+    color: var(--muted-foreground);
+    font-size: 0.875rem;
+  }
+}

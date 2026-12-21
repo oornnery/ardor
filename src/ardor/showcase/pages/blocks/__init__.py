@@ -3,11 +3,21 @@
 from . import (
     backlinks,
     block_editor,
+    emoji_picker,
+    note_header,
     outline,
+    properties,
+    search_results,
+    tag_list,
 )
 
 __all__ = [
     "backlinks",
     "block_editor",
+    "emoji_picker",
+    "note_header",
     "outline",
+    "properties",
+    "search_results",
+    "tag_list",
 ]
