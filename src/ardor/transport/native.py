@@ -7,7 +7,9 @@ Pinga's V1: a click reaches the screen in ~9 ms (measured in the spike).
 from __future__ import annotations
 
 import json
+import logging
 import os
+import queue
 import sys
 import threading
 import time
@@ -63,6 +65,33 @@ def bridge(session: Session, window: str = MAIN) -> tuple[FunctionType, ...]:
     return ready, event, rows
 
 
+# Messages reach the page from their own thread: `run_js` waits for the GUI thread, and the GUI thread waits for
+# the session's worker while the window closes (`on_close`). Sent from the worker, the two would wait forever.
+_outbox: queue.SimpleQueue[tuple[webview.Window, str]] = queue.SimpleQueue()
+
+
+def _deliver() -> None:
+    while True:
+        win, script = _outbox.get()
+        try:
+            win.run_js(script)
+        except Exception:  # a window that closed meanwhile; the next message must still go
+            log.debug("message to a closed window dropped", exc_info=True)
+
+
+_sender = threading.Thread(target=_deliver, name="ardor-outbox", daemon=True)
+_sender_lock = threading.Lock()
+
+
+def _post(win: webview.Window, script: str) -> None:
+    with _sender_lock:
+        if not _sender.is_alive():
+            _sender.start()
+    _outbox.put((win, script))
+
+
+log = logging.getLogger("ardor")
+
 MAX_ROWS = 500  # one table slice per request; JS asks only for what is visible
 
 
@@ -90,7 +119,7 @@ class NativeTransport:
         if self.win is not None:
             # run_js, not evaluate_js: pywebview 6.2's evaluate_js keeps one item in `window._callbacks` per call
             # and never deletes it (~0.3 KB per message); the result does not matter here
-            self.win.run_js(f"window.UI && window.UI.receive({json.dumps(message)})")
+            _post(self.win, f"window.UI && window.UI.receive({json.dumps(message)})")
 
     def window(self, action: str, arg: Any) -> None:
         w = self.win
