@@ -5,7 +5,7 @@ import pytest
 from ardor import App, DataField, DataView, State, ViewSpec
 from ardor.components.dataview_fields import check_fields
 from ardor.components.dataview_records import records
-from ardor.components.dataview_views import ViewKind
+from ardor.components.dataview_spec import ViewKind
 from ardor.testing import Tester
 from ardor.tree import iter_nodes
 

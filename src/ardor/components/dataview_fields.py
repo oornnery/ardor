@@ -39,6 +39,10 @@ class DataField:
     the rows a relation field of this row points at (`relation="orders"`), or of the rows that point at this one
     (`reverse=(tasks, "project")`: the rows of `tasks` whose `project` holds this row's key).
 
+    A rollup `field` that is a formula (or a rollup) of the related table needs `to_fields`: that table's `DataField`s
+    (or a function that returns them, which lets two tables read each other). The related rows are computed first,
+    then rolled up; tables that read each other in a circle show `#CYCLE`.
+
     `formula` (read-only): a function `(row) -> value` that gets the row's values (stored, rollups and the formulas
     before it), or a text like `"price * qty"`: see `formula_error` for what it may hold. A cell that cannot be
     computed shows `#ERR` (`#CYCLE` when formulas use each other in a circle).
@@ -66,6 +70,7 @@ class DataField:
     fn: str = "count"
     formula: str | Callable[[Any], Any] | None = None
     format: Literal["number", "money", "percent"] | None = None
+    to_fields: Sequence[DataField] | Callable[[], Sequence[DataField]] = ()
     _index: dict[Any, Any] = dataclasses.field(default_factory=dict, init=False, repr=False)
 
     def __post_init__(self) -> None:
@@ -90,6 +95,10 @@ class DataField:
             raise ValueError(f"field {self.name!r}: a formula field needs formula= (a text or a function), others none")
         if self.format is not None and (self.type not in COMPUTED or self.format not in RESULT_FORMATS):
             raise ValueError(f"field {self.name!r}: format ({', '.join(RESULT_FORMATS)}) is for rollups and formulas")
+        if self.to_fields and self.type != "rollup":
+            raise ValueError(f"field {self.name!r}: to_fields is for rollups")
+        if not callable(self.to_fields):
+            object.__setattr__(self, "to_fields", tuple(self.to_fields))
         if self.type in COMPUTED:
             object.__setattr__(self, "editable", False)
 

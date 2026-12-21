@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import dataclasses
 from collections.abc import Iterable, Sequence
+from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import date, datetime
 from types import MappingProxyType
@@ -15,6 +16,8 @@ from .dataview_formula import CYCLE, ERR, Err, evaluate, is_number, names_in
 from .grid import _field, _with
 
 _NUMBER_TYPES = ("number", "money", "rollup")
+MAX_CHAIN = 5  # tables read one through another by rollups of formulas, before the cells show `#CYCLE`
+_CHAIN: ContextVar[int] = ContextVar("dataview_chain", default=0)
 
 
 def rollup(fn: str, values: Iterable[Any]) -> Any:
@@ -26,6 +29,8 @@ def rollup(fn: str, values: Iterable[Any]) -> Any:
         return len(items)
     if not items:
         return None
+    if failed := next((v for v in items if isinstance(v, Err)), None):
+        return failed  # the cause (`#ERR`, `#CYCLE`) goes on to the cell that rolls it up
     if not all(is_number(v) for v in items):
         return ERR
     if fn == "avg":
@@ -42,7 +47,27 @@ def _reverse_index(field: DataField) -> dict[Any, list[Any]]:
     return index
 
 
-def _rollup_value(f: DataField, by_name: dict[str, DataField], owner: Any, values: dict[str, Any], rev: Any) -> Any:
+def _related(f: DataField, by_name: dict[str, DataField]) -> dict[Any, dict[str, Any]] | Err | None:
+    """The computed values, by row key, of the related table when the rollup reads one of its formulas or rollups;
+    `CYCLE` when the tables read each other too deep; `None` when the rows themselves have the field."""
+    spec = f.to_fields
+    other = spec if isinstance(spec, Sequence) else spec()
+    if f.fn == "count" or not any(o.name == f.field and o.computed for o in other):
+        return None
+    depth = _CHAIN.get()
+    if depth >= MAX_CHAIN:
+        return CYCLE
+    rows, key = (f.reverse[0], f.to_key) if f.reverse else ((rel := by_name[f.relation]).to, rel.to_key)
+    token = _CHAIN.set(depth + 1)
+    try:
+        return {r.key: r.values for r in records(rows, other, key)}
+    finally:
+        _CHAIN.reset(token)
+
+
+def _rollup_value(
+    f: DataField, by_name: dict[str, DataField], owner: Any, values: dict[str, Any], rev: Any, related: Any
+) -> Any:
     if f.reverse:
         rows = rev.get(owner, [])
     else:
@@ -50,7 +75,12 @@ def _rollup_value(f: DataField, by_name: dict[str, DataField], owner: Any, value
         rows = [rel._index[k] for k in keys_of(values.get(f.relation)) if k in rel._index]
     if f.fn == "count":
         return len(rows)
-    return rollup(f.fn, [_field(r, f.field) for r in rows])
+    if related is None:
+        return rollup(f.fn, [_field(r, f.field) for r in rows])
+    if related is CYCLE:
+        return CYCLE
+    key = f.to_key if f.reverse else by_name[f.relation].to_key
+    return rollup(f.fn, [related.get(row_key(r, key), {}).get(f.field) for r in rows])
 
 
 def _scalar(value: Any, kind: str) -> Any:
@@ -123,6 +153,7 @@ def records(rows: Iterable[Any], fields: Sequence[DataField], key: str = "id") -
     by_name = check_fields(fields)
     kinds = {f.name: f.type for f in fields}
     reverse = {f.name: _reverse_index(f) for f in fields if f.type == "rollup" and f.reverse}
+    related = {f.name: _related(f, by_name) for f in fields if f.type == "rollup"}
     formulas = {f.name: f for f in fields if f.type == "formula"}
     order = _formula_order(formulas)
     out: list[Record] = []
@@ -131,7 +162,7 @@ def records(rows: Iterable[Any], fields: Sequence[DataField], key: str = "id") -
         values = {f.name: _field(row, f.name) for f in fields if not f.computed}
         for f in fields:
             if f.type == "rollup":
-                values[f.name] = _rollup_value(f, by_name, owner, values, reverse.get(f.name))
+                values[f.name] = _rollup_value(f, by_name, owner, values, reverse.get(f.name), related[f.name])
         for name in formulas:
             values[name] = CYCLE
         for name in order:

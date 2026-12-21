@@ -100,6 +100,12 @@ def _clean_card(data: object, columns: tuple[KanbanColumn, ...], shown: Callable
     return card
 
 
+def _clean_column(data: object, columns: tuple[KanbanColumn, ...]) -> str:
+    if not isinstance(data, str) or data not in {c.id for c in columns}:
+        raise ValueError("unknown column")
+    return data
+
+
 def _check_board(columns: tuple[KanbanColumn, ...]) -> None:
     ids = [c.id for c in columns]
     cards = [card.id for col in columns for card in col.cards]
@@ -120,7 +126,8 @@ class Kanban(Node):
     `Kanban(s.columns, on_move=Board.move)`: `on_move(state, move)` receives a `KanbanMove` (`card`, `column`,
     `index`) already validated against `columns`; the handler writes the new columns (`move.apply(columns)`). Without
     `on_move` the board is read-only. `on_open(state, card)` runs on a click or Enter on a card (to show it in a
-    `Dialog` or `Sheet`); with it, only Space picks a card up.
+    `Dialog` or `Sheet`); with it, only Space picks a card up. `on_add(state, column)` puts a "New" button at the foot
+    of each column and receives the `id` of the column whose button was pressed.
     `filter=` (card -> bool) hides cards without removing them from the data: the
     move `index` still holds in the whole column. Drag with the mouse (the card follows the pointer and the
     neighbors make room) or by keyboard: Space picks up and drops, arrows move, Esc cancels; each step is announced.
@@ -134,6 +141,7 @@ class Kanban(Node):
         *,
         on_move: Handler | None = None,
         on_open: Handler | None = None,
+        on_add: Handler | None = None,
         filter: Callable[[KanbanCard], bool] | None = None,
         label: str | None = None,
         **props: Any,
@@ -147,11 +155,14 @@ class Kanban(Node):
             label=label,
             movable=True if on_move else None,
             openable=True if on_open else None,
+            addable=True if on_add else None,
+            add_icon=icon_svg("plus") if on_add else None,
             grip_icon=icon_svg("grip-vertical"),
             **props,
         )
         self.on("move", on_move, clean=lambda data: _clean_move(data, cols, shown))
         self.on("open", on_open, clean=lambda data: _clean_card(data, cols, shown))
+        self.on("add", on_add, clean=lambda data: _clean_column(data, cols))
 
 
 # ---------------------------------------------------------------- Tour

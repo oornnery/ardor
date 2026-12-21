@@ -7,6 +7,7 @@ from datetime import date
 
 from ardor import (
     CalendarEvent,
+    DataField,
     DataQuery,
     EventMove,
     Field,
@@ -14,11 +15,14 @@ from ardor import (
     RowChange,
     State,
     TableState,
+    ViewSpec,
     background,
+    csv_to_records,
+    records_to_csv,
     toast,
 )
 
-from .database_samples import EVENTS, FORMULA, PROJECTS, WORK
+from .database_samples import EVENTS, FORMULA, PROJECTS, TASK_QUERY, TASK_VIEWS, WORK
 from .database_samples import TASKS as DB_TASKS
 from .samples import BOOT_LOG, TASKS, Order, Task, make_orders
 
@@ -123,8 +127,12 @@ class DatabaseState(State):
     """The DataView and EventCalendar demos: the rows, the view and query, what is open."""
 
     tasks: tuple[dict, ...] = DB_TASKS
+    views: tuple[ViewSpec, ...] = TASK_VIEWS
     view: str = "table"
     query: DataQuery = DataQuery()
+    query_nested: DataQuery = TASK_QUERY
+    csv: Field = Field()
+    csv_problems: str = ""
     opened: int | None = None
     showing: bool = False
     projects: tuple[dict, ...] = PROJECTS
@@ -164,6 +172,26 @@ class DatabaseState(State):
         self.events = (*self.events, event)
         self.last = f"Added an event on {day:%a %d %b}"
 
-    def create_task(self, day: date) -> None:
-        row = {**DB_TASKS[0], "id": max(r["id"] for r in self.tasks) + 1, "title": "New task", "due": day}
-        self.tasks = (*self.tasks, {**row, "status": "To do", "done": False})
+    def add_task(self, defaults: dict) -> None:
+        """A new row; `defaults` holds the board column's value or the calendar day it was added on."""
+        row = {**DB_TASKS[0], "id": max(r["id"] for r in self.tasks) + 1, "title": "New task", "due": None}
+        self.tasks = (*self.tasks, {**row, "status": "To do", "done": False, "tags": (), **defaults})
+
+    def delete_tasks(self, keys: tuple[int, ...]) -> None:
+        self.tasks = tuple(r for r in self.tasks if r["id"] not in keys)
+
+    def set_view_spec(self, spec: ViewSpec) -> None:
+        """The columns the user resized, moved, showed or hid: kept in the view."""
+        self.views = tuple(spec if v.kind == spec.kind else v for v in self.views)
+
+    def export_csv(self, fields: tuple[DataField, ...]) -> None:
+        self.csv = Field(records_to_csv(fields, self.tasks, view=next(v for v in self.views if v.kind == "table")))
+        self.csv_problems = ""
+
+    def import_csv(self, fields: tuple[DataField, ...]) -> None:
+        rows, problems = csv_to_records(self.csv.value, fields)
+        start = max(r["id"] for r in self.tasks) + 1
+        base = {**DB_TASKS[0], "title": "", "due": None, "tags": (), "done": False, "status": "To do"}
+        self.tasks = (*self.tasks, *({**base, **row, "id": start + i} for i, row in enumerate(rows)))
+        self.csv_problems = "; ".join(f"line {line}, {name}: {why}" for line, name, why in problems[:3])
+        toast(f"{len(rows)} row(s) imported, {len(problems)} problem(s)")
