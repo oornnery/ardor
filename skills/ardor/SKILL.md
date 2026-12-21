@@ -81,7 +81,7 @@ if __name__ == "__main__":
 | Overlays                      | `Dialog`, `Sheet`, `Drawer`, `Popover`, `DropdownMenu`, `ContextMenu`, `CommandPalette`         |
 | Chat and LLM                  | `Chat`, `ChatMessage`, `ChatInput`, `ChatTool`, `ChatUsage`, `ChatSources`                      |
 | Charts                        | `LineChart`, `AreaChart`, `BarChart`, `PieChart`, `RadialChart`, `Sparkline`                    |
-| A PDF with selection, marks  | `PdfView`, `PdfHighlight`, `pdf_goto`, `pdf_find`                                               |
+| A PDF with selection, marks   | `PdfView`, `PdfHighlight`, `pdf_goto`, `pdf_find`                                               |
 | Language, money, dates        | `App(locale=, labels=)`, `Locale`, `format_money`, `format_date`, `set_locale`                  |
 | Notification and tray icon    | `notify(title, text)`, `App(tray=Tray(...))`                                                    |
 | Something the lib lacks       | `Html` (t-string), `Element`, `JsComponent`, `App(css=, js=)`                                   |
