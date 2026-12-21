@@ -51,8 +51,10 @@ def check_mode(data: Any) -> str:
 class MarkdownEditor(Node):
     """Markdown source editor with a live preview: `MarkdownEditor(Notes.text, mode="split")`.
 
-    The text in the state is the source of truth. `mode` is `"live"` (the source, styled as it will look: bold,
-    italic, strike, code, links and headings, the markers dimmed), `"source"` (the source with syntax colours),
+    The text in the state is the source of truth. `mode` is `"live"` (the text drawn as it will look, like a note
+    app: headings, bold, italic, strike, code, links, lists with bullets, task boxes, quotes, code blocks and rules;
+    the Markdown markers are hidden and show again on the line with the caret or in the selection, where you edit the
+    raw text), `"source"` (the source with syntax colours),
     `"split"` (source and rendered preview side by side, with a divider) or `"preview"` (only the rendered text).
     Both accept a field. The text goes to Python `debounce` ms after typing stops (up to `MAX_MARKDOWN` characters;
     longer is refused); `on_change(state, text)` replaces the field write. `on_mode(state, mode)` gets a mode
@@ -60,8 +62,10 @@ class MarkdownEditor(Node):
 
     The toolbar has bold, italic, strike, code, link, heading, lists, task, quote and code block; Ctrl+B, Ctrl+I,
     Ctrl+E and Ctrl+K do the first, fourth and fifth; Tab and Shift+Tab indent list items; Enter continues a list,
-    task or quote (and ends it on an empty item); a URL pasted over selected text makes a link. `readonly` shows
-    the text with no edit and no change event. `height` is px or a CSS length (default 24rem).
+    task or quote (and ends it on an empty item); a URL pasted over selected text makes a link. In the live view a
+    click on a task box, or Ctrl+Enter on its line, checks it; Ctrl+Z, Ctrl+Shift+Z and Ctrl+Y undo and redo (the
+    history is lost when `target` changes from Python or the view changes). `readonly` shows the text with no edit
+    and no change event. `height` is px or a CSS length (default 24rem).
     """
 
     kind = "md-editor"

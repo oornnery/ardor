@@ -1,0 +1,186 @@
+/* MarkdownEditor, live view: one `contenteditable` with a `.md-ln` block per source line (md-live-render.js). The text
+   looks as in the preview (same sizes, rules and colours as `.ui-markdown`). The syntax markers (`.md-mk`, `.md-url`)
+   are in the DOM as text but out of the layout (`display: none`) except on the lines with `.act`: the line with the
+   caret or touched by the selection, and a whole code fence when the caret is in it. */
+@layer components {
+  .ui-mdlive {
+    position: relative;
+    box-sizing: border-box;
+    min-width: 0;
+    padding: 0.75rem 1rem;
+    overflow-x: hidden;
+    overflow-y: auto;
+    color: var(--foreground);
+    caret-color: var(--foreground);
+    font: var(--text-base) / 1.75 var(--font-sans);
+    outline: none;
+    overflow-wrap: break-word;
+    scrollbar-gutter: stable;
+    tab-size: 4;
+    white-space: pre-wrap;
+  }
+  .ui-mdlive::selection,
+  .ui-mdlive ::selection {
+    background: color-mix(in oklab, var(--primary) 25%, transparent);
+  }
+  .ui-mdlive[data-empty]::before {
+    content: attr(data-placeholder);
+    position: absolute;
+    inset-block-start: 0.75rem;
+    inset-inline-start: 1rem;
+    color: var(--muted-foreground);
+    pointer-events: none;
+  }
+  .ui-mdlive .md-ln {
+    position: relative;
+    contain: layout style; /* an edit lays out its own line, not the document */
+  }
+  .ui-mdlive .md-empty {
+    height: 1rem; /* the gap between two blocks of the preview */
+  }
+
+  /* markers: out of the layout, or dimmed on the active line */
+  .ui-mdlive .md-ln:not(.act) :is(.md-mk, .md-url) {
+    display: none;
+  }
+  .ui-mdlive .md-ln.act :is(.md-mk, .md-url, .md-num, .md-fence) {
+    color: var(--muted-foreground);
+    font-style: normal;
+    font-weight: 400;
+  }
+
+  /* headings */
+  .ui-mdlive .md-h {
+    font-weight: 600;
+    letter-spacing: -0.025em;
+  }
+  .ui-mdlive .md-h1 {
+    font-size: 2.25rem;
+    font-weight: 800;
+    line-height: 1.2;
+  }
+  .ui-mdlive .md-h2 {
+    padding-bottom: 0.5rem;
+    border-bottom: 1px solid var(--border);
+    font-size: 1.875rem;
+    line-height: 1.3;
+  }
+  .ui-mdlive .md-h3 {
+    font-size: 1.5rem;
+  }
+  .ui-mdlive .md-h4 {
+    font-size: 1.25rem;
+  }
+  .ui-mdlive .md-h6 {
+    font-size: 0.875rem;
+  }
+
+  /* quote */
+  .ui-mdlive .md-q {
+    padding-inline-start: calc(1.5rem * var(--d, 1));
+    border-inline-start: 2px solid var(--border);
+    color: var(--muted-foreground);
+    font-style: italic;
+  }
+
+  /* lists: the bullet and the task box are drawn by CSS, the number is the text */
+  .ui-mdlive .md-li:not(.act) {
+    padding-inline-start: calc(1.5rem * (var(--d, 0) + 1));
+  }
+  .ui-mdlive .md-ul:not(.act, .md-task)::before {
+    content: "";
+    position: absolute;
+    inset-block-start: 0.8em;
+    inset-inline-start: calc(1.5rem * var(--d, 0) + 0.5rem);
+    width: 0.375rem;
+    height: 0.375rem;
+    border-radius: 50%;
+    background: currentColor;
+  }
+  .ui-mdlive .md-ol:not(.act) .md-num {
+    display: inline-block;
+    min-width: 1.5rem;
+    margin-inline-start: -1.5rem;
+    white-space: pre;
+  }
+  .ui-mdlive .md-task:not(.act)::before {
+    content: "";
+    position: absolute;
+    box-sizing: border-box;
+    inset-block-start: 0.375rem;
+    inset-inline-start: calc(1.5rem * var(--d, 0));
+    width: 1rem;
+    height: 1rem;
+    border: 1px solid var(--primary);
+    border-radius: 4px;
+    cursor: pointer;
+  }
+  .ui-mdlive .md-task.md-done:not(.act)::before {
+    content: "\2713";
+    background: var(--primary);
+    color: var(--primary-foreground);
+    font-size: 0.75rem;
+    line-height: calc(1rem - 2px);
+    text-align: center;
+  }
+  .ui-mdlive .md-done .md-t {
+    color: var(--muted-foreground);
+    text-decoration: line-through;
+  }
+
+  /* rule: the text stays (transparent) so the caret can reach the line; the rule is its background */
+  .ui-mdlive .md-ln.md-hr:not(.act) {
+    background: linear-gradient(var(--border), var(--border)) center / 100% 1px no-repeat;
+  }
+  .ui-mdlive .md-ln.md-hr:not(.act) .md-mk {
+    display: inline;
+    color: transparent;
+  }
+
+  /* code fence: the fence lines are the padding of the box until the caret is in it */
+  .ui-mdlive .md-code,
+  .ui-mdlive .md-fence {
+    padding-inline: 1rem;
+    border-inline: 1px solid var(--border);
+    background: var(--muted);
+    font: var(--text-sm) / 1.6 var(--font-mono);
+    font-variant-ligatures: none;
+  }
+  .ui-mdlive .md-open {
+    border-top: 1px solid var(--border);
+    border-radius: var(--radius) var(--radius) 0 0;
+  }
+  .ui-mdlive .md-close {
+    border-bottom: 1px solid var(--border);
+    border-radius: 0 0 var(--radius) var(--radius);
+  }
+  .ui-mdlive .md-fence:not(.act) {
+    padding-block: 0.375rem;
+    line-height: 0;
+  }
+
+  /* inline marks */
+  .ui-mdlive .md-b {
+    font-weight: 700;
+  }
+  .ui-mdlive .md-i {
+    font-style: italic;
+  }
+  .ui-mdlive .md-s {
+    text-decoration: line-through;
+  }
+  .ui-mdlive .md-c {
+    padding: 0.2rem 0.3rem;
+    border-radius: calc(var(--radius) - 4px);
+    background: var(--muted);
+    font-family: var(--font-mono);
+    font-size: 0.875em;
+    font-weight: 600;
+  }
+  .ui-mdlive .md-al {
+    color: var(--primary);
+    font-weight: 500;
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+}
