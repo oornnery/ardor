@@ -219,10 +219,16 @@ def find(node: dict[str, Any], key: str) -> int | None:
     return None
 
 
+HUNG_UP = 0  # no status: the server closed the connection on a body it refuses
+
+
 def post(host: str, token: str, path: str, body: dict[str, Any]) -> int:
     conn = http.client.HTTPConnection(host, timeout=5)
-    conn.request("POST", path, json.dumps(body), {"X-Ardor-Token": token, "Content-Type": "application/json"})
-    status = conn.getresponse().status
+    try:
+        conn.request("POST", path, json.dumps(body), {"X-Ardor-Token": token, "Content-Type": "application/json"})
+        status = conn.getresponse().status
+    except BrokenPipeError, ConnectionResetError:
+        status = HUNG_UP  # the server answered 413 and closed before the whole body left (seen on macOS)
     conn.close()
     return status
 
@@ -238,7 +244,10 @@ def test_web_a_board_holding_1_5_mb_of_images_accepts_a_move(monkeypatch):
     mount = json.loads(reply.readline().decode().removeprefix("data: "))
     node = find(mount["tree"], "wb")
     whole = {"order": ["r", "p1", "p2"], "shapes": [{**s.to_json(), "x": 20} for s in shapes]}
-    assert post(host, token, "/api/event", {"id": node, "name": "change", "data": whole}) == 413  # the old way
+    assert post(host, token, "/api/event", {"id": node, "name": "change", "data": whole}) in (
+        413,
+        HUNG_UP,
+    )  # the old way
     moved = delta(shapes, (replace(shapes[0], x=20), *shapes[1:]))
     assert post(host, token, "/api/event", {"id": node, "name": "change", "data": moved}) == 200
     stream.close()
