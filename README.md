@@ -155,7 +155,7 @@ All of them come from `from ardor import ...` (249 names).
 | Chat | `Chat` (scrolling conversation that follows the end), `ChatMessage` (roles `user`, `assistant` and `system`, Markdown text, avatar, time, `pending=` with the three dots, actions below), `ChatInput` (Enter sends, Shift+Enter breaks the line, `loading=` swaps send for stop; `*controls` for model and effort pickers; `/` commands and `@` mentions), `ChatThinking`, `ChatTool` (with Allow/Deny), `ChatSuggestions`, `ChatSources`, `ChatUsage` (context ring); `ChatMessage` also takes `meta=`, a `pending=` status text, `streaming=`, `version=` and `attachments=` |
 | Overlay | `Dialog`, `Sheet`, `Drawer` (drag to close), `Popover`, `Tooltip`, `HoverCard`, `DropdownMenu`, `ContextMenu`, `Menubar` + `MenubarMenu`, `CommandPalette` (opens with Ctrl+K, groups and key footer), `MenuItem`, `MenuSeparator`, `MenuLabel` (group title) |
 | Frame | `TitleBar` (title bar for a frameless window: drag by the title, minimize, maximize and close), `ThemeToggle` (the moon/sun in the corner; `ThemeToggle(S.dark)` also writes the field), `SearchButton` (header field that opens the palette), `Fab` (round button in the corner), `Shortcuts` (list of shortcuts by group), `Appearance` (mode, base color, accent, radius, scale and animations, bound to a `Look`) |
-| Editors and boards | `BlockEditor` (block text: `/` menu, markdown shortcuts, drag, `blocks_to_markdown`), `DataGrid` (editable grid with a type per column, spreadsheet keyboard, TSV copy and paste), `Whiteboard` (infinite board: shapes, arrows, pencil, text, zoom, undo), `FlowEditor` (nodes joined by cables, minimap, `auto_layout`, `palette=`), `Graph` (force graph on canvas, up to thousands of nodes) |
+| Editors and boards | `BlockEditor` (block text: `/` menu, markdown shortcuts, drag, toggle, table, image and columns blocks, a formatting bar on selection, `[[` page links and `@` mentions, `blocks_to_markdown`), `DataGrid` (editable grid with a type per column, spreadsheet keyboard, TSV copy and paste), `Whiteboard` (infinite board: shapes, connectors that follow the shapes, pencil, text, notes, frames, images, Markdown, file cards, any component embedded, groups, layers, zoom, undo; export with `shapes_to_svg`, `shapes_to_png`, `shapes_to_pdf` and `shapes_to_canvas`), `FlowEditor` (nodes joined by cables, minimap, `auto_layout`, `palette=`), `Graph` (force graph on canvas, up to thousands of nodes) |
 | Notes and databases | `DataView` (the same rows as table, board, list, gallery or calendar, with shared search, filter, sort and group; `DataField` types include `relation`, `rollup` and `formula`, checked by `formula_error`), `EventCalendar` (month and week, draggable events), `Gantt` + `GanttTask`, `Workspace` (document tabs in split panes) + `open_doc`/`close_doc`/`split`, `MarkdownEditor` (live, source, split and preview), `Outline` + `markdown_outline`/`block_outline`, `Backlinks` + `backlinks`/`link_graph`/`block_links`, `NoteHeader` (cover, emoji icon, editable title), `Properties` + `Property`, `EmojiPicker`, `TagList` + `count_tags`, `SearchResults` + `search_documents`/`search_snippets`, `text_stats` |
 | Extras | `Banner` (notice strip with close), `Fieldset` (group of fields with a legend; `disabled=` turns the children off), `DescriptionList` (label and value pairs), `RelativeTime` ("3 min ago", computed in Python), `FileDrop` (area that opens the file dialog on click and accepts a dropped file; native only), `FileUpload` (dashed drop-or-choose area, file list, `accept=`, `max_size=`, `multiple=`), `TransferList` (two lists with check, search and move), `Kanban` + `KanbanColumn`/`KanbanCard`/`KanbanMove` (cards dragged between columns, by mouse or keyboard), `Tour` + `TourStep` (step by step that cuts out the element and puts a bubble beside it), `TimePicker` (time typed or in scrollable columns; `step=`, `min=`/`max=`, `hour12=`, `seconds=`; stores `datetime.time`), `Input(mask=)` (`"000.000.000-00"` or `cpf`, `cnpj`, `phone`, `cep`, `date`) with `unmask()`, `Diff` (unified or side-by-side code diff, computed with `difflib`), `AvatarGroup` (overlapping avatars with "+N"), `TreeTable` + `TreeRow` (table with tree rows: indent and arrow in the first column, tree grid keyboard) |
 | Groups | `ButtonGroup` (joined buttons), `InputGroup` (field with icon, text, button or `Kbd` on the same border), `Item` + `ItemGroup` (row with media, title, description and actions), `SidePanel` (one panel resized by its inner edge), `Resizable` (N panels with draggable dividers) |
@@ -356,6 +356,9 @@ Version 0.0.37. On PyPI the package is called `pyardor` (`pip install 'pyardor[q
 - **249 public names**: all the components of the design's MVP and v1 phases and much of the "later" phase
   (Calendar, DatePicker, Drawer, HoverCard, Menubar, Carousel, Tree, Log, charts), plus pieces the
   design left for the future, such as `SortableList`.
+- **Notes and databases**: a block editor and a Markdown editor, outline, backlinks and a link graph, page header with
+  properties, and `DataView` (table, board, list, gallery, calendar) with relations, rollups and formulas; `Gantt`,
+  `EventCalendar` and `Workspace`. See the "Notes and databases" row in [Components](#components).
 - **Two modes**: native window (pywebview, no port) and browser (`--web`), with the same app code.
 - **Desktop**: several windows on the same state (`App(windows=...)`, `open_window`), frameless window
   (`App(frameless=True)` + `TitleBar`), native menu with shortcuts, file dialogs, window control (`window()`), confirm on close, app
@@ -383,7 +386,10 @@ Version 0.0.37. On PyPI the package is called `pyardor` (`pip install 'pyardor[q
   (pywebview has neither of the last two). Dropping a file on `FileDrop` is ready and tested with synthetic events,
   but there is no test with a real drag from the file manager.
 - **Known limits in the code**: `Input` sends every key to Python unless it gets `debounce=`; the virtual table only has fixed-height rows; web mode
-  serves one user per process, with no login.
+  serves one user per process, with no login. `shapes_to_png` and `shapes_to_pdf` draw with Qt, so they only work in native mode on Linux; the
+  `Whiteboard` sends the whole board on each change, and web mode refuses a body over 1 MB (a few pasted images reach it);
+  `Workspace` panes all split in one direction; `MarkdownEditor` uses a monospaced font and dims the markers instead of hiding them;
+  a `DataView` rollup cannot read a formula column of another table.
 - **Measurement the design asked for and not yet done**: a test with a screen reader.
 
 ### Future plans
@@ -412,7 +418,7 @@ None of this is implemented. It is recorded with what each item needs.
   edits screens and components with the lib and runs the app, and a chat with an LLM agent that uses the same
   builder (create, edit, run). Everything the agent does, a person can also do by hand, without it.
 
-The long list of ideas for later (DataGrid, Kanban, Chat, code editor, form generators...)
+The long list of ideas for later (code editor, terminal, PDF view, form generators...)
 is in appendix B of the [design](docs/design.md#appendix-b-full-catalog-map).
 
 How to write a component: [`CONTRIBUTING.md`](src/ardor/showcase/CONTRIBUTING.md).
