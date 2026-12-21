@@ -17,7 +17,7 @@ from .pages.choice.state import ChoiceState, TimeState
 from .pages.chrome.state import ChromeState
 from .pages.content.state import ContentState, DiffState
 from .pages.custom.state import CustomState
-from .pages.data.state import DataState, GridState, TreeTableState
+from .pages.data.state import DatabaseState, DataState, GridState, TreeTableState
 from .pages.effects.state import EffectsState, WindowsState
 from .pages.embeds.state import EmbedsState
 from .pages.flow.state import FlowState, GraphState
@@ -53,6 +53,7 @@ class Showcase(State):
     diff: DiffState = DiffState()
     data: DataState = DataState()
     grid: GridState = GridState()
+    database: DatabaseState = DatabaseState()
     treetable: TreeTableState = TreeTableState()
     blocks: BlocksState = BlocksState()
     board: BoardState = BoardState()

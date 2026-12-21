@@ -3,6 +3,8 @@
 from . import (
     data_grid,
     data_table,
+    data_view,
+    event_calendar,
     list,
     log,
     pagination,
@@ -14,6 +16,8 @@ from . import (
 __all__ = [
     "data_grid",
     "data_table",
+    "data_view",
+    "event_calendar",
     "list",
     "log",
     "pagination",

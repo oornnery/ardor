@@ -2,8 +2,22 @@
 
 from __future__ import annotations
 
-from ardor import GridEdit, State, TableState, toast
+from datetime import date
 
+from ardor import (
+    CalendarEvent,
+    DataQuery,
+    EventMove,
+    Field,
+    GridEdit,
+    RowChange,
+    State,
+    TableState,
+    toast,
+)
+
+from .database_samples import EVENTS, FORMULA, PROJECTS, WORK
+from .database_samples import TASKS as DB_TASKS
 from .samples import BOOT_LOG, TASKS, Order, Task, make_orders
 
 
@@ -82,3 +96,53 @@ class TreeTableState(State):
     open: tuple[str, ...] = ("src",)
     picked: str | None = "main.py"
     open_all: tuple[str, ...] = ("src", "ardor", "docs")
+
+
+class DatabaseState(State):
+    """The DataView and EventCalendar demos: the rows, the view and query, what is open."""
+
+    tasks: tuple[dict, ...] = DB_TASKS
+    view: str = "table"
+    query: DataQuery = DataQuery()
+    opened: int | None = None
+    showing: bool = False
+    projects: tuple[dict, ...] = PROJECTS
+    work: tuple[dict, ...] = WORK
+    formula: Field = Field(FORMULA)
+    events: tuple[CalendarEvent, ...] = EVENTS
+    week: tuple[CalendarEvent, ...] = EVENTS
+    last: str = "Drag an event to another day, or click one."
+    next_event: int = 100
+
+    def change(self, change: RowChange) -> None:
+        self.tasks = change.apply(self.tasks)
+
+    def change_work(self, change: RowChange) -> None:
+        self.work = change.apply(self.work)
+
+    def change_projects(self, change: RowChange) -> None:
+        self.projects = change.apply(self.projects)
+
+    def open(self, key: int) -> None:
+        self.opened = key
+        self.showing = True
+
+    def move(self, move: EventMove) -> None:
+        self.events = move.apply(self.events)
+        self.last = f"{move.event.title} moved to {move.start:%a %d %b}"
+
+    def move_week(self, move: EventMove) -> None:
+        self.week = move.apply(self.week)
+
+    def show(self, event: CalendarEvent) -> None:
+        self.last = f"Opened {event.title} ({event.start:%a %d %b})"
+
+    def create(self, day: date) -> None:
+        event = CalendarEvent(f"e{self.next_event}", "New event", day, color="success")
+        self.next_event += 1
+        self.events = (*self.events, event)
+        self.last = f"Added an event on {day:%a %d %b}"
+
+    def create_task(self, day: date) -> None:
+        row = {**DB_TASKS[0], "id": max(r["id"] for r in self.tasks) + 1, "title": "New task", "due": day}
+        self.tasks = (*self.tasks, {**row, "status": "To do", "done": False})

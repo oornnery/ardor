@@ -73,6 +73,7 @@ def data_grid(s):
             "on_edit": "Handler `(state, edit)`: a validated and converted `GridEdit`; `edit.apply(rows)` writes it.",
             "on_add": 'Handler `(state)` for the "+ New" row.',
             "on_delete": "Handler `(state, ids)` for the checked rows (Delete or the row menu).",
+            "on_open": "Handler `(state, id)` for a row opened from the row menu or with Alt+Enter.",
             "on_columns": "Handler `(state, ((key, width), ...))` after dragging or resizing a column.",
             "label": "Grid name for screen readers.",
         },
