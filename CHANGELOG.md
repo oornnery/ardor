@@ -2,6 +2,53 @@
 
 Versions are tagged in git. Up to 0.0.4 the package was called `leve` (a provisional name).
 
+## 0.0.39 (2026-12-21)
+
+Breaking:
+
+- Numbers, money and percentages follow `App(locale=)`, which defaults to `en`: tables, `DataGrid`, `DataView`,
+  `TreeTable` and charts now show `$1,234.50` and `1,234.50` where they showed `R$ 1.234,50` and `1.234,50`, and a
+  number typed in a grid cell is read the same way. Pass `locale="pt-BR"` for the old output. Dates stay
+  `21/12/2026`.
+- In a `DataView` formula a date field arrives as a date and a multi-select or relation as a list (they were text).
+  Comparing a date with ISO text still works.
+
+New:
+
+- `App(locale=, labels=)`: `Locale` (presets `en`, `en-US`, `en-GB`, `pt-BR`, `es`, `de`, `fr`), `format_number`,
+  `format_money`, `format_percent`, `format_date`, `format_time`, `format_datetime`, `parse_number`, the effect
+  `set_locale`, `t(key)` and `label_keys()`. Every text of the library is one catalogue key; pt-BR ships, other
+  languages go in `labels=`.
+- `PdfView`, on bundled pdf.js 5.7.284 (about 520 KB more in the wheel): pages, zoom, search, `on_select`
+  (`PdfSelection`, per page in `.pages`), `highlights=` (`PdfHighlight`, reachable by keyboard) and the effects
+  `pdf_goto` and `pdf_find`.
+- `notify(title, text, on_click=, on_result=)` sends a system notification, and `App(tray=Tray(...),
+  close_to_tray=)` adds a tray icon with a menu (Linux; a toast elsewhere).
+- Charts: `on_pick` (`ChartPick`), `selected=`, `dashed=` comparison series, `chart_svg` and the effect
+  `export_chart` (PNG or SVG).
+- `Diff`: `on_accept`, `on_reject` and `resolved=` per hunk (`DiffHunk`), line comments (`on_comment`,
+  `DiffComment`) and `apply_hunks(before, after, accepted)`. Changes up to three lines apart are one hunk.
+- `DataView`: `timeline`, `form` and `chart` views (`ViewSpec`), `DataField(required=)`, `aggregate_records`,
+  date and list functions in formulas (`today`, `days`, `add_days`, `year`, `month`, `day`, `weekday`, `contains`,
+  `join`), and `min`, `max`, `earliest` and `latest` rollups over dates.
+- `DataGrid(window=)`: above 500 rows only the rows in view are on the page (fixed row height); a filter over
+  100,000 rows sends about 100 bytes.
+- `BlockEditor`: synced blocks (`Block.ref`, `sources=`, `on_source=`), and the pdf block opens a `PdfView`.
+- `TreeTable` rows load their children on demand (`has_children=`, `loading=`).
+- `release_upload(path)` deletes a `read=True` upload and returns its bytes to the quota; uploads nobody claimed
+  expire after 30 minutes.
+- `Terminal`: Ctrl+F6 and Ctrl+Shift+F6 leave the terminal by keyboard.
+
+Fixed:
+
+- Typing in a large `BlockEditor` no longer sends the whole document back (was about 160 KB a key at 2,000
+  blocks).
+- `MarkdownEditor` live mode: the arrows reach the fence line of a code block, and Select all includes the first
+  marker.
+- `CodeEditor` hooks accept a bound method of a list item.
+- Numeric column headers align with their cells.
+- `--dev` reloads the main script through `importlib`.
+
 ## 0.0.38 (2026-12-21)
 
 Breaking:

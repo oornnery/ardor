@@ -147,7 +147,7 @@ through the same queue, so the state is never written by two threads at once.
 
 ## Components
 
-All of them come from `from ardor import ...` (284 names).
+All of them come from `from ardor import ...` (314 names).
 
 | Group | Components |
 |---|---|
@@ -164,7 +164,7 @@ All of them come from `from ardor import ...` (284 names).
 | Extras | `QRCode` (drawn in Python as SVG; `wifi_qr`), `Banner` (notice strip with close), `Fieldset` (group of fields with a legend; `disabled=` turns the children off), `DescriptionList` (label and value pairs), `RelativeTime` ("3 min ago", computed in Python), `FileDrop` (area that opens the file dialog on click and accepts a dropped file; native only), `FileUpload` (dashed drop-or-choose area, file list, `accept=`, `max_size=`, `multiple=`), `TransferList` (two lists with check, search and move), `Kanban` + `KanbanColumn`/`KanbanCard`/`KanbanMove` (cards dragged between columns, by mouse or keyboard), `Tour` + `TourStep` (step by step that cuts out the element and puts a bubble beside it), `TimePicker` (time typed or in scrollable columns; `step=`, `min=`/`max=`, `hour12=`, `seconds=`; stores `datetime.time`), `Input(mask=)` (`"000.000.000-00"` or `cpf`, `cnpj`, `phone`, `cep`, `date`) with `unmask()`, `Diff` (unified or side-by-side code diff, computed with `difflib`), `AvatarGroup` (overlapping avatars with "+N"), `TreeTable` + `TreeRow` (table with tree rows: indent and arrow in the first column, tree grid keyboard) |
 | Groups | `ButtonGroup` (joined buttons), `InputGroup` (field with icon, text, button or `Kbd` on the same border), `Item` + `ItemGroup` (row with media, title, description and actions), `SidePanel` (one panel resized by its inner edge), `Resizable` (N panels with draggable dividers) |
 | Charts | `Sparkline`, `LineChart`, `AreaChart`, `BarChart` (`horizontal=`, `stacked=`), `PieChart` (`donut=`), `RadialChart`: SVG generated in Python, colors `--chart-1..5`, `legend=`, tooltip on mouse and keyboard |
-| Bundled JS libs | `Mermaid` (diagrams; the ` ```mermaid ` block of `Markdown` too), `Map` + `Marker` (Leaflet with OpenStreetMap, click on the map and on markers), `Terminal` (xterm.js; `terminal_write` streams output past the state), `CodeEditor` (CodeMirror 6 with 15 languages, diagnostics, go to line and hover, completion and definition hooks) |
+| Bundled JS libs | `Mermaid` (diagrams; the ` ```mermaid ` block of `Markdown` too), `Map` + `Marker` (Leaflet with OpenStreetMap, click on the map and on markers), `Terminal` (xterm.js; `terminal_write` streams output past the state), `CodeEditor` (CodeMirror 6 with 15 languages, diagnostics, go to line and hover, completion and definition hooks), `PdfView` (pdf.js: pages, zoom, search, text selection and highlights) |
 | Your own | `Html` (t-strings), `Element`, `JsComponent` |
 
 Every field accepts `info="..."`, which puts an ⓘ with the hint beside the label; `Switch(..., description=)` becomes
@@ -181,12 +181,12 @@ shortcut="ctrl+o"), MenuSeparator()])])`; the `shortcut` becomes an app shortcut
 
 Effects beyond the dialogs: `open_path(path)` and `reveal_path(path)` hand a file or its folder to the system,
 `focus_window()` brings the window forward, `window("hide")` and `window("show")` hide and show it,
-`media_url(path)` gives a page a local file from the folders in `App(media=[...])`, and `keep_open()` inside `App(on_close=)` cancels closing.
+`media_url(path)` gives a page a local file from the folders in `App(media=[...])`, `notify(title, text)` shows a system notification (`App(tray=Tray(...))` adds a tray icon on Linux), `export_chart(key)` saves a chart as PNG or SVG, `set_locale(locale)` switches language and formats, and `keep_open()` inside `App(on_close=)` cancels closing.
 `CommandPalette(on_query=, on_submit=)` sends the typed text to Python; `Scroll(on_scroll=)` and
 `Log(on_scroll=)` receive a `ScrollEvent`; `App(toast_position=)` moves the toasts.
 
-Mermaid, Leaflet, xterm.js and CodeMirror ship inside the package (`src/ardor/libs/`) and load only when their
-component appears on screen. xterm.js adds about 72 KB to the wheel and CodeMirror about 326 KB. There is nothing extra to install. The map fetches its images from OpenStreetMap over the network.
+Mermaid, Leaflet, xterm.js, CodeMirror and pdf.js ship inside the package (`src/ardor/libs/`) and load only when their
+component appears on screen. xterm.js adds about 72 KB to the wheel, CodeMirror about 326 KB and pdf.js about 520 KB. There is nothing extra to install. The map fetches its images from OpenStreetMap over the network.
 
 ## Pages
 
@@ -366,18 +366,20 @@ The full design, with the heavy alternatives and the prototype measurements, is 
 
 ## Project status
 
-Version 0.0.38. On PyPI the package is called `pyardor` (`pip install 'pyardor[qt]'`); the import is `ardor`. History by version in [`CHANGELOG.md`](CHANGELOG.md).
+Version 0.0.39. On PyPI the package is called `pyardor` (`pip install 'pyardor[qt]'`); the import is `ardor`. History by version in [`CHANGELOG.md`](CHANGELOG.md).
 
 ### What exists
 
 - **Core**: `State` with draft, view with `yield`/`with`, diff by key, `lazy()`, sync and
   `async` handlers, `background()`, `every()` and the effects listed in [How it works](#how-it-works).
-- **249 public names**: all the components of the design's MVP and v1 phases and much of the "later" phase
+- **314 public names**: all the components of the design's MVP and v1 phases and much of the "later" phase
   (Calendar, DatePicker, Drawer, HoverCard, Menubar, Carousel, Tree, Log, charts), plus pieces the
   design left for the future, such as `SortableList`.
 - **Notes and databases**: a block editor and a Markdown editor, outline, backlinks and a link graph, page header with
-  properties, and `DataView` (table, board, list, gallery, calendar) with relations, rollups and formulas; `Gantt`,
+  properties, and `DataView` (table, board, list, gallery, calendar, timeline, form, chart) with relations, rollups and formulas; `Gantt`,
   `EventCalendar` and `Workspace`. See the "Notes and databases" row in [Components](#components).
+- **Language and formats**: `App(locale="pt-BR", labels={...})` with `Locale`, `format_number`, `format_money`,
+  `format_date` and `parse_number`; every text of the library comes from one catalogue (English and pt-BR ship).
 - **Two modes**: native window (pywebview, no port) and browser (`--web`), with the same app code.
 - **Desktop**: several windows on the same state (`App(windows=...)`, `open_window`), frameless window
   (`App(frameless=True)` + `TitleBar`), native menu with shortcuts, file dialogs, window control (`window()`), confirm on close, app
@@ -388,7 +390,7 @@ Version 0.0.38. On PyPI the package is called `pyardor` (`pip install 'pyardor[q
 - **Theme**: light, dark and system; own tokens; live `Appearance`; compact mode; Geist.
 - **Escape hatches**: `Html`, `Element`, `JsComponent`, `css=`/`js=` with the user CSS in
   `@layer user`.
-- **Tests**: `Tester` without a window, 1877 tests in the default run and 37 in the native window (headless by default), which also measure fast typing
+- **Tests**: `Tester` without a window, 2420 tests in the default run and 49 in the native window (headless by default), which also measure fast typing
   (30 keys in a row, correct text and cursor, no late echo), memory (2000 clicks: +94 KB in Python,
   stable DOM) and
   latency.
