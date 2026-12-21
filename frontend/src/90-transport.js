@@ -27,6 +27,16 @@ function webTransport() {
         UI.toast({ text: "Could not send the change", tone: "destructive" }),
       ),
     rows: (id, start, end) => post("/api/rows", { id, start, end }),
+    /** One step of `read=True` (uploads.py): JSON, or the bytes of a chunk. The answer carries the error text. */
+    upload: async (step, body) => {
+      const bytes = body instanceof Blob;
+      const r = await fetch(`/api/upload/${step}`, {
+        method: "POST",
+        headers: { "Content-Type": bytes ? "application/octet-stream" : "application/json", "X-Ardor-Token": token },
+        body: bytes ? body : JSON.stringify(body),
+      }).catch(() => null);
+      return { ok: !!r?.ok, ...(await r?.json().catch(() => ({}))) };
+    },
     start() {
       const stream = new EventSource(`/api/stream?token=${encodeURIComponent(token)}`);
       stream.onmessage = (ev) => UI.receive(JSON.parse(ev.data));

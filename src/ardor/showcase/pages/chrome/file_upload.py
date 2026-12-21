@@ -9,6 +9,7 @@ from ...registry import docs
 from .state import ChromeState
 
 IMAGE_LIMIT = 2 * 1024 * 1024
+READ_LIMIT = 1_000_000
 
 
 def upload_basic(s):
@@ -35,6 +36,19 @@ def upload_limits(s):
     )
 
 
+def upload_read(s):
+    with Column(gap=2):
+        yield FileUpload(
+            on_files=ChromeState.summarize,
+            multiple=True,
+            read=True,
+            max_read=READ_LIMIT,
+            title="Drop text files to read them",
+        )
+        for line in s.chrome.summary:
+            yield Text(line, mono=True, size="sm")
+
+
 def upload_disabled(s):
     yield FileUpload((("contract.pdf", 120_000),), on_files=ChromeState.add, disabled=True)
 
@@ -44,7 +58,7 @@ def file_upload(s):
     yield page(
         "FileUpload",
         "A dashed area to drop or pick files, with the list of the chosen ones. In native mode a dropped file "
-        "arrives with its real path; on the web, only name, size and type.",
+        "arrives with its real path; on the web, only name, size and type, unless `read=True`.",
         demo(
             upload_basic,
             "Several files",
@@ -52,6 +66,12 @@ def file_upload(s):
             width=28,
         ),
         demo(upload_limits, "Type and size", "`accept` and `max_size` reject the rest with a notice.", width=28),
+        demo(
+            upload_read,
+            "Read the file",
+            "`read=True`: the handler gets a real `path` in the browser too; the page uploads the file first.",
+            width=28,
+        ),
         demo(upload_disabled, "Disabled", width=28),
         props={
             "files": "The list the state holds: names, `(name, bytes)` or the dicts from `on_files`.",
@@ -60,6 +80,10 @@ def file_upload(s):
             "multiple": "Accepts several files at once.",
             "accept": "Extensions or types, as in `<input>`: `.png`, `image/*`, `image/png`.",
             "max_size": "Maximum size of each file, in bytes.",
+            "read": "Under `--web`, upload each file to a temp folder so `on_files` gets a `path` as in native mode. "
+            "Clicking opens the browser's picker.",
+            "max_read": "With `read`, the biggest file accepted, in bytes (5 MB by default). A session keeps at most "
+            "500 MB.",
             "title": "Main text of the area.",
             "description": "Supporting text; by default it sums up `accept` and `max_size`.",
             "disabled": "Turns the area and the list off.",

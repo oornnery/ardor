@@ -30,6 +30,7 @@ from urllib.parse import parse_qs, urlencode, urlparse
 
 from .. import media, reload, vendor
 from ..session import Session
+from ..uploads import UploadError, Uploads
 
 if TYPE_CHECKING:
     from ..app import App
@@ -68,6 +69,7 @@ class WebTransport:
     def __init__(self, token: str | None = None) -> None:
         self.outbox: queue.Queue[dict[str, Any] | None] = queue.Queue()
         self.server: ThreadingHTTPServer | None = None
+        self.uploads = Uploads()  # the files `read=True` components receive; removed when the run ends
         self.token = token or secrets.token_urlsafe(
             24
         )  # `media_url` puts it in the URL: a media tag cannot send headers
@@ -153,12 +155,24 @@ def _handler(session: Session, transport: WebTransport, token: str) -> type[Base
             if not 0 <= length <= MAX_BODY:
                 self._json(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"error": "too large"})
                 return
+            raw = self.rfile.read(length)
+            url = urlparse(self.path)
+            if url.path.startswith("/api/upload/"):
+                self._upload(url.path.removeprefix("/api/upload/"), parse_qs(url.query), raw)
+                return
             try:
-                body = json.loads(self.rfile.read(length) or b"{}")
+                body = json.loads(raw or b"{}")
             except ValueError:
                 self._json(HTTPStatus.BAD_REQUEST, {"error": "json"})
                 return
-            self._json(HTTPStatus.OK, self._api(urlparse(self.path).path, body))
+            self._json(HTTPStatus.OK, self._api(url.path, body))
+
+        def _upload(self, step: str, query: dict[str, list[str]], raw: bytes) -> None:
+            """`read=True` on a file component: the page sends the file in steps (see `uploads.py`)."""
+            try:
+                self._json(HTTPStatus.OK, transport.uploads.handle(step, query, raw, session))
+            except UploadError as exc:
+                self._json(exc.status, {"error": str(exc)})
 
         def _api(self, path: str, body: dict[str, Any]) -> Any:
             if path == "/api/ready":
@@ -289,5 +303,6 @@ def run_web(app: App[Any], *, port: int = 0, smoke: float | None = None, headles
     finally:
         server.server_close()
         session.stop()
+        transport.uploads.close()
         time.sleep(0.05)
     return session.state

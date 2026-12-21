@@ -9,6 +9,7 @@ from typing import Any
 from ..effects import deliver, open_file, toast
 from ..icons import icon_svg
 from ..tree import Node, bind
+from ..uploads import MAX_READ, read_props
 from ._validate import _choice_cleaner, _options, _values
 from .chat import _clean_files, _clean_index, _clean_name, _file_info, _size_text
 from .extras import _accepted
@@ -72,6 +73,11 @@ class FileUpload(Node):
     `"path"` when it came from the dialog or a drag in native mode, the same path as `ChatInput`); only what
     passed the rules arrives: name without `/`, `\\` or `..`, type in `accept` (as in `<input>`: extension, `image/*`),
     up to `max_size` bytes. The rest becomes a notice. `on_remove(state, index)` binds the × of each row.
+
+    Under `--web` the page cannot tell a path. With `read=True` it sends each file (up to `max_read` bytes, at most
+    `MAX_SESSION_BYTES` per session, see `uploads.py`) to a temp folder, and `on_files` gets a real `"path"` as in
+    native mode; the same handler works in both. Clicking opens the browser's picker. The files stay until the app
+    ends. Without `read` nothing changes.
     """
 
     kind = "file-upload"
@@ -88,6 +94,8 @@ class FileUpload(Node):
         title: str = "Drop files here",
         description: str | None = None,
         disabled: bool | None = None,
+        read: bool = False,
+        max_read: int = MAX_READ,
         **props: Any,
     ) -> None:
         types = tuple(a.lower() for a in accept)
@@ -103,6 +111,7 @@ class FileUpload(Node):
             removable=bool(on_remove) or None,
             upload_icon=icon_svg("upload"),
             file_icon=icon_svg("file"),
+            **read_props("FileUpload", read, max_read, accept=",".join(types), multiple=multiple),
             **props,
         )
         if on_files:

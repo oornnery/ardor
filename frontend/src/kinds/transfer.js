@@ -56,7 +56,9 @@ function uploadWireDrop(el) {
     if (!carries(ev)) return;
     ev.preventDefault();
     el.toggleAttribute("data-over", false);
-    if (!DROP_NATIVE && !el._node.p.disabled) UI.emit(el._node.id, "files", uploadFiles(ev.dataTransfer.files));
+    if (DROP_NATIVE || el._node.p.disabled) return;
+    if (UI.webRead.on(el)) UI.webRead.send(el, [...ev.dataTransfer.files]);
+    else UI.emit(el._node.id, "files", uploadFiles(ev.dataTransfer.files));
   });
 }
 
@@ -71,7 +73,11 @@ UI.kind("file-upload", {
     el._pick = UI.h("button", "ui-button outline sm", "Choose");
     el._pick.type = "button";
     zone.append(el._icon, el._title, el._desc, el._pick);
-    zone.addEventListener("click", () => !el._node.p.disabled && UI.emit(el._node.id, "pick"));
+    zone.addEventListener("click", () => {
+      if (el._node.p.disabled) return;
+      if (UI.webRead.on(el)) UI.webRead.pick(el);
+      else UI.emit(el._node.id, "pick");
+    });
     el._list = UI.h("ul", "ui-file-upload-list");
     el.append(zone, el._list);
     uploadPaint(el, node.p);
