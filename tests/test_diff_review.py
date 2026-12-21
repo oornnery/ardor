@@ -163,10 +163,13 @@ def test_only_the_accepted_hunk_is_applied():
     assert apply_hunks(BEFORE, AFTER, {1}) == BEFORE + "k\n"
 
 
+GAP = "1\n2\n3\n4\n"  # equal lines enough to keep two changes in separate hunks
+
+
 def test_the_first_and_the_last_line_can_change():
-    old, new = "a\nb\nc\n", "A\nb\nC\n"
-    assert apply_hunks(old, new, {0}) == "A\nb\nc\n"
-    assert apply_hunks(old, new, {1}) == "a\nb\nC\n"
+    old, new = f"a\n{GAP}c\n", f"A\n{GAP}C\n"
+    assert apply_hunks(old, new, {0}) == f"A\n{GAP}c\n"
+    assert apply_hunks(old, new, {1}) == f"a\n{GAP}C\n"
 
 
 def test_adjacent_changes_are_one_hunk():
@@ -180,8 +183,9 @@ def test_adjacent_changes_are_one_hunk():
 def test_a_line_whose_break_is_missing_gets_one_when_more_text_follows():
     assert apply_hunks("a\nb", "a\nb\nc\n", {0}) == "a\nb\nc\n"
     assert apply_hunks("a\nb", "a\nb\nc\nd", {0}) == "a\nb\nc\nd"
-    assert apply_hunks("a\nb\nc", "a\nB\nc\nd\n", {0}) == "a\nB\nc"  # hunk 1 (d) is not accepted: c stays as it was
-    assert apply_hunks("a\nb\nc", "a\nB\nc\nd\n", {1}) == "a\nb\nc\nd\n"
+    old, new = f"a\nb\n{GAP}c", f"a\nB\n{GAP}c\nd\n"
+    assert apply_hunks(old, new, {0}) == f"a\nB\n{GAP}c"  # hunk 1 (d) is not accepted: c stays as it was
+    assert apply_hunks(old, new, {1}) == f"a\nb\n{GAP}c\nd\n"
 
 
 def test_empty_files():
@@ -193,7 +197,8 @@ def test_empty_files():
 
 
 def test_line_endings_of_the_text_kept_are_the_old_ones():
-    assert apply_hunks("a\r\nb\r\nc\r\nd\r\n", "a\nB\nc\nD\n", {0}) == "a\r\nB\nc\r\nd\r\n"
+    old, new = "a\r\nb\r\n" + GAP.replace("\n", "\r\n") + "d\r\n", f"a\nB\n{GAP}D\n"
+    assert apply_hunks(old, new, {0}) == "a\r\nB\n" + GAP.replace("\n", "\r\n") + "d\r\n"
 
 
 def test_accepting_everything_gives_the_new_text_even_when_only_the_final_break_changed():
@@ -213,3 +218,26 @@ def test_hunk_numbers_match_the_component_for_a_big_file():
     t = show(old, new, on_accept=Review.accept)
     assert len(heads(t)) == 2
     assert apply_hunks(old, new, {1}) == "".join("y\n" if i == 2000 else line for i, line in enumerate(lines))
+
+
+def test_changes_a_few_lines_apart_are_one_hunk_and_far_ones_are_two() -> None:
+    from ardor.components.diff_review import HUNK_GAP, hunks_of
+
+    old = [f"line {n}" for n in range(30)]
+    near = [*old]
+    near[5], near[5 + HUNK_GAP + 1] = "a", "b"
+    far = [*old]
+    far[5], far[5 + HUNK_GAP + 2] = "a", "b"
+    assert [(h.old_start, h.old_lines) for h in hunks_of(old, near)] == [(6, HUNK_GAP + 2)]
+    assert len(hunks_of(old, far)) == 2
+
+
+def test_apply_hunks_takes_a_joined_hunk_whole() -> None:
+    before = "".join(f"line {n}\n" for n in range(30))
+    lines = before.splitlines(True)
+    lines[5], lines[7], lines[20] = "a\n", "b\n", "c\n"
+    after = "".join(lines)
+    only_first = apply_hunks(before, after, {0}).splitlines()
+    assert (only_first[5], only_first[7], only_first[20]) == ("a", "b", "line 20")
+    assert apply_hunks(before, after, {0, 1}) == after
+    assert apply_hunks(before, after, ()) == before

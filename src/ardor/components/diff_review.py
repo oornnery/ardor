@@ -1,7 +1,7 @@
 """Diff review: the hunks, accept and reject, comments on lines, and `apply_hunks` for the outcome.
 
-A hunk is one block of changed lines (a non-equal `difflib` opcode), numbered from 0 in file order. Its indexes
-are the same in the component, in its events and in `apply_hunks`.
+A hunk is a run of changed lines, numbered from 0 in file order; changes at most `HUNK_GAP` equal lines apart are
+one hunk, as in a unified diff. Its indexes are the same in the component, in its events and in `apply_hunks`.
 """
 
 from __future__ import annotations
@@ -14,6 +14,7 @@ from typing import Any, Literal, NamedTuple
 from .markdown import render_markdown
 
 AUTOJUNK_LINES = 2_000  # above this difflib drops highly repeated lines: without it the cost is quadratic
+HUNK_GAP = 3  # equal lines between two changes that still make one hunk
 SIDES = ("old", "new")
 DECISIONS = ("accepted", "rejected")
 
@@ -56,11 +57,26 @@ def changes(old: list[str], new: list[str]) -> list[tuple[Any, int, int, int, in
     return difflib.SequenceMatcher(None, old, new, autojunk=junk).get_opcodes()
 
 
+def hunk_ids(steps: list[tuple[Any, int, int, int, int]]) -> list[int | None]:
+    """The hunk of each opcode: None for equal lines outside a hunk; a short equal run between two changes joins."""
+    out: list[int | None] = []
+    hunk = -1
+    for n, (tag, i1, i2, _, _) in enumerate(steps):
+        inner = tag == "equal" and 0 < n < len(steps) - 1 and i2 - i1 <= HUNK_GAP
+        if tag != "equal" and not (n and out[-1] is not None):
+            hunk += 1
+        out.append(hunk if tag != "equal" or inner else None)
+    return out
+
+
 def hunks_of(old: list[str], new: list[str]) -> list[DiffHunk]:
-    steps = [op for op in changes(old, new) if op[0] != "equal"]
-    return [
-        DiffHunk(n, i1 + (i2 > i1), i2 - i1, j1 + (j2 > j1), j2 - j1) for n, (_, i1, i2, j1, j2) in enumerate(steps)
-    ]
+    steps = changes(old, new)
+    spans: dict[int, list[int]] = {}
+    for (_, i1, i2, j1, j2), hunk in zip(steps, hunk_ids(steps), strict=True):
+        if hunk is not None:
+            first = spans.setdefault(hunk, [i1, i2, j1, j2])
+            first[1], first[3] = i2, j2
+    return [DiffHunk(n, i1 + (i2 > i1), i2 - i1, j1 + (j2 > j1), j2 - j1) for n, (i1, i2, j1, j2) in spans.items()]
 
 
 def header(hunk: DiffHunk) -> str:
@@ -117,18 +133,14 @@ def apply_hunks(before: str, after: str, accepted: Iterable[int]) -> str:
     `after` exactly, with nothing accepted `before`; a last line that gets more text after it gets its break."""
     old, new = before.splitlines(), after.splitlines()
     steps = changes(old, new)
-    count = sum(op[0] != "equal" for op in steps)
+    ids = hunk_ids(steps)
+    count = len({n for n in ids if n is not None})
     chosen = {_index(n, count, "accepted hunk") for n in accepted}
     if len(chosen) == count:
         return after
     keep_old, keep_new = before.splitlines(True), after.splitlines(True)
     pieces: list[str] = []
-    n = 0
-    for tag, i1, i2, j1, j2 in steps:
-        if tag == "equal":
-            pieces += keep_old[i1:i2]
-            continue
-        pieces += keep_new[j1:j2] if n in chosen else keep_old[i1:i2]
-        n += 1
+    for (tag, i1, i2, j1, j2), n in zip(steps, ids, strict=True):
+        pieces += keep_new[j1:j2] if tag != "equal" and n in chosen else keep_old[i1:i2]
     ended = [p if p.splitlines()[0] != p else p + "\n" for p in pieces[:-1]]
     return "".join(ended) + "".join(pieces[-1:])

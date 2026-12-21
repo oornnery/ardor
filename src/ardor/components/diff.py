@@ -19,6 +19,7 @@ from .diff_review import (
     decisions,
     header,
     hunk_event,
+    hunk_ids,
     hunks_of,
     line_event,
     threads,
@@ -95,12 +96,12 @@ def _collapse(rows: list[dict[str, Any]], context: int) -> list[dict[str, Any]]:
     n = len(rows)
     i = 0
     while i < n:
-        if rows[i]["k"] != "ctx" or rows[i].get("t"):  # a commented line stays visible
+        if rows[i]["k"] != "ctx" or rows[i].get("t") or rows[i].get("g") is not None:  # commented or inside a hunk
             out.append(rows[i])
             i += 1
             continue
         j = i
-        while j < n and rows[j]["k"] == "ctx" and not rows[j].get("t"):
+        while j < n and rows[j]["k"] == "ctx" and not rows[j].get("t") and rows[j].get("g") is None:
             j += 1
         head = 0 if i == 0 else context  # what stays visible before the previous change and after it
         tail = 0 if j == n else context
@@ -125,13 +126,12 @@ def _flat_rows(before: str, after: str, lang: str) -> list[dict[str, Any]]:
     old, new = before.splitlines(), after.splitlines()
     intra = len(before) + len(after) <= MAX_INTRALINE_CHARS
     rows: list[dict[str, Any]] = []
-    hunk = 0
-    for tag, i1, i2, j1, j2 in changes(old, new):
-        if tag == "equal":
-            rows += [_line("ctx", old[i1 + n], lang, i1 + n + 1, j1 + n + 1) for n in range(i2 - i1)]
+    steps = changes(old, new)
+    for (tag, i1, i2, j1, j2), hunk in zip(steps, hunk_ids(steps), strict=True):
+        if tag == "equal" or hunk is None:  # equal lines inside a hunk carry its number, so they fold with it
+            rows += [_line("ctx", old[i1 + n], lang, i1 + n + 1, j1 + n + 1, hunk=hunk) for n in range(i2 - i1)]
         else:
             rows += _replace(old[i1:i2], new[j1:j2], i1, j1, lang, intra, hunk)
-            hunk += 1
     return rows
 
 
