@@ -83,11 +83,12 @@ function blocksMd(node) {
 }
 
 // In code the browser adds an extra "\n" at the end, so the last empty line shows up: it is not part of the text.
-const blocksRead = (t, type) => (type === "code" ? t.textContent.replace(/\n$/, "") : blocksMd(t));
+const BLOCKS_RAW = ["code", "equation"]; // blocks whose text is kept as typed, not read as marks
+const blocksRead = (t, type) => (BLOCKS_RAW.includes(type) ? t.textContent.replace(/\n$/, "") : blocksMd(t));
 
 function blocksFill(t, b) {
   t.replaceChildren();
-  if (b.type === "code") t.textContent = b.text.endsWith("\n") ? `${b.text}\n` : b.text;
+  if (BLOCKS_RAW.includes(b.type)) t.textContent = b.type === "code" && b.text.endsWith("\n") ? `${b.text}\n` : b.text;
   else blocksInline(t, b.text);
   if (t.contentEditable === "false") for (const a of t.querySelectorAll("a[data-page]")) a.tabIndex = 0; // reachable by Tab
 }

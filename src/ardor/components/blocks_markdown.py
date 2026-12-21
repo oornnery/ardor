@@ -2,23 +2,28 @@
 
 Task is `- [x]`, callout is `> [!NOTE]`, a toggle is `<details>` with a `<summary>` and its blocks, a table is a GFM
 table (a table without a header gets an empty header row), an image is `![caption](src)`. Page links are `[[id]]` and
-mentions `@name`. Columns are not markdown: their blocks come out in order, so a round trip loses the columns; text
-colours and image widths are lost too.
+mentions `@name`. Columns are `<!-- columns -->`, `<!-- column -->` between the columns and `<!-- /columns -->`:
+comments that markdown shows as nothing and `markdown_to_blocks` reads back. File, audio, video and bookmark blocks
+are links, an equation is `$$ tex $$` (only the equation comes back as a block). Text colours and image widths are
+lost.
 """
 
 from __future__ import annotations
 
 import re
 from collections.abc import Iterable
-from typing import cast
+from dataclasses import replace
+from typing import Any, cast
 
 from .blocks_inline import inline_from_markdown, inline_to_markdown
-from .blocks_model import LISTS, MAX_INDENT, Block, BlockType, children, clean_blocks
+from .blocks_model import COLUMN_COUNTS, LISTS, MAX_INDENT, Block, BlockType, children, clean_blocks
 
+COLUMNS_OPEN, COLUMN_NEXT, COLUMNS_CLOSE = "<!-- columns -->", "<!-- column -->", "<!-- /columns -->"
 _PREFIX = {"h1": "# ", "h2": "## ", "h3": "### ", "bullet": "- ", "todo": "- [ ] ", "quote": "> "}
 _SEPARATOR = re.compile(r"^\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?$")
 _CELL_SPLIT = re.compile(r"(?<!\\)\|")
 _IMAGE = re.compile(r"^!\[(?P<caption>[^\][]*)\]\((?P<src>\S+)\)$")
+_EQUATION = re.compile(r"^\$\$ ?(?P<tex>[^$]+?) ?\$\$$")
 _DETAILS = re.compile(r"^<details(?P<open> open)?>$")
 _SUMMARY = re.compile(r"^<summary>(?P<title>.*)</summary>$")
 _MD_LINE = [  # (regex, type): the first that matches wins
@@ -37,6 +42,12 @@ def _table(rows: tuple[tuple[str, ...], ...], header: bool) -> str:
     return "\n".join([out[0], f"|{' --- |' * len(rows[0])}", *out[1:]])
 
 
+def _link(label: str, src: str) -> str:
+    """A file, audio, video or bookmark as a link (just the label when it has no address)."""
+    label = label.translate({ord("["): None, ord("]"): None})
+    return f"[{label}]({src})" if src else label
+
+
 def _text(b: Block, runs: dict[int, int]) -> str:
     text = b.text if b.type == "code" else inline_to_markdown(b.text)
     pad = "  " * b.indent
@@ -51,15 +62,23 @@ def _text(b: Block, runs: dict[int, int]) -> str:
         "callout": f"> [!NOTE] {text}",
         "table": _table(b.rows, b.header) if b.rows else "",
         "image": f"![{text}]({b.src})" if b.src else text,
+        "file": _link(b.name or b.src, b.src),
+        "pdf": _link(b.name or b.src, b.src),
+        "bookmark": _link(b.name or b.src, b.src),
+        "audio": _link(text or b.src, b.src),
+        "video": _link(text or b.src, b.src),
+        "equation": f"$$ {b.text} $$" if b.text else "",
     }
     if b.type in simple:
         return simple[b.type]
     return f"{pad}{'- [x] ' if b.checked else _PREFIX.get(b.type, '')}{text}"
 
 
-def _emit(kids: dict[str, list[Block]], parent: str, out: list[tuple[str, str]]) -> None:
+def _emit(kids: dict[str, list[Block]], parent: str, out: list[tuple[str, str]], col: int | None = None) -> None:
     runs: dict[int, int] = {}
     for b in kids.get(parent, ()):
+        if col is not None and b.col != col:
+            continue
         if b.type != "number":
             runs = {}
         if b.type == "toggle":
@@ -69,13 +88,18 @@ def _emit(kids: dict[str, list[Block]], parent: str, out: list[tuple[str, str]])
             _emit(kids, b.id, out)
             out.append(("toggle", "</details>"))
         elif b.type == "columns":
-            _emit(kids, b.id, out)
+            out.append(("columns", COLUMNS_OPEN))
+            for n in range(b.cols):
+                if n:
+                    out.append(("columns", COLUMN_NEXT))
+                _emit(kids, b.id, out, n)
+            out.append(("columns", COLUMNS_CLOSE))
         else:
             out.append((b.type, _text(b, runs)))
 
 
 def blocks_to_markdown(blocks: Iterable[Block]) -> str:
-    """The document as markdown (task, callout, toggle, table and image forms; the columns are lost)."""
+    """The document as markdown (task, callout, toggle, table, image and columns forms; see the module doc)."""
     pieces: list[tuple[str, str]] = []
     _emit(children(tuple(blocks)), "", pieces)
     out, prev = "", ""
@@ -105,50 +129,75 @@ def _read_table(lines: list[str], i: int, new: str, parent: str) -> tuple[Block,
     return Block(new, "table", rows=tuple(tuple(r) for r in body), header=header, parent=parent), end
 
 
+def _structure(line: str, stack: list[dict[str, Any]], out: list[Block], new: str) -> bool:
+    """A line that opens or closes a toggle or the columns: handles it (returns `True`) or leaves it to the reader."""
+    text = line.strip()
+    top = stack[-1] if stack else None
+    if text == "</details>" and top and top["kind"] == "toggle":
+        stack.pop()
+    elif text == COLUMNS_OPEN:
+        stack.append({"id": new, "kind": "columns", "col": 0, "at": len(out)})
+        out.append(Block(new, "columns", **_where(top)))
+    elif text == COLUMN_NEXT and top and top["kind"] == "columns":
+        top["col"] = min(top["col"] + 1, max(COLUMN_COUNTS) - 1)
+    elif text == COLUMNS_CLOSE and top and top["kind"] == "columns":
+        stack.pop()
+        cols = min(max(top["col"] + 1, min(COLUMN_COUNTS)), max(COLUMN_COUNTS))
+        out[top["at"]] = replace(out[top["at"]], cols=cols)
+    else:
+        return False
+    return True
+
+
+def _where(top: dict[str, Any] | None) -> dict[str, Any]:
+    """`parent` (and `col`) for a block read inside the open toggle or column `top`."""
+    if not top:
+        return {"parent": ""}
+    return {"parent": top["id"], "col": top["col"] if top["kind"] == "columns" else 0}
+
+
 def markdown_to_blocks(text: str) -> tuple[Block, ...]:
     """Read the markdown that `blocks_to_markdown` writes (and similar): one line, one block; a ``` fence becomes
-    code, a `<details>` a toggle with the blocks up to its `</details>` and a GFM table a table."""
+    code, a `<details>` a toggle with the blocks up to its `</details>`, the column comments columns and a GFM table
+    a table."""
     lines = text.replace("\r\n", "\n").split("\n")
     out: list[Block] = []
-    toggles: list[str] = []  # the open toggles
+    stack: list[dict[str, Any]] = []  # the open toggles and columns
     i = 0
     while i < len(lines):
         line, i = lines[i], i + 1
-        new, parent = f"b{len(out) + 1}", (toggles[-1] if toggles else "")
-        if not line.strip():
+        new = f"b{len(out) + 1}"
+        where = _where(stack[-1] if stack else None)
+        if not line.strip() or _structure(line, stack, out, new):
             continue
-        if line.strip() == "</details>":
-            toggles = toggles[:-1]
-        elif m := _DETAILS.match(line.strip()):
+        if m := _DETAILS.match(line.strip()):
             title = _SUMMARY.match(lines[i].strip()) if i < len(lines) else None
             i += bool(title)
             out.append(
                 Block(
-                    new,
-                    "toggle",
-                    inline_from_markdown(title["title"]) if title else "",
-                    open=bool(m["open"]),
-                    parent=parent,
+                    new, "toggle", inline_from_markdown(title["title"]) if title else "", open=bool(m["open"]), **where
                 )
             )
-            toggles.append(new)
+            stack.append({"id": new, "kind": "toggle", "col": 0, "at": len(out) - 1})
         elif line.startswith("```"):
             body = []
             while i < len(lines) and not lines[i].startswith("```"):
                 body, i = [*body, lines[i]], i + 1
-            out.append(Block(new, "code", "\n".join(body), language=line[3:].strip(), parent=parent))
+            out.append(Block(new, "code", "\n".join(body), language=line[3:].strip(), **where))
             i += 1
         elif line.lstrip().startswith("|") and i < len(lines) and _SEPARATOR.match(lines[i].strip()):
-            block, i = _read_table(lines, i - 1, new, parent)
-            out.append(block)
+            block, i = _read_table(lines, i - 1, new, where["parent"])
+            out.append(replace(block, col=where.get("col", 0)))
         else:
-            out.append(_line_block(new, line, parent))
+            out.append(replace(_line_block(new, line, where["parent"]), col=where.get("col", 0)))
     return clean_blocks(out)
 
 
 def _line_block(new: str, line: str, parent: str) -> Block:
     if re.fullmatch(r"-{3,}", line.strip()):
         return Block(new, "divider", parent=parent)
+    if m := _EQUATION.match(line.strip()):
+        return Block(new, "equation", m["tex"], parent=parent)
     if m := _IMAGE.match(line.strip()):
         try:
             return Block(new, "image", inline_from_markdown(m["caption"]), src=m["src"], parent=parent)

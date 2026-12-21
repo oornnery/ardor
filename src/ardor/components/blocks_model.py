@@ -12,7 +12,7 @@ from dataclasses import dataclass, fields
 from typing import Any, Literal
 
 from .blocks_inline import check_inline, inline_links, inline_plain
-from .content import _image_src
+from .blocks_media import check_media
 
 type BlockType = Literal[
     "paragraph",
@@ -30,6 +30,12 @@ type BlockType = Literal[
     "table",
     "image",
     "columns",
+    "file",
+    "audio",
+    "video",
+    "pdf",
+    "bookmark",
+    "equation",
 ]
 
 BLOCK_TYPES = (
@@ -48,11 +54,19 @@ BLOCK_TYPES = (
     "table",
     "image",
     "columns",
+    "file",
+    "audio",
+    "video",
+    "pdf",
+    "bookmark",
+    "equation",
 )
+MEDIA = ("image", "file", "audio", "video", "pdf", "bookmark")  # blocks that point at something through `src`
 LISTS = ("bullet", "number", "todo")
 CONTAINERS = ("toggle", "columns")
-NO_INLINE = ("code", "divider", "table", "columns")  # blocks whose `text` is not inline markdown
-MAX_BLOCKS = 500  # blocks per document
+NO_INLINE = ("code", "divider", "table", "columns", "equation")  # blocks whose `text` is not inline markdown
+NO_TEXT = ("table", "columns", "bookmark", "file", "pdf")  # blocks that have no `text` (a file shows its `name`)
+MAX_BLOCKS = 2_000  # blocks per document
 MAX_TEXT = 20_000  # characters per block
 MAX_ID = 64  # characters of the id
 MAX_INDENT = 2  # indent levels of a list item
@@ -62,8 +76,6 @@ MAX_TABLE_COLS = 8  # columns of a table
 MAX_CELL = 500  # characters of a table cell
 COLUMN_COUNTS = (2, 3, 4)  # columns of a `columns` block
 WIDTHS = (25, 50, 75, 100)  # image width presets, in percent
-MAX_IMAGE_BYTES = 1_000_000  # bytes of a pasted or dropped image
-MAX_SRC = MAX_IMAGE_BYTES * 4 // 3 + 100  # characters of an image `src` (a base64 `data:` URL of the cap fits)
 _LANGUAGE = re.compile(r"[\w+#.-]{0,32}")
 
 
@@ -76,6 +88,11 @@ class Block:
     them in `parent`, and under `columns` pick the column in `col`. `table` has `rows` of plain text cells (all rows
     the same length; the first is a header when `header`). `image` has `src` (checked like `Image`; empty shows a
     placeholder), `text` as its caption and `width` in percent (25, 50, 75 or 100).
+
+    `file` and `pdf` are cards: `name`, `size` in bytes and `src` (a path, `file:` or an address the app holds; the
+    document has no bytes). `audio` and `video` are native players (`src` as for a file; `text` is the caption).
+    `bookmark` is a link card: `src` (an http or https address), `name` as its title, `description` and `image`
+    (a preview picture); the app fills them, the library never fetches the network. `equation` keeps TeX in `text`.
     """
 
     id: str
@@ -92,6 +109,10 @@ class Block:
     header: bool = False
     src: str = ""
     width: int = 100
+    name: str = ""
+    size: int = 0
+    description: str = ""
+    image: str = ""
 
     def __post_init__(self) -> None:
         if isinstance(self.rows, list):  # a list of lists is accepted and kept as tuples
@@ -108,8 +129,12 @@ _ONLY = {  # field -> the only types that may change it from its default
     "cols": ("columns",),
     "rows": ("table",),
     "header": ("table",),
-    "src": ("image",),
+    "src": MEDIA,
     "width": ("image",),
+    "name": ("file", "pdf", "bookmark"),
+    "size": ("file", "pdf"),
+    "description": ("bookmark",),
+    "image": ("bookmark",),
 }
 
 
@@ -137,10 +162,7 @@ def _check_block(b: Block) -> None:
     if _bad_int(b.width) or b.width not in WIDTHS:
         raise ValueError(f"`width` is one of {WIDTHS}")
     _check_rows(b)
-    if not isinstance(b.src, str) or len(b.src) > MAX_SRC:
-        raise ValueError("invalid image `src`")
-    if b.src:
-        _image_src(b.src, "BlockEditor")
+    check_media(b)
 
 
 def _bad_int(value: object) -> bool:
@@ -152,7 +174,7 @@ def _check_text(b: Block) -> None:
         raise ValueError(f"invalid block text (at most {MAX_TEXT} characters)")
     if b.type != "code" and "\n" in b.text:
         raise ValueError("only the code block has several lines")
-    if b.text and b.type in ("table", "columns"):
+    if b.text and b.type in NO_TEXT:
         raise ValueError(f"a {b.type} has no `text`")
     if b.type not in NO_INLINE:
         check_inline(b.text)
@@ -180,11 +202,11 @@ def clean_blocks(data: object) -> tuple[Block, ...]:
     out = tuple(b if isinstance(b, Block) else _from_dict(b) for b in data)
     if len({b.id for b in out}) != len(out):
         raise ValueError("duplicate block ids")
-    _check_tree({b.id: b for b in out})
+    check_tree({b.id: b for b in out})
     return out
 
 
-def _check_tree(by_id: dict[str, Block]) -> None:
+def check_tree(by_id: dict[str, Block]) -> None:
     for b in by_id.values():
         parent = by_id.get(b.parent) if b.parent else None
         if b.parent and (parent is None or parent.type not in CONTAINERS):

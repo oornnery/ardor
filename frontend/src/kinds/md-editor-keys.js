@@ -146,6 +146,7 @@ function mdKey(m, ev) {
   let done = false;
   if (mod && !ev.altKey && !ev.shiftKey && MD_KEYS[ev.key.toLowerCase()]) {
     mdAct(m, MD_KEYS[ev.key.toLowerCase()]);
+    if (ev.key.toLowerCase() === "k") ev.stopPropagation(); // the link only: not the app's Ctrl+K or the palette
     done = true;
   } else if (bare && ev.key === "Enter" && !ev.shiftKey) done = mdEnter(m);
   else if (bare && ev.key === "Tab") done = mdTab(m, ev.shiftKey);

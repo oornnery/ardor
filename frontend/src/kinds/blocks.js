@@ -22,6 +22,12 @@ const BLOCK_LABELS = {
   table: "Table",
   image: "Image",
   columns: "Columns",
+  file: "File",
+  audio: "Audio",
+  video: "Video",
+  pdf: "PDF",
+  bookmark: "Bookmark",
+  equation: "Equation",
 };
 const BLOCK_LISTS = ["bullet", "number", "todo"];
 const BLOCKS_CONTAINERS = ["toggle", "columns"];
@@ -59,19 +65,28 @@ const BLOCK_FIELDS = [
   "header",
   "src",
   "width",
+  "name",
+  "size",
+  "description",
+  "image",
 ];
 const blocksKey = (list) => JSON.stringify(list.map((b) => BLOCK_FIELDS.map((k) => b[k])));
 // the fields of a block that only some types use, with their defaults and the type that owns them
 const BLOCKS_OWN = {
-  checked: "todo",
-  language: "code",
-  open: "toggle",
-  cols: "columns",
-  rows: "table",
-  header: "table",
-  src: "image",
-  width: "image",
+  checked: ["todo"],
+  language: ["code"],
+  open: ["toggle"],
+  cols: ["columns"],
+  rows: ["table"],
+  header: ["table"],
+  src: ["image", "file", "audio", "video", "pdf", "bookmark"],
+  width: ["image"],
+  name: ["file", "pdf", "bookmark"],
+  size: ["file", "pdf"],
+  description: ["bookmark"],
+  image: ["bookmark"],
 };
+const BLOCKS_ATOMS = ["image", "file", "pdf", "audio", "video", "bookmark"]; // blocks the cursor cannot type in
 const BLOCKS_DEFAULT = {
   checked: false,
   language: "",
@@ -81,6 +96,10 @@ const BLOCKS_DEFAULT = {
   header: false,
   src: "",
   width: 100,
+  name: "",
+  size: 0,
+  description: "",
+  image: "",
 };
 const blocksFrom = (list) =>
   list.map((b) => ({
@@ -98,6 +117,10 @@ const blocksFrom = (list) =>
     header: !!b.header,
     src: b.src || "",
     width: b.width || 100,
+    name: b.name || "",
+    size: b.size || 0,
+    description: b.description || "",
+    image: b.image || "",
   }));
 const blocksSig = (b) => `${b.type}|${b.indent}|${b.cols}`;
 
@@ -137,7 +160,7 @@ function blocksCommit(el, now = false) {
     el._sent = key;
     if (el._inflight.at(-1) !== key) el._inflight.push(key);
     if (el._inflight.length > BLOCKS_INFLIGHT_MAX) el._inflight.shift();
-    UI.emit(el._node.id, "change", blocksFrom(el._blocks));
+    blocksEmit(el);
   };
   if (now) send();
   else el._timer = setTimeout(send, BLOCKS_DEBOUNCE_MS);
@@ -168,7 +191,7 @@ function blocksMarker(el, b) {
 function blocksTextEl(el, b) {
   const p = el._node.p;
   const t = UI.h("div", `ui-block-text${b.type === "code" ? " ui-code" : ""}`);
-  t.contentEditable = p.readonly ? "false" : b.type === "code" ? "plaintext-only" : "true";
+  t.contentEditable = p.readonly ? "false" : BLOCKS_RAW.includes(b.type) ? "plaintext-only" : "true";
   t.setAttribute("role", "textbox");
   t.setAttribute("aria-label", BLOCK_LABELS[b.type]);
   if (b.type === "code") t.setAttribute("aria-multiline", "true");
@@ -203,9 +226,13 @@ function blocksHandles(el, root) {
   });
   const grip = UI.h("button", "ui-block-grip");
   grip.type = "button";
-  grip.setAttribute("aria-label", "Move block (drag, or use the arrows; Delete removes it)");
+  grip.setAttribute(
+    "aria-label",
+    "Block (Enter picks it and opens its menu; drag or arrows move it; Delete removes it)",
+  );
   grip.append(UI.icon(el._node.p.grip_icon, 16));
   grip.addEventListener("pointerdown", (ev) => blocksDrag(el, root, ev));
+  grip.addEventListener("click", (ev) => ev.detail === 0 && blocksGripClick(el, root, ev)); // Enter or Space on it
   grip.addEventListener("keydown", (ev) => {
     const b = el._blocks[blocksFind(el, root.dataset.id)];
     if (ev.key === "Delete" || ev.key === "Backspace") {
@@ -246,6 +273,8 @@ function blocksBuild(el, b) {
     root._focus = hr;
   } else if (b.type === "table") blocksTableBuild(el, root, b, body);
   else if (b.type === "image") blocksImageBuild(el, root, b, body);
+  else if (BLOCKS_POINTING.includes(b.type)) blocksPointBuild(el, root, b, body);
+  else if (b.type === "equation") blocksEquationBuild(el, root, b, body);
   else if (b.type !== "columns") {
     root._text = root._focus = blocksTextEl(el, b);
     body.append(root._text);
@@ -281,6 +310,8 @@ function blocksRefresh(el, dom, b) {
   blocksContainerRefresh(dom, b);
   if (b.type === "table") blocksTableRefresh(el, dom, b);
   if (b.type === "image") blocksImageRefresh(el, dom, b);
+  if (BLOCKS_POINTING.includes(b.type)) blocksPointRefresh(el, dom, b);
+  if (b.type === "equation") blocksEquationDraw(dom, b);
   blocksHighlight(el, dom, b);
 }
 
@@ -314,7 +345,8 @@ function blocksSync(el) {
   const own = el.contains(active) ? active.closest(".ui-block") : null;
   const at = own?.contains(active) && active.classList.contains("ui-block-text") ? blocksCaret(active) : null;
   const keep = new Map();
-  for (const b of el._blocks) {
+  blocksRootCheck(el);
+  for (const b of blocksShown(el)) {
     let dom = el._doms.get(b.id);
     if (!dom || dom._sig !== blocksSig(b)) dom = blocksBuild(el, b);
     else blocksRefresh(el, dom, b);
@@ -323,6 +355,7 @@ function blocksSync(el) {
   el._doms = keep;
   blocksPlaceAll(el, keep);
   blocksNumbers(el);
+  blocksSelPaint(el);
   if (own && !el.contains(document.activeElement) && keep.has(own.dataset.id)) blocksFocus(el, own.dataset.id, at);
 }
 
@@ -350,10 +383,10 @@ function blocksRetype(el, b, type, text = b.text) {
   if (more.length && blocksFull(el, more.length)) return;
   if (BLOCKS_CONTAINERS.includes(b.type) && type !== b.type) blocksPromote(el, b);
   b.type = type;
-  b.text = ["divider", "table", "columns"].includes(type) ? "" : text;
+  b.text = ["divider", "table", "columns", "file", "pdf", "bookmark"].includes(type) ? "" : text;
   if (!BLOCK_LISTS.includes(type)) b.indent = 0;
   for (const [field, owner] of Object.entries(BLOCKS_OWN))
-    if (owner !== type) b[field] = structuredClone(BLOCKS_DEFAULT[field]);
+    if (!owner.includes(type)) b[field] = structuredClone(BLOCKS_DEFAULT[field]);
   if (type === "table") Object.assign(b, { rows: Array.from({ length: 3 }, () => ["", "", ""]), header: true });
   if (type === "toggle") b.open = true;
   const added = more.map(([kind, col]) => {
@@ -385,11 +418,13 @@ function blocksInput(el, t) {
     return blocksSay(el, `Limit of ${el._node.p.max_text} characters per block reached.`);
   }
   b.text = text;
+  if (b.type === "equation") blocksEquationDraw(el._doms.get(b.id), b);
   blocksMenuCheck(el, t, b);
   blocksCommit(el);
 }
 
 function blocksPaste(el, t, ev) {
+  if (blocksClipPaste(el, t, ev)) return;
   ev.preventDefault();
   const code = t.classList.contains("ui-code");
   const raw = ev.clipboardData.getData("text/plain");
@@ -402,7 +437,7 @@ function blocksPaste(el, t, ev) {
 
 function blocksEnter(el, t, b) {
   if (b.type === "code") return blocksCodeEnter(el, t, b);
-  if (!b.text && b.type !== "paragraph" && b.type !== "image") {
+  if (!b.text && b.type !== "paragraph" && !BLOCKS_ATOMS.includes(b.type)) {
     if (!b.indent) return blocksRetype(el, b, "paragraph", "");
     b.indent -= 1;
     return blocksResync(el, b);
@@ -442,7 +477,7 @@ function blocksResync(el, b, at = 0) {
 }
 
 function blocksBackspace(el, b) {
-  if (b.type === "image") return; // the picture goes away with Delete on its handle, not by accident
+  if (BLOCKS_ATOMS.includes(b.type)) return; // the picture goes away with Delete on its handle, not by accident
   if (b.type !== "paragraph") {
     if (b.indent) b.indent -= 1;
     else {
@@ -453,7 +488,7 @@ function blocksBackspace(el, b) {
   }
   const prev = blocksNeighbor(el, b.id, -1);
   if (!prev) return;
-  if (prev.type === "table" || prev.type === "image") return blocksFocus(el, prev.id);
+  if (prev.type === "table" || BLOCKS_ATOMS.includes(prev.type)) return blocksFocus(el, prev.id);
   if (prev.type === "divider") el._blocks.splice(blocksFind(el, prev.id), 1);
   else {
     const at = blocksFocusable(el._doms.get(prev.id)).textContent.length;
@@ -512,7 +547,8 @@ function blocksFormat(el, t, b, ev) {
   const key = ev.key.toLowerCase();
   if (!(ev.ctrlKey || ev.metaKey) || ev.altKey || !["b", "i", "e", "k"].includes(key)) return false;
   ev.preventDefault();
-  if (b.type === "code") return true;
+  if (key === "k") ev.stopPropagation(); // the link prompt only: not the app's Ctrl+K or the command palette
+  if (BLOCKS_RAW.includes(b.type)) return true;
   if (key === "k") blocksLinkOpen(el, t);
   else blocksApply(el, t, key);
   return true;
@@ -534,10 +570,14 @@ function blocksKeydown(el, t, ev) {
   const plain = !ev.ctrlKey && !ev.metaKey && !ev.altKey;
   const leaving = el._leave;
   if (ev.key !== "Tab" && ev.key !== "Shift") el._leave = false;
-  if (ev.key === "Escape" && plain) {
-    el._leave = true;
-    return blocksSay(el, "Editor paused: Tab or Shift+Tab leave it.");
+  if (ev.key === "Escape" && plain) return blocksSelPick(el, b.id); // then Esc, Esc and Tab leave the editor
+  if ((ev.ctrlKey || ev.metaKey) && !ev.altKey && ev.key.toLowerCase() === "a" && blocksTextAll(t)) {
+    ev.preventDefault();
+    return blocksSelAll(el);
   }
+  const arrow = { ArrowUp: -1, ArrowDown: 1 }[ev.key];
+  if (arrow && ev.shiftKey && plain && blocksFocusEdge(t, arrow < 0) && blocksSelFromCaret(el, b, arrow))
+    return ev.preventDefault();
   if (ev.key === "Tab" && plain && leaving) {
     ev.preventDefault();
     el._leave = false;
@@ -610,13 +650,18 @@ UI.kind("block_editor", {
     const el = UI.h("div", "ui-blocks");
     const list = UI.h("div", "ui-blocks-list");
     list.setAttribute("role", "group");
-    list.setAttribute("aria-label", "Document (Esc then Tab leave the editor)");
+    list.setAttribute("aria-label", "Document (Esc, Esc, then Tab leave the editor)");
+    const crumbs = UI.h("nav", "ui-blocks-crumbs");
+    crumbs.setAttribute("aria-label", "Focused block");
+    crumbs.hidden = true;
     const tail = UI.h("div", "ui-blocks-tail");
     const live = UI.h("div", "ui-blocks-live");
     live.setAttribute("aria-live", "polite");
-    el.append(list, tail, live);
+    el.append(crumbs, list, tail, live);
     Object.assign(el, {
       _list: list,
+      _crumbs: crumbs,
+      _root: node.p.root || "",
       _live: live,
       _doms: new Map(),
       _hl: node.p.hl,
@@ -625,15 +670,23 @@ UI.kind("block_editor", {
       _leave: false,
       _timer: 0,
       _menu: null,
+      _bmenu: null,
+      _sel: new Set(),
+      _painted: new Set(),
+      _anchor: "",
+      _head: "",
       _query: { timer: 0, sent: { page: "", mention: "" } },
     });
     el._node = node; // the first draw already needs the node (the core restores it later)
     el._blocks = blocksFrom(node.p.blocks);
+    el._base = blocksBaseOf(blocksFrom(node.p.blocks)); // a copy of its own: the blocks change in place
     blocksSync(el);
+    blocksCrumbs(el);
     tail.addEventListener("click", () => blocksTailClick(el));
     el.addEventListener("focusout", (ev) => blocksFocusOut(el, ev));
     blocksBarInit(el);
     blocksPreviewWire(el);
+    if (!node.p.readonly) blocksSelWire(el);
     el.addEventListener("click", (ev) => blocksOpenPage(el, ev.target.closest?.("[data-page]")));
     el.addEventListener("keydown", (ev) => {
       if (ev.key === "Enter" && ev.target.matches?.("a[data-page]")) blocksOpenPage(el, ev.target);
@@ -652,13 +705,19 @@ UI.kind("block_editor", {
       return true;
     }
     if (prop === "previews") return true; // read when a link opens its card
+    if (prop === "root") {
+      blocksSetRoot(el, value || "", false);
+      return true;
+    }
     if (prop === "hl") {
       el._hl = value;
       for (const b of el._blocks) blocksHighlight(el, el._doms.get(b.id), b);
       return true;
     }
     if (prop !== "blocks") return false;
-    const key = blocksKey(blocksFrom(value));
+    const incoming = blocksFrom(value);
+    el._base = blocksBaseOf(incoming); // what Python holds now: the next change is told against it
+    const key = blocksKey(incoming);
     const at = el._inflight.indexOf(key);
     if (at >= 0)
       el._inflight.splice(0, at + 1); // the echo of what the page sent: nothing to repaint
@@ -679,6 +738,7 @@ function blocksOpenPage(el, link) {
 
 function blocksTailClick(el) {
   if (el._node.p.readonly) return;
+  if (el._root) return blocksAddKid(el, el._root, 0); // in a focused block the new one goes inside it
   const last = el._blocks.filter((b) => !b.parent).at(-1);
   if (last?.type !== "paragraph" || last.text) {
     if (blocksFull(el)) return;

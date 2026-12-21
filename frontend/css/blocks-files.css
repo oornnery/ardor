@@ -1,0 +1,138 @@
+/* BlockEditor: file, pdf, bookmark, audio, video and equation blocks. */
+@layer components {
+  .ui-block-mark {
+    flex: 1;
+    min-width: 0;
+    border-radius: calc(var(--radius) - 2px);
+    outline: none;
+  }
+  .ui-block-mark:focus-visible {
+    box-shadow: var(--ring-shadow);
+  }
+  .ui-block-file,
+  .ui-block-bookmark {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    width: 100%;
+    padding: 0.625rem 0.75rem;
+    border: 1px solid var(--border);
+    border-radius: calc(var(--radius) - 2px);
+    background: var(--card);
+    color: var(--card-foreground);
+    font: inherit;
+    text-align: left;
+    text-decoration: none;
+    outline: none;
+  }
+  .ui-block-file {
+    cursor: default;
+  }
+  button.ui-block-file,
+  .ui-block-bookmark {
+    cursor: pointer;
+  }
+  :is(button.ui-block-file, .ui-block-bookmark):hover {
+    background: var(--accent);
+  }
+  .ui-block-file:focus-visible,
+  .ui-block-bookmark:focus-visible {
+    box-shadow: var(--ring-shadow);
+  }
+  .ui-block-file > svg {
+    flex: none;
+    color: var(--muted-foreground);
+  }
+  .ui-block-file > svg:last-child {
+    margin-left: auto;
+  }
+  .ui-block-file-text,
+  .ui-block-bookmark-text {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    gap: 0.125rem;
+  }
+  .ui-block-file-name {
+    overflow: hidden;
+    font-size: var(--text-sm);
+    font-weight: 500;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .ui-block-file-meta {
+    overflow: hidden;
+    color: var(--muted-foreground);
+    font-size: var(--text-xs);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .ui-block-bookmark-desc {
+    display: -webkit-box;
+    overflow: hidden;
+    color: var(--muted-foreground);
+    font-size: var(--text-xs);
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+  .ui-block-bookmark-img {
+    flex: none;
+    width: 6rem;
+    height: 4rem;
+    border-radius: calc(var(--radius) - 4px);
+    object-fit: cover;
+  }
+  .ui-block-player audio {
+    display: block;
+    width: 100%;
+  }
+  .ui-block-player video {
+    display: block;
+    width: 100%;
+    max-height: 28rem;
+    border-radius: calc(var(--radius) - 2px);
+    background: var(--foreground);
+  }
+  .ui-block.t-audio .ui-block-text,
+  .ui-block.t-video .ui-block-text {
+    color: var(--muted-foreground);
+    font-size: var(--text-sm);
+    text-align: center;
+  }
+
+  /* equation */
+  .ui-block-eq {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 0.25rem;
+    min-width: 0;
+  }
+  .ui-block-eq-out {
+    padding: 0.5rem 0.75rem;
+    overflow-x: auto;
+    border-radius: calc(var(--radius) - 2px);
+    background: var(--muted);
+    font-size: 1.25em;
+    text-align: center;
+  }
+  .ui-block-radicand {
+    border-top: 1px solid currentcolor;
+    padding: 1px 2px 0;
+  }
+  .ui-block-eq-out.empty {
+    display: none;
+  }
+  .ui-block-eq-out.plain {
+    color: var(--muted-foreground);
+    font: var(--text-sm) / 1.6 var(--font-mono);
+    text-align: left;
+    white-space: pre-wrap;
+  }
+  .ui-block-text.ui-block-eq-src {
+    color: var(--muted-foreground);
+    font: var(--text-xs) / 1.6 var(--font-mono);
+    white-space: pre-wrap;
+  }
+}
