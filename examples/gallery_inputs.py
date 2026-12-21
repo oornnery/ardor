@@ -128,56 +128,68 @@ class Gallery(State):
         self.code_done = code
 
 
+def text_column(s: Gallery):
+    with Column(gap=3):
+        yield Input(s.name, label="Name", placeholder="server-01", key="name")
+        yield TextArea(s.notes, label="Notes", rows=3, auto_grow=True, key="notes")
+        yield Number(Gallery.servers, label="Servers", min=1, max=20, key="servers")
+        yield Number(Gallery.ratio, label="Ratio", min=0, max=1, step=0.05, key="ratio")
+        yield Checkbox(Gallery.enabled, "Active", key="enabled")
+        yield Checkbox(Gallery.mixed, "Partial", indeterminate=True, key="mixed")
+        yield RadioGroup(Gallery.env, [("dev", "Dev"), ("prod", "Prod")], label="Environment", key="env")
+        yield Slider(Gallery.volume, label="Volume", key="volume")
+        yield Slider(Gallery.price, label="Range", min=0, max=100, key="price")
+
+
+def choice_column():
+    with Column(gap=3):
+        yield Select(
+            Gallery.region,
+            [("north", "North"), ("south", "South"), ("east", "East")],
+            placeholder="Region",
+            label="Region",
+            key="region",
+        )
+        yield Combobox(Gallery.one, FRUITS, label="Search", placeholder="Type...", key="combo")
+        yield Combobox(Gallery.many, FRUITS, multi=True, label="Multiple", key="combo_multi")
+        yield Toggle(Gallery.bold, "Bold", icon="bold", key="bold")
+        yield ToggleGroup(
+            Gallery.align,
+            [("left", "Left"), ("center", "Center"), ("right", "Right")],
+            label="Alignment",
+            key="tgroup",
+        )
+        yield ToggleGroup(
+            Gallery.formats,
+            [("bold", "Bold", "bold"), ("italic", "Italic", "italic")],
+            multi=True,
+            label="Format",
+            key="tgroup_multi",
+        )
+        yield Tags(Gallery.tags, label="Labels", placeholder="Enter adds", key="tags")
+        yield DatePicker(Gallery.when, label="Date", key="date")
+        yield ColorPicker(Gallery.color, label="Color", key="color")
+
+
+def special_column(s: Gallery):
+    with Column(gap=3):
+        yield InputOTP(Gallery.otp, label="Code", on_complete=Gallery.otp_complete, key="otp")
+        if s.code_done:
+            yield Text(s.code_done, muted=True, size="sm", key="code")
+        yield Rating(Gallery.rating, label="Rating", key="rating")
+        with Card(pad=0, key="calendar-card"):
+            yield Calendar(Gallery.when, key="calendar")
+        with Form(on_submit=Gallery.submit, key="form"):
+            yield Button("Submit", submit=True, key="submit")
+        yield Switch(Gallery.notify, "Notifications", description="Warns when a server goes down.", key="notify")
+        yield Pagination(Gallery.page, pages=12, key="pages")
+
+
 def form_tab(s: Gallery):
     with Grid(cols=3, gap=8):
-        with Column(gap=3):
-            yield Input(s.name, label="Name", placeholder="server-01", key="name")
-            yield TextArea(s.notes, label="Notes", rows=3, auto_grow=True, key="notes")
-            yield Number(Gallery.servers, label="Servers", min=1, max=20, key="servers")
-            yield Number(Gallery.ratio, label="Ratio", min=0, max=1, step=0.05, key="ratio")
-            yield Checkbox(Gallery.enabled, "Active", key="enabled")
-            yield Checkbox(Gallery.mixed, "Partial", indeterminate=True, key="mixed")
-            yield RadioGroup(Gallery.env, [("dev", "Dev"), ("prod", "Prod")], label="Environment", key="env")
-            yield Slider(Gallery.volume, label="Volume", key="volume")
-            yield Slider(Gallery.price, label="Range", min=0, max=100, key="price")
-        with Column(gap=3):
-            yield Select(
-                Gallery.region,
-                [("north", "North"), ("south", "South"), ("east", "East")],
-                placeholder="Region",
-                label="Region",
-                key="region",
-            )
-            yield Combobox(Gallery.one, FRUITS, label="Search", placeholder="Type...", key="combo")
-            yield Combobox(Gallery.many, FRUITS, multi=True, label="Multiple", key="combo_multi")
-            yield Toggle(Gallery.bold, "Bold", icon="bold", key="bold")
-            yield ToggleGroup(
-                Gallery.align,
-                [("left", "Left"), ("center", "Center"), ("right", "Right")],
-                label="Alignment",
-                key="tgroup",
-            )
-            yield ToggleGroup(
-                Gallery.formats,
-                [("bold", "Bold", "bold"), ("italic", "Italic", "italic")],
-                multi=True,
-                label="Format",
-                key="tgroup_multi",
-            )
-            yield Tags(Gallery.tags, label="Labels", placeholder="Enter adds", key="tags")
-            yield DatePicker(Gallery.when, label="Date", key="date")
-            yield ColorPicker(Gallery.color, label="Color", key="color")
-        with Column(gap=3):
-            yield InputOTP(Gallery.otp, label="Code", on_complete=Gallery.otp_complete, key="otp")
-            if s.code_done:
-                yield Text(s.code_done, muted=True, size="sm", key="code")
-            yield Rating(Gallery.rating, label="Rating", key="rating")
-            with Card(pad=0, key="calendar-card"):
-                yield Calendar(Gallery.when, key="calendar")
-            with Form(on_submit=Gallery.submit, key="form"):
-                yield Button("Submit", submit=True, key="submit")
-            yield Switch(Gallery.notify, "Notifications", description="Warns when a server goes down.", key="notify")
-            yield Pagination(Gallery.page, pages=12, key="pages")
+        yield text_column(s)
+        yield choice_column()
+        yield special_column(s)
 
 
 def data_tab(s: Gallery):

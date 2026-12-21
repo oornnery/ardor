@@ -386,6 +386,28 @@
   .ui-breadcrumb-current {
     color: var(--foreground);
   }
+  .ui-breadcrumb-menu {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.25rem;
+    height: 1.25rem;
+    padding: 0;
+    border: 0;
+    border-radius: calc(var(--radius) - 4px);
+    background: none;
+    color: var(--muted-foreground);
+    cursor: pointer;
+  }
+  .ui-breadcrumb-menu:hover,
+  .ui-breadcrumb-menu[aria-expanded="true"] {
+    background: var(--accent);
+    color: var(--accent-foreground);
+  }
+  .ui-breadcrumb-menu:focus-visible {
+    outline: none;
+    box-shadow: var(--ring-shadow);
+  }
 
   /* AspectRatio */
   .ui-aspect {

@@ -1,0 +1,15 @@
+/* TagList: the tags as pills; the selected one is solid. */
+@layer components {
+  .ui-tag-list .ui-toggle {
+    height: 1.75rem;
+    padding: 0 0.75rem;
+    border: 1px solid var(--border);
+    border-radius: 9999px;
+    font-size: 0.8125rem;
+  }
+  .ui-tag-list .ui-toggle[aria-pressed="true"] {
+    border-color: var(--primary);
+    background: var(--primary);
+    color: var(--primary-foreground);
+  }
+}

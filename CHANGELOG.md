@@ -2,6 +2,35 @@
 
 Versions are tagged in git. Up to 0.0.4 the package was called `leve` (a provisional name).
 
+## 0.0.37 (2026-12-21)
+
+New:
+
+- `Whiteboard`: connectors (a line or arrow attaches its ends to shapes and follows them), the shape types `frame`,
+  `image` (paste or drop), `markdown`, `file` (`on_open=`) and `embed` (`Whiteboard(shapes, *children)` puts any
+  component on the board), groups (Ctrl+G), layers with lock and hide, and a layers panel. `snap_connectors(shapes)`
+  for boards written in code.
+- Whiteboard export: `shapes_to_svg`, `shapes_to_canvas` / `canvas_to_shapes` (JSON Canvas 1.0; `canvas_losses`
+  lists what the format cannot hold) and `shapes_to_png` / `shapes_to_pdf`, which need Qt (native mode on Linux)
+  and raise `RuntimeError` elsewhere.
+- `BlockEditor`: toggle, table, image and columns blocks, strikethrough and colour, page links (`[[`) and mentions
+  (`@`) with `pages=`, `mentions=`, `on_open_page=` and `previews=` (a card on hover). `block_links` and
+  `block_outline` read a document.
+- `Outline`, `Backlinks`, `backlinks`, `link_graph` and `markdown_outline`. `Markdown` headings now carry an `id`.
+- `DataView`: the same rows as table, board, list, gallery or calendar, with shared search, filter, sort and group.
+  `DataField` types `relation`, `rollup` and `formula`; a formula is a function or a text such as `hours * rate`,
+  run by a closed evaluator (`formula_error` says why a text is not valid).
+- `EventCalendar` (month and week, draggable events), `Gantt` and `Workspace` (document tabs in split panes).
+- `MarkdownEditor`: Markdown source with live, source, split and preview views.
+- `NoteHeader`, `Properties`, `EmojiPicker`, `TagList`, `SearchResults`, `text_stats`, `search_documents`,
+  `search_snippets` and `count_tags`. `Breadcrumb` items take a menu. `DataGrid(on_open=)`.
+
+Changed:
+
+- The showcase is organized in folders (`components/`, `shell/`, `data/`, one page per file) and the `admin` and
+  `projects` examples are packages: `uv run python -m examples.admin`.
+- A whiteboard image `src` that points to a local file is accepted from the page only when the board already has it.
+
 ## 0.0.36 (2026-12-20)
 
 Fixed:

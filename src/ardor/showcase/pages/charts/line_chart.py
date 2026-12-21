@@ -1,0 +1,52 @@
+"""The LineChart page."""
+
+from __future__ import annotations
+
+from ardor import LineChart, Switch
+
+from ...components import demo, page
+from ...registry import docs
+from .samples import HALF_YEAR, MONTHS, WIDE
+from .state import ChartsState
+
+SALES = {
+    "Revenue": (18, 22, 19, 27, 31, 29, 35, 38, 36, 42, 47, 52),
+    "Cost": (12, 13, 12, 15, 17, 16, 18, 19, 19, 21, 22, 24),
+}
+
+
+def line_basic(s):
+    yield LineChart(SALES, MONTHS, legend=True, smooth=s.charts.smooth, label="Revenue and cost in 2026")
+    yield Switch(ChartsState.smooth, "Smooth curves")
+
+
+def line_wide(s):
+    yield LineChart({"Revenue": SALES["Revenue"]}, MONTHS, aspect=4, label="Monthly revenue")
+
+
+def line_single(s):
+    yield LineChart({"Visits": (320, 410, 380, 520, 480, 610)}, HALF_YEAR, smooth=True, label="Visits")
+
+
+@docs("charts", "LineChart")
+def line_chart(s):
+    yield page(
+        "LineChart",
+        "One line per series, with a tooltip on hover and theme colors (`--chart-1` to `--chart-5`).",
+        demo(
+            line_basic,
+            "Default",
+            "The map goes from series name to list of values; `labels` names the X axis.",
+            width=WIDE,
+        ),
+        demo(line_wide, "Shorter", "`aspect=4` (width:height) suits a full-width card.", width=WIDE),
+        demo(line_single, "One smooth series", width=WIDE),
+        props={
+            "series": "Map of series name to list of values.",
+            "labels": "The X axis labels, one per point.",
+            "legend": "Shows the legend below.",
+            "smooth": "Smooth curves that never overshoot the values.",
+            "aspect": "Width:height ratio. Larger, shorter.",
+            "label": "Description for screen readers.",
+        },
+    )

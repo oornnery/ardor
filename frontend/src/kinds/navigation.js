@@ -73,11 +73,38 @@ UI.kind("toolbar", {
 
 // ---------------------------------------------------------------- Breadcrumb
 
+// The menu of an item (siblings, children): a chevron that opens the same panel `DropdownMenu` draws.
+function breadcrumbMenu(el, index, label, items) {
+  const trigger = UI.glyph("button", "ui-breadcrumb-menu", "down", 14);
+  trigger.type = "button";
+  trigger.setAttribute("aria-label", `${label} menu`);
+  trigger.setAttribute("aria-haspopup", "menu");
+  trigger.setAttribute("aria-expanded", "false");
+  const panel = UI.h("div", "ui-menu");
+  panel.setAttribute("popover", "auto");
+  panel.setAttribute("role", "menu");
+  panel.setAttribute("aria-label", label);
+  panel._trigger = trigger;
+  panel.id = `ui-crumb-${el._node.id}-${index}`;
+  trigger.setAttribute("aria-controls", panel.id);
+  trigger.setAttribute("popovertarget", panel.id);
+  renderMenu(panel, el, { p: { items } });
+  panel.addEventListener("toggle", (ev) => {
+    const isOpen = ev.newState === "open";
+    trigger.setAttribute("aria-expanded", String(isOpen));
+    if (!isOpen) return menuClosed(panel);
+    positionPanel(panel, trigger);
+    focusFirstItem(panel);
+  });
+  panel.addEventListener("keydown", (ev) => menuKeydown(panel, ev));
+  return [trigger, panel];
+}
+
 function renderBreadcrumb(el, p) {
   const list = el._list;
   const items = p.items || [];
   list.replaceChildren();
-  items.forEach(([label, value], index) => {
+  items.forEach(([label, value, menu], index) => {
     const li = UI.h("li", "ui-breadcrumb-item");
     if (index === items.length - 1) {
       const span = UI.h("span", "ui-breadcrumb-current", label);
@@ -89,6 +116,7 @@ function renderBreadcrumb(el, p) {
       btn.addEventListener("click", () => UI.emit(el._node.id, "click", value));
       li.append(btn);
     }
+    if (menu) li.append(...breadcrumbMenu(el, index, label, menu));
     list.append(li);
   });
 }
@@ -97,6 +125,7 @@ UI.kind("breadcrumb", {
   leaf: true,
   create(node) {
     const el = UI.h("nav", "ui-breadcrumb");
+    el._node = node;
     el.setAttribute("aria-label", node.p.label || "Breadcrumb");
     const list = UI.h("ol", "ui-breadcrumb-list");
     el.append(list);

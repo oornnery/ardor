@@ -1,0 +1,166 @@
+"""The board group state: what its demos change."""
+
+from __future__ import annotations
+
+import json
+from collections import Counter
+from collections.abc import Callable
+from dataclasses import replace
+from datetime import date, datetime
+from pathlib import Path
+from typing import NamedTuple
+
+from ardor import (
+    GanttTask,
+    KanbanCard,
+    KanbanColumn,
+    KanbanMove,
+    Shape,
+    State,
+    canvas_losses,
+    canvas_to_shapes,
+    open_file,
+    save_file,
+    shapes_to_canvas,
+    shapes_to_pdf,
+    shapes_to_png,
+    shapes_to_svg,
+    toast,
+)
+
+from .samples import CONTENT, DRAWING, FLOWCHART, MIND_MAP, PLAN, SPRINT, WIREFRAME
+
+
+class BoardState(State):
+    columns: tuple[KanbanColumn, ...] = SPRINT
+    last: str = "Drag a card, or use Space and the arrows."
+    tour: int | None = None
+    sides: int | None = None
+    done: bool = False
+    opened: KanbanCard | None = None
+    showing: bool = False
+
+    def open(self, card: KanbanCard) -> None:
+        self.opened = card
+        self.showing = True
+
+    def move(self, move: KanbanMove) -> None:
+        card, column, index = move
+        title = next(c.title for c in self.columns if c.id == column)
+        self.columns = move.apply(self.columns)
+        self.last = f"{card.title}: {title}, position {index + 1}"
+
+    def start_tour(self) -> None:
+        self.tour = 0
+
+    def start_sides(self) -> None:
+        self.sides, self.done = 0, False
+
+    def go_sides(self, index: int) -> None:
+        self.sides = index
+
+    def end_sides(self) -> None:
+        self.sides, self.done = None, True
+        toast("Tour ended")
+
+
+class GanttState(State):
+    tasks: tuple[GanttTask, ...] = PLAN
+    scale: str = "week"
+    last: str = "Drag a bar or its edges. Alt+arrows move the focused bar."
+    opened: str = ""
+
+    def change(self, task_id: str, start: date, end: date) -> None:
+        self.tasks = tuple(replace(t, start=start, end=end) if t.id == task_id else t for t in self.tasks)
+        title = next(t.title for t in self.tasks if t.id == task_id)
+        self.last = f"{title}: {start:%b %d} to {end:%b %d}"
+
+    def open(self, task_id: str) -> None:
+        self.opened = next(t.title for t in self.tasks if t.id == task_id)
+
+
+VERSIONS = 6  # saved versions kept
+
+
+class Version(NamedTuple):
+    when: str
+    shapes: tuple[Shape, ...]
+
+
+class WhiteboardState(State):
+    shapes: tuple[Shape, ...] = DRAWING
+    flow: tuple[Shape, ...] = FLOWCHART
+    mind: tuple[Shape, ...] = MIND_MAP
+    screens: tuple[Shape, ...] = WIREFRAME
+    content: tuple[Shape, ...] = CONTENT
+    count: int = 0
+    opened: str = "Double-click the file card."
+    sketch: tuple[Shape, ...] = DRAWING
+    export_board: tuple[Shape, ...] = DRAWING
+    versions: tuple[Version, ...] = ()
+
+    def clear(self) -> None:
+        self.shapes = ()
+
+    def reset(self) -> None:
+        self.shapes = DRAWING
+
+    def bump(self) -> None:
+        self.count += 1
+
+    def open_file(self, shape: Shape) -> None:
+        self.opened = f"Asked to open {shape.text}"
+
+    def save_version(self) -> None:
+        stamp = Version(datetime.now().strftime("%H:%M:%S"), self.sketch)
+        self.versions = (stamp, *self.versions)[:VERSIONS]
+
+    def restore(self, index: int) -> None:
+        self.sketch = self.versions[index].shapes
+
+    def export_svg(self) -> None:
+        save_file(WhiteboardState.write_svg, name="board.svg", types=("SVG (*.svg)",))
+
+    def export_png(self) -> None:
+        save_file(WhiteboardState.write_png, name="board.png", types=("PNG (*.png)",))
+
+    def export_pdf(self) -> None:
+        save_file(WhiteboardState.write_pdf, name="board.pdf", types=("PDF (*.pdf)",))
+
+    def export_canvas(self) -> None:
+        save_file(WhiteboardState.write_canvas, name="board.canvas", types=("JSON Canvas (*.canvas)",))
+
+    def import_canvas(self) -> None:
+        open_file(WhiteboardState.read_canvas, types=("JSON Canvas (*.canvas;*.json)",))
+
+    def write_svg(self, path: str) -> None:
+        self.write(path, lambda: shapes_to_svg(self.export_board).encode())
+
+    def write_png(self, path: str) -> None:
+        self.write(path, lambda: shapes_to_png(self.export_board))
+
+    def write_pdf(self, path: str) -> None:
+        self.write(path, lambda: shapes_to_pdf(self.export_board))
+
+    def write_canvas(self, path: str) -> None:
+        self.write(path, lambda: json.dumps(shapes_to_canvas(self.export_board), indent=2).encode())
+        lost = Counter(s.type for s in canvas_losses(self.export_board))
+        if lost:
+            toast("Left out of the canvas: " + ", ".join(f"{n} {kind}" for kind, n in lost.items()), tone="warning")
+
+    def write(self, path: str, make: Callable[[], bytes]) -> None:
+        """Writes what `make` builds and says where; the reason when it cannot (PNG and PDF need Qt)."""
+        try:
+            Path(path).write_bytes(make())
+        except (RuntimeError, OSError) as exc:
+            toast(str(exc), tone="destructive")
+        else:
+            toast(f"Saved {path}", tone="success")
+
+    def read_canvas(self, paths: tuple[str, ...]) -> None:
+        try:
+            self.export_board = canvas_to_shapes(json.loads(Path(paths[0]).read_text()))
+        except (ValueError, OSError) as exc:  # a bad JSON is a ValueError too
+            toast(f"Could not import: {exc}", tone="destructive")
+        else:
+            toast(f"Imported {len(self.export_board)} shape(s)", tone="success")

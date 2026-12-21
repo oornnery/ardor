@@ -1,30 +1,12 @@
 """The admin example: switch screens, cancel an order and add customers (invalid and valid)."""
 
-import importlib.util
-import sys
-from pathlib import Path
-
-from ardor import App
 from ardor.testing import Tester
-
-PATH = Path(__file__).resolve().parent.parent / "examples" / "admin.py"
-
-
-def load():
-    spec = importlib.util.spec_from_file_location("example_admin", PATH)
-    assert spec
-    assert spec.loader
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = module
-    spec.loader.exec_module(module)
-    return module
-
-
-admin = load()
+from examples.admin.app import build_app
+from examples.admin.data import FIRST_ORDER
 
 
 def open_app() -> Tester:
-    return Tester(App(admin.Admin(), pages=admin.PAGES, layout=admin.shell))
+    return Tester(build_app())
 
 
 def test_switch_screens_from_sidebar_and_palette():
@@ -66,7 +48,7 @@ def test_view_order_opens_sheet():
     t = open_app()
     t.click("Orders")
     t.send("orders-table", "action", [2, 0])  # "View details"
-    assert t.state.detail == admin.FIRST_ORDER + 2
+    assert t.state.detail == FIRST_ORDER + 2
     assert t.find("order-sheet").props["open"] is True
     t.close()
 

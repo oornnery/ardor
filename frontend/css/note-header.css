@@ -1,0 +1,64 @@
+/* NoteHeader: cover, big icon and a big editable title. */
+@layer components {
+  .ui-note-header {
+    width: 100%;
+  }
+  .ui-note-cover {
+    position: relative;
+    height: 11rem;
+    overflow: hidden;
+    border-radius: var(--radius);
+    background: var(--muted);
+  }
+  .ui-note-cover > .ui-image {
+    width: 100%;
+    height: 100%;
+  }
+  .ui-note-cover .ui-note-cover-actions {
+    position: absolute;
+    right: 0.75rem;
+    bottom: 0.75rem;
+    opacity: 0;
+    transition: opacity var(--duration-fast);
+  }
+  .ui-note-cover:hover .ui-note-cover-actions,
+  .ui-note-cover:focus-within .ui-note-cover-actions {
+    opacity: 1;
+  }
+  .ui-note-body {
+    position: relative; /* above the cover, which is positioned too */
+    padding: 0.5rem 0.25rem 0;
+  }
+  .ui-note-covered .ui-note-body > :first-child {
+    margin-top: -2.25rem;
+  }
+  .ui-note-icon {
+    align-self: flex-start;
+    font-size: 3rem;
+    line-height: 1.2;
+  }
+  .ui-note-icon .ui-popover-trigger {
+    width: auto;
+    height: auto;
+    padding: 0 0.125rem;
+    font-size: 3rem;
+    line-height: 1.2;
+  }
+  .ui-note-title.ui-heading,
+  .ui-note-title .ui-input {
+    font-size: 2.25rem;
+    font-weight: 700;
+    line-height: 1.2;
+    letter-spacing: -0.02em;
+  }
+  .ui-note-title .ui-input {
+    height: auto;
+    padding: 0;
+    border-color: transparent;
+    color: var(--foreground);
+  }
+  .ui-note-title .ui-input-control {
+    font: inherit;
+    letter-spacing: inherit;
+  }
+}

@@ -455,6 +455,7 @@ function gridKey(el, ev) {
   else if (ev.key === "Home") gridSetCur(el, mod ? 0 : r, 0, ev.shiftKey);
   else if (ev.key === "End") gridSetCur(el, mod ? el._rows.length : r, el._cols.length, ev.shiftKey);
   else if (ev.key === "Tab") return gridTab(el, ev.shiftKey, ev);
+  else if (ev.key === "Enter" && ev.altKey && el._node.p.openable) UI.emit(el._node.id, "open", el._rows[r].id);
   else if (ev.key === "Enter") {
     if (col.type === "checkbox" || ev.shiftKey) gridMove(el, ev.shiftKey ? -1 : 1, 0, false);
     else if (col.type === "url" && (mod || !gridCanEdit(el, col))) gridOpenLink(el, r, c);
@@ -513,21 +514,31 @@ function gridClick(el, ev) {
 function gridMenu(el, ev) {
   const cell = ev.target.closest(".ui-grid-cell");
   const rowEl = ev.target.closest(".ui-grid-row");
-  if (!rowEl || !el._node.p.deletable) return;
+  if (!rowEl || !(el._node.p.deletable || el._node.p.openable)) return;
   ev.preventDefault();
   const ids = el._checked.has(el._rows[rowEl._r].id) ? [...el._checked] : [el._rows[rowEl._r].id];
   if (cell?._c !== undefined) gridSetCur(el, cell._r, cell._c, false, false);
   const panel = UI.h("div", "ui-menu ui-grid-menu");
   panel.setAttribute("popover", "auto");
   panel.setAttribute("role", "menu");
-  const item = UI.h("button", "ui-menu-item destructive", ids.length > 1 ? `Delete ${ids.length} rows` : "Delete row");
-  item.type = "button";
-  item.setAttribute("role", "menuitem");
-  item.addEventListener("click", () => {
-    panel.hidePopover();
-    gridDelete(el, ids);
-  });
-  panel.append(item);
+  const entry = (text, cls, run) => {
+    const btn = UI.h("button", `ui-menu-item ${cls}`, text);
+    btn.type = "button";
+    btn.setAttribute("role", "menuitem");
+    btn.addEventListener("click", () => {
+      panel.hidePopover();
+      run();
+    });
+    return btn;
+  };
+  if (el._node.p.openable)
+    panel.append(entry("Open row", "", () => UI.emit(el._node.id, "open", el._rows[rowEl._r].id)));
+  if (el._node.p.deletable) {
+    panel.append(
+      entry(ids.length > 1 ? `Delete ${ids.length} rows` : "Delete row", "destructive", () => gridDelete(el, ids)),
+    );
+  }
+  const item = panel.firstChild;
   panel.addEventListener("toggle", (e) => {
     if (e.newState !== "closed") return;
     panel.remove();

@@ -1,0 +1,193 @@
+/* EventCalendar: a month or a week of days with events. */
+@layer components {
+  .ui-evcal {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    min-width: 0;
+    color: var(--foreground);
+  }
+  .ui-evcal-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem;
+  }
+  .ui-evcal-heading {
+    margin: 0 auto 0 0.5rem;
+    font-size: var(--text-base);
+    font-weight: 600;
+  }
+  .ui-evcal-views {
+    display: flex;
+    gap: 0.25rem;
+  }
+  .ui-evcal-views .ui-button[aria-pressed="true"] {
+    background: var(--accent);
+    color: var(--accent-foreground);
+  }
+  .ui-evcal-head .ui-button {
+    margin-left: 0.25rem;
+  }
+  .ui-evcal-grid {
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: calc(var(--radius) + 2px);
+  }
+  .ui-evcal-week {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    border-bottom: 1px solid var(--border);
+  }
+  .ui-evcal-week:last-child {
+    border-bottom: 0;
+  }
+  .ui-evcal-weekday {
+    padding: 0.375rem 0.5rem;
+    background: color-mix(in oklab, var(--muted) 50%, transparent);
+    color: var(--muted-foreground);
+    font-size: var(--text-xs);
+    font-weight: 500;
+  }
+  .ui-evcal-cell {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    min-width: 0;
+    min-height: 6.5rem;
+    padding: 0.25rem;
+    border-right: 1px solid var(--border);
+    transition: background-color var(--duration-fast) var(--ease-out);
+  }
+  .ui-evcal-cell:nth-child(7n) {
+    border-right: 0;
+  }
+  .ui-evcal-cell.outside {
+    background: color-mix(in oklab, var(--muted) 35%, transparent);
+    color: var(--muted-foreground);
+  }
+  .ui-evcal-cell.drop {
+    background: var(--accent);
+    outline: 2px solid var(--ring);
+    outline-offset: -2px;
+  }
+  .ui-evcal-cell:focus-visible {
+    outline: none;
+    box-shadow: inset 0 0 0 2px var(--ring);
+  }
+  .ui-evcal-grid[data-view="week"] .ui-evcal-cell {
+    min-height: 16rem;
+  }
+  .ui-evcal-num {
+    align-self: flex-start;
+    min-width: 1.5rem;
+    padding: 0 0.25rem;
+    border-radius: 999px;
+    font-size: var(--text-xs);
+    font-variant-numeric: tabular-nums;
+    line-height: 1.5rem;
+    text-align: center;
+  }
+  .ui-evcal-num.today {
+    background: var(--primary);
+    color: var(--primary-foreground);
+    font-weight: 600;
+  }
+  .ui-evcal-events {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+  .ui-evcal-event {
+    --tone: var(--primary);
+    display: flex;
+    gap: 0.375rem;
+    align-items: baseline;
+    min-width: 0;
+    padding: 0.125rem 0.375rem;
+    border: 0;
+    border-left: 3px solid var(--tone);
+    border-radius: calc(var(--radius) - 4px);
+    background: color-mix(in oklab, var(--tone) 14%, transparent);
+    color: var(--foreground);
+    font: inherit;
+    font-size: var(--text-xs);
+    text-align: left;
+    cursor: pointer;
+  }
+  .ui-evcal-event.secondary {
+    --tone: var(--muted-foreground);
+  }
+  .ui-evcal-event.outline {
+    --tone: var(--border);
+  }
+  .ui-evcal-event.success {
+    --tone: var(--success);
+  }
+  .ui-evcal-event.warning {
+    --tone: var(--warning);
+  }
+  .ui-evcal-event.destructive {
+    --tone: var(--destructive);
+  }
+  .ui-evcal-event.info {
+    --tone: var(--info);
+  }
+  .ui-evcal-event:hover {
+    background: color-mix(in oklab, var(--tone) 24%, transparent);
+  }
+  .ui-evcal-event:focus-visible {
+    outline: none;
+    box-shadow: var(--ring-shadow);
+  }
+  .ui-evcal-event[aria-roledescription] {
+    touch-action: none;
+    user-select: none;
+  }
+  .ui-evcal-event.dragging {
+    position: relative;
+    z-index: 5;
+    box-shadow: var(--shadow-md);
+    cursor: grabbing;
+    pointer-events: none;
+  }
+  .ui-evcal-time {
+    flex: none;
+    color: var(--muted-foreground);
+    font-variant-numeric: tabular-nums;
+  }
+  .ui-evcal-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .ui-evcal-more {
+    align-self: flex-start;
+    padding: 0 0.375rem;
+    border: 0;
+    border-radius: calc(var(--radius) - 4px);
+    background: transparent;
+    color: var(--muted-foreground);
+    font: inherit;
+    font-size: var(--text-xs);
+    cursor: pointer;
+  }
+  .ui-evcal-more:hover {
+    background: var(--accent);
+    color: var(--accent-foreground);
+  }
+  .ui-evcal-more:focus-visible {
+    outline: none;
+    box-shadow: var(--ring-shadow);
+  }
+  .ui-evcal-live {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}

@@ -1,30 +1,12 @@
 """The projects example: move a card, filter, create a task, change the team, approve and attach."""
 
-import importlib.util
-import sys
-from pathlib import Path
-
-from ardor import App
 from ardor.testing import Tester
-
-PATH = Path(__file__).resolve().parent.parent / "examples" / "projects.py"
-
-
-def load():
-    spec = importlib.util.spec_from_file_location("example_projects", PATH)
-    assert spec
-    assert spec.loader
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = module
-    spec.loader.exec_module(module)
-    return module
-
-
-projects = load()
+from examples.projects.app import build_app
+from examples.projects.data import TASKS
 
 
 def open_app() -> Tester:
-    return Tester(App(projects.Projects(), pages=projects.PAGES, layout=projects.shell))
+    return Tester(build_app())
 
 
 def column_of(t: Tester, task_id: str) -> str:
@@ -46,7 +28,7 @@ def test_move_while_filtered_keeps_hidden_cards():
     assert [c["id"] for col in t.find("board").props["columns"] for c in col["cards"]] == ["t6"]
     t.send("board", "move", ["t6", "todo", 0])
     assert column_of(t, "t6") == "todo"
-    assert len(t.state.tasks) == len(projects.TASKS)
+    assert len(t.state.tasks) == len(TASKS)
     t.close()
 
 

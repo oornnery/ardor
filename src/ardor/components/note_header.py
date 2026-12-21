@@ -1,0 +1,89 @@
+"""`NoteHeader`: the top of a note page: cover, big emoji icon, editable title and a slot for `Properties`."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from ..tree import Node, Text
+from ._validate import Handler
+from .content import Heading, Image
+from .emoji import EmojiPicker, check_emoji
+from .form import Button, Input
+from .layout import Column, Row
+
+__all__ = ["COVER_ACTIONS", "NoteHeader"]
+COVER_ACTIONS = ("change", "remove")  # what `on_cover` receives
+MAX_TITLE = 200  # characters of the title
+
+
+def _cover(src: str, on_cover: Handler | None) -> Node:
+    items: list[Node] = [Image(src, alt="Cover", fit="cover")]
+    if on_cover:
+        buttons = [
+            Button(label, size="sm", variant="secondary", icon=icon).on("click", on_cover, action)
+            for label, icon, action in (("Change cover", "image", "change"), ("Remove", "x", "remove"))
+        ]
+        items.append(Row(*buttons, gap=1, cls="ui-note-cover-actions"))
+    return Column(*items, gap=0, cls="ui-note-cover")
+
+
+def _icon(icon: str | None, on_icon: Handler | None) -> Node | None:
+    if on_icon:
+        if icon:
+            return EmojiPicker(icon, on_pick=on_icon, variant="ghost", size="lg", cls="ui-note-icon")
+        return EmojiPicker(
+            "", on_pick=on_icon, trigger_text="Add icon", trigger_icon="smile", variant="ghost", size="sm"
+        )
+    return Text(icon, cls="ui-note-icon") if icon else None
+
+
+class NoteHeader(Column):
+    """Top of a note page: `NoteHeader("Trip plan", Properties(...), icon="🌍", cover=URL, on_title=Note.rename)`.
+
+    The children go under the title (usually `Properties`). `cover` is an image address, checked like `Image`'s
+    `src`. `icon` is an emoji of `EmojiPicker`. The title is a text up to 200 characters.
+
+    Each handler turns one part editable; without it the part is only shown:
+
+    - `on_title(state, text)`: the title is an input.
+    - `on_icon(state, emoji)`: the icon opens an `EmojiPicker` (with no icon yet, an "Add icon" button does).
+    - `on_cover(state, action)`: "Change cover" and "Remove" buttons appear on the cover while the pointer is over it
+      or the keyboard is in it; `action` is `"change"` or `"remove"` and the app does it (a file dialog, say).
+
+    This is not `PageHeader`, the title bar with actions of an app page.
+    """
+
+    def __init__(
+        self,
+        title: str,
+        *children: Any,
+        icon: str | None = None,
+        cover: str | None = None,
+        on_title: Handler | None = None,
+        on_icon: Handler | None = None,
+        on_cover: Handler | None = None,
+        **props: Any,
+    ) -> None:
+        if not isinstance(title, str) or len(title) > MAX_TITLE:
+            raise ValueError(f"NoteHeader: the title is a text up to {MAX_TITLE} characters")
+        if icon:
+            check_emoji(icon)
+        name: Node = (
+            Input(
+                title,
+                on_change=on_title,
+                placeholder="Untitled",
+                max_length=MAX_TITLE,
+                debounce=400,
+                cls="ui-note-title",
+            )
+            if on_title
+            else Heading(title or "Untitled", level=1, cls="ui-note-title")
+        )
+        body = Column(_icon(icon, on_icon), name, *children, gap=2, cls="ui-note-body")
+        super().__init__(
+            *(c for c in (_cover(cover, on_cover) if cover else None, body) if c),
+            gap=0,
+            cls="ui-note-header" + (" ui-note-covered" if cover else ""),
+            **props,
+        )

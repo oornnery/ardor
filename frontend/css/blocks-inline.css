@@ -1,0 +1,106 @@
+/* BlockEditor: marks inside the text (colour, page link, mention) and the colour swatches of the format bar. */
+@layer components {
+  .ui-block-text s {
+    text-decoration-thickness: 1px;
+  }
+  .ui-block-tone.t-muted {
+    color: var(--muted-foreground);
+  }
+  .ui-block-tone.t-destructive {
+    color: var(--destructive);
+  }
+  .ui-block-tone.t-success {
+    color: var(--success);
+  }
+  .ui-block-tone.t-warning {
+    color: var(--warning);
+  }
+  .ui-block-tone.t-info {
+    color: var(--info);
+  }
+  .ui-block-text .ui-block-ref {
+    padding: 0 0.25rem;
+    border-radius: calc(var(--radius) - 6px);
+    background: var(--muted);
+    color: var(--foreground);
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .ui-block-text a.ui-block-ref.page {
+    text-decoration: underline dotted;
+    text-underline-offset: 3px;
+  }
+  .ui-block-text .ui-block-ref.mention {
+    background: var(--accent);
+    color: var(--accent-foreground);
+    cursor: default;
+  }
+  .ui-block-text a.ui-block-ref:focus-visible {
+    outline: none;
+    box-shadow: var(--ring-shadow);
+  }
+  .ui-blocks-bar > .ui-blocks-swatch {
+    display: none;
+    width: 1.75rem;
+    height: 1.75rem;
+    padding: 0;
+    place-content: center;
+    border: 1px solid var(--border);
+    border-radius: calc(var(--radius) - 4px);
+    background: var(--background);
+    color: var(--foreground);
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .ui-blocks-bar > .ui-blocks-swatch:focus-visible {
+    outline: none;
+    box-shadow: var(--ring-shadow);
+  }
+  .ui-blocks-bar.coloring > .ui-blocks-swatch {
+    display: inline-grid;
+  }
+  .ui-blocks-bar.coloring > button:not(.ui-blocks-swatch) {
+    display: none;
+  }
+  .ui-blocks-swatch.t-muted {
+    color: var(--muted-foreground);
+  }
+  .ui-blocks-swatch.t-destructive {
+    color: var(--destructive);
+  }
+  .ui-blocks-swatch.t-success {
+    color: var(--success);
+  }
+  .ui-blocks-swatch.t-warning {
+    color: var(--warning);
+  }
+  .ui-blocks-swatch.t-info {
+    color: var(--info);
+  }
+  .ui-blocks-bar-strike {
+    text-decoration: line-through;
+  }
+
+  /* page preview card: the HoverCard look, wider, with the Markdown of the page */
+  .ui-hovercard-content.ui-block-preview {
+    width: 20rem;
+    max-height: 16rem;
+    overflow: hidden;
+    padding: 0.75rem 1rem;
+    font-size: 0.875rem;
+    pointer-events: auto;
+  }
+  .ui-block-preview .ui-markdown :is(h1, h2, h3, h4) {
+    margin: 0.5rem 0 0.25rem;
+    padding: 0;
+    border: 0;
+    font-size: 0.9375rem;
+    line-height: 1.3;
+  }
+  .ui-block-preview .ui-markdown > :first-child {
+    margin-top: 0;
+  }
+  .ui-block-preview .ui-markdown :is(p, ul, ol) {
+    margin: 0 0 0.25rem;
+  }
+}

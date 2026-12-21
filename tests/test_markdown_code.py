@@ -103,5 +103,5 @@ def view(s: Doc):
 
 def test_nodes_update_through_app():
     t = Tester(App(Doc(), view))
-    assert "<h1>Um</h1>" in t.find("md").props["html"]
+    assert '<h1 id="md-um">Um</h1>' in t.find("md").props["html"]
     assert t.find("code").props["lang"] == "python"

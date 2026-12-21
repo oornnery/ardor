@@ -90,6 +90,39 @@ def parse(text: str, start: int) -> list[Entry]:
     return out
 
 
+# ------------------------------------------------------------------ demo
+
+
+SOURCES = ("api", "db", "worker", "auth", "cache")
+MESSAGES = {
+    "DEBUG": ("cache hit key=user:{n}", "prepared query in {n} µs"),
+    "INFO": ("GET /api/hosts 200 in {n} ms", "job {n} done", "user {n} signed in"),
+    "WARN": ("slow response: {n} ms", "queue has {n} pending items"),
+    "ERROR": ("timeout talking to db after {n} ms", "failed to write file {n}.json"),
+}
+
+
+def _demo_line() -> str:
+    level = random.choices(LEVELS, weights=(3, 10, 2, 1))[0]
+    message = random.choice(MESSAGES[level]).format(n=random.randint(1, 9999))
+    stamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    return f"{stamp} {level:<5} {random.choice(SOURCES)}: {message}\n"
+
+
+def _append_demo_lines(path: str, count: int) -> None:
+    with open(path, "a", encoding="utf-8") as fh:
+        fh.writelines(_demo_line() for _ in range(count))
+
+
+def demo_file() -> str:
+    path = Path(tempfile.gettempdir()) / "ardor-demo.log"
+    path.write_text("".join(_demo_line() for _ in range(400)), encoding="utf-8")
+    return str(path)
+
+
+# ------------------------------------------------------------------ state
+
+
 class LogView(State):
     path: str = ""
     entries: tuple[Entry, ...] = ()
@@ -209,36 +242,6 @@ class LogView(State):
     def visible(self) -> list[Entry]:
         q = self.query.casefold()
         return [e for e in self.entries if e.level in self.levels and (not q or q in e.message.casefold())]
-
-
-# ------------------------------------------------------------------ demo
-
-
-SOURCES = ("api", "db", "worker", "auth", "cache")
-MESSAGES = {
-    "DEBUG": ("cache hit key=user:{n}", "prepared query in {n} µs"),
-    "INFO": ("GET /api/hosts 200 in {n} ms", "job {n} done", "user {n} signed in"),
-    "WARN": ("slow response: {n} ms", "queue has {n} pending items"),
-    "ERROR": ("timeout talking to db after {n} ms", "failed to write file {n}.json"),
-}
-
-
-def _demo_line() -> str:
-    level = random.choices(LEVELS, weights=(3, 10, 2, 1))[0]
-    message = random.choice(MESSAGES[level]).format(n=random.randint(1, 9999))
-    stamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    return f"{stamp} {level:<5} {random.choice(SOURCES)}: {message}\n"
-
-
-def _append_demo_lines(path: str, count: int) -> None:
-    with open(path, "a", encoding="utf-8") as fh:
-        fh.writelines(_demo_line() for _ in range(count))
-
-
-def demo_file() -> str:
-    path = Path(tempfile.gettempdir()) / "ardor-demo.log"
-    path.write_text("".join(_demo_line() for _ in range(400)), encoding="utf-8")
-    return str(path)
 
 
 # ------------------------------------------------------------------ view

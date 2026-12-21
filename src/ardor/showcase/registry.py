@@ -1,6 +1,6 @@
 """The showcase registry: the groups, which components each one covers and the pages already written.
 
-A page registers with `@docs("actions", "Button")` (see `kit.py`). What has no page yet shows in the Home
+A page registers with `@docs("actions", "Button")` (see `components/page.py`). What has no page yet shows in the Home
 cards as missing; the sidebar, the search (Ctrl+K) and previous/next only list what exists.
 """
 
@@ -90,6 +90,7 @@ GROUPS: dict[str, Group] = {
                 "Fit",
                 "Scroll",
                 "Tabs",
+                "Workspace",
                 "Accordion",
                 "Collapsible",
                 "Separator",
@@ -138,21 +139,42 @@ GROUPS: dict[str, Group] = {
             "Data",
             "table",
             "Tables, lists, pagination, logs and trees.",
-            ("DataTable", "DataGrid", "Table", "List", "Pagination", "Log", "Tree", "TreeTable"),
+            (
+                "DataTable",
+                "DataGrid",
+                "DataView",
+                "EventCalendar",
+                "Table",
+                "List",
+                "Pagination",
+                "Log",
+                "Tree",
+                "TreeTable",
+            ),
         ),
         Group(
             "board",
             "Boards",
             "kanban",
             "A board of draggable cards and a guided tour over the page.",
-            ("Kanban", "Tour", "Whiteboard"),
+            ("Kanban", "Tour", "Whiteboard", "Gantt"),
         ),
         Group(
             "blocks",
             "Editor",
             "file-text",
             "Block text editor: headings, lists, tasks, quote, code and callout.",
-            ("BlockEditor",),
+            (
+                "BlockEditor",
+                "Outline",
+                "Backlinks",
+                "NoteHeader",
+                "Properties",
+                "EmojiPicker",
+                "MarkdownEditor",
+                "TagList",
+                "SearchResults",
+            ),
         ),
         Group(
             "flow",
@@ -264,9 +286,20 @@ COVERED: dict[str, str] = {
     "FlowNode": "FlowEditor", "FlowEdge": "FlowEditor", "FlowChange": "FlowEditor", "auto_layout": "FlowEditor",
     "GraphNode": "Graph",
     "GridColumn": "DataGrid", "GridEdit": "DataGrid",
+    "DataField": "DataView", "DataFilter": "DataView", "DataQuery": "DataView", "ViewSpec": "DataView",
+    "RowChange": "DataView", "formula_error": "DataView",
+    "CalendarEvent": "EventCalendar", "EventMove": "EventCalendar",
     "Block": "BlockEditor", "blocks_to_markdown": "BlockEditor", "markdown_to_blocks": "BlockEditor",
+    "block_links": "BlockEditor", "block_outline": "BlockEditor",
+    "markdown_outline": "Outline", "backlinks": "Backlinks", "link_graph": "Backlinks",
+    "Property": "Properties", "count_tags": "TagList",
+    "search_documents": "SearchResults", "search_snippets": "SearchResults", "text_stats": "StatusBar",
     "KanbanCard": "Kanban", "KanbanColumn": "Kanban", "KanbanMove": "Kanban", "TourStep": "Tour",
-    "Shape": "Whiteboard",
+    "Shape": "Whiteboard", "snap_connectors": "Whiteboard",
+    "GanttTask": "Gantt", "WorkspaceTab": "Workspace", "WorkspaceLayout": "Workspace", "WorkspacePane": "Workspace",
+    "open_doc": "Workspace", "close_doc": "Workspace", "split": "Workspace",
+    "shapes_to_svg": "Whiteboard", "shapes_to_png": "Whiteboard", "shapes_to_pdf": "Whiteboard",
+    "shapes_to_canvas": "Whiteboard", "canvas_to_shapes": "Whiteboard", "canvas_losses": "Whiteboard",
 }  # fmt: skip
 # Public names that are not components (the lib base).
 INFRA = frozenset({"App", "Menu", "State", "Field", "FieldRef", "FrozenStateError", "Node"})

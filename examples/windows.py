@@ -1,7 +1,7 @@
 """Two frameless windows sharing one state: the main one and an inspector that shows the live state.
 
-uv run python examples/windows.py
-uv run python examples/windows.py --screenshot /tmp/windows.png --size 900x600
+    uv run python examples/windows.py
+    uv run python examples/windows.py --screenshot /tmp/windows.png --size 900x600
 
 The `TitleBar` drags the window by its title and has minimize, maximize and close buttons. Closing the main
 window closes the app; closing the inspector with the X puts the button back to "Open inspector".

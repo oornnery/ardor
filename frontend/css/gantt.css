@@ -1,0 +1,218 @@
+/* Gantt: title column and time axis scroll together; the titles stay left and the axis stays on top. */
+@layer components {
+  .ui-gantt {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--background);
+    overflow: hidden;
+  }
+  .ui-gantt-scroll {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+  }
+  .ui-gantt-grid {
+    display: grid;
+    grid-template-columns: var(--gantt-label, 14rem) var(--gantt-width);
+    width: max-content;
+    min-width: 100%;
+  }
+  .ui-gantt-corner,
+  .ui-gantt-head {
+    position: sticky;
+    top: 0;
+    border-bottom: 1px solid var(--border);
+    background: var(--background);
+  }
+  .ui-gantt-corner {
+    left: 0;
+    z-index: 4;
+    display: flex;
+    align-items: flex-end;
+    height: 3.5rem;
+    box-sizing: border-box;
+    padding: 0 0.75rem 0.375rem;
+    border-right: 1px solid var(--border);
+    color: var(--muted-foreground);
+    font-size: var(--text-xs);
+    font-weight: 500;
+  }
+  .ui-gantt-head {
+    z-index: 3;
+  }
+  .ui-gantt-head-row {
+    display: flex;
+    height: 1.75rem;
+  }
+  .ui-gantt-head-row + .ui-gantt-head-row {
+    border-top: 1px solid var(--border);
+  }
+  .ui-gantt-cell {
+    flex: none;
+    box-sizing: border-box;
+    padding: 0 0.5rem;
+    border-left: 1px solid var(--border);
+    color: var(--muted-foreground);
+    font-size: var(--text-xs);
+    line-height: 1.75rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .ui-gantt-cell.day {
+    padding: 0;
+    text-align: center;
+  }
+  .ui-gantt-cell:first-child {
+    border-left: 0;
+  }
+  .ui-gantt-cell.weekend {
+    background: color-mix(in oklab, var(--muted) 70%, transparent);
+  }
+  .ui-gantt-labels {
+    position: sticky;
+    left: 0;
+    z-index: 2;
+    border-right: 1px solid var(--border);
+    background: var(--background);
+  }
+  .ui-gantt-label,
+  .ui-gantt-group {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    width: 100%;
+    height: var(--gantt-row);
+    box-sizing: border-box;
+    padding: 0 0.75rem;
+    border: 0;
+    border-bottom: 1px solid var(--border);
+    font-size: var(--text-sm);
+    white-space: nowrap;
+  }
+  .ui-gantt-label {
+    display: block;
+    line-height: calc(var(--gantt-row) - 1px);
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .ui-gantt-label.openable {
+    cursor: pointer;
+  }
+  .ui-gantt-label.openable:hover {
+    background: color-mix(in oklab, var(--muted) 50%, transparent);
+  }
+  .ui-gantt-group {
+    background: color-mix(in oklab, var(--muted) 60%, transparent);
+    color: var(--foreground);
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+  }
+  .ui-gantt-group:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: -2px;
+  }
+  .ui-gantt-group-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .ui-gantt-chart {
+    position: relative;
+    background-image: linear-gradient(to bottom, transparent calc(var(--gantt-row) - 1px), var(--border) 0);
+    background-size: 100% var(--gantt-row);
+  }
+  .ui-gantt-weekend {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    background: color-mix(in oklab, var(--muted) 70%, transparent);
+    pointer-events: none;
+  }
+  .ui-gantt-today {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    margin-left: -1px;
+    background: var(--destructive);
+    pointer-events: none;
+  }
+  .ui-gantt-arrows {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+  .ui-gantt-arrows .line {
+    fill: none;
+    stroke: var(--muted-foreground);
+    stroke-width: 1.25;
+  }
+  .ui-gantt-arrows .head {
+    fill: var(--muted-foreground);
+  }
+  .ui-gantt-bar {
+    position: absolute;
+    display: flex;
+    align-items: center;
+    box-sizing: border-box;
+    height: calc(var(--gantt-row) - 14px);
+    border: 1px solid var(--bar, var(--primary));
+    border-radius: calc(var(--radius) - 4px);
+    background: color-mix(in oklab, var(--bar, var(--primary)) 16%, var(--background));
+    color: var(--foreground);
+    overflow: hidden;
+    user-select: none;
+  }
+  .ui-gantt-bar:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: -2px;
+  }
+  .ui-gantt-bar.openable {
+    cursor: pointer;
+  }
+  .ui-gantt-bar.editable {
+    cursor: grab;
+    touch-action: none;
+  }
+  .ui-gantt-bar.dragging {
+    z-index: 2;
+    cursor: grabbing;
+    box-shadow: var(--shadow-md);
+  }
+  .ui-gantt-fill {
+    position: absolute;
+    inset: 0 auto 0 0;
+    background: color-mix(in oklab, var(--bar, var(--primary)) 45%, transparent);
+  }
+  .ui-gantt-bar-text {
+    position: relative;
+    padding: 0 0.5rem;
+    font-size: var(--text-xs);
+    font-weight: 500;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .ui-gantt-grip {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 7px;
+    cursor: ew-resize;
+  }
+  .ui-gantt-grip.start {
+    left: 0;
+  }
+  .ui-gantt-grip.end {
+    right: 0;
+  }
+  .ui-gantt-grip:hover {
+    background: color-mix(in oklab, var(--bar, var(--primary)) 40%, transparent);
+  }
+}

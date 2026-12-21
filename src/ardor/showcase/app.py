@@ -8,14 +8,15 @@ from typing import Any, Literal, cast
 
 from ardor import App, Look
 
-from . import pages  # noqa: F401 - registers the group pages
-from .kit import DemoUi
-from .pages._media import sample_folder
-from .pages.windows import INSPECTOR, inspector
+from .bindings import app_keys
+from .components import DemoUi
+from .data.media import sample_folder
+from .pages.effects.open_window import INSPECTOR, inspector
+from .pages.home import home
+from .pages.settings import settings
 from .registry import DOCS, FIXED
 from .shell import shell
-from .site import home, settings
-from .state import Showcase, app_keys
+from .state import Showcase
 
 FIXED_VIEWS = {"home": home, "settings": settings}
 OPEN_FIELDS = {"themes": "themes_open", "shortcuts": "shortcuts_open", "palette": "palette"}

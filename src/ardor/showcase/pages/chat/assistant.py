@@ -1,0 +1,109 @@
+"""The Assistant page."""
+
+from __future__ import annotations
+
+from ardor import (
+    Chat,
+    ChatInput,
+    ChatMessage,
+    ChatSources,
+    ChatSuggestions,
+    ChatThinking,
+    ChatTool,
+    ChatUsage,
+    Column,
+    Select,
+    Toggle,
+)
+
+from ...components import demo, page
+from ...registry import docs
+from .samples import BOT, COMMANDS, EFFORTS, FILES, MODELS, SOURCES
+from .state import AssistantState, Turn
+
+SUGGESTIONS = ("What is new in the chat?", "Compare @README.md with @docs/chat.md")
+BASE_USED = 4_200
+WINDOW = 200_000
+
+
+def _message(i: int, turn: Turn, last: bool, a: AssistantState):
+    text = turn.texts[turn.shown - 1]
+    done = turn.phase == "done"
+    status = ("Searching the web…" if a.web else "Reading 3 files…") if turn.phase == "run" else False
+    with ChatMessage(
+        text,
+        name=BOT,
+        avatar=True,
+        pending=status,
+        streaming=turn.phase == "write",
+        meta=turn.meta if done else (),
+        version=(turn.shown, len(turn.texts)) if last and done and len(turn.texts) > 1 else None,
+        on_version=AssistantState.switch if last and done and len(turn.texts) > 1 else None,
+        on_copy=bool(text) and done,
+        on_retry=AssistantState.retry if last and done else None,
+        on_feedback=AssistantState.rate if last and done else None,
+        feedback=turn.rating,
+        key=i,
+    ):
+        yield ChatThinking(turn.thought, pending=turn.phase == "think", duration=None if turn.phase == "think" else 2)
+        if turn.phase != "think":
+            waiting = turn.phase == "approve"
+            yield ChatTool(
+                "web_search" if a.web else "read_files",
+                status="waiting" if waiting else "running" if turn.phase == "run" else "done",
+                input={"query": "ardor chat features", "max_results": 3},
+                output={"results": len(SOURCES)} if turn.phase in ("write", "done") and turn.allowed else None,
+                on_approve=AssistantState.allow if waiting else None,
+                on_deny=AssistantState.deny if waiting else None,
+            )
+        if done and turn.allowed:
+            yield ChatSources(*SOURCES)
+
+
+def assistant(s):
+    a = s.assistant
+    used = BASE_USED + sum(t.tokens for t in a.turns)
+    files = [f for f in FILES if a.query.lower() in f[0].lower()]
+    with Column(gap=3, width="100%"):
+        with Chat(height=110, width="100%", empty="Ask the assistant"):
+            if not a.turns:
+                yield ChatSuggestions(*SUGGESTIONS, on_pick=AssistantState.ask)
+            for i, turn in enumerate(a.turns):
+                if turn.role == "assistant":
+                    yield from _message(i, turn, i == len(a.turns) - 1, a)
+                else:
+                    edits = AssistantState.edit if turn.role == "user" and i == len(a.turns) - 2 else None
+                    yield ChatMessage(turn.texts[0], role=turn.role, attachments=turn.files, on_edit=edits, key=i)
+        yield ChatInput(
+            a.composer,
+            Select(AssistantState.model, MODELS, size="sm"),
+            Select(AssistantState.effort, EFFORTS, size="sm"),
+            Toggle(AssistantState.web, "Search", icon="globe"),
+            ChatUsage(used, WINDOW),
+            on_submit=AssistantState.ask,
+            loading=a.working,
+            on_stop=AssistantState.halt,
+            commands=COMMANDS,
+            mentions=files,
+            on_command=AssistantState.command,
+            on_mention_query=AssistantState.search_files,
+            placeholder="Ask anything. / for commands, @ for files",
+        )
+
+
+@docs("chat", "Assistant")
+def chat_assistant_page(s):
+    yield page(
+        "Assistant",
+        "Every LLM chat piece working together on a fake model: pickers, `/` and `@`, the context ring, a status, "
+        "a tool that asks for approval, streaming with a caret, sources, meta and answer versions.",
+        demo(
+            assistant,
+            "A whole assistant",
+            "Send a message: it thinks, asks to use a tool (Allow or Deny), then streams the answer. Change the model "
+            "or effort and the meta line changes. Try `/clear`, `/model`, `@README.md`, retry for a second version, "
+            "and edit your last message.",
+            width=52,
+        ),
+        also=("ChatInput", "ChatMessage", "ChatSources", "ChatUsage"),
+    )

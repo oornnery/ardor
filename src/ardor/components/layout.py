@@ -9,7 +9,7 @@ Props common to every component (the renderer applies them on its own):
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal
 
@@ -18,6 +18,7 @@ from ..icons import icon_svg
 from ..tree import UNSET, Node, bind
 from ._validate import _clean_choice, _clean_number
 from .markdown import inline_html
+from .overlay import _bind_items, _menu_data
 
 type Handler = Callable[..., Any]
 
@@ -467,22 +468,31 @@ class Breadcrumb(Node):
     """Page path: `items=[(label, value)]`. The click sends the value to `on_click`.
 
     With `to=True`, the values are `App(pages=...)` pages and the click navigates on its own.
+
+    An item may carry a menu as a third element, `(label, value, [MenuItem(...)])` (the sibling or child pages, say):
+    a chevron after the label opens it as a `DropdownMenu` does, and each `MenuItem` has its own handler (or `to=`).
     """
 
     kind = "breadcrumb"
 
     def __init__(
         self,
-        items: Iterable[tuple[str, Any]] = (),
+        items: Iterable[Sequence[Any]] = (),
         *,
         on_click: Handler | None = None,
         to: bool = False,
         label: str = "Breadcrumb",
         **props: Any,
     ) -> None:
-        entries = [[str(text), value] for text, value in items]
+        rows = list(items)
+        entries = [[str(row[0]), row[1]] for row in rows]
+        menus = {n: tuple(row[2]) for n, row in enumerate(rows) if len(row) > 2 and row[2]}
+        for n, menu in menus.items():
+            entries[n].append(_menu_data(menu, f"{n}:"))
         super().__init__(items=entries, label=label, **props)
         self.on("click", go if to else on_click)
+        for n, menu in menus.items():
+            _bind_items(self, menu, prefix=f"item:{n}")
 
 
 @dataclass(frozen=True, slots=True)

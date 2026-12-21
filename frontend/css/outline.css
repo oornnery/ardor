@@ -1,0 +1,46 @@
+/* Outline: table of contents (scroll spy marks the current heading with aria-current). */
+@layer components {
+  .ui-outline {
+    min-width: 0;
+    font-size: 0.875rem;
+  }
+  .ui-outline-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.0625rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    border-inline-start: 1px solid var(--border);
+  }
+  .ui-outline-item {
+    display: block;
+    width: 100%;
+    margin-inline-start: -1px;
+    padding-block: 0.25rem;
+    padding-inline-end: 0.5rem;
+    border: 0;
+    border-inline-start: 1px solid transparent;
+    background: none;
+    color: var(--muted-foreground);
+    font: inherit;
+    text-align: start;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: color 0.15s;
+  }
+  .ui-outline-item:hover {
+    color: var(--foreground);
+  }
+  .ui-outline-item[aria-current] {
+    border-inline-start-color: var(--foreground);
+    color: var(--foreground);
+    font-weight: 500;
+  }
+  .ui-outline-item:focus-visible {
+    outline: none;
+    box-shadow: var(--ring-shadow);
+  }
+}

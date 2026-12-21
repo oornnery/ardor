@@ -255,9 +255,10 @@ class DataGrid(Node):
     does not write (or the page sent an invalid value, which raises `ValueError`), the cell goes back to the previous
     value.
     `on_add(state)` binds the "+ New" row; `on_delete(state, ids)` receives the ids of the ticked rows (Delete, or the
-    row menu); `on_columns(state, order)` receives `((key, width), ...)` after dragging or resizing
-    a column. Spreadsheet keyboard: arrows, Tab, Enter, F2, Esc, Delete, Space (checkbox), Shift+arrows (range),
-    Ctrl+C and Ctrl+V (TSV, pasted as a single `GridEdit`). On the header (up arrow): Alt+←/→ moves the column and
+    row menu); `on_columns(state, order)` receives `((key, width), ...)` after dragging or resizing a column;
+    `on_open(state, id)` receives the id of a row opened from the row menu (right click) or with Alt+Enter.
+    Spreadsheet keyboard: arrows, Tab, Enter, F2, Esc, Delete, Space (checkbox), Shift+arrows (range), Ctrl+C and
+    Ctrl+V (TSV, pasted as a single `GridEdit`). On the header (up arrow): Alt+←/→ moves the column and
     Alt+Shift+←/→ changes the width. `url` column: Ctrl+click (or Enter, if not editable) opens the link. An initial
     value that does not fit the column type raises `ValueError`. Without `on_edit` the grid is read-only.
     """
@@ -273,6 +274,7 @@ class DataGrid(Node):
         on_add: Handler | None = None,
         on_delete: Handler | None = None,
         on_columns: Handler | None = None,
+        on_open: Handler | None = None,
         label: str | None = None,
         **props: Any,
     ) -> None:
@@ -290,6 +292,7 @@ class DataGrid(Node):
             editable=True if on_edit else None,
             addable=True if on_add else None,
             deletable=True if on_delete else None,
+            openable=True if on_open else None,
             add_icon=icon_svg("plus") if on_add else None,
             calendar_icon=icon_svg("calendar") if any(c.type == "date" for c in cols.values()) else None,
             label=label,
@@ -299,3 +302,4 @@ class DataGrid(Node):
         self.on("add", on_add, clean=lambda d: None)
         self.on("delete", on_delete, clean=lambda d: _clean_ids(d, by_id))
         self.on("columns", on_columns, clean=lambda d: _clean_layout(d, cols))
+        self.on("open", on_open, clean=lambda d: _clean_ids([d], by_id)[0])

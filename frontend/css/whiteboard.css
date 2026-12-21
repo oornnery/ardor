@@ -202,8 +202,7 @@
     bottom: 0.75rem;
     left: 0.75rem;
   }
-  .ui-wb-readonly .ui-wb-tools,
-  .ui-wb-readonly .ui-wb-colors {
+  .ui-wb-readonly :is(.ui-wb-tools, .ui-wb-colors, .ui-wb-arrange) {
     display: none;
   }
   .ui-wb-sep {
@@ -293,5 +292,8 @@
   .ui-wb-ta.ui-wb-ta-plain {
     padding: 0;
     text-align: left;
+  }
+  .ui-wb-ta.ui-wb-ta-plain.ui-wb-ta-box {
+    padding: 8px 12px;
   }
 }

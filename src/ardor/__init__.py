@@ -4,7 +4,14 @@
 """
 
 from .app import App, JsComponent, Menu
-from .components.blocks import Block, BlockEditor, blocks_to_markdown, markdown_to_blocks
+from .components.blocks import (
+    Block,
+    BlockEditor,
+    block_links,
+    block_outline,
+    blocks_to_markdown,
+    markdown_to_blocks,
+)
 from .components.board import Kanban, KanbanCard, KanbanColumn, KanbanMove, Tour, TourStep
 from .components.charts import AreaChart, BarChart, LineChart, PieChart, RadialChart, Sparkline
 from .components.chat import Chat, ChatInput, ChatMessage, ChatSuggestions, ChatThinking, ChatTool
@@ -35,8 +42,16 @@ from .components.content import (
 )
 from .components.data import List, Log, Pagination, Table, TableColumn, Tree, TreeItem
 from .components.datatable import DataTable, TableState
+from .components.dataview import DataView
+from .components.dataview_fields import DataField
+from .components.dataview_formula import formula_error
+from .components.dataview_query import DataFilter, DataQuery
+from .components.dataview_records import RowChange
+from .components.dataview_views import ViewSpec
 from .components.diff import Diff
 from .components.embeds import Map, Marker, Mermaid
+from .components.emoji import EmojiPicker
+from .components.event_calendar import CalendarEvent, EventCalendar, EventMove
 from .components.extras import Banner, DescriptionList, Fieldset, FileDrop, RelativeTime
 from .components.flow import FlowChange, FlowEdge, FlowEditor, FlowNode, auto_layout
 from .components.form import (
@@ -53,6 +68,7 @@ from .components.form import (
     ToggleGroup,
     unmask,
 )
+from .components.gantt import Gantt, GanttTask
 from .components.graph import Graph, GraphNode
 from .components.grid import DataGrid, GridColumn, GridEdit
 from .components.groups import (
@@ -96,6 +112,11 @@ from .components.layout import (
     Tabs,
     Toolbar,
 )
+from .components.markdown import markdown_outline
+from .components.md_editor import MarkdownEditor
+from .components.note_header import NoteHeader
+from .components.notes import Backlinks, Outline, backlinks, link_graph
+from .components.notes_text import search_documents, search_snippets, text_stats
 from .components.overlay import (
     CommandPalette,
     ContextMenu,
@@ -126,11 +147,19 @@ from .components.pickers import (
     SortableList,
     Tags,
 )
+from .components.properties import Properties, Property
+from .components.search import SearchResults
+from .components.taglist import TagList, count_tags
 from .components.timepicker import TimePicker
 from .components.transfer import FileUpload, TransferList
 from .components.treetable import TreeRow, TreeTable
 from .components.whiteboard import Shape, Whiteboard
+from .components.whiteboard_canvas import canvas_losses, canvas_to_shapes, shapes_to_canvas
+from .components.whiteboard_connect import snap_connectors
+from .components.whiteboard_raster import shapes_to_pdf, shapes_to_png
+from .components.whiteboard_svg import shapes_to_svg
 from .components.window import TitleBar
+from .components.workspace import Workspace, WorkspaceLayout, WorkspacePane, WorkspaceTab, close_doc, open_doc, split
 from .effects import (
     Outlet,
     alert,
@@ -177,6 +206,7 @@ __all__ = [
     "AspectRatio",
     "Avatar",
     "AvatarGroup",
+    "Backlinks",
     "Badge",
     "Banner",
     "BarChart",
@@ -186,6 +216,7 @@ __all__ = [
     "Button",
     "ButtonGroup",
     "Calendar",
+    "CalendarEvent",
     "Card",
     "CardAction",
     "CardFooter",
@@ -207,8 +238,12 @@ __all__ = [
     "Combobox",
     "CommandPalette",
     "ContextMenu",
+    "DataField",
+    "DataFilter",
     "DataGrid",
+    "DataQuery",
     "DataTable",
+    "DataView",
     "DatePicker",
     "DescriptionList",
     "Dialog",
@@ -216,7 +251,10 @@ __all__ = [
     "Drawer",
     "DropdownMenu",
     "Element",
+    "EmojiPicker",
     "Empty",
+    "EventCalendar",
+    "EventMove",
     "Fab",
     "Field",
     "FieldRef",
@@ -230,6 +268,8 @@ __all__ = [
     "FlowNode",
     "Form",
     "FrozenStateError",
+    "Gantt",
+    "GanttTask",
     "Graph",
     "GraphNode",
     "Grid",
@@ -260,6 +300,7 @@ __all__ = [
     "Look",
     "Map",
     "Markdown",
+    "MarkdownEditor",
     "Marker",
     "Menu",
     "MenuCheck",
@@ -276,23 +317,29 @@ __all__ = [
     "NavLink",
     "NavigationMenu",
     "Node",
+    "NoteHeader",
     "Number",
     "Outlet",
+    "Outline",
     "Page",
     "PageHeader",
     "Pagination",
     "PieChart",
     "Popover",
     "Progress",
+    "Properties",
+    "Property",
     "RadialChart",
     "RadioGroup",
     "Rating",
     "RelativeTime",
     "Resizable",
     "Row",
+    "RowChange",
     "Scroll",
     "ScrollEvent",
     "SearchButton",
+    "SearchResults",
     "Select",
     "Separator",
     "Shape",
@@ -320,6 +367,7 @@ __all__ = [
     "TableColumn",
     "TableState",
     "Tabs",
+    "TagList",
     "Tags",
     "Text",
     "TextArea",
@@ -338,25 +386,41 @@ __all__ = [
     "TreeItem",
     "TreeRow",
     "TreeTable",
+    "ViewSpec",
     "Whiteboard",
+    "Workspace",
+    "WorkspaceLayout",
+    "WorkspacePane",
+    "WorkspaceTab",
     "alert",
     "auto_layout",
     "background",
+    "backlinks",
+    "block_links",
+    "block_outline",
     "blocks_to_markdown",
     "cancel",
+    "canvas_losses",
+    "canvas_to_shapes",
     "choose",
+    "close_doc",
     "close_window",
     "confirm",
     "copy",
+    "count_tags",
     "current_page",
     "every",
     "focus",
     "focus_window",
+    "formula_error",
     "keep_open",
     "lazy",
+    "link_graph",
+    "markdown_outline",
     "markdown_to_blocks",
     "media_url",
     "navigate",
+    "open_doc",
     "open_file",
     "open_path",
     "open_window",
@@ -367,9 +431,18 @@ __all__ = [
     "reveal_path",
     "save_file",
     "scroll_to",
+    "search_documents",
+    "search_snippets",
     "set_theme",
     "set_title",
+    "shapes_to_canvas",
+    "shapes_to_pdf",
+    "shapes_to_png",
+    "shapes_to_svg",
+    "snap_connectors",
+    "split",
     "stop_every",
+    "text_stats",
     "toast",
     "unmask",
     "window",

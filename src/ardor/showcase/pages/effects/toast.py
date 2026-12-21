@@ -1,0 +1,47 @@
+"""The toast page."""
+
+from __future__ import annotations
+
+from ardor import Button, Row, Text
+from ardor.effects import Tone
+
+from ...components import demo, page
+from ...registry import docs
+from .state import EffectsState
+
+TONES: tuple[tuple[Tone, str], ...] = (
+    ("default", "Default"),
+    ("success", "Success"),
+    ("info", "Info"),
+    ("warning", "Warning"),
+    ("destructive", "Error"),
+)
+
+
+def toast_tones(s):
+    with Row(gap=2, wrap=True, justify="center"):
+        for tone, label in TONES:
+            yield Button(label, variant="outline", on_click=EffectsState.show_toast, value=tone, key=tone)
+    yield Text(f"{s.effects.toasts} notices shown", muted=True, size="sm")
+
+
+def toast_long(s):
+    yield Button("Backup", icon="database-backup", variant="outline", on_click=EffectsState.show_long_toast)
+
+
+@docs("effects", "toast")
+def toast_page(s):
+    yield page(
+        "toast",
+        "A temporary notice in the corner of the window, blocking nothing. Call it from any handler.",
+        demo(toast_tones, "Tones", "`tone` picks the color and the icon; `description` adds a supporting line."),
+        demo(toast_long, "Longer on screen", "`duration` is in seconds (the default is 4)."),
+        props={
+            "text": "The main text.",
+            "tone": "`default`, `success`, `warning`, `destructive` or `info`.",
+            "description": "Supporting line below the text.",
+            "duration": "Seconds until it disappears.",
+            "App(toast_position=)": "The corner for notices, on `App`: `bottom-right` (default), `bottom-center`, "
+            "`bottom-left`, `top-right`, `top-center` or `top-left`.",
+        },
+    )

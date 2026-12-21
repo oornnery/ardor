@@ -1,0 +1,167 @@
+/* MarkdownEditor: a textarea with transparent text over a mirror that draws the same characters with the Markdown
+   syntax in classes (md-tokens.js). Both share one box and one font, so the caret sits under the mirror text: the
+   styles of the mirror never change the width of a character (no size, padding or margin on its spans). */
+@layer components {
+  .ui-mdedit {
+    display: flex;
+    flex-direction: column;
+    height: 24rem;
+    min-width: 0;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: calc(var(--radius) - 2px);
+    background: var(--background);
+    color: var(--foreground);
+  }
+  .ui-mdedit:focus-within {
+    border-color: var(--ring);
+    box-shadow: var(--ring-shadow);
+  }
+  .ui-mdedit-bar {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.25rem;
+    padding: 0.25rem;
+    border-bottom: 1px solid var(--border);
+  }
+  .ui-mdedit-bar[hidden],
+  .ui-mdedit-fmt[hidden] {
+    display: none;
+  }
+  .ui-mdedit-fmt,
+  .ui-mdedit-modes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.125rem;
+  }
+  .ui-mdedit-modes {
+    margin-inline-start: auto;
+  }
+  .ui-mdedit-btn[aria-pressed="true"] {
+    background: var(--accent);
+    color: var(--accent-foreground);
+  }
+  .ui-mdedit-body {
+    flex: 1 1 0;
+  }
+  .ui-mdedit-body > .ui-mdedit-src {
+    position: relative;
+    flex: 1 1 0;
+    overflow: hidden;
+  }
+  .ui-mdedit-body > .ui-mdedit-preview {
+    flex: 1 1 0;
+    padding: 0.75rem 1rem;
+  }
+  .ui-mdedit[data-mode="preview"] .ui-mdedit-src,
+  .ui-mdedit[data-mode="preview"] .ui-mdedit-handle,
+  .ui-mdedit:is([data-mode="live"], [data-mode="source"]) :is(.ui-mdedit-handle, .ui-mdedit-preview) {
+    display: none;
+  }
+
+  /* the textarea and the mirror: same box, same font, same wrapping */
+  .ui-mdedit-mirror,
+  .ui-mdedit-ta {
+    position: absolute;
+    inset: 0;
+    box-sizing: border-box;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0.75rem 1rem;
+    border: 0;
+    border-radius: 0;
+    font: var(--text-sm) / 1.7 var(--font-mono);
+    font-variant-ligatures: none;
+    letter-spacing: normal;
+    tab-size: 4;
+    text-align: start;
+    white-space: pre-wrap;
+    overflow-wrap: break-word;
+    word-break: normal;
+    scrollbar-gutter: stable;
+  }
+  .ui-mdedit-mirror {
+    overflow: hidden;
+    color: var(--foreground);
+    pointer-events: none;
+    user-select: none;
+  }
+  .ui-mdedit-ta {
+    overflow-x: hidden;
+    overflow-y: auto;
+    resize: none;
+    background: transparent;
+    color: transparent;
+    caret-color: var(--foreground);
+    outline: none;
+  }
+  .ui-mdedit-ta::placeholder {
+    color: var(--muted-foreground);
+  }
+  .ui-mdedit-ta::selection {
+    background: color-mix(in oklab, var(--primary) 25%, transparent);
+    color: transparent;
+  }
+
+  /* the markers are dimmed, never hidden: hiding them would move the text away from the caret */
+  .ui-mdedit-mirror :is(.md-mk, .md-url, .md-fence, .md-q, .md-done) {
+    color: var(--muted-foreground);
+  }
+
+  /* source colours: every view but live */
+  .ui-mdedit:not([data-mode="live"]) .ui-mdedit-mirror .md-h,
+  .ui-mdedit:not([data-mode="live"]) .ui-mdedit-mirror .md-al {
+    color: color-mix(in oklab, var(--info) 80%, var(--foreground));
+  }
+  .ui-mdedit:not([data-mode="live"]) .ui-mdedit-mirror .md-b {
+    color: color-mix(in oklab, var(--warning) 80%, var(--foreground));
+  }
+  .ui-mdedit:not([data-mode="live"]) .ui-mdedit-mirror .md-i {
+    color: color-mix(in oklab, color-mix(in oklab, var(--success) 50%, var(--info)) 80%, var(--foreground));
+  }
+  .ui-mdedit:not([data-mode="live"]) .ui-mdedit-mirror .md-s {
+    color: var(--muted-foreground);
+  }
+  .ui-mdedit:not([data-mode="live"]) .ui-mdedit-mirror .md-c,
+  .ui-mdedit:not([data-mode="live"]) .ui-mdedit-mirror .md-code {
+    color: color-mix(in oklab, var(--destructive) 80%, var(--foreground));
+  }
+
+  /* live: the text looks as it will, the markers fade except on the line with the caret */
+  .ui-mdedit[data-mode="live"] .ui-mdedit-mirror .md-mk,
+  .ui-mdedit[data-mode="live"] .ui-mdedit-mirror .md-url {
+    opacity: 0.5;
+  }
+  .ui-mdedit[data-mode="live"] .ui-mdedit-mirror .md-line.cur .md-mk,
+  .ui-mdedit[data-mode="live"] .ui-mdedit-mirror .md-line.cur .md-url {
+    opacity: 1;
+  }
+  .ui-mdedit[data-mode="live"] .ui-mdedit-mirror .md-h,
+  .ui-mdedit[data-mode="live"] .ui-mdedit-mirror .md-b {
+    font-weight: 700;
+  }
+  .ui-mdedit[data-mode="live"] .ui-mdedit-mirror .md-i,
+  .ui-mdedit[data-mode="live"] .ui-mdedit-mirror .md-q {
+    font-style: italic;
+  }
+  .ui-mdedit[data-mode="live"] .ui-mdedit-mirror .md-s,
+  .ui-mdedit[data-mode="live"] .ui-mdedit-mirror .md-done {
+    text-decoration: line-through;
+  }
+  .ui-mdedit[data-mode="live"] .ui-mdedit-mirror .md-c {
+    border-radius: 0.25rem;
+    background: var(--muted);
+  }
+  .ui-mdedit[data-mode="live"] .ui-mdedit-mirror .md-code {
+    background: var(--muted);
+  }
+  .ui-mdedit[data-mode="live"] .ui-mdedit-mirror .md-al {
+    color: var(--primary);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}

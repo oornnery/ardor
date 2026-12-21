@@ -1,0 +1,88 @@
+/* BlockEditor: the image block. */
+@layer components {
+  .ui-block-fig {
+    display: flex;
+    flex: 0 1 var(--w, 100%);
+    flex-direction: column;
+    gap: 0.375rem;
+    min-width: 0;
+    margin: 0;
+  }
+  .ui-block-pic {
+    position: relative;
+    border-radius: calc(var(--radius) - 2px);
+    outline: none;
+  }
+  .ui-block-pic:focus-visible {
+    box-shadow: var(--ring-shadow);
+  }
+  .ui-block-pic img {
+    display: block;
+    width: 100%;
+    height: auto;
+    border-radius: calc(var(--radius) - 2px);
+  }
+  .ui-block-pic-error {
+    display: none;
+  }
+  .ui-block-pic.broken img {
+    display: none;
+  }
+  .ui-block-pic.broken .ui-block-pic-error,
+  .ui-block-pic-empty {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    min-height: 6rem;
+    padding: 1rem;
+    justify-content: center;
+    border: 1px dashed var(--border);
+    border-radius: calc(var(--radius) - 2px);
+    background: var(--muted);
+    color: var(--muted-foreground);
+    font-size: var(--text-sm);
+  }
+  .ui-block-pic-url {
+    height: 2rem;
+    padding: 0 0.5rem;
+    border: 1px solid var(--input);
+    border-radius: calc(var(--radius) - 2px);
+    background: var(--background);
+    color: var(--foreground);
+    font-size: var(--text-sm);
+  }
+  .ui-block-pic-url:focus-visible {
+    outline: none;
+    border-color: var(--ring);
+    box-shadow: var(--ring-shadow);
+  }
+  .ui-block-pic-url[aria-invalid="true"] {
+    border-color: var(--destructive);
+  }
+  .ui-block-picbar {
+    position: absolute;
+    top: 0.5rem;
+    right: 0.5rem;
+    display: flex;
+    gap: 0.125rem;
+    padding: 0.125rem;
+    border: 1px solid var(--border);
+    border-radius: calc(var(--radius) - 2px);
+    background: var(--popover);
+    box-shadow: var(--shadow-md);
+    opacity: 0;
+    transition: opacity var(--duration-fast);
+  }
+  .ui-block-pic:is(:hover, :focus-within) > .ui-block-picbar {
+    opacity: 1;
+  }
+  .ui-block-picbar [aria-pressed="true"] {
+    background: var(--accent);
+    color: var(--accent-foreground);
+  }
+  .ui-block.t-image .ui-block-text {
+    color: var(--muted-foreground);
+    font-size: var(--text-sm);
+    text-align: center;
+  }
+}

@@ -143,7 +143,7 @@ same queue, so the state is never written by two threads at once.
 
 ## Components
 
-All of them come from `from ardor import ...` (205 names).
+All of them come from `from ardor import ...` (249 names).
 
 | Group | Components |
 |---|---|
@@ -155,7 +155,8 @@ All of them come from `from ardor import ...` (205 names).
 | Chat | `Chat` (scrolling conversation that follows the end), `ChatMessage` (roles `user`, `assistant` and `system`, Markdown text, avatar, time, `pending=` with the three dots, actions below), `ChatInput` (Enter sends, Shift+Enter breaks the line, `loading=` swaps send for stop; `*controls` for model and effort pickers; `/` commands and `@` mentions), `ChatThinking`, `ChatTool` (with Allow/Deny), `ChatSuggestions`, `ChatSources`, `ChatUsage` (context ring); `ChatMessage` also takes `meta=`, a `pending=` status text, `streaming=`, `version=` and `attachments=` |
 | Overlay | `Dialog`, `Sheet`, `Drawer` (drag to close), `Popover`, `Tooltip`, `HoverCard`, `DropdownMenu`, `ContextMenu`, `Menubar` + `MenubarMenu`, `CommandPalette` (opens with Ctrl+K, groups and key footer), `MenuItem`, `MenuSeparator`, `MenuLabel` (group title) |
 | Frame | `TitleBar` (title bar for a frameless window: drag by the title, minimize, maximize and close), `ThemeToggle` (the moon/sun in the corner; `ThemeToggle(S.dark)` also writes the field), `SearchButton` (header field that opens the palette), `Fab` (round button in the corner), `Shortcuts` (list of shortcuts by group), `Appearance` (mode, base color, accent, radius, scale and animations, bound to a `Look`) |
-| Editors and boards | `BlockEditor` (block text: `/` menu, markdown shortcuts, drag, `blocks_to_markdown`), `DataGrid` (editable grid with a type per column, spreadsheet keyboard, TSV copy and paste), `Whiteboard` (infinite board: shapes, arrows, pencil, text, zoom, undo), `FlowEditor` (nodes joined by cables, minimap, `auto_layout`, `palette=`), `Graph` (force graph on canvas, up to thousands of nodes) |
+| Editors and boards | `BlockEditor` (block text: `/` menu, markdown shortcuts, drag, toggle, table, image and columns blocks, a formatting bar on selection, `[[` page links and `@` mentions, `blocks_to_markdown`), `DataGrid` (editable grid with a type per column, spreadsheet keyboard, TSV copy and paste), `Whiteboard` (infinite board: shapes, connectors that follow the shapes, pencil, text, notes, frames, images, Markdown, file cards, any component embedded, groups, layers, zoom, undo; export with `shapes_to_svg`, `shapes_to_png`, `shapes_to_pdf` and `shapes_to_canvas`), `FlowEditor` (nodes joined by cables, minimap, `auto_layout`, `palette=`), `Graph` (force graph on canvas, up to thousands of nodes) |
+| Notes and databases | `DataView` (the same rows as table, board, list, gallery or calendar, with shared search, filter, sort and group; `DataField` types include `relation`, `rollup` and `formula`, checked by `formula_error`), `EventCalendar` (month and week, draggable events), `Gantt` + `GanttTask`, `Workspace` (document tabs in split panes) + `open_doc`/`close_doc`/`split`, `MarkdownEditor` (live, source, split and preview), `Outline` + `markdown_outline`/`block_outline`, `Backlinks` + `backlinks`/`link_graph`/`block_links`, `NoteHeader` (cover, emoji icon, editable title), `Properties` + `Property`, `EmojiPicker`, `TagList` + `count_tags`, `SearchResults` + `search_documents`/`search_snippets`, `text_stats` |
 | Extras | `Banner` (notice strip with close), `Fieldset` (group of fields with a legend; `disabled=` turns the children off), `DescriptionList` (label and value pairs), `RelativeTime` ("3 min ago", computed in Python), `FileDrop` (area that opens the file dialog on click and accepts a dropped file; native only), `FileUpload` (dashed drop-or-choose area, file list, `accept=`, `max_size=`, `multiple=`), `TransferList` (two lists with check, search and move), `Kanban` + `KanbanColumn`/`KanbanCard`/`KanbanMove` (cards dragged between columns, by mouse or keyboard), `Tour` + `TourStep` (step by step that cuts out the element and puts a bubble beside it), `TimePicker` (time typed or in scrollable columns; `step=`, `min=`/`max=`, `hour12=`, `seconds=`; stores `datetime.time`), `Input(mask=)` (`"000.000.000-00"` or `cpf`, `cnpj`, `phone`, `cep`, `date`) with `unmask()`, `Diff` (unified or side-by-side code diff, computed with `difflib`), `AvatarGroup` (overlapping avatars with "+N"), `TreeTable` + `TreeRow` (table with tree rows: indent and arrow in the first column, tree grid keyboard) |
 | Groups | `ButtonGroup` (joined buttons), `InputGroup` (field with icon, text, button or `Kbd` on the same border), `Item` + `ItemGroup` (row with media, title, description and actions), `SidePanel` (one panel resized by its inner edge), `Resizable` (N panels with draggable dividers) |
 | Charts | `Sparkline`, `LineChart`, `AreaChart`, `BarChart` (`horizontal=`, `stacked=`), `PieChart` (`donut=`), `RadialChart`: SVG generated in Python, colors `--chart-1..5`, `legend=`, tooltip on mouse and keyboard |
@@ -228,8 +229,8 @@ uv run python examples/todo.py --web
 | Example | Shows |
 |---|---|
 | `ardor.showcase` (in `src/ardor/showcase/`) | the lib showcase, in the style of the shadcn site: one page per component, demos with Preview and Code tabs, properties table, search with Ctrl+K, live theme customization, Themes, Shortcuts and Settings pages. `uv run ardor-demo` |
-| `admin.py` | Aurora, a complete store dashboard to use as a starting point: overview with metrics and charts, orders in a `DataTable`, customers with a validated form, Markdown report with a diagram, appearance settings, Ctrl+K |
-| `projects.py` | Pillar, a project manager: `Kanban` board with filter and new task in a `Drawer`, team with `TransferList` and masked fields, code review with `Diff`, attachments with `FileUpload` and a welcome `Tour` |
+| `admin/` (`python -m examples.admin`) | Aurora, a complete store dashboard to use as a starting point: overview with metrics and charts, orders in a `DataTable`, customers with a validated form, Markdown report with a diagram, appearance settings, Ctrl+K |
+| `projects/` (`python -m examples.projects`) | Pillar, a project manager: `Kanban` board with filter and new task in a `Drawer`, team with `TransferList` and masked fields, code review with `Diff`, attachments with `FileUpload` and a welcome `Tour` |
 | `dashboard.py` | Pinger: collapsible sidebar, cards, charts, table, dialog, native menu, Ctrl+K, periodic check |
 | `windows.py` | frameless window with `TitleBar` and a second window (inspector) on the same state |
 | `logs.py` | log reader: opens a file, filters by level and text, follows the growing file, Ctrl+K (no JS or Html) |
@@ -248,9 +249,9 @@ uv run python examples/todo.py --web
 |---|---|
 | ![Dense dashboard in the dark theme and compact mode, with stats and a server list](docs/img/panel.png) `panel.py` | ![Log reader with search, level filter and a table of lines](docs/img/logs.png) `logs.py` |
 | ![Layout gallery with tabs, alert, stats, badges and cards](docs/img/gallery_layout.png) `gallery_layout.py` | ![Input gallery with fields, select, slider, calendar and pagination](docs/img/gallery_inputs.png) `gallery_inputs.py` |
-| ![Task list with checkbox and an All, Pending and Done filter](docs/img/todo.png) `todo.py` | ![Store dashboard with sidebar, four metric cards, area chart and recent activity](docs/img/admin.png) `admin.py` |
+| ![Task list with checkbox and an All, Pending and Done filter](docs/img/todo.png) `todo.py` | ![Store dashboard with sidebar, four metric cards, area chart and recent activity](docs/img/admin.png) `admin/` |
 | ![Orders table with filter, selection, status in Badge and pagination](docs/img/datatable.png) `datatable.py` | ![Chart dashboard: area, line, bars, pie, donut and radial](docs/img/charts.png) `charts.py` |
-| ![Project manager in the dark theme: four-column Kanban board with cards, assignee and due date](docs/img/projects.png) `projects.py` | ![Server dashboard: sidebar, stat cards and cards with a latency chart](docs/img/dashboard.png) `dashboard.py` |
+| ![Project manager in the dark theme: four-column Kanban board with cards, assignee and due date](docs/img/projects.png) `projects/` | ![Server dashboard: sidebar, stat cards and cards with a latency chart](docs/img/dashboard.png) `dashboard.py` |
 
 Command-line flags on any app: `--web`, `--port N`, `--dev` (full errors on screen, page errors in the terminal, and reload on save: watches the project's `.py` files, keeps the state when
 the `State` fields did not change, restarts with a notice when they did, and stays on the previous version if the saved
@@ -282,6 +283,21 @@ pyinstaller --onedir --name my-app --collect-data ardor my_app.py
 Tested with `counter.py` (PyInstaller 6.22, PySide6 6.12): the `dist/my-app` folder runs without Python
 or a venv and opens the window. The weight comes from Qt WebEngine (the embedded Chromium): 639 MB in the folder, 249 MB
 as `tar.gz`. Packaging on Windows and macOS was not tested.
+
+## Skill for AI agents
+
+[skills/ardor/](skills/ardor/SKILL.md) is an [Agent Skill](https://agentskills.io): it teaches an agent such as Claude Code to write ardor apps, with the model (state, view, handlers, effects), the component map and how to check an app without opening a window. The agent loads it by itself when a task mentions ardor or a desktop UI in Python.
+
+Install it with [`skills`](https://github.com/vercel-labs/skills), which finds it in this repository and links it to the agents you pick (Claude Code, Codex, Cursor and others):
+
+```bash
+npx skills add oornnery/ardor        # this project
+npx skills add oornnery/ardor -g     # your user: every project
+```
+
+`-a claude-code` picks the agent without asking. Without Node, copy the folder yourself: `skills/ardor/` goes to `~/.claude/skills/` (every project) or to `.claude/skills/` in one project. In the Claude app, zip the `ardor` folder and upload the zip where you manage skills.
+
+The skill writes code for the library, so install it too (`pip install 'pyardor[qt]'`) where that code will run.
 
 ## Font
 
@@ -346,15 +362,18 @@ The full design, with the heavy alternatives and the prototype measurements, is 
 
 ## Project status
 
-Version 0.0.36. On PyPI the package is called `pyardor` (`pip install 'pyardor[qt]'`); the import is `ardor`. History by version in [`CHANGELOG.md`](CHANGELOG.md).
+Version 0.0.37. On PyPI the package is called `pyardor` (`pip install 'pyardor[qt]'`); the import is `ardor`. History by version in [`CHANGELOG.md`](CHANGELOG.md).
 
 ### What exists
 
 - **Core**: `State` with draft, view with `yield`/`with`, diff by key, `lazy()`, sync and
   `async` handlers, `background()`, `every()` and the effects listed in [How it works](#how-it-works).
-- **205 public names**: all the components of the design's MVP and v1 phases and much of the "later" phase
+- **249 public names**: all the components of the design's MVP and v1 phases and much of the "later" phase
   (Calendar, DatePicker, Drawer, HoverCard, Menubar, Carousel, Tree, Log, charts), plus pieces the
   design left for the future, such as `SortableList`.
+- **Notes and databases**: a block editor and a Markdown editor, outline, backlinks and a link graph, page header with
+  properties, and `DataView` (table, board, list, gallery, calendar) with relations, rollups and formulas; `Gantt`,
+  `EventCalendar` and `Workspace`. See the "Notes and databases" row in [Components](#components).
 - **Two modes**: native window (pywebview, no port) and browser (`--web`), with the same app code.
 - **Desktop**: several windows on the same state (`App(windows=...)`, `open_window`), frameless window
   (`App(frameless=True)` + `TitleBar`), native menu with shortcuts, file dialogs, window control (`window()`), confirm on close, app
@@ -365,11 +384,11 @@ Version 0.0.36. On PyPI the package is called `pyardor` (`pip install 'pyardor[q
 - **Theme**: light, dark and system; own tokens; live `Appearance`; compact mode; Geist.
 - **Escape hatches**: `Html`, `Element`, `JsComponent`, `css=`/`js=` with the user CSS in
   `@layer user`.
-- **Tests**: `Tester` without a window, 783 tests in the default run and 16 in the native window (headless by default), which also measure fast typing
+- **Tests**: `Tester` without a window, 1264 tests in the default run and 22 in the native window (headless by default), which also measure fast typing
   (30 keys in a row, correct text and cursor, no late echo), memory (2000 clicks: +94 KB in Python,
   stable DOM) and
   latency.
-- **Packaging** with PyInstaller tested on Linux, and 15 examples, five of them real apps (`showcase/`, `admin.py`, `projects.py`, `dashboard.py` and
+- **Packaging** with PyInstaller tested on Linux, and 15 examples, five of them real apps (`showcase/`, `admin/`, `projects/`, `dashboard.py` and
   `logs.py`).
 
 ### What is missing
@@ -382,7 +401,10 @@ Version 0.0.36. On PyPI the package is called `pyardor` (`pip install 'pyardor[q
   (pywebview has neither of the last two). Dropping a file on `FileDrop` is ready and tested with synthetic events,
   but there is no test with a real drag from the file manager.
 - **Known limits in the code**: `Input` sends every key to Python unless it gets `debounce=`; the virtual table only has fixed-height rows; web mode
-  serves one user per process, with no login.
+  serves one user per process, with no login. `shapes_to_png` and `shapes_to_pdf` draw with Qt, so they only work in native mode on Linux; the
+  `Whiteboard` sends the whole board on each change, and web mode refuses a body over 1 MB (a few pasted images reach it);
+  `Workspace` panes all split in one direction; `MarkdownEditor` uses a monospaced font and dims the markers instead of hiding them;
+  a `DataView` rollup cannot read a formula column of another table.
 - **Measurement the design asked for and not yet done**: a test with a screen reader.
 
 ### Future plans
@@ -411,7 +433,11 @@ None of this is implemented. It is recorded with what each item needs.
   edits screens and components with the lib and runs the app, and a chat with an LLM agent that uses the same
   builder (create, edit, run). Everything the agent does, a person can also do by hand, without it.
 
-The long list of ideas for later (DataGrid, Kanban, Chat, code editor, form generators...)
+The long list of ideas for later (code editor, terminal, PDF view, form generators...)
 is in appendix B of the [design](docs/design.md#appendix-b-full-catalog-map).
 
 How to write a component: [`CONTRIBUTING.md`](src/ardor/showcase/CONTRIBUTING.md).
+
+The showcase and the two example apps (`examples/admin/`, `examples/projects/`) are laid out as a reference for a
+real project: `state.py`, `data.py`, `components/` for shared pieces and `pages/` with one page per file. See
+[`examples/README.md`](examples/README.md).
