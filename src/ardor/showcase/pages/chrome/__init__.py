@@ -2,6 +2,7 @@
 
 from . import (
     appearance,
+    desktop,
     file_drop,
     file_upload,
     search_button,
@@ -12,6 +13,7 @@ from . import (
 
 __all__ = [
     "appearance",
+    "desktop",
     "file_drop",
     "file_upload",
     "search_button",

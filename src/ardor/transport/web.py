@@ -21,6 +21,7 @@ import secrets
 import threading
 import time
 import webbrowser
+from collections.abc import Callable
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -28,7 +29,7 @@ from socketserver import TCPServer
 from typing import TYPE_CHECKING, Any
 from urllib.parse import parse_qs, urlencode, urlparse
 
-from .. import media, reload, vendor
+from .. import desktop, media, reload, vendor
 from ..session import Session
 from ..uploads import UploadError, Uploads
 
@@ -91,6 +92,12 @@ class WebTransport:
 
     def open_path(self, path: str, *, reveal: bool) -> None:
         """In the browser the server opens nothing on the machine of whoever is viewing the page."""
+
+    def notify(self, session: Session, note: desktop.Notice, on_click: Callable[..., Any] | None) -> None:
+        desktop.page_notice(session, note, on_click)  # the browser's Notification API, a toast if it refuses
+
+    def set_tray(self, session: Session, tray: desktop.Tray, items: tuple[desktop.TrayEntry, ...]) -> None:
+        desktop.tray_unavailable(session, desktop.TRAY_WEB)
 
     def open_window(self, session: Session, name: str, options: dict[str, Any]) -> WebTransport:
         # shortcut: --web serves one tab; another window would need a Session per tab (see "Future plans")

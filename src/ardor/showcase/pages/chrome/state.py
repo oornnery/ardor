@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from ardor import State, toast
+from ardor import State, notify, quit_app, toast
 
 MAX_LISTED = 5  # files kept in the upload list
 
@@ -18,6 +18,9 @@ class ChromeState(State):
     photo: tuple[tuple[str, int], ...] = ()
     last_removed: str = ""
     summary: tuple[str, ...] = ()
+    notices: int = 0  # system notifications asked for
+    notice_clicks: int = 0  # times one was clicked
+    paused: bool = False  # the tray example's menu
 
     def search(self) -> None:
         self.searches += 1
@@ -53,3 +56,23 @@ class ChromeState(State):
 
     def clear_photo(self, _index: int) -> None:
         self.photo = ()
+
+    def notify_me(self) -> None:
+        self.notices += 1
+        notify(
+            f"Backup {self.notices} finished",
+            "12 files saved. Click to count it.",
+            icon="database-backup",
+            key="showcase-backup",  # the next one replaces this one where the system allows it
+            on_click=ChromeState.notice_clicked,
+        )
+
+    def notice_clicked(self) -> None:
+        self.notice_clicks += 1
+        toast("Notification clicked")
+
+    def toggle_pause(self) -> None:
+        self.paused = not self.paused
+
+    def leave(self) -> None:
+        quit_app()
