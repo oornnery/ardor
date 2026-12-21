@@ -9,8 +9,10 @@ from ardor import Look, State, copy, toast
 
 from .components import DemoUi, reset_look, set_app_mode
 from .pages.actions.state import ActionsState
+from .pages.blocks.md_state import MarkdownState
+from .pages.blocks.note_state import NoteState
 from .pages.blocks.state import BlocksState
-from .pages.board.state import BoardState, WhiteboardState
+from .pages.board.state import BoardState, GanttState, WhiteboardState
 from .pages.charts.state import ChartsState
 from .pages.chat.state import AssistantState, ChatState, LlmState
 from .pages.choice.state import ChoiceState, TimeState
@@ -22,7 +24,7 @@ from .pages.effects.state import EffectsState, WindowsState
 from .pages.embeds.state import EmbedsState
 from .pages.flow.state import FlowState, GraphState
 from .pages.inputs.state import InputsState
-from .pages.layout.state import LayoutState
+from .pages.layout.state import LayoutState, WorkspaceState
 from .pages.overlay.state import OverlayState
 
 
@@ -56,8 +58,12 @@ class Showcase(State):
     database: DatabaseState = DatabaseState()
     treetable: TreeTableState = TreeTableState()
     blocks: BlocksState = BlocksState()
+    markdown: MarkdownState = MarkdownState()
+    note: NoteState = NoteState()
     board: BoardState = BoardState()
     whiteboard: WhiteboardState = WhiteboardState()
+    gantt: GanttState = GanttState()
+    workspace: WorkspaceState = WorkspaceState()
     flow: FlowState = FlowState()
     graph: GraphState = GraphState()
 
