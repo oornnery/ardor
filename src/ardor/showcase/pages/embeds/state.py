@@ -2,8 +2,23 @@
 
 from __future__ import annotations
 
-from ardor import Field, Marker, State, every, stop_every, terminal_clear, terminal_write, toast
+from ardor import (
+    CodeCompletion,
+    CodeCursor,
+    CodeLocation,
+    CodePosition,
+    Field,
+    Marker,
+    State,
+    code_goto,
+    every,
+    stop_every,
+    terminal_clear,
+    terminal_write,
+    toast,
+)
 
+from . import code_editor_demo as demo_code
 from .terminal_shell import BANNER, PROMPT, answer
 
 SAMPLE = "graph TD\n    Python --> ardor\n    ardor --> Window"
@@ -81,3 +96,36 @@ class EmbedsState(State):
     def wipe_both(self) -> None:
         terminal_clear("left")
         terminal_clear("right")
+
+    # CodeEditor demos
+    source: str = demo_code.SOURCE
+    language: str = "python"
+    readonly: bool = False
+    wrap: bool = False
+    numbers: bool = True
+    where: str = "Line 1, column 1"
+    lint_text: str = demo_code.LINT_SAMPLE
+    goto_line: int = 1
+    smart_text: str = demo_code.SMART_SAMPLE
+
+    def moved(self, cursor: CodeCursor) -> None:
+        picked = f", {len(cursor.selected_text)} selected" if cursor.selected_text else ""
+        self.where = f"Line {cursor.line}, column {cursor.column}{picked}"
+
+    def saved(self, text: str) -> None:
+        toast(f"Saved {len(text)} characters")
+
+    def jump(self, line: int) -> None:
+        code_goto("lint", line)
+
+    def go(self) -> None:
+        code_goto("lint", self.goto_line)
+
+    def hover_word(self, pos: CodePosition) -> str | None:
+        return demo_code.hover(self.smart_text, pos)
+
+    def complete_word(self, pos: CodePosition, prefix: str) -> list[CodeCompletion]:
+        return demo_code.complete(self.smart_text, prefix)
+
+    def define_word(self, pos: CodePosition) -> CodeLocation | None:
+        return demo_code.definition(self.smart_text, pos)

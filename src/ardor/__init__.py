@@ -6,6 +6,7 @@
 from .app import App, JsComponent, Menu
 from .components.blocks import (
     Block,
+    BlockChange,
     BlockEditor,
     block_links,
     block_outline,
@@ -17,6 +18,17 @@ from .components.charts import AreaChart, BarChart, LineChart, PieChart, RadialC
 from .components.chat import Chat, ChatInput, ChatMessage, ChatSuggestions, ChatThinking, ChatTool
 from .components.chat_llm import ChatSources, ChatUsage
 from .components.chrome import Appearance, Fab, SearchButton, Shortcuts, ThemeToggle
+from .components.code_editor import (
+    CodeCompletion,
+    CodeCursor,
+    CodeDiagnostic,
+    CodeEditor,
+    CodeLocation,
+    CodePosition,
+    code_focus,
+    code_goto,
+    code_select,
+)
 from .components.content import (
     Alert,
     Avatar,
@@ -43,11 +55,22 @@ from .components.content import (
 from .components.data import List, Log, Pagination, Table, TableColumn, Tree, TreeItem
 from .components.datatable import DataTable, TableState
 from .components.dataview import DataView
+from .components.dataview_engine import (
+    apply_query,
+    csv_to_records,
+    evaluate_formula,
+    filters_from_wire,
+    filters_to_wire,
+    group_records,
+    read_records,
+    records_to_csv,
+    rollup_values,
+)
 from .components.dataview_fields import DataField
 from .components.dataview_formula import formula_error
-from .components.dataview_query import DataFilter, DataQuery
-from .components.dataview_records import RowChange
-from .components.dataview_views import ViewSpec
+from .components.dataview_query import DataFilter, DataQuery, FilterGroup
+from .components.dataview_records import Record, RowChange
+from .components.dataview_spec import ViewSpec
 from .components.diff import Diff
 from .components.embeds import Map, Marker, Mermaid
 from .components.emoji import EmojiPicker
@@ -223,6 +246,7 @@ __all__ = [
     "Banner",
     "BarChart",
     "Block",
+    "BlockChange",
     "BlockEditor",
     "Breadcrumb",
     "Button",
@@ -244,6 +268,12 @@ __all__ = [
     "ChatUsage",
     "Checkbox",
     "Code",
+    "CodeCompletion",
+    "CodeCursor",
+    "CodeDiagnostic",
+    "CodeEditor",
+    "CodeLocation",
+    "CodePosition",
     "Collapsible",
     "ColorPicker",
     "Column",
@@ -273,6 +303,7 @@ __all__ = [
     "Fieldset",
     "FileDrop",
     "FileUpload",
+    "FilterGroup",
     "Fit",
     "FlowChange",
     "FlowEdge",
@@ -345,6 +376,7 @@ __all__ = [
     "RadialChart",
     "RadioGroup",
     "Rating",
+    "Record",
     "RelativeTime",
     "Resizable",
     "Row",
@@ -408,6 +440,7 @@ __all__ = [
     "WorkspaceSplit",
     "WorkspaceTab",
     "alert",
+    "apply_query",
     "auto_layout",
     "background",
     "backlinks",
@@ -423,15 +456,23 @@ __all__ = [
     "choose",
     "close_doc",
     "close_window",
+    "code_focus",
+    "code_goto",
+    "code_select",
     "confirm",
     "copy",
     "count_tags",
+    "csv_to_records",
     "current_page",
+    "evaluate_formula",
     "every",
     "export_png",
+    "filters_from_wire",
+    "filters_to_wire",
     "focus",
     "focus_window",
     "formula_error",
+    "group_records",
     "keep_open",
     "lazy",
     "link_graph",
@@ -449,7 +490,10 @@ __all__ = [
     "qr_svg",
     "quit_app",
     "raw",
+    "read_records",
+    "records_to_csv",
     "reveal_path",
+    "rollup_values",
     "save_file",
     "scroll_to",
     "search_documents",

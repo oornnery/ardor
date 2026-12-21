@@ -413,6 +413,145 @@
   }
 }
 
+/* BlockEditor: file, pdf, bookmark, audio, video and equation blocks. */
+@layer components {
+  .ui-block-mark {
+    flex: 1;
+    min-width: 0;
+    border-radius: calc(var(--radius) - 2px);
+    outline: none;
+  }
+  .ui-block-mark:focus-visible {
+    box-shadow: var(--ring-shadow);
+  }
+  .ui-block-file,
+  .ui-block-bookmark {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    width: 100%;
+    padding: 0.625rem 0.75rem;
+    border: 1px solid var(--border);
+    border-radius: calc(var(--radius) - 2px);
+    background: var(--card);
+    color: var(--card-foreground);
+    font: inherit;
+    text-align: left;
+    text-decoration: none;
+    outline: none;
+  }
+  .ui-block-file {
+    cursor: default;
+  }
+  button.ui-block-file,
+  .ui-block-bookmark {
+    cursor: pointer;
+  }
+  :is(button.ui-block-file, .ui-block-bookmark):hover {
+    background: var(--accent);
+  }
+  .ui-block-file:focus-visible,
+  .ui-block-bookmark:focus-visible {
+    box-shadow: var(--ring-shadow);
+  }
+  .ui-block-file > svg {
+    flex: none;
+    color: var(--muted-foreground);
+  }
+  .ui-block-file > svg:last-child {
+    margin-left: auto;
+  }
+  .ui-block-file-text,
+  .ui-block-bookmark-text {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    gap: 0.125rem;
+  }
+  .ui-block-file-name {
+    overflow: hidden;
+    font-size: var(--text-sm);
+    font-weight: 500;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .ui-block-file-meta {
+    overflow: hidden;
+    color: var(--muted-foreground);
+    font-size: var(--text-xs);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .ui-block-bookmark-desc {
+    display: -webkit-box;
+    overflow: hidden;
+    color: var(--muted-foreground);
+    font-size: var(--text-xs);
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+  .ui-block-bookmark-img {
+    flex: none;
+    width: 6rem;
+    height: 4rem;
+    border-radius: calc(var(--radius) - 4px);
+    object-fit: cover;
+  }
+  .ui-block-player audio {
+    display: block;
+    width: 100%;
+  }
+  .ui-block-player video {
+    display: block;
+    width: 100%;
+    max-height: 28rem;
+    border-radius: calc(var(--radius) - 2px);
+    background: var(--foreground);
+  }
+  .ui-block.t-audio .ui-block-text,
+  .ui-block.t-video .ui-block-text {
+    color: var(--muted-foreground);
+    font-size: var(--text-sm);
+    text-align: center;
+  }
+
+  /* equation */
+  .ui-block-eq {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 0.25rem;
+    min-width: 0;
+  }
+  .ui-block-eq-out {
+    padding: 0.5rem 0.75rem;
+    overflow-x: auto;
+    border-radius: calc(var(--radius) - 2px);
+    background: var(--muted);
+    font-size: 1.25em;
+    text-align: center;
+  }
+  .ui-block-radicand {
+    border-top: 1px solid currentcolor;
+    padding: 1px 2px 0;
+  }
+  .ui-block-eq-out.empty {
+    display: none;
+  }
+  .ui-block-eq-out.plain {
+    color: var(--muted-foreground);
+    font: var(--text-sm) / 1.6 var(--font-mono);
+    text-align: left;
+    white-space: pre-wrap;
+  }
+  .ui-block-text.ui-block-eq-src {
+    color: var(--muted-foreground);
+    font: var(--text-xs) / 1.6 var(--font-mono);
+    white-space: pre-wrap;
+  }
+}
+
 /* BlockEditor: marks inside the text (colour, page link, mention) and the colour swatches of the format bar. */
 @layer components {
   .ui-block-text s {
@@ -606,6 +745,82 @@
     color: var(--muted-foreground);
     font-size: var(--text-sm);
     text-align: center;
+  }
+}
+
+/* BlockEditor: whole blocks selected (rectangle, drop line) and the block menu. */
+@layer components {
+  .ui-blocks:focus {
+    outline: none;
+  }
+  .ui-block.selected > .ui-block-body {
+    border-radius: calc(var(--radius) - 4px);
+    background: color-mix(in oklab, var(--primary) 14%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--primary) 35%, transparent);
+  }
+  .ui-blocks.selecting .ui-block-text {
+    caret-color: transparent;
+  }
+  .ui-blocks.reordering .ui-block.selected {
+    opacity: 0.5;
+  }
+  .ui-blocks-marquee {
+    position: fixed;
+    z-index: 5;
+    border: 1px solid var(--primary);
+    border-radius: 2px;
+    background: color-mix(in oklab, var(--primary) 12%, transparent);
+    pointer-events: none;
+  }
+  .ui-blocks-drop {
+    position: absolute;
+    z-index: 5;
+    height: 2px;
+    border-radius: 1px;
+    background: var(--primary);
+    pointer-events: none;
+  }
+  .ui-block-actions .ui-menu-item[data-active] {
+    background: var(--accent);
+    color: var(--accent-foreground);
+  }
+
+  /* focus on one block: the breadcrumb back */
+  .ui-blocks-crumbs {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0 0.25rem 0.5rem;
+    font-size: var(--text-sm);
+  }
+  .ui-blocks-crumbs[hidden] {
+    display: none;
+  }
+  .ui-blocks-crumb {
+    padding: 0.125rem 0.375rem;
+    border: 0;
+    border-radius: calc(var(--radius) - 4px);
+    background: transparent;
+    color: var(--muted-foreground);
+    font: inherit;
+    cursor: pointer;
+  }
+  button.ui-blocks-crumb:hover {
+    background: var(--accent);
+    color: var(--accent-foreground);
+  }
+  button.ui-blocks-crumb:focus-visible {
+    outline: none;
+    box-shadow: var(--ring-shadow);
+  }
+  .ui-blocks-crumb.here {
+    color: var(--foreground);
+    font-weight: 500;
+    cursor: default;
+  }
+  .ui-blocks-crumb-sep {
+    color: var(--muted-foreground);
   }
 }
 
@@ -1143,6 +1358,25 @@
     border-radius: calc(var(--radius) - 2px);
     color: var(--muted-foreground);
     font-size: var(--text-sm);
+  }
+  .ui-kanban-add {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    height: 2rem;
+    padding: 0 0.5rem;
+    border: 0;
+    border-radius: calc(var(--radius) - 2px);
+    background: transparent;
+    color: var(--muted-foreground);
+    font: inherit;
+    font-size: var(--text-sm);
+    cursor: pointer;
+  }
+  .ui-kanban-add:is(:hover, :focus-visible) {
+    background: var(--accent);
+    color: var(--accent-foreground);
+    outline: none;
   }
   .ui-kanban-card {
     display: flex;
@@ -2682,6 +2916,41 @@
   }
   .ui-sortable-add:hover {
     background: var(--accent);
+  }
+}
+
+@layer components {
+  /* CodeEditor (CodeMirror 6): the colors come from the theme tokens in code-editor-theme.js; the box is here */
+  .ui-code-editor {
+    height: 24rem;
+    min-height: 6rem;
+    border: 1px solid var(--input);
+    border-radius: var(--radius);
+    background: var(--background);
+    overflow: hidden;
+  }
+  .ui-code-editor:focus-within {
+    border-color: var(--ring);
+    box-shadow: var(--ring-shadow);
+  }
+  .ui-code-editor .cm-editor {
+    height: 100%;
+  }
+  .ui-code-editor .cm-scroller {
+    overflow: auto;
+  }
+  .ui-code-hover {
+    max-width: 28rem;
+    padding: 0.375rem 0.625rem;
+    font-size: 0.8125rem;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .ui-code-editor-error {
+    margin: 0;
+    padding: 0.5rem 0.75rem;
+    font-size: 0.875rem;
+    color: var(--muted-foreground);
   }
 }
 
@@ -8435,7 +8704,7 @@
     inset: auto;
     margin: 0;
     min-width: 12rem;
-    max-width: min(360px, calc(100vw - 1rem));
+    max-width: min(var(--popover-max, 360px), calc(100vw - 1rem));
     max-height: calc(100vh - 1rem);
     padding: 1rem;
     overflow: auto;

@@ -119,6 +119,7 @@ const VENDOR = {
   mermaid: ["mermaid.min.js"],
   leaflet: ["leaflet.css", "leaflet.js"],
   xterm: ["xterm.css", "xterm.js", "addon-fit.js"],
+  codemirror: ["codemirror.js"],
 };
 const vendorLoads = new Map();
 

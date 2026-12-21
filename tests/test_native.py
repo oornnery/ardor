@@ -91,6 +91,10 @@ def test_terminal_shows_output_sends_keys_and_resize_and_survives_a_rebuild():
     assert run("terminal")["flood_s"] < 15
 
 
+def test_code_editor_types_saves_marks_completes_and_keeps_caret_and_undo_through_the_echo():
+    run("code-editor")
+
+
 def test_send_reaches_the_receive_of_a_component_without_touching_the_tree():
     run("push")
 

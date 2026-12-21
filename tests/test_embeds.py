@@ -129,7 +129,12 @@ def test_mount_tells_the_page_where_each_extra_lives():
     web.send({"op": "mount"})
     sent = web.outbox.get()
     assert sent is not None
-    assert sent["vendor"] == {"mermaid": "vendor/mermaid", "leaflet": "vendor/leaflet", "xterm": "vendor/xterm"}
+    assert sent["vendor"] == {
+        "mermaid": "vendor/mermaid",
+        "leaflet": "vendor/leaflet",
+        "xterm": "vendor/xterm",
+        "codemirror": "vendor/codemirror",
+    }
 
 
 def test_bundled_libs_have_their_files():

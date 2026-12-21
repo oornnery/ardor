@@ -23,6 +23,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from native_code_editor import code_editor, code_editor_app
 from native_page import chat_app, chat_stream, push, push_app
 from native_terminal import terminal, terminal_app
 
@@ -201,6 +202,7 @@ LOCAL_APPS: dict[str, Callable[[], App[Any]]] = {
     "windows": windows_app,
     "motion": lambda: App(Motion(), motion_view),
     "terminal": terminal_app,
+    "code-editor": code_editor_app,
     "push": push_app,
     "chat-stream": chat_app,
 }
@@ -625,6 +627,7 @@ SCENARIOS: dict[str, tuple[str, Callable[[Page], dict[str, Any]]]] = {
     "windows": ("windows", windows),
     "motion": ("motion", motion),
     "terminal": ("terminal", terminal),
+    "code-editor": ("code-editor", code_editor),
     "push": ("push", push),
     "chat-stream": ("chat-stream", chat_stream),
 }

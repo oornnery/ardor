@@ -121,6 +121,7 @@ const VENDOR = {
   mermaid: ["mermaid.min.js"],
   leaflet: ["leaflet.css", "leaflet.js"],
   xterm: ["xterm.css", "xterm.js", "addon-fit.js"],
+  codemirror: ["codemirror.js"],
 };
 const vendorLoads = new Map();
 
@@ -746,6 +747,131 @@ UI.kind("element", {
   },
 });
 
+// ---- src/kinds/blocks-actions.js
+// BlockEditor, the block menu: turn into, colour, duplicate, focus and remove, for the blocks that are selected. It opens
+// from the handle, Ctrl+/ or the menu key. Focus stays on the editor: the arrows, Enter and Esc come through its keydown
+// (blocks-select.js calls `blocksActionsKey`).
+
+const BLOCKS_ACTION_TONES = [
+  ["", "Default"],
+  ["muted", "Gray"],
+  ["destructive", "Red"],
+  ["success", "Green"],
+  ["warning", "Yellow"],
+  ["info", "Blue"],
+];
+
+/** `[group, label, glyph, hint, run]` for each entry, by what is selected. */
+function blocksActionItems(el) {
+  const list = blocksSelList(el);
+  const turn = list.some((b) => BLOCKS_TURN.includes(b.type));
+  const items = [
+    ["Block", "Duplicate", "⧉", "Ctrl+D", () => blocksSelDuplicate(el)],
+    ["Block", "Delete", "×", "Del", () => blocksSelDelete(el)],
+  ];
+  const [only, ...more] = blocksSelRoots(el);
+  if (only && !more.length && BLOCKS_CONTAINERS.includes(only.type))
+    items.splice(1, 0, ["Block", "Focus", "⌖", "", () => blocksSetRoot(el, only.id)]);
+  if (turn)
+    for (const type of BLOCKS_TURN) {
+      const glyph = BLOCKS_MENU.find(([t]) => t === type)[2];
+      items.push(["Turn into", BLOCK_LABELS[type], glyph, "", () => blocksSelTurn(el, type)]);
+    }
+  if (list.some((b) => BLOCKS_COLORED.includes(b.type)))
+    for (const [tone, name] of BLOCKS_ACTION_TONES)
+      items.push(["Colour", name, tone ? "A" : "–", tone, () => blocksSelColor(el, tone)]);
+  return items;
+}
+
+function blocksActionsOpen(el, anchor = null) {
+  if (!el._sel.size || el._node.p.readonly) return;
+  if (!el._abox) {
+    const panel = UI.h("div", "ui-menu ui-blocks-menu ui-block-actions");
+    panel.setAttribute("popover", "manual");
+    panel.setAttribute("role", "menu");
+    panel.setAttribute("aria-label", "Block actions");
+    panel.id = `ui-block-actions-${el._node.id}`;
+    el.append(panel);
+    el._abox = panel;
+  }
+  blocksMenuClose(el);
+  el._bmenu = { items: blocksActionItems(el), active: 0 };
+  blocksActionsDraw(el);
+  if (!el._abox.matches(":popover-open")) el._abox.showPopover();
+  positionPanel(el._abox, anchor || el._doms.get(el._head), { side: anchor ? "right" : "bottom", align: "start" });
+}
+
+function blocksActionsDraw(el) {
+  const m = el._bmenu;
+  let group = "";
+  const nodes = [];
+  m.items.forEach(([name, label, glyph, hint, run], k) => {
+    if (name !== group) {
+      group = name;
+      nodes.push(UI.h("div", "ui-menu-label", name));
+    }
+    const item = UI.h("button", "ui-menu-item");
+    item.type = "button";
+    item.id = `${el._abox.id}-${k}`;
+    item.tabIndex = -1;
+    item.setAttribute("role", "menuitem");
+    const mark = UI.h("span", `ui-blocks-glyph${name === "Colour" && hint ? ` ui-block-tone t-${hint}` : ""}`, glyph);
+    item.append(mark, UI.h("span", "ui-menu-text", label));
+    if (hint && name !== "Colour") item.append(UI.h("span", "ui-menu-shortcut", hint));
+    item.addEventListener("pointerdown", (ev) => ev.preventDefault()); // focus stays on the editor
+    item.addEventListener("pointerenter", () => {
+      m.active = k;
+      blocksActionsPaint(el);
+    });
+    item.addEventListener("click", () => {
+      blocksActionsClose(el);
+      run();
+    });
+    nodes.push(item);
+  });
+  el._abox.replaceChildren(...nodes);
+  blocksActionsPaint(el);
+}
+
+function blocksActionsPaint(el) {
+  const items = [...el._abox.querySelectorAll(".ui-menu-item")];
+  items.forEach((item, k) => {
+    item.toggleAttribute("data-active", k === el._bmenu.active);
+    if (k === el._bmenu.active) {
+      el.setAttribute("aria-activedescendant", item.id);
+      item.scrollIntoView({ block: "nearest" });
+    }
+  });
+}
+
+function blocksActionsClose(el) {
+  if (!el._bmenu) return;
+  el._bmenu = null;
+  el.removeAttribute("aria-activedescendant");
+  if (el._abox.matches(":popover-open")) el._abox.hidePopover();
+}
+
+/** Keys while the block menu is open; `true` when it used the key. */
+function blocksActionsKey(el, ev) {
+  const m = el._bmenu;
+  const step = { ArrowDown: 1, ArrowUp: -1 }[ev.key];
+  if (step) {
+    m.active = (m.active + step + m.items.length) % m.items.length;
+    blocksActionsPaint(el);
+  } else if (ev.key === "Enter" || ev.key === " ") {
+    const run = m.items[m.active][4];
+    blocksActionsClose(el);
+    run();
+  } else if (ev.key === "Escape") blocksActionsClose(el);
+  else return false;
+  ev.preventDefault();
+  ev.stopPropagation(); // Esc does not close a dialog around the editor
+  return true;
+}
+
+// used by other files: Biome looks at one file at a time and would flag them as unused
+UI.blocksActions = { blocksActionsOpen, blocksActionsClose, blocksActionsKey };
+
 // ---- src/kinds/blocks-bar.js
 // BlockEditor, the floating format bar: it shows over selected text (bold, italic, strike, code, colour, link). Mouse
 // buttons keep the selection; the keyboard reaches the bar with Alt+F10 (arrows move, Esc goes back to the text).
@@ -927,6 +1053,10 @@ function blocksLinkOpen(el, t) {
 
 function blocksLinkKey(el, ev) {
   const bar = el._bar;
+  if (ev.key.toLowerCase() === "k" && (ev.ctrlKey || ev.metaKey)) {
+    ev.preventDefault();
+    return ev.stopPropagation(); // Ctrl+K in the prompt does not open the command palette either
+  }
   if (ev.key !== "Enter" && ev.key !== "Escape") return;
   ev.preventDefault();
   ev.stopPropagation();
@@ -957,6 +1087,492 @@ function blocksBarEscape(el) {
 }
 
 UI.blocksBar = { blocksBarInit, blocksBarFocus, blocksBarEscape, blocksLinkOpen };
+
+// ---- src/kinds/blocks-clip.js
+// BlockEditor, the clipboard for whole blocks. Copy and cut put two things there: Markdown as `text/plain` (the same
+// text `blocks_to_markdown` writes in Python; a copy of it, because a clipboard event cannot wait for Python) and the
+// blocks as JSON in a private type, for a lossless paste in an editor. A pasted JSON is checked here (sizes, fields,
+// addresses), gets new ids, and Python checks the result again like any other event.
+
+const BLOCKS_CLIP_MIME = "application/x-ardor-blocks";
+const BLOCKS_CLIP_MAX = 4_000_000; // characters of a pasted JSON
+const BLOCKS_CLIP_VERSION = 1;
+const BLOCKS_CLIP_TEXT = ["id", "type", "text", "language", "parent", "src", "name", "description", "image", "ref"];
+const BLOCKS_ADDRESS = /^https?:\/\/\S+$/i;
+const BLOCKS_PREFIX = { h1: "# ", h2: "## ", h3: "### ", bullet: "- ", todo: "- [ ] ", quote: "> " };
+const BLOCKS_MD_MARKS =
+  /`[^`]+`|\*\*(.+?)\*\*|~~(.+?)~~|\*([^*\s](?:[^*]*[^*\s])?)\*|\[([^\][]{1,500})\]\(([^)\s(]{1,2048})\)/g;
+
+// ---------------------------------------------------------------- Markdown (what blocks_to_markdown writes)
+
+/** The line markdown of a text: page link as `[[id]]`, mention as `@id`, colour as its label. */
+function blocksMdText(text) {
+  return text.replace(BLOCKS_MD_MARKS, (all, bold, strike, italic, label, url) => {
+    if (bold) return `**${blocksMdText(bold)}**`;
+    if (strike) return `~~${blocksMdText(strike)}~~`;
+    if (italic) return `*${blocksMdText(italic)}*`;
+    if (!label) return all;
+    const [kind, ...rest] = url.split(":");
+    const value = rest.join(":");
+    const inner = blocksMdText(label);
+    if (kind === "page") return inner === value ? `[[${value}]]` : `[[${value}|${inner}]]`;
+    return { mention: `@${value}`, color: inner }[kind] ?? `[${inner}](${url})`;
+  });
+}
+
+function blocksMdTable(rows, header) {
+  const cols = rows[0].length;
+  const lines = [...(header ? [] : [Array(cols).fill("")]), ...rows].map(
+    (r) => `| ${r.map((c) => c.replaceAll("|", "\\|")).join(" | ")} |`,
+  );
+  return [lines[0], `|${" --- |".repeat(cols)}`, ...lines.slice(1)].join("\n");
+}
+
+/** The Markdown of one block (`runs` counts the numbered list it is in). */
+function blocksMdBlock(b, runs) {
+  const text = b.type === "code" ? b.text : blocksMdText(b.text);
+  const pad = "  ".repeat(b.indent);
+  if (b.type === "number") {
+    for (const k of Object.keys(runs)) if (Number(k) > b.indent) delete runs[k];
+    runs[b.indent] = (runs[b.indent] || 0) + 1;
+    return `${pad}${runs[b.indent]}. ${text}`;
+  }
+  const link = (label) => (b.src ? `[${label.replace(/[\][]/g, "")}](${b.src})` : label);
+  const simple = {
+    code: `\`\`\`${b.language}\n${text}\n\`\`\``,
+    divider: "---",
+    callout: `> [!NOTE] ${text}`,
+    table: b.rows.length ? blocksMdTable(b.rows, b.header) : "",
+    image: b.src ? `![${text}](${b.src})` : text,
+    file: link(b.name || b.src),
+    pdf: link(b.name || b.src),
+    bookmark: link(b.name || b.src),
+    audio: link(text || b.src),
+    video: link(text || b.src),
+    equation: b.text ? `$$ ${b.text} $$` : "",
+  };
+  if (b.type in simple) return simple[b.type];
+  return `${pad}${b.checked ? "- [x] " : (BLOCKS_PREFIX[b.type] ?? "")}${text}`;
+}
+
+/** The Markdown of `list` (blocks in list order): toggles as `<details>`, columns one after the other. */
+function blocksMarkdown(list) {
+  const ids = new Set(list.map((b) => b.id));
+  const kids = new Map();
+  for (const b of [...list].sort((a, c) => a.col - c.col)) {
+    const key = ids.has(b.parent) ? b.parent : "";
+    kids.set(key, [...(kids.get(key) || []), b]);
+  }
+  const pieces = [];
+  const emit = (parent, col = null) => {
+    let runs = {};
+    for (const b of kids.get(parent) || []) {
+      if (col !== null && b.col !== col) continue;
+      if (b.type !== "number") runs = {};
+      if (b.type === "toggle") {
+        pieces.push(["toggle", `<details${b.open ? " open" : ""}>\n<summary>${blocksMdText(b.text)}</summary>`]);
+        emit(b.id);
+        pieces.push(["toggle", "</details>"]);
+      } else if (b.type === "columns") {
+        pieces.push(["columns", "<!-- columns -->"]);
+        for (let n = 0; n < b.cols; n++) {
+          if (n) pieces.push(["columns", "<!-- column -->"]);
+          emit(b.id, n);
+        }
+        pieces.push(["columns", "<!-- /columns -->"]);
+      } else pieces.push([b.type, blocksMdBlock(b, runs)]);
+    }
+  };
+  emit("");
+  let [out, prev] = ["", ""];
+  for (const [kind, text] of pieces) {
+    out += (out ? (BLOCK_LISTS.includes(kind) && kind === prev ? "\n" : "\n\n") : "") + text;
+    prev = kind;
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- copy and cut
+
+function blocksClipCopy(el, ev, cut) {
+  if (!el._sel.size || ev.target !== el) return;
+  const list = blocksSelList(el);
+  const roots = new Set(blocksSelRoots(el));
+  const blocks = list.map((b) => (roots.has(b) ? { ...b, parent: "", col: 0 } : b));
+  ev.preventDefault();
+  ev.clipboardData.setData("text/plain", blocksMarkdown(list));
+  ev.clipboardData.setData(BLOCKS_CLIP_MIME, JSON.stringify({ v: BLOCKS_CLIP_VERSION, blocks }));
+  blocksSay(el, `${roots.size} ${roots.size === 1 ? "block" : "blocks"} ${cut ? "cut" : "copied"}.`);
+  if (cut) blocksSelDelete(el);
+}
+
+// ---------------------------------------------------------------- paste
+
+/** The address of a pasted block: a web address or a picture inline, or one this document already holds. */
+function blocksClipAddress(el, b, value) {
+  const known = el._blocks.some((x) => x.src === value || x.image === value);
+  if (!value || known || BLOCKS_ADDRESS.test(value)) return value;
+  return b.type === "image" && /^data:image\/(png|jpe?g|gif|webp);base64,[\w+/=]+$/i.test(value) ? value : "";
+}
+
+/** The blocks in a pasted JSON, or `null` if it is not ours or not valid (no new ids yet). */
+function blocksClipRead(el, raw) {
+  if (!raw || raw.length > BLOCKS_CLIP_MAX) return null;
+  let data;
+  try {
+    data = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  const p = el._node.p;
+  const list = data?.blocks;
+  if (data?.v !== BLOCKS_CLIP_VERSION || !Array.isArray(list) || !list.length || list.length > p.max_blocks)
+    return null;
+  const seen = new Set();
+  for (const b of list) {
+    const ok =
+      b &&
+      typeof b === "object" &&
+      Object.keys(b).every((k) => BLOCK_FIELDS.includes(k)) &&
+      BLOCKS_CLIP_TEXT.every((k) => b[k] === undefined || typeof b[k] === "string") &&
+      b.id &&
+      b.id.length <= 64 &&
+      !seen.has(b.id) &&
+      BLOCK_LABELS[b.type] &&
+      (b.text || "").length <= p.max_text;
+    if (!ok) return null;
+    seen.add(b.id);
+  }
+  return blocksFrom(list).map((b) => ({
+    ...b,
+    src: blocksClipAddress(el, b, b.src),
+    image: blocksClipAddress(el, b, b.image),
+  }));
+}
+
+/** Puts pasted `blocks` after block `at` (which an empty paragraph gives up its place to); they come out selected. */
+function blocksClipInsert(el, blocks, at) {
+  if (blocksFull(el, blocks.length)) return false;
+  const deep = at && blocksDepth(el, at) + blocksForestHeight(blocks) > el._node.p.max_depth;
+  const where = at && !deep ? { parent: at.parent, col: at.col } : { parent: "", col: 0 };
+  const { made, roots } = blocksClone(el, blocks, where);
+  const blank = at && at.type === "paragraph" && !at.text && !blocksKids(el, at.id).length;
+  const spot = at ? blocksFind(el, at.id) + (blank ? 0 : 1) : el._blocks.length;
+  el._blocks.splice(spot, blank ? 1 : 0, ...made);
+  blocksSync(el);
+  blocksSelSet(
+    el,
+    roots.map((b) => b.id),
+  );
+  blocksCommit(el, true);
+  return true;
+}
+
+/** Paste in a text block: our blocks go after it; anything else is left to the text paste. */
+function blocksClipPaste(el, t, ev) {
+  const blocks = blocksClipRead(el, ev.clipboardData?.getData(BLOCKS_CLIP_MIME));
+  if (!blocks) return false;
+  ev.preventDefault();
+  blocksClipInsert(el, blocks, el._blocks[blocksFind(el, t.closest(".ui-block").dataset.id)]);
+  return true;
+}
+
+function blocksClipWire(el) {
+  el.addEventListener("copy", (ev) => blocksClipCopy(el, ev, false));
+  el.addEventListener("cut", (ev) => blocksClipCopy(el, ev, true));
+  el.addEventListener("paste", (ev) => {
+    if (!el._sel.size || ev.target !== el) return;
+    const blocks = blocksClipRead(el, ev.clipboardData?.getData(BLOCKS_CLIP_MIME));
+    if (!blocks) return;
+    ev.preventDefault();
+    blocksClipInsert(el, blocks, blocksSelList(el).at(-1));
+  });
+}
+
+// used by other files: Biome looks at one file at a time and would flag them as unused
+UI.blocksClip = { blocksClipPaste, blocksClipWire, blocksMarkdown };
+
+// ---- src/kinds/blocks-files.js
+// BlockEditor, blocks that point at something: file and pdf (a card; the app opens it with `on_open`), audio and video
+// (native players), bookmark (a link card the app fills). The document holds addresses, never bytes. Python checks
+// every address again; the page only gives a source to a player or a link when it is a web, `file:` or relative address.
+
+const BLOCKS_WEB = /^https?:\/\/\S+$/i;
+const BLOCKS_PLAYER_PROTOCOLS = ["http:", "https:", "file:"];
+const BLOCKS_FILE_KINDS = {
+  "file-image": ["png", "jpg", "jpeg", "gif", "webp", "svg", "bmp"],
+  "file-audio": ["mp3", "wav", "flac", "ogg", "m4a", "aac"],
+  "file-video": ["mp4", "mov", "mkv", "webm", "avi"],
+  "file-archive": ["zip", "tar", "gz", "7z", "rar", "xz"],
+  "file-code": ["py", "js", "ts", "json", "html", "css", "sh", "c", "rs", "go", "toml", "yaml", "yml"],
+  "file-spreadsheet": ["csv", "tsv", "xls", "xlsx", "ods"],
+  "file-text": ["txt", "md", "doc", "docx", "odt", "rtf", "pdf"],
+};
+const BLOCKS_SIZE_UNITS = ["B", "KB", "MB", "GB", "TB", "PB"];
+const BLOCKS_FILES = ["file", "pdf"];
+const BLOCKS_PLAYERS = ["audio", "video"];
+const BLOCKS_POINTING = ["file", "pdf", "audio", "video", "bookmark"];
+const blocksFileKey = (b) => JSON.stringify([b.src, b.name, b.size, b.description, b.image]);
+
+/** `1536` as `1.5 KB`. */
+function blocksSize(bytes) {
+  let n = bytes;
+  let unit = 0;
+  while (n >= 1000 && unit < BLOCKS_SIZE_UNITS.length - 1) {
+    n /= 1000;
+    unit++;
+  }
+  return `${unit ? n.toFixed(n < 10 ? 1 : 0) : n} ${BLOCKS_SIZE_UNITS[unit]}`;
+}
+
+/** The last part of an address or path, for a file the page names by its address. */
+const blocksBaseName = (src) => decodeURIComponent(src.split(/[?#]/)[0].split(/[/\\]/).filter(Boolean).at(-1) || src);
+const blocksExt = (name) => (name.includes(".") ? name.split(".").at(-1).toLowerCase() : "");
+
+/** Can a player or a link take this address? Web, `file:` and relative addresses only; never `javascript:` or `data:`. */
+function blocksSafeSource(src) {
+  if (!src) return false;
+  try {
+    return BLOCKS_PLAYER_PROTOCOLS.includes(new URL(src, document.baseURI).protocol);
+  } catch {
+    return false;
+  }
+}
+
+function blocksFileIcon(el, b) {
+  const ext = blocksExt(b.name || b.src);
+  const kind = Object.keys(BLOCKS_FILE_KINDS).find((k) => BLOCKS_FILE_KINDS[k].includes(ext)) || "file";
+  return UI.icon(el._node.p.icons[b.type === "pdf" ? "file-text" : kind], 20);
+}
+
+// ---------------------------------------------------------------- the empty block: an address can be typed
+
+function blocksSourceInput(el, root, label, hint) {
+  const box = UI.h("div", "ui-block-pic-empty");
+  box.append(UI.h("span", "", hint));
+  if (el._node.p.readonly) return box;
+  const input = UI.h("input", "ui-block-pic-url");
+  input.placeholder = "https://";
+  input.setAttribute("aria-label", label);
+  input.addEventListener("keydown", (ev) => {
+    if (ev.key !== "Enter") return;
+    ev.preventDefault();
+    const url = input.value.trim();
+    if (!BLOCKS_WEB.test(url) || url.length > el._node.p.max_src) return input.setAttribute("aria-invalid", "true");
+    const cur = el._blocks[blocksFind(el, root.dataset.id)];
+    cur.src = url;
+    if (BLOCKS_FILES.includes(cur.type) || cur.type === "bookmark") cur.name = blocksBaseName(url).slice(0, 255);
+    blocksRefresh(el, root, cur);
+    blocksCommit(el, true);
+  });
+  box.append(input);
+  return box;
+}
+
+/** Keys on the card or player box itself (the controls inside keep theirs): arrows, Delete, Enter adds a paragraph. */
+function blocksPointKey(el, root, ev) {
+  if (ev.target !== root._focus || (ev.key === "Enter" && ev.target.tagName !== "DIV")) return; // Enter opens a card
+  blocksAtomKey(el, root, ev);
+}
+
+// ---------------------------------------------------------------- file, pdf and bookmark: a card in a holder
+
+function blocksHolderBuild(el, root, b, body) {
+  const holder = UI.h("div", "ui-block-mark");
+  holder.addEventListener("keydown", (ev) => blocksPointKey(el, root, ev));
+  root._holder = holder;
+  body.append(holder);
+  blocksCardDraw(el, root, b);
+}
+
+/** The empty state (an address can be typed) or the card; the card is what takes the focus. */
+function blocksCardDraw(el, root, b) {
+  const holder = root._holder;
+  holder.replaceChildren();
+  const bookmark = b.type === "bookmark";
+  const empty = bookmark ? !BLOCKS_WEB.test(b.src) : !b.src && !b.name;
+  holder.tabIndex = empty ? 0 : -1;
+  root._focus = holder;
+  if (empty) {
+    const what = bookmark ? "link" : b.type === "pdf" ? "PDF" : "file";
+    return holder.append(blocksSourceInput(el, root, `Address of the ${what}`, `No ${what} yet: enter an address`));
+  }
+  const card = bookmark ? blocksBookmarkCard(b) : blocksFileCard(el, root, b);
+  holder.append(card);
+  root._focus = card;
+}
+
+function blocksFileCard(el, root, b) {
+  const opens = el._node.p.opens_files;
+  const card = UI.h(opens ? "button" : "div", "ui-block-file");
+  if (opens) card.type = "button";
+  else card.tabIndex = 0;
+  card.addEventListener("click", () => {
+    const cur = el._blocks[blocksFind(el, root.dataset.id)];
+    if (opens && cur.src) UI.emit(el._node.id, "open", cur.id);
+  });
+  const title = b.name || blocksBaseName(b.src);
+  const meta = [b.type === "pdf" ? "PDF" : blocksExt(title).toUpperCase(), b.size ? blocksSize(b.size) : ""];
+  const text = UI.h("span", "ui-block-file-text");
+  text.append(
+    UI.h("span", "ui-block-file-name", title),
+    UI.h("span", "ui-block-file-meta", meta.filter(Boolean).join(" · ")),
+  );
+  card.append(blocksFileIcon(el, b), text);
+  if (opens) card.append(UI.icon(el._node.p.icons["external-link"], 16));
+  card.setAttribute("aria-label", `${BLOCK_LABELS[b.type]}: ${title}${opens ? ", Enter opens it" : ""}`);
+  return card;
+}
+
+function blocksBookmarkCard(b) {
+  const host = new URL(b.src).hostname;
+  const card = UI.h("a", "ui-block-bookmark");
+  card.href = b.src;
+  card.target = "_blank";
+  card.rel = "noopener noreferrer";
+  const text = UI.h("span", "ui-block-bookmark-text");
+  text.append(UI.h("span", "ui-block-file-name", b.name || host));
+  if (b.description) text.append(UI.h("span", "ui-block-bookmark-desc", b.description));
+  text.append(UI.h("span", "ui-block-file-meta", host));
+  card.append(text);
+  if (b.image && (BLOCKS_WEB.test(b.image) || /^data:image\//i.test(b.image))) {
+    const img = UI.h("img", "ui-block-bookmark-img");
+    img.src = b.image;
+    img.alt = "";
+    img.referrerPolicy = "no-referrer";
+    img.addEventListener("error", () => img.remove());
+    card.append(img);
+  }
+  return card;
+}
+
+// ---------------------------------------------------------------- audio and video
+
+function blocksPlayerBuild(el, root, b, body) {
+  const fig = UI.h("figure", "ui-block-fig ui-block-player");
+  const box = UI.h("div", "ui-block-pic");
+  box.tabIndex = 0;
+  box.setAttribute("aria-label", `${BLOCK_LABELS[b.type]} (Delete removes it)`);
+  box.addEventListener("keydown", (ev) => blocksPointKey(el, root, ev));
+  const t = blocksTextEl(el, b);
+  t.dataset.ph = "Caption";
+  t.setAttribute("aria-label", `${BLOCK_LABELS[b.type]} caption`);
+  Object.assign(root, { _pic: box, _fig: fig, _text: t, _focus: box });
+  fig.append(box, t);
+  body.append(fig);
+  blocksPlayerDraw(el, root, b);
+}
+
+function blocksPlayerDraw(el, root, b) {
+  const box = root._pic;
+  box.replaceChildren();
+  if (!blocksSafeSource(b.src))
+    return box.append(blocksSourceInput(el, root, `Address of the ${b.type}`, `No ${b.type} yet: enter an address`));
+  const media = UI.h(b.type);
+  media.controls = true;
+  media.preload = "none";
+  if (b.type === "video") media.preload = "metadata";
+  media.src = b.src;
+  media.setAttribute("aria-label", root._text.textContent || BLOCK_LABELS[b.type]);
+  box.append(media);
+}
+
+// ---------------------------------------------------------------- what to do on a change
+
+/** Builds the part of a block that points at something (the three kinds above). */
+function blocksPointBuild(el, root, b, body) {
+  if (BLOCKS_PLAYERS.includes(b.type)) blocksPlayerBuild(el, root, b, body);
+  else blocksHolderBuild(el, root, b, body);
+  root._seen = blocksFileKey(b);
+}
+
+/** A block changed (typing, Python's value): draws again only when its address, name or size changed. */
+function blocksPointRefresh(el, root, b) {
+  const key = blocksFileKey(b);
+  if (root._seen === key) return;
+  root._seen = key;
+  if (BLOCKS_PLAYERS.includes(b.type)) blocksPlayerDraw(el, root, b);
+  else blocksCardDraw(el, root, b);
+}
+
+// used by other files: Biome looks at one file at a time and would flag them as unused
+UI.blocksFiles = { blocksPointBuild, blocksPointRefresh, BLOCKS_POINTING };
+
+// ---- src/kinds/blocks-focus.js
+// BlockEditor, focus on one block with its children ("zoom"): only that toggle or columns block and what is inside it
+// shows, with a breadcrumb back. The root is the `root` prop (an id) and, when the app has `on_root`, also an event;
+// without a handler the editor keeps it itself. The document and what is sent to Python do not change.
+
+const blocksPlainText = (text) =>
+  text
+    .replace(/\[([^\][]*)\]\([^)\s]*\)/g, "$1")
+    .replace(/[*~`]/g, "")
+    .trim();
+
+/** The blocks that are drawn: all of them, or the root and what is inside it. */
+function blocksShown(el) {
+  if (!el._root) return el._blocks;
+  const keep = new Set([el._root, ...blocksSubtree(el, el._root)]);
+  return el._blocks.filter((b) => keep.has(b.id));
+}
+
+/** The ancestors of block `id` from the top, then the block itself. */
+function blocksChain(el, id) {
+  const chain = [];
+  for (let b = el._blocks[blocksFind(el, id)]; b; b = el._blocks[blocksFind(el, b.parent)]) chain.unshift(b);
+  return chain;
+}
+
+/** The breadcrumb: "Document", the blocks above the root (buttons) and the root (the current one). */
+function blocksCrumbs(el) {
+  const nav = el._crumbs;
+  nav.hidden = !el._root;
+  nav.replaceChildren();
+  if (!el._root) return;
+  const chain = blocksChain(el, el._root);
+  const step = (label, id) => {
+    const btn = UI.h("button", "ui-blocks-crumb", label);
+    btn.type = "button";
+    btn.addEventListener("click", () => blocksSetRoot(el, id));
+    return btn;
+  };
+  nav.append(step("Document", ""));
+  for (const b of chain.slice(0, -1))
+    nav.append(UI.h("span", "ui-blocks-crumb-sep", "/"), step(blocksCrumbLabel(b), b.id));
+  const here = UI.h("span", "ui-blocks-crumb here", blocksCrumbLabel(chain.at(-1)));
+  here.setAttribute("aria-current", "page");
+  nav.append(UI.h("span", "ui-blocks-crumb-sep", "/"), here);
+}
+
+const blocksCrumbLabel = (b) => blocksPlainText(b.text).slice(0, 40) || BLOCK_LABELS[b.type];
+
+/** Shows block `id` and what is inside it (`""` shows the whole document); tells Python when it has `on_root`. */
+function blocksSetRoot(el, id, tell = true) {
+  const next = id && BLOCKS_CONTAINERS.includes(el._blocks[blocksFind(el, id)]?.type) ? id : "";
+  if (next === el._root) return;
+  blocksSelClear(el);
+  el._root = next;
+  blocksSync(el);
+  blocksCrumbs(el);
+  const first = blocksOrder(el)[0];
+  if (first) blocksFocus(el, first.id, 0);
+  blocksSay(
+    el,
+    next ? `Focus on ${blocksCrumbLabel(el._blocks[blocksFind(el, next)])}.` : "Back to the whole document.",
+  );
+  if (tell && el._node.on?.includes("root")) UI.emit(el._node.id, "root", next || null);
+}
+
+/** A root that is no longer in the document: back to the whole document. */
+function blocksRootCheck(el) {
+  if (el._root && blocksFind(el, el._root) < 0) {
+    el._root = "";
+    blocksCrumbs(el);
+  }
+}
+
+// used by other files: Biome looks at one file at a time and would flag them as unused
+UI.blocksFocus = { blocksShown, blocksCrumbs, blocksSetRoot, blocksRootCheck };
 
 // ---- src/kinds/blocks-inline.js
 // BlockEditor, inline text: the line markdown a block holds <-> DOM nodes, the marks (bold, italic, strike, code, link,
@@ -1044,11 +1660,12 @@ function blocksMd(node) {
 }
 
 // In code the browser adds an extra "\n" at the end, so the last empty line shows up: it is not part of the text.
-const blocksRead = (t, type) => (type === "code" ? t.textContent.replace(/\n$/, "") : blocksMd(t));
+const BLOCKS_RAW = ["code", "equation"]; // blocks whose text is kept as typed, not read as marks
+const blocksRead = (t, type) => (BLOCKS_RAW.includes(type) ? t.textContent.replace(/\n$/, "") : blocksMd(t));
 
 function blocksFill(t, b) {
   t.replaceChildren();
-  if (b.type === "code") t.textContent = b.text.endsWith("\n") ? `${b.text}\n` : b.text;
+  if (BLOCKS_RAW.includes(b.type)) t.textContent = b.type === "code" && b.text.endsWith("\n") ? `${b.text}\n` : b.text;
   else blocksInline(t, b.text);
   if (t.contentEditable === "false") for (const a of t.querySelectorAll("a[data-page]")) a.tabIndex = 0; // reachable by Tab
 }
@@ -1155,6 +1772,208 @@ function blocksSplit(t, type) {
 
 // used by other files: Biome looks at one file at a time and would flag them as unused
 UI.blocksInline = { blocksFill, blocksPlace, blocksSetColor, blocksCaret, blocksRect, blocksSplit, blocksApply };
+
+// ---- src/kinds/blocks-math.js
+// BlockEditor, the equation block: TeX kept as text (`text`, edited in a plain box) and drawn as MathML by a small
+// reader of the common subset: letters, numbers, `^` and `_`, `{}`, `\frac`, `\sqrt`, `\text`, Greek letters and the usual
+// operators. Anything else (an unknown command, an unclosed `{`) shows the source instead, in the same box. The
+// MathML is made of DOM nodes with text only; no HTML and no library.
+
+const BLOCKS_MATH_NS = "http://www.w3.org/1998/Math/MathML";
+const BLOCKS_TEX_TOKEN = /\\[a-zA-Z]+|\\.|\d+(?:\.\d+)?|[a-zA-Z]|[^\s]/g;
+const BLOCKS_TEX_MAX_TOKENS = 2000;
+const BLOCKS_TEX_MAX_DEPTH = 20;
+const BLOCKS_TEX_SYMBOLS = {
+  alpha: "α",
+  beta: "β",
+  gamma: "γ",
+  delta: "δ",
+  epsilon: "ε",
+  theta: "θ",
+  lambda: "λ",
+  mu: "μ",
+  pi: "π",
+  rho: "ρ",
+  sigma: "σ",
+  tau: "τ",
+  phi: "φ",
+  omega: "ω",
+  Gamma: "Γ",
+  Delta: "Δ",
+  Theta: "Θ",
+  Lambda: "Λ",
+  Pi: "Π",
+  Sigma: "Σ",
+  Phi: "Φ",
+  Omega: "Ω",
+  infty: "∞",
+  partial: "∂",
+  nabla: "∇",
+  ldots: "…",
+  cdots: "⋯",
+  pm: "±",
+  times: "×",
+  cdot: "·",
+  div: "÷",
+  leq: "≤",
+  geq: "≥",
+  neq: "≠",
+  approx: "≈",
+  equiv: "≡",
+  sim: "∼",
+  to: "→",
+  rightarrow: "→",
+  leftarrow: "←",
+  Rightarrow: "⇒",
+  in: "∈",
+  subset: "⊂",
+  forall: "∀",
+  exists: "∃",
+  sum: "∑",
+  prod: "∏",
+  int: "∫",
+  lim: "lim",
+  sin: "sin",
+  cos: "cos",
+  tan: "tan",
+  log: "log",
+  ln: "ln",
+};
+const BLOCKS_TEX_WORDS = ["lim", "sin", "cos", "tan", "log", "ln"]; // upright names
+
+const blocksMathNode = (tag, text = "") => {
+  const node = document.createElementNS(BLOCKS_MATH_NS, tag);
+  if (text) node.textContent = text;
+  return node;
+};
+
+/** A reader over the tokens of a TeX line; `parse()` returns a MathML node or throws when it cannot read the line. */
+function blocksTexParser(src) {
+  const tokens = src.match(BLOCKS_TEX_TOKEN) || [];
+  if (tokens.length > BLOCKS_TEX_MAX_TOKENS) throw new Error("too long");
+  let at = 0;
+  const take = () => tokens[at++];
+  const row = (list) => {
+    if (list.length === 1) return list[0];
+    const node = blocksMathNode("mrow");
+    node.append(...list);
+    return node;
+  };
+  const atom = (depth) => {
+    if (depth > BLOCKS_TEX_MAX_DEPTH) throw new Error("too deep");
+    const tok = take();
+    if (tok === undefined || tok === "}" || tok === "^" || tok === "_") throw new Error("unexpected");
+    if (tok === "{") return group(depth + 1);
+    if (/^\d/.test(tok)) return blocksMathNode("mn", tok);
+    if (/^[a-zA-Z]$/.test(tok)) return blocksMathNode("mi", tok);
+    if (tok[0] !== "\\") return blocksMathNode("mo", tok);
+    return command(tok.slice(1), depth);
+  };
+  const command = (name, depth) => {
+    if (name === "frac") {
+      const node = blocksMathNode("mfrac");
+      node.append(atom(depth + 1), atom(depth + 1));
+      return node;
+    }
+    if (name === "sqrt") {
+      // the radical is a sign and a line over the content: the font of a window may have no `msqrt` glyph
+      const under = blocksMathNode("mrow");
+      under.classList.add("ui-block-radicand");
+      under.append(atom(depth + 1));
+      const node = blocksMathNode("mrow");
+      node.append(blocksMathNode("mo", "√"), under);
+      return node;
+    }
+    if (name === "text") return blocksMathNode("mtext", raw());
+    if (name === "left" || name === "right") return blocksMathNode("mo", take() === "." ? "" : tokens[at - 1]);
+    const sym = BLOCKS_TEX_SYMBOLS[name];
+    if (sym === undefined) {
+      if (name.length === 1) return blocksMathNode("mo", name); // `\{`, `\,` ...
+      throw new Error(`unknown command ${name}`);
+    }
+    return blocksMathNode(BLOCKS_TEX_WORDS.includes(name) || /^[α-ωΑ-Ω∂∇∞]$/.test(sym) ? "mi" : "mo", sym);
+  };
+  const raw = () => {
+    if (take() !== "{") throw new Error("text needs braces");
+    const words = [];
+    while (tokens[at] !== undefined && tokens[at] !== "}") words.push(take());
+    if (take() !== "}") throw new Error("unclosed brace");
+    return words.join(" ");
+  };
+  const scripted = (depth) => {
+    const base = atom(depth);
+    let sub = null;
+    let sup = null;
+    while (tokens[at] === "^" || tokens[at] === "_") {
+      const mark = take();
+      const arg = atom(depth + 1);
+      if (mark === "^") sup = arg;
+      else sub = arg;
+    }
+    if (!sub && !sup) return base;
+    const node = blocksMathNode(sub && sup ? "msubsup" : sup ? "msup" : "msub");
+    node.append(base, ...[sub, sup].filter(Boolean));
+    return node;
+  };
+  const group = (depth) => {
+    const list = [];
+    while (tokens[at] !== "}") {
+      if (tokens[at] === undefined) throw new Error("unclosed brace");
+      list.push(scripted(depth));
+    }
+    take();
+    return list.length ? row(list) : blocksMathNode("mrow");
+  };
+  return {
+    parse() {
+      const list = [];
+      while (at < tokens.length) list.push(scripted(0));
+      return list.length ? row(list) : blocksMathNode("mrow");
+    },
+  };
+}
+
+/** The `<math>` element for a TeX line, or `null` when the line is not in the subset (or is empty). */
+function blocksTexToMathml(src) {
+  if (!src.trim()) return null;
+  try {
+    const math = blocksMathNode("math");
+    math.setAttribute("display", "block");
+    math.append(blocksTexParser(src).parse());
+    return math;
+  } catch {
+    return null;
+  }
+}
+
+// ---------------------------------------------------------------- the block
+
+function blocksEquationBuild(el, root, b, body) {
+  const box = UI.h("div", "ui-block-eq");
+  const out = UI.h("div", "ui-block-eq-out");
+  out.setAttribute("role", "math");
+  const t = blocksTextEl(el, b);
+  t.classList.add("ui-block-eq-src");
+  t.dataset.ph = String.raw`TeX, for example \frac{a}{b}`;
+  Object.assign(root, { _text: t, _focus: t, _eqOut: out });
+  box.append(out, t);
+  body.append(box);
+  blocksEquationDraw(root, b);
+}
+
+/** The drawing of the TeX: MathML when it reads, the source in a box when it does not. */
+function blocksEquationDraw(root, b) {
+  const out = root._eqOut;
+  const math = blocksTexToMathml(b.text);
+  out.classList.toggle("plain", !math && !!b.text);
+  out.classList.toggle("empty", !b.text);
+  out.setAttribute("aria-label", b.text ? `Equation ${b.text}` : "Equation");
+  if (math) out.replaceChildren(math);
+  else out.textContent = b.text;
+}
+
+// used by other files: Biome looks at one file at a time and would flag them as unused
+UI.blocksMath = { blocksEquationBuild, blocksEquationDraw };
 
 // ---- src/kinds/blocks-media.js
 // BlockEditor, the image block: a picture with a caption (a text line) and a width preset. A picture enters from an
@@ -1328,6 +2147,12 @@ const BLOCKS_MENU = [
   ["image", "", "▣", "image picture photo"],
   ["columns", "", "▥", "columns side by side layout"],
   ["divider", "---", "—", "divider line separator"],
+  ["file", "", "▤", "file attachment document"],
+  ["pdf", "", "▧", "pdf document file"],
+  ["audio", "", "♪", "audio sound music player"],
+  ["video", "", "▶", "video movie player"],
+  ["bookmark", "", "⌁", "bookmark link url preview web"],
+  ["equation", "", "Σ", "equation math formula tex latex"],
 ];
 
 const blocksPlain = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
@@ -1392,7 +2217,7 @@ function blocksPickSearch(el, kind, text) {
 /** Opens, updates or closes the list from the text before the cursor. */
 function blocksMenuCheck(el, t, b) {
   const sel = getSelection();
-  if (b.type === "code" || b.type === "image" || !sel.rangeCount || !t.contains(sel.anchorNode))
+  if (BLOCKS_RAW.includes(b.type) || BLOCKS_ATOMS.includes(b.type) || !sel.rangeCount || !t.contains(sel.anchorNode))
     return blocksMenuClose(el);
   const hit = blocksTrigger(el, t, b);
   const sig = hit && `${hit.kind}|${hit.start}`;
@@ -1524,6 +2349,204 @@ function blocksInsertRef(el, t, hit, item) {
 // used by other files: Biome looks at one file at a time and would flag them as unused
 UI.blocksMenu = { blocksMenuKey, blocksMenuKeyup };
 
+// ---- src/kinds/blocks-ops.js
+// BlockEditor, what a selection of whole blocks can do: remove, duplicate, indent, move (keys and drag), turn into
+// another type, colour. The selection itself is in blocks-select.js; copy, cut and paste in blocks-clip.js.
+
+const BLOCKS_TURN = ["paragraph", "h1", "h2", "h3", "bullet", "number", "todo", "toggle", "quote", "code", "callout"];
+const BLOCKS_COLORED = ["paragraph", "h1", "h2", "h3", "bullet", "number", "todo", "toggle", "quote", "callout"];
+const BLOCKS_TONE_MARK = /\[([^\][]{1,500})\]\(color:\w+\)/g;
+const BLOCKS_COLOR_LIMIT = 500; // characters a colour mark may hold (Python checks the same)
+
+/** Copies of `list` with new ids. A copy of a block whose parent is in the list follows its copy; the others go to
+ * `where` (`{ parent, col }`), or stay where they were when it is `null`. */
+function blocksClone(el, list, where) {
+  const used = new Set(el._blocks.map((b) => b.id));
+  const fresh = new Map();
+  for (const b of list) {
+    let id;
+    do id = `b${Math.random().toString(36).slice(2, 9)}`;
+    while (used.has(id));
+    used.add(id);
+    fresh.set(b.id, id);
+  }
+  const made = list.map((b) => {
+    const inside = fresh.has(b.parent);
+    const spot = inside || !where ? b : where;
+    return {
+      ...structuredClone(b),
+      id: fresh.get(b.id),
+      parent: inside ? fresh.get(b.parent) : spot.parent,
+      col: spot.col,
+    };
+  });
+  return { made, roots: made.filter((_, i) => !fresh.has(list[i].parent)) };
+}
+
+/** Deepest nesting of the blocks in `list` (a block with no parent in the list is 0). */
+function blocksForestHeight(list) {
+  const by = new Map(list.map((b) => [b.id, b]));
+  const depth = (b) => (by.has(b.parent) ? 1 + depth(by.get(b.parent)) : 0);
+  return Math.max(0, ...list.map(depth));
+}
+
+// ---------------------------------------------------------------- remove, duplicate
+
+function blocksSelDelete(el) {
+  const gone = new Set(el._sel);
+  const order = blocksOrder(el);
+  const first = order.findIndex((b) => gone.has(b.id));
+  const near =
+    order.slice(0, Math.max(first, 0)).findLast((b) => !gone.has(b.id)) || order.find((b) => !gone.has(b.id));
+  blocksSelClear(el);
+  el._blocks = el._blocks.filter((b) => !gone.has(b.id));
+  blocksSync(el);
+  if (near) blocksFocus(el, near.id);
+  blocksSay(el, `${gone.size} ${gone.size === 1 ? "block" : "blocks"} removed.`);
+  blocksCommit(el, true);
+}
+
+function blocksSelDuplicate(el) {
+  const list = blocksSelList(el);
+  if (!list.length || blocksFull(el, list.length)) return;
+  const { made, roots } = blocksClone(el, list, null);
+  const last = Math.max(...list.map((b) => blocksFind(el, b.id)));
+  el._blocks.splice(last + 1, 0, ...made);
+  blocksSync(el);
+  blocksSelSet(
+    el,
+    roots.map((b) => b.id),
+  );
+  blocksCommit(el, true);
+}
+
+// ---------------------------------------------------------------- indent and move
+
+/** Tab (`1`) or Shift+Tab (`-1`) on the selection: list items change level, other blocks go in or out of a toggle. */
+function blocksSelIndent(el, dir) {
+  let changed = false;
+  for (const b of blocksSelList(el)) {
+    if (BLOCK_LISTS.includes(b.type)) {
+      const indent = Math.max(0, Math.min(el._node.p.max_indent, b.indent + dir));
+      changed = indent !== b.indent || changed;
+      b.indent = indent;
+    } else if (!el._sel.has(b.parent)) changed = (dir > 0 ? blocksNest(el, b) : blocksUnnest(el, b)) || changed;
+  }
+  if (!changed) return;
+  blocksSync(el);
+  blocksCommit(el, true);
+}
+
+/** Puts the `roots` (block objects, in list order) before or after block `targetId`, in the same box as it. */
+function blocksMoveGroup(el, roots, targetId, after) {
+  const target = el._blocks[blocksFind(el, targetId)];
+  if (roots.some((r) => blocksDepth(el, target) + blocksHeight(el, r) > el._node.p.max_depth))
+    return blocksSay(el, "Blocks nest up to 3 levels: it did not move.");
+  el._blocks = el._blocks.filter((b) => !roots.includes(b));
+  for (const r of roots) [r.parent, r.col] = [target.parent, target.col];
+  el._blocks.splice(blocksFind(el, targetId) + (after ? 1 : 0), 0, ...roots);
+  blocksSync(el);
+  blocksSay(el, `${roots.length} ${roots.length === 1 ? "block" : "blocks"} moved.`);
+  blocksCommit(el, true);
+}
+
+/** Alt+Arrow on the selection: one place up or down among the siblings of its first block. */
+function blocksSelShift(el, dir) {
+  const roots = blocksSelRoots(el);
+  const [first] = roots;
+  if (!roots.every((r) => r.parent === first.parent && r.col === first.col)) return;
+  const sibs = blocksSiblings(el, first);
+  const to = sibs[(dir < 0 ? sibs.indexOf(first) : sibs.indexOf(roots.at(-1))) + dir];
+  if (to) blocksMoveGroup(el, roots, to.id, dir > 0);
+}
+
+/** Dragging the handle of a selected block moves the whole selection: a line shows where it lands. */
+function blocksGroupDrag(el, grabbed, ev) {
+  let top = el._doms.get(grabbed.dataset.id);
+  while (el._sel.has(top.parentElement.closest(".ui-block")?.dataset.id)) top = top.parentElement.closest(".ui-block");
+  const box = top.parentElement;
+  const rest = [...box.children].filter((d) => d.classList.contains("ui-block") && !el._sel.has(d.dataset.id));
+  const line = UI.h("div", "ui-blocks-drop");
+  let [to, after, moving] = [null, false, false];
+  const move = (e) => {
+    if (!moving && Math.abs(e.clientY - ev.clientY) < BLOCKS_DRAG_START) return;
+    moving = true;
+    el.classList.add("reordering");
+    const at = rest.findLast((d) => e.clientY >= d.getBoundingClientRect().top + d.getBoundingClientRect().height / 2);
+    [to, after] = at ? [at, true] : [rest[0], false];
+    if (!to) return;
+    const r = to.getBoundingClientRect();
+    const host = el.getBoundingClientRect();
+    el.append(line);
+    Object.assign(line.style, {
+      top: `${(after ? r.bottom : r.top) - host.top}px`,
+      left: `${r.left - host.left}px`,
+      width: `${r.width}px`,
+    });
+  };
+  const stop = (e) => {
+    for (const type of ["pointermove", "pointerup", "pointercancel"])
+      document.removeEventListener(type, type === "pointermove" ? move : stop);
+    line.remove();
+    el.classList.remove("reordering");
+    if (!moving) return blocksGripClick(el, grabbed, e);
+    if (e.type === "pointerup" && to) blocksMoveGroup(el, blocksSelRoots(el), to.dataset.id, after);
+  };
+  document.addEventListener("pointermove", move);
+  document.addEventListener("pointerup", stop);
+  document.addEventListener("pointercancel", stop);
+}
+
+// ---------------------------------------------------------------- turn into, colour
+
+/** The block as another text type, in place (children of a toggle that stops being one go up a level). */
+function blocksTurnOne(el, b, type) {
+  if (BLOCKS_CONTAINERS.includes(b.type) && type !== b.type) blocksPromote(el, b);
+  b.type = type;
+  if (type !== "code") b.text = b.text.replaceAll("\n", " ");
+  if (!BLOCK_LISTS.includes(type)) b.indent = 0;
+  for (const [field, owner] of Object.entries(BLOCKS_OWN))
+    if (!owner.includes(type)) b[field] = structuredClone(BLOCKS_DEFAULT[field]);
+  if (type === "toggle") b.open = true;
+}
+
+function blocksSelTurn(el, type) {
+  const list = blocksSelList(el).filter((b) => BLOCKS_TURN.includes(b.type) && b.type !== type);
+  for (const b of list) blocksTurnOne(el, b, type);
+  if (!list.length) return;
+  blocksSync(el);
+  blocksSay(el, `${BLOCK_LABELS[type]}.`);
+  blocksCommit(el, true);
+}
+
+/** The whole text of the blocks in `tone` (`""` takes the colour off); a text a mark cannot hold stays as it is. */
+function blocksSelColor(el, tone) {
+  let kept = 0;
+  for (const b of blocksSelList(el).filter((x) => BLOCKS_COLORED.includes(x.type))) {
+    const plain = b.text.replace(BLOCKS_TONE_MARK, "$1");
+    const text = !tone || !plain ? plain : `[${plain}](color:${tone})`;
+    if (tone && plain && (/[\][]/.test(plain) || plain.length > BLOCKS_COLOR_LIMIT)) kept++;
+    else b.text = text;
+  }
+  blocksSync(el);
+  if (kept) blocksSay(el, `${kept} blocks have marks or are too long: colour the text itself.`);
+  blocksCommit(el, true);
+}
+
+// used by other files: Biome looks at one file at a time and would flag them as unused
+UI.blocksOps = {
+  blocksSelDelete,
+  blocksSelDuplicate,
+  blocksSelIndent,
+  blocksSelShift,
+  blocksGroupDrag,
+  blocksSelTurn,
+  blocksSelColor,
+  blocksClone,
+  blocksForestHeight,
+  blocksMoveGroup,
+};
+
 // ---- src/kinds/blocks-preview.js
 // BlockEditor, page preview: hovering or focusing a page link opens a small card with the preview Python sent for that
 // page (`previews`, HTML made by `render_markdown`). Only links to a page that has a preview open it; Esc closes it.
@@ -1591,6 +2614,305 @@ function blocksPreviewWire(el) {
 }
 
 UI.blocksPreview = { blocksPreviewWire };
+
+// ---- src/kinds/blocks-select.js
+// BlockEditor, block selection: whole blocks chosen by the handle, Shift or Ctrl click, a rectangle in the margin,
+// Shift+Arrow past the edge of a block, Esc from the caret or Ctrl+A twice. `el._sel` holds the ids (a block brings
+// its children); while it is not empty the keyboard focus is on the editor itself and the keys act on the blocks
+// (blocks-ops.js has what they do, blocks-actions.js the menu).
+
+const BLOCKS_MARQUEE_MIN = 4; // px of drag before a rectangle starts
+const BLOCKS_CLICK_MS = 60; // the click of a mouseup comes in the same moment
+const BLOCKS_PAUSED = "Editor paused: Tab or Shift+Tab leave it.";
+
+const blocksSelRoots = (el) => el._blocks.filter((b) => el._sel.has(b.id) && !el._sel.has(b.parent));
+const blocksSelList = (el) => el._blocks.filter((b) => el._sel.has(b.id));
+
+/** The ids of `ids` and of everything inside them. */
+function blocksSelClosed(el, ids) {
+  const all = new Set();
+  for (const id of ids) {
+    all.add(id);
+    for (const kid of blocksSubtree(el, id)) all.add(kid);
+  }
+  return all;
+}
+
+/** Paints `aria-selected` and the `selected` class on what changed since the last time (and forgets gone blocks). */
+function blocksSelPaint(el) {
+  for (const id of [...el._sel]) if (blocksFind(el, id) < 0) el._sel.delete(id);
+  const before = el._painted;
+  el._painted = new Set(el._sel);
+  for (const id of new Set([...before, ...el._sel])) {
+    const dom = el._doms.get(id);
+    if (!dom) continue;
+    dom.classList.toggle("selected", el._sel.has(id));
+    if (el._sel.has(id)) dom.setAttribute("aria-selected", "true");
+    else dom.removeAttribute("aria-selected");
+  }
+  el.classList.toggle("selecting", el._sel.size > 0);
+}
+
+/** Selects `ids` (and their children). `anchor` stays where a Shift range starts, `head` is the end that moves. */
+function blocksSelSet(el, ids, anchor = ids[0], head = ids.at(-1)) {
+  if (!ids.length) return blocksSelClear(el);
+  blocksSelApply(el, blocksSelClosed(el, ids), anchor, head);
+}
+
+function blocksSelApply(el, set, anchor, head) {
+  el._sel = set;
+  [el._anchor, el._head] = [anchor, head];
+  blocksMenuClose(el);
+  blocksSelPaint(el);
+  if (document.activeElement !== el) el.focus({ preventScroll: true });
+  el._doms.get(head)?.scrollIntoView({ block: "nearest" });
+  const n = blocksSelRoots(el).length;
+  blocksSay(el, `${n} ${n === 1 ? "block" : "blocks"} selected.`);
+}
+
+function blocksSelClear(el) {
+  if (!el._sel.size) return;
+  el._sel = new Set();
+  blocksActionsClose(el);
+  blocksSelPaint(el);
+}
+
+/** The ids from `a` to `b` in reading order. */
+function blocksSelRange(el, a, b) {
+  const order = blocksOrder(el).map((x) => x.id);
+  const [i, j] = [order.indexOf(a), order.indexOf(b)];
+  if (i < 0 || j < 0) return [b];
+  return order.slice(Math.min(i, j), Math.max(i, j) + 1);
+}
+
+const blocksSelAll = (el) => {
+  const order = blocksOrder(el).map((b) => b.id);
+  blocksSelSet(el, order, order[0], order.at(-1));
+};
+
+/** A block (not its text) is chosen: Esc from the caret, the handle. `extend` grows the range from the anchor. */
+function blocksSelPick(el, id, extend = false) {
+  if (extend && (el._anchor || el._sel.size))
+    return blocksSelSet(el, blocksSelRange(el, el._anchor, id), el._anchor, id);
+  blocksSelSet(el, [id], id, id);
+}
+
+/** Moves the selection one block (Shift grows it from the anchor). */
+function blocksSelMove(el, dir, extend) {
+  const order = blocksOrder(el).map((b) => b.id);
+  const at = Math.max(0, Math.min(order.length - 1, order.indexOf(el._head) + dir));
+  const id = order[at];
+  if (extend) blocksSelSet(el, blocksSelRange(el, el._anchor, id), el._anchor, id);
+  else blocksSelSet(el, [id], id, id);
+}
+
+// ---------------------------------------------------------------- from the caret
+
+/** Is the caret (or the end of the selection that moves) on the first or last visual line of the block? */
+function blocksFocusEdge(t, up) {
+  const sel = getSelection();
+  if (!sel.focusNode || !t.contains(sel.focusNode)) return false;
+  const r = document.createRange();
+  r.setStart(sel.focusNode, sel.focusOffset);
+  r.collapse(true);
+  return Math.abs(blocksRect(r, t).top - blocksRect(blocksRangeAt(t, up ? 0 : null), t).top) < 2;
+}
+
+/** Shift+Arrow at the edge of the block: this block and the next one are selected. */
+function blocksSelFromCaret(el, b, dir) {
+  const next = blocksNeighbor(el, b.id, dir);
+  if (!next) return false;
+  blocksSelSet(el, blocksSelRange(el, b.id, next.id), b.id, next.id);
+  return true;
+}
+
+/** Is all the text of the block selected (or is it empty)? Then Ctrl+A goes on to the blocks. */
+function blocksTextAll(t) {
+  const sel = getSelection();
+  return !t.textContent || (t.contains(sel.anchorNode) && sel.toString().length === t.textContent.length);
+}
+
+// ---------------------------------------------------------------- the keyboard on the selection
+
+function blocksSelKey(el, ev) {
+  if (ev.target !== el) return false;
+  if (el._bmenu && blocksActionsKey(el, ev)) return true;
+  const mod = ev.ctrlKey || ev.metaKey;
+  const key = ev.key;
+  if (key === "Tab" && el._leave) {
+    ev.preventDefault();
+    el._leave = false;
+    blocksLeave(el, ev);
+    return true;
+  }
+  if (!el._sel.size) {
+    if (key !== "Escape") return false;
+    el._leave = true;
+    blocksSay(el, BLOCKS_PAUSED);
+    return true;
+  }
+  const arrow = { ArrowUp: -1, ArrowDown: 1 }[key];
+  const act = () => {
+    if (key === "Escape") {
+      blocksSelClear(el);
+      el._leave = true;
+      blocksSay(el, BLOCKS_PAUSED);
+    } else if (arrow && ev.altKey) blocksSelShift(el, arrow);
+    else if (arrow) blocksSelMove(el, arrow, ev.shiftKey);
+    else if (key === "Enter") blocksSelEdit(el);
+    else if (key === "Delete" || key === "Backspace") blocksSelDelete(el);
+    else if (key === "Tab") blocksSelIndent(el, ev.shiftKey ? -1 : 1);
+    else if (mod && key.toLowerCase() === "d") blocksSelDuplicate(el);
+    else if (mod && key.toLowerCase() === "a") blocksSelAll(el);
+    else if (mod && key === "/") blocksActionsOpen(el);
+    else if (key === "ContextMenu" || (ev.shiftKey && key === "F10")) blocksActionsOpen(el);
+    else return false;
+    return true;
+  };
+  const done = act();
+  if (done) ev.preventDefault();
+  return done;
+}
+
+/** Enter on a selection: back to the text of the block the selection ended on. */
+function blocksSelEdit(el) {
+  const id = el._head;
+  blocksSelClear(el);
+  blocksFocus(el, id);
+}
+
+// ---------------------------------------------------------------- the mouse
+
+/** Where Shift, Ctrl and a click in the margin put the selection; `true` when the click was used. */
+function blocksSelMouse(el, ev) {
+  if (ev.button !== 0 || el._node.p.readonly || ev.target.closest?.(".ui-blocks-menu,.ui-blocks-bar,.ui-block-actions"))
+    return;
+  const dom = ev.target.closest?.(".ui-block");
+  if (dom && !ev.target.closest(".ui-block-add,.ui-block-grip")) {
+    const typing = document.activeElement?.closest?.(".ui-block");
+    const from = el._sel.size ? el._anchor : typing?.dataset.id;
+    if (ev.shiftKey && from && from !== dom.dataset.id) {
+      ev.preventDefault();
+      blocksSelSet(el, blocksSelRange(el, from, dom.dataset.id), from, dom.dataset.id);
+    } else if ((ev.ctrlKey || ev.metaKey) && (el._sel.size || typing)) {
+      ev.preventDefault();
+      blocksSelToggle(el, dom.dataset.id, typing?.dataset.id);
+    }
+    return;
+  }
+  if (ev.target === el || ev.target === el._list) blocksMarquee(el, ev);
+}
+
+/** Ctrl+click: the block (and what is in it) joins the selection, or leaves it; `current` is the block being typed in. */
+function blocksSelToggle(el, id, current) {
+  const next = new Set(el._sel.size ? el._sel : current ? blocksSelClosed(el, [current]) : []);
+  const on = next.has(id);
+  for (const x of blocksSelClosed(el, [id])) {
+    if (on) next.delete(x);
+    else next.add(x);
+  }
+  if (!next.size) return blocksSelClear(el);
+  blocksSelApply(el, next, id, id);
+}
+
+/** A rectangle dragged from the margin selects the blocks it touches; a plain click there picks the block at that height. */
+function blocksMarquee(el, ev) {
+  ev.preventDefault();
+  const [x0, y0] = [ev.clientX, ev.clientY];
+  const box = UI.h("div", "ui-blocks-marquee");
+  let drawing = false;
+  const touched = (r) =>
+    [...el._doms].filter(([, dom]) => {
+      const body = dom.querySelector(":scope > .ui-block-body");
+      const b = body?.getBoundingClientRect();
+      return b && b.top < r.bottom && b.bottom > r.top && b.left < r.right && b.right > r.left;
+    });
+  const move = (e) => {
+    if (!drawing && Math.hypot(e.clientX - x0, e.clientY - y0) < BLOCKS_MARQUEE_MIN) return;
+    if (!drawing) el.append(box);
+    drawing = true;
+    const r = {
+      left: Math.min(x0, e.clientX),
+      right: Math.max(x0, e.clientX),
+      top: Math.min(y0, e.clientY),
+      bottom: Math.max(y0, e.clientY),
+    };
+    Object.assign(box.style, {
+      left: `${r.left}px`,
+      top: `${r.top}px`,
+      width: `${r.right - r.left}px`,
+      height: `${r.bottom - r.top}px`,
+    });
+    const ids = touched(r).map(([id]) => id);
+    if (ids.length) blocksSelSet(el, ids, ids[0], ids.at(-1));
+    else blocksSelClear(el);
+  };
+  const stop = () => {
+    document.removeEventListener("mousemove", move);
+    document.removeEventListener("mouseup", stop);
+    box.remove();
+    if (drawing) blocksSwallowClick(el);
+    else blocksSelAtHeight(el, y0);
+  };
+  document.addEventListener("mousemove", move);
+  document.addEventListener("mouseup", stop);
+}
+
+/** The click that ends a rectangle must not reach the tail (it adds a block); a click that never comes is forgotten. */
+function blocksSwallowClick(el) {
+  const swallow = (e) => e.stopPropagation();
+  el.addEventListener("click", swallow, { capture: true, once: true });
+  setTimeout(() => el.removeEventListener("click", swallow, true), BLOCKS_CLICK_MS);
+}
+
+/** A click in the margin: the block at that height is chosen (nothing there: the selection goes away). */
+function blocksSelAtHeight(el, y) {
+  const row = [...el._doms.values()].findLast((dom) => {
+    const r = dom.querySelector(":scope > .ui-block-body")?.getBoundingClientRect();
+    return r && r.top <= y && y <= r.bottom;
+  });
+  if (row) blocksSelPick(el, row.dataset.id);
+  else blocksSelClear(el);
+}
+
+/** A click on the handle that did not drag: Shift extends, Ctrl toggles, otherwise it picks the block and opens the menu. */
+function blocksGripClick(el, dom, ev) {
+  const id = dom.dataset.id;
+  if (ev.shiftKey) return blocksSelPick(el, id, true);
+  if (ev.ctrlKey || ev.metaKey) return blocksSelToggle(el, id);
+  const same = el._sel.size > 1 && el._sel.has(id);
+  if (!same) blocksSelPick(el, id);
+  blocksActionsOpen(el, dom._grip);
+}
+
+function blocksSelWire(el) {
+  el.tabIndex = -1;
+  el.addEventListener("mousedown", (ev) => blocksSelMouse(el, ev), true);
+  el.addEventListener("focusin", (ev) => {
+    if (el._sel.size && ev.target !== el && !ev.target.closest(".ui-block-actions")) blocksSelClear(el);
+  });
+  el.addEventListener("keydown", (ev) => blocksSelKey(el, ev));
+  el.addEventListener("focusout", (ev) => !el.contains(ev.relatedTarget) && blocksActionsClose(el));
+  el.addEventListener("contextmenu", (ev) => {
+    if (!el._sel.size) return;
+    ev.preventDefault();
+    blocksActionsOpen(el);
+  });
+  blocksClipWire(el);
+}
+
+// used by other files: Biome looks at one file at a time and would flag them as unused
+UI.blocksSelect = {
+  blocksSelList,
+  blocksSelWire,
+  blocksSelPaint,
+  blocksSelFromCaret,
+  blocksFocusEdge,
+  blocksTextAll,
+  blocksSelAll,
+  blocksSelPick,
+  blocksGripClick,
+};
 
 // ---- src/kinds/blocks-table.js
 // BlockEditor, the table block: rows of plain text cells (`contenteditable`), Tab and Enter move between cells and a
@@ -1801,7 +3123,11 @@ function blocksOrder(el) {
       if (b.type === "columns" || b.open) walk(b.id);
     }
   };
-  walk("");
+  if (el._root) {
+    const root = el._blocks[blocksFind(el, el._root)];
+    if (root.type !== "columns") out.push(root);
+    if (root.type === "columns" || root.open) walk(root.id);
+  } else walk("");
   return out;
 }
 
@@ -1917,7 +3243,7 @@ function blocksPlaceIn(box, doms) {
 function blocksPlaceAll(el, doms) {
   const groups = new Map([[el._list, []]]);
   for (const dom of doms.values()) for (const box of dom._kids || []) groups.set(box, []);
-  for (const b of el._blocks) {
+  for (const b of blocksShown(el)) {
     const box = (b.parent && doms.get(b.parent)?._kids?.[b.col]) || el._list; // an orphan stays on top
     groups.get(box).push(doms.get(b.id));
   }
@@ -1987,6 +3313,7 @@ function blocksStep(el, b, dir) {
 function blocksDrag(el, dom, ev) {
   if (ev.button !== 0) return;
   ev.preventDefault();
+  if (el._sel.size > 1 && el._sel.has(dom.dataset.id)) return blocksGroupDrag(el, dom, ev);
   const doms = [...dom.parentElement.children].filter((d) => d.classList.contains("ui-block"));
   const rects = doms.map((d) => d.getBoundingClientRect());
   const from = doms.indexOf(dom);
@@ -2015,6 +3342,7 @@ function blocksDrag(el, dom, ev) {
     for (const d of doms) d.style.transform = "";
     dom.classList.remove("dragging");
     el.classList.remove("reordering");
+    if (!moving && e.type === "pointerup") return blocksGripClick(el, dom, e); // a click, not a drag
     if (!moving || e.type !== "pointerup" || to === from) return;
     const sibs = doms.map((d) => el._blocks[blocksFind(el, d.dataset.id)]);
     blocksMoveTo(el, sibs[from].id, sibs[to].id, to > from);
@@ -2038,6 +3366,54 @@ UI.blocksTree = {
   blocksStep,
   blocksDrag,
 };
+
+// ---- src/kinds/blocks-wire.js
+// BlockEditor, the change as it travels. Python holds a copy of the document (`el._base`, the last list it sent or
+// echoed). The page sends the ids in order (`null` when the sequence did not change) and, for each block, all of it when
+// it is new or only the fields that changed. Python merges and validates (`blocks_wire.py`); a typed letter is one small
+// event, not the whole document. An app with `on_blocks` gets the same event under that name.
+
+const blocksSameField = (key, a, b) =>
+  key === "rows" ? JSON.stringify(a.rows) === JSON.stringify(b.rows) : a[key] === b[key];
+
+/** What Python holds, as the ids in order and the blocks by id. */
+const blocksBaseOf = (list) => ({ ids: list.map((b) => b.id), by: new Map(list.map((b) => [b.id, b])) });
+
+/** The patch that takes `old` to `b`: all of `b` when `old` is missing, `null` when nothing changed. */
+function blocksPatch(old, b) {
+  if (!old) return b;
+  const patch = { id: b.id };
+  for (const key of BLOCK_FIELDS) if (!blocksSameField(key, old, b)) patch[key] = b[key];
+  return Object.keys(patch).length > 1 ? patch : null;
+}
+
+/** `{ order, blocks }` for the local list against what Python holds, or `null` when there is nothing to tell. */
+function blocksDelta(el) {
+  const { ids, by } = el._base;
+  const list = el._blocks;
+  const blocks = [];
+  for (const b of list) {
+    const patch = blocksPatch(by.get(b.id), b);
+    if (patch) blocks.push(patch);
+  }
+  const same = list.length === ids.length && list.every((b, i) => b.id === ids[i]);
+  return blocks.length || !same ? { order: same ? null : list.map((b) => b.id), blocks } : null;
+}
+
+/** Sends the change to each handler the node has (`blocks` first: it must see the document as it was), in order. */
+function blocksEmit(el) {
+  const data = blocksDelta(el);
+  const names = ["blocks", "change"].filter((name) => el._node.on?.includes(name));
+  if (!data || !names.length) return;
+  const id = el._node.id;
+  const run = async () => {
+    for (const name of names) await UI.emit(id, name, data);
+  };
+  el._out = (el._out || Promise.resolve()).then(run).catch(() => {});
+}
+
+// used by other files: Biome looks at one file at a time and would flag them as unused
+UI.blocksWire = { blocksBaseOf, blocksEmit };
 
 // ---- src/kinds/blocks.js
 // BlockEditor: block text editor. Each block is a `contenteditable`; the text goes to Python and back as
@@ -2064,6 +3440,12 @@ const BLOCK_LABELS = {
   table: "Table",
   image: "Image",
   columns: "Columns",
+  file: "File",
+  audio: "Audio",
+  video: "Video",
+  pdf: "PDF",
+  bookmark: "Bookmark",
+  equation: "Equation",
 };
 const BLOCK_LISTS = ["bullet", "number", "todo"];
 const BLOCKS_CONTAINERS = ["toggle", "columns"];
@@ -2101,19 +3483,28 @@ const BLOCK_FIELDS = [
   "header",
   "src",
   "width",
+  "name",
+  "size",
+  "description",
+  "image",
 ];
 const blocksKey = (list) => JSON.stringify(list.map((b) => BLOCK_FIELDS.map((k) => b[k])));
 // the fields of a block that only some types use, with their defaults and the type that owns them
 const BLOCKS_OWN = {
-  checked: "todo",
-  language: "code",
-  open: "toggle",
-  cols: "columns",
-  rows: "table",
-  header: "table",
-  src: "image",
-  width: "image",
+  checked: ["todo"],
+  language: ["code"],
+  open: ["toggle"],
+  cols: ["columns"],
+  rows: ["table"],
+  header: ["table"],
+  src: ["image", "file", "audio", "video", "pdf", "bookmark"],
+  width: ["image"],
+  name: ["file", "pdf", "bookmark"],
+  size: ["file", "pdf"],
+  description: ["bookmark"],
+  image: ["bookmark"],
 };
+const BLOCKS_ATOMS = ["image", "file", "pdf", "audio", "video", "bookmark"]; // blocks the cursor cannot type in
 const BLOCKS_DEFAULT = {
   checked: false,
   language: "",
@@ -2123,6 +3514,10 @@ const BLOCKS_DEFAULT = {
   header: false,
   src: "",
   width: 100,
+  name: "",
+  size: 0,
+  description: "",
+  image: "",
 };
 const blocksFrom = (list) =>
   list.map((b) => ({
@@ -2140,6 +3535,10 @@ const blocksFrom = (list) =>
     header: !!b.header,
     src: b.src || "",
     width: b.width || 100,
+    name: b.name || "",
+    size: b.size || 0,
+    description: b.description || "",
+    image: b.image || "",
   }));
 const blocksSig = (b) => `${b.type}|${b.indent}|${b.cols}`;
 
@@ -2179,7 +3578,7 @@ function blocksCommit(el, now = false) {
     el._sent = key;
     if (el._inflight.at(-1) !== key) el._inflight.push(key);
     if (el._inflight.length > BLOCKS_INFLIGHT_MAX) el._inflight.shift();
-    UI.emit(el._node.id, "change", blocksFrom(el._blocks));
+    blocksEmit(el);
   };
   if (now) send();
   else el._timer = setTimeout(send, BLOCKS_DEBOUNCE_MS);
@@ -2210,7 +3609,7 @@ function blocksMarker(el, b) {
 function blocksTextEl(el, b) {
   const p = el._node.p;
   const t = UI.h("div", `ui-block-text${b.type === "code" ? " ui-code" : ""}`);
-  t.contentEditable = p.readonly ? "false" : b.type === "code" ? "plaintext-only" : "true";
+  t.contentEditable = p.readonly ? "false" : BLOCKS_RAW.includes(b.type) ? "plaintext-only" : "true";
   t.setAttribute("role", "textbox");
   t.setAttribute("aria-label", BLOCK_LABELS[b.type]);
   if (b.type === "code") t.setAttribute("aria-multiline", "true");
@@ -2245,9 +3644,13 @@ function blocksHandles(el, root) {
   });
   const grip = UI.h("button", "ui-block-grip");
   grip.type = "button";
-  grip.setAttribute("aria-label", "Move block (drag, or use the arrows; Delete removes it)");
+  grip.setAttribute(
+    "aria-label",
+    "Block (Enter picks it and opens its menu; drag or arrows move it; Delete removes it)",
+  );
   grip.append(UI.icon(el._node.p.grip_icon, 16));
   grip.addEventListener("pointerdown", (ev) => blocksDrag(el, root, ev));
+  grip.addEventListener("click", (ev) => ev.detail === 0 && blocksGripClick(el, root, ev)); // Enter or Space on it
   grip.addEventListener("keydown", (ev) => {
     const b = el._blocks[blocksFind(el, root.dataset.id)];
     if (ev.key === "Delete" || ev.key === "Backspace") {
@@ -2288,6 +3691,8 @@ function blocksBuild(el, b) {
     root._focus = hr;
   } else if (b.type === "table") blocksTableBuild(el, root, b, body);
   else if (b.type === "image") blocksImageBuild(el, root, b, body);
+  else if (BLOCKS_POINTING.includes(b.type)) blocksPointBuild(el, root, b, body);
+  else if (b.type === "equation") blocksEquationBuild(el, root, b, body);
   else if (b.type !== "columns") {
     root._text = root._focus = blocksTextEl(el, b);
     body.append(root._text);
@@ -2323,6 +3728,8 @@ function blocksRefresh(el, dom, b) {
   blocksContainerRefresh(dom, b);
   if (b.type === "table") blocksTableRefresh(el, dom, b);
   if (b.type === "image") blocksImageRefresh(el, dom, b);
+  if (BLOCKS_POINTING.includes(b.type)) blocksPointRefresh(el, dom, b);
+  if (b.type === "equation") blocksEquationDraw(dom, b);
   blocksHighlight(el, dom, b);
 }
 
@@ -2356,7 +3763,8 @@ function blocksSync(el) {
   const own = el.contains(active) ? active.closest(".ui-block") : null;
   const at = own?.contains(active) && active.classList.contains("ui-block-text") ? blocksCaret(active) : null;
   const keep = new Map();
-  for (const b of el._blocks) {
+  blocksRootCheck(el);
+  for (const b of blocksShown(el)) {
     let dom = el._doms.get(b.id);
     if (!dom || dom._sig !== blocksSig(b)) dom = blocksBuild(el, b);
     else blocksRefresh(el, dom, b);
@@ -2365,6 +3773,7 @@ function blocksSync(el) {
   el._doms = keep;
   blocksPlaceAll(el, keep);
   blocksNumbers(el);
+  blocksSelPaint(el);
   if (own && !el.contains(document.activeElement) && keep.has(own.dataset.id)) blocksFocus(el, own.dataset.id, at);
 }
 
@@ -2392,10 +3801,10 @@ function blocksRetype(el, b, type, text = b.text) {
   if (more.length && blocksFull(el, more.length)) return;
   if (BLOCKS_CONTAINERS.includes(b.type) && type !== b.type) blocksPromote(el, b);
   b.type = type;
-  b.text = ["divider", "table", "columns"].includes(type) ? "" : text;
+  b.text = ["divider", "table", "columns", "file", "pdf", "bookmark"].includes(type) ? "" : text;
   if (!BLOCK_LISTS.includes(type)) b.indent = 0;
   for (const [field, owner] of Object.entries(BLOCKS_OWN))
-    if (owner !== type) b[field] = structuredClone(BLOCKS_DEFAULT[field]);
+    if (!owner.includes(type)) b[field] = structuredClone(BLOCKS_DEFAULT[field]);
   if (type === "table") Object.assign(b, { rows: Array.from({ length: 3 }, () => ["", "", ""]), header: true });
   if (type === "toggle") b.open = true;
   const added = more.map(([kind, col]) => {
@@ -2427,11 +3836,13 @@ function blocksInput(el, t) {
     return blocksSay(el, `Limit of ${el._node.p.max_text} characters per block reached.`);
   }
   b.text = text;
+  if (b.type === "equation") blocksEquationDraw(el._doms.get(b.id), b);
   blocksMenuCheck(el, t, b);
   blocksCommit(el);
 }
 
 function blocksPaste(el, t, ev) {
+  if (blocksClipPaste(el, t, ev)) return;
   ev.preventDefault();
   const code = t.classList.contains("ui-code");
   const raw = ev.clipboardData.getData("text/plain");
@@ -2444,7 +3855,7 @@ function blocksPaste(el, t, ev) {
 
 function blocksEnter(el, t, b) {
   if (b.type === "code") return blocksCodeEnter(el, t, b);
-  if (!b.text && b.type !== "paragraph" && b.type !== "image") {
+  if (!b.text && b.type !== "paragraph" && !BLOCKS_ATOMS.includes(b.type)) {
     if (!b.indent) return blocksRetype(el, b, "paragraph", "");
     b.indent -= 1;
     return blocksResync(el, b);
@@ -2484,7 +3895,7 @@ function blocksResync(el, b, at = 0) {
 }
 
 function blocksBackspace(el, b) {
-  if (b.type === "image") return; // the picture goes away with Delete on its handle, not by accident
+  if (BLOCKS_ATOMS.includes(b.type)) return; // the picture goes away with Delete on its handle, not by accident
   if (b.type !== "paragraph") {
     if (b.indent) b.indent -= 1;
     else {
@@ -2495,7 +3906,7 @@ function blocksBackspace(el, b) {
   }
   const prev = blocksNeighbor(el, b.id, -1);
   if (!prev) return;
-  if (prev.type === "table" || prev.type === "image") return blocksFocus(el, prev.id);
+  if (prev.type === "table" || BLOCKS_ATOMS.includes(prev.type)) return blocksFocus(el, prev.id);
   if (prev.type === "divider") el._blocks.splice(blocksFind(el, prev.id), 1);
   else {
     const at = blocksFocusable(el._doms.get(prev.id)).textContent.length;
@@ -2554,7 +3965,8 @@ function blocksFormat(el, t, b, ev) {
   const key = ev.key.toLowerCase();
   if (!(ev.ctrlKey || ev.metaKey) || ev.altKey || !["b", "i", "e", "k"].includes(key)) return false;
   ev.preventDefault();
-  if (b.type === "code") return true;
+  if (key === "k") ev.stopPropagation(); // the link prompt only: not the app's Ctrl+K or the command palette
+  if (BLOCKS_RAW.includes(b.type)) return true;
   if (key === "k") blocksLinkOpen(el, t);
   else blocksApply(el, t, key);
   return true;
@@ -2576,10 +3988,14 @@ function blocksKeydown(el, t, ev) {
   const plain = !ev.ctrlKey && !ev.metaKey && !ev.altKey;
   const leaving = el._leave;
   if (ev.key !== "Tab" && ev.key !== "Shift") el._leave = false;
-  if (ev.key === "Escape" && plain) {
-    el._leave = true;
-    return blocksSay(el, "Editor paused: Tab or Shift+Tab leave it.");
+  if (ev.key === "Escape" && plain) return blocksSelPick(el, b.id); // then Esc, Esc and Tab leave the editor
+  if ((ev.ctrlKey || ev.metaKey) && !ev.altKey && ev.key.toLowerCase() === "a" && blocksTextAll(t)) {
+    ev.preventDefault();
+    return blocksSelAll(el);
   }
+  const arrow = { ArrowUp: -1, ArrowDown: 1 }[ev.key];
+  if (arrow && ev.shiftKey && plain && blocksFocusEdge(t, arrow < 0) && blocksSelFromCaret(el, b, arrow))
+    return ev.preventDefault();
   if (ev.key === "Tab" && plain && leaving) {
     ev.preventDefault();
     el._leave = false;
@@ -2652,13 +4068,18 @@ UI.kind("block_editor", {
     const el = UI.h("div", "ui-blocks");
     const list = UI.h("div", "ui-blocks-list");
     list.setAttribute("role", "group");
-    list.setAttribute("aria-label", "Document (Esc then Tab leave the editor)");
+    list.setAttribute("aria-label", "Document (Esc, Esc, then Tab leave the editor)");
+    const crumbs = UI.h("nav", "ui-blocks-crumbs");
+    crumbs.setAttribute("aria-label", "Focused block");
+    crumbs.hidden = true;
     const tail = UI.h("div", "ui-blocks-tail");
     const live = UI.h("div", "ui-blocks-live");
     live.setAttribute("aria-live", "polite");
-    el.append(list, tail, live);
+    el.append(crumbs, list, tail, live);
     Object.assign(el, {
       _list: list,
+      _crumbs: crumbs,
+      _root: node.p.root || "",
       _live: live,
       _doms: new Map(),
       _hl: node.p.hl,
@@ -2667,15 +4088,23 @@ UI.kind("block_editor", {
       _leave: false,
       _timer: 0,
       _menu: null,
+      _bmenu: null,
+      _sel: new Set(),
+      _painted: new Set(),
+      _anchor: "",
+      _head: "",
       _query: { timer: 0, sent: { page: "", mention: "" } },
     });
     el._node = node; // the first draw already needs the node (the core restores it later)
     el._blocks = blocksFrom(node.p.blocks);
+    el._base = blocksBaseOf(blocksFrom(node.p.blocks)); // a copy of its own: the blocks change in place
     blocksSync(el);
+    blocksCrumbs(el);
     tail.addEventListener("click", () => blocksTailClick(el));
     el.addEventListener("focusout", (ev) => blocksFocusOut(el, ev));
     blocksBarInit(el);
     blocksPreviewWire(el);
+    if (!node.p.readonly) blocksSelWire(el);
     el.addEventListener("click", (ev) => blocksOpenPage(el, ev.target.closest?.("[data-page]")));
     el.addEventListener("keydown", (ev) => {
       if (ev.key === "Enter" && ev.target.matches?.("a[data-page]")) blocksOpenPage(el, ev.target);
@@ -2694,13 +4123,19 @@ UI.kind("block_editor", {
       return true;
     }
     if (prop === "previews") return true; // read when a link opens its card
+    if (prop === "root") {
+      blocksSetRoot(el, value || "", false);
+      return true;
+    }
     if (prop === "hl") {
       el._hl = value;
       for (const b of el._blocks) blocksHighlight(el, el._doms.get(b.id), b);
       return true;
     }
     if (prop !== "blocks") return false;
-    const key = blocksKey(blocksFrom(value));
+    const incoming = blocksFrom(value);
+    el._base = blocksBaseOf(incoming); // what Python holds now: the next change is told against it
+    const key = blocksKey(incoming);
     const at = el._inflight.indexOf(key);
     if (at >= 0)
       el._inflight.splice(0, at + 1); // the echo of what the page sent: nothing to repaint
@@ -2721,6 +4156,7 @@ function blocksOpenPage(el, link) {
 
 function blocksTailClick(el) {
   if (el._node.p.readonly) return;
+  if (el._root) return blocksAddKid(el, el._root, 0); // in a focused block the new one goes inside it
   const last = el._blocks.filter((b) => !b.parent).at(-1);
   if (last?.type !== "paragraph" || last.text) {
     if (blocksFull(el)) return;
@@ -2793,6 +4229,14 @@ function kanbanCardEl(el, card) {
   return box;
 }
 
+function kanbanAddEl(el, col) {
+  const add = UI.h("button", "ui-kanban-add");
+  add.type = "button";
+  add.append(UI.icon(el._node.p.add_icon, 14), UI.h("span", "", "New"));
+  add.addEventListener("click", () => UI.emit(el._node.id, "add", col.id));
+  return add;
+}
+
 function kanbanRender(el) {
   const grabbed = el._grab?.id;
   const focused = grabbed ?? document.activeElement?.closest?.(".ui-kanban-card")?.dataset.card;
@@ -2814,6 +4258,7 @@ function kanbanRender(el) {
       list.append(...col.cards.map((card) => kanbanCardEl(el, card)));
       if (!col.cards.length) list.append(UI.h("div", "ui-kanban-empty", "No cards"));
       sec.append(head, list);
+      if (el._node.p.addable) sec.append(kanbanAddEl(el, col));
       return sec;
     }),
   );
@@ -4826,6 +6271,581 @@ UI.kind("appearance", {
     if (![...LOOK_FIELDS, "css"].includes(prop)) return false;
     lookPaint(el, node.p);
     return true;
+  },
+});
+
+// ---- src/kinds/code-editor-hooks.js
+// CodeEditor hooks: hover, completion and go-to-definition ask Python and wait for the answer.
+// A request is an event with an id made here; Python answers with `send(key, "answer", {id, what, result})`, which
+// arrives at `codeAnswer`. One request of each kind is open at a time: a new one cancels the older, and a late
+// answer (after CODE_HOOK_MS, or for an old id) is dropped, so a slow handler never holds typing back.
+
+const CODE_HOOK_MS = 1500; // same as the docstring of `CodeEditor`
+const CODE_KINDS = [
+  "function",
+  "method",
+  "class",
+  "variable",
+  "property",
+  "keyword",
+  "constant",
+  "type",
+  "text",
+  "namespace",
+];
+const CODE_WORD = /[\w$]*/;
+const CODE_WORD_ALL = /^[\w$]*$/;
+
+const codeHas = (el, what) => (el._node.on || []).includes(what);
+
+/** `{line, column}` (from 1) of a character offset. */
+function codeLocate(doc, pos) {
+  const line = doc.lineAt(pos);
+  return { line: line.number, column: pos - line.from + 1 };
+}
+
+/** Emits one event at a time, in order: the text of a change must reach Python before the save or the question. */
+function codeEmit(el, name, data) {
+  el._chain = el._chain.then(() => UI.emit(el._node.id, name, data)).catch(() => {});
+  return el._chain;
+}
+
+function codeAsk(el, what, args) {
+  const open = el._ask.get(what);
+  if (open) open.done(null); // a newer question of the same kind replaces the older
+  return new Promise((resolve) => {
+    const id = ++el._askSeq;
+    const done = (result) => {
+      clearTimeout(timer);
+      if (el._ask.get(what)?.id === id) el._ask.delete(what);
+      resolve(result);
+    };
+    const timer = setTimeout(() => done(null), CODE_HOOK_MS);
+    el._ask.set(what, { id, done });
+    codeEmit(el, what, { id, ...args });
+  });
+}
+
+/** Python's answer (`receive` "answer"). */
+function codeAnswer(el, { id, what, result }) {
+  const open = el._ask.get(what);
+  if (open && open.id === id) open.done(result ?? null);
+}
+
+function codeHover(el) {
+  return window.ArdorCM.hoverTooltip(async (view, pos) => {
+    if (!codeHas(el, "hover")) return null;
+    const text = await codeAsk(el, "hover", codeLocate(view.state.doc, pos));
+    if (typeof text !== "string" || !text) return null;
+    // plain text only: textContent, never HTML
+    return { pos, above: true, create: () => ({ dom: UI.h("div", "ui-code-hover", text) }) };
+  });
+}
+
+function codeOption(item) {
+  const option = { label: String(item.label), apply: item.insert ?? String(item.label) };
+  if (item.detail) option.detail = String(item.detail);
+  if (CODE_KINDS.includes(item.kind)) option.type = item.kind;
+  return option;
+}
+
+async function codeSuggest(el, ctx) {
+  if (!codeHas(el, "complete")) return null;
+  const word = ctx.matchBefore(CODE_WORD);
+  if (!word || (word.from === word.to && !ctx.explicit)) return null;
+  const where = codeLocate(ctx.state.doc, ctx.pos);
+  const items = await codeAsk(el, "complete", { ...where, prefix: ctx.state.sliceDoc(word.from, word.to) });
+  if (ctx.aborted || !Array.isArray(items) || !items.length) return null;
+  return { from: word.from, options: items.map(codeOption), validFor: CODE_WORD_ALL };
+}
+
+/** Ask for the definition of what is at `pos` and move the caret there. */
+function codeDefine(el, view, pos) {
+  if (!codeHas(el, "definition")) return false;
+  codeAsk(el, "definition", codeLocate(view.state.doc, pos)).then((to) => {
+    if (to && el._cm) codeGoto(el, to.line, to.column);
+  });
+  return true;
+}
+
+function codeDefinition(el) {
+  const { EditorView, keymap } = window.ArdorCM;
+  const click = (ev, view) => {
+    if (ev.button !== 0 || !(ev.ctrlKey || ev.metaKey)) return false;
+    const pos = view.posAtCoords({ x: ev.clientX, y: ev.clientY });
+    if (pos == null || !codeDefine(el, view, pos)) return false;
+    ev.preventDefault();
+    return true;
+  };
+  return [
+    keymap.of([{ key: "F12", run: (view) => codeDefine(el, view, view.state.selection.main.head) }]),
+    EditorView.domEventHandlers({ mousedown: click }),
+  ];
+}
+
+/** The extensions of the three hooks; each one answers only if Python gave the editor that handler. */
+function codeHooks(el) {
+  return [
+    codeHover(el),
+    window.ArdorCM.autocompletion({ override: [(ctx) => codeSuggest(el, ctx)] }),
+    codeDefinition(el),
+  ];
+}
+
+UI.codeHooks = { install: codeHooks, answer: codeAnswer };
+
+// ---- src/kinds/code-editor-theme.js
+// CodeEditor look: the app's theme tokens as CodeMirror styles. Colors are CSS variables, so a theme change repaints
+// the editor by itself; the compartment only tells CodeMirror whether the theme is dark (its own defaults need it).
+// The syntax colors are the ones the `Code` component uses (`.tk-*` in content.css).
+
+const codeMix = (token, other = "var(--foreground)") => `color-mix(in oklab, var(${token}) 80%, ${other})`;
+const CODE_INFO_RED = "color-mix(in oklab, var(--info) 55%, var(--destructive))";
+const CODE_COLOR = {
+  string: codeMix("--success"),
+  number: codeMix("--warning"),
+  keyword: `color-mix(in oklab, ${CODE_INFO_RED} 80%, var(--foreground))`,
+  function: codeMix("--info"),
+  attribute: `color-mix(in oklab, color-mix(in oklab, var(--success) 50%, var(--info)) 80%, var(--foreground))`,
+  tag: codeMix("--destructive"),
+  muted: "var(--muted-foreground)",
+};
+
+function codeHighlight() {
+  const { HighlightStyle, tags: t } = window.ArdorCM;
+  const { string, number, keyword, function: fn, attribute, tag, muted } = CODE_COLOR;
+  return HighlightStyle.define([
+    { tag: [t.comment, t.lineComment, t.blockComment, t.docComment], color: muted, fontStyle: "italic" },
+    { tag: [t.string, t.special(t.string), t.regexp, t.character, t.docString], color: string },
+    { tag: [t.number, t.integer, t.float, t.bool, t.null, t.atom], color: number },
+    {
+      tag: [t.keyword, t.controlKeyword, t.operatorKeyword, t.definitionKeyword, t.moduleKeyword, t.modifier, t.self],
+      color: keyword,
+      fontWeight: "600",
+    },
+    {
+      tag: [t.function(t.variableName), t.function(t.propertyName), t.definition(t.function(t.variableName))],
+      color: fn,
+    },
+    { tag: [t.annotation, t.macroName], color: fn, fontStyle: "italic" },
+    { tag: [t.standard(t.variableName), t.standard(t.name), t.tagName], color: tag },
+    { tag: [t.attributeName, t.attributeValue], color: attribute },
+    { tag: [t.typeName, t.className, t.namespace], color: fn },
+    { tag: [t.punctuation, t.bracket, t.separator, t.angleBracket, t.derefOperator], color: muted },
+    { tag: [t.heading, t.strong], fontWeight: "700" },
+    { tag: t.emphasis, fontStyle: "italic" },
+    { tag: [t.link, t.url], color: fn, textDecoration: "underline" },
+    { tag: t.invalid, color: "var(--destructive)" },
+  ]);
+}
+
+const CODE_FIELD = {
+  backgroundColor: "var(--background)",
+  color: "var(--foreground)",
+  border: "1px solid var(--input)",
+  borderRadius: "calc(var(--radius) - 2px)",
+};
+
+function codeChrome() {
+  return {
+    "&": { color: "var(--foreground)", backgroundColor: "var(--background)", height: "100%", fontSize: "0.8125rem" },
+    "&.cm-focused": { outline: "none" },
+    ".cm-scroller": { fontFamily: "var(--font-mono, ui-monospace, monospace)", lineHeight: "1.55" },
+    ".cm-content": { caretColor: "var(--foreground)", padding: "0.5rem 0" },
+    ".cm-cursor, .cm-dropCursor": { borderLeftColor: "var(--foreground)" },
+    ".cm-line": { padding: "0 0.75rem" },
+    "&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground": {
+      background: "color-mix(in oklab, var(--ring) 35%, transparent)",
+    },
+    ".cm-gutters": {
+      backgroundColor: "var(--background)",
+      color: "var(--muted-foreground)",
+      border: "none",
+      borderRight: "1px solid var(--border)",
+    },
+    ".cm-activeLine": { backgroundColor: "color-mix(in oklab, var(--accent) 45%, transparent)" },
+    ".cm-activeLineGutter": {
+      backgroundColor: "color-mix(in oklab, var(--accent) 45%, transparent)",
+      color: "var(--foreground)",
+    },
+    ".cm-placeholder": { color: "var(--muted-foreground)" },
+    "&.cm-focused .cm-matchingBracket": { backgroundColor: "var(--accent)", outline: "1px solid var(--ring)" },
+    ".cm-selectionMatch": { backgroundColor: "color-mix(in oklab, var(--ring) 20%, transparent)" },
+  };
+}
+
+function codePopups() {
+  const box = {
+    backgroundColor: "var(--popover)",
+    color: "var(--popover-foreground)",
+    border: "1px solid var(--border)",
+    borderRadius: "var(--radius)",
+    boxShadow: "0 4px 12px color-mix(in oklab, var(--foreground) 12%, transparent)",
+  };
+  return {
+    ".cm-tooltip": box,
+    ".cm-tooltip.cm-tooltip-autocomplete > ul": { fontFamily: "var(--font-mono, ui-monospace, monospace)" },
+    ".cm-tooltip-autocomplete ul li[aria-selected]": {
+      backgroundColor: "var(--accent)",
+      color: "var(--accent-foreground)",
+    },
+    ".cm-completionDetail": { color: "var(--muted-foreground)", marginLeft: "1em" },
+    ".cm-tooltip-lint": { padding: "0.25rem 0" },
+    ".cm-diagnostic": { padding: "0.25rem 0.75rem", fontSize: "0.8125rem" },
+    ".cm-diagnostic-error": { borderLeftColor: "var(--destructive)" },
+    ".cm-diagnostic-warning": { borderLeftColor: "var(--warning)" },
+    ".cm-diagnostic-info, .cm-diagnostic-hint": { borderLeftColor: "var(--info)" },
+    ".cm-lintRange-error": codeSquiggle("--destructive"),
+    ".cm-lintRange-warning": codeSquiggle("--warning"),
+    ".cm-lintRange-info, .cm-lintRange-hint": codeSquiggle("--info"),
+    ".cm-panels": { ...box, borderRadius: 0, borderLeft: "none", borderRight: "none" },
+    ".cm-panels.cm-panels-top": { borderTop: "none" },
+    ".cm-panels.cm-panels-bottom": { borderBottom: "none" },
+    ".cm-panel.cm-search": { padding: "0.5rem 2rem 0.5rem 0.75rem", fontSize: "0.8125rem" },
+    ".cm-panel.cm-search input.cm-textfield": {
+      ...CODE_FIELD,
+      padding: "0.25rem 0.5rem",
+      margin: "0 0.25rem 0.25rem 0",
+    },
+    ".cm-panel.cm-search input.cm-textfield:focus-visible": { outline: "2px solid var(--ring)", outlineOffset: "-1px" },
+    ".cm-panel.cm-search button.cm-button": {
+      ...CODE_FIELD,
+      backgroundImage: "none",
+      padding: "0.25rem 0.5rem",
+      margin: "0 0.25rem 0.25rem 0",
+      cursor: "pointer",
+    },
+    ".cm-panel.cm-search button.cm-button:hover": {
+      backgroundColor: "var(--accent)",
+      color: "var(--accent-foreground)",
+    },
+    ".cm-panel.cm-search button[name=close]": { color: "var(--muted-foreground)", border: "none" },
+    ".cm-panel.cm-search label": { color: "var(--muted-foreground)", marginRight: "0.5rem" },
+  };
+}
+
+/** A wavy underline in a theme color (CodeMirror's own one is a fixed-color image). */
+function codeSquiggle(token) {
+  return {
+    backgroundImage: "none",
+    textDecoration: `underline wavy var(${token})`,
+    textUnderlineOffset: "3px",
+    paddingBottom: 0,
+  };
+}
+
+const codeIsDark = () => document.documentElement.classList.contains("dark");
+
+/** The static look (one per page) and a function for the compartment that follows light and dark. */
+function codeLook() {
+  const { EditorView, syntaxHighlighting } = window.ArdorCM;
+  return [EditorView.theme({ ...codeChrome(), ...codePopups() }), syntaxHighlighting(codeHighlight())];
+}
+
+const codeDarkness = () => window.ArdorCM.EditorView.darkTheme.of(codeIsDark());
+
+UI.codeTheme = { look: codeLook, dark: codeDarkness };
+
+// ---- src/kinds/code-editor.js
+// CodeEditor on CodeMirror 6, loaded from libs/codemirror only when one is on screen (`window.ArdorCM`).
+// The text is never put in the page as HTML. The theme is in code-editor-theme.js, the hooks in code-editor-hooks.js.
+
+const CODE_CURSOR_MS = 150; // the caret must rest this long before `on_cursor` fires
+const CODE_SELECTED_MAX = 10000; // same as `SELECTED_MAX` in components/code_editor.py
+const CODE_ECHO_MAX = 4; // texts sent and not yet echoed back by Python
+const CODE_LABEL = "Code editor";
+const CODE_SETTINGS = ["readonly", "line_numbers", "wrap", "tab_size", "indent_with_tabs", "placeholder", "label"];
+const codeEditors = new Set(); // elements, for the theme
+let codeRemoteNote = null; // marks a change that came from Python: it is not sent back
+
+const codeNormalize = (text) => (text ?? "").replace(/\r\n?/g, "\n"); // what CodeMirror keeps in a document
+
+function codeLanguage(name) {
+  const make = name && Object.hasOwn(window.ArdorCM.languages, name) ? window.ArdorCM.languages[name] : null;
+  return make ? make() : [];
+}
+
+/** Extensions that depend on the props; one compartment holds them all. */
+function codeSettings(p) {
+  const { EditorState, EditorView, indentUnit, lineNumbers, highlightActiveLineGutter, placeholder } = window.ArdorCM;
+  const size = p.tab_size || 4;
+  return [
+    EditorState.tabSize.of(size),
+    indentUnit.of(p.indent_with_tabs ? "\t" : " ".repeat(size)),
+    EditorState.readOnly.of(!!p.readonly),
+    EditorView.editable.of(!p.readonly),
+    p.line_numbers === false ? [] : [lineNumbers(), highlightActiveLineGutter()],
+    p.wrap ? EditorView.lineWrapping : [],
+    p.placeholder ? placeholder(p.placeholder) : [],
+    EditorView.contentAttributes.of({
+      "aria-label": p.label || CODE_LABEL,
+      "aria-readonly": p.readonly ? "true" : "false",
+    }),
+  ];
+}
+
+/** The character offset of (line, column), kept inside the document. */
+function codePosAt(doc, line, column = 1) {
+  const at = doc.line(Math.min(Math.max(line, 1), doc.lines));
+  return at.from + Math.min(Math.max(column - 1, 0), at.length);
+}
+
+// ---------------------------------------------------------------- text going to Python
+
+function codeFlush(el) {
+  if (!el._timer) return;
+  clearTimeout(el._timer);
+  el._timer = 0;
+  const text = el._cm.view.state.doc.toString();
+  el._echoes.push(text);
+  if (el._echoes.length > CODE_ECHO_MAX) el._echoes.shift();
+  codeEmit(el, "change", text);
+}
+
+function codeCursor(el) {
+  el._cursorTimer = 0;
+  if (!el._cm) return;
+  const { state } = el._cm.view;
+  const { from, to, head } = state.selection.main;
+  const where = codeLocate(state.doc, head);
+  const text = state.sliceDoc(from, Math.min(to, from + CODE_SELECTED_MAX));
+  codeEmit(el, "cursor", { line: where.line, column: where.column, start: from, end: to, text });
+}
+
+function codeChanged(el, update) {
+  const note = codeRemoteNote;
+  if (update.docChanged && !update.transactions.every((tr) => tr.annotation(note))) {
+    clearTimeout(el._timer);
+    el._timer = setTimeout(() => codeFlush(el), el._node.p.debounce || 0);
+  }
+  if ((update.selectionSet || update.docChanged) && codeHas(el, "cursor")) {
+    clearTimeout(el._cursorTimer);
+    el._cursorTimer = setTimeout(() => codeCursor(el), CODE_CURSOR_MS);
+  }
+}
+
+function codeSave(el) {
+  if (!codeHas(el, "save")) return false; // the app's own Ctrl+S, if any, still works
+  codeFlush(el);
+  codeEmit(el, "save", el._cm.view.state.doc.toString());
+  return true;
+}
+
+// ---------------------------------------------------------------- text coming from Python
+
+/** `[from, to, insert]` that turns `old` into `text` changing only the middle (the caret stays where it was). */
+function codeSpan(old, text) {
+  const high = (c) => c >= 0xd800 && c <= 0xdbff;
+  const low = (c) => c >= 0xdc00 && c <= 0xdfff;
+  const max = Math.min(old.length, text.length);
+  let a = 0;
+  while (a < max && old.charCodeAt(a) === text.charCodeAt(a)) a++;
+  if (a && high(old.charCodeAt(a - 1))) a--; // not between the halves of a surrogate pair
+  let b = 0;
+  while (b < max - a && old.charCodeAt(old.length - 1 - b) === text.charCodeAt(text.length - 1 - b)) b++;
+  if (b && low(old.charCodeAt(old.length - b))) b--;
+  return [a, old.length - b, text.slice(a, text.length - b)];
+}
+
+/** The `value` prop changed. Python's echo of the text the editor sent changes nothing: the caret and the undo
+ *  history stay. A text that really differs replaces the document in one transaction. */
+function codeSetValue(el, value) {
+  if (!el._cm || el._timer) return; // not started (it reads the prop) or typed since: this patch is older
+  const text = codeNormalize(value);
+  const at = el._echoes.indexOf(text);
+  if (at >= 0) {
+    el._echoes.splice(0, at + 1);
+    return;
+  }
+  const { view } = el._cm;
+  const old = view.state.doc.toString();
+  if (old === text) return;
+  const [from, to, insert] = codeSpan(old, text);
+  el._echoes = [];
+  view.dispatch({ changes: { from, to, insert }, annotations: codeRemoteNote.of(true) });
+}
+
+function codeMarks(el, items) {
+  const { state } = el._cm.view;
+  return (items || []).map((d) => {
+    const from = codePosAt(state.doc, d.line, d.column);
+    const end = d.end_line ? codePosAt(state.doc, d.end_line, d.end_column || 1) : state.doc.lineAt(from).to;
+    return {
+      from,
+      to: Math.max(end, Math.min(from + 1, state.doc.length)),
+      severity: d.severity,
+      message: d.message,
+      source: d.source,
+    };
+  });
+}
+
+function codeMark(el, items) {
+  const { view } = el._cm;
+  view.dispatch(window.ArdorCM.setDiagnostics(view.state, codeMarks(el, items)));
+}
+
+// ---------------------------------------------------------------- Python's messages: goto, select, focus
+
+function codeGoto(el, line, column) {
+  const { view } = el._cm;
+  const pos = codePosAt(view.state.doc, line, column);
+  view.dispatch({
+    selection: { anchor: pos },
+    effects: window.ArdorCM.EditorView.scrollIntoView(pos, { y: "center" }),
+  });
+  view.focus();
+}
+
+function codeSelect(el, d) {
+  const { view } = el._cm;
+  const anchor = codePosAt(view.state.doc, d.start_line, d.start_col);
+  const head = codePosAt(view.state.doc, d.end_line, d.end_col);
+  view.dispatch({
+    selection: { anchor, head },
+    effects: window.ArdorCM.EditorView.scrollIntoView(head, { y: "center" }),
+  });
+  view.focus();
+}
+
+function codeReceive(el, name, data) {
+  if (name === "answer") return UI.codeHooks.answer(el, data);
+  if (!el._cm) {
+    el._early.push([name, data]); // the lib is still loading
+    return undefined;
+  }
+  if (name === "goto") codeGoto(el, data.line, data.column);
+  else if (name === "select") codeSelect(el, data);
+  else if (name === "focus") el._cm.view.focus();
+  return undefined;
+}
+
+// ---------------------------------------------------------------- keys
+
+function codeKeys(el) {
+  const { Prec, keymap, indentMore, indentLess, indentUnit } = window.ArdorCM;
+  const tab = (view) => {
+    if (view.state.selection.ranges.some((r) => !r.empty)) return indentMore(view);
+    view.dispatch({
+      ...view.state.replaceSelection(view.state.facet(indentUnit)),
+      scrollIntoView: true,
+      userEvent: "input",
+    });
+    return true;
+  };
+  return Prec.high(
+    keymap.of([
+      { key: "Mod-s", run: () => codeSave(el), preventDefault: true },
+      { key: "Tab", run: tab, shift: indentLess },
+    ]),
+  );
+}
+
+function codeBasics() {
+  const cm = window.ArdorCM;
+  return [
+    cm.history(),
+    cm.drawSelection(),
+    cm.highlightSpecialChars(),
+    cm.indentOnInput(),
+    cm.bracketMatching(),
+    cm.closeBrackets(),
+    cm.highlightActiveLine(),
+    cm.highlightSelectionMatches(),
+    cm.search({ top: true }),
+    cm.lintGutter(),
+    cm.keymap.of([
+      ...cm.closeBracketsKeymap,
+      ...cm.defaultKeymap,
+      ...cm.searchKeymap,
+      ...cm.historyKeymap,
+      ...cm.completionKeymap,
+      ...cm.lintKeymap,
+    ]),
+  ];
+}
+
+// ---------------------------------------------------------------- start and stop
+
+function codeStart(el) {
+  if (el._dead) return;
+  const cm = window.ArdorCM;
+  const p = el._node.p;
+  codeRemoteNote ??= cm.Annotation.define();
+  const parts = { lang: new cm.Compartment(), set: new cm.Compartment(), dark: new cm.Compartment() };
+  const view = new cm.EditorView({
+    parent: el,
+    state: cm.EditorState.create({
+      doc: codeNormalize(p.value),
+      extensions: [
+        codeKeys(el),
+        codeBasics(),
+        UI.codeHooks.install(el),
+        UI.codeTheme.look(),
+        parts.dark.of(UI.codeTheme.dark()),
+        parts.lang.of(codeLanguage(p.language)),
+        parts.set.of(codeSettings(p)),
+        cm.EditorView.updateListener.of((update) => codeChanged(el, update)),
+        cm.EditorView.domEventHandlers({ blur: () => codeFlush(el) }),
+      ],
+    }),
+  });
+  el._cm = { view, ...parts };
+  if (p.diagnostics) codeMark(el, p.diagnostics);
+  for (const [name, data] of el._early.splice(0)) codeReceive(el, name, data);
+}
+
+const codeSetTheme = UI.setTheme;
+UI.setTheme = (mode) => {
+  codeSetTheme(mode);
+  for (const el of codeEditors) el._cm?.view.dispatch({ effects: el._cm.dark.reconfigure(UI.codeTheme.dark()) });
+};
+
+UI.kind("code-editor", {
+  leaf: true,
+  create(node) {
+    const el = UI.h("div", "ui-code-editor");
+    Object.assign(el, {
+      _timer: 0,
+      _cursorTimer: 0,
+      _echoes: [],
+      _early: [],
+      _chain: Promise.resolve(),
+      _ask: new Map(),
+    });
+    el._askSeq = 0;
+    el.style.height = node.p.height || "";
+    // a key the editor handled (CodeMirror calls preventDefault) is not for the app's shortcuts or the palette
+    el.addEventListener("keydown", (ev) => ev.defaultPrevented && ev.stopPropagation());
+    codeEditors.add(el);
+    UI.load("codemirror")
+      .then(() => codeStart(el))
+      .catch((err) => el.append(UI.h("p", "ui-code-editor-error", err.message)));
+    return el;
+  },
+  receive: codeReceive,
+  update(el, prop, value, node) {
+    if (prop === "height") el.style.height = value || "";
+    else if (prop === "debounce") return true;
+    else if (!el._cm)
+      return true; // not started: `codeStart` reads the props
+    else if (prop === "value") codeSetValue(el, value);
+    else if (prop === "language") el._cm.view.dispatch({ effects: el._cm.lang.reconfigure(codeLanguage(value)) });
+    else if (prop === "diagnostics") codeMark(el, value);
+    else if (CODE_SETTINGS.includes(prop))
+      el._cm.view.dispatch({ effects: el._cm.set.reconfigure(codeSettings(node.p)) });
+    else return false;
+    return true;
+  },
+  removed(el) {
+    el._dead = true;
+    if (el._cm) codeFlush(el);
+    clearTimeout(el._timer);
+    clearTimeout(el._cursorTimer);
+    for (const open of [...el._ask.values()]) open.done(null);
+    el._cm?.view.destroy();
+    el._cm = null;
+    codeEditors.delete(el);
   },
 });
 
@@ -10686,8 +12706,20 @@ function gridEmitColumns(el) {
   UI.emit(
     el._node.id,
     "columns",
-    el._cols.map((c) => [c.key, el._w[c.key] != null ? Math.round(el._w[c.key]) : (c.width ?? null)]),
+    el._cols.map((c) => {
+      if (el._w[c.key] != null) return [c.key, Math.round(el._w[c.key])];
+      return [c.key, el._reset.has(c.key) ? null : (c.width ?? null)];
+    }),
   );
+}
+
+// Double click on the edge of a column: back to the width Python gave it (emitted as null, "no width of its own").
+function gridResizeReset(el, col, ev) {
+  ev.preventDefault();
+  delete el._w[col.key];
+  el._reset.add(col.key);
+  el._table.style.setProperty("--gcols", gridTemplate(el));
+  gridEmitColumns(el);
 }
 
 function gridResizeStart(el, col, ev) {
@@ -10698,6 +12730,7 @@ function gridResizeStart(el, col, ev) {
   const handle = ev.currentTarget;
   handle.setPointerCapture(ev.pointerId);
   const move = (e) => {
+    el._reset.delete(col.key);
     el._w[col.key] = Math.max(GRID_MIN_COL, w0 + e.clientX - x0);
     el._table.style.setProperty("--gcols", gridTemplate(el));
   };
@@ -10771,6 +12804,7 @@ function gridHeadCell(el, col, c) {
   const grip = UI.h("span", "ui-grid-resize");
   grip.setAttribute("aria-hidden", "true");
   grip.addEventListener("pointerdown", (ev) => gridResizeStart(el, col, ev));
+  grip.addEventListener("dblclick", (ev) => gridResizeReset(el, col, ev));
   cell.append(grip);
   return cell;
 }
@@ -11230,6 +13264,7 @@ function gridMake(node) {
     _rows: gridClone(node.p.rows),
     _checked: new Set(),
     _w: {},
+    _reset: new Set(),
     _order: null,
     _editing: null,
     _cur: null,
@@ -11285,6 +13320,7 @@ UI.kind("datagrid", {
       if ((el._node.on || []).includes("columns")) {
         el._order = null;
         el._w = {};
+        el._reset.clear();
       }
       gridRender(el);
     } else return prop === "add_icon";
@@ -12098,6 +14134,7 @@ function mdKey(m, ev) {
   let done = false;
   if (mod && !ev.altKey && !ev.shiftKey && MD_KEYS[ev.key.toLowerCase()]) {
     mdAct(m, MD_KEYS[ev.key.toLowerCase()]);
+    if (ev.key.toLowerCase() === "k") ev.stopPropagation(); // the link only: not the app's Ctrl+K or the palette
     done = true;
   } else if (bare && ev.key === "Enter" && !ev.shiftKey) done = mdEnter(m);
   else if (bare && ev.key === "Tab") done = mdTab(m, ev.shiftKey);
