@@ -2,6 +2,35 @@
 
 Versions are tagged in git. Up to 0.0.4 the package was called `leve` (a provisional name).
 
+## 0.0.40 (2026-12-21)
+
+New:
+
+- `App(icon=)` sets the window and taskbar icon (`.ico` on Windows, `.png` elsewhere).
+- `ChatInput(tools=[ChatToolOption(...)], on_tools=)` shows a menu of tools to tick, and `ChatInput(queue=True)`
+  keeps sending while `loading=True` shows Stop.
+- `ChatUsage(input=, output=, cache=, cost=, items=)` makes the ring a button that opens the numbers and what is in
+  the context.
+- `NavAction(item, action)` puts a row action beside a `NavItem`; `DropdownMenu(variant=, size=)`.
+- The showcase has a menubar, and its Terminal page runs a real shell in native mode.
+
+Changed:
+
+- No component draws an accent bar on its left edge any more: quotes, calendar events, chat blocks, the outline and
+  editor diagnostics use a tint or a dot.
+- Every option, menu item and select trigger has a hover and a pointer cursor.
+
+Fixed:
+
+- Closing a window with `on_close` could freeze it ("not responding") when a message was on its way to the page.
+- `notify` raised on Linux desktops where Qt could not build the D-Bus call; it now goes through `gdbus` and falls
+  back to the tray and then to a toast.
+- A `Table` fed a new but equal list on each render refetched and replaced every row on any click.
+- An open `Popover` stays beside its trigger when the page around it moves.
+- The `DataView` filter popover closed when the first filter was added, and a select open inside it was cut off.
+- A `State` field typed with a name imported only under `TYPE_CHECKING` raised `NameError` on Python 3.14.
+- `NavItem(grow=)` was ignored; `Properties` editors share one width; the `DataView` list has room around its rows.
+
 ## 0.0.39 (2026-12-21)
 
 Breaking:
