@@ -286,7 +286,7 @@ pyinstaller --onedir --name my-app --collect-data ardor my_app.py
 
 Tested with `counter.py` (PyInstaller 6.22, PySide6 6.12): the `dist/my-app` folder runs without Python
 or a venv and opens the window. The weight comes from Qt WebEngine (the embedded Chromium): 639 MB in the folder, 249 MB
-as `tar.gz`. Packaging on Windows and macOS was not tested.
+as `tar.gz`.
 
 ## Skill for AI agents
 
@@ -394,52 +394,22 @@ Version 0.0.41. On PyPI the package is called `pyardor` (`pip install 'pyardor[q
   (30 keys in a row, correct text and cursor, no late echo), memory (2000 clicks: +94 KB in Python,
   stable DOM) and
   latency.
-- **Packaging** with PyInstaller tested on Linux, and 15 examples, five of them real apps (`showcase/`, `admin/`, `projects/`, `dashboard.py` and
+- **Packaging** with PyInstaller, and 15 examples, five of them real apps (`showcase/`, `admin/`, `projects/`, `dashboard.py` and
   `logs.py`).
 
-### What is missing
+### Limits
 
-- **Platforms**: in CI the window opens and the click tests pass on Linux (Qt WebEngine), Windows (WebView2)
-  and macOS (WKWebView), and `--headless` and `--screenshot` work on all three. Outside Linux these are untested: dropping a
-  file with a real path, the second window and packaging. On Linux only Qt WebEngine was used (not WebKitGTK).
-  The design's phone mode (WebView inside a Briefcase app) has not started.
-- **Desktop**: system tray and notification
-  (pywebview has neither of the last two). Dropping a file on `FileDrop` is ready and tested with synthetic events,
-  but there is no test with a real drag from the file manager.
-- **Known limits in the code**: `Input` sends every key to Python unless it gets `debounce=`; the virtual table only has fixed-height rows; web mode
-  serves one user per process, with no login. `shapes_to_pdf` draws with Qt, so it only works in native mode on Linux
-  (`export_png` works everywhere); a `Whiteboard` image is capped at about 641 KB; the `MarkdownEditor` live mode loses
-  its undo when the text changes from Python; `Terminal` keeps Tab, so the keyboard cannot leave it; files a
-  `read=True` component receives in web mode stay on disk until the app closes, 500 MB at most per run; a `DataView`
-  table is not virtualized, so 10,000 rows resend about 630 KB on each filter change; `BlockEditor` has no synced blocks;
-  a `DataView` rollup cannot read a formula column of another table.
-- **Measurement the design asked for and not yet done**: a test with a screen reader.
+- The window is Qt WebEngine on Linux, WebView2 on Windows and WKWebView on macOS.
+- `Tray` and system notifications need the Qt backend (Linux); elsewhere `notify` shows a toast.
+- `LanguageServer` runs on Linux and macOS. `export_page` writes PNG, in native mode.
+- `shapes_to_pdf` draws with Qt, so it needs native mode on Linux; `export_png` works everywhere.
+- Web mode serves one user per process, on 127.0.0.1, with no login.
+- `Input` sends every key to Python unless it gets `debounce=`; the virtual table has fixed-height rows.
+- A `Whiteboard` image is capped at about 641 KB; files a `read=True` component receives in web mode stay on disk
+  until the app closes, 500 MB at most per run.
+- The `MarkdownEditor` live mode loses its undo when the text changes from Python; `Terminal` keeps Tab.
 
-### Future plans
-
-None of this is implemented. It is recorded with what each item needs.
-
-- **Public sites, server-side rendering and SEO.** The tree already exists in Python before it goes to JS. Missing:
-  generating its HTML on the server (each component with its own HTML output), the renderer taking over that
-  page instead of mounting from scratch, routes with their own URL and the SEO tags per page (title, description,
-  Open Graph).
-- **Web server for many users.** Today `--web` serves one user per process, on 127.0.0.1 and with no
-  login. Missing: a `Session` per tab or user, a hook for the app to plug in authentication, CSRF, rate
-  limiting and a way to deploy (several processes behind a proxy).
-- **Phone with native widgets**, like React Native. The protocol is only JSON, so another interface can
-  draw the same tree with the system widgets in place of the WebView: one renderer per platform, with
-  a working example on the phone. The shadcn look would have to be redone with those widgets. The shortest
-  path to the phone is still the WebView inside an app (in [What is missing](#what-is-missing)).
-- **External JS and CSS libs.** Still no JS, CSS or Node required from the user, but whoever wants to should be
-  able to use a ready-made lib (charts, code editor, maps). Today `js=`, `css=` and `JsComponent`
-  accept only a local file or code, which is embedded in the page: there is no `import` of an npm package or URL.
-  Mermaid and Leaflet already work this way, bundled in the package (`src/ardor/libs/`). Missing: the
-  same path for any lib chosen by the user (ES modules with an import map, or the package's bundle).
-
-- **Interface builder with an agent**, inside the showcase. A project is a real folder, with
-  `pyproject.toml` and `uv`. Three parts: a project file manager, a builder that assembles and
-  edits screens and components with the lib and runs the app, and a chat with an LLM agent that uses the same
-  builder (create, edit, run). Everything the agent does, a person can also do by hand, without it.
+Open work is tracked in the [issues](https://github.com/oornnery/ardor/issues).
 
 The long list of ideas for later (code editor, terminal, PDF view, form generators...)
 is in appendix B of the [design](docs/design.md#appendix-b-full-catalog-map).
