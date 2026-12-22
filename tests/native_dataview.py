@@ -2,7 +2,7 @@
 
     uv run python tests/native_dataview.py window-scroll
 
-Used by tests/test_dataview_native.py (`uv run pytest -m native`). Each scenario runs in its own process.
+Used by tests/dataview/test_native.py (`uv run pytest -m native`). Each scenario runs in its own process.
 """
 
 from __future__ import annotations

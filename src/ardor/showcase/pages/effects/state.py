@@ -34,7 +34,7 @@ from ardor import (
     window,
     window_open,
 )
-from ardor.effects import Tone
+from ardor.effects.effects import Tone
 
 from .jobs import broken_job, crunch, slow_report
 

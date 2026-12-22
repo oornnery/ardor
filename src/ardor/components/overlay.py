@@ -12,7 +12,7 @@ from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal, Self
 
-from ..effects import go
+from ..effects.effects import go
 from ..icons import icon_svg
 from ..l10n import pick
 from ..tree import UNSET, Node, bind, current_builder

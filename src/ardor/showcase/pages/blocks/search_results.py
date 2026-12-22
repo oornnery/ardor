@@ -6,8 +6,8 @@ from ardor import Column, Input, SearchResults, Text, search_documents, search_s
 
 from ...components import demo, page
 from ...registry import docs
-from .note_samples import DOCS
-from .note_state import NoteState
+from .note.samples import DOCS
+from .note.state import NoteState
 
 LONG = (
     "The coast road is long and the sea is on the left the whole way, so a hat helps; "

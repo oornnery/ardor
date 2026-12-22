@@ -27,9 +27,9 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol
 
 from . import desktop, media
-from .effects import BACK, FORWARD, MAIN, Effects, Frame, _current, _frame, _route
+from .effects.effects import BACK, FORWARD, MAIN, Effects, Frame, _current, _frame, _route
 from .l10n import L10n, Locale, activate, using
-from .labels import Label, check_keys
+from .labels.labels import Label, check_keys
 from .state import State, field_names, find_path, read_path, write_path
 from .terminals import Streams, Terminals
 from .tree import UNSET, Args, Callback, Node, build, diff, iter_nodes

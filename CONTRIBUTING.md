@@ -9,21 +9,21 @@ src/ardor/
   state.py        State congelado, rascunho por evento, FieldRef (Dash.campo), Field, caminhos no estado
   tree.py         Node, Text, montagem da view (with/yield), bind(), lazy(), diff → patches
   session.py      fila de eventos (1 por vez), handlers, async, background, timers, diálogos
-  effects.py      toast, confirm, prompt, background, every, open_file... (ContextVar do evento)
+  effects/        toast, confirm, prompt, background, every, open_file... (ContextVar do evento)
   app.py          App, Menu/Action, JsComponent, run() (nativo ou --web)
   html.py         Html (t-strings com escape) e Element
   theme.py        tokens do shadcn → variáveis CSS; contraste AA
   icons.py        Lucide (static/icons.json)
   testing.py      Tester: roda a app sem janela
   transport/      native.py (pywebview, sem porta) e web.py (stdlib: SSE + POST, 127.0.0.1 + token)
-  components/     um arquivo por grupo
+  components/     um arquivo por grupo; uma pasta quando o grupo tem vários (dataview/, blocks/)
   static/         GERADO por tools/build.py (não edite)
 frontend/
   src/00-core.js  UI.kind, UI.build, patches, props comuns, tema, atalhos
   src/10-effects.js  toasts e diálogos prontos
-  src/kinds/*.js  um arquivo por grupo de componentes
+  src/kinds/**/*.js  um arquivo por grupo de componentes (pasta quando tem vários)
   src/90-transport.js
-  css/*.css       um arquivo por grupo, dentro de @layer components
+  css/**/*.css    um arquivo por grupo, dentro de @layer components
 ```
 
 ## Um componente = 3 partes

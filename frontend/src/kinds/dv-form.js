@@ -1,4 +1,4 @@
-// DataView form view (components/dataview_form.py): the fields keep what is typed and Submit sends it all at once.
+// DataView form view (components/dataview/form.py): the fields keep what is typed and Submit sends it all at once.
 
 const DVF_FIELD = "[data-key^='dvf-']";
 

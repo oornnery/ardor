@@ -30,7 +30,7 @@ from webview.dom import DOMEventHandler, _dnd_state
 
 from .. import desktop, reload, vendor
 from ..components.overlay import MenuItem, MenuSeparator
-from ..effects import MAIN
+from ..effects.effects import MAIN
 from ..session import Session
 from ..tree import UNSET
 

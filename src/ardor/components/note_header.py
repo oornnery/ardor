@@ -8,7 +8,7 @@ from ..l10n import pick, t
 from ..tree import Node, Text
 from ._validate import Handler
 from .content import Heading, Image
-from .emoji import EmojiPicker, check_emoji
+from .emoji.emoji import EmojiPicker, check_emoji
 from .form import Button, Input
 from .groups import _css_length
 from .layout import Column, Row

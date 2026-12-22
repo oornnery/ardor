@@ -12,7 +12,7 @@ from collections.abc import Callable, Iterable, Mapping
 from typing import Any, Literal
 from urllib.parse import urlsplit
 
-from ..effects import go
+from ..effects.effects import go
 from ..icons import icon_svg
 from ..l10n import pick
 from ..tree import UNSET, Node, bind

@@ -1008,10 +1008,10 @@ UI.kind("element", {
   },
 });
 
-// ---- src/kinds/blocks-actions.js
+// ---- src/kinds/blocks/actions.js
 // BlockEditor, the block menu: turn into, colour, duplicate, focus and remove, for the blocks that are selected. It opens
 // from the handle, Ctrl+/ or the menu key. Focus stays on the editor: the arrows, Enter and Esc come through its keydown
-// (blocks-select.js calls `blocksActionsKey`).
+// (select.js calls `blocksActionsKey`).
 
 const BLOCKS_GROUP_BLOCK = "blocks.group.block"; // the menu groups are label keys; the draw reads them
 const BLOCKS_GROUP_TURN = "blocks.group.turn";
@@ -1142,7 +1142,7 @@ function blocksActionsKey(el, ev) {
 // used by other files: Biome looks at one file at a time and would flag them as unused
 UI.blocksActions = { blocksActionsOpen, blocksActionsClose, blocksActionsKey };
 
-// ---- src/kinds/blocks-bar.js
+// ---- src/kinds/blocks/bar.js
 // BlockEditor, the floating format bar: it shows over selected text (bold, italic, underline, strike, highlight, code, colour, link). Mouse
 // buttons keep the selection; the keyboard reaches the bar with Alt+F10 (arrows move, Esc goes back to the text).
 // The panel is `popover="manual"` (focus stays in the text) and uses popover.js positioning.
@@ -1368,7 +1368,7 @@ function blocksBarEscape(el) {
 
 UI.blocksBar = { blocksBarInit, blocksBarFocus, blocksBarEscape, blocksLinkOpen };
 
-// ---- src/kinds/blocks-clip.js
+// ---- src/kinds/blocks/clip.js
 // BlockEditor, the clipboard for whole blocks. Copy and cut put two things there: Markdown as `text/plain` (the same
 // text `blocks_to_markdown` writes in Python; a copy of it, because a clipboard event cannot wait for Python) and the
 // blocks as JSON in a private type, for a lossless paste in an editor. A pasted JSON is checked here (sizes, fields,
@@ -1572,7 +1572,7 @@ function blocksClipWire(el) {
 // used by other files: Biome looks at one file at a time and would flag them as unused
 UI.blocksClip = { blocksClipPaste, blocksClipWire, blocksMarkdown };
 
-// ---- src/kinds/blocks-files.js
+// ---- src/kinds/blocks/files.js
 // BlockEditor, blocks that point at something: file and pdf (a card; the app opens it with `on_open`), audio and video
 // (native players), bookmark (a link card the app fills). The document holds addresses, never bytes. Python checks
 // every address again; the page only gives a source to a player or a link when it is a web, `file:` or relative address.
@@ -1803,7 +1803,7 @@ function blocksPointMedia(el) {
 // used by other files: Biome looks at one file at a time and would flag them as unused
 UI.blocksFiles = { blocksPointBuild, blocksPointRefresh, blocksPointMedia, BLOCKS_POINTING };
 
-// ---- src/kinds/blocks-focus.js
+// ---- src/kinds/blocks/focus.js
 // BlockEditor, focus on one block with its children ("zoom"): only that toggle or columns block and what is inside it
 // shows, with a breadcrumb back. The root is the `root` prop (an id) and, when the app has `on_root`, also an event;
 // without a handler the editor keeps it itself. The document and what is sent to Python do not change.
@@ -1881,7 +1881,7 @@ function blocksRootCheck(el) {
 // used by other files: Biome looks at one file at a time and would flag them as unused
 UI.blocksFocus = { blocksShown, blocksCrumbs, blocksSetRoot, blocksRootCheck };
 
-// ---- src/kinds/blocks-inline.js
+// ---- src/kinds/blocks/inline.js
 // BlockEditor, inline text: the line markdown a block holds <-> DOM nodes, the marks (bold, italic, strike, underline,
 // highlight, code, link, colour, page link, mention) and the cursor helpers. Python checks the same text; the page only builds nodes with
 // `append` and `textContent`, never HTML.
@@ -2091,7 +2091,7 @@ function blocksSplit(t, type) {
 // used by other files: Biome looks at one file at a time and would flag them as unused
 UI.blocksInline = { blocksFill, blocksPlace, blocksSetColor, blocksCaret, blocksRect, blocksSplit, blocksApply };
 
-// ---- src/kinds/blocks-math.js
+// ---- src/kinds/blocks/math.js
 // BlockEditor, the equation block: TeX kept as text (`text`, edited in a plain box) and drawn as MathML by a small
 // reader of the common subset: letters, numbers, `^` and `_`, `{}`, `\frac`, `\sqrt`, `\text`, Greek letters and the usual
 // operators. Anything else (an unknown command, an unclosed `{`) shows the source instead, in the same box. The
@@ -2296,7 +2296,7 @@ function blocksEquationDraw(root, b) {
 // used by other files: Biome looks at one file at a time and would flag them as unused
 UI.blocksMath = { blocksEquationBuild, blocksEquationDraw };
 
-// ---- src/kinds/blocks-media.js
+// ---- src/kinds/blocks/media.js
 // BlockEditor, the image block: a picture with a caption (a text line) and a width preset. A picture enters from an
 // address typed in the empty block, or from a file pasted or dropped: it becomes a capped `data:` URL (`max_image`
 // bytes; over it a toast and nothing is added). Python checks `src` again, like the `Image` component.
@@ -2447,7 +2447,7 @@ function blocksMediaWire(el) {
 // used by blocks.js: Biome looks at one file at a time and would flag them as unused
 UI.blocksMedia = { blocksImageBuild, blocksImageRefresh, blocksMediaWire };
 
-// ---- src/kinds/blocks-menu.js
+// ---- src/kinds/blocks/menu.js
 // BlockEditor, the lists that open at the caret: "/" picks a block type, "[[" a page and "@" a person or item.
 // One listbox (`popover="manual"`, focus stays in the text, popover.js positioning) serves the three.
 
@@ -2706,9 +2706,9 @@ function blocksLinkMade(el, { page, title }) {
 // used by other files: Biome looks at one file at a time and would flag them as unused
 UI.blocksMenu = { blocksMenuKey, blocksMenuKeyup, blocksLinkMade };
 
-// ---- src/kinds/blocks-ops.js
+// ---- src/kinds/blocks/ops.js
 // BlockEditor, what a selection of whole blocks can do: remove, duplicate, indent, move (keys and drag), turn into
-// another type, colour. The selection itself is in blocks-select.js; copy, cut and paste in blocks-clip.js.
+// another type, colour. The selection itself is in select.js; copy, cut and paste in clip.js.
 
 const BLOCKS_TURN = ["paragraph", "h1", "h2", "h3", "bullet", "number", "todo", "toggle", "quote", "code", "callout"];
 const BLOCKS_COLORED = ["paragraph", "h1", "h2", "h3", "bullet", "number", "todo", "toggle", "quote", "callout"];
@@ -2904,7 +2904,7 @@ UI.blocksOps = {
   blocksMoveGroup,
 };
 
-// ---- src/kinds/blocks-pdf.js
+// ---- src/kinds/blocks/pdf.js
 // BlockEditor, the pdf block: the card has an Open button that shows the file in a `PdfView` right below it. The viewer is
 // made only when opened (pdf.js loads then), so a document with several PDFs loads none until asked. It is the
 // `pdf-view` kind built from a node of its own: no events go to Python (`on` is empty).
@@ -2966,7 +2966,7 @@ function blocksPdfToggle(el, root, btn) {
 // used by other files: Biome looks at one file at a time and would flag them as unused
 UI.blocksPdf = { blocksMediaSrc, blocksPdfDispose, blocksPdfPanel };
 
-// ---- src/kinds/blocks-preview.js
+// ---- src/kinds/blocks/preview.js
 // BlockEditor, page preview: hovering or focusing a page link opens a small card with the preview Python sent for that
 // page (`previews`, HTML made by `render_markdown`). Only links to a page that has a preview open it; Esc closes it.
 
@@ -3034,11 +3034,11 @@ function blocksPreviewWire(el) {
 
 UI.blocksPreview = { blocksPreviewWire };
 
-// ---- src/kinds/blocks-select.js
+// ---- src/kinds/blocks/select.js
 // BlockEditor, block selection: whole blocks chosen by the handle, Shift or Ctrl click, a rectangle in the margin,
 // Shift+Arrow past the edge of a block, Esc from the caret or Ctrl+A twice. `el._sel` holds the ids (a block brings
 // its children); while it is not empty the keyboard focus is on the editor itself and the keys act on the blocks
-// (blocks-ops.js has what they do, blocks-actions.js the menu).
+// (ops.js has what they do, actions.js the menu).
 
 const BLOCKS_MARQUEE_MIN = 4; // px of drag before a rectangle starts
 const BLOCKS_CLICK_MS = 60; // the click of a mouseup comes in the same moment
@@ -3332,12 +3332,12 @@ UI.blocksSelect = {
   blocksGripClick,
 };
 
-// ---- src/kinds/blocks-synced.js
+// ---- src/kinds/blocks/synced.js
 // BlockEditor, synced blocks: a `synced` block shows its source block (and what is inside it) in place. The copy is a
 // small editor of its own (`sub`) over the SAME block objects as the source, so a letter typed there is a change of the
 // source: it goes out through the main editor on the source id (`on_blocks`). The copy only edits text, tasks and
 // toggles; adding, removing and moving blocks happens at the source. A source from another document (`sources`) is
-// held here and its edits go to the `source` event. Python checks everything again (`blocks_wire.py`).
+// held here and its edits go to the `source` event. Python checks everything again (`components/blocks/wire.py`).
 
 /** The source blocks of `ref` (the top block, then what is inside it), or `null` when the source is gone. */
 function blocksSyncedBlocks(el, ref) {
@@ -3473,7 +3473,7 @@ UI.blocksSynced = {
   blocksSyncedUpdate,
 };
 
-// ---- src/kinds/blocks-table.js
+// ---- src/kinds/blocks/table.js
 // BlockEditor, the table block: rows of plain text cells (`contenteditable`), Tab and Enter move between cells and a
 // small bar adds or removes rows and columns. Python checks the sizes again (`max_rows`, `max_cols`, `max_cell`).
 
@@ -3653,7 +3653,7 @@ function blocksCellKey(el, root, cell, ev) {
 // used by blocks.js: Biome looks at one file at a time and would flag them as unused
 UI.blocksTable = { blocksTableBuild, blocksTableRefresh };
 
-// ---- src/kinds/blocks-tree.js
+// ---- src/kinds/blocks/tree.js
 // BlockEditor, the tree: a toggle or columns block holds other blocks (`parent`, and `col` under columns) while the
 // list stays flat. Here: reading order, the boxes that hold children, nesting, removing, moving and dragging.
 
@@ -3926,10 +3926,10 @@ UI.blocksTree = {
   blocksDrag,
 };
 
-// ---- src/kinds/blocks-wire.js
+// ---- src/kinds/blocks/wire.js
 // BlockEditor, the change as it travels. Python holds a copy of the document (`el._base`, the last list it sent or
 // echoed). The page sends the ids in order (`null` when the sequence did not change) and, for each block, all of it when
-// it is new or only the fields that changed. Python merges and validates (`blocks_wire.py`); a typed letter is one small
+// it is new or only the fields that changed. Python merges and validates (`components/blocks/wire.py`); a typed letter is one small
 // event, not the whole document. An app with `on_blocks` gets the same event under that name.
 
 const blocksSameField = (key, a, b) =>
@@ -3958,7 +3958,7 @@ function blocksDeltaOf(base, list) {
   return blocks.length || !same ? { order: same ? null : list.map((b) => b.id), blocks } : null;
 }
 
-const BLOCKS_ECHO_FREE_MAX = 8; // same as `ECHO_FREE_MAX` in components/blocks.py
+const BLOCKS_ECHO_FREE_MAX = 8; // same as `ECHO_FREE_MAX` in components/blocks/blocks.py
 
 /** Python takes a change of this size without sending the document back (typing in blocks that exist). */
 const blocksEchoFree = (data) => data.order === null && data.blocks.length <= BLOCKS_ECHO_FREE_MAX;
@@ -3980,11 +3980,11 @@ function blocksEmit(el) {
 // used by other files: Biome looks at one file at a time and would flag them as unused
 UI.blocksWire = { blocksBaseOf, blocksDeltaOf, blocksEmit };
 
-// ---- src/kinds/blocks.js
+// ---- src/kinds/blocks/blocks.js
 // BlockEditor: block text editor. Each block is a `contenteditable`; the text goes to Python and back as
 // line markdown (bold, italic, strike, code, link, colour, page link, mention), never HTML. Other files: the marks and
-// cursor (blocks-inline.js), the lists at the caret (blocks-menu.js), the format bar (blocks-bar.js), toggle and
-// columns (blocks-tree.js), table (blocks-table.js) and image (blocks-media.js).
+// cursor (inline.js), the lists at the caret (menu.js), the format bar (bar.js), toggle and
+// columns (tree.js), table (table.js) and image (media.js).
 
 const BLOCKS_DEBOUNCE_MS = 300; // ms of typing pause before sending the blocks to Python
 const BLOCKS_INFLIGHT_MAX = 20; // sends without an echo kept (Python refusing does not make the list grow forever)
@@ -5797,7 +5797,7 @@ UI.chartPicks = (el) => {
   });
 };
 
-// ---- src/kinds/chat-blocks.js
+// ---- src/kinds/chat/blocks.js
 // Chat agent and answer blocks: thinking, tools (with approval), suggestions, sources, usage and message extras.
 
 // ---------------------------------------------------------------- agent blocks
@@ -6067,7 +6067,7 @@ UI.chatExtras = {
   },
 };
 
-// ---- src/kinds/chat-compose.js
+// ---- src/kinds/chat/compose.js
 // Chat composer triggers: "/" opens the commands and "@" the mentions in a listbox above the field.
 // The list reuses the Select option rows (`formPaintList`, `formSetActive`, `formStep`) and `paletteText`.
 
@@ -6260,7 +6260,7 @@ UI.chatCompose = {
   },
 };
 
-// ---- src/kinds/chat-stream.js
+// ---- src/kinds/chat/stream.js
 // The streaming tail of a chat message: what Python's `chat_append` adds is appended as text and never parsed as
 // Markdown, so a token costs one `appendData`. A fenced block (```) is monospace; everything else is plain text with
 // its line breaks (pre-wrap). The full Markdown is drawn once, when the app sets the final text.
@@ -6328,9 +6328,9 @@ UI.chatReceive = (el, name, data) => {
   }
 };
 
-// ---- src/kinds/chat.js
+// ---- src/kinds/chat/chat.js
 // Chat: the conversation (scrolls and sticks to the end), messages and the send field.
-// Agent blocks are in chat-blocks.js, the composer triggers in chat-compose.js.
+// Agent blocks are in blocks.js, the composer triggers in compose.js.
 // `enableCopy` (content.js), `typing` (form.js) and `DROP_NATIVE` (extras.js) are top-level in the same bundle.
 
 const CHAT_STICK_PX = 48; // how far from the end still counts as "at the end"
@@ -6914,7 +6914,7 @@ UI.kind("appearance", {
   },
 });
 
-// ---- src/kinds/code-editor-hooks.js
+// ---- src/kinds/code-editor/hooks.js
 // CodeEditor hooks: hover, completion and go-to-definition ask Python and wait for the answer.
 // A request is an event with an id made here; Python answers with `send(key, "answer", {id, what, result})`, which
 // arrives at `codeAnswer`. One request of each kind is open at a time: a new one cancels the older, and a late
@@ -7034,7 +7034,7 @@ function codeHooks(el) {
 
 UI.codeHooks = { install: codeHooks, answer: codeAnswer };
 
-// ---- src/kinds/code-editor-theme.js
+// ---- src/kinds/code-editor/theme.js
 // CodeEditor look: the app's theme tokens as CodeMirror styles. Colors are CSS variables, so a theme change repaints
 // the editor by itself; the compartment only tells CodeMirror whether the theme is dark (its own defaults need it).
 // The syntax colors are the ones the `Code` component uses (`.tk-*` in content.css).
@@ -7186,9 +7186,9 @@ const codeDarkness = () => window.ArdorCM.EditorView.darkTheme.of(codeIsDark());
 
 UI.codeTheme = { look: codeLook, dark: codeDarkness };
 
-// ---- src/kinds/code-editor.js
+// ---- src/kinds/code-editor/code-editor.js
 // CodeEditor on CodeMirror 6, loaded from libs/codemirror only when one is on screen (`window.ArdorCM`).
-// The text is never put in the page as HTML. The theme is in code-editor-theme.js, the hooks in code-editor-hooks.js.
+// The text is never put in the page as HTML. The theme is in theme.js, the hooks in hooks.js.
 
 const CODE_CURSOR_MS = 150; // the caret must rest this long before `on_cursor` fires
 const CODE_SELECTED_MAX = 10000; // same as `SELECTED_MAX` in components/code_editor.py
@@ -9044,7 +9044,7 @@ UI.kind("tree", {
   },
 });
 
-// ---- src/kinds/diff-review.js
+// ---- src/kinds/diff/review.js
 // Diff review: the hunk header (Accept and Reject), the "+" button of a line and the comment threads. Python decides
 // what exists (hunks, comments) and checks every event; here it is only drawn. Used by diff.js through `UI.diffReview`.
 
@@ -9140,7 +9140,7 @@ function diffThread(items, cells, hunk) {
 
 UI.diffReview = { hunkRow: diffHunkRow, add: diffAdd, thread: diffThread };
 
-// ---- src/kinds/diff.js
+// ---- src/kinds/diff/diff.js
 // Diff: Python computes the lines (ctx, del, add, fold) with the code already escaped and highlighted; here it is only drawn.
 
 const DIFF_SIGN = { add: "+", del: "−", ctx: "" };
@@ -9506,7 +9506,7 @@ UI.kind("separator", {
 });
 
 // ---- src/kinds/dv-form.js
-// DataView form view (components/dataview_form.py): the fields keep what is typed and Submit sends it all at once.
+// DataView form view (components/dataview/form.py): the fields keep what is typed and Submit sends it all at once.
 
 const DVF_FIELD = "[data-key^='dvf-']";
 
@@ -9879,7 +9879,7 @@ UI.kind("emoji-panel", {
   },
 });
 
-// ---- src/kinds/event-calendar-drag.js
+// ---- src/kinds/event-calendar/drag.js
 // EventCalendar: dragging an event to another day with the pointer (the keyboard way is Alt+arrows, in event-calendar.js).
 
 const EVC_DRAG_START = 4; // px of drag before the event leaves its place
@@ -9931,9 +9931,9 @@ UI.evcPointer = (el, chip, down) => {
   document.addEventListener("pointercancel", stop);
 };
 
-// ---- src/kinds/event-calendar.js
+// ---- src/kinds/event-calendar/event-calendar.js
 // EventCalendar: a month or a week of days with events that open, move to another day and add.
-// The pointer drag is in event-calendar-drag.js.
+// The pointer drag is in drag.js.
 
 const EVC_TITLE = (date) => UI.fmt.date(date, "month_year");
 const EVC_SHORT = (date) => UI.fmt.date(date, "day_month");
@@ -10413,7 +10413,7 @@ UI.kind("file-drop", {
   },
 });
 
-// ---- src/kinds/flow-edit.js
+// ---- src/kinds/flow/edit.js
 // FlowEditor, part 3: create a node ("Add" menu), rename a node, edit a wire label and go back to what Python
 // has when it refuses the change. The rest of the editor is in flow.js.
 
@@ -10600,7 +10600,7 @@ UI.flow = Object.assign(UI.flow || {}, {
   dblclick: flowDblClick,
 });
 
-// ---- src/kinds/flow-keys.js
+// ---- src/kinds/flow/keys.js
 // FlowEditor, part 2: keyboard (Tab between nodes, arrows move, Delete, undo) and linking by keyboard (C key).
 
 const FLOW_BIG_STEP = 5; // how many grid cells an arrow with Shift moves
@@ -10717,7 +10717,7 @@ function flowKey(el, ev) {
 
 UI.flow = Object.assign(UI.flow || {}, { key: flowKey });
 
-// ---- src/kinds/flow-wires.js
+// ---- src/kinds/flow/wires.js
 // FlowEditor, part 1: link rule, wire geometry and minimap. Shared by UI.flow (flow.js).
 // The rule is the same as Python's (`link_error` in components/flow.py).
 
@@ -10871,9 +10871,9 @@ UI.flow = Object.assign(UI.flow || {}, {
   mini: FLOW_MINI,
 });
 
-// ---- src/kinds/flow.js
+// ---- src/kinds/flow/flow.js
 // FlowEditor: canvas with pan and zoom, node cards, wires, selection, drag, linking and undo.
-// Link rule, geometry and minimap: flow-wires.js. Keyboard: flow-keys.js. Pan and zoom: canvas-view.js.
+// Link rule, geometry and minimap: wires.js. Keyboard: keys.js. Pan and zoom: canvas-view.js.
 
 const FLOW_SNAP = 20; // px of the snap grid when moving nodes
 const FLOW_DRAG_MIN = 3; // px the pointer moves before a click becomes a drag
@@ -12278,7 +12278,7 @@ UI.kind("gallery", {
   },
 });
 
-// ---- src/kinds/gantt-edit.js
+// ---- src/kinds/gantt/edit.js
 // Gantt editing: drag a bar or its edges, keys, click to open. Snaps to whole days.
 
 const GANTT_DRAG_START = 3; // px of movement before a press becomes a drag
@@ -12366,8 +12366,8 @@ function ganttWire(el, bar, task) {
 
 UI.ganttEdit = { wire: ganttWire };
 
-// ---- src/kinds/gantt.js
-// Gantt: bars over a time axis (components/gantt.py). Pointer and keys: gantt-edit.js.
+// ---- src/kinds/gantt/gantt.js
+// Gantt: bars over a time axis (components/gantt.py). Pointer and keys: edit.js.
 
 const GANTT_ROW = 36; // px per row
 const GANTT_BAR_PAD = 7; // px above and below a bar inside its row
@@ -12660,7 +12660,7 @@ UI.gantt = {
   settle: GANTT_SETTLE,
 };
 
-// ---- src/kinds/graph-sim.js
+// ---- src/kinds/graph/sim.js
 // Graph, part 1: force simulation (repulsion by spatial grid, spring, center, damping).
 // No DOM: takes the node count and the index pairs, and moves x/y. Used by graph.js via UI.graph.
 
@@ -12778,8 +12778,8 @@ UI.graph = Object.assign(UI.graph || {}, {
   min: GRAPH_ALPHA_MIN,
 });
 
-// ---- src/kinds/graph.js
-// Graph: graph of linked notes on <canvas>. Force simulation in graph-sim.js (UI.graph); pan and zoom in canvas-view.js.
+// ---- src/kinds/graph/graph.js
+// Graph: graph of linked notes on <canvas>. Force simulation in sim.js (UI.graph); pan and zoom in canvas-view.js.
 
 const GRAPH_RADIUS = 5; // world px of a size 1 node
 const GRAPH_LABEL_K = 0.8; // below this zoom the labels vanish
@@ -13175,7 +13175,7 @@ UI.kind("graph", {
   },
 });
 
-// ---- src/kinds/grid-edit.js
+// ---- src/kinds/grid/edit.js
 // DataGrid, part 1: cell types, in-place editing, option picker and clipboard.
 // The grid itself (mount, selection, keyboard, columns) is in grid.js.
 
@@ -13573,7 +13573,7 @@ function gridPaste(el, ev) {
 // used by grid.js: Biome looks at one file at a time and would flag them as unused
 UI.gridEdit = { gridOpenLink, gridEdit, gridCopy, gridPaste };
 
-// ---- src/kinds/grid-window.js
+// ---- src/kinds/grid/window.js
 // DataGrid, part 3: the window. Above a row count Python sends only `count` and `version`; the rows in view (and a
 // few around them) come from `UI.transport.rows`, the call the virtual table makes while it scrolls.
 // The row height is fixed (the header's), so row `r` sits at `r * height` and the scroll bar is the real size.
@@ -13795,9 +13795,9 @@ UI.gridWin = {
   clamp: gridWinClamp,
 };
 
-// ---- src/kinds/grid.js
+// ---- src/kinds/grid/grid.js
 // DataGrid: editable grid. Mount, selection, keyboard, columns and row menu.
-// Cell types, editing, option picker and clipboard: grid-edit.js.
+// Cell types, editing, option picker and clipboard: edit.js.
 
 const GRID_COL_W = 160; // px of a column without width
 const GRID_MIN_COL = 56; // minimum px when resizing
@@ -14512,7 +14512,7 @@ UI.kind("datagrid", {
   },
 });
 
-// used by grid-edit.js: Biome looks at one file at a time and would flag them as unused
+// used by edit.js: Biome looks at one file at a time and would flag them as unused
 UI.gridSettle = gridSettle;
 
 // ---- src/kinds/groups.js
@@ -15171,9 +15171,9 @@ UI.kind("fit", {
   },
 });
 
-// ---- src/kinds/md-editor-keys.js
+// ---- src/kinds/md/editor/keys.js
 // MarkdownEditor, editing: the toolbar actions, the shortcuts and the help with lists. They work on a text model (see
-// md-model.js: `value`, `selectionStart`, `selectionEnd`, `readOnly` and `edit(from, to, text, a, b)`), so the textarea
+// md/model.js: `value`, `selectionStart`, `selectionEnd`, `readOnly` and `edit(from, to, text, a, b)`), so the textarea
 // and the live view share them. Shortcuts: later numbers of a list are not renumbered (the preview numbers by itself).
 
 const MD_INDENT = "  ";
@@ -15329,10 +15329,10 @@ function mdKey(m, ev) {
 
 UI.mdEdit = { act: mdAct, key: mdKey, paste: mdPaste };
 
-// ---- src/kinds/md-editor.js
+// ---- src/kinds/md/editor/editor.js
 // MarkdownEditor: "source" and "split" keep the text in a `<textarea>` with transparent text; a mirror behind it
-// (md-tokens.js) draws the same characters with the Markdown syntax in classes. Caret, selection, IME, undo and
-// spellcheck stay native. "live" is a `contenteditable` with one element per line (md-live.js). The preview HTML comes
+// (md/tokens.js) draws the same characters with the Markdown syntax in classes. Caret, selection, IME, undo and
+// spellcheck stay native. "live" is a `contenteditable` with one element per line (md/live/live.js). The preview HTML comes
 // from Python (`render_markdown`). Typing goes through the `typing` helper of the other fields: one for both views.
 
 const MD_MODES = [
@@ -15644,12 +15644,12 @@ UI.kind("md-editor", {
   },
 });
 
-// ---- src/kinds/md-live-input.js
+// ---- src/kinds/md/live/input.js
 // MarkdownEditor, live view, input. The browser never changes the lines itself: every `beforeinput` is cancelled and
 // turned into an edit of the source (`mdlEdit`), so the one-element-per-line structure cannot break. Two paths stay
 // native: an IME composition (nothing is touched between `compositionstart` and `compositionend`) and whatever else
 // mutates the DOM, which `mdlReconcile` reads back from the line with the caret. Keys: the shortcuts of
-// md-editor-keys.js, Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y for the history, Ctrl+Enter toggles the task of the caret line
+// md/editor/keys.js, Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y for the history, Ctrl+Enter toggles the task of the caret line
 // (the box is one textbox, so a task cannot be a checkbox of its own: the change is announced by `onTask`).
 
 const MDL_TASK = /^([ \t]*[-*+][ \t]+\[)([ xX])\]/;
@@ -15834,11 +15834,11 @@ function mdlWire(L) {
 UI.md ??= {};
 UI.md.wire = mdlWire;
 
-// ---- src/kinds/md-live-render.js
+// ---- src/kinds/md/live/render.js
 // MarkdownEditor, live view, one line: the source line is drawn in its `.md-ln` element. Every character of the line
 // stays in the element as text (the markers in `.md-mk` spans, hidden by CSS on the lines without the caret), so the
 // `textContent` of a line is always its source. Only text nodes enter the DOM. The inline marks come from `mdInline`
-// (md-tokens.js); the block regexes are those of the mirror.
+// (md/tokens.js); the block regexes are those of the mirror.
 
 const MDL_ITEM = /^([ \t]*)([-*+]|\d{1,9}[.)])([ \t]+)(\[[ xX]\][ \t]+)?/;
 const MDL_NONE = 0; // what a line is in a code fence
@@ -15908,7 +15908,7 @@ function mdlDraw(el, line, fence) {
 UI.md ??= {};
 UI.md.draw = mdlDraw;
 
-// ---- src/kinds/md-live-undo.js
+// ---- src/kinds/md/live/undo.js
 // MarkdownEditor, live view, history. The editor replaces the nodes of the lines it draws again, which empties the
 // native undo of the browser, so it keeps its own: a stack of edits `{at, del, ins, before, after}` (text removed and
 // inserted at an offset, and the selection before and after). Typing, and runs of Backspace or Delete, within a pause
@@ -15967,11 +15967,11 @@ function mdlRedo(L) {
 UI.md ??= {};
 UI.md.undo = { push: mdlUndoPush, undo: mdlUndo, redo: mdlRedo };
 
-// ---- src/kinds/md-live.js
+// ---- src/kinds/md/live/live.js
 // MarkdownEditor, live view: ONE `contenteditable` element with one `.md-ln` element per source line. `lines` (strings)
 // and `els` (elements) are the model: the text is `lines.join("\n")`, and the DOM only shows it. Edits never trust the
-// browser to change the structure: md-live-input.js turns them into `mdlEdit(a, b, text)` on offsets of the source, and
-// only the lines that changed are drawn again (md-live-render.js). The lines with the caret, or touched by the
+// browser to change the structure: input.js turns them into `mdlEdit(a, b, text)` on offsets of the source, and
+// only the lines that changed are drawn again (render.js). The lines with the caret, or touched by the
 // selection, get `.act`: CSS shows their markers (a whole code fence when the caret is in it). The caret is saved and
 // restored as (line, column).
 
@@ -16222,7 +16222,7 @@ function mdlBox(label) {
   return box;
 }
 
-/** The live editor of `el`: it has the shape of the text model (md-model.js) plus what the kind needs. */
+/** The live editor of `el`: it has the shape of the text model (md/model.js) plus what the kind needs. */
 function mdlCreate(label) {
   const L = {
     box: mdlBox(label),
@@ -16272,8 +16272,8 @@ function mdlDestroy(L) {
 UI.md.live = mdlCreate;
 UI.md.destroy = mdlDestroy;
 
-// ---- src/kinds/md-model.js
-// MarkdownEditor, the text model. The shortcuts and the toolbar (md-editor-keys.js) only need an object with `value`,
+// ---- src/kinds/md/model.js
+// MarkdownEditor, the text model. The shortcuts and the toolbar (md/editor/keys.js) only need an object with `value`,
 // `selectionStart`, `selectionEnd`, `readOnly` and `edit(from, to, text, a, b)`: replace `from..to` with `text`, then
 // select `a..b` (the caret after the text when left out). The textarea has one here; the live view has its own.
 
@@ -16311,7 +16311,7 @@ function mdTextareaModel(ta) {
 
 UI.md.textareaModel = mdTextareaModel;
 
-// ---- src/kinds/md-tokens.js
+// ---- src/kinds/md/tokens.js
 // MarkdownEditor, the mirror: the text of the textarea drawn again behind it, one `.md-line` per line, with the
 // Markdown syntax in classes. The mirror holds exactly the same characters as the textarea (the markers are only
 // dimmed, never hidden), so a line wraps in the same place and the caret sits under the text. Only text nodes enter
@@ -17385,7 +17385,7 @@ UI.kind("command-palette", {
   mounted: openOnMount,
 });
 
-// ---- src/kinds/pdf-view-bar.js
+// ---- src/kinds/pdf-view/bar.js
 // PdfView: the toolbar (page box, previous and next, zoom, fit) and the keys of the scroll area.
 // PgUp, PgDn, Home, End and the arrows are the scroll area's own: it is focusable.
 
@@ -17479,7 +17479,7 @@ function pdfKeys(el) {
 
 UI.pdfBar = { build: pdfBuildBar, show: pdfShowBar, keys: pdfKeys };
 
-// ---- src/kinds/pdf-view-find.js
+// ---- src/kinds/pdf-view/find.js
 // PdfView: `pdf_find`. Each call goes to the next match (case does not matter), over the whole document, and marks it.
 // The match is looked for in the text pdf.js reads from the page, the mark is drawn on the text layer's text.
 // shortcut: case is folded with `toLowerCase`; the few letters whose lowercase has another length may shift the mark.
@@ -17573,7 +17573,7 @@ async function pdfFindNext(el, text) {
 
 UI.pdfFind = { next: pdfFindNext };
 
-// ---- src/kinds/pdf-view-marks.js
+// ---- src/kinds/pdf-view/marks.js
 // PdfView: highlights drawn over the pages (and their clicks) and the user's text selection as `on_select`.
 // Rectangles are `[x, y, width, height]` in points from the top left of the page: the zoom does not change them.
 
@@ -17742,7 +17742,7 @@ function pdfUnwatch(el) {
 
 UI.pdfMarks = { draw: pdfDraw, watch: pdfWatch, unwatch: pdfUnwatch };
 
-// ---- src/kinds/pdf-view-pages.js
+// ---- src/kinds/pdf-view/pages.js
 // PdfView: the page boxes, the zoom, the scroll and the drawing of the pages that are near the screen.
 // A page is drawn (canvas + text layer + marks) when it comes within `PDF_MARGIN` of the viewport and released when it
 // leaves, so a long document keeps only a few canvases in memory.
@@ -17973,9 +17973,9 @@ UI.pdfPages = {
   layout: pdfLayout,
 };
 
-// ---- src/kinds/pdf-view.js
-// PdfView on pdf.js, loaded from libs/pdfjs only when one is on screen. The pages and layers are in pdf-view-pages.js,
-// the toolbar and keys in pdf-view-bar.js, marks and selection in pdf-view-marks.js, search in pdf-view-find.js.
+// ---- src/kinds/pdf-view/pdf-view.js
+// PdfView on pdf.js, loaded from libs/pdfjs only when one is on screen. The pages and layers are in pages.js,
+// the toolbar and keys in bar.js, marks and selection in marks.js, search in find.js.
 // PDFs are untrusted: no scripting, no eval, no annotation layer (so no links), text only through pdf.js' text layer.
 
 const PDF_PAGE_MS = 150; // the page must rest this long before `on_page` fires
@@ -21290,7 +21290,7 @@ function webReadPick(el) {
 
 UI.webRead = { on: webReads, send: webReadSend, pick: webReadPick };
 
-// ---- src/kinds/whiteboard-cards.js
+// ---- src/kinds/whiteboard/cards.js
 // Whiteboard: what the shapes besides the plain ones add to the drawing: the title of a frame, an image, rendered
 // Markdown, a file card and the placeholder of an embed with no component. Stateless; called by wbDraw.
 
@@ -21365,11 +21365,11 @@ const WB_CARDS = {
 
 UI.wb = Object.assign(UI.wb ?? {}, { card: (s, o) => WB_CARDS[s.type]?.(s, o) ?? [], titleH: WB_TITLE_H });
 
-// ---- src/kinds/whiteboard-connect.js
+// ---- src/kinds/whiteboard/connect.js
 // Whiteboard: connectors. A line or an arrow can attach its ends to shapes (`start` and `end` hold the id); the
 // end then sits on the border of the shape, toward the other end, and follows it. Also the moves that go with
 // that: a shape moving takes its connectors and the shapes inside a frame along. Mirrors
-// components/whiteboard_connect.py.
+// components/whiteboard/connect.py.
 
 const WB_SNAP = 10; // screen px around a shape where a dragged end attaches to it
 const WB_NO_ANCHOR = new Set(["line", "arrow", "pen"]); // an end cannot attach to these
@@ -21499,7 +21499,7 @@ UI.wb = Object.assign(UI.wb ?? {}, {
   snap: WB_SNAP,
 });
 
-// ---- src/kinds/whiteboard-edit.js
+// ---- src/kinds/whiteboard/edit.js
 // Whiteboard: what the user does to the selection. Selection, tool and style, delete, duplicate, move by key,
 // text editing in place and the keyboard. Called by whiteboard.js.
 
@@ -21710,7 +21710,7 @@ UI.wb = Object.assign(UI.wb ?? {}, {
   keydown: wbKeydown,
 });
 
-// ---- src/kinds/whiteboard-embed.js
+// ---- src/kinds/whiteboard/embed.js
 // Whiteboard: embedded components. The children of the Whiteboard live in an HTML layer over the board that
 // follows pan and zoom; each one sits inside the `embed` shape whose `embed` is the child's key.
 
@@ -21750,7 +21750,7 @@ function wbEmbeds(el) {
 
 UI.wb = Object.assign(UI.wb ?? {}, { embedLayer: wbEmbedLayer, embeds: wbEmbeds });
 
-// ---- src/kinds/whiteboard-layers.js
+// ---- src/kinds/whiteboard/layers.js
 // Whiteboard: groups and layers. The order of the list is the order of the layers (last on top): the arrange
 // bar moves the selection through it, groups select and move together, and the layers panel lists the shapes
 // top to bottom with a lock and an eye on each.
@@ -21924,7 +21924,7 @@ UI.wb = Object.assign(UI.wb ?? {}, {
   arrangeBar: wbArrangeBar,
 });
 
-// ---- src/kinds/whiteboard-media.js
+// ---- src/kinds/whiteboard/media.js
 // Whiteboard: images pasted or dropped on the board. An image file becomes an `image` shape holding a `data:` URL
 // (within the limits Python sends in `limits`); any other file becomes a `file` card with its name. Nothing is read
 // beyond that: the page has no file access.
@@ -22027,7 +22027,7 @@ function wbMedia(el) {
 
 UI.wb = Object.assign(UI.wb ?? {}, { media: wbMedia, srcFull: wbSrcFull, read: wbRead });
 
-// ---- src/kinds/whiteboard-shapes.js
+// ---- src/kinds/whiteboard/shapes.js
 // Whiteboard: geometry and drawing of the shapes in SVG, stateless. What whiteboard.js uses lives in UI.wb.
 
 const WB_NS = "http://www.w3.org/2000/svg";
@@ -22212,10 +22212,10 @@ UI.wb = Object.assign(UI.wb ?? {}, {
   round: WB_ROUND,
 });
 
-// ---- src/kinds/whiteboard-sync.js
+// ---- src/kinds/whiteboard/sync.js
 // Whiteboard: the shape list as data. The wire shape, the undo history and the exchange with Python (send on
-// release, adopt what Python returns; the change itself is built in whiteboard-wire.js). Called by whiteboard.js and
-// whiteboard-tools.js.
+// release, adopt what Python returns; the change itself is built in wire.js). Called by whiteboard.js and
+// tools.js.
 
 const WB_DEBOUNCE = 250; // ms between releasing the pointer and sending the list to Python
 const WB_HISTORY = 100; // steps kept for undo
@@ -22327,7 +22327,7 @@ UI.wb = Object.assign(UI.wb ?? {}, {
   },
 });
 
-// ---- src/kinds/whiteboard-tools.js
+// ---- src/kinds/whiteboard/tools.js
 // Whiteboard: pointer gestures (pan, select, move, resize, draw, erase). Called by whiteboard.js.
 
 const WB_DRAG = 3; // px before the click becomes a drag
@@ -22665,11 +22665,11 @@ function wbDown(el, ev) {
 
 Object.assign(UI.wb, { down: wbDown, id: wbId, maxShapes: WB_MAX_SHAPES, maxCoord: WB_MAX_COORD });
 
-// ---- src/kinds/whiteboard-wire.js
+// ---- src/kinds/whiteboard/wire.js
 // Whiteboard: the change as it travels. Python holds a copy of the board (`el._base`, the last list it sent or
 // returned). The page sends the ids in order, the shapes that are new and, for the others, only the fields that
 // changed. A change that does not fit one request (`limits.body`) goes in several, each a valid board. Called by
-// whiteboard-sync.js.
+// sync.js.
 
 const WB_ENVELOPE = 200; // bytes of an event around its data
 const WB_SENT_MAX = 8; // sent lists still waiting for Python's echo
@@ -22759,12 +22759,12 @@ function wbSend(el, parts) {
 
 UI.wb = Object.assign(UI.wb ?? {}, { plan: wbPlan, send: wbSend, sameList: wbSameList });
 
-// ---- src/kinds/whiteboard.js
+// ---- src/kinds/whiteboard/whiteboard.js
 // Whiteboard: infinite whiteboard. Mount, toolbar, view (pan and zoom) and drawing. The data and history live in
-// whiteboard-sync.js, the user's edits and the keyboard in whiteboard-edit.js, pointer gestures in
-// whiteboard-tools.js, connectors in whiteboard-connect.js, groups, layers and the layers panel in
-// whiteboard-layers.js, embedded components in whiteboard-embed.js, pasted and dropped files in
-// whiteboard-media.js and the drawing of shapes in whiteboard-shapes.js and whiteboard-cards.js (linked by UI.wb).
+// sync.js, the user's edits and the keyboard in edit.js, pointer gestures in
+// tools.js, connectors in connect.js, groups, layers and the layers panel in
+// layers.js, embedded components in embed.js, pasted and dropped files in
+// media.js and the drawing of shapes in shapes.js and cards.js (linked by UI.wb).
 
 const WB_MIN_ZOOM = 0.1;
 const WB_MAX_ZOOM = 4;
@@ -23143,7 +23143,7 @@ function syncMaximized() {
 }
 window.addEventListener("resize", syncMaximized);
 
-// ---- src/kinds/workspace-input.js
+// ---- src/kinds/workspace/input.js
 // Workspace tabs: drag to reorder, to move to another pane or to split at an edge; the tab's context menu.
 
 const WS_DRAG_START = 4; // px of movement before a press becomes a drag
@@ -23280,9 +23280,9 @@ function wsWire(pane, tabEl, tab) {
 
 UI.wsInput = { wire: wsWire };
 
-// ---- src/kinds/workspace.js
-// Workspace: document tabs in nested split panes (components/workspace.py, workspace_tree.py). Every change sends the whole new layout to
-// Python; nothing is moved here until Python answers. Drag and menu: workspace-input.js.
+// ---- src/kinds/workspace/workspace.js
+// Workspace: document tabs in nested split panes (components/workspace/workspace.py, tree.py). Every change sends the whole new layout to
+// Python; nothing is moved here until Python answers. Drag and menu: input.js.
 
 const wsRoot = (el) => el.closest(".ui-workspace");
 const wsEditable = (el) => !!el._node.p.editable;

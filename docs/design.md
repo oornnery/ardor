@@ -387,7 +387,7 @@ ardor/
     app.py                App, run(), event queue, asyncio loop, batch flush, pages
     state.py              frozen State, draft per event, field descriptors, Field
     tree.py               Node, keys, lazy, diff → patches
-    effects.py            toast, confirm, background, every, copy, navigate... (the event's ContextVar)
+    effects/              toast, confirm, background, every, copy, navigate... (the event's ContextVar)
     html.py               t-strings → safe HTML
     theme.py              tokens → CSS variables; light, dark and system; checks contrast
     icons.py              Lucide: only the icons used go to the page

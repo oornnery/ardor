@@ -21,7 +21,7 @@ from ardor import (
     terminal_write,
     toast,
 )
-from ardor.effects_page import DELTA_MAX, SEND_DATA_MAX, SEND_NAME_MAX
+from ardor.effects.page import DELTA_MAX, SEND_DATA_MAX, SEND_NAME_MAX
 from ardor.terminals import STREAM_MAX, STREAMS_MAX
 from ardor.testing import Tester
 

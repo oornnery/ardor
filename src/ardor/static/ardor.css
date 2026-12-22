@@ -1061,7 +1061,7 @@
 }
 
 /* BlockEditor: block text editor (paragraph, headings, lists, task, quote, code, callout, divider). Toggle and columns:
-   blocks-tree.css, table: blocks-table.css, image: blocks-media.css, marks and the bar: blocks-inline.css. */
+   tree.css, table: table.css, image: media.css, marks and the bar: inline.css. */
 @layer components {
   .ui-blocks {
     position: relative;
@@ -3109,7 +3109,7 @@
 }
 
 @layer components {
-  /* CodeEditor (CodeMirror 6): the colors come from the theme tokens in code-editor-theme.js; the box is here */
+  /* CodeEditor (CodeMirror 6): the colors come from the theme tokens in code-editor/theme.js; the box is here */
   .ui-code-editor {
     height: 24rem;
     min-height: 6rem;
@@ -7985,8 +7985,8 @@
 }
 
 /* MarkdownEditor: the source and split views are a textarea with transparent text over a mirror that draws the same
-   characters with the Markdown syntax in classes (md-tokens.js). Both share one box and one font, so the caret sits
-   under the mirror text: the styles of the mirror never change the width of a character. The live view is md-live.css. */
+   characters with the Markdown syntax in classes (md/tokens.js). Both share one box and one font, so the caret sits
+   under the mirror text: the styles of the mirror never change the width of a character. The live view is live.css. */
 @layer components {
   .ui-mdedit {
     display: flex;
@@ -8129,7 +8129,7 @@
   }
 }
 
-/* MarkdownEditor, live view: one `contenteditable` with a `.md-ln` block per source line (md-live-render.js). The text
+/* MarkdownEditor, live view: one `contenteditable` with a `.md-ln` block per source line (md/live/render.js). The text
    looks as in the preview (same sizes, rules and colours as `.ui-markdown`). The syntax markers (`.md-mk`, `.md-url`)
    are in the DOM as text but out of the layout (`display: none`) except on the lines with `.act`: the line with the
    caret or touched by the selection, and a whole code fence when the caret is in it. */

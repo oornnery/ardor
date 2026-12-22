@@ -16,8 +16,8 @@ from typing import Any
 from urllib.parse import urlsplit
 from urllib.request import url2pathname
 
-from ..effects import media_url
-from ..effects_page import PAGE_KEY_MAX, send
+from ..effects.effects import media_url
+from ..effects.page import PAGE_KEY_MAX, send
 from ..icons import icon_svg
 from ..l10n import pick
 from ..media import Url

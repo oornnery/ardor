@@ -13,7 +13,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Literal
 
-from ..effects import _sink, save_file, toast
+from ..effects.effects import _sink, save_file, toast
 from ..l10n import t
 from ..tree import Callback
 

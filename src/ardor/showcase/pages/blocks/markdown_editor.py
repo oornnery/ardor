@@ -7,8 +7,8 @@ from ardor.components.md_editor import MAX_MARKDOWN
 
 from ...components import demo, page
 from ...registry import docs
-from .md_samples import PREVIEW_TEXT
-from .md_state import MarkdownState
+from .md.samples import PREVIEW_TEXT
+from .md.state import MarkdownState
 
 HEIGHT = "22rem"
 

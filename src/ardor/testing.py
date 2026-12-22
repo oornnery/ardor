@@ -26,7 +26,7 @@ from typing import Any, cast
 from . import desktop
 from .app import App, ThemeMode, _normalize_key
 from .components.overlay import MenuCheck, MenuItem, MenuLabel, MenuSeparator, MenuSub
-from .effects import MAIN
+from .effects.effects import MAIN
 from .session import Session
 from .state import State
 from .tree import Node, iter_nodes

@@ -2,7 +2,7 @@
 
     uv run python tests/native_blocks.py selection
 
-Used by tests/test_blocks_native.py (`uv run pytest -m native`). Each scenario runs in its own process.
+Used by tests/blocks/test_native.py (`uv run pytest -m native`). Each scenario runs in its own process.
 """
 
 from __future__ import annotations

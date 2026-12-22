@@ -58,7 +58,7 @@ showcase/
   page. `demo(fn, width=22)` sets the width of the field stage.
 - `props` maps a parameter to its description; type and default come from the signature.
 - Sub-parts (`CardAction`, `MenuItem`...) go on their parent's page: `page(..., also=("CardAction",))`, and
-  the registry's `COVERED`. `tests/test_showcase.py` fails if a public name is left out.
+  the registry's `COVERED`. `tests/showcase/test_showcase.py` fails if a public name is left out.
 - Text and names in English, plain and short. Descriptions accept `code` in Markdown.
 - Functions up to 50 lines, files well under 400.
 - A link to another page uses `to=` (`NavItem`, `Link`, `MenuItem`, `Breadcrumb(to=True)`); the current page is

@@ -11,8 +11,8 @@ from ardor import Look, State, copy, quit_app, toast
 
 from .components import DemoUi, RegionUi, reset_look, set_app_mode
 from .pages.actions.state import ActionsState
-from .pages.blocks.md_state import MarkdownState
-from .pages.blocks.note_state import NoteState
+from .pages.blocks.md.state import MarkdownState
+from .pages.blocks.note.state import NoteState
 from .pages.blocks.state import BlocksState
 from .pages.board.state import BoardState, GanttState, WhiteboardState
 from .pages.charts.state import ChartsState

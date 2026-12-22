@@ -5,7 +5,7 @@
 
 from .app import App, Density, JsComponent, Menu, ThemeMode, ToastPosition
 from .components._validate import Handler
-from .components.blocks import (
+from .components.blocks.blocks import (
     BLOCK_FIELDS,
     Block,
     BlockChange,
@@ -27,9 +27,9 @@ from .components.charts import (
     chart_svg,
     export_chart,
 )
-from .components.chat import Chat, ChatInput, ChatMessage, ChatRole, ChatSuggestions, ChatThinking, ChatTool
-from .components.chat_llm import ChatSources, ChatUsage
-from .components.chat_tools import ChatToolOption
+from .components.chat.chat import Chat, ChatInput, ChatMessage, ChatRole, ChatSuggestions, ChatThinking, ChatTool
+from .components.chat.llm import ChatSources, ChatUsage
+from .components.chat.tools import ChatToolOption
 from .components.chrome import Appearance, Fab, SearchButton, Shortcuts, ThemeToggle
 from .components.code_editor import (
     CodeCompletion,
@@ -70,8 +70,8 @@ from .components.content import (
 )
 from .components.data import List, Log, Pagination, Table, TableColumn, Tree, TreeItem
 from .components.datatable import DataTable, TableState
-from .components.dataview import DataView
-from .components.dataview_engine import (
+from .components.dataview.dataview import DataView
+from .components.dataview.engine import (
     Aggregation,
     Category,
     aggregate_records,
@@ -85,15 +85,15 @@ from .components.dataview_engine import (
     records_to_csv,
     rollup_values,
 )
-from .components.dataview_fields import DataField
-from .components.dataview_formula import formula_error
-from .components.dataview_query import DataFilter, DataQuery, FilterGroup
-from .components.dataview_records import Record, RowChange
-from .components.dataview_spec import ViewSpec
-from .components.diff import Diff, DiffComment, DiffHunk, DiffLine
-from .components.diff_review import apply_hunks
+from .components.dataview.fields import DataField
+from .components.dataview.formula import formula_error
+from .components.dataview.query import DataFilter, DataQuery, FilterGroup
+from .components.dataview.records import Record, RowChange
+from .components.dataview.spec import ViewSpec
+from .components.diff.diff import Diff, DiffComment, DiffHunk, DiffLine
+from .components.diff.review import apply_hunks
 from .components.embeds import Map, Marker, Mermaid
-from .components.emoji import EmojiPicker
+from .components.emoji.emoji import EmojiPicker
 from .components.event_calendar import CalendarEvent, EventCalendar, EventMove
 from .components.extras import Banner, DescriptionList, Fieldset, FileDrop, RelativeTime
 from .components.flow import FlowChange, FlowEdge, FlowEditor, FlowNode, auto_layout
@@ -160,8 +160,8 @@ from .components.layout import (
 from .components.markdown import markdown_outline
 from .components.md_editor import MarkdownEditor
 from .components.note_header import NoteHeader
-from .components.notes import Backlinks, Outline, backlinks, link_graph
-from .components.notes_text import search_documents, search_snippets, text_stats
+from .components.notes.notes import Backlinks, Outline, backlinks, link_graph
+from .components.notes.text import search_documents, search_snippets, text_stats
 from .components.overlay import (
     CommandPalette,
     ContextMenu,
@@ -195,7 +195,7 @@ from .components.pickers import (
     Tags,
 )
 from .components.properties import Properties, Property
-from .components.qr import QRCode, qr_matrix, qr_svg, wifi_qr
+from .components.qr.qr import QRCode, qr_matrix, qr_svg, wifi_qr
 from .components.search import SearchResults
 from .components.taglist import TagList, count_tags
 from .components.terminal import Terminal
@@ -203,16 +203,16 @@ from .components.timepicker import TimePicker
 from .components.transfer import FileUpload, TransferList
 from .components.tree import TreeMove
 from .components.treetable import TreeRow, TreeTable
-from .components.whiteboard import Shape, Whiteboard
-from .components.whiteboard_canvas import canvas_losses, canvas_to_shapes, shapes_to_canvas
-from .components.whiteboard_connect import snap_connectors
-from .components.whiteboard_raster import export_png, shapes_to_pdf, shapes_to_png
-from .components.whiteboard_svg import shapes_to_svg
+from .components.whiteboard.canvas import canvas_losses, canvas_to_shapes, shapes_to_canvas
+from .components.whiteboard.connect import snap_connectors
+from .components.whiteboard.raster import export_png, shapes_to_pdf, shapes_to_png
+from .components.whiteboard.svg import shapes_to_svg
+from .components.whiteboard.whiteboard import Shape, Whiteboard
 from .components.window import TitleBar
-from .components.workspace import Workspace, WorkspaceTab
-from .components.workspace_tree import WorkspaceLayout, WorkspacePane, WorkspaceSplit, close_doc, open_doc, split
+from .components.workspace.tree import WorkspaceLayout, WorkspacePane, WorkspaceSplit, close_doc, open_doc, split
+from .components.workspace.workspace import Workspace, WorkspaceTab
 from .desktop import Tray, TrayEntry, notify
-from .effects import (
+from .effects.effects import (
     Outlet,
     alert,
     background,
@@ -246,7 +246,7 @@ from .effects import (
     window,
     window_open,
 )
-from .effects_page import (
+from .effects.page import (
     cancellable,
     chat_append,
     chat_append_end,
@@ -267,7 +267,7 @@ from .l10n import (
     parse_number,
     t,
 )
-from .labels import label_keys
+from .labels.labels import label_keys
 from .state import Field, FieldRef, FrozenStateError, State
 from .theme import Look
 from .tree import Node, Text, lazy

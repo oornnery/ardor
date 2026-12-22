@@ -2,7 +2,7 @@
 
     uv run python tests/native_tree.py tree
 
-Used by tests/test_tree_native.py (`uv run pytest -m native`). Each scenario runs in its own process.
+Used by tests/tree/test_native.py (`uv run pytest -m native`). Each scenario runs in its own process.
 """
 
 from __future__ import annotations

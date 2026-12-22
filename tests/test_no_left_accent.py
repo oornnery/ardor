@@ -25,7 +25,7 @@ def _is_quiet(prop: str, value: str) -> bool:
 
 def _offenders() -> list[str]:
     found = []
-    for path in sorted((FRONTEND / "css").glob("*.css")):
+    for path in sorted((FRONTEND / "css").rglob("*.css")):
         for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
             for prop, value in LEFT.findall(line):
                 if not _is_quiet(prop, value.strip()):

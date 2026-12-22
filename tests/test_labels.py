@@ -9,8 +9,8 @@ import pytest
 
 from ardor import App, Locale, State, label_keys, t
 from ardor.l10n import L10n, using
-from ardor.labels import CATALOGUE, check_keys, plain
-from ardor.labels_pt import PT
+from ardor.labels.labels import CATALOGUE, check_keys, plain
+from ardor.labels.pt import PT
 
 ROOT = Path(__file__).resolve().parent.parent
 KINDS = ROOT / "frontend" / "src"
@@ -76,7 +76,7 @@ def _js_files():
 
 
 def _py_files():
-    return [p for p in (ROOT / "src" / "ardor").rglob("*.py") if "showcase" not in p.parts and "labels" not in p.stem]
+    return [p for p in (ROOT / "src" / "ardor").rglob("*.py") if "showcase" not in p.parts and "labels" not in p.parts]
 
 
 def _comment_free(text: str) -> str:

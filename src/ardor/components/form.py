@@ -13,7 +13,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable
 from typing import Any, Literal
 
-from ..effects import go
+from ..effects.effects import go
 from ..icons import icon_svg
 from ..tree import UNSET, Node, bind
 from ._validate import (

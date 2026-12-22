@@ -1,7 +1,7 @@
 import threading
 
 from ardor import App, Button, Column, State, Text, background
-from ardor.effects import cancel, choose
+from ardor.effects.effects import cancel, choose
 from ardor.testing import Tester
 
 

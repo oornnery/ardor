@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
 from .components.overlay import MenuCheck, MenuItem, MenuLabel, MenuSeparator, MenuSub
-from .effects import MAIN, _existing, _sink
+from .effects.effects import MAIN, _existing, _sink
 from .icons import icon_svg
 from .tree import UNSET, Callback
 

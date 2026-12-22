@@ -17,7 +17,7 @@ from ardor import (
     open_doc,
     split,
 )
-from ardor.components.workspace_tree import MAX_DEPTH, MAX_PANES, check_layout, with_sizes
+from ardor.components.workspace.tree import MAX_DEPTH, MAX_PANES, check_layout, with_sizes
 from ardor.testing import Tester, iter_nodes
 
 TABS = tuple(

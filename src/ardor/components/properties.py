@@ -11,7 +11,7 @@ from urllib.parse import urlsplit
 from ..l10n import pick, t
 from ..tree import Node, Text
 from .content import Avatar, Badge, Icon, Link
-from .dataview_fields import DataField
+from .dataview.fields import DataField
 from .form import Button, Checkbox, Input
 from .layout import Column, Row
 from .pickers import Combobox, DatePicker, Select

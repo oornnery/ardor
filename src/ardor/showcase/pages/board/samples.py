@@ -7,7 +7,7 @@ from datetime import date, timedelta
 from typing import Any
 
 from ardor import GanttTask, KanbanCard, KanbanColumn, Shape, snap_connectors
-from ardor.components.whiteboard import ShapeType
+from ardor.components.whiteboard.whiteboard import ShapeType
 
 SPRINT = (
     KanbanColumn(

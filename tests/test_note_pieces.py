@@ -22,8 +22,8 @@ from ardor import (
     search_snippets,
     text_stats,
 )
-from ardor.components.emoji_data import EMOJI
-from ardor.components.notes_text import WORDS_PER_MINUTE, match_segments
+from ardor.components.emoji.data import EMOJI
+from ardor.components.notes.text import WORDS_PER_MINUTE, match_segments
 from ardor.testing import Tester
 from ardor.tree import iter_nodes
 

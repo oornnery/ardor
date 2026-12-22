@@ -10,7 +10,7 @@ from functools import wraps
 from types import MethodType
 from typing import Any
 
-from ..effects_page import PAGE_KEY_MAX, send
+from ..effects.page import PAGE_KEY_MAX, send
 from ..l10n import pick
 from ..tree import Node, bind
 from ._validate import Handler, _clean_handler

@@ -22,9 +22,9 @@ from typing import TYPE_CHECKING, Any, ClassVar, Literal, cast, get_args
 from . import reload
 from .components.overlay import MenuItem, MenuSeparator
 from .desktop import Tray
-from .effects import MAIN, Outlet
+from .effects.effects import MAIN, Outlet
 from .l10n import L10n, Locale
-from .labels import Label, check_keys
+from .labels.labels import Label, check_keys
 from .media import folders as media_folders
 from .state import State
 from .theme import contrast_warnings, theme_css
