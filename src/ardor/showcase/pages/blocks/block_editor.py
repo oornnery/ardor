@@ -2,7 +2,20 @@
 
 from __future__ import annotations
 
-from ardor import Badge, Block, BlockEditor, Button, Code, Column, Row, Text, block_links, block_outline
+from ardor import (
+    Badge,
+    BarChart,
+    Block,
+    BlockEditor,
+    Button,
+    Code,
+    Column,
+    MenuItem,
+    Row,
+    Text,
+    block_links,
+    block_outline,
+)
 
 from ...components import demo, page
 from ...registry import docs
@@ -10,6 +23,7 @@ from .samples import PEOPLE, TITLES
 from .state import BlocksState
 
 SMALL = (Block("a", "paragraph", "Read only: nothing here changes."), Block("b", "bullet", "Item"))
+SALES = [("Jan", 42), ("Feb", 58), ("Mar", 51), ("Apr", 73)]
 
 
 def words(blocks: tuple[Block, ...]) -> int:
@@ -70,6 +84,20 @@ def blocks_focus(s):
     yield Text(f"Focused on: {s.blocks.root or 'the whole document'}", muted=True, size="sm")
 
 
+def blocks_views(s):
+    charts = [BarChart(SALES, label="Sales", key=b.id) for b in s.blocks.report if b.type == "view"]
+    yield BlockEditor(
+        s.blocks.report,
+        *charts,
+        on_change=BlocksState.reported,
+        slash=[MenuItem("Insert chart", key="chart", icon="chart-column")],
+        on_slash=BlocksState.insert_chart,
+        actions=[MenuItem("Move to top", key="top", icon="arrow-up")],
+        on_action=BlocksState.move_to_top,
+        key="report",
+    )
+
+
 def blocks_synced(s):
     yield BlockEditor(
         s.blocks.synced,
@@ -102,6 +130,7 @@ def block_editor(s):
         "selection: Delete removes, Ctrl+D duplicates, Ctrl+C, Ctrl+X and Ctrl+V copy, cut and paste (Markdown as "
         "text and the blocks themselves for another editor), Tab indents, Alt+arrows and the handle move them, and "
         "the handle menu (also Ctrl+/) turns them into another type, colours or removes them. "
+        "Ctrl+Z undoes and Ctrl+Shift+Z or Ctrl+Y redoes, over text and blocks alike. "
         "`BLOCK_FIELDS` maps each optional field of `Block` to the types that may set it.",
         demo(
             blocks_basic,
@@ -146,6 +175,14 @@ def block_editor(s):
             width=44,
         ),
         demo(
+            blocks_views,
+            "App components and menu entries",
+            "A `view` block shows the child whose `key=` is its id. `slash=` adds entries to the `/` list and "
+            "`actions=` to the handle menu; both handlers get `(state, block_id, key)` and change the document. "
+            "Only the app makes a view: here Insert chart does.",
+            width=44,
+        ),
+        demo(
             blocks_synced,
             "Synced blocks",
             "A `synced` block shows its source (here the toggle) and what is inside it, in place; type, tick a task or "
@@ -162,8 +199,13 @@ def block_editor(s):
         props={
             "blocks": "Tuple of `Block` (a state field or a value). Types: text, `h1`-`h3`, lists, `todo`, `quote`, "
             "`code`, `callout`, `divider`, `toggle`, `table`, `image`, `columns`, `file`, `pdf`, `audio`, `video`, "
-            "`bookmark`, `equation` and `synced` (a copy of another block, by `ref`); "
+            "`bookmark`, `equation`, `synced` (a copy of another block, by `ref`) and `view` (a component of the app); "
             "a toggle or columns holds blocks through `parent` (and `col`).",
+            "*views": "One component per `view` block, with its id as `key=`. Also as children in a `with`.",
+            "slash": "Entries of the app for the `/` list, after the block types: `MenuItem`s with no `on_click`.",
+            "on_slash": "Handler `(state, block_id, key)` for a pick in `slash`; the `/search` is already gone.",
+            "actions": "Entries of the app for the menu of the handle, shown when one block is selected.",
+            "on_action": "Handler `(state, block_id, key)` for a pick in `actions`.",
             "on_change": "Handler `(state, blocks)`; Python validates types, ids, sizes and links.",
             "placeholder": "Text of the empty paragraph block.",
             "readonly": "Display only; no handles, menu or editing. Page links still open.",

@@ -36,6 +36,15 @@ ZOOM = (
     Block("z8", "bullet", "Then the page", parent="z6"),
     Block("z9", "paragraph", "The breadcrumb above the blocks goes back up."),
 )
+REPORT = (
+    Block("r1", "h2", "Sales report"),
+    Block("r2", "paragraph", "The chart below is a component of the app, drawn between two paragraphs."),
+    Block("chart1", "view"),
+    Block("r3", "columns", cols=2),
+    Block("r4", "paragraph", "A view fits in a column too, next to its text.", parent="r3"),
+    Block("chart2", "view", parent="r3", col=1),
+    Block("r5", "paragraph", "Type / here and pick Insert chart."),
+)
 SYNCED = (
     Block("sy1", "h2", "Sprint 12"),
     Block("sy2", "toggle", "Ground rules", open=True),
