@@ -16,11 +16,11 @@ from typing import Any
 from ...effects.page import send
 from ...icons import icon_svg
 from ...l10n import pick
-from ...tree import Node, bind
+from ...tree import Args, Node, bind
 from ..chat.llm import _entries
 from ..groups import _css_length
 from ..markdown import highlight, render_markdown
-from ..overlay import _clean_query
+from ..overlay import MenuItem, _clean_query, _menu_data, _tag
 from ..pdf_view import _ICONS as PDF_ICONS
 from .inline import REF, TONES
 from .markdown import blocks_to_markdown, markdown_to_blocks
@@ -160,6 +160,29 @@ def block_goto(key: str | int, block_id: str) -> None:
     send(key, "goto", block_id)
 
 
+def _actions(raw: Iterable[Any]) -> tuple[MenuItem, ...]:
+    """The app's own block menu entries: `MenuItem`s that only name themselves (`on_action` gets the block id)."""
+    entries = tuple(raw)
+    for e in entries:
+        if not isinstance(e, MenuItem) or e.on_click is not None or e.to is not None or e.href is not None:
+            raise TypeError(
+                "BlockEditor actions: MenuItem with no on_click, to or href; on_action gets (block_id, key)"
+            )
+    return entries
+
+
+def _clean_action(data: object, items: tuple[Block, ...], keys: set[int | str]) -> Args:
+    """`[block id, item key or index]`: a block the document holds and an enabled entry of `actions`."""
+    if not isinstance(data, (list, tuple)) or len(data) != 2:
+        raise ValueError("invalid block action")
+    block_id, tag = data
+    if not isinstance(tag, (int, str)) or isinstance(tag, bool) or tag not in keys:
+        raise ValueError("invalid block action")
+    if not any(b.id == block_id for b in items):
+        raise ValueError("invalid block action")
+    return Args((block_id, tag))
+
+
 def _root(root: object, items: tuple[Block, ...]) -> str | None:
     """The block the editor focuses on: a toggle or columns block of the document; any other id shows everything."""
     if root is not None and not isinstance(root, str):
@@ -243,6 +266,10 @@ class BlockEditor(Node):
     gone it shows "Source removed". `sources={block_id: [Block, ...]}` supplies sources from other documents (the top
     block, then what is inside it); edits to them go to `on_source(state, source_id, changes)` (a list of
     `BlockChange`) and never change this document. The app keeps the source and passes it again.
+
+    `actions=[MenuItem("Open as page", key="open"), ...]` adds the app's entries to the block menu, after the built-in
+    ones, when one block is selected; `on_action(state, block_id, key)` gets the block id and the item's `key=` (or its
+    index), like `Tree(actions=...)`.
     """
 
     kind = "block_editor"
@@ -268,8 +295,13 @@ class BlockEditor(Node):
         sources: Mapping[str, Iterable[Block]] | None = None,
         on_source: Handler | None = None,
         gutter: float | str | None = None,
+        actions: Iterable[MenuItem] = (),
+        on_action: Handler | None = None,
         **props: Any,
     ) -> None:
+        entries = _actions(actions)
+        if entries and on_action is None:
+            raise ValueError("BlockEditor: actions needs on_action")
         if on_create_link and props.get("key") is None:
             raise ValueError("BlockEditor: on_create_link needs key=, the page uses it to get the new link")
         if gutter is not None:
@@ -310,6 +342,7 @@ class BlockEditor(Node):
             grip_icon=icon_svg("grip-vertical"),
             plus_icon=icon_svg("plus"),
             chevron_icon=icon_svg("chevron-right"),
+            actions=_menu_data(entries) or None,
             **props,
         )
         self.on("page_query", on_page_query, clean=_clean_query)
@@ -318,6 +351,8 @@ class BlockEditor(Node):
         self.on("create_link", _created(on_create_link, self.key) if on_create_link else None, clean=_clean_new_page)
         self.on("open", on_open, clean=lambda data: _clean_open(data, items))
         self.on("root", on_root, clean=lambda data: _clean_focus(data, items))
+        keys = {_tag(e, n) for n, e in enumerate(entries) if not e.disabled}
+        self.on("action", on_action, clean=lambda data: _clean_action(data, items, keys))
         if not readonly:
             self.on("change", on_change or setter, clean=self._page_holds(page_cleaner(items, held.keys())))
             self.on("blocks", on_blocks, clean=changes_cleaner(items, held.keys()))

@@ -76,3 +76,7 @@ def test_markdown_copied_by_the_page_is_what_python_writes():
 
 def test_ctrl_k_opens_the_link_prompt_and_does_not_reach_the_palette_from_either_editor():
     run("ctrl-k")
+
+
+def test_an_app_entry_in_the_handle_menu_follows_a_separator_and_reports_its_block():
+    run("app-menu-entry")
