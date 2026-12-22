@@ -26,6 +26,16 @@
     overflow: auto;
     scroll-padding: var(--grid-row) 3rem 2.5rem 3.5rem;
   }
+  .ui-grid-foot {
+    flex: none;
+    border-top: 1px solid var(--border);
+    background: color-mix(in oklab, var(--muted) 50%, transparent);
+    padding: 0.5rem 0.75rem;
+    font-weight: 500;
+  }
+  .ui-grid-foot:empty {
+    display: none;
+  }
   .ui-grid-table {
     width: max-content;
     min-width: 100%;

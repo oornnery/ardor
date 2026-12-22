@@ -43,6 +43,14 @@ def test_backspace_over_a_tall_range_clears_rows_that_were_never_drawn():
     run("range-clear")
 
 
+def test_space_over_a_tall_range_ticks_checkboxes_of_rows_that_were_never_drawn():
+    run("range-toggle")
+
+
+def test_the_footer_of_a_windowed_grid_stays_under_the_rows_while_they_scroll():
+    run("footer-pinned")
+
+
 def test_a_new_search_scrolls_the_table_back_to_the_first_row():
     run("filter-top")
 
