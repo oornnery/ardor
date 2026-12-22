@@ -417,7 +417,8 @@ const ops = {
     if (/^https?:\/\//i.test(url)) window.open(url, "_blank", "noopener");
   },
   download: (url) => {
-    if (url.startsWith("/download/")) Object.assign(document.createElement("a"), { href: url }).click();
+    // `download` keeps an error answer from taking the tab away from the app
+    if (url.startsWith("/download/")) Object.assign(document.createElement("a"), { href: url, download: "" }).click();
   },
   copy: (text) => navigator.clipboard?.writeText(text),
   focus(key) {
@@ -13624,8 +13625,17 @@ function gridPicker(el, r, c, seed) {
 
 // ---------------------------------------------------------------- clipboard (TSV)
 
+/** A range of a windowed grid goes to Python by row place and column key: it holds the rows the page does not. */
+function gridRangeAsk(el, op, extra = {}) {
+  const [r0, c0, r1, c1] = gridRange(el);
+  const keys = el._cols.slice(c0, c1 + 1).map((col) => col.key);
+  UI.emit(el._node.id, "range", { op, rows: [r0, r1], cols: keys, ...extra });
+}
+
 function gridCopy(el, ev) {
   if (el._editing || !el._cur) return;
+  ev.preventDefault();
+  if (el._win) return gridRangeAsk(el, "copy"); // Python sends the text back through the clipboard effect
   const [r0, c0, r1, c1] = gridRange(el);
   const lines = [];
   for (let r = r0; r <= r1; r++) {
@@ -13636,7 +13646,6 @@ function gridCopy(el, ev) {
     lines.push(cells.join("\t"));
   }
   ev.clipboardData.setData("text/plain", lines.join("\n"));
-  ev.preventDefault();
 }
 
 function gridPaste(el, ev) {
@@ -13654,12 +13663,18 @@ function gridPaste(el, ev) {
       const c = el._cur.c + j;
       if (c >= el._cols.length) return;
       cols = Math.max(cols, j + 1);
-      const hit = gridCanEdit(el, el._cols[c]) ? gridParse(el._cols[c], part) : null;
+      const hit = gridCanEdit(el, el._cols[c]) ? gridParse(el._cols[c], part) : null; // read-only: never sent
       if (hit) edits.push([r, c, hit.value]);
     });
   });
-  gridCommit(el, edits.slice(0, GRID_MAX_PASTE));
-  if (edits.length > GRID_MAX_PASTE) gridSay(el, UI.t("grid.paste_cut", { max: GRID_MAX_PASTE, total: edits.length }));
+  if (el._win) {
+    if (edits.length)
+      UI.emit(el._node.id, "range", { op: "paste", cells: edits.map(([r, c, v]) => [r, el._cols[c].key, v]) });
+  } else {
+    gridCommit(el, edits.slice(0, GRID_MAX_PASTE));
+    if (edits.length > GRID_MAX_PASTE)
+      gridSay(el, UI.t("grid.paste_cut", { max: GRID_MAX_PASTE, total: edits.length }));
+  }
   if (rows && cols) {
     el._anchor = { ...el._cur };
     gridSetCur(el, el._cur.r + rows - 1, el._cur.c + cols - 1, true);
@@ -13678,7 +13693,17 @@ UI.gridEdit = { gridOpenLink, gridEdit, gridCopy, gridPaste };
 const GRID_OVERSCAN = 12; // rows kept drawn above and below the visible ones (more than a PageUp / PageDown)
 
 function gridWinInit(el) {
-  el._win = { gen: 0, fetching: false, live: new Set(), wait: null, queued: false, raf: 0, first: 0, last: 0 };
+  el._win = {
+    gen: 0,
+    fetching: false,
+    live: new Set(),
+    wait: null,
+    queued: false,
+    raf: 0,
+    first: 0,
+    last: 0,
+    top: false,
+  };
   el._rows = [];
   el._rows.length = Number(el._node.p.count) || 0;
   el._rowEls = [];
@@ -13850,6 +13875,12 @@ function gridWinRefresh(el) {
   });
 }
 
+/** Back to the first row at the next refetch, when the new rows are in. */
+function gridWinTop(el) {
+  el._win.top = true;
+  gridWinRefresh(el);
+}
+
 function gridWinRefetch(el) {
   const w = el._win;
   const count = Math.max(0, Number(el._node.p.count) || 0);
@@ -13860,6 +13891,11 @@ function gridWinRefetch(el) {
     else gridWinDrop(el, r);
   }
   el._rows = kept;
+  if (w.top) {
+    w.top = false;
+    el._scroll.scrollTop = 0;
+    if (count && el._cols.length) gridSetCur(el, 0, el._cur?.c ?? 0, false, false); // same column, first row
+  }
   w.gen += 1;
   w.fetching = false;
   el._table.setAttribute("aria-rowcount", String(count + 1));
@@ -13883,6 +13919,7 @@ function gridWinRefetch(el) {
 UI.gridWin = {
   init: gridWinInit,
   fill: gridWinFill,
+  top: gridWinTop,
   render: gridWinRender,
   refresh: gridWinRefresh,
   refetch: gridWinRefetch,
@@ -14292,6 +14329,7 @@ function gridEachInRange(el, fn) {
 }
 
 function gridClear(el) {
+  if (el._win) return el._node.p.editable && gridRangeAsk(el, "clear"); // Python clears the real rows, drawn or not
   const edits = [];
   gridEachInRange(el, (r, c) => {
     if (!el._cols[c].required) edits.push([r, c, gridEmpty(el._cols[c])]);
@@ -14592,7 +14630,9 @@ UI.kind("datagrid", {
   },
   update(el, prop) {
     if (el._win && (prop === "count" || prop === "version")) UI.gridWin.refresh(el);
-    else if (prop === "windowed")
+    else if (prop === "reset") {
+      if (el._win) UI.gridWin.top(el); // another filter or sort: start at the first row
+    } else if (prop === "windowed")
       return false; // the grid changed mode: rebuild it
     else if (prop === "rows") {
       if (!el._win) gridRows(el);

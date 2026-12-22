@@ -195,6 +195,8 @@ def _bind_items(node: Node, items: Iterable[MenuEntry], prefix: str = "item") ->
     for index, item in enumerate(items):
         name = f"{prefix}:{_tag(item, index)}"
         match item:
+            case MenuItem(disabled=True) | MenuCheck(disabled=True) | MenuSub(disabled=True):
+                pass  # the page greys it out; a forged event finds no handler
             case MenuItem(to=str() as page):
                 node.on(name, go, page)
             case MenuItem(href=str() as url):

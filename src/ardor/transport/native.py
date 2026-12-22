@@ -425,7 +425,7 @@ def _ghost(win: webview.Window, headless: bool) -> None:
         return
 
     def show() -> None:
-        from PyObjCTools import AppHelper  # ty: ignore[import-not-found]
+        from PyObjCTools import AppHelper
 
         native: Any = win.native
 
@@ -546,9 +546,11 @@ def _grab_qt(win: Any, path: Path) -> bool:
 
 def _grab_winforms(win: Any, path: Path) -> bool:
     """WebView2: `CapturePreviewAsync` writes the PNG to a stream; the call must leave the window's thread."""
-    from Microsoft.Web.WebView2.Core import CoreWebView2CapturePreviewImageFormat  # ty: ignore[import-not-found]
-    from System import Action  # ty: ignore[import-not-found]
-    from System.IO import FileMode, FileStream  # ty: ignore[import-not-found]
+    if sys.platform != "win32":  # .NET modules: they exist only on Windows
+        return False
+    from Microsoft.Web.WebView2.Core import CoreWebView2CapturePreviewImageFormat
+    from System import Action
+    from System.IO import FileMode, FileStream
 
     form = win.native
     stream = FileStream(str(path), FileMode.Create)
@@ -569,8 +571,10 @@ def _grab_winforms(win: Any, path: Path) -> bool:
 
 def _grab_cocoa(win: Any, path: Path) -> bool:
     """WKWebView: `takeSnapshot` returns an NSImage in a callback, on the main thread."""
-    import AppKit  # ty: ignore[import-not-found]
-    from PyObjCTools import AppHelper  # ty: ignore[import-not-found]
+    if sys.platform != "darwin":  # PyObjC modules: they exist only on macOS
+        return False
+    import AppKit
+    from PyObjCTools import AppHelper
     from webview.platforms.cocoa import BrowserView
 
     view = BrowserView.instances[win.uid].webview

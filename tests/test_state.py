@@ -72,10 +72,8 @@ def test_write_path_rebuilds_tuples_below_the_root_draft():
 
 
 def test_field_named_like_a_state_method_is_refused():
-    with pytest.raises(TypeError, match="draft"):
-
-        class Bad(State):
-            draft: str = ""  # ty: ignore[incompatible-attribute-override]
+    with pytest.raises(TypeError, match="draft"):  # built at run time: the checker already refuses it written out
+        type("Bad", (State,), {"__annotations__": {"draft": str}, "draft": ""})
 
 
 def test_a_field_typed_with_a_name_that_exists_only_for_the_type_checker_is_accepted():

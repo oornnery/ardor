@@ -1,5 +1,6 @@
 """Theme (AA contrast) and browser mode (token, static, SSE)."""
 
+import http.client
 import json
 import threading
 import time
@@ -51,37 +52,41 @@ def web_app(monkeypatch):
         time.sleep(0.01)
     url = printed[0].split(" at ")[1]
     base, token = url.split("/#token=")
-    yield base, token
+    yield base.removeprefix("http://"), token
     thread.join(timeout=5)
 
 
-def _post(url: str, body: dict, token: str | None) -> dict:
+def _post(host: str, path: str, body: dict, token: str | None) -> int:
+    """POST `body` as JSON; the HTTP status."""
     headers = {"Content-Type": "application/json"} | ({"X-Ardor-Token": token} if token else {})
-    req = urllib.request.Request(url, json.dumps(body).encode(), headers)  # noqa: S310  127.0.0.1 of the test
-    with urllib.request.urlopen(req, timeout=3) as r:  # noqa: S310
-        return json.loads(r.read())
+    conn = http.client.HTTPConnection(host, timeout=3)
+    try:
+        conn.request("POST", path, json.dumps(body).encode(), headers)
+        response = conn.getresponse()
+        response.read()
+        return response.status
+    finally:
+        conn.close()
 
 
 def test_web_mode_requires_the_token_and_serves_static(web_app):
-    base, _ = web_app
-    with urllib.request.urlopen(base + "/", timeout=3) as r:  # noqa: S310
+    host, _ = web_app
+    with urllib.request.urlopen(f"http://{host}/", timeout=3) as r:
         assert b"renderer.js" in r.read()
-    with pytest.raises(urllib.error.HTTPError) as err:
-        _post(base + "/api/ready", {}, None)
-    assert err.value.code == 403
+    assert _post(host, "/api/ready", {}, None) == 403
     with pytest.raises(urllib.error.HTTPError):
-        urllib.request.urlopen(base + "/../pyproject.toml", timeout=3)  # noqa: S310
+        urllib.request.urlopen(f"http://{host}/../pyproject.toml", timeout=3)
 
 
 def test_web_mode_streams_mount_and_patches(web_app):
-    base, token = web_app
-    stream = urllib.request.urlopen(f"{base}/api/stream?token={token}", timeout=3)  # noqa: S310
-    _post(base + "/api/ready", {}, token)
+    host, token = web_app
+    stream = urllib.request.urlopen(f"http://{host}/api/stream?token={token}", timeout=3)
+    assert _post(host, "/api/ready", {}, token) == 200
     mount = json.loads(stream.readline().decode().removeprefix("data: "))
     stream.readline()
     assert mount["op"] == "mount"
     button = mount["tree"]["c"][1]
-    _post(base + "/api/event", {"id": button["id"], "name": "click"}, token)
+    assert _post(host, "/api/event", {"id": button["id"], "name": "click"}, token) == 200
     patch = json.loads(stream.readline().decode().removeprefix("data: "))
     assert patch == {"op": "patch", "patches": [["set", mount["tree"]["c"][0]["id"], "text", "1"]]}
     stream.close()

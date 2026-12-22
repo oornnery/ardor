@@ -360,6 +360,7 @@ CATALOGUE: dict[str, Label] = {
     "grid.open_row": "Open row",
     "grid.options_for": "Options for {name}",
     "grid.paste_cut": "Paste cut: only the first {max} of {total} cells.",
+    "grid.range_limit": "Too many cells: {total} (the limit is {max}). Select fewer.",
     "grid.row_changed": "The row changed on the server: the edit was discarded.",
     "grid.row_checked": "Row {n} checked",
     "grid.row_unchecked": "Row {n} unchecked",

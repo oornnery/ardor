@@ -148,7 +148,9 @@ def test_aria_label_summarizes_series():
 
 def test_aspect_makes_the_chart_shorter() -> None:
     def height(chart: AreaChart | BarChart) -> float:
-        return float(re.search(r'viewBox="0 0 \S+ (\S+)"', chart.props["svg"])[1])  # ty: ignore[not-subscriptable]
+        found = re.search(r'viewBox="0 0 \S+ (\S+)"', chart.props["svg"])
+        assert found is not None
+        return float(found[1])
 
     series = {"A": (1, 2, 3)}
     assert height(AreaChart(series, aspect=4)) < height(AreaChart(series)) == 240

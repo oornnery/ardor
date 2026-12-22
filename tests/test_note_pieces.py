@@ -112,28 +112,28 @@ def test_property_stores_what_fits_its_type(name, raw, stored):
 
 
 @pytest.mark.parametrize(
-    ("name", "raw"),
+    ("name", "raw", "match"),
     [
-        ("title", 5),
-        ("pages", "abc"),
-        ("pages", "nan"),
-        ("pages", True),
-        ("due", "14/07/2026"),
-        ("due", 5),
-        ("done", "yes"),
-        ("status", "Nope"),
-        ("labels", ["a", "z"]),
-        ("labels", ["a", "a"]),
-        ("owner", "Eve"),
-        ("site", "javascript:alert(1)"),
-        ("site", "https://a b"),
-        ("site", " https://a.b"),
-        ("site", "x" * 3000),
+        ("title", 5, "invalid text"),
+        ("pages", "abc", "could not convert"),
+        ("pages", "nan", "invalid number"),
+        ("pages", True, "invalid number"),
+        ("due", "14/07/2026", "Invalid isoformat"),
+        ("due", 5, "invalid date"),
+        ("done", "yes", "invalid checkbox"),
+        ("status", "Nope", "not an option"),
+        ("labels", ["a", "z"], "invalid options"),
+        ("labels", ["a", "a"], "invalid options"),
+        ("owner", "Eve", "not an option"),
+        ("site", "javascript:alert(1)", "a url starts with"),
+        ("site", "https://a b", "invalid url"),
+        ("site", " https://a.b", "invalid url"),
+        ("site", "x" * 3000, "invalid url"),
     ],
 )
-def test_property_refuses_what_does_not_fit_its_type(name, raw):
+def test_property_refuses_what_does_not_fit_its_type(name, raw, match):
     prop = next(p for p in FIELDS if p.name == name)
-    with pytest.raises(ValueError):  # noqa: PT011
+    with pytest.raises(ValueError, match=match):
         prop.clean(raw)
 
 
@@ -142,9 +142,13 @@ def test_property_read_only_refuses_edits():
         Property("a", editable=False).clean("x")
 
 
-def test_property_needs_a_known_type_and_options_where_it_picks():
+@pytest.mark.parametrize("bad", ["color"])
+def test_property_needs_a_known_type(bad):
     with pytest.raises(ValueError, match="unknown property type"):
-        Property("a", type="color")  # ty: ignore[invalid-argument-type]
+        Property("a", type=bad)
+
+
+def test_property_needs_options_where_it_picks():
     with pytest.raises(ValueError, match="options"):
         Property("a", type="person")
     with pytest.raises(ValueError, match="Python name"):
@@ -198,7 +202,7 @@ def test_properties_show_the_stored_values_and_empty_rows():
 
 
 def test_properties_refuse_a_stored_value_that_does_not_fit_and_repeated_names():
-    with pytest.raises(ValueError):  # noqa: PT011
+    with pytest.raises(ValueError, match="not an option"):
         Properties(FIELDS, {"status": "Nope"})
     with pytest.raises(ValueError, match="different names"):
         Properties([Property("a"), Property("a")], {})
@@ -371,11 +375,12 @@ def test_taglist_refuses_bad_tags(bad):
         TagList(bad)
 
 
-def test_taglist_selected_must_be_listed_and_sort_known():
+@pytest.mark.parametrize("bad_sort", ["size"])
+def test_taglist_selected_must_be_listed_and_sort_known(bad_sort):
     with pytest.raises(ValueError, match="not a listed tag"):
         TagList([("a", 1)], ("b",))
     with pytest.raises(ValueError, match="sort"):
-        TagList([("a", 1)], sort="size")  # ty: ignore[invalid-argument-type]
+        TagList([("a", 1)], sort=bad_sort)
 
 
 def test_taglist_read_only_is_badges_and_hostile_names_stay_text():

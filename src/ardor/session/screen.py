@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Protocol
+from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
 
 from .. import desktop
 from ..tree import Callback, Node
@@ -27,6 +27,13 @@ class Transport(Protocol):
     def media_url(self, path: Path) -> str: ...
     def notify(self, session: Session, note: desktop.Notice, on_click: Callable[..., Any] | None) -> None: ...
     def set_tray(self, session: Session, tray: desktop.Tray, items: tuple[desktop.TrayEntry, ...]) -> None: ...
+
+
+@runtime_checkable
+class RowSource(Protocol):
+    """A data node that hands its rows in slices while the page scrolls (`rows`)."""
+
+    def slice_rows(self, start: int, end: int) -> dict[str, Any]: ...
 
 
 @dataclass(eq=False)

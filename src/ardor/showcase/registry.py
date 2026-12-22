@@ -294,7 +294,7 @@ COVERED: dict[str, str] = {
     "terminal_write": "Terminal", "terminal_clear": "Terminal", "terminal_focus": "Terminal",
     "CodeDiagnostic": "CodeEditor", "CodeCursor": "CodeEditor", "CodePosition": "CodeEditor",
     "CodeCompletion": "CodeEditor", "CodeLocation": "CodeEditor", "code_goto": "CodeEditor",
-    "code_select": "CodeEditor", "code_focus": "CodeEditor",
+    "code_select": "CodeEditor", "code_focus": "CodeEditor", "LanguageServer": "CodeEditor",
     "PdfSelection": "PdfView", "PdfSelectionPage": "PdfView", "PdfHighlight": "PdfView",
     "pdf_goto": "PdfView", "pdf_find": "PdfView",
     "cancellable": "cancel", "chat_append": "Assistant", "chat_append_end": "Assistant", "send": "JsComponent",

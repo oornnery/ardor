@@ -346,6 +346,7 @@ PT: dict[str, Label] = {
     "grid.open_row": "Abrir linha",
     "grid.options_for": "Opções de {name}",
     "grid.paste_cut": "Colagem cortada: só as primeiras {max} de {total} células.",
+    "grid.range_limit": "Células demais: {total} (o limite é {max}). Selecione menos.",
     "grid.row_changed": "A linha mudou no servidor: a edição foi descartada.",
     "grid.row_checked": "Linha {n} marcada",
     "grid.row_unchecked": "Linha {n} desmarcada",

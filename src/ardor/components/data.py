@@ -303,9 +303,10 @@ class Table(Node):
             if not isinstance(data, (list, tuple)) or len(data) != 2 or not all(type(n) is int for n in data):
                 raise ValueError("invalid row action")
             row, item = data
-            if not 0 <= row < len(self.data) or calls.get(item) is None:
+            call = calls.get(item)
+            if not 0 <= row < len(self.data) or call is None:
                 raise ValueError("invalid row action")
-            calls[item](state, self.data[row])  # ty: ignore[not-callable]
+            call(state, self.data[row])
 
         return handler
 

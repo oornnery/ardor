@@ -183,6 +183,7 @@ def test_filter_hides_cards_and_keeps_the_index_in_the_whole_column():
     assert got == [("3", "a", 1), ("3", "a", 2)]
 
 
-def test_ids_must_be_text():
+@pytest.mark.parametrize("bad", [1])
+def test_ids_must_be_text(bad):
     with pytest.raises(ValueError, match="text"):
-        Kanban([KanbanColumn("a", "A", (KanbanCard(1, "Um"),))])  # ty: ignore[invalid-argument-type]
+        Kanban([KanbanColumn("a", "A", (KanbanCard(bad, "Um"),))])

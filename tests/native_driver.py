@@ -436,8 +436,10 @@ def filedrop(page: Page) -> dict[str, Any]:
         good, other = Path(tmp) / "photo.png", Path(tmp) / "note.txt"
         good.write_bytes(b"\x89PNG")
         other.write_text("x")
+        delivered = _dnd_state["paths"]
+        assert isinstance(delivered, list)
         for path in (other, good):
-            _dnd_state["paths"].append((path.name, str(path)))  # ty: ignore[missing-union-attribute]
+            delivered.append((path.name, str(path)))
         page.js(
             f"""(() => {{
               const dt = new DataTransfer();

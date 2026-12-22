@@ -77,11 +77,11 @@ def _meta(items: Iterable[Any]) -> list[dict[str, Any]]:
     return out
 
 
-def _version(version: object) -> list[int] | None:
+def _version(version: tuple[int, int] | None) -> list[int] | None:
     if version is None:
         return None
     try:
-        current, total = version  # ty: ignore[not-iterable]
+        current, total = version
     except TypeError, ValueError:
         raise ValueError(f"ChatMessage: version must be (current, total), got {version!r}") from None
     if any(isinstance(n, bool) or not isinstance(n, int) for n in (current, total)) or not 1 <= current <= total:

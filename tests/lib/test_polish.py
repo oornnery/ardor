@@ -41,13 +41,10 @@ def test_appearance_labels_merge_with_defaults():
     assert t.find("look-pt").props["labels"]["title"] == "Appearance"
 
 
-def test_appearance_labels_are_validated():
+@pytest.mark.parametrize("bad", [{"titulo": "x"}, {"title": 3}, ["title"]])
+def test_appearance_labels_are_validated(bad):
     with pytest.raises(ValueError, match="labels"):
-        Appearance(labels={"titulo": "x"})
-    with pytest.raises(ValueError, match="labels"):
-        Appearance(labels={"title": 3})  # ty: ignore[invalid-argument-type]
-    with pytest.raises(ValueError, match="labels"):
-        Appearance(labels=["title"])  # ty: ignore[invalid-argument-type]
+        Appearance(labels=bad)
 
 
 def test_resizable_stack_below_is_normalized_and_validated():
@@ -72,10 +69,11 @@ def test_sidepanel_writes_width_and_clamps():
     assert t.state.width == 300
 
 
-def test_sidepanel_validates_arguments():
+@pytest.mark.parametrize("bad_side", ["top"])
+def test_sidepanel_validates_arguments(bad_side):
     assert SidePanel(Text("a")).props["side"] == "left"
     with pytest.raises(ValueError, match="side"):
-        SidePanel(side="top")  # ty: ignore[invalid-argument-type]
+        SidePanel(side=bad_side)
     with pytest.raises(ValueError, match="minimum"):
         SidePanel(minimum=500, maximum=200)
     assert SidePanel(size=9999, maximum=400).props["size"] == 400.0
@@ -96,10 +94,11 @@ def test_code_tokens_are_escaped_and_classed():
     assert t.find("code").props["text"] == "SELECT <b>1"
 
 
-def test_code_tokens_reject_unknown_class_and_text():
+@pytest.mark.parametrize("bad_tokens", [["x"]])
+def test_code_tokens_reject_unknown_class_and_text(bad_tokens):
     with pytest.raises(ValueError, match="class"):
         Code(tokens=[("x", "rosa")])
     with pytest.raises(ValueError, match="text or tokens"):
         Code("x", tokens=[("x", "name")])
     with pytest.raises(ValueError, match="tokens"):
-        Code(tokens=["x"])  # ty: ignore[invalid-argument-type]
+        Code(tokens=bad_tokens)

@@ -114,12 +114,16 @@ def _check_tokens(tokens: Mapping[str, str]) -> dict[str, str]:
     return clean
 
 
+def _declarations(values: Mapping[str, str]) -> str:
+    """`--name:value;...`: the body of a rule of CSS variables."""
+    return ";".join(f"--{k}:{v}" for k, v in values.items())
+
+
 def theme_css(tokens: Mapping[str, str] | None = None, tokens_dark: Mapping[str, str] | None = None) -> str:
     """The CSS variables of both modes, with the user's overrides."""
     light = LIGHT | _check_tokens(tokens or {})
     dark = DARK | _check_tokens(tokens or {}) | _check_tokens(tokens_dark or {})
-    body = lambda values: ";".join(f"--{k}:{v}" for k, v in values.items())  # noqa: E731
-    return f"@layer tokens{{:root{{{body(light)}}}:root.dark{{{body(dark)}}}}}"
+    return f"@layer tokens{{:root{{{_declarations(light)}}}:root.dark{{{_declarations(dark)}}}}}"
 
 
 def contrast_warnings(
@@ -204,8 +208,7 @@ def look_css(look: Look) -> str:
         light |= _accent(ACCENTS[look.accent])
         dark |= _accent(ACCENTS[look.accent])
     light |= {"radius": f"{look.radius}rem", "scale": str(look.scale / 100)}
-    body = lambda values: ";".join(f"--{k}:{v}" for k, v in values.items())  # noqa: E731
-    css = f":root{{{body(light)}}}:root.dark{{{body(dark)}}}"
+    css = f":root{{{_declarations(light)}}}:root.dark{{{_declarations(dark)}}}"
     if not look.motion:  # !important in an earlier layer beats all the others
         off = "transition:none!important;animation:none!important"
         # separate rules: a selector the engine does not know drops the whole rule

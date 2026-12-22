@@ -5,6 +5,7 @@ from __future__ import annotations
 import time
 from datetime import datetime
 from pathlib import Path
+from typing import Literal
 
 from ardor import (
     Field,
@@ -65,8 +66,8 @@ class SysState(State):
         set_title(self.window_title.value.strip() or "ardor")
         toast("Window title changed", description=self.window_title.value)
 
-    def do_window(self, action: str) -> None:
-        window(action)  # ty: ignore[invalid-argument-type]
+    def do_window(self, action: Literal["maximize", "restore", "focus", "fullscreen", "on_top", "off_top"]) -> None:
+        window(action)
 
     def hide_a_moment(self) -> None:
         window("hide")

@@ -49,7 +49,7 @@ class Server:
     def post(self, step: str, body: Any, *, sent: str = RUN_KEY) -> tuple[int, dict[str, Any]]:
         raw = body if isinstance(body, bytes) else json.dumps(body).encode()
         conn = http.client.HTTPConnection("127.0.0.1", self.http.server_address[1], timeout=3)
-        conn.request("POST", f"/api/upload/{step}", raw, {web.TOKEN_HEADER: sent})
+        conn.request("POST", f"/api/upload/{step}", raw, {web.AUTH_HEADER: sent})
         response = conn.getresponse()
         return response.status, json.loads(response.read())
 

@@ -33,6 +33,7 @@ def test_invalid_options_raise(bad):
         AvatarGroup(Avatar(name="A"), **bad)
 
 
-def test_only_avatars_allowed():
+@pytest.mark.parametrize("bad", ["Ana"])
+def test_only_avatars_allowed(bad):
     with pytest.raises(ValueError, match="Avatar"):
-        AvatarGroup("Ana")  # ty: ignore[invalid-argument-type]
+        AvatarGroup(bad)

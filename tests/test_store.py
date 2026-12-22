@@ -67,9 +67,10 @@ def test_set_refuses_a_value_that_is_not_json(bad):
     assert prefs.get("bad") is None
 
 
-def test_set_refuses_a_key_that_is_not_text():
+@pytest.mark.parametrize("bad", [1])
+def test_set_refuses_a_key_that_is_not_text(bad):
     with pytest.raises(ValueError, match="key"):
-        Prefs().set(1, "a")  # ty: ignore[invalid-argument-type]
+        Prefs().set(bad, "a")
 
 
 def test_set_refuses_what_would_pass_the_size_cap(config):
@@ -79,7 +80,9 @@ def test_set_refuses_what_would_pass_the_size_cap(config):
     assert not config.exists()
 
 
-@pytest.mark.parametrize("bad", ["", ".", "..", "a/b", "a\\b", ".hidden", "x.", " x", "a" * 80, "a\x00b"])
+@pytest.mark.parametrize(
+    "bad", ["", ".", "..", "a/b", "a\\b", ".hidden", "x.", " x", "a" * 80, "a\x00b", "CON", "nul.x", "com1"]
+)
 def test_store_name_must_be_a_plain_name(bad):
     with pytest.raises(ValueError, match="plain name"):
         Prefs(bad)
@@ -139,3 +142,27 @@ def test_the_folder_follows_the_system(tmp_path, monkeypatch, platform, expected
     monkeypatch.setenv("APPDATA", str(tmp_path / "appdata"))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg"))
     assert Prefs("lab").path == tmp_path / expected / "prefs.json"
+
+
+def test_a_file_nested_too_deep_is_ignored_not_a_crash(config, caplog):
+    config.parent.mkdir()
+    config.write_text("[" * 100_000 + "]" * 100_000)
+    with caplog.at_level(logging.WARNING, logger="ardor"):
+        app = App(Lab(), view, store="lab")
+    assert app.prefs.get("x") is None
+    assert "ignoring the preferences file" in caplog.text
+
+
+def test_set_refuses_a_value_nested_too_deep(config):
+    deep: list = []
+    for _ in range(100_000):
+        deep = [deep]
+    with pytest.raises(ValueError, match="JSON"):
+        Prefs("lab").set("deep", deep)
+
+
+def test_a_relative_xdg_config_home_is_ignored(tmp_path, monkeypatch):
+    monkeypatch.setattr("ardor.store.sys.platform", "linux")
+    monkeypatch.setattr("ardor.store.Path.home", lambda: tmp_path)
+    monkeypatch.setenv("XDG_CONFIG_HOME", "relative/dir")
+    assert Prefs("lab").path == tmp_path / ".config" / "lab" / "prefs.json"

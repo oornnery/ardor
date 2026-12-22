@@ -313,7 +313,11 @@ def deliver(on_pick: Handler, value: Any) -> None:
 
 
 def save_file(on_pick: Handler, *, name: str = "", types: tuple[str, ...] = ()) -> None:
-    """Native save dialog. `on_pick(state, path)`."""
+    """Native save dialog. `on_pick(state, path)` writes the file at `path`.
+
+    In web mode `path` is a temporary file that becomes a browser download when the handler ends, so the handler
+    (sync or async) must finish the write itself: a write handed to `background()` is not downloaded.
+    """
     _sink("save_file").actions.append(
         lambda session: session.file_dialog("save", on_pick, {"save_filename": name, "file_types": types})
     )

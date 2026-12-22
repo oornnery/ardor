@@ -17,6 +17,7 @@ FILE = "prefs.json"
 MAX_BYTES = 256 * 1024  # the file never grows past this; a bigger one on disk is ignored
 THEMES = ("light", "dark", "system")
 _NAME = re.compile(r"\w([\w .-]{0,62}\w)?")  # no separators, not dots only, no dot or space at the ends
+WINDOWS_DEVICE = re.compile(r"(?i:con|prn|aux|nul|(?:com|lpt)[1-9\u00b9\u00b2\u00b3])")  # a file name Windows reserves
 
 
 def config_dir(name: str) -> Path:
@@ -27,7 +28,8 @@ def config_dir(name: str) -> Path:
     elif sys.platform == "darwin":
         root = home / "Library" / "Application Support"
     else:
-        root = Path(os.environ.get("XDG_CONFIG_HOME") or home / ".config")
+        xdg = Path(os.environ.get("XDG_CONFIG_HOME") or ".")
+        root = xdg if xdg.is_absolute() else home / ".config"  # the XDG spec: a relative path is ignored
     return root / name
 
 
@@ -42,7 +44,11 @@ class Prefs:
     """
 
     def __init__(self, name: str | None = None) -> None:
-        if name is not None and (not isinstance(name, str) or not _NAME.fullmatch(name)):
+        if name is not None and (
+            not isinstance(name, str)
+            or not _NAME.fullmatch(name)
+            or WINDOWS_DEVICE.fullmatch(name.split(".")[0].rstrip())  # `con.x` is the device too
+        ):
             raise ValueError(f"store= must be a plain name (letters, digits, space, _ . -), got {name!r}")
         self.path = None if name is None else config_dir(name) / FILE
         self.theme: str | None = None  # the mode the user chose last
@@ -78,7 +84,7 @@ class Prefs:
     def _check(self, values: dict[str, Any]) -> None:
         try:
             text = self._document(values)
-        except (TypeError, ValueError) as err:
+        except (TypeError, ValueError, RecursionError) as err:  # RecursionError: nested too deep
             raise ValueError(f"prefs values must be JSON: {err}") from err
         if len(text.encode()) > MAX_BYTES:
             raise ValueError(f"prefs too big (maximum {MAX_BYTES} bytes)")
@@ -92,7 +98,7 @@ class Prefs:
                 raise ValueError("not a JSON object")
         except FileNotFoundError:
             return
-        except (OSError, ValueError) as err:  # ValueError covers bad JSON and bad UTF-8
+        except (OSError, ValueError, RecursionError) as err:  # ValueError covers bad JSON and bad UTF-8
             log.warning("ardor: ignoring the preferences file %s: %s", path, err)
             return
         if data.get("theme") in THEMES:
@@ -113,6 +119,8 @@ class Prefs:
             try:
                 with os.fdopen(fd, "w", encoding="utf-8") as out:
                     out.write(self._document(self._values))
+                    out.flush()
+                    os.fsync(out.fileno())  # the data is on disk before the name points at it
                 os.replace(tmp, self.path)
             except BaseException:
                 Path(tmp).unlink(missing_ok=True)

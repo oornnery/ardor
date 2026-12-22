@@ -38,9 +38,10 @@ def test_chat_keeps_order_and_roles():
     assert "x&lt;y" in chat.children[1].props["html"]
 
 
-def test_invalid_role_raises():
+@pytest.mark.parametrize("bad", ["bot"])
+def test_invalid_role_raises(bad):
     with pytest.raises(ValueError, match="role"):
-        ChatMessage("x", role="bot")  # ty: ignore[invalid-argument-type]
+        ChatMessage("x", role=bad)
 
 
 def test_pending_shows_only_while_waiting():
@@ -209,21 +210,23 @@ def test_message_actions_flags_and_events():
     assert (t.state.retries, t.state.way, t.state.edited) == (1, "down", "new text")
 
 
-def test_edit_only_for_user_and_feedback_value_is_checked():
+@pytest.mark.parametrize("bad_feedback", ["meh"])
+def test_edit_only_for_user_and_feedback_value_is_checked(bad_feedback):
     with pytest.raises(ValueError, match="on_edit"):
         ChatMessage("x", on_edit=lambda s, t: None)
     with pytest.raises(ValueError, match="feedback"):
-        ChatMessage("x", feedback="meh")  # ty: ignore[invalid-argument-type]
+        ChatMessage("x", feedback=bad_feedback)
 
 
-def test_thinking_and_tool_props():
+@pytest.mark.parametrize("bad_status", ["oi"])
+def test_thinking_and_tool_props(bad_status):
     t = rich()
     think, tool = t.find("think").props, t.find("tool").props
     assert think["duration"] == 1.5
     assert (tool["status"], tool["input"], tool["output"]) == ("done", '{\n  "q": "x"\n}', "ok")
     assert [c.key for c in t.find("a").children] == ["think", "tool"]
     with pytest.raises(ValueError, match="status"):
-        ChatTool("x", status="oi")  # ty: ignore[invalid-argument-type]
+        ChatTool("x", status=bad_status)
     with pytest.raises(ValueError, match="duration"):
         ChatThinking("x", duration=-1)
     assert ChatThinking("x", pending=True).props["pending"] is True

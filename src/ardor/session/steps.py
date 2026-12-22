@@ -30,25 +30,37 @@ def _keep_others(draft: State, base: State, current: State) -> None:
 class Async:
     """The `Session` part that drives async handlers."""
 
-    def _start_async(self: Session, coro: Coroutine[Any, Any, Any], draft: State) -> None:
+    def _start_async(
+        self: Session, coro: Coroutine[Any, Any, Any], draft: State, on_end: Callable[[bool], None] | None = None
+    ) -> None:
         if self.loop is None:
             self.loop = asyncio.new_event_loop()
             threading.Thread(target=self.loop.run_forever, name="ardor-async", daemon=True).start()
         self._track(1)
-        future = asyncio.run_coroutine_threadsafe(self._drive(coro, draft, self.origin), self.loop)
+        future = asyncio.run_coroutine_threadsafe(self._drive(coro, draft, self.origin, on_end), self.loop)
         future.add_done_callback(lambda _: self._track(-1))
 
     def _call_in_worker(self: Session, fn: Callable[..., Any], *args: Any) -> Any:
         """Run on the queue thread and wait (from the async loop): keeps one event at a time."""
         return self.submit(fn, *args).result()
 
-    async def _drive(self: Session, coro: Coroutine[Any, Any, Any], draft: State, window: str) -> None:
+    async def _drive(
+        self: Session,
+        coro: Coroutine[Any, Any, Any],
+        draft: State,
+        window: str,
+        on_end: Callable[[bool], None] | None = None,
+    ) -> None:
+        ok = False
         try:
             await _Steps(self, coro, draft, window)
+            ok = True
         except Exception as exc:
             coro.close()
             self._call_in_worker(self._report, exc)
         finally:
+            if on_end:
+                on_end(ok)
             self.items.pop(id(draft), None)
             self.bases.pop(id(draft), None)
             with self._keys_lock:

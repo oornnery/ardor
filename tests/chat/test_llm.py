@@ -157,10 +157,12 @@ def test_pending_takes_a_status_text_and_streaming_a_flag():
     props = make().find("m").props
     assert props["pending"] == "Searching…"
     assert props["streaming"] is True
-    with pytest.raises(ValueError, match="pending"):
-        ChatMessage("x", pending=3)  # ty: ignore[invalid-argument-type]
-    with pytest.raises(ValueError, match="streaming"):
-        ChatMessage("x", streaming="yes")  # ty: ignore[invalid-argument-type]
+
+
+@pytest.mark.parametrize(("bad", "match"), [({"pending": 3}, "pending"), ({"streaming": "yes"}, "streaming")])
+def test_pending_and_streaming_refuse_the_wrong_type(bad, match):
+    with pytest.raises(ValueError, match=match):
+        ChatMessage("x", **bad)
 
 
 def test_sources_carry_number_order_title_url_and_host():
@@ -204,9 +206,10 @@ def test_approve_and_deny_take_no_data():
     assert (t.state.allowed, t.state.denied) == (1, 2)
 
 
-def test_tool_status_still_refuses_unknown_values():
+@pytest.mark.parametrize("bad", ["paused"])
+def test_tool_status_still_refuses_unknown_values(bad):
     with pytest.raises(ValueError, match="status"):
-        ChatTool("x", status="paused")  # ty: ignore[invalid-argument-type]
+        ChatTool("x", status=bad)
 
 
 def test_version_switch_takes_a_number_inside_the_range():

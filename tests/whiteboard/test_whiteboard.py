@@ -117,11 +117,12 @@ def test_text_stays_text_and_the_limits_are_inclusive():
     assert len(t.state.shapes[0].points) == MAX_POINTS
 
 
-def test_shape_validates_itself_and_the_tool_and_ids():
+@pytest.mark.parametrize("bad_tool", ["martelo"])
+def test_shape_validates_itself_and_the_tool_and_ids(bad_tool):
     with pytest.raises(ValueError, match="color"):
         Shape("a", "rect", color="nenhuma")
     with pytest.raises(ValueError, match="tool"):
-        Whiteboard((), tool="martelo")  # ty: ignore[invalid-argument-type]
+        Whiteboard((), tool=bad_tool)
     with pytest.raises(ValueError, match="unique"):
         Whiteboard((Shape("a", "rect"), Shape("a", "ellipse")))
     with pytest.raises(ValueError, match="Shape"):

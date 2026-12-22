@@ -415,7 +415,8 @@ const ops = {
     if (/^https?:\/\//i.test(url)) window.open(url, "_blank", "noopener");
   },
   download: (url) => {
-    if (url.startsWith("/download/")) Object.assign(document.createElement("a"), { href: url }).click();
+    // `download` keeps an error answer from taking the tab away from the app
+    if (url.startsWith("/download/")) Object.assign(document.createElement("a"), { href: url, download: "" }).click();
   },
   copy: (text) => navigator.clipboard?.writeText(text),
   focus(key) {

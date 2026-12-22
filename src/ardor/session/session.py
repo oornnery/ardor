@@ -30,7 +30,7 @@ from ..terminals import Streams, Terminals
 from ..tree import UNSET, Callback, Node
 from .call import Calls, _ItemLink
 from .render import Render
-from .screen import Screen, Transport
+from .screen import RowSource, Screen, Transport
 from .steps import Async
 from .tasks import Tasks
 
@@ -126,9 +126,9 @@ class Session(Calls, Async, Render, Tasks):
     def rows(self, node_id: int, start: int, end: int) -> dict[str, Any]:
         with self.lock, using(self.l10n):  # ids never repeat across windows: finding the node in any one is enough
             node = next((s.data_nodes[node_id] for s in self.screens.values() if node_id in s.data_nodes), None)
-            if node is None or not hasattr(node, "slice_rows"):
+            if not isinstance(node, RowSource):
                 return {"rows": [], "count": 0}
-            return node.slice_rows(start, end)  # ty: ignore[not-callable]
+            return node.slice_rows(start, end)
 
     def apply_handler(self, fn: Callable[..., Any], data: Any = UNSET, value: Any = UNSET) -> None:
         """Run a handler outside a page event (native menu, timer). Call through the queue: `submit`."""
@@ -307,7 +307,9 @@ class Session(Calls, Async, Render, Tasks):
 
     # ------------------------------------------------------------ running a handler
 
-    def _apply(self, callback: Callback, data: Any) -> None:
+    def _apply(self, callback: Callback, data: Any, on_end: Callable[[bool], None] | None = None) -> None:
+        """Runs a handler. `on_end(ok)` is called when it really ended: after its commit, or, for an `async def`,
+        when its last step ran; `ok` is False if it raised or was cancelled."""
         effects = self._effects()
         draft = self.state.draft()
         token = _current.set(effects)
@@ -315,13 +317,17 @@ class Session(Calls, Async, Render, Tasks):
             result = self._call(callback, data, draft)
         except Exception as exc:
             self._report(exc)  # draft and effects discarded: the state stays as it was
+            if on_end:
+                on_end(False)
             return
         finally:
             _current.reset(token)
         if inspect.iscoroutine(result):
-            self._start_async(result, draft)  # the body only starts running on the async loop
+            self._start_async(result, draft, on_end)  # the body only starts running on the async loop
             return
         self._commit(result.freeze() if isinstance(result, State) else draft.freeze(), effects)
+        if on_end:
+            on_end(True)
 
     def _commit(self, new_state: State, effects: Effects) -> None:
         # patches go out before actions: an action that also sends patches (navigate, open_window) starts from the

@@ -186,7 +186,8 @@ def test_open_page_runs_only_for_a_linked_id():
 
 def test_lists_and_queries_are_shipped():
     seen = []
-    view = lambda s: (  # noqa: E731
+
+    def view(s):
         yield BlockEditor(
             DOC,
             pages=["home", ("docs", "The docs", "file-text")],
@@ -194,7 +195,7 @@ def test_lists_and_queries_are_shipped():
             on_page_query=lambda st, text: seen.append(text),
             key="ed",
         )
-    )
+
     t = Tester(App(Doc(), view))
     props = t.find("ed").props
     assert [p["name"] for p in props["pages"]] == ["home", "docs"]
@@ -229,7 +230,10 @@ def test_markdown_round_trip_of_toggle_table_and_image():
         Block("h", "paragraph", "See [[home]] and [[docs|the docs]] with @ana."),
     )
     back = markdown_to_blocks(blocks_to_markdown(doc))
-    key = lambda b: (b.type, b.text, b.rows, b.header, b.src, b.open)  # noqa: E731
+
+    def key(b):
+        return (b.type, b.text, b.rows, b.header, b.src, b.open)
+
     assert [key(b) for b in back][:7] == [key(b) for b in doc][:7]
     assert [b.parent for b in back][:4] == ["", "b1", "b1", "b3"]
     assert back[7].text == "See [home](page:home) and [the docs](page:docs) with [@ana](mention:ana)."

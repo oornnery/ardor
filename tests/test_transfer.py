@@ -170,9 +170,10 @@ def test_on_change_is_validated_too():
     assert t.state.chosen == ("b",)
 
 
-def test_titles_must_be_a_pair():
+@pytest.mark.parametrize("bad", [("only one",)])
+def test_titles_must_be_a_pair(bad):
     with pytest.raises(ValueError, match="titles"):
-        TransferList(OPTIONS, titles=("only one",))  # ty: ignore[invalid-argument-type]
+        TransferList(OPTIONS, titles=bad)
 
 
 def test_native_name_the_page_could_not_send_still_renders(tmp_path):

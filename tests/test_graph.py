@@ -74,12 +74,17 @@ def test_selected_must_be_a_node():
         lambda: GraphNode("a", "x", size=0),
         lambda: GraphNode("a", "x", size=9),
         lambda: GraphNode("a", "x", size=True),
-        lambda: GraphNode(1, "x"),  # ty: ignore[invalid-argument-type]
     ],
 )
 def test_node_fields_are_validated(make):
     with pytest.raises(ValueError, match=r"invalid|finite|outside"):
         make()
+
+
+@pytest.mark.parametrize("bad", [1])
+def test_node_id_must_be_text(bad):
+    with pytest.raises(ValueError, match=r"invalid|finite|outside"):
+        GraphNode(bad, "x")
 
 
 def test_graph_size_limits():

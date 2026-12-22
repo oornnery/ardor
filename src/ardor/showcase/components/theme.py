@@ -5,15 +5,15 @@ from __future__ import annotations
 from dataclasses import replace
 from typing import Any
 
-from ardor import Look, set_theme
+from ardor import Look, ThemeMode, set_theme
 
 
-def set_app_mode(state: Any, mode: str) -> None:
+def set_app_mode(state: Any, mode: ThemeMode) -> None:
     """The only way to change the showcase theme: the state `Look` and the window move together.
 
     It is a loose handler (runs at the root), so the `set_theme` and `ThemeToggle` demos never desync the app."""
     state.look = replace(state.look, mode=mode)
-    set_theme(mode)  # ty: ignore[invalid-argument-type]
+    set_theme(mode)
 
 
 def reset_look(state: Any) -> None:

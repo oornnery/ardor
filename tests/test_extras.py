@@ -64,9 +64,10 @@ def test_description_list_takes_dict_or_pairs():
     assert DescriptionList([("a", "b")]).props["items"] == [["a", "b"]]
 
 
-def test_description_list_rejects_bad_orientation():
+@pytest.mark.parametrize("bad", ["diagonal"])
+def test_description_list_rejects_bad_orientation(bad):
     with pytest.raises(ValueError, match="orientation"):
-        DescriptionList({}, orientation="diagonal")  # ty: ignore[invalid-argument-type]
+        DescriptionList({}, orientation=bad)
 
 
 @pytest.mark.parametrize(

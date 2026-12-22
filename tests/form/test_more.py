@@ -70,10 +70,16 @@ def test_slider_show_value_and_vertical():
     "make",
     [
         lambda: Input(max_length=0),
-        lambda: RadioGroup(None, [], orientation="diagonal"),  # ty: ignore[invalid-argument-type]
-        lambda: Slider(0, orientation="diagonal"),  # ty: ignore[invalid-argument-type]
     ],
 )
 def test_invalid_arguments_raise(make):
     with pytest.raises(ValueError, match=r"max_length|orientation"):
         make()
+
+
+@pytest.mark.parametrize("bad", ["diagonal"])
+def test_radio_group_and_slider_reject_bad_orientation(bad):
+    with pytest.raises(ValueError, match="orientation"):
+        RadioGroup(None, [], orientation=bad)
+    with pytest.raises(ValueError, match="orientation"):
+        Slider(0, orientation=bad)

@@ -57,9 +57,10 @@ def test_separator_vertical_sends_orientation():
     assert "orientation" not in t.find("h").props
 
 
-def test_separator_rejects_unknown_orientation():
+@pytest.mark.parametrize("bad", ["diagonal"])
+def test_separator_rejects_unknown_orientation(bad):
     with pytest.raises(ValueError, match="orientation"):
-        Separator(orientation="diagonal")  # ty: ignore[invalid-argument-type]
+        Separator(orientation=bad)
 
 
 # ---------------------------------------------------------------- 2. Avatar(size)
@@ -72,11 +73,14 @@ def test_avatar_size_accepted(size):
     assert t.find("a").props["initials"] == "AS"
 
 
-def test_avatar_default_is_md_and_rejects_bad_size():
+def test_avatar_default_is_md():
     assert mount(lambda: [Avatar(name="Ana", key="a")]).find("a").props["size"] == "md"
-    for bad in ("xl", True, None):
-        with pytest.raises(ValueError, match="size"):
-            Avatar(name="Ana", size=bad)  # ty: ignore[invalid-argument-type]
+
+
+@pytest.mark.parametrize("bad", ["xl", True, None])
+def test_avatar_rejects_bad_size(bad):
+    with pytest.raises(ValueError, match="size"):
+        Avatar(name="Ana", size=bad)
 
 
 # ---------------------------------------------------------------- 3. width/height

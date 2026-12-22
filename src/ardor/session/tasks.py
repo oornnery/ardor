@@ -142,9 +142,9 @@ class Tasks:
             finally:
                 self._track(-1)
             if result:
-                done = self.submit(self._apply, Callback(on_pick), result)
-                if finish := getattr(transport, "dialog_done", None):  # --web: the written file becomes a download
-                    done.add_done_callback(lambda _: finish(self, kind, result))
+                finish = getattr(transport, "dialog_done", None)  # --web: the written file becomes a download
+                end = (lambda ok: finish(self, kind, result, ok)) if finish else None
+                self.submit(self._apply, Callback(on_pick), result, end)
 
         self._track(1)
         self.dialog_executor.submit(ask)

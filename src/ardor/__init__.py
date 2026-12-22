@@ -270,6 +270,7 @@ from .l10n import (
     t,
 )
 from .labels.labels import label_keys
+from .lsp import LanguageServer
 from .state import Field, FieldRef, FrozenStateError, State
 from .theme import Look
 from .tree import Node, Text, lazy
@@ -392,6 +393,7 @@ __all__ = [
     "KanbanColumn",
     "KanbanMove",
     "Kbd",
+    "LanguageServer",
     "LineChart",
     "Link",
     "List",
