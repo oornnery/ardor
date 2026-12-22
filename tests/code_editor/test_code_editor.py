@@ -156,7 +156,7 @@ def test_hooks_and_handlers_are_wired_only_when_given():
         ("a.js", "javascript"), ("a.mjs", "javascript"), ("a.ts", "typescript"), ("a.tsx", "tsx"), ("a.jsx", "jsx"),
         ("data.json", "json"), ("index.html", "html"), ("style.css", "css"), ("README.md", "markdown"),
         ("q.sql", "sql"), ("ci.yml", "yaml"), ("lib.rs", "rust"), ("main.go", "go"), ("x.cc", "cpp"),
-        ("logo.svg", "xml"), ("C:\\code\\run.py", "python"), ("RUST", "rust"),
+        ("toml", "toml"), ("config.toml", "toml"), ("logo.svg", "xml"),("C:\\code\\run.py", "python"), ("RUST", "rust"),
         ("Makefile", None), ("notes.txt", None), ("", None), (None, None), ("unknown", None),
     ],
 )  # fmt: skip

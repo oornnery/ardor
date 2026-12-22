@@ -88,7 +88,7 @@ def code_editor(s):
     yield page(
         "CodeEditor",
         "A code editor on CodeMirror 6 (it ships in the package and loads only when one appears): syntax colors for "
-        "15 languages, search, undo, marks for problems and, if you ask for them, hover, completion and "
+        "16 languages, search, undo, marks for problems and, if you ask for them, hover, completion and "
         "go to definition answered by the app.",
         demo(
             editor_main,

@@ -103,6 +103,10 @@ def test_code_editor_types_saves_marks_completes_and_keeps_caret_and_undo_throug
     run("code-editor")
 
 
+def test_code_editor_colours_each_part_of_a_toml_file_in_both_themes():
+    run("code-toml")
+
+
 def test_pdf_view_draws_pages_selects_text_marks_highlights_goes_to_a_page_and_reports_a_bad_file():
     assert run("pdf-view")["canvases_at_end"] <= 6
 

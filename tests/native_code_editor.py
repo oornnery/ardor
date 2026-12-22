@@ -99,6 +99,60 @@ def code_editor_app() -> App[Any]:
     return App(CodeDoc(), code_view)
 
 
+TOML = r"""# top
+title = "a # b" # c1
+path = 'C:\dir\'
+"quoted key" = true
+[server]
+port = 1_000
+mask = 0xff
+rate = -1.5e3
+day = 1979-05-27
+at = 1979-05-27T07:32:00-03:00
+hosts = [
+  "one",  # c2
+  2,
+]
+point = { x = 1, y = [3] }
+[[user.list]]
+text = '''
+raw = 1
+''' # c3
+last = false
+"""
+TOML_PARTS = {
+    "key": ["title", "path", '"quoted key"', "port", "mask", "rate", "day", "at", "hosts", "point", "x", "y", "text",
+            "last"],
+    "header": ["[server]", "[[user.list]]"],
+    "string": ['"a # b"', r"'C:\dir" + "\\'", '"one"', "'''", "raw = 1", "'''"],
+    "number": ["true", "1_000", "0xff", "-1.5e3", "1979-05-27", "1979-05-27T07:32:00-03:00", "2", "1", "3", "false"],
+    "comment": ["# top", "# c1", "# c2", "# c3"],
+}  # fmt: skip
+
+
+def code_toml_app() -> App[Any]:
+    return App(CodeDoc(text=TOML, lang="config.toml"), lambda s: [CodeEditor(s.text, language=s.lang, height=600)])
+
+
+def code_toml(page: Any) -> dict[str, Any]:
+    """Each part of a TOML file has its colour, in the light and in the dark theme."""
+    spans = (
+        "[...document.querySelectorAll('.cm-line span[class]:not(.cm-matchingBracket)')]"
+        ".map((e) => [e.textContent, getComputedStyle(e).color])"
+    )
+    page.until(f"{spans}.length > 30")
+    for theme in ("light", "dark"):
+        page.js(f"UI.setTheme('{theme}')")
+        time.sleep(0.3)  # the colours fade
+        by_color: dict[str, list[str]] = {}
+        for text, color in page.js(spans):
+            by_color.setdefault(color, []).append(text)
+        muted = by_color.pop(next(c for c, texts in by_color.items() if "# top" in texts))
+        found = [*by_color.values(), [t for t in muted if t.startswith("#")]]
+        assert sorted(found) == sorted(TOML_PARTS.values()), f"{theme}: {found}"
+    return {}
+
+
 def key_js(key: str, code: int, ctrl: bool = False) -> str:
     return (
         f"{VIEW}.contentDOM.dispatchEvent(new KeyboardEvent('keydown', "

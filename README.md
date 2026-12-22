@@ -164,7 +164,7 @@ All of them come from `from ardor import ...` (336 names).
 | Extras | `QRCode` (drawn in Python as SVG; `wifi_qr`), `Banner` (notice strip with close), `Fieldset` (group of fields with a legend; `disabled=` turns the children off), `DescriptionList` (label and value pairs), `RelativeTime` ("3 min ago", computed in Python), `FileDrop` (area that opens the file dialog on click and accepts a dropped file; native only), `FileUpload` (dashed drop-or-choose area, file list, `accept=`, `max_size=`, `multiple=`), `TransferList` (two lists with check, search and move), `Kanban` + `KanbanColumn`/`KanbanCard`/`KanbanMove` (cards dragged between columns, by mouse or keyboard), `Tour` + `TourStep` (step by step that cuts out the element and puts a bubble beside it), `TimePicker` (time typed or in scrollable columns; `step=`, `min=`/`max=`, `hour12=`, `seconds=`; stores `datetime.time`), `Input(mask=)` (`"000.000.000-00"` or `cpf`, `cnpj`, `phone`, `cep`, `date`) with `unmask()`, `Diff` (unified or side-by-side code diff, computed with `difflib`), `AvatarGroup` (overlapping avatars with "+N"), `TreeTable` + `TreeRow` (table with tree rows: indent and arrow in the first column, tree grid keyboard) |
 | Groups | `ButtonGroup` (joined buttons), `InputGroup` (field with icon, text, button or `Kbd` on the same border), `Item` + `ItemGroup` (row with media, title, description and actions), `SidePanel` (one panel resized by its inner edge), `Resizable` (N panels with draggable dividers) |
 | Charts | `Sparkline`, `LineChart`, `AreaChart`, `BarChart` (`horizontal=`, `stacked=`), `PieChart` (`donut=`), `RadialChart`: SVG generated in Python, colors `--chart-1..5`, `legend=`, tooltip on mouse and keyboard |
-| Bundled JS libs | `Mermaid` (diagrams; the ` ```mermaid ` block of `Markdown` too), `Map` + `Marker` (Leaflet with OpenStreetMap, click on the map and on markers), `Terminal` (xterm.js; `terminal_write` streams output past the state), `CodeEditor` (CodeMirror 6 with 15 languages, diagnostics, go to line and hover, completion and definition hooks), `PdfView` (pdf.js: pages, zoom, search, text selection and highlights) |
+| Bundled JS libs | `Mermaid` (diagrams; the ` ```mermaid ` block of `Markdown` too), `Map` + `Marker` (Leaflet with OpenStreetMap, click on the map and on markers), `Terminal` (xterm.js; `terminal_write` streams output past the state), `CodeEditor` (CodeMirror 6 with 16 languages, diagnostics, go to line and hover, completion and definition hooks), `PdfView` (pdf.js: pages, zoom, search, text selection and highlights) |
 | Your own | `Html` (t-strings), `Element`, `JsComponent` |
 
 Every field accepts `info="..."`, which puts an ⓘ with the hint beside the label; `Switch(..., description=)` becomes
@@ -390,7 +390,7 @@ Version 0.0.45. On PyPI the package is called `pyardor` (`pip install 'pyardor[q
 - **Theme**: light, dark and system; own tokens; live `Appearance`; compact mode; Geist.
 - **Escape hatches**: `Html`, `Element`, `JsComponent`, `css=`/`js=` with the user CSS in
   `@layer user`.
-- **Tests**: `Tester` without a window, 2787 tests in the default run and 102 in the native window (headless by default), which also measure fast typing
+- **Tests**: `Tester` without a window, 2789 tests in the default run and 103 in the native window (headless by default), which also measure fast typing
   (30 keys in a row, correct text and cursor, no late echo), memory (2000 clicks: +94 KB in Python,
   stable DOM) and
   latency.

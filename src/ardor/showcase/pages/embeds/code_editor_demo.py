@@ -15,6 +15,7 @@ LANGUAGES = (
     ("javascript", "JavaScript"),
     ("json", "JSON"),
     ("sql", "SQL"),
+    ("toml", "TOML"),
     ("", "Plain text"),
 )
 SOURCE = '''from dataclasses import dataclass

@@ -46,7 +46,7 @@ SEVERITIES = ("error", "warning", "info", "hint")
 KINDS = ("function", "method", "class", "variable", "property", "keyword", "constant", "type", "text", "namespace")
 LANGUAGES = (
     "python", "javascript", "typescript", "jsx", "tsx", "json", "html", "css", "markdown", "sql", "yaml", "rust",
-    "go", "cpp", "xml",
+    "go", "cpp", "xml", "toml",
 )  # fmt: skip
 # file extension or short name -> language of the bundle
 ALIASES = {
@@ -312,8 +312,9 @@ class CodeEditor(Node):
     only the part that differs, in one step, and keeps the selection where it can.
 
     - `language`: `"python"`, `"javascript"`, `"typescript"`, `"jsx"`, `"tsx"`, `"json"`, `"html"`, `"css"`,
-      `"markdown"`, `"sql"`, `"yaml"`, `"rust"`, `"go"`, `"cpp"` or `"xml"`, a short name (`"py"`, `"ts"`, `"yml"`) or
-      a file name (`"app.py"`); anything else is plain text. Changing it keeps the editor, the text and the caret.
+      `"markdown"`, `"sql"`, `"yaml"`, `"rust"`, `"go"`, `"cpp"`, `"xml"` or `"toml"`, a short name (`"py"`, `"ts"`,
+      `"yml"`) or a file name (`"app.py"`); anything else is plain text. Changing it keeps the editor, the text and the
+      caret.
     - `readonly`, `line_numbers`, `wrap` (long lines wrap), `tab_size`, `indent_with_tabs` (Tab inserts a tab
       character), `height` (px or a CSS length; default 24rem), `placeholder`, `label` (the accessible name).
     - `key`: names the editor for `code_goto`, `code_select` and `code_focus`; needed with a hook.

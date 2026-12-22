@@ -9,6 +9,7 @@ New:
 - `BlockEditor` undo and redo: Ctrl+Z, and Ctrl+Shift+Z or Ctrl+Y (Cmd on macOS), over text and blocks alike, up to
   200 steps. Typing without a pause is one step. A `view` or local file the page removed comes back with undo. A
   document that Python changes starts a new history.
+- `CodeEditor` colours TOML: `language="toml"` or a file name (`"config.toml"`).
 - Showcase: a `BlockEditor` demo with `view` blocks, `slash=` and `actions=`.
 
 Fixed:
