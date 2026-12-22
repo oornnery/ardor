@@ -1067,6 +1067,24 @@
   }
 }
 
+/* BlockEditor: a view block, the place of a component of the app. */
+@layer components {
+  .ui-block-view {
+    flex: 1;
+    min-width: 0;
+    border-radius: calc(var(--radius) - 2px);
+    outline: none;
+    line-height: 1.5;
+  }
+  .ui-block-view:focus-visible {
+    box-shadow: var(--ring-shadow);
+  }
+  .ui-block-view:empty {
+    min-height: 2.5rem;
+    border: 1px dashed var(--border);
+  }
+}
+
 /* BlockEditor: block text editor (paragraph, headings, lists, task, quote, code, callout, divider). Toggle and columns:
    tree.css, table: table.css, image: media.css, marks and the bar: inline.css. */
 @layer components {

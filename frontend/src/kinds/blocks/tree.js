@@ -130,15 +130,13 @@ function blocksContainerRefresh(dom, b) {
 
 /** The blocks of one box, in order, with the leftovers removed; the box's own last button stays last. */
 function blocksPlaceIn(box, doms) {
+  const keep = new Set(doms);
+  // what left goes first: then the blocks after it stay in place, with their focus and what a view holds
+  for (const node of [...box.childNodes]) if (node !== box._end && !keep.has(node)) node.remove();
   let ref = box.firstChild;
   for (const dom of doms) {
     if (dom === ref) ref = ref.nextSibling;
     else box.insertBefore(dom, ref);
-  }
-  while (ref && ref !== box._end) {
-    const next = ref.nextSibling;
-    ref.remove();
-    ref = next;
   }
 }
 

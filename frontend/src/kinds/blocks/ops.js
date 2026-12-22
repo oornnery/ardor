@@ -55,10 +55,12 @@ function blocksSelDelete(el) {
 }
 
 function blocksSelDuplicate(el) {
-  const list = blocksSelList(el);
-  if (!list.length || blocksFull(el, list.length)) return;
+  const all = blocksSelList(el);
+  const list = all.filter((b) => b.type !== "view"); // a view has one component: it is not copied
+  if (!list.length) return blocksSay(el, UI.t("blocks.view_no_copy"));
+  if (blocksFull(el, list.length)) return;
   const { made, roots } = blocksClone(el, list, null);
-  const last = Math.max(...list.map((b) => blocksFind(el, b.id)));
+  const last = Math.max(...all.map((b) => blocksFind(el, b.id)));
   el._blocks.splice(last + 1, 0, ...made);
   blocksSync(el);
   blocksSelSet(

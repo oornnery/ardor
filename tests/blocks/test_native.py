@@ -88,3 +88,7 @@ def test_an_app_entry_in_the_handle_menu_follows_a_separator_and_reports_its_blo
 
 def test_an_app_entry_in_the_slash_list_clears_the_search_and_reports_its_block():
     run("app-slash-entry")
+
+
+def test_a_view_keeps_its_own_events_and_stays_through_a_rebuild_and_a_move_until_it_is_deleted():
+    run("embedded-view")

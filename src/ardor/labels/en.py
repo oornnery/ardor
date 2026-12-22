@@ -122,6 +122,9 @@ LABELS = {
     "blocks.type.todo": "To-do",
     "blocks.type.toggle": "Toggle",
     "blocks.type.video": "Video",
+    "blocks.type.view": "View",
+    "blocks.view_label": "Embedded view (Delete removes it)",
+    "blocks.view_no_copy": "An embedded view cannot be copied.",
     "blocks.what_file": "file",
     "blocks.what_link": "link",
     # ---- board

@@ -232,6 +232,8 @@ def _sources(sources: Mapping[str, Iterable[Block]] | None, items: tuple[Block, 
         blocks = clean_blocks(tuple(part))
         if [b.id for b in blocks if not b.parent] != [key] or key in held or any(b.type == "synced" for b in blocks):
             raise ValueError(f"BlockEditor sources: {key!r} is the id of a top block, not in the document, no synced")
+        if blocks[0].type == "view":
+            raise ValueError(f"BlockEditor sources: {key!r} is a view, which has no synced copy")
         out[key] = blocks
     return out
 
@@ -267,7 +269,8 @@ class BlockEditor(Node):
     or moved at the source only. The page makes one only from the block menu ("Copy and sync"). When its source is
     gone it shows "Source removed". `sources={block_id: [Block, ...]}` supplies sources from other documents (the top
     block, then what is inside it); edits to them go to `on_source(state, source_id, changes)` (a list of
-    `BlockChange`) and never change this document. The app keeps the source and passes it again.
+    `BlockChange`) and never change this document. The app keeps the source and passes it again. A copy leaves out the
+    view blocks of its source.
 
     `actions=[MenuItem("Open as page", key="open"), ...]` adds the app's entries to the block menu, after the built-in
     ones, when one block is selected; `on_action(state, block_id, key)` gets the block id and the item's `key=` (or its
@@ -276,6 +279,11 @@ class BlockEditor(Node):
     `slash=[MenuItem("Insert chart", key="chart"), ...]` adds the app's entries to the list `/` opens, after the block
     types. Picking one removes the `/search` from the block and calls `on_slash(state, block_id, key)`; the app then
     changes the document as it wants (the block keeps its type and the text that followed the cursor).
+
+    A `view` block (`Block("c1", "view")`) holds a component of the app between the text blocks: the child after
+    `blocks` (or in the `with` block) whose `key=` is the id of the block, as in `BlockEditor(s.doc, *(chart(b) for b
+    in s.doc if b.type == "view"), on_change=...)` where `chart(b)` passes `key=b.id`. Events inside it are its own. The
+    page moves and removes a view block; only Python makes one, and it is never copied or written to Markdown.
     """
 
     kind = "block_editor"
@@ -283,7 +291,7 @@ class BlockEditor(Node):
     def __init__(
         self,
         blocks: Any,
-        *,
+        *views: Any,
         on_change: Handler | None = None,
         placeholder: str | None = None,
         readonly: bool = False,
@@ -319,6 +327,7 @@ class BlockEditor(Node):
         links = block_links(items)
         hl = {b.id: [b.text, highlight(b.text, b.language)] for b in items if b.type == "code"}
         super().__init__(
+            *views,
             blocks=[block_json(b) for b in items],
             hl=hl,
             placeholder=pick(placeholder, "blocks.placeholder"),
@@ -353,6 +362,7 @@ class BlockEditor(Node):
             slash=_menu_data(commands) or None,
             **props,
         )
+        self._check_views()
         self.on("page_query", on_page_query, clean=_clean_query)
         self.on("mention_query", on_mention_query, clean=_clean_query)
         self.on("open_page", on_open_page, clean=lambda data: _clean_page(data, links))
@@ -367,6 +377,17 @@ class BlockEditor(Node):
             self.on("change", on_change or setter, clean=self._page_holds(page_cleaner(items, held.keys())))
             self.on("blocks", on_blocks, clean=changes_cleaner(items, held.keys()))
             self.on("source", on_source, clean=source_cleaner(held))
+
+    def __exit__(self, *exc: object) -> None:
+        super().__exit__(*exc)
+        if exc[0] is None:
+            self._check_views()
+
+    def _check_views(self) -> None:
+        """Each child goes in the `view` block its `key=` names."""
+        held = {b["id"] for b in self.props["blocks"] if b["type"] == "view"}
+        if bad := next((c for c in self.children if c.key not in held), None):
+            raise ValueError(f"BlockEditor: a child needs the id of a view block as its key=, got key={bad.key!r}")
 
     def _page_holds(self, clean: Callable[[Any], tuple[Block, ...]]) -> Callable[[Any], tuple[Block, ...]]:
         """What the page sends and Python accepts is already on the page: the `blocks` prop of this node becomes that

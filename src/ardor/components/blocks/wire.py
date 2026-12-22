@@ -63,6 +63,14 @@ def _check_refs(held: dict[str, Block], blocks: list[Block], sources: Collection
             raise ValueError(f"ref {b.ref!r:.40} is not a block this document holds")
 
 
+def _check_views(held: dict[str, Block], blocks: list[Block]) -> None:
+    """Only Python makes a `view` block: the page sends back the ones the document holds."""
+    for b in blocks:
+        before = held.get(b.id)
+        if b.type == "view" and not (before and before.type == "view"):
+            raise ValueError(f"block {b.id!r:.40} is a view this document does not hold; only the app adds one")
+
+
 def _check_total(blocks: tuple[Block, ...]) -> None:
     if sum(len(b.src) + len(b.image) for b in blocks) > MAX_TOTAL_SRC:
         raise ValueError(f"a document holds up to {MAX_TOTAL_SRC} characters of picture data and addresses")
@@ -88,10 +96,12 @@ def _delta(held: dict[str, Block], raw_blocks: Any) -> dict[str, Block]:
 def merge(items: tuple[Block, ...], data: Any, sources: Collection[str] = ()) -> tuple[Block, ...]:
     """The document the page means: `items` with `data` applied (see the module doc); any defect raises ValueError.
     `sources` are the ids of the blocks the editor gets from other documents: a synced block may point at them."""
+    held = {b.id: b for b in items}
     if isinstance(data, (list, tuple)):  # the whole document: the same origin and size checks as a delta
         whole = clean_blocks(data)
-        _check_origin({b.id: b for b in items}, list(whole))
-        _check_refs({b.id: b for b in items}, list(whole), sources)
+        _check_origin(held, list(whole))
+        _check_refs(held, list(whole), sources)
+        _check_views(held, list(whole))
         _check_total(whole)
         return whole
     if not isinstance(data, dict) or set(data) != {"order", "blocks"}:
@@ -101,7 +111,6 @@ def merge(items: tuple[Block, ...], data: Any, sources: Collection[str] = ()) ->
         raise ValueError("invalid change")
     if order is not None and (not isinstance(order, list) or len(order) > MAX_BLOCKS):
         raise ValueError("invalid change")
-    held = {b.id: b for b in items}
     sent = _delta(held, raw_blocks)
     if order is None:
         ids = [b.id for b in items]
@@ -117,6 +126,7 @@ def merge(items: tuple[Block, ...], data: Any, sources: Collection[str] = ()) ->
     check_tree({b.id: b for b in out})
     _check_origin(held, list(sent.values()))
     _check_refs(held, list(sent.values()), sources)
+    _check_views(held, list(sent.values()))
     _check_total(out)
     return out
 

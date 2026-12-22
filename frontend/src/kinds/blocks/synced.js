@@ -4,13 +4,15 @@
 // toggles; adding, removing and moving blocks happens at the source. A source from another document (`sources`) is
 // held here and its edits go to the `source` event. Python checks everything again (`components/blocks/wire.py`).
 
-/** The source blocks of `ref` (the top block, then what is inside it), or `null` when the source is gone. */
+/** The source blocks of `ref` (the top block, then what is inside it), or `null` when the source is gone. A view block
+ * holds one component, at the source: the copy leaves it out. */
 function blocksSyncedBlocks(el, ref) {
+  let blocks = el._sources.get(ref)?.blocks;
   if (blocksFind(el, ref) >= 0) {
     const ids = new Set([ref, ...blocksSubtree(el, ref)]);
-    return el._blocks.filter((b) => ids.has(b.id));
+    blocks = el._blocks.filter((b) => ids.has(b.id));
   }
-  return el._sources.get(ref)?.blocks || null;
+  return blocks?.filter((b) => b.type !== "view") || null;
 }
 
 /** `{ id: [block, ...] }` from Python as `{ blocks, base }` by id; `base` is what Python holds. */

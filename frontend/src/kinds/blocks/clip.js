@@ -76,7 +76,7 @@ function blocksMarkdown(list) {
   const emit = (parent, col = null) => {
     let runs = {};
     for (const b of kids.get(parent) || []) {
-      if (col !== null && b.col !== col) continue;
+      if (b.type === "view" || (col !== null && b.col !== col)) continue;
       if (b.type !== "number") runs = {};
       if (b.type === "toggle") {
         pieces.push(["toggle", `<details${b.open ? " open" : ""}>\n<summary>${blocksMdText(b.text)}</summary>`]);
@@ -105,8 +105,10 @@ function blocksMarkdown(list) {
 
 function blocksClipCopy(el, ev, cut) {
   if (!el._sel.size || ev.target !== el) return;
-  const list = blocksSelList(el);
-  const roots = new Set(blocksSelRoots(el));
+  const all = blocksSelList(el);
+  const list = all.filter((b) => b.type !== "view");
+  if (!list.length || (cut && list.length < all.length)) return blocksSay(el, UI.t("blocks.view_no_copy")); // a cut would lose it
+  const roots = new Set(blocksSelRoots(el).filter((b) => b.type !== "view"));
   const blocks = list.map((b) => (roots.has(b) ? { ...b, parent: "", col: 0 } : b));
   ev.preventDefault();
   ev.clipboardData.setData("text/plain", blocksMarkdown(list));
@@ -148,6 +150,7 @@ function blocksClipRead(el, raw) {
       b.id.length <= 64 &&
       !seen.has(b.id) &&
       BLOCK_LABELS[b.type] &&
+      b.type !== "view" && // only the app makes one
       (b.text || "").length <= p.max_text;
     if (!ok) return null;
     seen.add(b.id);
