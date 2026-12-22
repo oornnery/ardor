@@ -1,6 +1,6 @@
 """JSON-RPC to a child process over its stdin and stdout, framed with `Content-Length` (the LSP base protocol).
 
-The process starts with `posix_spawnp` and an argv list (no shell). A reader thread parses the server's messages:
+The process starts with `subprocess.Popen` and an argv list (no shell). A reader thread parses the server's messages:
 answers wake the request that waits for them, notifications go to `handle`. A frame that is too big or not JSON is
 dropped and reading goes on; when the process ends, every waiting request gets `None`.
 """
@@ -9,10 +9,10 @@ from __future__ import annotations
 
 import json
 import logging
-import os
-import signal
+import shutil
+import subprocess  # nosec B404
+import sys
 import threading
-import time
 from collections.abc import Callable, Sequence
 from contextlib import suppress
 from itertools import count
@@ -24,7 +24,6 @@ MESSAGE_MAX = 8_000_000  # bytes of one message from the server; a bigger one is
 HEADER_MAX = 4_096  # bytes of one header line
 SKIP_CHUNK = 65_536
 EXIT_WAIT_S = 0.5  # how long `close` waits for the process to leave on its own before killing it
-EXIT_POLL_S = 0.02
 _EOF = object()
 
 type Done = Callable[[Any], None]
@@ -75,19 +74,6 @@ def _message(method: str, params: Any, req_id: int | None = None) -> dict[str, A
     return message
 
 
-def _reap(pid: int) -> None:
-    """Wait up to `EXIT_WAIT_S` for `pid` to exit, then kill it."""
-    deadline = time.monotonic() + EXIT_WAIT_S
-    with suppress(ChildProcessError):  # already reaped
-        while os.waitpid(pid, os.WNOHANG) == (0, 0):
-            if time.monotonic() >= deadline:
-                with suppress(ProcessLookupError):
-                    os.kill(pid, signal.SIGKILL)
-                os.waitpid(pid, 0)
-                return
-            time.sleep(EXIT_POLL_S)
-
-
 class Rpc:
     """One server process: `start`, `call`/`request`/`notify`, `close`. `handle(method, params)` gets the server's
     notifications on the reader thread."""
@@ -95,37 +81,23 @@ class Rpc:
     def __init__(self, argv: Sequence[str], handle: Callable[[str, Any], None]) -> None:
         self.argv = list(argv)
         self.handle = handle
-        self.pid = 0
+        self.proc: subprocess.Popen[bytes] | None = None
         self.alive = False
-        self._fd = -1  # the server's stdin
         self._ids = count(1)
         self._pending: dict[int, Done] = {}
         self._lock = threading.Lock()  # `_pending`
         self._write = threading.Lock()  # one frame at a time, and `_fd`
 
     def start(self) -> None:
-        """Start the process and the reader; `OSError` when it cannot start (missing binary, no `posix_spawnp`)."""
-        if not hasattr(os, "posix_spawnp"):
-            raise OSError("starting a language server needs os.posix_spawnp (Linux or macOS)")
-        in_r, in_w = os.pipe()  # both close on exec: the child gets copies on 0 and 1
-        out_r, out_w = os.pipe()
-        actions = [
-            (os.POSIX_SPAWN_DUP2, in_r, 0),
-            (os.POSIX_SPAWN_DUP2, out_w, 1),
-            (os.POSIX_SPAWN_OPEN, 2, os.devnull, os.O_WRONLY, 0),
-        ]
-        try:
-            self.pid = os.posix_spawnp(self.argv[0], self.argv, dict(os.environ), file_actions=actions)
-        except OSError:
-            for fd in (in_w, out_r):
-                os.close(fd)
-            raise
-        finally:
-            os.close(in_r)
-            os.close(out_w)
-        self._fd, self.alive = in_w, True
-        stream = os.fdopen(out_r, "rb")
-        threading.Thread(target=self._read, args=(stream,), name="ardor-lsp-reader", daemon=True).start()
+        """Start the process and the reader; `OSError` when it cannot start (missing binary...)."""
+        # `which` finds `pyright-langserver.cmd` on Windows; the argv comes from the app's code, never from the page
+        argv = [shutil.which(self.argv[0]) or self.argv[0], *self.argv[1:]]
+        flags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
+        self.proc = subprocess.Popen(  # noqa: S603  the app's own argv, no shell  # nosec B603
+            argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, creationflags=flags
+        )
+        self.alive = True
+        threading.Thread(target=self._read, args=(self.proc.stdout,), name="ardor-lsp-reader", daemon=True).start()
 
     def call(self, method: str, params: Any, done: Done) -> bool:
         """Send a request; `done(result)` runs on the reader thread (`None` for an error or a dead server)."""
@@ -156,29 +128,33 @@ class Rpc:
 
     def close(self, *, graceful: bool) -> None:
         """`shutdown` and `exit` when `graceful`, then the process is killed if it has not left in `EXIT_WAIT_S`."""
-        if not self.pid:
+        proc = self.proc
+        if proc is None:
             return
         if graceful and self.alive:
             self.request("shutdown", None, EXIT_WAIT_S)
             self.notify("exit")
-        with self._write:
-            if self._fd >= 0:
-                os.close(self._fd)
-                self._fd = -1
-        _reap(self.pid)
-        self.pid, self.alive = 0, False
+        with self._write, suppress(OSError):  # a server that left may refuse the flush
+            if proc.stdin:
+                proc.stdin.close()
+        try:
+            proc.wait(EXIT_WAIT_S)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()
+        self.proc, self.alive = None, False
 
     # ------------------------------------------------------------ inside
 
     def _send(self, message: dict[str, Any]) -> bool:
         body = json.dumps(message, ensure_ascii=False).encode()
-        data = memoryview(b"Content-Length: %d\r\n\r\n%b" % (len(body), body))
+        data = b"Content-Length: %d\r\n\r\n%b" % (len(body), body)
         with self._write:
-            if self._fd < 0 or not self.alive:
+            if self.proc is None or self.proc.stdin is None or self.proc.stdin.closed or not self.alive:
                 return False
             try:
-                while data:
-                    data = data[os.write(self._fd, data) :]
+                self.proc.stdin.write(data)
+                self.proc.stdin.flush()
             except OSError as exc:  # the server left: the reader reports it
                 log.warning("language server %s: write failed: %s", self.argv[0], exc)
                 self.alive = False
@@ -194,7 +170,7 @@ class Rpc:
             log.warning("language server %s: read failed: %s", self.argv[0], exc)
         finally:
             stream.close()
-            if self._fd >= 0:  # not closed by us
+            if self.proc and self.proc.stdin and not self.proc.stdin.closed:  # not closed by us
                 log.warning("language server %s stopped", self.argv[0])
             self.alive = False
             with self._lock:

@@ -170,11 +170,16 @@ def test_backlinks_component_escapes_nothing_itself_and_keeps_hostile_text_as_da
 
 @pytest.mark.parametrize(
     "pages",
-    [[("a b", "x")], [("a", "x"), ("a", "y")], [("a",)], [("a", 5)], [("a", "x" * 161)]],
+    [[("a b", "x")], [("a",)], [("a", 5)], [("a", "x" * 161)]],
 )
 def test_backlinks_component_refuses_bad_pages(pages):
     with pytest.raises(ValueError, match="Backlinks"):
         Backlinks(pages, "x")
+
+
+def test_backlinks_merges_a_page_listed_twice_and_keeps_the_first():
+    items = Backlinks([("a", "first"), ("b", "other"), ("a", "second")], "x").props["items"]
+    assert [(i["id"], i["before"]) for i in items] == [("a", "first"), ("b", "other")]
 
 
 def test_backlinks_with_no_pages_is_empty():

@@ -347,7 +347,10 @@ class Switch(Node):
 
 
 class Checkbox(Node):
-    """Native checkbox, with a label and mixed state (`indeterminate`)."""
+    """Native checkbox, with a label and mixed state (`indeterminate`).
+
+    Without visible text (a row of a list): `Checkbox(Todo.done, aria_label="Done")` names it for the screen reader.
+    """
 
     kind = "checkbox"
 
@@ -361,8 +364,11 @@ class Checkbox(Node):
         value: Any = UNSET,
         description: str | None = None,
         disabled: bool | None = None,
+        aria_label: str | None = None,
         **props: Any,
     ) -> None:
+        if aria_label is not None and not (isinstance(aria_label, str) and aria_label.strip()):
+            raise ValueError("Checkbox: aria_label is a non-empty text")
         current, setter = bind(target, kind="Checkbox")
         indeterminate_prop = True if indeterminate else None
         super().__init__(
@@ -372,6 +378,7 @@ class Checkbox(Node):
             description=description,
             description_html=inline_html(description),
             disabled=disabled,
+            aria_label=aria_label,
             **props,
         )
         self.on("change", on_change or setter, value, clean=_clean_bool)

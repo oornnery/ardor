@@ -86,7 +86,7 @@ function blocksSyncedRefresh(el) {
 
 /** A text block inside a copy: Enter, formatting shortcuts and Alt+arrows would change the structure or need the bar. */
 function blocksSyncedKey(ev, t) {
-  const mod = ev.ctrlKey || ev.metaKey;
+  const mod = (ev.ctrlKey || ev.metaKey) && !UI.appKey(ev);
   if (ev.key === "Enter" && !ev.isComposing) {
     ev.preventDefault();
     if (t.classList.contains("ui-code")) document.execCommand("insertLineBreak");

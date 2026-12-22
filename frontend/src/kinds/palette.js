@@ -38,7 +38,8 @@ function paletteButton(el, item, index) {
 }
 
 function renderPalette(el) {
-  const query = paletteText(el._input.value.trim());
+  // `search` (`on_query` set): Python already searched, so the items shown are exactly what it sent
+  const query = el._node.p.search ? "" : paletteText(el._input.value.trim());
   let groups = paletteGroups(el._node.p.items || [], query);
   let filtered = groups.flatMap((g) => g.items);
   const typed = el._input.value.trim();

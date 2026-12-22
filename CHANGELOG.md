@@ -2,6 +2,42 @@
 
 Versions are tagged in git. Up to 0.0.4 the package was called `leve` (a provisional name).
 
+## 0.0.43 (2026-12-22)
+
+Breaking:
+
+- `TreeMove.index` is `None` for a move into a lazy branch whose children are not loaded: it means "at the end"
+  (it was 0). `TreeMove.apply` appends.
+- `Graph` drops a self-edge and `Backlinks` keeps the first of a repeated page, instead of raising.
+- `CommandPalette(on_query=)` shows the items Python sent, in that order; the page no longer filters them again.
+- An app shortcut wins over the same combination inside `BlockEditor` and `MarkdownEditor` (Ctrl+K opens the app's
+  palette, not the link prompt).
+- `--screenshot` reports `"ok": false` when the page did not mount.
+- `desktop.TRAY_NOT_QT` is now `TRAY_UNSUPPORTED`.
+
+New:
+
+- `Tray` and system notifications on Windows.
+- `LanguageServer` on Windows.
+- `KeyCapture(target)`: a field that records a key combination in the format `set_keys` takes.
+- `DataGrid(rows, columns, *footer)`: content pinned under the rows.
+- `BlockEditor(actions=[MenuItem(...)], on_action=)`: app entries in the block menu; the handler gets the block id
+  and the entry's key.
+- `Workspace(on_new=)` draws a "+" after the last tab of each pane; `WorkspaceTab(running=True)` shows a spinner.
+- `Item(actions_on_hover=True)`; `Checkbox(aria_label=)`.
+- `App(store=)` also keeps the locale chosen with `set_locale`, and takes a folder (`store=Path(...)`) besides a name.
+- `app.data`: app data in `data.json` beside the prefs, up to 16 MiB. `Prefs` is exported.
+- The wheel carries the licence files of the package and of the bundled libraries.
+- [`docs/packaging.md`](docs/packaging.md): PyInstaller, AppImage and Briefcase recipes.
+
+Fixed:
+
+- Space over a range of checkbox cells in a windowed `DataGrid` reached only the rows on screen.
+- Markdown: an indented block after a blank line (code, paragraph, nested list) stays in its list item.
+- A view that raised during `set_locale` left the window blank.
+- `Tester` actions could return before a handler passed on by another handler had run.
+- `ctrl+space` in `App(keys=)` never matched.
+
 ## 0.0.42 (2026-12-22)
 
 Breaking:

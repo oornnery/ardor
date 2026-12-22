@@ -38,6 +38,7 @@ GROUPS: dict[str, Group] = {
             "Text and number fields, checkboxes, selectors and forms.",
             (
                 "Input",
+                "KeyCapture",
                 "TextArea",
                 "Number",
                 "InputGroup",
@@ -345,7 +346,7 @@ INFRA = frozenset(
         "Handler",
         "MenuEntry",
     }  # types to annotate with
-    | {"ThemeMode", "ToastPosition", "Tone", "TrayEntry"}
+    | {"ThemeMode", "ToastPosition", "Tone", "TrayEntry", "Prefs"}
 )
 
 

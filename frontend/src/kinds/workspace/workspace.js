@@ -87,8 +87,9 @@ function wsSplit(el, doc, path, direction) {
 // ---- tabs
 
 function wsMark(tab) {
-  const mark = UI.h("span", `ui-ws-mark${tab.dirty ? " dirty" : ""}`);
+  const mark = UI.h("span", `ui-ws-mark${tab.running ? " running" : tab.dirty ? " dirty" : ""}`);
   mark.setAttribute("aria-hidden", "true");
+  if (tab.running) mark.append(UI.h("span", "ui-spinner-inline"));
   if (tab.closable !== false) mark.append(UI.icon(UI.ICONS.x, 12));
   return mark;
 }
@@ -100,13 +101,14 @@ function wsTab(pane, tab) {
   el.dataset.doc = tab.id;
   el.setAttribute("role", "tab");
   el.setAttribute("aria-selected", String(selected));
+  if (tab.running) el.setAttribute("aria-busy", "true");
   el.setAttribute("aria-label", tab.dirty ? UI.t("workspace.unsaved", { title: tab.title }) : tab.title);
   if (selected) el.setAttribute("aria-controls", pane._slot.id);
   el.tabIndex = selected ? 0 : -1;
   if (tab.icon) el.append(UI.icon(tab.icon, 14));
   el.append(UI.h("span", "ui-ws-tab-title", tab.title));
   const editable = wsEditable(pane);
-  if (tab.dirty || (editable && tab.closable !== false)) el.append(wsMark(tab));
+  if (tab.dirty || tab.running || (editable && tab.closable !== false)) el.append(wsMark(tab));
   if (!editable) return el;
   el.classList.add("editable");
   const closable = tab.closable !== false;
@@ -121,12 +123,26 @@ function wsTab(pane, tab) {
   return el;
 }
 
+/** The "+" after the last tab: sends the number of this pane, in reading order. */
+function wsNewButton(pane) {
+  const p = pane._node.p;
+  const btn = UI.h("button", "ui-ws-new");
+  btn.type = "button";
+  btn.setAttribute("aria-label", p.new_label);
+  btn.append(UI.icon(p.new_icon, 14));
+  btn.addEventListener("click", () => {
+    const layout = wsCopy(pane);
+    UI.emit(wsRoot(pane)._node.id, "new", wsPanes(layout.root).indexOf(wsPaneAt(layout, wsPathOf(pane))));
+  });
+  return btn;
+}
+
 function wsTabs(pane) {
   const p = pane._node.p;
   const bar = pane._bar;
   const had = pane._refocus || bar.contains(document.activeElement);
   bar.setAttribute("aria-label", p.label || UI.t("workspace.label"));
-  bar.replaceChildren(...p.tabs.map((tab) => wsTab(pane, tab)));
+  bar.replaceChildren(...p.tabs.map((tab) => wsTab(pane, tab)), ...(p.new_label ? [wsNewButton(pane)] : []));
   const active = bar.querySelector(".active");
   const wanted = bar.querySelector(`[data-doc="${CSS.escape(UI.ws.focus ?? "")}"]`);
   if (wanted) UI.ws.focus = null;
@@ -189,7 +205,7 @@ UI.kind("workspace-pane", {
     return el;
   },
   update(el, prop) {
-    if (!["tabs", "active", "path", "editable", "label"].includes(prop)) return false;
+    if (!["tabs", "active", "path", "editable", "label", "new_label", "new_icon"].includes(prop)) return false;
     wsTabs(el);
     return true;
   },

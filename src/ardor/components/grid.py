@@ -273,7 +273,8 @@ def _window_range(
     node: Node, items: tuple[Any, ...], ids: list[str | int], cols: dict[str, GridColumn]
 ) -> Callable[[Any], tuple[str, Any] | None]:
     """The check of the `range` event of a windowed grid, which reads and writes the real rows by place:
-    `{op: "copy" | "clear", rows: [first, last], cols: [keys]}` or `{op: "paste", cells: [[row, key, value], ...]}`.
+    `{op: "copy" | "clear" | "toggle", rows: [first, last], cols: [keys]}` (`toggle` adds `value`, a bool)
+    or `{op: "paste", cells: [[row, key, value], ...]}`.
     It gives `("copy", text)`, `("edit", (handler, value))`, `("limit", cells)` above `MAX_RANGE`, or `None` for nothing
     to do. An edit is checked, and converted, by whatever the grid's own `edit` event does with the page's data."""
 
@@ -296,7 +297,7 @@ def _window_range(
             if not all(type(r) is int and 0 <= r < len(ids) for r, _, _ in cells):
                 raise ValueError("unknown row")
             return edit([[ids[r], key, value] for r, key, value in cells])
-        if op not in ("copy", "clear"):
+        if op not in ("copy", "clear", "toggle"):
             raise ValueError("unknown range operation")
         rows, keys = _row_span(data.get("rows"), len(ids)), data.get("cols")
         if not isinstance(keys, (list, tuple)) or not keys or not all(k in cols for k in keys):
@@ -305,6 +306,12 @@ def _window_range(
             return "limit", len(rows) * len(keys)
         if op == "copy":
             return "copy", "\n".join("\t".join(_clip_text(cols[k], _field(items[r], k)) for k in keys) for r in rows)
+        if op == "toggle":
+            value = data.get("value")
+            if type(value) is not bool:
+                raise ValueError("invalid toggle")
+            ticks = [k for k in keys if cols[k].editable and cols[k].type == "checkbox"]
+            return edit([[ids[r], k, value] for r in rows for k in ticks])
         open_ = [k for k in keys if cols[k].editable and not cols[k].required]
         return edit([[ids[r], k, EMPTY.get(cols[k].type)] for r in rows for k in open_])
 
@@ -371,6 +378,9 @@ class DataGrid(Node):
 
     `DataGrid(Tasks.rows, [GridColumn("title", "Title"), GridColumn("done", "Done", "checkbox")], on_edit=Tasks.edit)`
 
+    Components after `columns` (or inside `with DataGrid(...):`) fill a footer pinned under the rows, outside the
+    scroll and across the full width: totals or a status line. `DataGrid(rows, cols, Text(f"{n} rows"))`.
+
     `rows` is a tuple of dicts or objects with `id` (text or integer, unique). `on_edit(state, edit)` receives a
     `GridEdit` already validated and converted by the type; the handler writes `edit.apply(rows)`. If the handler
     does not write (or the page sent an invalid value, which raises `ValueError`), the cell goes back to the previous
@@ -387,8 +397,8 @@ class DataGrid(Node):
     row height, sends the page only the row count and draws just the rows in view, which the page asks Python for
     while it scrolls (the same call as the virtual `Table`). Editing, keyboard, ticking, column changes and
     the row menu work as before; "select all" ticks every row, including those not drawn, and `on_delete` gets all
-    their ids. Copy, paste and Backspace over a range read and write the real rows in Python, whether the page holds
-    them or not: up to `MAX_RANGE` cells at a time (above it a toast says so), the edits reaching `on_edit` as one
+    their ids. Copy, paste, Backspace and Space over a range read and write the real rows in Python, whether the page
+    holds them or not: up to `MAX_RANGE` cells at a time (above it a toast says so), the edits reaching `on_edit` as one
     `GridEdit`. `reset=` (any value) sends a windowed grid back to the top when it changes: `DataView` passes its
     query, so a filter starts at the first row.
     """
@@ -399,7 +409,7 @@ class DataGrid(Node):
         self,
         rows: Iterable[Any],
         columns: Sequence[GridColumn],
-        *,
+        *footer: Any,
         on_edit: Handler | None = None,
         on_add: Handler | None = None,
         on_delete: Handler | None = None,
@@ -429,6 +439,7 @@ class DataGrid(Node):
                 for i, r in zip(ids, items, strict=True)
             ]
         super().__init__(
+            *footer,
             columns=[c.to_json() for c in columns],
             **wire,
             editable=True if on_edit else None,

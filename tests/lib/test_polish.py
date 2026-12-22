@@ -3,7 +3,7 @@ Code(tokens)."""
 
 import pytest
 
-from ardor import App, Appearance, Code, Look, Resizable, Row, SidePanel, State, Switch, Tabs, Text
+from ardor import App, Appearance, Checkbox, Code, Look, Resizable, Row, SidePanel, State, Switch, Tabs, Text
 from ardor.testing import Tester
 
 
@@ -85,6 +85,12 @@ def test_switch_aria_label_only_when_given():
     assert "aria_label" not in t.find("sw-label").props
     with pytest.raises(ValueError, match="aria_label"):
         Switch(False, aria_label=" ")
+
+
+def test_checkbox_aria_label_is_validated_and_sent():
+    assert Checkbox(False, aria_label="Done").props["aria_label"] == "Done"
+    with pytest.raises(ValueError, match="aria_label"):
+        Checkbox(False, aria_label=" ")
 
 
 def test_code_tokens_are_escaped_and_classed():

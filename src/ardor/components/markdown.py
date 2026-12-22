@@ -281,9 +281,30 @@ def _is_block_start(line: str) -> bool:
     )
 
 
+def _next_filled(lines: list[str], i: int) -> int:
+    while i < len(lines) and not lines[i].strip():
+        i += 1
+    return i
+
+
+def _indent(line: str) -> int:
+    return len(line) - len(line.lstrip())
+
+
+def _continued(lines: list[str], i: int, column: int) -> tuple[str, int]:
+    """After a blank line: the lines indented to the item's content `column` belong to the item (CommonMark). They
+    render as blocks: a paragraph, a fence, a nested list."""
+    block: list[str] = []
+    while (j := _next_filled(lines, i)) < len(lines) and _indent(lines[j]) >= column:
+        block += [line[column:] for line in lines[i : j + 1]]
+        i = j + 1
+    return render_markdown("\n".join(block)), i
+
+
 def _list(lines: list[str], i: int, pattern: re.Pattern[str], tag: str) -> tuple[str, int]:
     """`<ul>` or `<ol>` (with `start`, as in the source). An item goes on with the lines that are not a block start (a
-    lazy continuation, as in CommonMark) and with fenced code that is indented."""
+    lazy continuation, as in CommonMark), with fenced code that is indented, and with the blocks indented to its
+    content after a blank line. A blank line between items keeps the list."""
     first = _START.match(lines[i]) if tag == "ol" else None
     start = f' start="{int(first[1])}"' if first and int(first[1]) != 1 else ""
     items: list[str] = []
@@ -300,7 +321,10 @@ def _list(lines: list[str], i: int, pattern: re.Pattern[str], tag: str) -> tuple
             else:
                 text.append(lines[i].strip())
                 i += 1
-        items.append(f"<li>{out}{inline(' '.join(text))}</li>")
+        body, i = _continued(lines, i, m.start(1))
+        items.append(f"<li>{out}{inline(' '.join(text))}{body}</li>")
+        if (j := _next_filled(lines, i)) < len(lines) and pattern.match(lines[j]):
+            i = j
     return f"<{tag}{start}>{''.join(items)}</{tag}>", i
 
 

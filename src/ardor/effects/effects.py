@@ -121,7 +121,8 @@ def set_theme(mode: Literal["light", "dark", "system"]) -> None:
 
 def set_locale(locale: Locale | str, labels: Mapping[str, Label] | None = None) -> None:
     """Change the language, formats and time zone of the app: the page mounts again with the view run anew. `labels`
-    replaces the app's `App(labels=...)` for the new language; left out, the app's stay."""
+    replaces the app's `App(labels=...)` for the new language; left out, the app's stay. With `App(store=...)` the
+    locale's name is saved and used at the next start; `labels` are not saved."""
     loc = Locale.of(locale)
     _sink("set_locale").actions.append(lambda session: session.set_locale(loc, labels))
 

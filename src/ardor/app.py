@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import inspect
 import logging
+import os
 import sys
 from collections.abc import Callable, Hashable, Iterable, Mapping
 from dataclasses import dataclass, field
@@ -27,7 +28,7 @@ from .l10n import L10n, Locale
 from .labels.labels import Label, check_keys
 from .media import folders as media_folders
 from .state import State
-from .store import Prefs
+from .store import DATA_FILE, DATA_MAX_BYTES, Prefs
 from .theme import contrast_warnings, theme_css
 from .tree import UNSET, Node
 
@@ -139,11 +140,13 @@ class App[S: State]:
     `store="name"` keeps the user's choices between runs in `prefs.json` in their config folder (Linux
     `$XDG_CONFIG_HOME` or `~/.config/name/`, macOS `~/Library/Application Support/name/`, Windows
     `%APPDATA%\\name\\`): the theme mode set with `set_theme` (it wins over `theme=` at the next start; `--theme`
-    still wins over both) and the values the app saves with `app.prefs.set("key", value)` and reads with
+    still wins over both), the preset locale set with `set_locale` (it wins over `locale=`; custom `labels` are not
+    saved) and the values the app saves with `app.prefs.set("key", value)` and reads with
     `app.prefs.get("key", default)` (JSON values only, at most 256 KiB in all). The file is written through a temp
     file and `os.replace`; a broken, oversized or unreadable one is ignored and logged as a warning. `name` is a
-    plain name: no path separators, not made of dots. With `store=None` (the default) nothing is written and
-    `app.prefs` only lives in memory.
+    plain name: no path separators, not made of dots; a `pathlib.Path` is the folder itself, used as given.
+    `app.data` is the same for bigger app data (results, series) in `data.json`, up to 16 MiB; it has no theme or
+    locale. With `store=None` (the default) nothing is written and `app.prefs` and `app.data` only live in memory.
     """
 
     def __init__(
@@ -179,7 +182,7 @@ class App[S: State]:
         dev: bool = False,
         media: Iterable[str | PathLike[str]] = (),
         workers: int = WORKERS,
-        store: str | None = None,
+        store: str | os.PathLike[str] | None = None,
     ) -> None:
         if not isinstance(state, State):
             raise TypeError("App takes a State instance: App(Dash(), view)")
@@ -200,12 +203,14 @@ class App[S: State]:
         self.view = cast("Callable[[S], Any]", view)
         self.title = title
         self.prefs = Prefs(store)
+        self.data = Prefs(store, file=DATA_FILE, max_bytes=DATA_MAX_BYTES)
         self.theme = self.prefs.theme or theme  # what the user chose last wins over the app's default
         if toast_position not in TOAST_POSITIONS:
             raise ValueError(f"toast_position must be one of {TOAST_POSITIONS}, got {toast_position!r}")
         self.density = density
         self.labels = check_keys(labels or {})  # the app's own text for the library's labels
-        self.l10n = L10n.build(locale, self.labels)  # `locale`: a `Locale` or a preset name such as "pt-BR"
+        # `locale`: a `Locale` or a preset name such as "pt-BR"; the one the user chose last wins
+        self.l10n = L10n.build(self.prefs.locale or locale, self.labels)
         self.toast_position = toast_position  # the corner for `toast(...)`
         self.tokens = dict(tokens or {})
         self.tokens_dark = dict(tokens_dark or {})

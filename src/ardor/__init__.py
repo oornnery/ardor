@@ -17,6 +17,7 @@ from .components.blocks.blocks import (
     markdown_to_blocks,
 )
 from .components.board import Kanban, KanbanCard, KanbanColumn, KanbanMove, Tour, TourStep
+from .components.capture import KeyCapture
 from .components.charts import (
     AreaChart,
     BarChart,
@@ -275,6 +276,7 @@ from .l10n import (
 from .labels.labels import label_keys
 from .lsp import LanguageServer
 from .state import Field, FieldRef, FrozenStateError, State
+from .store import Prefs
 from .theme import Look
 from .tree import Node, Text, lazy
 
@@ -396,6 +398,7 @@ __all__ = [
     "KanbanColumn",
     "KanbanMove",
     "Kbd",
+    "KeyCapture",
     "LanguageServer",
     "LineChart",
     "Link",
@@ -437,6 +440,7 @@ __all__ = [
     "PdfView",
     "PieChart",
     "Popover",
+    "Prefs",
     "Progress",
     "Properties",
     "Property",

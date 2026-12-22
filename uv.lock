@@ -453,7 +453,7 @@ wheels = [
 
 [[package]]
 name = "pyardor"
-version = "0.0.42"
+version = "0.0.43"
 source = { editable = "." }
 dependencies = [
     { name = "pywebview" },

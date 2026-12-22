@@ -57,10 +57,8 @@ def _check_graph(nodes: tuple[GraphNode, ...], edges: tuple[Any, ...]) -> tuple[
         a, b = edge
         if a not in index or b not in index:
             raise ValueError(f"edge {(a, b)!r} links an id that does not exist")
-        if a == b:
-            raise ValueError(f"edge {(a, b)!r} links the node to itself")
-        if (key := frozenset(edge)) in seen:
-            continue  # the same pair in either order is one edge
+        if a == b or (key := frozenset(edge)) in seen:
+            continue  # a self-edge is dropped; the same pair in either order is one edge
         seen.add(key)
         links.append([index[a], index[b]])
     return index, links
@@ -70,12 +68,11 @@ class Graph(Node):
     """Graph of linked notes: nodes repel, edges pull and the simulation stops on its own when it cools.
 
     `Graph(nodes, edges, on_select=Notes.pick, selected=s.note)`; `edges` are id pairs `("a", "b")`.
-    `on_select(state, id)` receives the id of the clicked node (or Enter on the list); `selected` highlights a node
-    from state. Hovering lights up the node and its neighbors; dragging a node pins it while held; dragging the
-    background pans,
-    the wheel zooms at the cursor and a double click on the background fits to screen. `labels=False` hides labels (the
-    hovered and selected nodes keep theirs). For screen readers and keyboard there is a hidden list of the nodes
-    (`role="listbox"`, "N links"): arrows move, Enter picks.
+    A self-edge is dropped. `on_select(state, id)` receives the id of the clicked node (or Enter on the list);
+    `selected` highlights a node from state. Hovering lights up the node and its neighbors; dragging a node pins it
+    while held; dragging the background pans, the wheel zooms at the cursor and a double click on the background fits
+    to screen. `labels=False` hides labels (the hovered and selected nodes keep theirs). For screen readers and
+    keyboard there is a hidden list of the nodes (`role="listbox"`, "N links"): arrows move, Enter picks.
     """
 
     kind = "graph"

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 import shutil
 import sys
 import time
@@ -15,8 +14,6 @@ import pytest
 from ardor import App, CodeCompletion, CodeDiagnostic, CodeEditor, CodeLocation, CodePosition, LanguageServer, State
 from ardor.lsp import rpc
 from ardor.testing import Tester
-
-pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="the server starts with posix_spawnp")
 
 FAKE = str(Path(__file__).with_name("fake_server.py"))
 WAIT_S = 5.0
@@ -153,10 +150,10 @@ def test_close_stops_the_process_and_a_later_render_starts_another(tmp_path):
     try:
         first = lsp._rpc
         assert first is not None
-        pid = first.pid
+        proc = first.proc
+        assert proc is not None
         lsp.close()
-        with pytest.raises(ChildProcessError):
-            os.waitpid(pid, 0)  # reaped: gone
+        assert proc.poll() is not None  # reaped: gone
         t.type("main", "bad again")
         wait_for(lambda: lsp.running)
         assert lsp._rpc is not first

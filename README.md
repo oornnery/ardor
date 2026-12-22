@@ -147,7 +147,7 @@ through the same queue, so the state is never written by two threads at once.
 
 ## Components
 
-All of them come from `from ardor import ...` (334 names).
+All of them come from `from ardor import ...` (336 names).
 
 | Group | Components |
 |---|---|
@@ -181,7 +181,7 @@ shortcut="ctrl+o"), MenuSeparator()])])`; the `shortcut` becomes an app shortcut
 
 Effects beyond the dialogs: `open_path(path)` and `reveal_path(path)` hand a file or its folder to the system,
 `focus_window()` brings the window forward, `window("hide")` and `window("show")` hide and show it,
-`media_url(path)` gives a page a local file from the folders in `App(media=[...])`, `notify(title, text)` shows a system notification (`App(tray=Tray(...))` adds a tray icon on Linux), `export_chart(key)` saves a chart as PNG or SVG, `set_locale(locale)` switches language and formats, and `keep_open()` inside `App(on_close=)` cancels closing.
+`media_url(path)` gives a page a local file from the folders in `App(media=[...])`, `notify(title, text)` shows a system notification (`App(tray=Tray(...))` adds a tray icon on Linux and Windows), `export_chart(key)` saves a chart as PNG or SVG, `set_locale(locale)` switches language and formats, and `keep_open()` inside `App(on_close=)` cancels closing.
 `CommandPalette(on_query=, on_submit=)` sends the typed text to Python; `Scroll(on_scroll=)` and
 `Log(on_scroll=)` receive a `ScrollEvent`; `App(toast_position=)` moves the toasts.
 
@@ -262,7 +262,7 @@ the `State` fields did not change, restarts with a notice when they did, and sta
 file has an error; the window DevTools only open with `ARDOR_DEVTOOLS=1`, because they open a debug port on localhost),
 `--smoke SECONDS` (opens, checks that it mounted and closes), `--headless` (native window that does not appear on screen; with
 `--web`, does not open the browser), `--screenshot FILE.png` (opens without showing, saves a screenshot and closes) and
-`--size WxH`. Headless and screenshots only on Linux with Qt. The screenshots in this README come from
+`--size WxH`. Headless and screenshots run on Linux and Windows. The screenshots in this README come from
 `uv run python tools/screenshots.py`.
 
 ## Testing an app
@@ -276,17 +276,17 @@ t.click("Add")
 assert t.state.tasks[-1].title == "Bread"
 ```
 
-## Packaging (Linux)
+## Packaging
 
-With PyInstaller, in a venv with `pyardor[qt]` installed. `--collect-data ardor` brings the renderer along:
+With PyInstaller, `--collect-data ardor` brings the renderer along:
 
 ```bash
-pyinstaller --onedir --name my-app --collect-data ardor my_app.py
+pyinstaller --windowed --name my-app --collect-data ardor my_app.py
 ```
 
-Tested with `counter.py` (PyInstaller 6.22, PySide6 6.12): the `dist/my-app` folder runs without Python
-or a venv and opens the window. The weight comes from Qt WebEngine (the embedded Chromium): 639 MB in the folder, 249 MB
-as `tar.gz`.
+On Linux the folder weighs about 670 MB (Qt WebEngine, the embedded Chromium); on Windows a one-file `.exe` is
+about 17 MB, because it uses the system WebView2. [`docs/packaging.md`](docs/packaging.md) has the recipes:
+PyInstaller, AppImage, Briefcase, wheel-only installs and the system packages a CI job needs.
 
 ## Skill for AI agents
 
@@ -366,13 +366,13 @@ The full design, with the heavy alternatives and the prototype measurements, is 
 
 ## Project status
 
-Version 0.0.42. On PyPI the package is called `pyardor` (`pip install 'pyardor[qt]'`); the import is `ardor`. History by version in [`CHANGELOG.md`](CHANGELOG.md).
+Version 0.0.43. On PyPI the package is called `pyardor` (`pip install 'pyardor[qt]'`); the import is `ardor`. History by version in [`CHANGELOG.md`](CHANGELOG.md).
 
 ### What exists
 
 - **Core**: `State` with draft, view with `yield`/`with`, diff by key, `lazy()`, sync and
   `async` handlers, `background()`, `every()` and the effects listed in [How it works](#how-it-works).
-- **334 public names**: all the components of the design's MVP and v1 phases and much of the "later" phase
+- **336 public names**: all the components of the design's MVP and v1 phases and much of the "later" phase
   (Calendar, DatePicker, Drawer, HoverCard, Menubar, Carousel, Tree, Log, charts), plus pieces the
   design left for the future, such as `SortableList`.
 - **Notes and databases**: a block editor and a Markdown editor, outline, backlinks and a link graph, page header with
@@ -390,18 +390,18 @@ Version 0.0.42. On PyPI the package is called `pyardor` (`pip install 'pyardor[q
 - **Theme**: light, dark and system; own tokens; live `Appearance`; compact mode; Geist.
 - **Escape hatches**: `Html`, `Element`, `JsComponent`, `css=`/`js=` with the user CSS in
   `@layer user`.
-- **Tests**: `Tester` without a window, 2705 tests in the default run and 90 in the native window (headless by default), which also measure fast typing
+- **Tests**: `Tester` without a window, 2764 tests in the default run and 96 in the native window (headless by default), which also measure fast typing
   (30 keys in a row, correct text and cursor, no late echo), memory (2000 clicks: +94 KB in Python,
   stable DOM) and
   latency.
-- **Packaging** with PyInstaller, and 15 examples, five of them real apps (`showcase/`, `admin/`, `projects/`, `dashboard.py` and
+- **Packaging** recipes for PyInstaller, AppImage and Briefcase, and 15 examples, five of them real apps (`showcase/`, `admin/`, `projects/`, `dashboard.py` and
   `logs.py`).
 
 ### Limits
 
 - The window is Qt WebEngine on Linux, WebView2 on Windows and WKWebView on macOS.
-- `Tray` and system notifications need the Qt backend (Linux); elsewhere `notify` shows a toast.
-- `LanguageServer` runs on Linux and macOS. `export_page` writes PNG, in native mode.
+- `Tray` and system notifications run on Linux (Qt) and Windows; on macOS `notify` shows a toast.
+- `export_page` writes PNG, in native mode.
 - `shapes_to_pdf` draws with Qt, so it needs native mode on Linux; `export_png` works everywhere.
 - Web mode serves one user per process, on 127.0.0.1, with no login.
 - `Input` sends every key to Python unless it gets `debounce=`; the virtual table has fixed-height rows.

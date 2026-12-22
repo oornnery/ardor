@@ -549,11 +549,20 @@ document.addEventListener("mouseup", (ev) => {
 });
 
 const MODS = ["ctrl", "alt", "shift", "meta"];
+
+/** The shortcut text of a key event ("ctrl+shift+k", as Python's `App(keys=)` writes it); `null` for a bare modifier. */
+UI.combo = (ev) => {
+  const key = { " ": "space", Control: "ctrl" }[ev.key] || ev.key.toLowerCase();
+  return MODS.includes(key) ? null : [...MODS.filter((m) => ev[`${m}Key`]), key].join("+");
+};
+
+/** An app shortcut (`App(keys=)`, `set_keys`) on this combination wins over an editor's own binding of it. */
+UI.appKey = (ev) => UI.keys.has(UI.combo(ev));
+
 document.addEventListener("keydown", (ev) => {
   if (!UI.keys.size || ev.repeat) return;
-  const key = ev.key.length === 1 ? ev.key.toLowerCase() : ev.key.toLowerCase();
-  if (MODS.includes(key)) return;
-  const combo = [...MODS.filter((m) => ev[`${m}Key`]), key].join("+");
+  const combo = UI.combo(ev);
+  if (!combo) return;
   // a key without Ctrl/Alt/Meta belongs to the focused field, dialog or popup (Esc closes the palette, does not clear the app selection)
   const plain = !ev.ctrlKey && !ev.altKey && !ev.metaKey;
   const local =

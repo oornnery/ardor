@@ -116,6 +116,14 @@ def test_clear_empties_every_editable_cell_in_the_range_and_keeps_required_and_r
     assert t.state.edits == 1
 
 
+def test_toggle_sets_every_checkbox_cell_of_the_range_and_skips_other_columns():
+    t = make()
+    t.send("g", "range", {"op": "toggle", "rows": [TOTAL - 3, TOTAL - 1], "cols": ["title", "done"], "value": False})
+    assert [r["done"] for r in t.state.rows[-4:]] == [True, False, False, False]
+    assert t.state.rows[-1]["title"] == f"Row {TOTAL - 1}"
+    assert t.state.edits == 1
+
+
 def test_a_read_only_grid_refuses_to_paste_or_clear():
     t = make()
     t.send("ro", "range", {"op": "clear", "rows": [0, 1], "cols": ["title"]})
@@ -146,6 +154,7 @@ def test_a_range_above_the_cap_is_refused_with_a_toast():
         {"op": "copy", "rows": [0, 1.5], "cols": ["title"]},
         {"op": "copy", "rows": [0, 1], "cols": []},
         {"op": "copy", "rows": [0, 1], "cols": ["nope"]},
+        {"op": "toggle", "rows": [0, 1], "cols": ["done"], "value": "yes"},
         {"op": "paste", "cells": "x"},
         {"op": "paste", "cells": [[0, "title"]]},
     ],

@@ -302,9 +302,7 @@ class Tester[S: State]:
         start = time.monotonic()
         while (now := time.monotonic()) < start + SETTLE_LIMIT_S:
             self.session.drain()
-            if self.session.jobs.empty() and (
-                not self.session.pending or (tasks_s is not None and now - start >= tasks_s)
-            ):
+            if self.session.idle() and (not self.session.pending or (tasks_s is not None and now - start >= tasks_s)):
                 return
             time.sleep(SETTLE_STEP_S)
         raise TimeoutError(f"the app did not settle in {SETTLE_LIMIT_S:.0f} s (pending tasks: {self.session.pending})")

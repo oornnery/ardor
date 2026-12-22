@@ -144,6 +144,7 @@ function mdKey(m, ev) {
   const mod = ev.ctrlKey || ev.metaKey;
   const bare = !mod && !ev.altKey;
   let done = false;
+  if (UI.appKey(ev)) return; // an app shortcut on the same combination wins; the page handler runs it
   if (mod && !ev.altKey && !ev.shiftKey && MD_KEYS[ev.key.toLowerCase()]) {
     mdAct(m, MD_KEYS[ev.key.toLowerCase()]);
     if (ev.key.toLowerCase() === "k") ev.stopPropagation(); // the link only: not the app's Ctrl+K or the palette

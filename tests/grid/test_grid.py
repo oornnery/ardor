@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 
-from ardor import App, DataGrid, GridColumn, GridEdit, State
+from ardor import App, DataGrid, GridColumn, GridEdit, State, Text
 from ardor.testing import Tester
 
 COLUMNS = (
@@ -248,3 +248,13 @@ def test_initial_rows_are_checked_by_column_type():
 def test_date_column_gets_the_calendar_icon_only_when_present():
     assert DataGrid([], COLUMNS).props["calendar_icon"]
     assert DataGrid([], [GridColumn("a", "A")]).props.get("calendar_icon") is None
+
+
+def test_components_after_the_columns_are_the_footer_and_follow_the_state():
+    def footed(s: Sheet):
+        yield DataGrid(s.rows, COLUMNS, Text(f"{len(s.rows)} rows", key="foot"), on_delete=Sheet.delete, key="g")
+
+    t = Tester(App(Sheet(), footed))
+    assert [c.props["text"] for c in t.find("g").children] == ["2 rows"]
+    t.send("g", "delete", [1])
+    assert t.find("foot").props["text"] == "1 rows"

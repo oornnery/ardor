@@ -111,6 +111,13 @@ def test_palette_hands_the_text_to_python():
     t.close()
 
 
+def test_palette_with_on_query_is_not_filtered_by_the_page():
+    t = Tester(App(Lab(), view))
+    assert t.find("palette").props["search"] is True
+    assert "search" not in CommandPalette(items=[MenuItem("Open")]).props
+    t.close()
+
+
 def test_palette_text_is_validated():
     t = Tester(App(Lab(), view))
     t.send("palette", "query", "x" * 300)

@@ -5,6 +5,7 @@
 const BLOCKS_GROUP_BLOCK = "blocks.group.block"; // the menu groups are label keys; the draw reads them
 const BLOCKS_GROUP_TURN = "blocks.group.turn";
 const BLOCKS_GROUP_COLOUR = "blocks.group.colour";
+const BLOCKS_GROUP_APP = "app"; // the app's own entries (`actions=`): after a line, no title
 const BLOCKS_ACTION_TONES = [
   ["", "blocks.tone.default"],
   ["muted", "blocks.tone.muted"],
@@ -14,7 +15,7 @@ const BLOCKS_ACTION_TONES = [
   ["info", "blocks.tone.info"],
 ];
 
-/** `[group, label, glyph, hint, run]` for each entry, by what is selected. */
+/** `[group, label, glyph, hint, run, app entry]` for each entry, by what is selected (`run` null: disabled). */
 function blocksActionItems(el) {
   const list = blocksSelList(el);
   const turn = list.some((b) => BLOCKS_TURN.includes(b.type));
@@ -35,6 +36,11 @@ function blocksActionItems(el) {
   if (list.some((b) => BLOCKS_COLORED.includes(b.type)))
     for (const [tone, name] of BLOCKS_ACTION_TONES)
       items.push([BLOCKS_GROUP_COLOUR, UI.t(name), tone ? "A" : "–", tone, () => blocksSelColor(el, tone)]);
+  if (only && !more.length)
+    for (const a of el._node.p.actions || []) {
+      const run = a.disabled ? null : () => UI.emit(el._node.id, "action", [only.id, a.i]);
+      items.push([BLOCKS_GROUP_APP, a.text, "", a.shortcut || "", run, a]);
+    }
   return items;
 }
 
@@ -60,21 +66,25 @@ function blocksActionsDraw(el) {
   const m = el._bmenu;
   let group = "";
   const nodes = [];
-  m.items.forEach(([name, label, glyph, hint, run], k) => {
+  m.items.forEach(([name, label, glyph, hint, run, app], k) => {
     if (name !== group) {
       group = name;
-      nodes.push(UI.h("div", "ui-menu-label", UI.t(name)));
+      const sep = UI.h("div", "ui-menu-sep");
+      sep.setAttribute("role", "separator");
+      nodes.push(name === BLOCKS_GROUP_APP ? sep : UI.h("div", "ui-menu-label", UI.t(name)));
     }
-    const item = UI.h("button", "ui-menu-item");
+    const item = UI.h("button", `ui-menu-item${app?.destructive ? " destructive" : ""}`);
     item.type = "button";
     item.id = `${el._abox.id}-${k}`;
     item.tabIndex = -1;
     item.setAttribute("role", "menuitem");
+    if (!run) item.setAttribute("aria-disabled", "true");
     const mark = UI.h(
       "span",
       `ui-blocks-glyph${name === BLOCKS_GROUP_COLOUR && hint ? ` ui-block-tone t-${hint}` : ""}`,
       glyph,
     );
+    if (app?.icon) mark.append(UI.icon(app.icon, 16));
     item.append(mark, UI.h("span", "ui-menu-text", label));
     if (hint && name !== BLOCKS_GROUP_COLOUR) item.append(UI.h("span", "ui-menu-shortcut", hint));
     item.addEventListener("pointerdown", (ev) => ev.preventDefault()); // focus stays on the editor
@@ -83,6 +93,7 @@ function blocksActionsDraw(el) {
       blocksActionsPaint(el);
     });
     item.addEventListener("click", () => {
+      if (!run) return;
       blocksActionsClose(el);
       run();
     });
@@ -119,8 +130,10 @@ function blocksActionsKey(el, ev) {
     blocksActionsPaint(el);
   } else if (ev.key === "Enter" || ev.key === " ") {
     const run = m.items[m.active][4];
-    blocksActionsClose(el);
-    run();
+    if (run) {
+      blocksActionsClose(el);
+      run();
+    }
   } else if (ev.key === "Escape") blocksActionsClose(el);
   else return false;
   ev.preventDefault();

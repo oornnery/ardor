@@ -6,7 +6,7 @@ import ardor
 from ardor import Tone
 
 TYPES = ["AlertTone", "AvatarSize", "ButtonVariant", "ChatRole", "Density", "Handler", "MenuEntry"]
-TYPES += ["ThemeMode", "ToastPosition", "Tone", "TrayEntry"]
+TYPES += ["ThemeMode", "ToastPosition", "Tone", "TrayEntry", "Prefs"]
 
 
 def test_a_badge_function_can_be_annotated_with_tone():

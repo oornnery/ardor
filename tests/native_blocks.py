@@ -16,7 +16,19 @@ from typing import Any
 
 from native_driver import Page
 
-from ardor import App, Block, BlockEditor, Button, Field, MarkdownEditor, State, Text, block_goto, blocks_to_markdown
+from ardor import (
+    App,
+    Block,
+    BlockEditor,
+    Button,
+    Field,
+    MarkdownEditor,
+    MenuItem,
+    State,
+    Text,
+    block_goto,
+    blocks_to_markdown,
+)
 from ardor.transport.native import NativeTransport, run_native
 
 DOC = (
@@ -168,6 +180,22 @@ def both_app() -> App[Any]:
     return App(Both(), both_view)
 
 
+class Pressed(Doc):
+    hits: int = 0
+
+    def hit(self) -> None:
+        self.hits += 1
+
+
+def pressed_view(s: Pressed):
+    yield BlockEditor(s.doc, on_change=Pressed.edited, key="ed")
+    yield Text(str(s.hits), key="hits")
+
+
+def pressed_app() -> App[Any]:
+    return App(Pressed(), pressed_view, keys={"Ctrl+K": Pressed.hit})
+
+
 class Zoom(Doc):
     root: str = ""
 
@@ -182,6 +210,24 @@ def zoom_view(s: Zoom):
 
 def focus_app() -> App[Any]:
     return App(Zoom(), zoom_view)
+
+
+class Acts(Doc):
+    seen: str = ""
+
+    def act(self, block_id: str, key: object) -> None:
+        self.seen = f"{block_id} {key}"
+
+
+def acts_view(s: Acts):
+    yield BlockEditor(
+        s.doc, on_change=Acts.edited, actions=[MenuItem("Open as page", key="open")], on_action=Acts.act, key="ed"
+    )
+    yield Text(s.seen, key="seen")
+
+
+def acts_app() -> App[Any]:
+    return App(Acts(), acts_view)
 
 
 class Goto(Doc):
@@ -430,6 +476,17 @@ def ctrl_k_stays_in_the_editor(page: Page) -> dict[str, Any]:
     return {}
 
 
+def app_key_wins_in_the_editor(page: Page) -> dict[str, Any]:
+    """An app shortcut on Ctrl+K runs from inside a text block; Ctrl+B, with none registered, still makes bold."""
+    page.js(HELPERS)
+    page.js("txt('b').focus(); getSelection().selectAllChildren(txt('b')); key(txt('b'), 'k', {ctrlKey: true}); true")
+    page.until("document.querySelector('[data-key=hits]').textContent === '1'", timeout=5)
+    assert not page.js("document.querySelector('.ui-blocks-bar.linking')")
+    page.js("key(txt('b'), 'b', {ctrlKey: true}); true")
+    page.until("txt('b').querySelector('strong, b')", timeout=5)
+    return {}
+
+
 def focus_on_a_block(page: Page) -> dict[str, Any]:
     """The menu entry Focus shows only that block and what is in it, with a breadcrumb back."""
     page.js(HELPERS)
@@ -444,6 +501,22 @@ def focus_on_a_block(page: Page) -> dict[str, Any]:
     page.until("ids().length === 9", timeout=5)
     page.until("document.querySelector('[data-key=root]').textContent === ''")
     assert page.js("document.querySelector('.ui-blocks-crumbs').hidden")
+    return {}
+
+
+def app_menu_entry(page: Page) -> dict[str, Any]:
+    """The app's own entry sits after a separator in the handle menu and reports the block it was opened on."""
+    page.js(HELPERS)
+    page.js(MOUSE)
+    page.js("pick('b'); click(grip('b')); true")
+    page.until("document.querySelector('.ui-block-actions').matches(':popover-open')", timeout=5)
+    kids = page.js(
+        "[...document.querySelectorAll('.ui-block-actions > *')]"
+        ".map((e) => (e.classList.contains('ui-menu-sep') ? '-' : e.textContent.trim()))"
+    )
+    assert kids[-2:] == ["-", "Open as page"], kids
+    page.js("menu('Open as page'); true")
+    page.until("document.querySelector('[data-key=seen]').textContent === 'b open'", timeout=5)
     return {}
 
 
@@ -492,6 +565,7 @@ def typing_in_a_big_document(page: Page) -> dict[str, Any]:
 
 SCENARIOS: dict[str, Callable[[Page], dict[str, Any]]] = {
     "ctrl-k": ctrl_k_stays_in_the_editor,
+    "app-key-wins": app_key_wins_in_the_editor,
     "markdown-mirror": markdown_mirror,
     "new-types": new_types,
     "focus-on-a-block": focus_on_a_block,
@@ -501,6 +575,7 @@ SCENARIOS: dict[str, Callable[[Page], dict[str, Any]]] = {
     "paste-refuses-bad-json": paste_refuses_bad_json,
     "group-move": group_move,
     "mouse-and-menu": mouse_and_menu,
+    "app-menu-entry": app_menu_entry,
     "goto-a-block": goto_a_block,
     "page-list-hides-ids": page_list_hides_ids,
 }
@@ -521,9 +596,11 @@ def run_scenario(name: str) -> dict[str, Any]:
 
     apps = {
         "ctrl-k": both_app,
+        "app-key-wins": pressed_app,
         "markdown-mirror": rich_app,
         "focus-on-a-block": focus_app,
         "new-types": files_app,
+        "app-menu-entry": acts_app,
         "goto-a-block": goto_app,
         "page-list-hides-ids": picks_app,
         "typing-in-a-big-document": big_app,

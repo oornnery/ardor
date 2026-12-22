@@ -5,7 +5,7 @@ from typing import cast
 
 import pytest
 
-from ardor import App, DataField, DataGrid, DataQuery, DataView, GridColumn, GridEdit, RowChange, State, ViewSpec
+from ardor import App, DataField, DataGrid, DataQuery, DataView, GridColumn, GridEdit, RowChange, State, Text, ViewSpec
 from ardor.components.grid import MAX_SLICE, WINDOW_ROWS
 from ardor.testing import Tester
 
@@ -145,3 +145,12 @@ def test_a_cell_edit_in_the_window_reaches_the_app_as_a_row_change():
     t = Tester(App(Tasks(), tasks))
     t.send("dv-table", "edit", [[7, "hours", 3]])
     assert t.state.rows[7]["hours"] == 3
+
+
+def test_a_windowed_grid_takes_a_footer_too():
+    def footed(s: Sheet):
+        yield DataGrid(s.rows, COLUMNS, Text("Total", key="foot"), key="g")
+
+    t = Tester(App(Sheet(), footed))
+    assert t.find("g").props["windowed"] is True
+    assert t.find("foot").props["text"] == "Total"

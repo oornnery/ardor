@@ -84,7 +84,8 @@ if __name__ == "__main__":
 | Charts                        | `LineChart`, `AreaChart`, `BarChart`, `PieChart`, `RadialChart`, `Sparkline`                    |
 | A PDF with selection, marks   | `PdfView`, `PdfHighlight`, `pdf_goto`, `pdf_find`                                               |
 | Language, money, dates        | `App(locale=, labels=)`, `Locale`, `format_money`, `format_date`, `set_locale`                  |
-| Kept between runs             | `App(store="name")`, `app.prefs.get(key)`, `app.prefs.set(key, value)`; the theme is saved      |
+| Kept between runs             | `App(store="name" or Path)`, `app.prefs` (small), `app.data` (16 MiB); theme and locale saved   |
+| Record a shortcut             | `KeyCapture(s.key)`, then `set_keys({s.key.value: handler})`                                    |
 | Language server               | `LanguageServer([cmd, ...])`, `CodeEditor(..., **server.hooks(path, text, Doc.problems))`       |
 | Notification and tray icon    | `notify(title, text)`, `App(tray=Tray(...))`                                                    |
 | Something the lib lacks       | `Html` (t-string), `Element`, `JsComponent`, `App(css=, js=)`                                   |

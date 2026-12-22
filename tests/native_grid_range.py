@@ -18,7 +18,7 @@ from typing import Any
 from native_dataview import HELPERS, STATUS
 from native_driver import Page
 
-from ardor import App, DataField, DataQuery, DataView, RowChange, State, Text, ViewSpec
+from ardor import App, DataField, DataGrid, DataQuery, DataView, GridColumn, RowChange, State, Text, ViewSpec
 from ardor.transport.native import NativeTransport, run_native
 
 ROWS = 4000  # with three columns, "select all" is above the cap of cells
@@ -40,7 +40,7 @@ true
 
 class Tasks(State):
     rows: tuple[dict, ...] = tuple(
-        {"id": i, "title": f"Task {i}", "status": STATUS[i % 3], "hours": i % 40} for i in range(ROWS)
+        {"id": i, "title": f"Task {i}", "status": STATUS[i % 3], "hours": i % 40, "done": False} for i in range(ROWS)
     )
     spec: ViewSpec = ViewSpec("table")
     query: DataQuery = DataQuery()
@@ -67,6 +67,7 @@ FIELDS = (
     DataField("title"),
     DataField("status", type="select", options=STATUS),
     DataField("hours", type="number"),
+    DataField("done", type="checkbox"),
 )
 
 
@@ -90,10 +91,19 @@ def view(s: Tasks):
         key="blank",
     )
     yield Text(",".join(s.spec.order), key="order")
+    yield Text(str(sum(1 for r in s.rows if r["done"])), key="ticked")
 
 
 def app() -> App[Any]:
     return App(Tasks(), view)
+
+
+class Footed(State):
+    rows: tuple[dict, ...] = tuple({"id": i, "title": f"Task {i}"} for i in range(ROWS))
+
+
+def footed(s: Footed):
+    yield DataGrid(s.rows, [GridColumn("title", "Title")], Text(f"{len(s.rows)} rows", key="total"), key="g")
 
 
 def ready(page: Page) -> None:
@@ -161,6 +171,27 @@ def range_clear(page: Page) -> dict[str, Any]:
     return {}
 
 
+def range_toggle(page: Page) -> dict[str, Any]:
+    """Space over a range of checkbox cells taller than the drawn rows ticks every row of it."""
+    ready(page)
+    select_rows(page, FAR, 120, 3)
+    page.js("key(document.activeElement, ' '); true")
+    page.until("text('ticked') === '121'", timeout=5)
+    return {}
+
+
+def footer_pinned(page: Page) -> dict[str, Any]:
+    """The footer of a windowed grid sits under the scroll area and stays put while the rows scroll."""
+    page.until("document.querySelector('.ui-grid-foot')?.textContent === '4000 rows'")
+    foot = "document.querySelector('.ui-grid-foot').getBoundingClientRect()"
+    page.js("const s = document.querySelector('.ui-grid-scroll'); s.scrollTop = 5000; true")
+    page.until("document.querySelector('.ui-grid-scroll').scrollTop > 0")
+    scroll = "document.querySelector('.ui-grid-scroll').getBoundingClientRect()"
+    assert page.js(f"{foot}.top >= {scroll}.bottom - 1"), "footer is not under the rows"
+    assert page.js(f"{foot}.width") == page.js("document.querySelector('.ui-datagrid').clientWidth")
+    return {}
+
+
 def filter_top(page: Page) -> dict[str, Any]:
     """After scrolling down, a new search starts at the first row."""
     ready(page)
@@ -224,6 +255,8 @@ SCENARIOS: dict[str, Callable[[Page], dict[str, Any]]] = {
     "range-copy-cap": range_copy_cap,
     "range-paste": range_paste,
     "range-clear": range_clear,
+    "range-toggle": range_toggle,
+    "footer-pinned": footer_pinned,
     "filter-top": filter_top,
     "row-menu": row_menu,
     "column-reorder": column_reorder,
@@ -244,7 +277,11 @@ def run_scenario(name: str) -> dict[str, Any]:
         finally:
             transport.close()
 
-    run_native(app(), driver=drive, headless=not os.environ.get("ARDOR_SHOW"))
+    run_native(
+        App(Footed(), footed) if name == "footer-pinned" else app(),
+        driver=drive,
+        headless=not os.environ.get("ARDOR_SHOW"),
+    )
     return result
 
 

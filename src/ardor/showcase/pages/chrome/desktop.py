@@ -43,8 +43,9 @@ def desktop(s):
         "Desktop",
         "Notifications and the system tray. `notify(...)` is an effect; `Tray` goes in `App(tray=...)`. "
         "On Linux with Qt a notification goes to the freedesktop service (or the tray balloon) and the tray is a "
-        "`QSystemTrayIcon`. `--web` and the other backends send the notification to the page's Notification API "
-        "(the browser asks first) and have no tray: a warning is logged once. What cannot be shown becomes a toast.",
+        "`QSystemTrayIcon`; on Windows both use a `NotifyIcon`. `--web` and macOS send the notification to the "
+        "page's Notification API (the browser asks first) and have no tray: a warning is logged once. What cannot "
+        "be shown becomes a toast.",
         demo(
             notify_basic,
             "notify",
@@ -64,7 +65,7 @@ def desktop(s):
             "notify.title": "The first line. At most 128 characters.",
             "notify.text": "The body. At most 1024 characters.",
             "notify.icon": "A Lucide name or a local image path. The page API ignores it.",
-            "notify.key": "A notification with the same key replaces the earlier one (Linux).",
+            "notify.key": "A notification with the same key replaces the earlier one.",
             "notify.on_click": "A handler without arguments, run through the event queue when it is clicked.",
             "notify.on_result": 'Handler `(state, shown)` once it is known where it went: `"system"`, `"tray"`, '
             '`"page"` or `"toast"`. A headless run shows nothing and reports nothing.',

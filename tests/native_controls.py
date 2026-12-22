@@ -23,8 +23,10 @@ from ardor import (
     Column,
     DataGrid,
     DropdownMenu,
+    Field,
     GridColumn,
     Item,
+    KeyCapture,
     MenuItem,
     NavAction,
     NavItem,
@@ -241,6 +243,42 @@ def number_clamp(page: Page) -> dict[str, Any]:
     return {}
 
 
+class Caps(State):
+    combo: Field = Field("shift+p")
+    hits: int = 0
+
+    def hit(self) -> None:
+        self.hits += 1
+
+
+def caps_view(s: Caps):
+    yield KeyCapture(s.combo, aria_label="Open", key="cap")
+    yield Text(s.combo.value, key="combo")
+    yield Text(str(s.hits), key="hits")
+
+
+def key_capture(page: Page) -> dict[str, Any]:
+    """The focused field takes the next combo, keeps it from the app's shortcut; Esc, Backspace and Tab work."""
+    page.js("""window.press = (key, opts = {}) => {
+      const ev = new KeyboardEvent('keydown', {key, bubbles: true, cancelable: true, ...opts});
+      document.querySelector('.ui-keycapture').dispatchEvent(ev);
+      return ev.defaultPrevented;
+    }; document.querySelector('.ui-keycapture').focus(); true""")
+    page.until("document.querySelector('.ui-keycapture').textContent.includes('Press')")
+    assert page.js("press('Control', {ctrlKey: true})")  # a modifier alone waits for the key
+    assert page.js("press('k', {ctrlKey: true})")
+    page.until("document.querySelector('[data-key=combo]').textContent === 'ctrl+k'", timeout=5)
+    assert page.js("document.querySelector('[data-key=hits]').textContent") == "0"  # the app's Ctrl+K did not fire
+    page.js("document.querySelector('.ui-keycapture').click(); true")
+    assert page.js("press('Escape')")
+    assert page.js("document.querySelector('[data-key=combo]').textContent") == "ctrl+k"
+    page.js("document.querySelector('.ui-keycapture').click(); true")
+    assert not page.js("press('Tab')")  # Tab is never taken
+    assert page.js("press('Backspace')")
+    page.until("document.querySelector('[data-key=combo]').textContent === ''", timeout=5)
+    return {}
+
+
 class Cells(State):
     rows: tuple = ({"id": 1, "name": "Ana"},)
 
@@ -277,6 +315,7 @@ APPS: dict[str, Callable[[], App[Any]]] = {
     "rail": lambda: App(Rail(), rail_view),
     "queue": lambda: App(Queue(), queue_view),
     "level": lambda: App(Level(), level_view),
+    "caps": lambda: App(Caps(), caps_view, keys={"ctrl+k": Caps.hit}),
     "flush": lambda: App(Rail(), flush_view),
     "cells": lambda: App(Cells(), grid_view),
     **{slug: (lambda slug=slug: _showcase(slug)) for slug in KINDS},
@@ -288,6 +327,7 @@ SCENARIOS: dict[str, tuple[str, Callable[[Page], dict[str, Any]]]] = {
     "row-action-width": ("rail", row_action_width),
     "queue-send": ("queue", queue_send),
     "number-clamp": ("level", number_clamp),
+    "key-capture": ("caps", key_capture),
     "grid-text-color": ("cells", grid_text_color),
     "item-flush": ("flush", item_flush),
     **{f"select-{slug}": (slug, lambda page, slug=slug: select_kinds(page, slug)) for slug in KINDS},

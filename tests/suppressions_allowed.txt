@@ -10,3 +10,6 @@ tests/lib/test_fixes.py: done = subprocess.run(  # noqa: S603  runs the project 
 tests/test_headless.py: done = subprocess.run(  # noqa: S603
 tests/test_native.py: done = subprocess.run(  # noqa: S603  runs the project's own driver
 tools/screenshots.py: done = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, timeout=90, check=False)  # noqa: S603
+# The language server's command is the app developer's own argv list, run without a shell
+src/ardor/lsp/rpc.py: import subprocess  # nosec B404
+src/ardor/lsp/rpc.py: self.proc = subprocess.Popen(  # noqa: S603  the app's own argv, no shell  # nosec B603

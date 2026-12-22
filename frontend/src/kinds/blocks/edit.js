@@ -145,8 +145,9 @@ function blocksLeave(el, ev) {
 function blocksFormat(el, t, b, ev) {
   const key = ev.key.toLowerCase();
   if (!(ev.ctrlKey || ev.metaKey) || ev.altKey || !["b", "i", "u", "e", "k"].includes(key)) return false;
+  if (UI.appKey(ev)) return false; // an app shortcut on the same combination wins; the page handler runs it
   ev.preventDefault();
-  if (key === "k") ev.stopPropagation(); // the link prompt only: not the app's Ctrl+K or the command palette
+  if (key === "k") ev.stopPropagation(); // the link prompt only: not the command palette
   if (BLOCKS_RAW.includes(b.type)) return true;
   if (key === "k") blocksLinkOpen(el, t);
   else blocksApply(el, t, key);

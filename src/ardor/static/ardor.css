@@ -813,6 +813,10 @@
     background: var(--accent);
     color: var(--accent-foreground);
   }
+  .ui-block-actions .ui-menu-item[aria-disabled="true"] {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
 
   /* focus on one block: the breadcrumb back */
   .ui-blocks-crumbs {
@@ -5985,6 +5989,28 @@
   }
 }
 
+/* KeyCapture: the field that records a shortcut; the box, focus ring and Kbd chips come from Input and Kbd. */
+@layer components {
+  .ui-keycapture {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    height: 100%;
+    min-width: 0;
+    color: var(--foreground);
+    outline: 0;
+    cursor: pointer;
+  }
+  .ui-keycapture[aria-disabled="true"] {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+  .ui-keycapture-hint {
+    color: var(--muted-foreground);
+    font-size: 0.875rem;
+  }
+}
+
 /* Field, label, input, switch row, textarea, checkbox and radio. */
 @layer components {
   .ui-field {
@@ -7102,6 +7128,16 @@
     overflow: auto;
     scroll-padding: var(--grid-row) 3rem 2.5rem 3.5rem;
   }
+  .ui-grid-foot {
+    flex: none;
+    border-top: 1px solid var(--border);
+    background: color-mix(in oklab, var(--muted) 50%, transparent);
+    padding: 0.5rem 0.75rem;
+    font-weight: 500;
+  }
+  .ui-grid-foot:empty {
+    display: none;
+  }
   .ui-grid-table {
     width: max-content;
     min-width: 100%;
@@ -7666,6 +7702,20 @@
     flex: none;
     align-items: center;
     gap: 0.5rem;
+  }
+  /* actions_on_hover: seen on hover or focus inside (opacity, so nothing moves); always seen on touch */
+  .ui-item.actions-on-hover > .ui-item-actions {
+    opacity: 0;
+    transition: opacity var(--duration-fast);
+  }
+  .ui-item.actions-on-hover:hover > .ui-item-actions,
+  .ui-item.actions-on-hover:focus-within > .ui-item-actions {
+    opacity: 1;
+  }
+  @media (hover: none) {
+    .ui-item.actions-on-hover > .ui-item-actions {
+      opacity: 1;
+    }
   }
 
   /* Resizable */
@@ -11079,6 +11129,45 @@
   }
   .ui-ws-tab:hover .ui-ws-mark.dirty svg {
     display: block;
+  }
+  /* a running job: a spinner that turns into the x on hover, when there is one */
+  .ui-ws-mark.running {
+    opacity: 1;
+  }
+  .ui-ws-mark.running .ui-spinner-inline {
+    width: 0.75rem;
+    height: 0.75rem;
+  }
+  .ui-ws-mark.running svg,
+  .ui-ws-tab:hover .ui-ws-mark.running:has(svg) .ui-spinner-inline {
+    display: none;
+  }
+  .ui-ws-tab:hover .ui-ws-mark.running svg {
+    display: block;
+  }
+  .ui-ws-new {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    align-self: center;
+    width: 1.25rem;
+    height: 1.25rem;
+    margin: 0 0.25rem;
+    padding: 0;
+    border: 0;
+    border-radius: calc(var(--radius) - 4px);
+    background: transparent;
+    color: var(--muted-foreground);
+    cursor: pointer;
+  }
+  .ui-ws-new:hover {
+    background: var(--accent);
+    color: var(--accent-foreground);
+  }
+  .ui-ws-new:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: -2px;
   }
   .ui-ws-tab.drop-before::before,
   .ui-ws-tab.drop-after::before,

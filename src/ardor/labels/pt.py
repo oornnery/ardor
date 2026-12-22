@@ -359,6 +359,9 @@ PT: dict[str, Label] = {
     # ---- image
     "image.too_large": "Imagem grande demais",
     "image.type_unsupported": "Tipo de imagem não suportado",
+    # ---- keycapture
+    "keycapture.placeholder": "Clique para definir um atalho",
+    "keycapture.recording": "Pressione as teclas...",
     # ---- layout
     "layout.collapse": "Recolher barra lateral",
     "layout.sidebar": "Barra lateral",
@@ -601,6 +604,7 @@ PT: dict[str, Label] = {
     # ---- workspace
     "workspace.empty": "Nenhum documento aberto",
     "workspace.label": "Documentos",
+    "workspace.new_tab": "Nova aba",
     "workspace.split_down": "Dividir para baixo",
     "workspace.split_right": "Dividir à direita",
     "workspace.unsaved": "{title}, alterações não salvas",
