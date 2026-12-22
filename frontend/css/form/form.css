@@ -1,0 +1,91 @@
+/* Color, OTP, Rating and the form column. */
+@layer components {
+  .ui-color-box {
+    width: fit-content;
+    height: 2.25rem;
+    padding: 0.25rem;
+  }
+  .ui-color-input {
+    width: 1.75rem;
+    height: 1.625rem;
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+  }
+  .ui-color-hex {
+    flex: none;
+    width: 4.75rem;
+    height: 100%;
+    font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
+  }
+  .ui-color-input::-webkit-color-swatch-wrapper {
+    padding: 0;
+  }
+  .ui-color-input::-webkit-color-swatch {
+    border: 1px solid var(--border);
+    border-radius: calc(var(--radius) - 4px);
+  }
+  .ui-otp {
+    display: flex;
+    width: fit-content;
+    border-radius: calc(var(--radius) - 2px);
+  }
+  .ui-otp-input {
+    width: 2.25rem;
+    height: 2.25rem;
+    padding: 0;
+    border: 1px solid var(--input);
+    border-radius: 0;
+    background: transparent;
+    color: var(--foreground);
+    font-size: var(--text-base);
+    text-align: center;
+  }
+  .ui-otp-input:not(:first-child) {
+    margin-left: -1px;
+  }
+  .ui-otp-input:first-child {
+    border-radius: calc(var(--radius) - 2px) 0 0 calc(var(--radius) - 2px);
+  }
+  .ui-otp-input:last-child {
+    border-radius: 0 calc(var(--radius) - 2px) calc(var(--radius) - 2px) 0;
+  }
+  .ui-otp-input:focus-visible {
+    position: relative;
+    z-index: 1;
+  }
+  .ui-otp-input:disabled {
+    opacity: 0.5;
+  }
+  .ui-rating {
+    display: inline-flex;
+    gap: 0.125rem;
+  }
+  .ui-rating-star {
+    display: inline-flex;
+    padding: 0.125rem;
+    border: 0;
+    border-radius: calc(var(--radius) - 4px);
+    background: none;
+    color: color-mix(in oklab, var(--muted-foreground) 50%, transparent);
+    cursor: pointer;
+  }
+  .ui-rating-star.filled {
+    color: var(--warning);
+  }
+  .ui-rating-star.filled > svg {
+    fill: currentColor;
+  }
+  .ui-rating-star:disabled {
+    cursor: not-allowed;
+    opacity: 0.6;
+  }
+  .ui-form {
+    display: flex;
+    flex-direction: column;
+    gap: var(--gap, 0.75rem);
+    min-width: 0;
+  }
+}

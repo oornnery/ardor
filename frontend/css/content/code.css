@@ -1,0 +1,126 @@
+/* Link, Kbd and Code. */
+@layer components {
+  /* Link, Kbd, Code */
+  .ui-link {
+    border-radius: 2px;
+    color: var(--primary);
+    text-decoration: underline;
+    text-underline-offset: 4px;
+    cursor: pointer;
+  }
+  .ui-link:hover {
+    opacity: 0.8;
+  }
+  .ui-kbd {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.25rem;
+    min-width: 1.25rem;
+    height: 1.25rem;
+    padding: 0 0.25rem;
+    border-radius: calc(var(--radius) - 6px);
+    background: var(--muted);
+    color: var(--muted-foreground);
+    font-family: inherit;
+    font-size: var(--text-xs);
+    font-weight: 500;
+  }
+  .ui-kbd-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.125rem;
+  }
+  .ui-kbd-plus {
+    color: var(--muted-foreground);
+    font-size: var(--text-xs);
+    opacity: 0.7;
+  }
+  .ui-code-block {
+    position: relative;
+  }
+  .ui-code {
+    margin: 0;
+    padding: 0.75rem 1rem;
+    overflow: auto;
+    border: 1px solid var(--border);
+    border-radius: calc(var(--radius) - 2px);
+    background: var(--muted);
+    color: var(--foreground);
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    line-height: 1.6;
+  }
+  .ui-code code {
+    font: inherit;
+    white-space: pre;
+  }
+  /* a header row over the code holds the language and the copy button, so the text never runs under them */
+  .ui-code-block > .ui-code {
+    padding-top: 2.5rem;
+  }
+  .ui-code-lang {
+    position: absolute;
+    top: 0.375rem;
+    left: 1rem;
+    color: var(--muted-foreground);
+    font: var(--text-xs) / 1.75rem var(--font-mono); /* the copy button's height, so both sit on the same line */
+  }
+  .ui-code-copy {
+    position: absolute;
+    top: 0.375rem;
+    right: 0.375rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.75rem;
+    height: 1.75rem;
+    border: 0;
+    border-radius: calc(var(--radius) - 4px);
+    background: transparent;
+    color: var(--muted-foreground);
+    cursor: pointer;
+  }
+  .ui-code-copy:hover {
+    background: var(--accent);
+    color: var(--accent-foreground);
+  }
+  .ui-code-copy:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 1px;
+  }
+  /* highlight colors: the theme token with 20% of the text, which gives AA (5.4:1 or more) in light and dark, over
+     --muted and --card; the comment uses --muted-foreground, which already passes */
+  .ui-code .tk-c {
+    color: var(--muted-foreground);
+    font-style: italic;
+  }
+  .ui-code .tk-s {
+    color: color-mix(in oklab, var(--success) 80%, var(--foreground));
+  }
+  .ui-code .tk-n {
+    color: color-mix(in oklab, var(--warning) 80%, var(--foreground));
+  }
+  .ui-code .tk-k {
+    color: color-mix(in oklab, color-mix(in oklab, var(--info) 55%, var(--destructive)) 80%, var(--foreground));
+    font-weight: 600;
+  }
+  .ui-code :is(.tk-f, .tk-d) {
+    color: color-mix(in oklab, var(--info) 80%, var(--foreground));
+  }
+  .ui-code .tk-a {
+    color: color-mix(in oklab, color-mix(in oklab, var(--success) 50%, var(--info)) 80%, var(--foreground));
+  }
+  .ui-code .tk-d {
+    font-style: italic;
+  }
+  .ui-code :is(.tk-b, .tk-t) {
+    color: color-mix(in oklab, var(--destructive) 80%, var(--foreground));
+  }
+  .ui-code .tk-i {
+    color: var(--foreground);
+  }
+  .ui-code .tk-p {
+    color: var(--muted-foreground);
+  }
+}
