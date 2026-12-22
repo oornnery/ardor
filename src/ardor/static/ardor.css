@@ -7681,6 +7681,20 @@
     align-items: center;
     gap: 0.5rem;
   }
+  /* actions_on_hover: seen on hover or focus inside (opacity, so nothing moves); always seen on touch */
+  .ui-item.actions-on-hover > .ui-item-actions {
+    opacity: 0;
+    transition: opacity var(--duration-fast);
+  }
+  .ui-item.actions-on-hover:hover > .ui-item-actions,
+  .ui-item.actions-on-hover:focus-within > .ui-item-actions {
+    opacity: 1;
+  }
+  @media (hover: none) {
+    .ui-item.actions-on-hover > .ui-item-actions {
+      opacity: 1;
+    }
+  }
 
   /* Resizable */
   .ui-resizable {
@@ -11093,6 +11107,45 @@
   }
   .ui-ws-tab:hover .ui-ws-mark.dirty svg {
     display: block;
+  }
+  /* a running job: a spinner that turns into the x on hover, when there is one */
+  .ui-ws-mark.running {
+    opacity: 1;
+  }
+  .ui-ws-mark.running .ui-spinner-inline {
+    width: 0.75rem;
+    height: 0.75rem;
+  }
+  .ui-ws-mark.running svg,
+  .ui-ws-tab:hover .ui-ws-mark.running:has(svg) .ui-spinner-inline {
+    display: none;
+  }
+  .ui-ws-tab:hover .ui-ws-mark.running svg {
+    display: block;
+  }
+  .ui-ws-new {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    align-self: center;
+    width: 1.25rem;
+    height: 1.25rem;
+    margin: 0 0.25rem;
+    padding: 0;
+    border: 0;
+    border-radius: calc(var(--radius) - 4px);
+    background: transparent;
+    color: var(--muted-foreground);
+    cursor: pointer;
+  }
+  .ui-ws-new:hover {
+    background: var(--accent);
+    color: var(--accent-foreground);
+  }
+  .ui-ws-new:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: -2px;
   }
   .ui-ws-tab.drop-before::before,
   .ui-ws-tab.drop-after::before,

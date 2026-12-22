@@ -597,6 +597,7 @@ LABELS = {
     # ---- workspace
     "workspace.empty": "No open documents",
     "workspace.label": "Documents",
+    "workspace.new_tab": "New tab",
     "workspace.split_down": "Split down",
     "workspace.split_right": "Split right",
     "workspace.unsaved": "{title}, unsaved changes",

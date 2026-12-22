@@ -28,13 +28,15 @@ type Handler = Callable[..., Any]
 @dataclass(frozen=True, slots=True)
 class WorkspaceTab:
     """Describes a document for `Workspace`: unique `id`, `title`, an optional Lucide `icon`, a `dirty` dot for
-    unsaved changes and whether the tab can be closed. `keep_alive` overrides the workspace's: True keeps the
+    unsaved changes, `running` for a spinner (a job in the tab; it takes the place of the dirty dot and wins over
+    it) and whether the tab can be closed. `keep_alive` overrides the workspace's: True keeps the
     document mounted, hidden, while its tab is not the active one; None follows `Workspace(keep_alive=...)`."""
 
     id: str
     title: str
     icon: str | None = None
     dirty: bool = False
+    running: bool = False
     closable: bool = True
     keep_alive: bool | None = None
 
@@ -44,6 +46,8 @@ class WorkspaceTab:
             out["icon"] = icon_svg(self.icon)
         if self.dirty:
             out["dirty"] = True
+        if self.running:
+            out["running"] = True
         if not self.closable:
             out["closable"] = False
         return out
@@ -77,6 +81,7 @@ class _Build(NamedTuple):
     label: str
     keep: bool
     on_split: Callable[[Resizable, tuple[int, ...]], None] | None  # None: read-only
+    new_label: str | None = None  # the "+" button of each tab strip; None: no button
 
 
 def _pane_docs(pane: WorkspacePane, ctx: _Build) -> list[Node]:
@@ -104,6 +109,8 @@ def _build(node: WorkspaceNode, path: tuple[int, ...], ctx: _Build) -> Node:
             active=node.active,
             editable=True if ctx.on_split else None,
             label=ctx.label,
+            new_label=ctx.new_label,
+            new_icon=icon_svg("plus") if ctx.new_label else None,
         )
     box = Resizable(
         *(_build(child, (*path, i), ctx) for i, child in enumerate(node.children)),
@@ -150,6 +157,8 @@ class Workspace(Node):
     mounted again (the tree diff matches children of the same parent only); closing a tab unmounts it.
     Without `on_change` the workspace is read-only. Keyboard on a tab: arrows, Home and End move between tabs,
     Delete or Ctrl+W closes, Ctrl+Tab and Ctrl+Shift+Tab cycle the tabs of the pane.
+    `on_new(state, pane)` draws a "+" button after the last tab of each pane; `pane` is the number of the pane in
+    reading order, as `open_doc(layout, doc_id, pane)` takes it. Without it there is no button.
     `open_doc`, `close_doc` and `split` give the new layout for buttons and menus of your own.
     `variant="flush"` drops the border and the radius (default "card"); `tab_height=` (px, or a CSS length like
     `"2rem"`) sets the tab strip's height, 2.25rem by default.
@@ -163,6 +172,7 @@ class Workspace(Node):
         *children: Any,
         tabs: Iterable[WorkspaceTab] = (),
         on_change: Handler | None = None,
+        on_new: Handler | None = None,
         empty: str | None = None,
         label: str | None = None,
         keep_alive: bool = False,
@@ -182,7 +192,14 @@ class Workspace(Node):
         pinned = {doc for pane in layout.panes for doc in pane.tabs if not meta[doc].closable}
 
         label, empty = pick(label, "workspace.label"), pick(empty, "workspace.empty")
-        ctx = _Build(docs, meta, label, keep_alive, _on_split(on_change, layout, meta) if on_change else None)
+        ctx = _Build(
+            docs,
+            meta,
+            label,
+            keep_alive,
+            _on_split(on_change, layout, meta) if on_change else None,
+            pick(None, "workspace.new_tab") if on_new else None,
+        )
         super().__init__(
             *([_build(layout.root, (), ctx)] if layout.root is not None else []),
             layout={"root": to_wire(layout.root)},
@@ -201,3 +218,12 @@ class Workspace(Node):
                 return check_layout(new, meta)
 
             self.on("change", _spread(on_change), clean=changed)
+        if on_new is not None:
+            count = len(layout.panes)
+
+            def new_pane(data: Any) -> int:
+                if type(data) is not int or not 0 <= data < count:
+                    raise ValueError("Workspace: invalid pane")
+                return data
+
+            self.on("new", on_new, clean=new_pane)

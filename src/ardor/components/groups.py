@@ -171,7 +171,8 @@ class Item(Node):
 
     `inset=True` pads the row on the left by the width of an `icon` or `media` (as shadcn's `inset` on menu items), so
     the text of a row with none lines up with the text of rows that have one. `variant="flush"` drops the side padding
-    and the radius, for rows that fill a panel edge to edge.
+    and the radius, for rows that fill a panel edge to edge. `actions_on_hover=True` shows the actions only while the
+    row is hovered or has focus inside (always on touch screens).
     """
 
     kind = "item"
@@ -187,14 +188,17 @@ class Item(Node):
         variant: Literal["default", "outline", "muted", "flush"] = "default",
         size: Literal["default", "sm"] = "default",
         inset: bool = False,
+        actions_on_hover: bool = False,
         on_click: Handler | None = None,
         value: Any = UNSET,
         **props: Any,
     ) -> None:
         if variant not in ("default", "outline", "muted", "flush") or size not in ("default", "sm"):
             raise ValueError(f"Item: invalid variant {variant!r} or size {size!r}")
-        if not isinstance(inset, bool):
-            raise ValueError(f"Item: inset must be True or False, got {inset!r}")
+        if not isinstance(inset, bool) or not isinstance(actions_on_hover, bool):
+            raise ValueError(
+                f"Item: inset and actions_on_hover must be True or False, got {inset!r}, {actions_on_hover!r}"
+            )
         parts: list[Any] = list(children)
         if icon:
             parts.append(ItemMedia(Icon(icon), variant="icon"))
@@ -207,7 +211,9 @@ class Item(Node):
         acts = [actions] if isinstance(actions, Node) else list(actions)
         if acts:
             parts.append(ItemActions(*acts))
-        super().__init__(*parts, variant=variant, size=size, inset=inset or None, **props)
+        super().__init__(
+            *parts, variant=variant, size=size, inset=inset or None, actions_on_hover=actions_on_hover or None, **props
+        )
         self.on("click", on_click, value)
 
 

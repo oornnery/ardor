@@ -601,6 +601,7 @@ PT: dict[str, Label] = {
     # ---- workspace
     "workspace.empty": "Nenhum documento aberto",
     "workspace.label": "Documentos",
+    "workspace.new_tab": "Nova aba",
     "workspace.split_down": "Dividir para baixo",
     "workspace.split_right": "Dividir à direita",
     "workspace.unsaved": "{title}, alterações não salvas",

@@ -273,6 +273,20 @@
     align-items: center;
     gap: 0.5rem;
   }
+  /* actions_on_hover: seen on hover or focus inside (opacity, so nothing moves); always seen on touch */
+  .ui-item.actions-on-hover > .ui-item-actions {
+    opacity: 0;
+    transition: opacity var(--duration-fast);
+  }
+  .ui-item.actions-on-hover:hover > .ui-item-actions,
+  .ui-item.actions-on-hover:focus-within > .ui-item-actions {
+    opacity: 1;
+  }
+  @media (hover: none) {
+    .ui-item.actions-on-hover > .ui-item-actions {
+      opacity: 1;
+    }
+  }
 
   /* Resizable */
   .ui-resizable {
