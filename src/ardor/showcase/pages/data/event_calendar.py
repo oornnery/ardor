@@ -70,6 +70,7 @@ def event_calendar(s):
             "view": "`month` or `week`, the one it starts in.",
             "day": "The day it starts on (default today).",
             "first_day": "0 starts the week on Sunday, 1 on Monday.",
+            "today": 'The day "today" is, a `datetime.date` (default: the browser clock).',
             "max_events": "Events a month day shows before `+N more`, which opens a popover with all of them.",
             "on_move": "Handler `(state, move)`: an `EventMove` (`event`, `start`); `move.apply(events)` writes it.",
             "on_open": "Handler `(state, event)` for a click or Enter on an event.",

@@ -52,7 +52,7 @@ function blocksPickItems(p, kind, query) {
   const items = shown.map((i) => ({
     key: i.name,
     label: kind === "page" ? i.description || i.name : `@${i.name}`,
-    hint: kind === "page" ? (i.description ? i.name : "") : i.description || "",
+    hint: kind === "page" ? "" : i.description || "", // the id of a page is an internal key: never shown
     path: i.path,
     icon: i.icon,
     glyph: kind === "page" ? "↗" : "@",

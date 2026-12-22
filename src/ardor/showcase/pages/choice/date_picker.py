@@ -56,6 +56,7 @@ def date_picker(s):
             "max": "Last accepted date.",
             "mode": '`"single"` (default) or `"range"`.',
             "first_day": "First day of the week: 0 Sunday (default), 1 Monday.",
+            "today": 'The day "today" is, a `datetime.date` (default: the browser clock).',
             "label": "Label above the field.",
             "description": "Hint below.",
             "error": "Error message.",

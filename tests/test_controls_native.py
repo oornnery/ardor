@@ -48,9 +48,17 @@ def test_a_nav_row_action_fits_the_sidebar_shows_on_focus_and_runs():
     run("row-action")
 
 
+def test_a_nav_row_with_an_action_is_as_wide_as_a_plain_nav_item():
+    run("row-action-width")
+
+
 def test_a_number_field_shows_the_clamp_python_stored_even_when_the_state_did_not_change():
     run("number-clamp")
 
 
 def test_a_grid_that_cannot_be_edited_keeps_the_normal_text_colour():
     run("grid-text-color")
+
+
+def test_a_flush_item_has_no_side_padding():
+    run("item-flush")

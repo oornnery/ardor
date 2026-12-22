@@ -214,7 +214,8 @@ class App[S: State]:
         self.css = [_load(c, self.base) for c in css]
         self.js = [_load(j, self.base) for j in js]
         self.menu = tuple(menu)
-        self.keys = _menu_keys(self.menu) | {_normalize_key(k): h for k, h in (keys or {}).items()}
+        self.menu_keys = _menu_keys(self.menu)
+        self.keys = self.menu_keys | _keymap(keys or {})
         self.on_start = on_start
         self.on_close = on_close  # runs when the window closes (native), when the server stops (web) and in the Tester;
         # the handler calls `keep_open()` to keep the window open (native)
@@ -360,6 +361,13 @@ def _parse_args() -> argparse.Namespace:
 
 _KEY_ORDER = ("ctrl", "alt", "shift", "meta")
 _KEY_ALIASES = {"cmd": "meta", "command": "meta", "super": "meta", "win": "meta", "control": "ctrl", "option": "alt"}
+
+
+def _keymap(keys: Mapping[str, Handler]) -> dict[str, Handler]:
+    """`App(keys=)` and `set_keys`: shortcut text → handler, with the shortcut in the form the page sends."""
+    if not all(isinstance(k, str) and k.strip() and callable(h) for k, h in keys.items()):
+        raise ValueError('keys: a mapping of "Ctrl+K" shortcuts to handlers')
+    return {_normalize_key(k): h for k, h in keys.items()}
 
 
 def _normalize_key(combo: str) -> str:

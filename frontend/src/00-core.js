@@ -404,6 +404,9 @@ const ops = {
     }
   },
   theme: (mode) => UI.setTheme(mode),
+  keys: (keys) => {
+    UI.keys = new Set(keys);
+  },
   title: (text) => {
     document.title = text;
   },

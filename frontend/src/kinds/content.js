@@ -308,6 +308,7 @@ function progressLabel(el, p) {
   const bar = el._bar || el;
   if (p.label) bar.setAttribute("aria-label", p.label);
   else bar.removeAttribute("aria-label");
+  if (el._label) el._label.textContent = p.label || "";
 }
 
 function syncProgress(box, p) {
@@ -329,12 +330,12 @@ UI.kind("progress", {
   create(node) {
     const el = UI.h("progress", "ui-progress");
     syncProgress(el, node.p);
-    if (!node.p.show_value) return el;
+    if (!node.p.show_value && !node.p.show_label) return el;
     const wrap = UI.h("div", "ui-progress-wrap");
-    const value = UI.h("span", "ui-progress-value");
-    wrap.append(el, value);
     wrap._bar = el;
-    wrap._value = value;
+    if (node.p.show_label) wrap.append((wrap._label = UI.h("span", "ui-progress-label")));
+    wrap.append(el);
+    if (node.p.show_value) wrap.append((wrap._value = UI.h("span", "ui-progress-value")));
     syncProgress(wrap, node.p);
     return wrap;
   },

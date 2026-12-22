@@ -78,8 +78,8 @@ def test_row_action_gets_the_row():
 
 
 def test_requires_table_state():
-    with pytest.raises(RuntimeError):  # the view does not mount
-        assert Tester(App(Dash(), lambda s: DataTable(s.rows, COLUMNS, state=Dash.last))).tree
+    t = Tester(App(Dash(), lambda s: DataTable(s.rows, COLUMNS, state=Dash.last)))
+    assert t.tree.kind == "alert"  # the view fails: the window shows the error, not a table
 
 
 def test_bad_format_name():

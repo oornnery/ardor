@@ -231,6 +231,12 @@ class Tester[S: State]:
     def dialogs(self) -> list[dict[str, Any]]:
         return [p[1] for p in self.patches if p[0] == "dialog"]
 
+    def click_toast_action(self) -> None:
+        """Click the button of the last toast that has one (`toast(..., action=)`)."""
+        toast = next(p[1] for p in reversed(self.patches) if p[0] == "toast" and "action" in p[1])
+        self.session.event(toast["id"], "done", None, self.name)
+        self.settle(EVENT_TASKS_S)
+
     def find(self, target: str | int) -> Node:
         """The node with this `key=`, or the first whose text (or label) is exactly this."""
         nodes = list(iter_nodes(self.tree))

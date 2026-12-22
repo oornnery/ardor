@@ -213,7 +213,7 @@ UI.kind("input", {
   leaf: true,
   create(node) {
     const p = node.p;
-    const box = UI.h("div", "ui-input");
+    const box = UI.h("div", `ui-input${p.size ? ` ${p.size}` : ""}`);
     const input = UI.h("input", "ui-input-control");
     input.type = p.type || "text";
     input.value = p.value ?? "";

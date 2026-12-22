@@ -58,6 +58,7 @@ UI.kind("block_editor", {
   },
   receive(el, name, data) {
     if (name === "link") UI.blocksMenu.blocksLinkMade(el, data);
+    else if (name === "goto") UI.blocksFocus.blocksGoto(el, data);
   },
   removed(el) {
     document.removeEventListener("selectionchange", el._onSel);

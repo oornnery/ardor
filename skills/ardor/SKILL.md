@@ -56,7 +56,7 @@ if __name__ == "__main__":
   (`Field`), or a plain value plus `on_change=`.
 - **Effects**, only inside a handler: `toast`, `confirm`, `prompt`, `alert`,
   `background`, `every`, `copy`, `focus`, `scroll_to`, `navigate`, `open_file`,
-  `save_file`, `pick_folder`, `open_url`, `export_page`, `set_theme`, `open_window`,
+  `save_file`, `pick_folder`, `open_url`, `export_page`, `set_keys`, `block_goto`, `set_theme`, `open_window`,
   `window`, `quit_app`.
 - **Pages**: `App(state, pages={"home": home, ...}, layout=shell)`; the shell
   yields `Sidebar` with `NavItem("Home", to="home")` and `Outlet()`.

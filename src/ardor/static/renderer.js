@@ -406,6 +406,9 @@ const ops = {
     }
   },
   theme: (mode) => UI.setTheme(mode),
+  keys: (keys) => {
+    UI.keys = new Set(keys);
+  },
   title: (text) => {
     document.title = text;
   },
@@ -825,7 +828,8 @@ function dismiss(toast) {
   if (toast.dataset.state !== "closed") UI.exit(toast, () => toast.remove());
 }
 
-UI.toast = ({ text, tone = "default", description, duration = 4 }) => {
+/** `action` is the label of a button that answers Python with the `done` event of the job `id`, and closes the toast. */
+UI.toast = ({ text, tone = "default", description, duration = 4, action, id }) => {
   let region = document.getElementById("ui-toasts");
   if (!region) {
     region = UI.h("section", "ui-toasts");
@@ -840,6 +844,15 @@ UI.toast = ({ text, tone = "default", description, duration = 4 }) => {
   if (UI.ICONS[tone]) toast.append(UI.glyph("span", "ui-toast-icon", tone));
   toast.append(UI.h("div", "ui-toast-title", text));
   if (description) toast.append(UI.h("div", "ui-toast-description", description));
+  if (action) {
+    const run = UI.h("button", "ui-button primary sm ui-toast-action", action);
+    run.type = "button";
+    run.addEventListener("click", () => {
+      UI.transport.event(id, "done", null);
+      dismiss(toast);
+    });
+    toast.append(run);
+  }
   const close = UI.glyph("button", "ui-toast-close", "x", 14);
   close.type = "button";
   close.setAttribute("aria-label", UI.t("toast.close"));
@@ -2372,8 +2385,23 @@ function blocksRootCheck(el) {
   }
 }
 
+/** `block_goto`: shows block `id` (leaves a focus root that hides it, opens the toggles above it), scrolls and focuses. */
+function blocksGoto(el, id) {
+  if (typeof id !== "string" || blocksFind(el, id) < 0) return;
+  const chain = blocksChain(el, id);
+  if (el._root && !chain.some((b) => b.id === el._root)) blocksSetRoot(el, "");
+  const closed = chain.slice(0, -1).filter((b) => b.type === "toggle" && !b.open);
+  for (const b of closed) b.open = true;
+  if (closed.length) {
+    blocksSync(el);
+    blocksCommit(el, true);
+  }
+  el._doms.get(id)?.scrollIntoView({ block: "center" });
+  blocksFocus(el, id, 0);
+}
+
 // used by other files: Biome looks at one file at a time and would flag them as unused
-UI.blocksFocus = { blocksShown, blocksCrumbs, blocksSetRoot, blocksRootCheck };
+UI.blocksFocus = { blocksShown, blocksCrumbs, blocksSetRoot, blocksRootCheck, blocksGoto };
 
 // ---- src/kinds/blocks/inline.js
 // BlockEditor, inline text: the line markdown a block holds <-> DOM nodes, the marks (bold, italic, strike, underline,
@@ -2996,7 +3024,7 @@ function blocksPickItems(p, kind, query) {
   const items = shown.map((i) => ({
     key: i.name,
     label: kind === "page" ? i.description || i.name : `@${i.name}`,
-    hint: kind === "page" ? (i.description ? i.name : "") : i.description || "",
+    hint: kind === "page" ? "" : i.description || "", // the id of a page is an internal key: never shown
     path: i.path,
     icon: i.icon,
     glyph: kind === "page" ? "↗" : "@",
@@ -4725,6 +4753,7 @@ UI.kind("block_editor", {
   },
   receive(el, name, data) {
     if (name === "link") UI.blocksMenu.blocksLinkMade(el, data);
+    else if (name === "goto") UI.blocksFocus.blocksGoto(el, data);
   },
   removed(el) {
     document.removeEventListener("selectionchange", el._onSel);
@@ -5259,6 +5288,9 @@ function calParse(iso) {
   return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : null;
 }
 
+/** The day "today" is: the app's `today=` (ISO), else the browser clock. */
+const calNow = (iso) => calParse(iso) || new Date();
+
 function calAddDays(d, n) {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
 }
@@ -5330,17 +5362,18 @@ function calSyncCaption(st, month, year) {
 }
 
 /** Builds the calendar. `onPick(value)` receives the day (or `[start, end]`); `el._cal` swaps value, options and focus. */
-function buildCalendar({ value, min, max, disabled, mode, first_day: first, onPick }) {
+function buildCalendar({ value, min, max, disabled, mode, first_day: first, today: now, onPick }) {
   const st = {
     min: min || "",
     max: max || "",
     disabled: !!disabled,
     range: mode === "range",
     first: first ?? 0,
+    now,
     pending: "",
   };
   st.value = calValue(value, st.range);
-  st.focus = calParse(st.range ? st.value[0] : st.value) || new Date();
+  st.focus = calParse(st.range ? st.value[0] : st.value) || calNow(st.now);
   const el = UI.h("div", "ui-calendar");
   const head = UI.h("div", "ui-calendar-head");
   const prev = UI.glyph("button", "ui-calendar-nav", "left");
@@ -5400,7 +5433,7 @@ function buildCalendar({ value, min, max, disabled, mode, first_day: first, onPi
   prev.addEventListener("click", () => move(calAddMonths(st.focus, -1)));
   next.addEventListener("click", () => move(calAddMonths(st.focus, 1)));
   today.addEventListener("click", () => {
-    const now = new Date();
+    const now = calNow(st.now);
     if (outOfRange(calIso(now))) move(now);
     else pick(now);
   });
@@ -5415,7 +5448,14 @@ function buildCalendar({ value, min, max, disabled, mode, first_day: first, onPi
     setOptions(p) {
       const range = p.mode === "range";
       if (range !== st.range) st.value = calValue(st.value, range);
-      Object.assign(st, { min: p.min || "", max: p.max || "", disabled: !!p.disabled, range, first: p.first_day ?? 0 });
+      Object.assign(st, {
+        min: p.min || "",
+        max: p.max || "",
+        disabled: !!p.disabled,
+        range,
+        first: p.first_day ?? 0,
+        now: p.today,
+      });
       render();
     },
     focus: focusDay,
@@ -5447,7 +5487,7 @@ function calMarks(iso, st) {
 
 function calBody(first, st, outOfRange, pick) {
   const tbody = UI.h("tbody");
-  const today = calIso(new Date());
+  const today = calIso(calNow(st.now));
   const focus = calIso(st.focus);
   const lead = calOffset(first, st.first);
   const start = calAddDays(first, -lead);
@@ -5517,7 +5557,7 @@ UI.kind("calendar", {
   },
   update(el, prop, _value, node) {
     if (prop === "value") el._cal.set(node.p.value);
-    else if (["min", "max", "disabled", "mode", "first_day"].includes(prop)) el._cal.setOptions(node.p);
+    else if (["min", "max", "disabled", "mode", "first_day", "today"].includes(prop)) el._cal.setOptions(node.p);
     else return false;
     return true;
   },
@@ -5648,7 +5688,7 @@ UI.kind("datepicker", {
     const dp = el._dp;
     if (["value", "placeholder", "mode"].includes(prop)) datepickerSync(dp, p);
     if (prop === "mode") dp.box.classList.toggle("range", p.mode === "range");
-    if (["min", "max", "mode", "first_day"].includes(prop)) dp.cal._cal.setOptions({ ...p, disabled: false });
+    if (["min", "max", "mode", "first_day", "today"].includes(prop)) dp.cal._cal.setOptions({ ...p, disabled: false });
     else if (prop === "disabled") dp.input.disabled = dp.trigger.disabled = !!p.disabled;
     else if (prop === "error" || prop === "description" || prop === "description_html") UI.fieldHelp(el, p);
     else if (!["value", "placeholder", "label"].includes(prop)) return false;
@@ -7836,6 +7876,7 @@ function progressLabel(el, p) {
   const bar = el._bar || el;
   if (p.label) bar.setAttribute("aria-label", p.label);
   else bar.removeAttribute("aria-label");
+  if (el._label) el._label.textContent = p.label || "";
 }
 
 function syncProgress(box, p) {
@@ -7857,12 +7898,12 @@ UI.kind("progress", {
   create(node) {
     const el = UI.h("progress", "ui-progress");
     syncProgress(el, node.p);
-    if (!node.p.show_value) return el;
+    if (!node.p.show_value && !node.p.show_label) return el;
     const wrap = UI.h("div", "ui-progress-wrap");
-    const value = UI.h("span", "ui-progress-value");
-    wrap.append(el, value);
     wrap._bar = el;
-    wrap._value = value;
+    if (node.p.show_label) wrap.append((wrap._label = UI.h("span", "ui-progress-label")));
+    wrap.append(el);
+    if (node.p.show_value) wrap.append((wrap._value = UI.h("span", "ui-progress-value")));
     syncProgress(wrap, node.p);
     return wrap;
   },
@@ -10109,7 +10150,7 @@ function evcCell(el, date, evs) {
     `${EVC_LONG(date)}${evs.length ? `, ${UI.t("calendar.events", { count: evs.length })}` : ""}`,
   );
   const num = UI.h("span", "ui-evcal-num", date.getDate() === 1 ? EVC_SHORT(date) : String(date.getDate()));
-  if (iso === calIso(new Date())) {
+  if (iso === calIso(calNow(p.today))) {
     num.classList.add("today");
     cell.setAttribute("aria-current", "date");
   }
@@ -10251,7 +10292,7 @@ function evcHead(el) {
   next.addEventListener("click", () => evcNav(el, 1));
   const today = UI.h("button", "ui-button outline sm", UI.t("calendar.today"));
   today.type = "button";
-  today.addEventListener("click", () => evcGo(el, new Date()));
+  today.addEventListener("click", () => evcGo(el, calNow(el._node.p.today)));
   el._title = UI.h("h2", "ui-evcal-heading");
   el._title.setAttribute("aria-live", "polite");
   const views = UI.h("div", "ui-evcal-views");
@@ -10286,7 +10327,7 @@ UI.kind("eventcalendar", {
       events: p.events,
       view: p.view,
       first: p.first_day ?? 0,
-      focus: (p.day && calParse(p.day)) || new Date(),
+      focus: calParse(p.day) || calNow(p.today),
       byDay: new Map(),
     };
     el._body = UI.h("div", "ui-evcal-grid");
@@ -10314,7 +10355,7 @@ UI.kind("eventcalendar", {
     } else if (prop === "view") st.view = value;
     else if (prop === "day") st.focus = (value && calParse(value)) || st.focus;
     else if (prop === "first_day") st.first = value ?? 0;
-    else if (!["max_events", "movable", "openable", "creatable", "label"].includes(prop)) return false;
+    else if (!["max_events", "movable", "openable", "creatable", "label", "today"].includes(prop)) return false;
     el._body.setAttribute("aria-label", node.p.label || UI.t("calendar.label"));
     evcRender(el);
     return true;
@@ -11807,7 +11848,7 @@ const INPUT_DEBOUNCE_MS = 0; // Number sends on every key
 
 /** Wraps an input with the `.ui-input` box and the label/help of `UI.field`. */
 function formBox(node, control, extra = "") {
-  const box = UI.h("div", `ui-input${extra ? ` ${extra}` : ""}`);
+  const box = UI.h("div", `ui-input${extra ? ` ${extra}` : ""}${node.p.size ? ` ${node.p.size}` : ""}`);
   box.append(control);
   const wrap = UI.field(node, control);
   wrap.replaceChild(box, control);
@@ -12209,7 +12250,7 @@ UI.kind("input", {
   leaf: true,
   create(node) {
     const p = node.p;
-    const box = UI.h("div", "ui-input");
+    const box = UI.h("div", `ui-input${p.size ? ` ${p.size}` : ""}`);
     const input = UI.h("input", "ui-input-control");
     input.type = p.type || "text";
     input.value = p.value ?? "";

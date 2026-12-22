@@ -57,5 +57,6 @@ def row_page(s):
             "justify": "Distribution on the main axis: `start`, `center`, `end`, `between`, `around`, `evenly`.",
             "grow": "Takes the free space of the parent.",
             "pad": "Inner padding, on the same scale as `gap`.",
+            "max_width": 'The most it grows: px (a number) or a CSS length (`"45rem"`).',
         },
     )

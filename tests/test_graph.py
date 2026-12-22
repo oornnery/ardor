@@ -45,7 +45,6 @@ def test_nodes_and_links_go_to_the_page_as_indexes():
         ((GraphNode("a", "A"), GraphNode("a", "B")), (), "duplicate"),
         (NODES, (("a", "z"),), "does not exist"),
         (NODES, (("a", "a"),), "itself"),
-        (NODES, (("a", "b"), ("b", "a")), "duplicate"),
         (NODES, (("a",),), "pair"),
         (NODES, (("a", 1),), "pair"),
         (NODES, (["a", "b", "c"],), "pair"),

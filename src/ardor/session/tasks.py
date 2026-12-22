@@ -26,6 +26,12 @@ class Tasks:
         for screen in list(self.screens.values()):
             screen.transport.send({"op": "patch", "patches": [["theme", mode]]})
 
+    def set_keys(self: Session, keys: dict[str, Callable[..., Any]]) -> None:
+        """New `keys=` shortcuts (the menu's stay) for all windows."""
+        self.keys = self.app.menu_keys | keys
+        for screen in list(self.screens.values()):
+            screen.transport.send({"op": "patch", "patches": [["keys", sorted(self.keys)]]})
+
     def set_locale(self: Session, locale: Locale, labels: Mapping[str, Label] | None = None) -> None:
         """A new locale applies to all windows: the views run again and each page mounts anew."""
         self.l10n = L10n.build(locale, self.app.labels if labels is None else check_keys(labels))

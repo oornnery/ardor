@@ -6,7 +6,7 @@ const INPUT_DEBOUNCE_MS = 0; // Number sends on every key
 
 /** Wraps an input with the `.ui-input` box and the label/help of `UI.field`. */
 function formBox(node, control, extra = "") {
-  const box = UI.h("div", `ui-input${extra ? ` ${extra}` : ""}`);
+  const box = UI.h("div", `ui-input${extra ? ` ${extra}` : ""}${node.p.size ? ` ${node.p.size}` : ""}`);
   box.append(control);
   const wrap = UI.field(node, control);
   wrap.replaceChild(box, control);

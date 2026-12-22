@@ -10,6 +10,7 @@ from typing import Any, Literal, NamedTuple, get_args
 
 from ..l10n import current, pick
 from ..tree import Node
+from ._validate import _today
 from .content import Tone
 
 type Handler = Callable[..., Any]
@@ -100,7 +101,8 @@ class EventCalendar(Node):
 
     `EventCalendar(s.events, on_move=Plan.move, on_open=Plan.open, on_create=Plan.create)`: `events` is a tuple of
     `CalendarEvent(id, title, start, end=None, color=None)`. The previous, next, Today and Month/Week buttons work in
-    the page; `view` is the one it starts in and `day` the day it starts on (default today). A day with more than
+    the page; `view` is the one it starts in and `day` the day it starts on (default today). `today=` fixes the
+    day "today" is (default: the browser clock). A day with more than
     `max_events` shows "+N more", which opens the whole day.
 
     `on_move(state, move)` receives an `EventMove` (`event`, `start`) after an event is dragged to another day (or
@@ -121,6 +123,7 @@ class EventCalendar(Node):
         view: Literal["month", "week"] = "month",
         day: date | None = None,
         first_day: int | None = None,
+        today: date | None = None,
         max_events: int = 3,
         on_move: Handler | None = None,
         on_open: Handler | None = None,
@@ -141,6 +144,7 @@ class EventCalendar(Node):
             view=view,
             day=day.isoformat() if day else None,
             first_day=first_day or None,
+            today=_today(today),
             max_events=max_events,
             movable=True if on_move else None,
             openable=True if on_open else None,

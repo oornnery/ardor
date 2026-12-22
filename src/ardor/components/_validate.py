@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 import re
 from collections.abc import Callable, Iterable
-from datetime import date
+from datetime import date, datetime
 from typing import Any
 
 from ..icons import icon_svg
@@ -79,6 +79,13 @@ def _clean_choices(data: Any, values: list[Any]) -> tuple[Any, ...]:
         if not any(_same(value, seen) for seen in out):
             out.append(value)
     return tuple(out)
+
+
+def _today(today: date | None) -> str | None:
+    """The day a component takes as today (ISO), checked; `None` leaves it to the browser clock."""
+    if today is not None and (isinstance(today, datetime) or not isinstance(today, date)):
+        raise ValueError("today must be a datetime.date")
+    return today.isoformat() if today else None
 
 
 def _clean_date(data: Any) -> str:

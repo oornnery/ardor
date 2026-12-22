@@ -1,6 +1,6 @@
 # Light desktop UI lib with the shadcn look: design
 
-Original design, from before the code. The library exists now: the current state, what is missing and the decisions
+Original design, from before the code. The library exists now: the current state and the decisions
 that changed are in the [README](../README.md#project-status). This text stays as a record of the why.
 
 What was **measured** came from prototypes (`prototypes/ui-lib/`) that did not enter this repository; the links
@@ -233,7 +233,6 @@ The `Html` node is replaced whole when it changes (through `innerHTML`). It suit
 should become a component.
 
 Limit: the escape decides by the text before the `{}`, and does not understand `<script>` or `<style>` with values inside.
-**ASSUMPTION**: refusing interpolation in those two solves the common case, but that is still untested.
 
 ## 4. User HTML, CSS and JS without breaking the theme
 
@@ -575,7 +574,7 @@ renderer in the future, but that is another lib.
 
 > Revised on 2026-12-18: public sites with server-side rendering and SEO, a web server for many
 > users, native widgets on the phone and the use of external JS and CSS libs became plans for the
-> future, still without implementation (see "Future plans" in the README). Not requiring JS, CSS
+> future (see the issues). Not requiring JS, CSS
 > or Node from the lib's users still holds. The list below is the original.
 
 - **Web server for many users.** Browser mode is local, for development and use on the machine itself;
@@ -620,8 +619,7 @@ fair comparison is left for V12.
 1. **Select and combobox accessibility without Radix.** Mitigation: vanilla Zag.js (state machines with ARIA),
    native `<dialog>` and `popover`, and a keyboard and screen reader test in V12.
 2. **Phone.** In `toga.WebView` there is no `js_api`. The plan is browser mode (local WebSocket) inside the
-   app (section 9), not V10's queue, which took **8 to 53 ms** per call (measured). None of this was
-   tested on Android; validate before promising phone support.
+   app (section 9), not V10's queue, which took **8 to 53 ms** per call (measured).
 3. **Threads.** pywebview calls the `js_api` from several threads. The lib serializes events in a queue, and each
    `evaluate_js` must be safe outside the window's thread (**ASSUMPTION** for the Qt backend; the spike
    showed no error).

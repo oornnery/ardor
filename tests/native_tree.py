@@ -133,6 +133,24 @@ def moving(page: Page) -> dict[str, Any]:
     return {}
 
 
+def moving_into_a_collapsed_branch(page: Page) -> dict[str, Any]:
+    """A drop into a closed branch lands at the end of its children, as into an open one."""
+    page.until(ROW % "app")
+    page.js(
+        f"{ROW % 'src'}.focus(); {ROW % 'src'}.dispatchEvent(new KeyboardEvent('keydown',"
+        " {key: 'ArrowLeft', bubbles: true})); true"
+    )
+    page.until(f"!{ROW % 'app'}", timeout=3)  # src is closed: its two children are not drawn
+    _drag(page, "readme", "src", 0.5)
+    _did(page, "move readme src 2")
+    page.js(
+        f"{ROW % 'docs'}.focus(); {ROW % 'docs'}.dispatchEvent(new KeyboardEvent('keydown',"
+        " {key: 'ArrowRight', altKey: true, bubbles: true})); true"
+    )
+    _did(page, "move docs src 2")
+    return {}
+
+
 def flush(page: Page) -> dict[str, Any]:
     page.until("document.querySelector('[data-key=flush] .ui-tree-item')")
     sizes = page.js(
@@ -152,6 +170,7 @@ def flush(page: Page) -> dict[str, Any]:
 SCENARIOS: dict[str, Callable[[Page], dict[str, Any]]] = {
     "tree-actions": actions_and_menu,
     "tree-move": moving,
+    "tree-move-collapsed": moving_into_a_collapsed_branch,
     "tree-flush": flush,
 }
 

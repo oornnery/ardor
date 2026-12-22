@@ -39,7 +39,7 @@ KEY_MAX = 64  # characters of a notification key
 TOOLTIP_MAX = 128  # characters of the tray tooltip
 IMAGE_SUFFIXES = (".png", ".jpg", ".jpeg", ".svg", ".ico", ".gif", ".bmp", ".webp")
 TRAY_WEB = "Tray is not available with --web (the browser has no tray)"
-TRAY_NOT_QT = "Tray is only available with the Qt backend (Linux) for now"
+TRAY_NOT_QT = "Tray needs the Qt backend (Linux)"
 TRAY_NO_SYSTEM = "Tray: this desktop has no system tray"
 
 
@@ -166,7 +166,7 @@ class Tray:
     `MenuLabel`, `MenuSub` and `MenuSeparator`, or a function `fn(state)` that returns it: it runs again after each
     event and the menu is rebuilt only when it changed (`lambda s: [MenuItem("Resume" if s.paused else "Pause", ...)]`).
     `on_click` runs on a left click; without it the click brings the window back (`App(close_to_tray=True)`).
-    Only Linux with the Qt backend has a tray for now; elsewhere a warning is logged once and nothing shows.
+    The tray needs the Qt backend (Linux); elsewhere a warning is logged once and nothing shows.
     """
 
     icon: str

@@ -195,8 +195,8 @@ def pdf_view(page: Any) -> dict[str, Any]:
     page.click("[data-key=long]")
     wait(page, f"{VIEW}.querySelectorAll('.ui-pdf-page').length === {LONG_PAGES}")
     wait(page, f"{DRAWN}.length > 0")
-    page.js(f"{VIEW}.querySelector('.ui-pdf-scroll').scrollTop = 1e9")
-    wait(page, f"{text_of('page')} === '{LONG_PAGES}'")
+    # the scroll is retried: the pages are still getting their height when the first one is drawn
+    wait(page, f"({VIEW}.querySelector('.ui-pdf-scroll').scrollTop = 1e9, {text_of('page')} === '{LONG_PAGES}')")
     wait(page, f"{VIEW}.querySelector('.ui-pdf-page[data-page=\"1\"]').children.length === 0")
     canvases = page.js(f"{DRAWN}.length")
     assert 0 < canvases <= 6, f"{canvases} canvases drawn at the end of a {LONG_PAGES}-page document"

@@ -101,9 +101,9 @@ def app() -> App[Any]:
 def window_scroll(page: Page) -> dict[str, Any]:
     """Only the rows in view are drawn; scrolling far draws the rows there, and it is quick."""
     page.js(HELPERS)
+    page.until(f"document.querySelector('.ui-grid-body').offsetHeight === {ROWS} * head()")  # laid out
     first = page.js("drawn().length")
     assert 0 < first < 80, first
-    assert page.js("document.querySelector('.ui-grid-body').offsetHeight") == ROWS * page.js("head()")
     target = ROWS // 2
     page.js(f"window.__t0 = performance.now(); scroller().scrollTop = {target} * head(); true")
     page.until(f"drawn().includes({target}) && cell({target}, 0).textContent === 'Task {target}'", timeout=5)

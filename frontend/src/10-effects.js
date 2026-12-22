@@ -7,7 +7,8 @@ function dismiss(toast) {
   if (toast.dataset.state !== "closed") UI.exit(toast, () => toast.remove());
 }
 
-UI.toast = ({ text, tone = "default", description, duration = 4 }) => {
+/** `action` is the label of a button that answers Python with the `done` event of the job `id`, and closes the toast. */
+UI.toast = ({ text, tone = "default", description, duration = 4, action, id }) => {
   let region = document.getElementById("ui-toasts");
   if (!region) {
     region = UI.h("section", "ui-toasts");
@@ -22,6 +23,15 @@ UI.toast = ({ text, tone = "default", description, duration = 4 }) => {
   if (UI.ICONS[tone]) toast.append(UI.glyph("span", "ui-toast-icon", tone));
   toast.append(UI.h("div", "ui-toast-title", text));
   if (description) toast.append(UI.h("div", "ui-toast-description", description));
+  if (action) {
+    const run = UI.h("button", "ui-button primary sm ui-toast-action", action);
+    run.type = "button";
+    run.addEventListener("click", () => {
+      UI.transport.event(id, "done", null);
+      dismiss(toast);
+    });
+    toast.append(run);
+  }
   const close = UI.glyph("button", "ui-toast-close", "x", 14);
   close.type = "button";
   close.setAttribute("aria-label", UI.t("toast.close"));

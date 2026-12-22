@@ -56,6 +56,11 @@ def input_mask(s):
     yield Text(f"ID without punctuation: {unmask(s.inputs.id_number.value) or '(empty)'}", muted=True, size="sm")
 
 
+def input_sizes(s):
+    for size in ("sm", "md", "lg"):
+        yield Input(s.inputs.name, size=size, placeholder=f'size="{size}"')
+
+
 def input_disabled(s):
     yield Input("ardor", label="Project", disabled=True)
 
@@ -81,6 +86,7 @@ PROPS = {
         "to the longest, uses the first one the text fits. `unmask(text)` strips the punctuation."
     ),
     "debounce": "Milliseconds to wait before sending the text to Python.",
+    "size": "`sm`, `md` (default) or `lg`: the heights of `Button`.",
     "disabled": "Turns the field off.",
 }
 
@@ -123,6 +129,12 @@ def input_page(s):
             "Mask",
             "`0` digit, `A` letter, `*` anything; the rest is literal. The cursor stays in place "
             "while typing and deleting.",
+            width=22,
+        ),
+        demo(
+            input_sizes,
+            "Sizes",
+            "`size` has the heights of `Button`; the three share one `Field`, so typing in one fills the others.",
             width=22,
         ),
         demo(input_disabled, "Disabled", width=22),

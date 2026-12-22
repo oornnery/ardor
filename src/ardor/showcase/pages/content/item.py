@@ -27,6 +27,7 @@ def item_variants():
         yield Item(title="Outline", description="With a border.", icon="file", variant="outline")
         yield Item(title="Muted", description="With a soft background.", icon="file", variant="muted")
         yield Item(title="Small", icon="file", variant="outline", size="sm")
+        yield Item(title="Flush", description="No side padding.", icon="file", variant="flush")
 
 
 def item_list(s):
@@ -83,7 +84,7 @@ def item_doc(s):
             "icon": "Lucide icon in a bordered square.",
             "media": "A component (an `Avatar`, an `Image`) instead of the icon.",
             "actions": "List of components aligned to the right.",
-            "variant": "`default`, `outline` or `muted`.",
+            "variant": "`default`, `outline`, `muted` or `flush` (no side padding or radius, to fill a panel).",
             "size": "`default` or `sm`.",
             "inset": "Pads the row on the left by the width of an icon, to line up with rows that have one.",
             "on_click": "Makes the item clickable (Enter and Space too).",

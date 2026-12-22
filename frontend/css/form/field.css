@@ -59,6 +59,14 @@
       border-color var(--duration-fast),
       box-shadow var(--duration-fast);
   }
+  /* the heights of Button sm and lg */
+  .ui-input.sm {
+    height: 2rem;
+    padding: 0 0.625rem;
+  }
+  .ui-input.lg {
+    height: 2.5rem;
+  }
   .ui-input-control {
     flex: 1;
     min-width: 0;

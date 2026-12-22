@@ -64,8 +64,7 @@ jobs:
       - run: uv sync --extra qt
       - run: xvfb-run -a uv run pytest -m native -q
 
-  # Windows (WebView2): shows what happens, without blocking CI. macOS (WKWebView) off for now: the dashboard
-  # scenario hangs from time to time; bring macos-latest back into the matrix once investigated.
+  # Windows (WebView2): runs without blocking CI.
   native-other:
     name: janela nativa (${{ matrix.os }}, experimental)
     runs-on: ${{ matrix.os }}
