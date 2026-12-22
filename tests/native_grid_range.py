@@ -103,8 +103,7 @@ def ready(page: Page) -> None:
 
 def select_rows(page: Page, first: int, count: int, col: int = 0) -> None:
     """Focus the cell of `first` and extend the range `count` rows down with Shift+PageDown / Shift+ArrowDown."""
-    page.js(f"toRow({first}); true")
-    page.until(f"cell({first}, {col})")
+    page.until(f"(toRow({first}), cell({first}, {col}))")
     page.js(f"focusCell({first}, {col}); true")
     page.until(f"document.activeElement === cell({first}, {col})")
     for _ in range(count // 10):
@@ -145,8 +144,7 @@ def range_copy_cap(page: Page) -> dict[str, Any]:
 def range_paste(page: Page) -> dict[str, Any]:
     """Pasting at a row far down writes the cells through `on_change`, as one change."""
     ready(page)
-    page.js(f"toRow({FAR}); true")
-    page.until(f"cell({FAR}, 0)")
+    page.until(f"(toRow({FAR}), cell({FAR}, 0))")
     page.js(f"focusCell({FAR}, 0); send('paste', 'Alpha\\tDone\\t7\\nBeta\\tDoing\\t8'); true")
     one, two = f"{FAR}:title:Alpha;{FAR}:status:Done;{FAR}:hours:7", f"{FAR + 1}:title:Beta;{FAR + 1}:status:Doing"
     page.until(f"text('last') === '{one};{two};{FAR + 1}:hours:8'", timeout=5)
@@ -166,8 +164,7 @@ def range_clear(page: Page) -> dict[str, Any]:
 def filter_top(page: Page) -> dict[str, Any]:
     """After scrolling down, a new search starts at the first row."""
     ready(page)
-    page.js(f"toRow({FAR}); true")
-    page.until(f"drawn().includes({FAR})")
+    page.until(f"(toRow({FAR}), drawn().includes({FAR}))")
     page.js(
         "const i = document.querySelector('[data-key=dv-search] input'); i.focus(); i.value = 'Task 1';"
         " i.dispatchEvent(new Event('input', {bubbles: true})); true"
@@ -179,8 +176,7 @@ def filter_top(page: Page) -> dict[str, Any]:
 def row_menu(page: Page) -> dict[str, Any]:
     """The context menu of a row far down opens it or deletes it."""
     ready(page)
-    page.js(f"toRow({FAR}); true")
-    page.until(f"cell({FAR}, 0)")
+    page.until(f"(toRow({FAR}), cell({FAR}, 0))")
     page.js(f"cell({FAR}, 0).dispatchEvent(new MouseEvent('contextmenu', {{bubbles: true, cancelable: true}})); true")
     page.until("document.querySelector('.ui-grid-menu .ui-menu-item')")
     page.js("document.querySelector('.ui-grid-menu .ui-menu-item').click(); true")
@@ -198,8 +194,7 @@ def column_reorder(page: Page) -> dict[str, Any]:
     page.js("document.querySelectorAll('.ui-grid-head > *')[1].focus(); true")
     page.js("key(document.activeElement, 'ArrowRight', {altKey: true}); true")
     page.until("text('order').startsWith('status,title')", timeout=5)
-    page.js(f"toRow({FAR}); true")
-    page.until(f"cell({FAR}, 0)")
+    page.until(f"(toRow({FAR}), cell({FAR}, 0))")
     assert page.js(f"cell({FAR}, 1).textContent") == f"Task {FAR}"
     select_rows(page, FAR, 1, 0)
     page.js("key(document.activeElement, 'ArrowRight', {shiftKey: true}); send('copy'); true")
@@ -211,8 +206,7 @@ def column_reorder(page: Page) -> dict[str, Any]:
 def select_editor(page: Page) -> dict[str, Any]:
     """The option picker of a select cell far down writes the choice to that row."""
     ready(page)
-    page.js(f"toRow({FAR}); true")
-    page.until(f"cell({FAR}, 1)")
+    page.until(f"(toRow({FAR}), cell({FAR}, 1))")
     page.js(f"focusCell({FAR}, 1); key(document.activeElement, 'Enter'); true")
     page.until("document.querySelector('.ui-grid-picker .ui-option')")
     other = STATUS[(FAR + 1) % 3]
