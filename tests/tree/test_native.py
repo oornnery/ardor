@@ -41,3 +41,7 @@ def test_flush_rows_match_nav_item_and_drop_the_card():
 
 def test_a_drop_or_alt_right_into_a_closed_branch_lands_after_its_children():
     run("tree-move-collapsed")
+
+
+def test_a_drop_or_alt_right_into_an_unloaded_lazy_branch_reports_no_index():
+    run("tree-move-lazy")

@@ -121,7 +121,8 @@ class DataState(State):
 
     def move_file(self, move: TreeMove) -> None:
         self.files = move.apply(self.files)
-        self.files_note = f"Moved {move.id} under {move.parent or 'the top'}, position {move.index + 1}"
+        where = "at the end" if move.index is None else f"position {move.index + 1}"
+        self.files_note = f"Moved {move.id} under {move.parent or 'the top'}, {where}"
 
     def file_menu(self, node: str, key: str) -> None:
         if key == "delete":

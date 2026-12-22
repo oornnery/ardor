@@ -16,6 +16,13 @@ function treeEntries(el, key, field) {
   return el._tree.index.get(key)?.item[field] ?? el._node.p[field] ?? null;
 }
 
+// A lazy branch whose children are not loaded: the page cannot count them, so a move into it sends index null ("at the
+// end", `TreeMove.index` None).
+function treeUnloaded(st, key) {
+  const item = st.index.get(key).item;
+  return item.lazy === true && !(item.children || []).length;
+}
+
 function treeSiblings(st, parent) {
   if (parent == null) return [...st.index].filter(([, entry]) => entry.parent == null).map(([key]) => key);
   return (st.index.get(parent).item.children || []).map((kid) => String(kid.id));
@@ -123,7 +130,12 @@ function treeStep(el, key, arrow) {
     return treeEmitMove(el, key, up, treeSiblings(st, up).indexOf(entry.parent) + 1);
   }
   if (arrow === "ArrowRight" && at > 0)
-    return treeEmitMove(el, key, sibs[at - 1], treeSiblings(st, sibs[at - 1]).length);
+    return treeEmitMove(
+      el,
+      key,
+      sibs[at - 1],
+      treeUnloaded(st, sibs[at - 1]) ? null : treeSiblings(st, sibs[at - 1]).length,
+    );
   return true; // at an edge nothing moves, but the key is still the tree's
 }
 
@@ -141,7 +153,8 @@ function treeDropAt(st, from, to, zone) {
   const parent = zone === "inside" ? to : st.index.get(to).parent;
   const sibs = treeSiblings(st, parent);
   const rest = sibs.filter((k) => k !== from);
-  const index = zone === "inside" ? rest.length : rest.indexOf(to) + (zone === "after" ? 1 : 0);
+  const end = treeUnloaded(st, to) ? null : rest.length;
+  const index = zone === "inside" ? end : rest.indexOf(to) + (zone === "after" ? 1 : 0);
   return st.index.get(from).parent === parent && sibs.indexOf(from) === index ? null : { parent, index };
 }
 

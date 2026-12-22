@@ -151,6 +151,21 @@ def moving_into_a_collapsed_branch(page: Page) -> dict[str, Any]:
     return {}
 
 
+def moving_into_an_unloaded_lazy_branch(page: Page) -> dict[str, Any]:
+    """Into a lazy branch whose children are not loaded the index is None: at the end, whatever loads later."""
+    page.until(ROW % "docs")
+    _drag(page, "readme", "docs", 0.5)
+    _did(page, "move readme docs None")
+    _drag(page, "readme", "app", 0.5)  # another text, so the keyboard move below is seen on its own
+    _did(page, "move readme app 0")
+    page.js(
+        f"{ROW % 'readme'}.focus(); {ROW % 'readme'}.dispatchEvent(new KeyboardEvent('keydown',"
+        " {key: 'ArrowRight', altKey: true, bubbles: true})); true"
+    )
+    _did(page, "move readme docs None")
+    return {}
+
+
 def flush(page: Page) -> dict[str, Any]:
     page.until("document.querySelector('[data-key=flush] .ui-tree-item')")
     sizes = page.js(
@@ -171,6 +186,7 @@ SCENARIOS: dict[str, Callable[[Page], dict[str, Any]]] = {
     "tree-actions": actions_and_menu,
     "tree-move": moving,
     "tree-move-collapsed": moving_into_a_collapsed_branch,
+    "tree-move-lazy": moving_into_an_unloaded_lazy_branch,
     "tree-flush": flush,
 }
 

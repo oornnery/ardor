@@ -23,11 +23,12 @@ type Choices = dict[str, dict[int | str, MenuItem]]
 @dataclass(frozen=True, slots=True)
 class TreeMove:
     """What `Tree(on_move=...)` receives: node `id` goes under `parent` (`None` is the top level) at `index` among
-    that parent's children, counted without the moved node."""
+    that parent's children, counted without the moved node. `index` is `None` for a drop into a lazy branch
+    (`has_children=True`) whose children are not loaded: the page cannot count them, so it means "at the end"."""
 
     id: Any
     parent: Any
-    index: int
+    index: int | None
 
     def apply(self, items: Iterable[TreeItem]) -> tuple[TreeItem, ...]:
         """`items` with the move done, as new `TreeItem`s: `self.nodes = move.apply(self.nodes)`."""
@@ -45,7 +46,7 @@ class TreeMove:
         def put(level: tuple[TreeItem, ...], here: bool) -> tuple[TreeItem, ...]:
             out = [replace(item, children=put(item.children, item.id == self.parent)) for item in level]
             if here:
-                out.insert(self.index, moved[0])
+                out.insert(len(out) if self.index is None else self.index, moved[0])
             return tuple(out)
 
         rest = take(items)
@@ -113,33 +114,36 @@ def menu_handler(choices: Choices, by_key: dict[str, Any], fn: Handler | None, n
     return functools.wraps(fn)(handler)  # wraps: the handler's owner state
 
 
-def _links(items: Iterable[TreeItem]) -> tuple[dict[str, str | None], dict[str | None, list[str]]]:
-    """Each node's parent key, and each parent's child keys (`None`: the top level)."""
+def _links(items: Iterable[TreeItem]) -> tuple[dict[str, str | None], dict[str | None, list[str]], set[str]]:
+    """Each node's parent key, each parent's child keys (`None`: the top level), and the lazy branches not loaded."""
     parents: dict[str, str | None] = {}
     kids: dict[str | None, list[str]] = {None: []}
+    unloaded: set[str] = set()
 
     def walk(level: Iterable[TreeItem], parent: str | None) -> None:
         for item in level:
             key = str(item.id)
             parents[key] = parent
             kids.setdefault(parent, []).append(key)
+            if (item.has_children or item.loading) and not item.children:
+                unloaded.add(key)
             walk(item.children, key)
 
     walk(items, None)
-    return parents, kids
+    return parents, kids, unloaded
 
 
 def move_handler(items: Sequence[TreeItem], by_key: dict[str, Any], on_move: Handler | None) -> Handler | None:
-    """Checks `[key, parent key or None, index]` and calls `on_move(state, TreeMove(...))`."""
+    """Checks `[key, parent key or None, index or None]` and calls `on_move(state, TreeMove(...))`."""
     if on_move is None:
         return None
-    parents, kids = _links(items)
+    parents, kids, unloaded = _links(items)
 
     def handler(state: Any, data: Any) -> None:
         if not isinstance(data, (list, tuple)) or len(data) != 3:
             raise ValueError("invalid tree move")
         key, parent, index = data
-        if not isinstance(key, str) or key not in by_key or type(index) is not int:
+        if not isinstance(key, str) or key not in by_key or (index is not None and type(index) is not int):
             raise ValueError("invalid tree move")
         if parent is not None and (not isinstance(parent, str) or parent not in by_key):
             raise ValueError("invalid tree move")
@@ -148,7 +152,9 @@ def move_handler(items: Sequence[TreeItem], by_key: dict[str, Any], on_move: Han
             if up == key:
                 raise ValueError("a tree node cannot move into itself or its descendants")
             up = parents[up]
-        if not 0 <= index <= len([k for k in kids.get(parent, []) if k != key]):
+        if index is None and parent not in unloaded:
+            raise ValueError("a tree move index is None only into a lazy branch not loaded yet")
+        if index is not None and not 0 <= index <= len([k for k in kids.get(parent, []) if k != key]):
             raise ValueError("tree move index out of range")
         on_move(state, TreeMove(by_key[key], None if parent is None else by_key[parent], index))
 

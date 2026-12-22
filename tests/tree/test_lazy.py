@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from ardor import App, State, Tree, TreeItem
+from ardor import App, State, Tree, TreeItem, TreeMove
 from ardor.testing import Tester
 
 
@@ -66,3 +66,23 @@ def test_toggle_handler_of_a_sub_state_runs_on_that_sub_state():
     t = Tester(App(Root(), sub_view))
     t.send("tree", "toggle", ["a", True])
     assert t.state.inner.seen == ("a:True",)
+
+
+LAZY = (TreeItem("docs", "docs", has_children=True), TreeItem("src", "src", [TreeItem("app", "app.py")]))
+
+
+class Mover(State):
+    moves: tuple[TreeMove, ...] = ()
+
+    def move(self, move: TreeMove) -> None:
+        self.moves = (*self.moves, move)
+
+
+def test_a_move_into_an_unloaded_lazy_branch_has_index_none_and_apply_puts_it_at_the_end():
+    t = Tester(App(Mover(), lambda s: Tree(LAZY, on_move=Mover.move, key="tree")))
+    t.send("tree", "move", ["app", "docs", None])
+    t.send("tree", "move", ["app", "src", None])  # src's children are loaded: the page sends a number
+    t.send("tree", "move", ["docs", None, None])
+    assert t.state.moves == (TreeMove("app", "docs", None),)
+    after = TreeMove("docs", "src", None).apply(LAZY)
+    assert [i.id for i in after[0].children] == ["app", "docs"]
