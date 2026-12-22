@@ -2,6 +2,21 @@
 
 Versions are tagged in git. Up to 0.0.4 the package was called `leve` (a provisional name).
 
+## 0.0.45 (2026-12-22)
+
+New:
+
+- `BlockEditor` undo and redo: Ctrl+Z, and Ctrl+Shift+Z or Ctrl+Y (Cmd on macOS), over text and blocks alike, up to
+  200 steps. Typing without a pause is one step. A `view` or local file the page removed comes back with undo. A
+  document that Python changes starts a new history.
+- Showcase: a `BlockEditor` demo with `view` blocks, `slash=` and `actions=`.
+
+Fixed:
+
+- `BlockEditor`: a text typed back to what it was before the last change reaches Python.
+- `BlockEditor`: the announcements for selected, moved, removed, copied and cut blocks follow the language of the app
+  (`blocks.count_*` labels).
+
 ## 0.0.44 (2026-12-22)
 
 New:
