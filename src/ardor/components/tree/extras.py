@@ -11,10 +11,10 @@ from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any
 
-from .overlay import MenuEntry, MenuItem, MenuLabel, MenuSeparator, _menu_data, _tag
+from ..overlay import MenuEntry, MenuItem, MenuLabel, MenuSeparator, _menu_data, _tag
 
 if TYPE_CHECKING:
-    from .data import TreeItem, TreeMenu
+    from .tree import TreeItem, TreeMenu
 
 type Handler = Callable[..., Any]
 type Choices = dict[str, dict[int | str, MenuItem]]

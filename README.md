@@ -125,7 +125,7 @@ sequenceDiagram
 |---|---|---|
 | State | `state.py` | frozen `State`, draft per event, `Field`, `Switch(Dash.dark)` binding |
 | Tree | `tree.py` | `Node`, building with `yield`/`with`, `lazy()`, diff by key that produces the patches |
-| Session | `session.py` | event queue, handlers (sync and `async`), timers, `background()` |
+| Session | `session/` | event queue, handlers (sync and `async`), timers, `background()` |
 | Effects | `effects/` | `toast`, `confirm`, `open_file`... found through the current event in a `ContextVar` |
 | App | `app.py` | `App`, `Menu`, `JsComponent`, `run()` and the flags `--web`, `--dev`, `--smoke`, `--headless`, `--screenshot` |
 | Transports | `transport/` | `native.py` (pywebview, no port) and `web.py` (stdlib, SSE + POST) |

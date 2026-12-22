@@ -11,7 +11,8 @@ from dataclasses import dataclass
 from typing import Any
 
 from ..tree import Node, bind
-from .data import Handler, TableColumn, _tree_pick_handler, _tree_toggle_handler
+from .data import Handler, TableColumn
+from .tree.tree import _tree_pick_handler, _tree_toggle_handler
 
 
 @dataclass(frozen=True, slots=True)

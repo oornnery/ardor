@@ -8,7 +8,7 @@ O desenho completo está em `docs/design.md`. Este arquivo é o contrato curto p
 src/ardor/
   state.py        State congelado, rascunho por evento, FieldRef (Dash.campo), Field, caminhos no estado
   tree.py         Node, Text, montagem da view (with/yield), bind(), lazy(), diff → patches
-  session.py      fila de eventos (1 por vez), handlers, async, background, timers, diálogos
+  session/        fila de eventos (1 por vez), handlers, async, background, timers, diálogos
   effects/        toast, confirm, prompt, background, every, open_file... (ContextVar do evento)
   app.py          App, Menu/Action, JsComponent, run() (nativo ou --web)
   html.py         Html (t-strings com escape) e Element

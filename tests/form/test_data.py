@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 
 from ardor import App, Button, Column, Field, Input, State, Text
-from ardor.components.data import List, Log, Pagination, Table, TableColumn, Tree, TreeItem
+from ardor.components.data import List, Log, Pagination, Table, TableColumn
 from ardor.components.form import (
     Checkbox,
     Form,
@@ -23,6 +23,7 @@ from ardor.components.pickers import (
     Select,
     Tags,
 )
+from ardor.components.tree.tree import Tree, TreeItem
 from ardor.testing import Tester
 
 COLS = [
