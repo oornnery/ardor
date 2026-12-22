@@ -18,6 +18,7 @@ from ardor import (
     confirm,
     copy,
     every,
+    export_page,
     focus,
     navigate,
     open_file,
@@ -53,6 +54,7 @@ class SysState(State):
     link: Field = Field("https://ardor.dev/docs")
     picked: str = "No file chosen."
     saved: str = "No destination chosen."
+    picture: str = "No picture taken."
     folder: str = "No folder chosen."
     total: int = 1280
     note: Field = Field()
@@ -100,6 +102,16 @@ class SysState(State):
 
     def destination_picked(self, path: str) -> None:
         self.saved = f"Would save to {path}" if path else "Cancelled."
+
+    def take_picture(self) -> None:
+        save_file(SysState.picture_path, name="page.png", types=("PNG (*.png)",))
+
+    def picture_path(self, path: str) -> None:
+        if path:
+            export_page(path, on_done=SysState.picture_done)
+
+    def picture_done(self, path: str) -> None:
+        self.picture = f"Saved {path}"
 
     def choose_folder(self) -> None:
         pick_folder(SysState.folder_picked)

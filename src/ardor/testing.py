@@ -67,6 +67,9 @@ class FakeTransport:
     def open_url(self, url: str) -> None:
         self.messages.append({"op": "open_url", "url": url})
 
+    def export_page(self, path: str) -> None:
+        self.messages.append({"op": "export_page", "path": path})
+
     def media_url(self, path: Path) -> str:
         return path.as_uri()
 
@@ -199,6 +202,11 @@ class Tester[S: State]:
     def urls(self) -> list[str]:
         """The addresses `open_url` asked for; nothing is really opened."""
         return [m["url"] for m in self.transport.messages if m["op"] == "open_url"]
+
+    @property
+    def exports(self) -> list[str]:
+        """The paths `export_page` asked for; no picture is really taken."""
+        return [m["path"] for m in self.transport.messages if m["op"] == "export_page"]
 
     @property
     def notifications(self) -> list[tuple[str, str]]:

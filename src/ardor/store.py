@@ -15,6 +15,7 @@ from typing import Any
 log = logging.getLogger("ardor")
 FILE = "prefs.json"
 MAX_BYTES = 256 * 1024  # the file never grows past this; a bigger one on disk is ignored
+MAX_DEPTH = 32  # lists and dicts inside one another; the JSON encoder's own limit depends on the build
 THEMES = ("light", "dark", "system")
 _NAME = re.compile(r"\w([\w .-]{0,62}\w)?")  # no separators, not dots only, no dot or space at the ends
 WINDOWS_DEVICE = re.compile(r"(?i:con|prn|aux|nul|(?:com|lpt)[1-9\u00b9\u00b2\u00b3])")  # a file name Windows reserves
@@ -82,9 +83,11 @@ class Prefs:
         return json.dumps({"theme": self.theme, "prefs": values}, allow_nan=False)
 
     def _check(self, values: dict[str, Any]) -> None:
+        if _too_deep(values):
+            raise ValueError(f"prefs values must be JSON nested at most {MAX_DEPTH} levels")
         try:
             text = self._document(values)
-        except (TypeError, ValueError, RecursionError) as err:  # RecursionError: nested too deep
+        except (TypeError, ValueError, RecursionError) as err:
             raise ValueError(f"prefs values must be JSON: {err}") from err
         if len(text.encode()) > MAX_BYTES:
             raise ValueError(f"prefs too big (maximum {MAX_BYTES} bytes)")
@@ -127,3 +130,17 @@ class Prefs:
                 raise
         except OSError as err:
             log.warning("ardor: could not save the preferences file %s: %s", self.path, err)
+
+
+def _too_deep(value: Any) -> bool:
+    level = [value]
+    for _ in range(MAX_DEPTH + 1):
+        level = [
+            child
+            for item in level
+            if isinstance(item, (dict, list, tuple))
+            for child in (item.values() if isinstance(item, dict) else item)
+        ]
+        if not level:
+            return False
+    return True

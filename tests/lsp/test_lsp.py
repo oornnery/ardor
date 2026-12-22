@@ -16,6 +16,8 @@ from ardor import App, CodeCompletion, CodeDiagnostic, CodeEditor, CodeLocation,
 from ardor.lsp import rpc
 from ardor.testing import Tester
 
+pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="the server starts with posix_spawnp")
+
 FAKE = str(Path(__file__).with_name("fake_server.py"))
 WAIT_S = 5.0
 

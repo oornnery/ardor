@@ -159,6 +159,7 @@ def test_set_refuses_a_value_nested_too_deep(config):
         deep = [deep]
     with pytest.raises(ValueError, match="JSON"):
         Prefs("lab").set("deep", deep)
+    Prefs("lab").set("fine", [[[1]]])
 
 
 def test_a_relative_xdg_config_home_is_ignored(tmp_path, monkeypatch):

@@ -323,6 +323,23 @@ def save_file(on_pick: Handler, *, name: str = "", types: tuple[str, ...] = ()) 
     )
 
 
+def export_page(path: str | os.PathLike[str], *, on_done: Handler | None = None) -> None:
+    """Save a PNG of the page of the window the event came from, at `path` (pair it with `save_file` to let the
+    user choose). Native mode only: `--web` raises `NotImplementedError` (the server cannot rasterise the browser's
+    page). `on_done(state, path)` runs once the file is written; a failure to take the picture is shown as an
+    error. PNG only: the Windows and macOS web views have no one-call PDF."""
+    target = Path(path).expanduser().resolve()
+    if target.suffix.lower() != ".png":
+        raise ValueError(f"export_page({os.fspath(path)!r}): the file must end in .png")
+
+    def run(session: Session) -> None:
+        session.screen.transport.export_page(str(target))
+        if on_done is not None:
+            session.submit(session.apply_handler, on_done, str(target))
+
+    _sink("export_page").actions.append(run)
+
+
 def pick_folder(on_pick: Handler) -> None:
     """Native pick-folder dialog. `on_pick(state, path)`."""
     _sink("pick_folder").actions.append(lambda session: session.file_dialog("folder", on_pick, {}))

@@ -258,6 +258,7 @@ GROUPS: dict[str, Group] = {
                 "scroll_to",
                 "open_file",
                 "save_file",
+                "export_page",
                 "pick_folder",
                 "open_path",
                 "open_url",

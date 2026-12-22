@@ -155,6 +155,10 @@ class WebTransport:
     def open_path(self, path: str, *, reveal: bool) -> None:
         """In the browser the server opens nothing on the machine of whoever is viewing the page."""
 
+    def export_page(self, path: str) -> None:
+        # shortcut: the server cannot rasterise the browser's page; `window.print()` would make a PDF, not this PNG
+        raise NotImplementedError("export_page is native-only; with --web use the browser's own print or save")
+
     def open_url(self, url: str) -> None:
         self.send({"op": "patch", "patches": [["open_url", url]]})
 
