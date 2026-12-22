@@ -25,7 +25,6 @@ class Feed(State):
     def finish(self, _: str) -> None:
         self.done = True
 
-
     def pass_on(self) -> None:
         deliver(Feed.slow_finish, "ok")
 

@@ -136,9 +136,10 @@ class Outline(Node):
 class Backlinks(Node):
     """The pages that link here: `Backlinks(backlinks(docs, "home"), "home", titles=TITLES, on_open=Wiki.open)`.
 
-    `pages` is what `backlinks()` returns, `(page_id, snippet)` pairs; `titles` maps a page id to the name shown (the
-    id when missing). The title of `current` is highlighted inside each snippet. Clicking a row calls
-    `on_open(state, page_id)`, only for a listed page. With no pages, `empty` is shown.
+    `pages` is what `backlinks()` returns, `(page_id, snippet)` pairs; a page listed twice keeps its
+    first. `titles` maps a page id to the name shown (the id when missing). The title of `current` is highlighted
+    inside each snippet. Clicking a row calls `on_open(state, page_id)`, only for a listed page. With no pages,
+    `empty` is shown.
     """
 
     kind = "backlinks"
@@ -155,9 +156,13 @@ class Backlinks(Node):
         **props: Any,
     ) -> None:
         names = titles or {}
-        rows = [self._row(p, names) for p in pages]
-        if len(rows) > MAX_ITEMS or len({r["id"] for r in rows}) != len(rows):
-            raise ValueError(f"Backlinks: up to {MAX_ITEMS} pages, each once")
+        unique: dict[str, dict[str, str]] = {}
+        for page in pages:
+            row = self._row(page, names)
+            unique.setdefault(row["id"], row)  # a page listed twice keeps its first row
+        rows = list(unique.values())
+        if len(rows) > MAX_ITEMS:
+            raise ValueError(f"Backlinks: up to {MAX_ITEMS} pages")
         mark = _text(names.get(current, current), "Backlinks: title", MAX_TITLE)
         for row in rows:
             row["before"], row["hit"], row["after"] = self._split(row.pop("snippet"), mark)

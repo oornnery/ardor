@@ -121,3 +121,21 @@ def test_markdown_ordered_list_keeps_the_number_it_starts_at():
 
 def test_markdown_lazy_continuation_line_continues_the_list_item():
     assert render_markdown("- first\nlazy line\n- second") == "<ul><li>first lazy line</li><li>second</li></ul>"
+
+
+def test_a_fence_between_blank_lines_stays_inside_its_list_item():
+    out = render_markdown("1. a\n\n   ```python\n   x = 1\n   ```\n\n2. b")
+    assert out.count("<ol") == 1
+    assert out.startswith('<ol><li>a<div class="ui-code-block">')
+    assert out.endswith("</div></li><li>b</li></ol>")
+
+
+def test_blocks_indented_to_the_item_after_a_blank_line_continue_it():
+    assert render_markdown("- a\n\n  more\n\n- b") == "<ul><li>a<p>more</p></li><li>b</li></ul>"
+    nested = render_markdown("- a\n\n  - n1\n  - n2\n\n- b")
+    assert nested == "<ul><li>a<ul><li>n1</li><li>n2</li></ul></li><li>b</li></ul>"
+
+
+def test_a_line_that_is_not_indented_after_a_blank_line_ends_the_list():
+    assert render_markdown("- a\n\nafter") == "<ul><li>a</li></ul><p>after</p>"
+    assert render_markdown("- a\n\n- b\n\nafter") == "<ul><li>a</li><li>b</li></ul><p>after</p>"

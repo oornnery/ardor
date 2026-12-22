@@ -44,7 +44,6 @@ def test_nodes_and_links_go_to_the_page_as_indexes():
     [
         ((GraphNode("a", "A"), GraphNode("a", "B")), (), "duplicate"),
         (NODES, (("a", "z"),), "does not exist"),
-        (NODES, (("a", "a"),), "itself"),
         (NODES, (("a",),), "pair"),
         (NODES, (("a", 1),), "pair"),
         (NODES, (["a", "b", "c"],), "pair"),
@@ -53,6 +52,10 @@ def test_nodes_and_links_go_to_the_page_as_indexes():
 def test_invalid_graph_is_refused(nodes, edges, match):
     with pytest.raises(ValueError, match=match):
         Graph(nodes, edges)
+
+
+def test_a_self_edge_is_dropped():
+    assert Graph(NODES, (("a", "a"), ("a", "b"))).props["links"] == [[0, 1]]
 
 
 def test_selected_must_be_a_node():

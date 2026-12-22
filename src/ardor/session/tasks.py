@@ -38,9 +38,12 @@ class Tasks:
         activate(self.l10n)
         self.app.prefs.remember_locale(self.l10n.locale)
         for screen in list(self.screens.values()):
+            before = screen.tree, screen.lazy_cache
             screen.tree, screen.lazy_cache = None, {}
             if (tree := self._render_tree(screen)) is not None:
                 self._show(screen, tree)
+            else:  # the view failed (reported): the screen stays mounted as it was
+                screen.tree, screen.lazy_cache = before
 
     def open_dialog(self: Session, kind: str, props: dict[str, Any], answers: dict[str, tuple[Any, Any]]) -> None:
         dialog_id = f"dialog-{next(self.dialogs)}"
