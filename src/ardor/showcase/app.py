@@ -14,6 +14,7 @@ from .components import DemoUi, RegionUi, start_region
 from .data.media import sample_folder
 from .pages.chat.ticker import bind
 from .pages.effects.open_window import INSPECTOR, inspector
+from .pages.embeds.code_editor_demo import bind_server
 from .pages.embeds.state import EmbedsState
 from .pages.home import home
 from .pages.settings import settings
@@ -51,7 +52,8 @@ def build_app() -> App[Showcase]:
         keys=app_keys(),
         windows={INSPECTOR: inspector},
         media=[sample_folder()],
-        on_close=EmbedsState.shell_close,  # the Terminal page's shell dies with the window
+        on_close=EmbedsState.shell_close,  # the Terminal page's shell and the CodeEditor page's ruff die with it
     )
     bind(app)
+    bind_server(app)
     return app

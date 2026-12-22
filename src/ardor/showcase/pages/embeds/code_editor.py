@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from ardor import Button, CodeEditor, Column, Number, Row, Select, Switch, Text
+from ardor import Alert, Button, CodeEditor, Column, Number, Row, Select, Switch, Text
 
 from ...components import demo, page
 from ...registry import docs
-from .code_editor_demo import LANGUAGES, problems
+from .code_editor_demo import LANGUAGES, LSP_FILE, SERVER, problems
 from .state import EmbedsState
 
 
@@ -65,6 +65,24 @@ def editor_smart(s):
     )
 
 
+def editor_lsp(s):
+    e = s.embeds
+    if SERVER is None:
+        yield Alert("ruff is not installed", "This demo runs `ruff server`; install ruff to see it.", tone="warning")
+        return
+    yield CodeEditor(
+        EmbedsState.lsp_text,
+        key="lsp",
+        language="python",
+        height="10rem",
+        label="Code checked by ruff",
+        **SERVER.hooks(LSP_FILE, e.lsp_text, EmbedsState.lsp_problems),
+    )
+    count = len(e.lsp_problems)
+    state = f"ruff server: {count} problem{'s' * (count != 1)}." if SERVER.running else "Starting ruff server..."
+    yield Text(state, muted=True, size="sm")
+
+
 @docs("embeds", "CodeEditor")
 def code_editor(s):
     yield page(
@@ -94,6 +112,13 @@ def code_editor(s):
             "Ctrl+click or F12 on a name to jump to where it is defined. A word index made in Python answers.",
             width=44,
         ),
+        demo(
+            editor_lsp,
+            "Language server",
+            '`LanguageServer(["ruff", "server"])` behind the hooks: ruff checks the text as you type and its '
+            "diagnostics come back on another thread, through `app.post`. The process stops when you leave the page.",
+            width=44,
+        ),
         also=(
             "CodeDiagnostic",
             "CodeCursor",
@@ -103,6 +128,7 @@ def code_editor(s):
             "code_goto",
             "code_select",
             "code_focus",
+            "LanguageServer",
         ),
         props={
             "target": "The text: a field (two-way) or use `value` with `on_change`.",
