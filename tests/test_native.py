@@ -115,7 +115,7 @@ def test_chat_append_grows_a_tail_that_keeps_the_selection_and_ends_in_one_markd
     run("chat-stream")
 
 
-@pytest.mark.skipif(not LINUX, reason="the tray and the D-Bus notifications are Linux/Qt only")
+@pytest.mark.skipif(not LINUX, reason="this scenario counts D-Bus calls (Linux)")
 def test_tray_menu_runs_handlers_and_notify_never_reaches_the_desktop_when_headless():
     result = run("desktop")
     print(f"\nbandeja disponivel no offscreen: {result['tray_available']}")

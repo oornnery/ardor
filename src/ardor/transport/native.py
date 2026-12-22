@@ -159,26 +159,35 @@ class NativeTransport:
         if not webbrowser.open(url):
             raise OSError(f"the system did not open {url}")
 
-    def qt_desktop(self) -> Any:
-        """The process's tray and notification host (Qt, Linux only)."""
-        from . import qt_desktop  # Qt is loaded only when a tray or a notification needs it
-
+    def desktop_host(self) -> Any:
+        """The process's tray and notification host: Qt on Linux, WinForms on Windows, None elsewhere."""
         win: Any = self.win
-        return qt_desktop.get(win.native, headless=self.headless)
+        if win is None:
+            return None
+        # each is imported only when a tray or a notification needs it
+        if sys.platform.startswith("linux"):
+            from . import qt_desktop
+
+            return qt_desktop.get(win.native, headless=self.headless)
+        if sys.platform == "win32":
+            from . import win_desktop
+
+            return win_desktop.get(win.native, headless=self.headless)
+        return None
 
     def notify(self, session: Session, note: desktop.Notice, on_click: Callable[..., Any] | None) -> None:
         if self.headless:  # a headless run must never reach the developer's desktop: it only records
             self.notifications.append(note)
-        elif sys.platform.startswith("linux") and self.win is not None:
-            self.qt_desktop().notify(session, note, desktop.click_handler(session, on_click))
-        else:  # WebView2 and WKWebView have no tray API from here; the page's Notification API, or a toast
+        elif (host := self.desktop_host()) is not None:
+            host.notify(session, note, desktop.click_handler(session, on_click))
+        else:  # WKWebView has no tray API from here; the page's Notification API, or a toast
             desktop.page_notice(session, note, on_click)
 
     def set_tray(self, session: Session, tray: desktop.Tray, items: tuple[desktop.TrayEntry, ...]) -> None:
-        if sys.platform.startswith("linux") and self.win is not None:
-            self.qt_desktop().set_tray(session, tray, items)
-        else:  # shortcut: pywebview is not Qt here; a second event loop in the process is not sound
-            desktop.tray_unavailable(session, desktop.TRAY_NOT_QT)
+        if (host := self.desktop_host()) is not None:
+            host.set_tray(session, tray, items)
+        else:  # shortcut: macOS needs an NSStatusItem on the Cocoa main thread; add it when someone needs it
+            desktop.tray_unavailable(session, desktop.TRAY_UNSUPPORTED)
 
     def media_url(self, path: Path) -> str:
         return path.as_uri()  # the page is file://: it loads the file where it is
@@ -515,11 +524,12 @@ def _screenshot(transport: NativeTransport, path: Path, timeout: float = 15.0) -
     """Wait for the page to mount, save a PNG of the view and close. Prints the result as JSON."""
     win: Any = transport.win
     deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline and not _mounted(win):
+    mounted = False
+    while time.monotonic() < deadline and not (mounted := _mounted(win)):
         time.sleep(0.05)
     time.sleep(1.0)  # let fonts, transitions and entrance animations finish before the photo
     try:
-        ok = grab_page(win, path)
+        ok = grab_page(win, path) and mounted  # a page that never mounted is a failure, photo or not
     except (
         Exception
     ) as exc:  # the photo is diagnostic: the error goes to the output, and the window closes all the same

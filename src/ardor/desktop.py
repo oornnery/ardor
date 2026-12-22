@@ -6,8 +6,9 @@ notify("Backup done", "12 files", on_click=Dash.open_report)     # in a handler
 ```
 
 Where it really happens: Linux with the Qt backend (`pyardor[qt]`) uses the freedesktop notification service and a
-`QSystemTrayIcon`; `--web` and the other native backends hand `notify` to the page's Notification API (the browser
-asks for permission) and have no tray. Anything that cannot be shown falls back to an in-app `toast`.
+`QSystemTrayIcon`; Windows uses a WinForms `NotifyIcon` and its balloon (a toast on Windows 10 and 11); `--web` and
+macOS hand `notify` to the page's Notification API (the browser asks for permission) and have no tray. Anything that
+cannot be shown falls back to an in-app `toast`.
 """
 
 from __future__ import annotations
@@ -39,7 +40,7 @@ KEY_MAX = 64  # characters of a notification key
 TOOLTIP_MAX = 128  # characters of the tray tooltip
 IMAGE_SUFFIXES = (".png", ".jpg", ".jpeg", ".svg", ".ico", ".gif", ".bmp", ".webp")
 TRAY_WEB = "Tray is not available with --web (the browser has no tray)"
-TRAY_NOT_QT = "Tray needs the Qt backend (Linux)"
+TRAY_UNSUPPORTED = "Tray is not available on macOS"
 TRAY_NO_SYSTEM = "Tray: this desktop has no system tray"
 
 
@@ -97,8 +98,9 @@ def notify(
     show it). A headless run shows nothing and reports nothing.
 
     `icon` is a Lucide name or a local image path. `key` replaces an earlier notification with the same key where the
-    system allows it. Linux/Qt uses the freedesktop notification service (or the tray's balloon); `--web` and other
-    backends use the page's Notification API. If nothing can show it, a `toast` appears in the window instead.
+    system allows it. Linux/Qt uses the freedesktop notification service (or the tray's balloon); Windows the balloon
+    of a tray icon (shown as a toast); `--web` and macOS use the page's Notification API. If nothing can show it, a
+    `toast` appears in the window instead.
     Headless runs and the `Tester` never show anything: they record it (`Tester.notifications`).
     """
     _text("notify", "title", title, TITLE_MAX, required=True)
@@ -166,7 +168,8 @@ class Tray:
     `MenuLabel`, `MenuSub` and `MenuSeparator`, or a function `fn(state)` that returns it: it runs again after each
     event and the menu is rebuilt only when it changed (`lambda s: [MenuItem("Resume" if s.paused else "Pause", ...)]`).
     `on_click` runs on a left click; without it the click brings the window back (`App(close_to_tray=True)`).
-    The tray needs the Qt backend (Linux); elsewhere a warning is logged once and nothing shows.
+    The tray shows on Linux (Qt) and Windows; on macOS and `--web` a warning is logged once and nothing shows. On
+    Windows a Lucide icon becomes the window's icon (`App(icon=)`): WinForms draws image files, not SVG.
     """
 
     icon: str
