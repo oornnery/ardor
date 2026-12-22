@@ -153,6 +153,7 @@ UI.kind("checkbox", {
     input.indeterminate = !!p.indeterminate;
     if (p.indeterminate) input.setAttribute("aria-checked", "mixed");
     input.disabled = !!p.disabled;
+    if (p.aria_label) input.setAttribute("aria-label", p.aria_label);
     const text = UI.h("span", "ui-checkbox-label", p.label || "");
     text.hidden = !p.label;
     row.append(input, text);
