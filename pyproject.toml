@@ -5,6 +5,7 @@ description = "Desktop UI in Python with the shadcn look."
 readme = "README.md"
 requires-python = ">=3.14"  # t-strings (PEP 750)
 license = "MIT"
+license-files = ["LICENSE", "src/ardor/libs/*/LICENSE", "src/ardor/static/LUCIDE-LICENSE.txt"]
 # Windows ships no time zone database: `Locale(time_zone=)` reads it through zoneinfo.
 dependencies = ["pywebview>=6.2", "tzdata; sys_platform == 'win32'"]
 
