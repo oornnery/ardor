@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import inspect
 import logging
+import os
 import sys
 from collections.abc import Callable, Hashable, Iterable, Mapping
 from dataclasses import dataclass, field
@@ -27,7 +28,7 @@ from .l10n import L10n, Locale
 from .labels.labels import Label, check_keys
 from .media import folders as media_folders
 from .state import State
-from .store import Prefs
+from .store import DATA_FILE, DATA_MAX_BYTES, Prefs
 from .theme import contrast_warnings, theme_css
 from .tree import UNSET, Node
 
@@ -143,8 +144,9 @@ class App[S: State]:
     saved) and the values the app saves with `app.prefs.set("key", value)` and reads with
     `app.prefs.get("key", default)` (JSON values only, at most 256 KiB in all). The file is written through a temp
     file and `os.replace`; a broken, oversized or unreadable one is ignored and logged as a warning. `name` is a
-    plain name: no path separators, not made of dots. With `store=None` (the default) nothing is written and
-    `app.prefs` only lives in memory.
+    plain name: no path separators, not made of dots; a `pathlib.Path` is the folder itself, used as given.
+    `app.data` is the same for bigger app data (results, series) in `data.json`, up to 16 MiB; it has no theme or
+    locale. With `store=None` (the default) nothing is written and `app.prefs` and `app.data` only live in memory.
     """
 
     def __init__(
@@ -180,7 +182,7 @@ class App[S: State]:
         dev: bool = False,
         media: Iterable[str | PathLike[str]] = (),
         workers: int = WORKERS,
-        store: str | None = None,
+        store: str | os.PathLike[str] | None = None,
     ) -> None:
         if not isinstance(state, State):
             raise TypeError("App takes a State instance: App(Dash(), view)")
@@ -201,6 +203,7 @@ class App[S: State]:
         self.view = cast("Callable[[S], Any]", view)
         self.title = title
         self.prefs = Prefs(store)
+        self.data = Prefs(store, file=DATA_FILE, max_bytes=DATA_MAX_BYTES)
         self.theme = self.prefs.theme or theme  # what the user chose last wins over the app's default
         if toast_position not in TOAST_POSITIONS:
             raise ValueError(f"toast_position must be one of {TOAST_POSITIONS}, got {toast_position!r}")

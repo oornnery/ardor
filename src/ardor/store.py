@@ -17,6 +17,8 @@ from .l10n import PRESETS, Locale
 log = logging.getLogger("ardor")
 FILE = "prefs.json"
 MAX_BYTES = 256 * 1024  # the file never grows past this; a bigger one on disk is ignored
+DATA_FILE = "data.json"
+DATA_MAX_BYTES = 16 * 1024 * 1024  # the same for `app.data`
 MAX_DEPTH = 32  # lists and dicts inside one another; the JSON encoder's own limit depends on the build
 THEMES = ("light", "dark", "system")
 _NAME = re.compile(r"\w([\w .-]{0,62}\w)?")  # no separators, not dots only, no dot or space at the ends
@@ -45,16 +47,29 @@ class Prefs:
     through a temp file and `os.replace`, so the file is never half-written.
     Without a store the values live in memory only.
     A missing, broken or oversized file, or a field of the wrong type, is ignored (logged as a warning).
+    `store` may also be a `pathlib.Path`: the folder itself, used as given (it must not be a file).
+    `app.data` is a second `Prefs` for bigger app data (results, series), kept in `data.json` with a cap of
+    `DATA_MAX_BYTES` (16 MiB); it never holds the theme or the locale.
     """
 
-    def __init__(self, name: str | None = None) -> None:
-        if name is not None and (
+    def __init__(
+        self, name: str | os.PathLike[str] | None = None, *, file: str = FILE, max_bytes: int = MAX_BYTES
+    ) -> None:
+        self.max_bytes = max_bytes
+        self._what = Path(file).stem
+        if isinstance(name, os.PathLike):
+            folder = Path(name)
+            if folder.exists() and not folder.is_dir():
+                raise ValueError(f"store= must be a folder, got the file {folder}")
+            self.path: Path | None = folder / file
+        elif name is not None and (
             not isinstance(name, str)
             or not _NAME.fullmatch(name)
             or WINDOWS_DEVICE.fullmatch(name.split(".")[0].rstrip())  # `con.x` is the device too
         ):
             raise ValueError(f"store= must be a plain name (letters, digits, space, _ . -), got {name!r}")
-        self.path = None if name is None else config_dir(name) / FILE
+        else:
+            self.path = None if name is None else config_dir(name) / file
         self.theme: str | None = None  # the mode the user chose last
         self.locale: str | None = None  # the preset name of the locale the user chose last
         self._values: dict[str, Any] = {}
@@ -71,7 +86,7 @@ class Prefs:
         """Save `value` under `key`. A key that is not text, a value that is not JSON, or a file that would pass
         `MAX_BYTES` raises `ValueError` and changes nothing."""
         if not isinstance(key, str):
-            raise ValueError(f"prefs key must be text, got {key!r}")
+            raise ValueError(f"{self._what} key must be text, got {key!r}")
         with self._lock:
             new = {**self._values, key: value}
             self._check(new)
@@ -94,18 +109,18 @@ class Prefs:
 
     def _check(self, values: dict[str, Any]) -> None:
         if _too_deep(values):
-            raise ValueError(f"prefs values must be JSON nested at most {MAX_DEPTH} levels")
+            raise ValueError(f"{self._what} values must be JSON nested at most {MAX_DEPTH} levels")
         try:
             text = self._document(values)
         except (TypeError, ValueError, RecursionError) as err:
-            raise ValueError(f"prefs values must be JSON: {err}") from err
-        if len(text.encode()) > MAX_BYTES:
-            raise ValueError(f"prefs too big (maximum {MAX_BYTES} bytes)")
+            raise ValueError(f"{self._what} values must be JSON: {err}") from err
+        if len(text.encode()) > self.max_bytes:
+            raise ValueError(f"{self._what} too big (maximum {self.max_bytes} bytes)")
 
     def _load(self, path: Path) -> None:
         try:
-            if path.stat().st_size > MAX_BYTES:
-                raise ValueError(f"bigger than {MAX_BYTES} bytes")
+            if path.stat().st_size > self.max_bytes:
+                raise ValueError(f"bigger than {self.max_bytes} bytes")
             data = json.loads(path.read_text(encoding="utf-8"))
             if not isinstance(data, dict):
                 raise ValueError("not a JSON object")
@@ -130,7 +145,7 @@ class Prefs:
             return
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)
-            fd, tmp = tempfile.mkstemp(dir=self.path.parent, prefix=".prefs-", suffix=".tmp")
+            fd, tmp = tempfile.mkstemp(dir=self.path.parent, prefix=f".{self._what}-", suffix=".tmp")
             try:
                 with os.fdopen(fd, "w", encoding="utf-8") as out:
                     out.write(self._document(self._values))

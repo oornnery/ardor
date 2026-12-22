@@ -8,7 +8,7 @@ import logging
 import pytest
 
 from ardor import App, Button, State, set_locale, set_theme
-from ardor.store import MAX_BYTES, Prefs
+from ardor.store import DATA_MAX_BYTES, MAX_BYTES, Prefs
 from ardor.testing import Tester
 
 
@@ -199,3 +199,51 @@ def test_a_locale_without_a_store_is_memory_only(config):
     t.click("pt")
     t.close()
     assert not config.parent.exists()
+
+
+def test_data_is_saved_and_restored_in_its_own_file(config):
+    app = App(Lab(), view, store="lab")
+    app.data.set("runs", [{"rows": [1, 2]}])
+    app.prefs.set("a", 1)
+    again = App(Lab(), view, store="lab")
+    assert again.data.get("runs") == [{"rows": [1, 2]}]
+    assert again.data.get("a") is None
+    assert again.prefs.get("a") == 1
+    assert again.prefs.get("runs") is None
+    assert (config.parent / "data.json").exists()
+
+
+def test_data_over_its_cap_raises_and_changes_nothing(config):
+    app = App(Lab(), view, store="lab")
+    app.data.set("a", 1)
+    with pytest.raises(ValueError, match="too big"):
+        app.data.set("big", "x" * (DATA_MAX_BYTES + 1))
+    assert app.data.get("big") is None
+    assert app.data.get("a") == 1
+    app.data.set("fits", "x" * (MAX_BYTES * 2))  # more than prefs would take
+
+
+def test_data_lives_in_memory_without_a_store(config):
+    app = App(Lab(), view)
+    app.data.set("a", 1)
+    assert app.data.get("a") == 1
+    assert not config.parent.exists()
+
+
+def test_a_path_is_the_folder_itself(config, tmp_path):
+    folder = tmp_path / "x"
+    app = App(Lab(), view, store=folder)
+    app.prefs.set("a", 1)
+    app.data.set("b", 2)
+    assert (folder / "prefs.json").exists()
+    assert (folder / "data.json").exists()
+    again = App(Lab(), view, store=folder)
+    assert (again.prefs.get("a"), again.data.get("b")) == (1, 2)
+    assert not config.parent.exists()
+
+
+def test_a_path_to_a_file_is_refused(tmp_path):
+    file = tmp_path / "f"
+    file.write_text("x")
+    with pytest.raises(ValueError, match="folder"):
+        App(Lab(), view, store=file)
