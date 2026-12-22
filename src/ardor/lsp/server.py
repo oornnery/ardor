@@ -56,7 +56,7 @@ class LanguageServer:
     Columns: the editor and LSP both count UTF-16 code units, so positions go through unchanged. Go to definition
     jumps only inside the same file; for another one call `definition(path, position)` in your own `on_definition`.
     Not covered: incremental sync, pull diagnostics, rename, code actions, formatting, signature help, snippets
-    (a snippet completion types its label). Needs `os.posix_spawnp` (Linux, macOS).
+    (a snippet completion types its label).
     """
 
     def __init__(
