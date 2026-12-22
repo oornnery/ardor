@@ -2,6 +2,33 @@
 
 Versions are tagged in git. Up to 0.0.4 the package was called `leve` (a provisional name).
 
+## 0.0.42 (2026-12-22)
+
+Breaking:
+
+- `Block(type="paragraph", open=True)` drops `open` instead of raising: only a toggle folds.
+- `Graph` merges duplicate edges (the same pair in either order) instead of raising.
+- A view that raises on the first render shows the error in an `Alert` instead of an empty window.
+- `App(keys=)` refuses a handler that is not callable.
+
+New:
+
+- `toast(..., action=("Undo", handler))`.
+- `Input(size=)` and `Number(size=)`: `sm`, `md`, `lg`, the heights of `Button`.
+- `Progress(show_label=True)` writes the label above the bar.
+- `Column(max_width=)` and `Row(max_width=)`.
+- `set_keys(mapping)` replaces the app shortcuts while the app runs.
+- `block_goto(key, block_id)` scrolls to a `BlockEditor` block and focuses it.
+- `Item(variant="flush")`: no side padding.
+- `today=` on `Calendar`, `DatePicker` and `EventCalendar`; `Gantt(today=date)`.
+
+Fixed:
+
+- A `NavAction` row was narrower than a plain `NavItem` row; the action now sits over the row's end.
+- The `[[` list in `BlockEditor` showed page ids and scrolled sideways.
+- Markdown: a fenced code block inside a list item, an ordered list that does not start at 1, and a continuation
+  line of a list item.
+
 ## 0.0.41 (2026-12-21)
 
 Breaking:
