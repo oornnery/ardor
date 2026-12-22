@@ -197,8 +197,8 @@ def _entries(items: Iterable[Any]) -> tuple[TrayEntry, ...]:
     out: list[TrayEntry] = []
     for item in items:
         match item:
-            case MenuItem(to=str()):
-                raise ValueError(f"Tray menu: {item.text!r} uses to=, use on_click")
+            case MenuItem(to=str()) | MenuItem(href=str()):
+                raise ValueError(f"Tray menu: {item.text!r} uses to= or href=, use on_click")
             case MenuCheck(on_change=None):
                 raise ValueError(f"Tray menu: {item.text!r} needs on_change=")
             case MenuCheck(checked=bool()) | MenuItem() | MenuSeparator() | MenuLabel():

@@ -18,6 +18,8 @@ import os
 import queue
 import re
 import secrets
+import shutil
+import tempfile
 import threading
 import time
 import webbrowser
@@ -27,7 +29,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from socketserver import TCPServer
 from typing import TYPE_CHECKING, Any
-from urllib.parse import parse_qs, urlencode, urlparse
+from urllib.parse import parse_qs, quote, urlencode, urlparse
 
 from .. import desktop, media, reload, vendor
 from ..session import Session
@@ -42,6 +44,7 @@ TOKEN_HEADER = "X-Ardor-Token"  # noqa: S105  header name, not a secret  # nosec
 SOCKET_TIMEOUT = 30  # seconds without data in a request; a stalled connection does not hold the thread forever
 MAX_BODY = 1_000_000  # bytes in a POST; an event is small
 MAX_ROWS = 500
+MAX_DOWNLOAD = 100 * 1024 * 1024  # bytes of a `save_file` the browser may download
 KEEPALIVE_S = 15
 
 
@@ -64,6 +67,12 @@ def _byte_range(header: str | None, size: int) -> tuple[int, int] | None:
     return (start, end - start + 1) if start <= end else None
 
 
+def _file_name(name: str) -> str:
+    """A name safe for a path and a header: no folders, no control characters or quotes, never empty."""
+    base = re.sub(r'[\x00-\x1f\x7f"\\/:*?<>|;]', "_", Path(name.replace("\\", "/")).name).strip(". ")
+    return base[:120] or "download"
+
+
 class WebTransport:
     native = False  # the browser has its own frame: without `frameless`, the TitleBar shows only the title
 
@@ -71,6 +80,8 @@ class WebTransport:
         self.outbox: queue.Queue[dict[str, Any] | None] = queue.Queue()
         self.server: ThreadingHTTPServer | None = None
         self.uploads = Uploads()  # the files `read=True` components receive; removed when the run ends
+        self.saves: Path | None = None  # private folder of the `save_file` files (made on the first one)
+        self.downloads: dict[str, tuple[Path, str]] = {}  # one-time id -> (file, name) of a written save
         self.token = token or secrets.token_urlsafe(
             24
         )  # `media_url` puts it in the URL: a media tag cannot send headers
@@ -85,13 +96,42 @@ class WebTransport:
             self.send({"op": "patch", "patches": [["title", str(arg)]]})
 
     def file_dialog(self, kind: str, options: dict[str, Any]) -> Any:
-        raise NotImplementedError("file dialogs only exist in native mode")
+        """`save`: a path in a private folder for the app to write; `dialog_done` then sends it as a download."""
+        if kind != "save":
+            raise NotImplementedError("open and folder dialogs only exist in native mode")
+        if self.saves is None:
+            self.saves = Path(tempfile.mkdtemp(prefix="ardor-save-"))  # mode 0700
+        folder = Path(tempfile.mkdtemp(dir=self.saves))
+        return str(folder / _file_name(str(options.get("save_filename") or "")))
+
+    def dialog_done(self, session: Session, kind: str, path: str) -> None:
+        """The save handler has run: the file it wrote goes to the browser once (the token is still needed)."""
+        if kind != "save":
+            return
+        file = Path(path)
+        size = file.stat().st_size if file.is_file() else None
+        if size is None or size > MAX_DOWNLOAD:  # not written: the handler's own error was already shown
+            shutil.rmtree(file.parent, ignore_errors=True)
+            if size is not None:
+                session.submit(session._report, ValueError(f"save_file: over {MAX_DOWNLOAD // 2**20} MiB"))
+            return
+        key = secrets.token_urlsafe(16)
+        self.downloads[key] = file, file.name
+        self.send({"op": "patch", "patches": [["download", f"/download/{key}?{urlencode({'token': self.token})}"]]})
+
+    def discard(self) -> None:
+        """Removes the saves nobody downloaded."""
+        if self.saves is not None:
+            shutil.rmtree(self.saves, ignore_errors=True)
 
     def media_url(self, path: Path) -> str:
         return f"/media?{urlencode({'token': self.token, 'path': str(path)})}"
 
     def open_path(self, path: str, *, reveal: bool) -> None:
         """In the browser the server opens nothing on the machine of whoever is viewing the page."""
+
+    def open_url(self, url: str) -> None:
+        self.send({"op": "patch", "patches": [["open_url", url]]})
 
     def notify(self, session: Session, note: desktop.Notice, on_click: Callable[..., Any] | None) -> None:
         desktop.page_notice(session, note, on_click)  # the browser's Notification API, a toast if it refuses
@@ -149,6 +189,9 @@ def _handler(session: Session, transport: WebTransport, token: str) -> type[Base
                 return
             if path == "/media":
                 self._media()
+                return
+            if path.startswith("/download/"):
+                self._download(path.removeprefix("/download/"))
                 return
             self._static(path)
 
@@ -256,6 +299,32 @@ def _handler(session: Session, transport: WebTransport, token: str) -> type[Base
                 except OSError:
                     return  # the player closed the connection (seek, pause)
 
+        def _download(self, key: str) -> None:
+            """A `save_file` the app wrote, once: needs the token, and the id comes from `dialog_done` only."""
+            if not self._authorized():
+                self._json(HTTPStatus.FORBIDDEN, {"error": "token"})
+                return
+            found = transport.downloads.pop(key, None)
+            if found is None:
+                self._json(HTTPStatus.NOT_FOUND, {"error": "not found"})
+                return
+            file, name = found
+            try:
+                data = file.read_bytes()
+            except OSError:
+                self._json(HTTPStatus.NOT_FOUND, {"error": "not found"})
+                return
+            finally:
+                shutil.rmtree(file.parent, ignore_errors=True)
+            self.send_response(HTTPStatus.OK)
+            self.send_header("Content-Type", "application/octet-stream")
+            self.send_header("Content-Disposition", f"attachment; filename*=UTF-8''{quote(name)}")
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.end_headers()
+            self.wfile.write(data)
+
         def _static(self, path: str) -> None:
             root, name = STATIC, "index.html" if path in {"", "/"} else path.lstrip("/")
             if name.startswith("vendor/"):  # /vendor/<lib>/...: only inside the installed extra's folder
@@ -319,5 +388,6 @@ def run_web(app: App[Any], *, port: int = 0, smoke: float | None = None, headles
         server.server_close()
         session.stop()
         transport.uploads.close()
+        transport.discard()
         time.sleep(0.05)
     return session.state

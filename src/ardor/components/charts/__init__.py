@@ -49,7 +49,8 @@ class LineChart(Node):
     (width:height, default 2), for full-width cards. `dashed=("Previous",)` draws those series dashed and dimmed:
     a comparison with the previous period is one more series, with its own legend entry and tooltip line.
     `y_axis=False` hides the value labels at the left (shown by default, in the app's number format).
-    `on_pick` and `selected`: see `BarChart`.
+    `None` is a missing sample: the line breaks there (no point, no tooltip line). `on_pick` and `selected`:
+    see `BarChart`.
     """
 
     kind = "chart"
@@ -91,8 +92,9 @@ class LineChart(Node):
 class AreaChart(Node):
     """Areas with gradient, one per series: `AreaChart({"Desktop": (186, 305)}, labels=("Jan", "Feb"))`.
 
-    `stacked=True` stacks the series (non-negative values); `smooth=False` uses straight segments; `aspect=`,
-    `dashed=` and `y_axis=` as in `LineChart`; `on_pick` and `selected`: see `BarChart`.
+    `stacked=True` stacks the series (non-negative values; a `None` counts as 0 in the stack and breaks that
+    series' area); `smooth=False` uses straight segments; `aspect=`, `dashed=`, `y_axis=` and `None` gaps as in
+    `LineChart`; `on_pick` and `selected`: see `BarChart`.
     """
 
     kind = "chart"
@@ -136,7 +138,7 @@ class BarChart(Node):
     """Bars. One series: `BarChart([("Jan", 4), ("Feb", 7)])`. Several: `BarChart({"A": (1, 2), "B": (3, 4)},
     labels=("Jan", "Feb"))`. `horizontal=True` lays the bars down; `stacked=True` stacks the series;
     `aspect=`, `dashed=` and `y_axis=` as in `LineChart` (upright bars; a dashed series is a light bar with a dashed
-    edge; horizontal bars have no value labels).
+    edge; horizontal bars have no value labels). A `None` value is no bar.
 
     Click or Enter on a bar calls `on_pick(state, ChartPick(series, index, label, value))`, looked up in the
     chart's own data (`series` is "" for a one-series chart; the page never sends label or value). The arrow keys

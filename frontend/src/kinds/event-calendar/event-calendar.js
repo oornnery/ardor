@@ -40,7 +40,7 @@ function evcByDay(events, range) {
   return map;
 }
 
-function evcChip(el, ev, iso) {
+function evcChip(el, ev, iso, plain = false) {
   const p = el._node.p;
   const chip = UI.h("button", `ui-evcal-event ${ev.color || "default"}`);
   chip.type = "button";
@@ -51,7 +51,7 @@ function evcChip(el, ev, iso) {
   if (time) chip.append(UI.h("span", "ui-evcal-time", time));
   chip.append(UI.h("span", "ui-evcal-name", ev.title));
   chip.setAttribute("aria-label", `${ev.title}, ${EVC_LONG(calParse(iso))}${time ? `, ${time}` : ""}`);
-  if (p.movable) {
+  if (p.movable && !plain) {
     chip.setAttribute("aria-roledescription", UI.t("calendar.draggable"));
     chip.addEventListener("pointerdown", (down) => UI.evcPointer(el, chip, down));
   }
@@ -62,17 +62,51 @@ function evcChip(el, ev, iso) {
   return chip;
 }
 
+// "+N more" opens a popover with all the events of the day, beside the button.
 function evcMore(el, iso, text) {
   const btn = UI.h("button", "ui-evcal-more", text);
   btn.type = "button";
   btn.dataset.iso = iso;
+  btn.setAttribute("aria-haspopup", "dialog");
   btn.addEventListener("click", (e) => {
     e.stopPropagation();
-    const open = el._evc.expanded;
-    if (!open.delete(iso)) open.add(iso);
-    evcRender(el, { more: iso });
+    evcPopover(el, btn, iso);
   });
   return btn;
+}
+
+function evcPopover(el, btn, iso) {
+  const pop = el._pop;
+  const date = calParse(iso);
+  const list = UI.h("div", "ui-evcal-pop-list");
+  for (const ev of el._evc.byDay.get(iso) || []) {
+    const chip = evcChip(el, ev, iso, true);
+    chip.tabIndex = 0;
+    chip.addEventListener("click", () => pop.hidePopover());
+    list.append(chip);
+  }
+  pop.setAttribute("aria-label", EVC_LONG(date));
+  pop.replaceChildren(UI.h("div", "ui-evcal-pop-title", EVC_LONG(date)), list);
+  pop._more = btn;
+  pop.showPopover();
+  btn.setAttribute("aria-expanded", "true");
+  followTrigger(pop, btn, () => ({}));
+  list.firstChild?.focus();
+}
+
+function evcPopoverKey(el, ev) {
+  const pop = el._pop;
+  if (ev.key === "Escape") {
+    ev.preventDefault();
+    pop.hidePopover();
+    pop._more?.focus();
+    return;
+  }
+  const step = { ArrowDown: 1, ArrowUp: -1 }[ev.key];
+  const chips = [...pop.querySelectorAll(".ui-evcal-event")];
+  if (!step || !chips.length) return;
+  ev.preventDefault();
+  chips[(chips.indexOf(document.activeElement) + step + chips.length) % chips.length].focus();
 }
 
 function evcCell(el, date, evs) {
@@ -93,13 +127,11 @@ function evcCell(el, date, evs) {
     num.classList.add("today");
     cell.setAttribute("aria-current", "date");
   }
-  const open = st.view === "week" || st.expanded.has(iso);
-  const shown = open ? evs : evs.slice(0, p.max_events);
+  const shown = st.view === "week" ? evs : evs.slice(0, p.max_events);
   const list = UI.h("div", "ui-evcal-events");
   list.append(...shown.map((ev) => evcChip(el, ev, iso)));
-  if (evs.length > shown.length) list.append(evcMore(el, iso, `+${evs.length - shown.length} more`));
-  else if (st.view === "month" && open && evs.length > p.max_events)
-    list.append(evcMore(el, iso, UI.t("calendar.show_less")));
+  if (evs.length > shown.length)
+    list.append(evcMore(el, iso, UI.t("calendar.more", { count: evs.length - shown.length })));
   cell.append(num, list);
   cell.addEventListener("click", () => {
     st.focus = date;
@@ -127,6 +159,7 @@ function evcFocused(el) {
 // Rebuilds the days; `want` says what gets the focus after (default: what had it before).
 function evcRender(el, want = evcFocused(el)) {
   const st = el._evc;
+  if (el._pop.matches(":popover-open")) el._pop.hidePopover(); // its day is about to be drawn again
   const range = evcRange(st);
   const byDay = evcByDay(st.events, range);
   el._title.textContent = evcTitle(st, range);
@@ -268,7 +301,6 @@ UI.kind("eventcalendar", {
       view: p.view,
       first: p.first_day ?? 0,
       focus: (p.day && calParse(p.day)) || new Date(),
-      expanded: new Set(),
       byDay: new Map(),
     };
     el._body = UI.h("div", "ui-evcal-grid");
@@ -276,7 +308,14 @@ UI.kind("eventcalendar", {
     el._body.setAttribute("aria-label", p.label || UI.t("calendar.label"));
     el._live = UI.h("div", "ui-evcal-live");
     el._live.setAttribute("aria-live", "assertive");
-    el.append(evcHead(el), el._body, el._live);
+    el._pop = UI.h("div", "ui-evcal-pop");
+    el._pop.setAttribute("popover", "auto");
+    el._pop.setAttribute("role", "dialog");
+    el._pop.addEventListener("keydown", (ev) => evcPopoverKey(el, ev));
+    el._pop.addEventListener("toggle", (ev) => {
+      if (ev.newState === "closed") el._pop._more?.setAttribute("aria-expanded", "false");
+    });
+    el.append(evcHead(el), el._body, el._live, el._pop);
     el._body.addEventListener("keydown", (ev) => evcKey(el, ev));
     evcRender(el, null);
     return el;

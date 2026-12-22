@@ -68,7 +68,7 @@ from .components.content import (
     Timeline,
     Tone,
 )
-from .components.data import List, Log, Pagination, Table, TableColumn, Tree, TreeItem
+from .components.data import List, Log, Pagination, Table, TableColumn
 from .components.datatable import DataTable, TableState
 from .components.dataview.dataview import DataView
 from .components.dataview.engine import (
@@ -201,7 +201,8 @@ from .components.taglist import TagList, count_tags
 from .components.terminal import Terminal
 from .components.timepicker import TimePicker
 from .components.transfer import FileUpload, TransferList
-from .components.tree import TreeMove
+from .components.tree.extras import TreeMove
+from .components.tree.tree import Tree, TreeItem
 from .components.treetable import TreeRow, TreeTable
 from .components.whiteboard.canvas import canvas_losses, canvas_to_shapes, shapes_to_canvas
 from .components.whiteboard.connect import snap_connectors
@@ -230,6 +231,7 @@ from .effects.effects import (
     navigate,
     open_file,
     open_path,
+    open_url,
     open_window,
     pick_folder,
     prompt,
@@ -562,6 +564,7 @@ __all__ = [
     "open_doc",
     "open_file",
     "open_path",
+    "open_url",
     "open_window",
     "parse_number",
     "pdf_find",

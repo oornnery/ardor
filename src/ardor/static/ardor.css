@@ -5264,6 +5264,34 @@
     outline: none;
     box-shadow: var(--ring-shadow);
   }
+  .ui-evcal-pop {
+    position: fixed;
+    inset: auto;
+    margin: 0;
+    width: 16rem;
+    max-width: calc(100vw - 1rem);
+    max-height: min(20rem, calc(100vh - 1rem));
+    overflow: auto;
+    padding: 0.5rem;
+    border: 1px solid var(--border);
+    border-radius: calc(var(--radius) - 2px);
+    background: var(--popover);
+    color: var(--popover-foreground);
+    box-shadow: var(--shadow-md);
+  }
+  .ui-evcal-pop-title {
+    padding: 0 0.25rem 0.375rem;
+    color: var(--muted-foreground);
+    font-size: var(--text-xs);
+  }
+  .ui-evcal-pop-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+  }
+  .ui-evcal-pop-list .ui-evcal-event {
+    padding: 0.25rem 0.375rem;
+  }
   .ui-evcal-live {
     position: absolute;
     width: 1px;

@@ -95,6 +95,7 @@ def _marks_cartesian(data: Mapping[str, Sequence[Any]], labels: Sequence[Any]) -
         (name, i, str(labels[i]) if i < len(labels) else "", value)
         for name, values in _clean(data)
         for i, value in enumerate(values)
+        if value is not None
     )
 
 
@@ -132,15 +133,24 @@ def _svg(width: float, height: float, label: str, body: str, *, stretch: bool = 
     )
 
 
-def _clean(data: Mapping[str, Sequence[Any]]) -> list[tuple[str, list[float]]]:
-    return [(str(name), [_number(v, what=f"series {name!r}") for v in values]) for name, values in data.items()]
+def _clean(data: Mapping[str, Sequence[Any]]) -> list[tuple[str, list[float | None]]]:
+    """Each value a finite number; `None` is a missing sample (a gap in the line, no bar)."""
+    return [
+        (str(name), [None if v is None else _number(v, what=f"series {name!r}") for v in values])
+        for name, values in data.items()
+    ]
 
 
-def _summary(label: str, series: list[tuple[str, list[float]]]) -> str:
+def _sample(values: Sequence[float | None], index: int) -> float | None:
+    """The value at `index`; a short series and a `None` both have none."""
+    return values[index] if index < len(values) else None
+
+
+def _summary(label: str, series: list[tuple[str, list[float | None]]]) -> str:
     """Text for screen readers: range of each series (the first five)."""
     parts = [
         t("chart.range", name=name or t("chart.values"), low=_text(min(v)), high=_text(max(v)))
-        for name, v in series[:5]
+        for name, v in ((name, [x for x in values if x is not None]) for name, values in series[:5])
         if v
     ]
     return f"{label}. " + "; ".join(parts) if parts else label

@@ -411,6 +411,12 @@ const ops = {
   dialog: (props) => UI.dialog(props),
   notify: (props) => UI.notify(props),
   png: (job) => UI.svgExport(job),
+  open_url: (url) => {
+    if (/^https?:\/\//i.test(url)) window.open(url, "_blank", "noopener");
+  },
+  download: (url) => {
+    if (url.startsWith("/download/")) Object.assign(document.createElement("a"), { href: url }).click();
+  },
   copy: (text) => navigator.clipboard?.writeText(text),
   focus(key) {
     const el = byKey(key);

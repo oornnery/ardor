@@ -19,6 +19,7 @@ from dataclasses import dataclass, field
 from itertools import count
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
+from urllib.parse import urlsplit
 
 from ..l10n import Locale, pick
 from ..labels.labels import Label
@@ -90,7 +91,12 @@ def toast(text: str, *, tone: Tone = "default", description: str | None = None, 
 
 def set_theme(mode: Literal["light", "dark", "system"]) -> None:
     """Light, dark or the system one (which changes along with the system)."""
-    _sink("set_theme").actions.append(lambda session: session.set_theme(mode))
+
+    def apply(session: Session) -> None:
+        session.set_theme(mode)
+        session.app.prefs.remember_theme(mode)
+
+    _sink("set_theme").actions.append(apply)
 
 
 def set_locale(locale: Locale | str, labels: Mapping[str, Label] | None = None) -> None:
@@ -130,6 +136,11 @@ def navigate(page: str | int) -> None:
 def go(state: Any, page: str | int) -> None:
     """Internal handler for the `to=` of navigation components (`NavItem(to="orders")`)."""
     navigate(page)
+
+
+def go_url(state: Any, url: str) -> None:
+    """Internal handler for the `href=` of menu items."""
+    open_url(url)
 
 
 def current_page() -> str:
@@ -392,6 +403,21 @@ def reveal_path(path: str | os.PathLike[str]) -> None:
     Same rules as `open_path`."""
     target = _existing("reveal_path", path)
     _sink("reveal_path").actions.append(lambda session: session.screen.transport.open_path(target, reveal=True))
+
+
+def validate_url(url: str) -> None:
+    """`ValueError` unless `url` is an `http` or `https` address with a host."""
+    parts = urlsplit(url) if isinstance(url, str) and url.isprintable() and " " not in url else None
+    if parts is None or parts.scheme.lower() not in ("http", "https") or not parts.hostname:
+        raise ValueError(f"{url!r}: only http and https addresses are allowed")
+
+
+def open_url(url: str) -> None:
+    """Open an address in the system browser. Only `http` and `https`: anything else raises `ValueError`.
+    With `--web` the page opens it in a new tab (`noopener`; a browser may block it if the click is not recent);
+    in the `Tester` nothing is opened (it records the address in `urls`)."""
+    validate_url(url)
+    _sink("open_url").actions.append(lambda session: session.screen.transport.open_url(url))
 
 
 def open_window(

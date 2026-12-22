@@ -64,6 +64,9 @@ class FakeTransport:
     def open_path(self, path: str, *, reveal: bool) -> None:
         self.messages.append({"op": "open_path", "path": path, "reveal": reveal})
 
+    def open_url(self, url: str) -> None:
+        self.messages.append({"op": "open_url", "url": url})
+
     def media_url(self, path: Path) -> str:
         return path.as_uri()
 
@@ -191,6 +194,11 @@ class Tester[S: State]:
         """What `open_path`/`reveal_path` asked for, as `("open" | "reveal", path)`; nothing is really opened."""
         asked = [m for m in self.transport.messages if m["op"] == "open_path"]
         return [("reveal" if m["reveal"] else "open", m["path"]) for m in asked]
+
+    @property
+    def urls(self) -> list[str]:
+        """The addresses `open_url` asked for; nothing is really opened."""
+        return [m["url"] for m in self.transport.messages if m["op"] == "open_url"]
 
     @property
     def notifications(self) -> list[tuple[str, str]]:

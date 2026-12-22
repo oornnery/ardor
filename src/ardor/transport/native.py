@@ -151,6 +151,10 @@ class NativeTransport:
     def open_path(self, path: str, *, reveal: bool) -> None:
         _open_path(Path(path), reveal=reveal)
 
+    def open_url(self, url: str) -> None:
+        if not webbrowser.open(url):
+            raise OSError(f"the system did not open {url}")
+
     def qt_desktop(self) -> Any:
         """The process's tray and notification host (Qt, Linux only)."""
         from . import qt_desktop  # Qt is loaded only when a tray or a notification needs it

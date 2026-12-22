@@ -9,7 +9,7 @@ import urllib.request
 import pytest
 
 from ardor import App, Button, State, Text
-from ardor.theme import DARK, LIGHT, contrast_warnings, theme_css
+from ardor.theme import DARK, LIGHT, contrast_warnings, luminance, theme_css
 
 
 def test_default_theme_passes_contrast():
@@ -85,3 +85,13 @@ def test_web_mode_streams_mount_and_patches(web_app):
     patch = json.loads(stream.readline().decode().removeprefix("data: "))
     assert patch == {"op": "patch", "patches": [["set", mount["tree"]["c"][0]["id"], "text", "1"]]}
     stream.close()
+
+
+def test_dark_series_colors_stand_out_from_the_card_by_3_to_1():
+    card = luminance(DARK["card"])
+    for n in range(1, 6):
+        series = luminance(DARK[f"chart-{n}"])
+        assert card is not None
+        assert series is not None
+        high, low = max(series, card), min(series, card)
+        assert (high + 0.05) / (low + 0.05) >= 3, f"chart-{n}"

@@ -12,7 +12,7 @@ from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal, Self
 
-from ..effects.effects import go
+from ..effects.effects import go, go_url, validate_url
 from ..icons import icon_svg
 from ..l10n import pick
 from ..tree import UNSET, Node, bind, current_builder
@@ -36,6 +36,8 @@ class MenuItem:
 
     `to="orders"` goes to the `App(pages=...)` page, in place of `on_click`. `key="save"` gives the item a stable
     name: its event is `item:save` (in `Tester`: `t.send("menu", "item:save")`), not the index.
+    `href="https://..."` opens the address in the browser (`open_url`: http and https only), in place of `on_click`;
+    with `on_click` or `to` it is an error. Not for the app `Menu` or the `Tray`.
     """
 
     text: str
@@ -47,8 +49,13 @@ class MenuItem:
     disabled: bool = False
     to: str | None = None
     key: str | None = None
+    href: str | None = None
 
     def __post_init__(self) -> None:
+        if self.href is not None:
+            if self.on_click is not None or self.to is not None:
+                raise ValueError(f"MenuItem {self.text!r}: href= cannot go with on_click= or to=")
+            validate_url(self.href)
         if self.key is not None and not _ITEM_KEY.fullmatch(self.key):
             raise ValueError(
                 f"MenuItem key= must be a name (letters, digits, _ and -, not starting with a digit): {self.key!r}"
@@ -190,6 +197,8 @@ def _bind_items(node: Node, items: Iterable[MenuEntry], prefix: str = "item") ->
         match item:
             case MenuItem(to=str() as page):
                 node.on(name, go, page)
+            case MenuItem(href=str() as url):
+                node.on(name, go_url, url)
             case MenuItem(on_click=on_click) if on_click is not None:
                 node.on(name, on_click, item.value)
             case MenuSub():

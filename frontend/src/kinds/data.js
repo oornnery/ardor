@@ -458,10 +458,19 @@ function dataTableReset(el) {
   const t = el._table;
   t.st.gen += 1;
   t.st.fetching = false;
+  t.st.stale = false;
   for (const row of t.st.rows.values()) row.remove();
   t.st.rows.clear();
   t.layer.replaceChildren();
   UI.replay(t.layer);
+}
+
+// New data: the old rows stay on screen until the new slice arrives (no empty frame).
+function dataTableRefresh(el) {
+  const st = el._table.st;
+  st.gen += 1;
+  st.fetching = false;
+  st.stale = true;
 }
 
 // The header only reserves space for the scrollbar when the body has one.
@@ -488,8 +497,9 @@ function dataTableFill(el) {
       st.rows.delete(i);
     }
   }
+  if (st.stale && first >= last) dataTableReset(el);
   const missing = [];
-  for (let i = first; i < last; i++) if (!st.rows.has(i)) missing.push(i);
+  for (let i = first; i < last; i++) if (st.stale || !st.rows.has(i)) missing.push(i);
   if (!missing.length || st.fetching) return;
   st.fetching = true;
   const gen = st.gen;
@@ -502,6 +512,11 @@ function dataTableFill(el) {
       if (data && Number.isInteger(data.count) && data.count !== Number(el._node.p.count)) {
         // the server corrected the count: waits for the next patch or asks again with the right total
         st.count = data.count;
+      }
+      if (st.stale) {
+        st.stale = false;
+        for (const row of st.rows.values()) row.remove();
+        st.rows.clear();
       }
       if (data && Array.isArray(data.rows)) {
         data.rows.forEach((cells, k) => {
@@ -638,6 +653,7 @@ UI.kind("table", {
         rows: new Map(),
         version: p.version,
         fetching: false,
+        stale: false,
         gen: 0,
         count: p.count ?? 0,
         selected: p.selected ?? null,
@@ -664,7 +680,7 @@ UI.kind("table", {
     const t = el._table;
     if (prop === "version" || prop === "count") {
       if (prop === "version") t.st.version = value;
-      dataTableReset(el);
+      dataTableRefresh(el);
       dataTableSync(el);
       dataTableSyncAll(el);
       dataTableFill(el);

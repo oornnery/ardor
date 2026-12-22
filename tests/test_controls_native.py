@@ -36,6 +36,10 @@ def test_clicking_a_calendar_event_opens_it_in_a_dialog():
     run("event-calendar-open")
 
 
+def test_more_in_a_calendar_day_opens_a_popover_with_its_events():
+    run("event-calendar-more")
+
+
 def test_a_queueing_chat_input_sends_while_running_with_enter_and_the_button():
     run("queue-send")
 

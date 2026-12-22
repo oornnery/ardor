@@ -1,0 +1,121 @@
+"""Preferences kept between runs: `App(store="name")` and `app.prefs`."""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+import re
+import sys
+import tempfile
+import threading
+from pathlib import Path
+from typing import Any
+
+log = logging.getLogger("ardor")
+FILE = "prefs.json"
+MAX_BYTES = 256 * 1024  # the file never grows past this; a bigger one on disk is ignored
+THEMES = ("light", "dark", "system")
+_NAME = re.compile(r"\w([\w .-]{0,62}\w)?")  # no separators, not dots only, no dot or space at the ends
+
+
+def config_dir(name: str) -> Path:
+    """The folder of the app `name` in the user's config folder (the folder may not exist yet)."""
+    home = Path.home()
+    if sys.platform == "win32":
+        root = Path(os.environ.get("APPDATA") or home / "AppData" / "Roaming")
+    elif sys.platform == "darwin":
+        root = home / "Library" / "Application Support"
+    else:
+        root = Path(os.environ.get("XDG_CONFIG_HOME") or home / ".config")
+    return root / name
+
+
+class Prefs:
+    """The app's saved preferences: `app.prefs.get("sidebar", True)`, `app.prefs.set("sidebar", False)`.
+
+    Values must be JSON (`None`, bool, number, text, list, dict with text keys). With `App(store="name")` each
+    `set` and each `set_theme` is written to `prefs.json` in the user's config folder (Linux `~/.config/name/`,
+    macOS `~/Library/Application Support/name/`, Windows `%APPDATA%\\name\\`) through a temp file and
+    `os.replace`, so the file is never half-written. Without a store the values live in memory only.
+    A missing, broken or oversized file, or a field of the wrong type, is ignored (logged as a warning).
+    """
+
+    def __init__(self, name: str | None = None) -> None:
+        if name is not None and (not isinstance(name, str) or not _NAME.fullmatch(name)):
+            raise ValueError(f"store= must be a plain name (letters, digits, space, _ . -), got {name!r}")
+        self.path = None if name is None else config_dir(name) / FILE
+        self.theme: str | None = None  # the mode the user chose last
+        self._values: dict[str, Any] = {}
+        self._lock = threading.Lock()
+        if self.path is not None:
+            self._load(self.path)
+
+    def get(self, key: str, default: Any = None) -> Any:
+        """The saved value of `key`, or `default`."""
+        with self._lock:
+            return self._values.get(key, default)
+
+    def set(self, key: str, value: Any) -> None:
+        """Save `value` under `key`. A key that is not text, a value that is not JSON, or a file that would pass
+        `MAX_BYTES` raises `ValueError` and changes nothing."""
+        if not isinstance(key, str):
+            raise ValueError(f"prefs key must be text, got {key!r}")
+        with self._lock:
+            new = {**self._values, key: value}
+            self._check(new)
+            self._values = new
+            self._save()
+
+    def remember_theme(self, mode: str) -> None:
+        with self._lock:
+            self.theme = mode
+            self._save()
+
+    def _document(self, values: dict[str, Any]) -> str:
+        return json.dumps({"theme": self.theme, "prefs": values}, allow_nan=False)
+
+    def _check(self, values: dict[str, Any]) -> None:
+        try:
+            text = self._document(values)
+        except (TypeError, ValueError) as err:
+            raise ValueError(f"prefs values must be JSON: {err}") from err
+        if len(text.encode()) > MAX_BYTES:
+            raise ValueError(f"prefs too big (maximum {MAX_BYTES} bytes)")
+
+    def _load(self, path: Path) -> None:
+        try:
+            if path.stat().st_size > MAX_BYTES:
+                raise ValueError(f"bigger than {MAX_BYTES} bytes")
+            data = json.loads(path.read_text(encoding="utf-8"))
+            if not isinstance(data, dict):
+                raise ValueError("not a JSON object")
+        except FileNotFoundError:
+            return
+        except (OSError, ValueError) as err:  # ValueError covers bad JSON and bad UTF-8
+            log.warning("ardor: ignoring the preferences file %s: %s", path, err)
+            return
+        if data.get("theme") in THEMES:
+            self.theme = data["theme"]
+        saved = data.get("prefs")
+        if isinstance(saved, dict):
+            self._values = {k: v for k, v in saved.items() if isinstance(k, str)}
+        elif saved is not None:
+            log.warning("ardor: ignoring prefs in %s: not an object", path)
+
+    def _save(self) -> None:
+        """Write the file; a disk that refuses is logged, never fatal (the values stay in memory)."""
+        if self.path is None:
+            return
+        try:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            fd, tmp = tempfile.mkstemp(dir=self.path.parent, prefix=".prefs-", suffix=".tmp")
+            try:
+                with os.fdopen(fd, "w", encoding="utf-8") as out:
+                    out.write(self._document(self._values))
+                os.replace(tmp, self.path)
+            except BaseException:
+                Path(tmp).unlink(missing_ok=True)
+                raise
+        except OSError as err:
+            log.warning("ardor: could not save the preferences file %s: %s", self.path, err)

@@ -118,6 +118,34 @@ def event_calendar_open(page: Page) -> dict[str, Any]:
     return {"title": title}
 
 
+def event_calendar_more(page: Page) -> dict[str, Any]:
+    """ "+N more" opens a popover with the day's events; Esc closes it and the button gets the focus back;
+    a chip in it still fires `on_open`."""
+    page.js(HELPERS)
+    page.until("document.querySelector('.ui-evcal-more')")
+    assert page.js("probe('.ui-evcal-more')") == {"cursor": "pointer", "hover": True}
+    more = "document.querySelector('.ui-evcal-more')"
+    hidden = page.js(f"{more}.textContent.match(/\\d+/)[0]")
+    page.js(f"{more}.focus(); {more}.click(); true")
+    page.until("document.querySelector('.ui-evcal-pop:popover-open')", timeout=3)
+    inside = page.js("document.activeElement.closest('.ui-evcal-pop') !== null")
+    chips = page.js("document.querySelectorAll('.ui-evcal-pop .ui-evcal-event').length")
+    cell_chips = page.js(f"{more}.closest('.ui-evcal-events').querySelectorAll('.ui-evcal-event').length")
+    assert inside, "the focus did not move into the popover"
+    assert chips == cell_chips + int(hidden), (chips, cell_chips, hidden)
+    assert page.js(f"{more}.getAttribute('aria-expanded')") == "true"
+    page.js("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true})); true")
+    page.until("!document.querySelector('.ui-evcal-pop:popover-open')", timeout=3)
+    assert page.js(f"document.activeElement === {more}")
+    page.js(f"{more}.click(); true")
+    page.until("document.querySelector('.ui-evcal-pop:popover-open')", timeout=3)
+    title = page.js("document.querySelector('.ui-evcal-pop .ui-evcal-name').textContent")
+    page.js("document.querySelector('.ui-evcal-pop .ui-evcal-event').click(); true")
+    page.until(f"[...document.querySelectorAll('dialog[open]')].some(d => d.textContent.includes({json.dumps(title)}))")
+    assert page.js("!document.querySelector('.ui-evcal-pop:popover-open')")
+    return {"title": title}
+
+
 class Rail(State):
     done: str = ""
 
@@ -227,6 +255,7 @@ APPS: dict[str, Callable[[], App[Any]]] = {
 }
 SCENARIOS: dict[str, tuple[str, Callable[[Page], dict[str, Any]]]] = {
     "event-calendar-open": ("event-calendar", event_calendar_open),
+    "event-calendar-more": ("event-calendar", event_calendar_more),
     "row-action": ("rail", row_action),
     "queue-send": ("queue", queue_send),
     "number-clamp": ("level", number_clamp),

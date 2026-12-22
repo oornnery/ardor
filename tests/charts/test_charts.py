@@ -153,3 +153,35 @@ def test_aspect_makes_the_chart_shorter() -> None:
     series = {"A": (1, 2, 3)}
     assert height(AreaChart(series, aspect=4)) < height(AreaChart(series)) == 240
     assert height(BarChart(series, ("x", "y", "z"), aspect=4)) < height(BarChart(series, ("x", "y", "z")))
+
+
+def test_a_missing_sample_breaks_the_line_and_has_no_point_or_tooltip_line() -> None:
+    svg = svg_of(LineChart({"A": (1, None, 3, 4)}, labels=("a", "b", "c", "d"), key="c"))
+    assert svg.count('class="stroke"') == 1  # "c"-"d" is a segment; "a" alone is a dot
+    assert svg.count('class="dot"') == 3
+    tips = [json.loads(unescape(m)) for m in re.findall(r'data-tip="([^"]*)"', svg)]
+    assert [rows for _, rows in tips][1] == []
+
+
+def test_a_missing_sample_breaks_the_area_and_the_axis_ignores_it() -> None:
+    gap = svg_of(AreaChart({"A": (1, 2, None, 3, 4)}, smooth=False, key="c"))
+    assert gap.count('class="fill"') == 2
+    tall = svg_of(AreaChart({"A": (1, None, 3)}, key="c"))
+    assert ">3<" in tall  # the axis spans 0..3 only
+    assert ">4<" not in tall
+
+
+def test_a_missing_value_in_a_stacked_area_counts_as_zero_for_the_others() -> None:
+    svg = svg_of(AreaChart({"A": (1, None, 1), "B": (1, 1, 1)}, stacked=True, smooth=False, key="c"))
+    assert svg.count('class="fill"') == 1  # A is two lone points (no area); B is one area over the stack
+    assert svg.count('class="stroke"') == 1
+
+
+def test_a_missing_value_is_no_bar() -> None:
+    svg = svg_of(BarChart({"A": (1, None, 3)}, labels=("a", "b", "c"), key="c"))
+    assert svg.count('class="bar"') == 2
+
+
+def test_anything_else_invalid_in_a_series_still_raises() -> None:
+    with pytest.raises(ValueError, match="must be a number"):
+        LineChart({"A": (1, "x")})

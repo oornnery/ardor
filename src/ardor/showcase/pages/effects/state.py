@@ -21,6 +21,7 @@ from ardor import (
     navigate,
     open_file,
     open_path,
+    open_url,
     open_window,
     pick_folder,
     prompt,
@@ -107,6 +108,9 @@ class SysState(State):
 
     def open_here(self) -> None:
         open_path(Path.home())
+
+    def open_github(self) -> None:
+        open_url("https://github.com/oornnery/ardor")
 
     def reveal_here(self) -> None:
         reveal_path(Path(__file__))

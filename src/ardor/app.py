@@ -27,6 +27,7 @@ from .l10n import L10n, Locale
 from .labels.labels import Label, check_keys
 from .media import folders as media_folders
 from .state import State
+from .store import Prefs
 from .theme import contrast_warnings, theme_css
 from .tree import UNSET, Node
 
@@ -133,6 +134,18 @@ def _load(item: str, base: Path) -> str:
 
 
 class App[S: State]:
+    """The app: a `State`, a view (or `pages=`) and the options of the window.
+
+    `store="name"` keeps the user's choices between runs in `prefs.json` in their config folder (Linux
+    `$XDG_CONFIG_HOME` or `~/.config/name/`, macOS `~/Library/Application Support/name/`, Windows
+    `%APPDATA%\\name\\`): the theme mode set with `set_theme` (it wins over `theme=` at the next start; `--theme`
+    still wins over both) and the values the app saves with `app.prefs.set("key", value)` and reads with
+    `app.prefs.get("key", default)` (JSON values only, at most 256 KiB in all). The file is written through a temp
+    file and `os.replace`; a broken, oversized or unreadable one is ignored and logged as a warning. `name` is a
+    plain name: no path separators, not made of dots. With `store=None` (the default) nothing is written and
+    `app.prefs` only lives in memory.
+    """
+
     def __init__(
         self,
         state: S,
@@ -166,6 +179,7 @@ class App[S: State]:
         dev: bool = False,
         media: Iterable[str | PathLike[str]] = (),
         workers: int = WORKERS,
+        store: str | None = None,
     ) -> None:
         if not isinstance(state, State):
             raise TypeError("App takes a State instance: App(Dash(), view)")
@@ -185,7 +199,8 @@ class App[S: State]:
         self.state = state
         self.view = cast("Callable[[S], Any]", view)
         self.title = title
-        self.theme = theme
+        self.prefs = Prefs(store)
+        self.theme = self.prefs.theme or theme  # what the user chose last wins over the app's default
         if toast_position not in TOAST_POSITIONS:
             raise ValueError(f"toast_position must be one of {TOAST_POSITIONS}, got {toast_position!r}")
         self.density = density
