@@ -8,9 +8,9 @@ from typing import Any
 from ..l10n import pick
 from ..tree import Node
 from ._validate import Handler
-from .blocks_model import MAX_ID
-from .notes import MAX_TITLE, _picked, _text
-from .notes_text import MAX_RESULTS, match_segments
+from .blocks.model import MAX_ID
+from .notes.notes import MAX_TITLE, _picked, _text
+from .notes.text import MAX_RESULTS, match_segments
 
 __all__ = ["SearchResults"]
 MAX_SNIPPETS = 5  # snippets of a result

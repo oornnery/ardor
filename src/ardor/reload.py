@@ -47,7 +47,7 @@ def capture(app: App[Any]) -> bool:
     return True
 
 
-class Incompatible(Exception):  # noqa: N818  not an error: it is the reason the state restarts
+class IncompatibleStateError(Exception):
     """The old state does not fit the new classes."""
 
 
@@ -119,7 +119,7 @@ def _new_class(cls: type) -> type:
     for part in cls.__qualname__.split("."):
         obj = getattr(obj, part, None)
     if not isinstance(obj, type) or "<locals>" in cls.__qualname__:
-        raise Incompatible(f"class {cls.__qualname__} no longer exists")
+        raise IncompatibleStateError(f"class {cls.__qualname__} no longer exists")
     return obj
 
 
@@ -127,10 +127,12 @@ def _port(value: Any) -> Any:
     """Carry a value from the old state to the new classes (States, and what is in tuples, lists and dicts)."""
     if isinstance(value, State):
         cls = _new_class(type(value))
-        fields = dataclasses.fields(cls)  # ty: ignore[invalid-argument-type]
+        if not issubclass(cls, State):
+            raise IncompatibleStateError(f"class {cls.__qualname__} is no longer a State")
+        fields = dataclasses.fields(cls)
         old_names = {f.name for f in dataclasses.fields(value)}
         if old_names != {f.name for f in fields} or not all(f.init for f in fields):
-            raise Incompatible(f"the fields of {cls.__qualname__} changed")
+            raise IncompatibleStateError(f"the fields of {cls.__qualname__} changed")
         return cls(**{f.name: _port(value.__dict__[f.name]) for f in fields})
     if isinstance(value, (tuple, list, set, frozenset)):
         return type(value)(_port(v) for v in value)
@@ -144,8 +146,8 @@ def carry_state(old: State, fresh: State) -> tuple[State, str | None]:
     try:
         ported = _port(old)
         if type(ported) is not type(fresh):
-            raise Incompatible("the app state class changed")
-    except (Incompatible, TypeError) as exc:
+            raise IncompatibleStateError("the app state class changed")
+    except (IncompatibleStateError, TypeError) as exc:
         return fresh, str(exc)
     return ported, None
 
@@ -157,11 +159,13 @@ class Reloader:
     """Watch the project files and reload the session on save."""
 
     def __init__(self, session: Session, root: Path | None = None) -> None:
-        main = getattr(sys.modules.get("__main__"), "__file__", None)
-        if root is None and main is None:
-            raise RuntimeError("no main file to watch (run from the interpreter?)")
+        if root is None:
+            main = getattr(sys.modules.get("__main__"), "__file__", None)
+            if main is None:
+                raise RuntimeError("no main file to watch (run from the interpreter?)")
+            root = Path(main).resolve().parent
         self.session = session
-        self.root = root or Path(main).resolve().parent  # ty: ignore[invalid-argument-type]
+        self.root = root
         self.seen = self._mtimes()
 
     def _mtimes(self) -> dict[Path, int]:

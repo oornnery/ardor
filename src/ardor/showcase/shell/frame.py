@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from ardor import Column, Outlet, Page, Row
 
+from ..pages.embeds.code_editor_demo import follow_page
 from ..state import Showcase
 from .header import header
 from .panels import about_dialog, palette, shortcuts_dialog
@@ -12,6 +13,7 @@ from .status import status
 
 
 def shell(s: Showcase):
+    follow_page()
     with Column(gap=0, grow=True):
         with Row(gap=0, grow=True, align="stretch"):
             yield sidebar(s)

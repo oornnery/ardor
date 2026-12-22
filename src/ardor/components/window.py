@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from ..effects import _frame, close_window, window
+from ..effects.effects import _frame, close_window, window
 from ..icons import icon_svg
 from ..tree import Node
 

@@ -25,11 +25,13 @@ from typing import Any
 
 from native_code_editor import code_editor, code_editor_app
 from native_desktop import desktop, desktop_app
+from native_export import export, export_app
 from native_l10n import l10n, l10n_app
 from native_looks import look_app, look_blocks, look_page, notes_app, path_row
 from native_md_live import md_live, md_live_app
 from native_page import chat_app, chat_stream, push, push_app
 from native_pdf_view import pdf_view, pdf_view_app
+from native_popover import drift_app, popover_follow
 from native_showcase import shell, stepper, table_click
 from native_terminal import terminal, terminal_app
 
@@ -216,6 +218,8 @@ LOCAL_APPS: dict[str, Callable[[], App[Any]]] = {
     "l10n": l10n_app,
     "chat-stream": chat_app,
     "desktop": desktop_app,
+    "export": export_app,
+    "popover-follow": drift_app,
     "look": look_app,
     "look-notes": notes_app,
 }
@@ -436,8 +440,10 @@ def filedrop(page: Page) -> dict[str, Any]:
         good, other = Path(tmp) / "photo.png", Path(tmp) / "note.txt"
         good.write_bytes(b"\x89PNG")
         other.write_text("x")
+        delivered = _dnd_state["paths"]
+        assert isinstance(delivered, list)
         for path in (other, good):
-            _dnd_state["paths"].append((path.name, str(path)))  # ty: ignore[missing-union-attribute]
+            delivered.append((path.name, str(path)))
         page.js(
             f"""(() => {{
               const dt = new DataTransfer();
@@ -675,6 +681,8 @@ SCENARIOS: dict[str, tuple[str, Callable[[Page], dict[str, Any]]]] = {
     "l10n": ("l10n", l10n),
     "chat-stream": ("chat-stream", chat_stream),
     "desktop": ("desktop", desktop),
+    "export-page": ("export", export),
+    "popover-follow": ("popover-follow", popover_follow),
     "showcase-stepper": ("showcase", stepper),
     "showcase-table": ("showcase", table_click),
     "showcase-shell": ("showcase", shell),

@@ -362,6 +362,13 @@ const ops = {
     if (applyCommon(el, prop, value, node)) return;
     rebuild(el); // the component cannot update this prop: rebuild the element, keeping the children
   },
+  /** Python's answer to an edit: what it holds, shown even if it equals what the field last got (a clamp). */
+  echo(id, prop, value) {
+    const control = UI.els.get(id)?._control;
+    if (control) control._sent = undefined;
+    control?._typing?.forget();
+    ops.set(id, prop, value);
+  },
   insert(parentId, index, node) {
     const parent = UI.els.get(parentId);
     if (!parent) return missing("insert", parentId);
@@ -406,6 +413,13 @@ const ops = {
   dialog: (props) => UI.dialog(props),
   notify: (props) => UI.notify(props),
   png: (job) => UI.svgExport(job),
+  open_url: (url) => {
+    if (/^https?:\/\//i.test(url)) window.open(url, "_blank", "noopener");
+  },
+  download: (url) => {
+    // `download` keeps an error answer from taking the tab away from the app
+    if (url.startsWith("/download/")) Object.assign(document.createElement("a"), { href: url, download: "" }).click();
+  },
   copy: (text) => navigator.clipboard?.writeText(text),
   focus(key) {
     const el = byKey(key);
@@ -1001,10 +1015,10 @@ UI.kind("element", {
   },
 });
 
-// ---- src/kinds/blocks-actions.js
+// ---- src/kinds/blocks/actions.js
 // BlockEditor, the block menu: turn into, colour, duplicate, focus and remove, for the blocks that are selected. It opens
 // from the handle, Ctrl+/ or the menu key. Focus stays on the editor: the arrows, Enter and Esc come through its keydown
-// (blocks-select.js calls `blocksActionsKey`).
+// (select.js calls `blocksActionsKey`).
 
 const BLOCKS_GROUP_BLOCK = "blocks.group.block"; // the menu groups are label keys; the draw reads them
 const BLOCKS_GROUP_TURN = "blocks.group.turn";
@@ -1135,7 +1149,7 @@ function blocksActionsKey(el, ev) {
 // used by other files: Biome looks at one file at a time and would flag them as unused
 UI.blocksActions = { blocksActionsOpen, blocksActionsClose, blocksActionsKey };
 
-// ---- src/kinds/blocks-bar.js
+// ---- src/kinds/blocks/bar.js
 // BlockEditor, the floating format bar: it shows over selected text (bold, italic, underline, strike, highlight, code, colour, link). Mouse
 // buttons keep the selection; the keyboard reaches the bar with Alt+F10 (arrows move, Esc goes back to the text).
 // The panel is `popover="manual"` (focus stays in the text) and uses popover.js positioning.
@@ -1361,7 +1375,7 @@ function blocksBarEscape(el) {
 
 UI.blocksBar = { blocksBarInit, blocksBarFocus, blocksBarEscape, blocksLinkOpen };
 
-// ---- src/kinds/blocks-clip.js
+// ---- src/kinds/blocks/clip.js
 // BlockEditor, the clipboard for whole blocks. Copy and cut put two things there: Markdown as `text/plain` (the same
 // text `blocks_to_markdown` writes in Python; a copy of it, because a clipboard event cannot wait for Python) and the
 // blocks as JSON in a private type, for a lossless paste in an editor. A pasted JSON is checked here (sizes, fields,
@@ -1565,7 +1579,494 @@ function blocksClipWire(el) {
 // used by other files: Biome looks at one file at a time and would flag them as unused
 UI.blocksClip = { blocksClipPaste, blocksClipWire, blocksMarkdown };
 
-// ---- src/kinds/blocks-files.js
+// ---- src/kinds/blocks/draw.js
+// BlockEditor: drawing a block and syncing the DOM with the block list.
+
+// ---------------------------------------------------------------- drawing
+
+function blocksMarker(el, b) {
+  if (b.type === "bullet") return UI.h("span", "ui-block-marker", "•");
+  if (b.type === "number") return UI.h("span", "ui-block-marker");
+  if (b.type === "callout") return UI.glyph("span", "ui-block-marker", "info", 16);
+  if (b.type !== "todo") return null;
+  const box = UI.h("button", "ui-block-check");
+  box.type = "button";
+  box.setAttribute("role", "checkbox");
+  box.setAttribute("aria-label", UI.t("blocks.done"));
+  box.append(UI.icon(UI.ICONS.check, 12));
+  box.disabled = !!el._node.p.readonly && !el._synced;
+  box.addEventListener("click", () => {
+    const cur = el._blocks[blocksFind(el, box.closest(".ui-block").dataset.id)];
+    cur.checked = !cur.checked;
+    blocksRefresh(el, box.closest(".ui-block"), cur);
+    blocksCommit(el, true);
+  });
+  return box;
+}
+
+function blocksTextEl(el, b) {
+  const p = el._node.p;
+  const t = UI.h("div", `ui-block-text${b.type === "code" ? " ui-code" : ""}`);
+  const ro = p.readonly && !el._synced; // a synced copy is `readonly` for the structure, not for the text
+  t.contentEditable = ro ? "false" : BLOCKS_RAW.includes(b.type) ? "plaintext-only" : "true";
+  t.setAttribute("role", "textbox");
+  t.setAttribute("aria-label", BLOCK_LABELS[b.type]);
+  if (b.type === "code") t.setAttribute("aria-multiline", "true");
+  if (ro) t.setAttribute("aria-readonly", "true");
+  t.spellcheck = b.type !== "code";
+  t.dataset.ph = b.type === "paragraph" ? p.placeholder : BLOCK_LABELS[b.type];
+  blocksFill(t, b);
+  t.addEventListener("input", () => blocksInput(el, t));
+  t.addEventListener("keydown", (ev) => (el._synced ? blocksSyncedKey(ev, t) : blocksKeydown(el, t, ev)));
+  t.addEventListener("keyup", (ev) => el._synced || blocksMenuKeyup(el, t, ev));
+  t.addEventListener("paste", (ev) => blocksPaste(el, t, ev));
+  t.addEventListener("blur", () => {
+    const cur = el._blocks[blocksFind(el, b.id)];
+    if (cur && t.isConnected) blocksHighlight(el, t.closest(".ui-block"), cur);
+  });
+  return t;
+}
+
+function blocksHandles(el, root) {
+  const add = UI.h("button", "ui-block-add");
+  add.type = "button";
+  add.setAttribute("aria-label", UI.t("blocks.insert_below"));
+  add.append(UI.icon(el._node.p.plus_icon, 16));
+  add.addEventListener("click", () => {
+    if (blocksFull(el)) return;
+    const i = blocksFind(el, root.dataset.id);
+    const nb = blocksNew(el, "paragraph", "/", 0, el._blocks[i]);
+    el._blocks.splice(i + 1, 0, nb);
+    blocksSync(el);
+    blocksFocus(el, nb.id);
+    blocksMenuCheck(el, blocksFocusable(el._doms.get(nb.id)), nb);
+  });
+  const grip = UI.h("button", "ui-block-grip");
+  grip.type = "button";
+  grip.setAttribute("aria-label", UI.t("blocks.block_help"));
+  grip.append(UI.icon(el._node.p.grip_icon, 16));
+  grip.addEventListener("pointerdown", (ev) => blocksDrag(el, root, ev));
+  grip.addEventListener("click", (ev) => ev.detail === 0 && blocksGripClick(el, root, ev)); // Enter or Space on it
+  grip.addEventListener("keydown", (ev) => {
+    const b = el._blocks[blocksFind(el, root.dataset.id)];
+    if (ev.key === "Delete" || ev.key === "Backspace") {
+      ev.preventDefault();
+      return blocksDelete(el, b.id);
+    }
+    const dir = { ArrowUp: -1, ArrowDown: 1 }[ev.key];
+    if (!dir) return;
+    ev.preventDefault();
+    blocksStep(el, b, dir);
+    el._doms.get(b.id)._grip.focus();
+  });
+  root._grip = grip;
+  return [add, grip];
+}
+
+function blocksBuild(el, b) {
+  const ro = !!el._node.p.readonly;
+  const root = UI.h("div", `ui-block t-${b.type}`);
+  root.dataset.id = b.id;
+  root.dataset.type = b.type;
+  root.style.setProperty("--indent", b.indent);
+  root.setAttribute("role", "group");
+  root.setAttribute("aria-label", BLOCK_LABELS[b.type]);
+  root._sig = blocksSig(b);
+  if (!ro) root.append(...blocksHandles(el, root));
+  const body = UI.h("div", "ui-block-body");
+  const mark = blocksMarker(el, b);
+  if (mark) body.append(mark);
+  if (b.type === "columns") blocksColumnsBuild(el, root, b);
+  else root.append(body);
+  if (b.type === "divider") {
+    const hr = UI.h("div", "ui-block-divider");
+    hr.tabIndex = 0;
+    hr.setAttribute("role", "separator");
+    hr.addEventListener("keydown", (ev) => blocksAtomKey(el, root, ev));
+    body.append(hr);
+    root._focus = hr;
+  } else if (b.type === "table") blocksTableBuild(el, root, b, body);
+  else if (b.type === "image") blocksImageBuild(el, root, b, body);
+  else if (b.type === "synced") blocksSyncedBuild(el, root, body);
+  else if (BLOCKS_POINTING.includes(b.type)) blocksPointBuild(el, root, b, body);
+  else if (b.type === "equation") blocksEquationBuild(el, root, b, body);
+  else if (b.type !== "columns") {
+    root._text = root._focus = blocksTextEl(el, b);
+    body.append(root._text);
+    if (b.type === "code") body.append(blocksLangInput(el, root, b));
+    if (b.type === "toggle") blocksToggleBuild(el, root, b, body);
+  }
+  blocksRefresh(el, root, b);
+  return root;
+}
+
+function blocksLangInput(el, root, b) {
+  const input = UI.h("input", "ui-block-lang");
+  input.placeholder = UI.t("blocks.code_language");
+  input.maxLength = 32;
+  input.setAttribute("aria-label", UI.t("blocks.code_language"));
+  input.readOnly = !!el._node.p.readonly;
+  input.value = b.language;
+  input.addEventListener("input", () => {
+    el._blocks[blocksFind(el, root.dataset.id)].language = input.value.replace(/[^\w+#.-]/g, "");
+    blocksCommit(el);
+  });
+  return input;
+}
+
+/** Applies to the DOM of an existing block what changed in the data: task mark, text, toggle, table, image, highlight. */
+function blocksRefresh(el, dom, b) {
+  if (b.type === "synced") return blocksSyncedDraw(el, dom, b);
+  const t = dom._text;
+  dom.classList.toggle("checked", b.checked);
+  dom.querySelector(".ui-block-check")?.setAttribute("aria-checked", String(b.checked));
+  const lang = dom.querySelector(".ui-block-lang");
+  if (lang && lang.value !== b.language) lang.value = b.language;
+  if (t && blocksRead(t, b.type) !== b.text) blocksFill(t, b);
+  blocksContainerRefresh(dom, b);
+  if (b.type === "table") blocksTableRefresh(el, dom, b);
+  if (b.type === "image") blocksImageRefresh(el, dom, b);
+  if (BLOCKS_POINTING.includes(b.type)) blocksPointRefresh(el, dom, b);
+  if (b.type === "equation") blocksEquationDraw(dom, b);
+  blocksHighlight(el, dom, b);
+}
+
+// The highlight comes from Python (`hl`: id -> [text, html]); it only applies if the text is still the same and the block is not focused.
+function blocksHighlight(el, dom, b) {
+  const t = dom._text;
+  const hl = el._hl[b.id];
+  if (b.type !== "code" || !hl || hl[0] !== b.text || t === document.activeElement || t.dataset.hl === hl[1]) return;
+  t.innerHTML = hl[1]; // html from `highlight` (already escaped by Python)
+  t.dataset.hl = hl[1];
+}
+
+function blocksNumbers(el) {
+  const counts = [];
+  for (const b of blocksOrder(el)) {
+    if (b.type !== "number") {
+      counts.length = 0;
+      continue;
+    }
+    counts.length = b.indent + 1;
+    counts[b.indent] = (counts[b.indent] || 0) + 1;
+    const mark = el._doms.get(b.id).querySelector(".ui-block-marker");
+    mark.textContent = `${counts[b.indent]}.`;
+  }
+}
+
+/** Syncs the DOM with `_blocks`: creates, swaps, moves and removes blocks; focus returns to the same block and position. */
+function blocksSync(el) {
+  if (!el._blocks.length && !el._node.p.readonly) el._blocks.push(blocksNew(el));
+  const active = document.activeElement;
+  const own = el.contains(active) ? active.closest(".ui-block") : null;
+  const at = own?.contains(active) && active.classList.contains("ui-block-text") ? blocksCaret(active) : null;
+  const keep = new Map();
+  blocksRootCheck(el);
+  for (const b of blocksShown(el)) {
+    let dom = el._doms.get(b.id);
+    if (!dom || dom._sig !== blocksSig(b)) dom = blocksBuild(el, b);
+    else blocksRefresh(el, dom, b);
+    keep.set(b.id, dom);
+  }
+  for (const [id, dom] of el._doms) if (keep.get(id) !== dom) blocksPdfDispose(dom); // a viewer goes with its block
+  el._doms = keep;
+  blocksPlaceAll(el, keep);
+  blocksNumbers(el);
+  blocksSelPaint(el);
+  if (own && !el.contains(document.activeElement) && keep.has(own.dataset.id)) blocksFocus(el, own.dataset.id, at);
+}
+
+/** Focus on block `id`; in a text block, the cursor goes to `offset` (`null` = end). */
+function blocksFocus(el, id, offset = null) {
+  const f = blocksFocusable(el._doms.get(id));
+  if (!f) {
+    const kid = el._blocks.find((b) => b.parent === id); // columns hold no text: the cursor goes to the first block inside
+    if (kid) blocksFocus(el, kid.id, offset);
+    return;
+  }
+  f.focus();
+  if (f.classList.contains("ui-block-text")) blocksPlace(f, offset);
+}
+
+function blocksRetype(el, b, type, text = b.text) {
+  const more =
+    {
+      divider: [["paragraph", 0]],
+      columns: [
+        ["paragraph", 0],
+        ["paragraph", 1],
+      ],
+    }[type] || []; // blocks that come with it
+  if (more.length && blocksFull(el, more.length)) return;
+  if (BLOCKS_CONTAINERS.includes(b.type) && type !== b.type) blocksPromote(el, b);
+  b.type = type;
+  b.text = ["divider", "table", "columns", "file", "pdf", "bookmark"].includes(type) ? "" : text;
+  if (!BLOCK_LISTS.includes(type)) b.indent = 0;
+  for (const [field, owner] of Object.entries(BLOCKS_OWN))
+    if (!owner.includes(type)) b[field] = structuredClone(BLOCKS_DEFAULT[field]);
+  if (type === "table") Object.assign(b, { rows: Array.from({ length: 3 }, () => ["", "", ""]), header: true });
+  if (type === "toggle") b.open = true;
+  const added = more.map(([kind, col]) => {
+    const nb = blocksNew(el, kind, "", 0, type === "columns" ? { parent: b.id, col } : b);
+    el._blocks.splice(blocksFind(el, b.id) + 1, 0, nb);
+    return nb;
+  });
+  blocksSync(el);
+  const first = added[0] || b;
+  blocksFocus(el, first.id, first === b && (type === "code" || !text) ? 0 : null);
+  blocksSay(el, BLOCK_LABELS[type]);
+  blocksCommit(el, true);
+}
+
+UI.blocksDraw = { blocksRetype };
+
+// ---- src/kinds/blocks/edit.js
+// BlockEditor: typing in a block (Enter, Backspace, Tab, shortcuts) and the arrows between blocks.
+
+// ---------------------------------------------------------------- editing
+
+function blocksInput(el, t) {
+  const b = el._blocks[blocksFind(el, t.closest(".ui-block").dataset.id)];
+  if (!t.textContent) t.replaceChildren(); // removes the <br> the browser leaves
+  const shortcut = b.type === "paragraph" && !el._synced && BLOCKS_SHORTCUTS[t.textContent.replaceAll(" ", " ")];
+  if (shortcut) {
+    blocksRetype(el, b, shortcut, "");
+    return;
+  }
+  const text = blocksRead(t, b.type);
+  if (text.length > el._node.p.max_text) {
+    blocksFill(t, b); // went over the limit: what was valid stays
+    blocksPlace(t, null);
+    return blocksSay(el, UI.t("blocks.text_limit", { max: el._node.p.max_text }));
+  }
+  b.text = text;
+  if (b.type === "equation") blocksEquationDraw(el._doms.get(b.id), b);
+  if (!el._synced) blocksMenuCheck(el, t, b);
+  blocksCommit(el);
+}
+
+function blocksPaste(el, t, ev) {
+  if (!el._synced && blocksClipPaste(el, t, ev)) return;
+  ev.preventDefault();
+  const code = t.classList.contains("ui-code");
+  const raw = ev.clipboardData.getData("text/plain");
+  const text = code ? raw : raw.replace(/\s*\n\s*/g, " ");
+  const room =
+    el._node.p.max_text - blocksRead(t, code ? "code" : "paragraph").length + getSelection().toString().length;
+  if (text.length > room) blocksSay(el, UI.t("blocks.paste_cut", { max: el._node.p.max_text }));
+  document.execCommand("insertText", false, text.slice(0, Math.max(room, 0)));
+}
+
+function blocksEnter(el, t, b) {
+  if (b.type === "code") return blocksCodeEnter(el, t, b);
+  if (!b.text && b.type !== "paragraph" && !BLOCKS_ATOMS.includes(b.type)) {
+    if (!b.indent) return blocksRetype(el, b, "paragraph", "");
+    b.indent -= 1;
+    return blocksResync(el, b);
+  }
+  if (!b.text && b.parent && b.type === "paragraph" && blocksUnnest(el, b)) return blocksResync(el, b);
+  if (blocksFull(el)) return;
+  const [head, tail] = blocksSplit(t, b.type);
+  const list = BLOCK_LISTS.includes(b.type);
+  b.text = head;
+  const nb = blocksNew(el, list ? b.type : "paragraph", tail, list ? b.indent : 0, b);
+  el._blocks.splice(blocksFind(el, b.id) + 1, 0, nb);
+  blocksSync(el);
+  blocksFocus(el, nb.id, 0);
+  blocksCommit(el, true);
+}
+
+// In code, Enter breaks the line; Enter on an empty last line leaves the block, for a new paragraph.
+function blocksCodeEnter(el, t, b) {
+  const text = blocksRead(t, "code");
+  if (text.endsWith("\n") && blocksCaret(t) === text.length) {
+    if (blocksFull(el)) return;
+    b.text = text.slice(0, -1);
+    const nb = blocksNew(el, "paragraph", "", 0, b);
+    el._blocks.splice(blocksFind(el, b.id) + 1, 0, nb);
+    blocksSync(el);
+    blocksFocus(el, nb.id);
+    return blocksCommit(el, true);
+  }
+  document.execCommand("insertLineBreak");
+}
+
+/** The block takes the place of the one that has to go (children and focus included) and the document is sent. */
+function blocksResync(el, b, at = 0) {
+  blocksSync(el);
+  blocksFocus(el, b.id, at);
+  blocksCommit(el, true);
+}
+
+function blocksBackspace(el, b) {
+  if (BLOCKS_ATOMS.includes(b.type)) return; // the picture goes away with Delete on its handle, not by accident
+  if (b.type !== "paragraph") {
+    if (b.indent) b.indent -= 1;
+    else {
+      blocksRetype(el, b, "paragraph");
+      return blocksFocus(el, b.id, 0);
+    }
+    return blocksResync(el, b);
+  }
+  const prev = blocksNeighbor(el, b.id, -1);
+  if (!prev) return;
+  if (prev.type === "table" || BLOCKS_ATOMS.includes(prev.type)) return blocksFocus(el, prev.id);
+  if (prev.type === "divider") el._blocks.splice(blocksFind(el, prev.id), 1);
+  else {
+    const at = blocksFocusable(el._doms.get(prev.id)).textContent.length;
+    prev.text += b.text;
+    el._blocks.splice(blocksFind(el, b.id), 1);
+    return blocksResync(el, prev, at);
+  }
+  blocksResync(el, b);
+}
+
+/** Removes up to two spaces from the start of the cursor line, in code; `false` if there was nothing to remove. */
+function blocksOutdent(t) {
+  const at = blocksCaret(t);
+  const text = blocksRead(t, "code");
+  if (at === null) return false;
+  const start = at ? text.lastIndexOf("\n", at - 1) + 1 : 0;
+  const n = /^ {1,2}/.exec(text.slice(start))?.[0].length;
+  if (!n) return false;
+  const r = blocksRangeAt(t, start);
+  const end = blocksRangeAt(t, start + n);
+  r.setEnd(end.startContainer, end.startOffset);
+  const sel = getSelection();
+  sel.removeAllRanges();
+  sel.addRange(r);
+  document.execCommand("delete");
+  return true;
+}
+
+/** Tab in the block: indents in lists and code, puts a block inside the toggle above (Shift+Tab takes it out); only
+ * returns `true` (and the browser does not move focus) if something changed. */
+function blocksTab(el, t, b, ev) {
+  if (b.type === "code") {
+    if (!ev.shiftKey) return document.execCommand("insertText", false, "  ");
+    return blocksOutdent(t);
+  }
+  const indent = Math.max(0, Math.min(el._node.p.max_indent, b.indent + (ev.shiftKey ? -1 : 1)));
+  if (BLOCK_LISTS.includes(b.type) && indent !== b.indent) b.indent = indent;
+  else if (!(ev.shiftKey ? blocksUnnest(el, b) : blocksNest(el, b))) return false; // into the toggle above, or out of it
+  blocksResync(el, b, blocksCaret(t));
+  return true;
+}
+
+/** After Esc, Tab leaves the editor: focus on the next (or previous, with Shift) focusable element outside it. */
+function blocksLeave(el, ev) {
+  const pos = ev.shiftKey ? Node.DOCUMENT_POSITION_PRECEDING : Node.DOCUMENT_POSITION_FOLLOWING;
+  const out = [...document.querySelectorAll(BLOCKS_FOCUSABLE)].filter(
+    (x) => !el.contains(x) && !x.closest("[inert],[hidden]") && x.tabIndex >= 0 && el.compareDocumentPosition(x) & pos,
+  );
+  const target = ev.shiftKey ? out.at(-1) : out[0];
+  if (target) target.focus();
+  else document.activeElement.blur();
+}
+
+/** Ctrl+B, Ctrl+I, Ctrl+U (underline), Ctrl+E (code) and Ctrl+K (link): only in a text block, over the selection. */
+function blocksFormat(el, t, b, ev) {
+  const key = ev.key.toLowerCase();
+  if (!(ev.ctrlKey || ev.metaKey) || ev.altKey || !["b", "i", "u", "e", "k"].includes(key)) return false;
+  ev.preventDefault();
+  if (key === "k") ev.stopPropagation(); // the link prompt only: not the app's Ctrl+K or the command palette
+  if (BLOCKS_RAW.includes(b.type)) return true;
+  if (key === "k") blocksLinkOpen(el, t);
+  else blocksApply(el, t, key);
+  return true;
+}
+
+function blocksKeydown(el, t, ev) {
+  const b = el._blocks[blocksFind(el, t.closest(".ui-block").dataset.id)];
+  if (el._menu && blocksMenuKey(el, ev)) return;
+  if (blocksFormat(el, t, b, ev)) return;
+  if (ev.key === "F10" && ev.altKey && blocksBarFocus(el)) return ev.preventDefault();
+  const link = ev.key === "Enter" && (ev.ctrlKey || ev.metaKey) && getSelection().anchorNode;
+  if (link && blocksElement(link).closest("[data-page]")) {
+    blocksOpenPage(el, blocksElement(link).closest("[data-page]"));
+    return ev.preventDefault();
+  }
+  if (ev.key === "Escape" && blocksBarEscape(el)) return ev.stopPropagation(); // hides the bar first
+  const sel = getSelection();
+  const edge = sel.isCollapsed && !ev.shiftKey;
+  const plain = !ev.ctrlKey && !ev.metaKey && !ev.altKey;
+  const leaving = el._leave;
+  if (ev.key !== "Tab" && ev.key !== "Shift") el._leave = false;
+  if (ev.key === "Escape" && plain) return blocksSelPick(el, b.id); // then Esc, Esc and Tab leave the editor
+  if ((ev.ctrlKey || ev.metaKey) && !ev.altKey && ev.key.toLowerCase() === "a" && blocksTextAll(t)) {
+    ev.preventDefault();
+    return blocksSelAll(el);
+  }
+  const arrow = { ArrowUp: -1, ArrowDown: 1 }[ev.key];
+  if (arrow && ev.shiftKey && plain && blocksFocusEdge(t, arrow < 0) && blocksSelFromCaret(el, b, arrow))
+    return ev.preventDefault();
+  if (ev.key === "Tab" && plain && leaving) {
+    ev.preventDefault();
+    el._leave = false;
+    return blocksLeave(el, ev);
+  }
+  let handled = true;
+  if (ev.key === "Enter" && plain && !ev.isComposing) blocksEnter(el, t, b);
+  else if (ev.key === "Backspace" && plain && edge && blocksCaret(t) === 0) blocksBackspace(el, b);
+  else if (ev.key === "Tab" && plain) handled = blocksTab(el, t, b, ev);
+  else if (ev.altKey && (ev.key === "ArrowUp" || ev.key === "ArrowDown"))
+    blocksStep(el, b, ev.key === "ArrowUp" ? -1 : 1);
+  else if ((ev.key === "ArrowUp" || ev.key === "ArrowDown") && plain && edge) handled = blocksArrow(el, t, b, ev.key);
+  else handled = false;
+  if (handled) ev.preventDefault();
+}
+
+// ---------------------------------------------------------------- arrows between blocks
+
+/** Is the cursor on the first (`up`) or last visual line of the block? */
+function blocksAtEdge(t, up) {
+  const r = getSelection().getRangeAt(0).cloneRange();
+  r.collapse(true);
+  return Math.abs(blocksRect(r, t).top - blocksRect(blocksRangeAt(t, up ? 0 : null), t).top) < 2;
+}
+
+function blocksArrow(el, t, b, key) {
+  const up = key === "ArrowUp";
+  if (!blocksAtEdge(t, up)) return false;
+  const next = blocksNeighbor(el, b.id, up ? -1 : 1);
+  if (!next) return false;
+  const r = getSelection().getRangeAt(0).cloneRange();
+  r.collapse(true);
+  blocksGoto(el, next.id, up, blocksRect(r, t).left);
+  return true;
+}
+
+// Focus on the neighboring block, on the entry line (the last going up, the first going down) and near column `x`.
+function blocksGoto(el, id, up, x) {
+  const f = blocksFocusable(el._doms.get(id));
+  f.focus();
+  if (!f.classList.contains("ui-block-text")) return;
+  const edge = blocksRect(blocksRangeAt(f, up ? null : 0), f);
+  const at = document.caretRangeFromPoint?.(x, edge.top + edge.height / 2);
+  const sel = getSelection();
+  sel.removeAllRanges();
+  sel.addRange(at && f.contains(at.startContainer) ? at : blocksRangeAt(f, up ? null : 0));
+}
+
+/** Keys on a block with no text of its own (divider, picture): arrows, Enter adds a paragraph, Delete removes it. */
+function blocksAtomKey(el, root, ev) {
+  const b = el._blocks[blocksFind(el, root.dataset.id)];
+  if (ev.key === "ArrowUp" || ev.key === "ArrowDown") {
+    const next = blocksNeighbor(el, b.id, ev.key === "ArrowUp" ? -1 : 1);
+    if (next) blocksFocus(el, next.id, ev.key === "ArrowUp" ? null : 0);
+  } else if (ev.key === "Enter") {
+    if (blocksFull(el)) return ev.preventDefault();
+    const nb = blocksNew(el, "paragraph", "", 0, b);
+    el._blocks.splice(blocksFind(el, b.id) + 1, 0, nb);
+    blocksResync(el, nb);
+  } else if (ev.key === "Backspace" || ev.key === "Delete") blocksDelete(el, b.id);
+  else return;
+  ev.preventDefault();
+}
+
+UI.blocksEdit = { blocksInput, blocksPaste, blocksKeydown, blocksAtomKey };
+
+// ---- src/kinds/blocks/files.js
 // BlockEditor, blocks that point at something: file and pdf (a card; the app opens it with `on_open`), audio and video
 // (native players), bookmark (a link card the app fills). The document holds addresses, never bytes. Python checks
 // every address again; the page only gives a source to a player or a link when it is a web, `file:` or relative address.
@@ -1796,7 +2297,7 @@ function blocksPointMedia(el) {
 // used by other files: Biome looks at one file at a time and would flag them as unused
 UI.blocksFiles = { blocksPointBuild, blocksPointRefresh, blocksPointMedia, BLOCKS_POINTING };
 
-// ---- src/kinds/blocks-focus.js
+// ---- src/kinds/blocks/focus.js
 // BlockEditor, focus on one block with its children ("zoom"): only that toggle or columns block and what is inside it
 // shows, with a breadcrumb back. The root is the `root` prop (an id) and, when the app has `on_root`, also an event;
 // without a handler the editor keeps it itself. The document and what is sent to Python do not change.
@@ -1874,7 +2375,7 @@ function blocksRootCheck(el) {
 // used by other files: Biome looks at one file at a time and would flag them as unused
 UI.blocksFocus = { blocksShown, blocksCrumbs, blocksSetRoot, blocksRootCheck };
 
-// ---- src/kinds/blocks-inline.js
+// ---- src/kinds/blocks/inline.js
 // BlockEditor, inline text: the line markdown a block holds <-> DOM nodes, the marks (bold, italic, strike, underline,
 // highlight, code, link, colour, page link, mention) and the cursor helpers. Python checks the same text; the page only builds nodes with
 // `append` and `textContent`, never HTML.
@@ -2084,7 +2585,7 @@ function blocksSplit(t, type) {
 // used by other files: Biome looks at one file at a time and would flag them as unused
 UI.blocksInline = { blocksFill, blocksPlace, blocksSetColor, blocksCaret, blocksRect, blocksSplit, blocksApply };
 
-// ---- src/kinds/blocks-math.js
+// ---- src/kinds/blocks/math.js
 // BlockEditor, the equation block: TeX kept as text (`text`, edited in a plain box) and drawn as MathML by a small
 // reader of the common subset: letters, numbers, `^` and `_`, `{}`, `\frac`, `\sqrt`, `\text`, Greek letters and the usual
 // operators. Anything else (an unknown command, an unclosed `{`) shows the source instead, in the same box. The
@@ -2289,7 +2790,7 @@ function blocksEquationDraw(root, b) {
 // used by other files: Biome looks at one file at a time and would flag them as unused
 UI.blocksMath = { blocksEquationBuild, blocksEquationDraw };
 
-// ---- src/kinds/blocks-media.js
+// ---- src/kinds/blocks/media.js
 // BlockEditor, the image block: a picture with a caption (a text line) and a width preset. A picture enters from an
 // address typed in the empty block, or from a file pasted or dropped: it becomes a capped `data:` URL (`max_image`
 // bytes; over it a toast and nothing is added). Python checks `src` again, like the `Image` component.
@@ -2440,7 +2941,7 @@ function blocksMediaWire(el) {
 // used by blocks.js: Biome looks at one file at a time and would flag them as unused
 UI.blocksMedia = { blocksImageBuild, blocksImageRefresh, blocksMediaWire };
 
-// ---- src/kinds/blocks-menu.js
+// ---- src/kinds/blocks/menu.js
 // BlockEditor, the lists that open at the caret: "/" picks a block type, "[[" a page and "@" a person or item.
 // One listbox (`popover="manual"`, focus stays in the text, popover.js positioning) serves the three.
 
@@ -2699,9 +3200,199 @@ function blocksLinkMade(el, { page, title }) {
 // used by other files: Biome looks at one file at a time and would flag them as unused
 UI.blocksMenu = { blocksMenuKey, blocksMenuKeyup, blocksLinkMade };
 
-// ---- src/kinds/blocks-ops.js
+// ---- src/kinds/blocks/model.js
+// BlockEditor: the block list and its constants, a new block, sending the document to Python.
+
+const BLOCKS_DEBOUNCE_MS = 300; // ms of typing pause before sending the blocks to Python
+const BLOCKS_INFLIGHT_MAX = 20; // sends without an echo kept (Python refusing does not make the list grow forever)
+const BLOCKS_FOCUSABLE = 'a[href],button,input,select,textarea,[tabindex],[contenteditable="true"]';
+const BLOCK_LABELS = UI.tmap({
+  paragraph: "blocks.type.paragraph",
+  h1: "blocks.type.h1",
+  h2: "blocks.type.h2",
+  h3: "blocks.type.h3",
+  bullet: "blocks.type.bullet",
+  number: "blocks.type.number",
+  todo: "blocks.type.todo",
+  quote: "blocks.type.quote",
+  code: "blocks.type.code",
+  callout: "blocks.type.callout",
+  divider: "blocks.type.divider",
+  toggle: "blocks.type.toggle",
+  table: "blocks.type.table",
+  image: "blocks.type.image",
+  columns: "blocks.type.columns",
+  file: "blocks.type.file",
+  audio: "blocks.type.audio",
+  video: "blocks.type.video",
+  pdf: "blocks.type.pdf",
+  bookmark: "blocks.type.bookmark",
+  equation: "blocks.type.equation",
+  synced: "blocks.type.synced",
+});
+const BLOCK_LISTS = ["bullet", "number", "todo"];
+const BLOCKS_CONTAINERS = ["toggle", "columns"];
+// markdown shortcuts: what is in the block (and only that) becomes the type
+const BLOCKS_SHORTCUTS = {
+  "# ": "h1",
+  "## ": "h2",
+  "### ": "h3",
+  "- ": "bullet",
+  "* ": "bullet",
+  "1. ": "number",
+  "[] ": "todo",
+  "[ ] ": "todo",
+  "> ": "quote",
+  ">> ": "toggle",
+  "```": "code",
+  "---": "divider",
+};
+// ---------------------------------------------------------------- local state
+
+const blocksFind = (el, id) => el._blocks.findIndex((b) => b.id === id);
+const blocksFocusable = (dom) => dom?._focus; // what takes the cursor: the text, the divider, a cell, the picture
+const BLOCK_FIELDS = [
+  "id",
+  "type",
+  "text",
+  "checked",
+  "language",
+  "indent",
+  "open",
+  "parent",
+  "col",
+  "cols",
+  "rows",
+  "header",
+  "src",
+  "width",
+  "name",
+  "size",
+  "description",
+  "image",
+  "ref",
+];
+const blocksKey = (list) => JSON.stringify(list.map((b) => BLOCK_FIELDS.map((k) => b[k])));
+// the fields of a block that only some types use, with their defaults and the type that owns them
+const BLOCKS_OWN = {
+  checked: ["todo"],
+  language: ["code"],
+  open: ["toggle"],
+  cols: ["columns"],
+  rows: ["table"],
+  header: ["table"],
+  src: ["image", "file", "audio", "video", "pdf", "bookmark"],
+  width: ["image"],
+  name: ["file", "pdf", "bookmark"],
+  size: ["file", "pdf"],
+  description: ["bookmark"],
+  image: ["bookmark"],
+  ref: ["synced"],
+};
+const BLOCKS_ATOMS = ["image", "file", "pdf", "audio", "video", "bookmark", "synced"]; // blocks the cursor cannot type in
+const BLOCKS_DEFAULT = {
+  checked: false,
+  language: "",
+  open: false,
+  cols: 2,
+  rows: [],
+  header: false,
+  src: "",
+  width: 100,
+  name: "",
+  size: 0,
+  description: "",
+  image: "",
+  ref: "",
+};
+const blocksFrom = (list) =>
+  list.map((b) => ({
+    id: b.id,
+    type: b.type,
+    text: b.text || "",
+    checked: !!b.checked,
+    language: b.language || "",
+    indent: b.indent || 0,
+    open: !!b.open,
+    parent: b.parent || "",
+    col: b.col || 0,
+    cols: b.cols || 2,
+    rows: (b.rows || []).map((r) => [...r]),
+    header: !!b.header,
+    src: b.src || "",
+    width: b.width || 100,
+    name: b.name || "",
+    size: b.size || 0,
+    description: b.description || "",
+    image: b.image || "",
+    ref: b.ref || "",
+  }));
+const blocksSig = (b) => `${b.type}|${b.indent}|${b.cols}`;
+
+function blocksNewId(el) {
+  let id;
+  do id = `b${Math.random().toString(36).slice(2, 9)}`;
+  while (blocksFind(el, id) >= 0);
+  return id;
+}
+
+/** A new block; `at` (a block or `{ parent, col }`) says which toggle or column it belongs to. */
+function blocksNew(el, type = "paragraph", text = "", indent = 0, at = null) {
+  return blocksFrom([{ id: blocksNewId(el), type, text, indent, parent: at?.parent, col: at?.col }])[0];
+}
+
+function blocksSay(el, text) {
+  el._live.textContent = "";
+  requestAnimationFrame(() => {
+    el._live.textContent = text;
+  });
+}
+
+/** Reached `max_blocks`? Warns through the aria-live region (whoever inserts a block checks before touching anything). */
+function blocksFull(el, more = 1) {
+  const full = el._blocks.length + more > el._node.p.max_blocks;
+  if (full) blocksSay(el, UI.t("blocks.block_limit", { max: el._node.p.max_blocks }));
+  return full;
+}
+
+/** Sends the whole list to Python; `now` skips the pause (structure change, leaving focus). */
+function blocksCommit(el, now = false) {
+  if (el._main) return blocksCommit(el._main, now); // an edit in a synced copy goes out through the main editor
+  blocksSyncedRefresh(el);
+  clearTimeout(el._timer);
+  const send = () => {
+    el._timer = 0;
+    blocksSyncedSend(el);
+    const key = blocksKey(el._blocks);
+    if (key === el._sent) return; // the same content that already went (and was maybe refused): do not send again
+    el._sent = key;
+    if (!blocksEmit(el)) return; // Python keeps the document it holds and sends nothing back
+    if (el._inflight.at(-1) !== key) el._inflight.push(key);
+    if (el._inflight.length > BLOCKS_INFLIGHT_MAX) el._inflight.shift();
+  };
+  if (now) send();
+  else el._timer = setTimeout(send, BLOCKS_DEBOUNCE_MS);
+}
+
+UI.blocksModel = {
+  BLOCKS_FOCUSABLE,
+  BLOCK_LABELS,
+  BLOCK_LISTS,
+  BLOCKS_CONTAINERS,
+  BLOCKS_SHORTCUTS,
+  blocksFocusable,
+  BLOCKS_OWN,
+  BLOCKS_ATOMS,
+  BLOCKS_DEFAULT,
+  blocksSig,
+  blocksNew,
+  blocksFull,
+  blocksCommit,
+};
+
+// ---- src/kinds/blocks/ops.js
 // BlockEditor, what a selection of whole blocks can do: remove, duplicate, indent, move (keys and drag), turn into
-// another type, colour. The selection itself is in blocks-select.js; copy, cut and paste in blocks-clip.js.
+// another type, colour. The selection itself is in select.js; copy, cut and paste in clip.js.
 
 const BLOCKS_TURN = ["paragraph", "h1", "h2", "h3", "bullet", "number", "todo", "toggle", "quote", "code", "callout"];
 const BLOCKS_COLORED = ["paragraph", "h1", "h2", "h3", "bullet", "number", "todo", "toggle", "quote", "callout"];
@@ -2897,7 +3588,7 @@ UI.blocksOps = {
   blocksMoveGroup,
 };
 
-// ---- src/kinds/blocks-pdf.js
+// ---- src/kinds/blocks/pdf.js
 // BlockEditor, the pdf block: the card has an Open button that shows the file in a `PdfView` right below it. The viewer is
 // made only when opened (pdf.js loads then), so a document with several PDFs loads none until asked. It is the
 // `pdf-view` kind built from a node of its own: no events go to Python (`on` is empty).
@@ -2959,7 +3650,7 @@ function blocksPdfToggle(el, root, btn) {
 // used by other files: Biome looks at one file at a time and would flag them as unused
 UI.blocksPdf = { blocksMediaSrc, blocksPdfDispose, blocksPdfPanel };
 
-// ---- src/kinds/blocks-preview.js
+// ---- src/kinds/blocks/preview.js
 // BlockEditor, page preview: hovering or focusing a page link opens a small card with the preview Python sent for that
 // page (`previews`, HTML made by `render_markdown`). Only links to a page that has a preview open it; Esc closes it.
 
@@ -3027,11 +3718,11 @@ function blocksPreviewWire(el) {
 
 UI.blocksPreview = { blocksPreviewWire };
 
-// ---- src/kinds/blocks-select.js
+// ---- src/kinds/blocks/select.js
 // BlockEditor, block selection: whole blocks chosen by the handle, Shift or Ctrl click, a rectangle in the margin,
 // Shift+Arrow past the edge of a block, Esc from the caret or Ctrl+A twice. `el._sel` holds the ids (a block brings
 // its children); while it is not empty the keyboard focus is on the editor itself and the keys act on the blocks
-// (blocks-ops.js has what they do, blocks-actions.js the menu).
+// (ops.js has what they do, actions.js the menu).
 
 const BLOCKS_MARQUEE_MIN = 4; // px of drag before a rectangle starts
 const BLOCKS_CLICK_MS = 60; // the click of a mouseup comes in the same moment
@@ -3325,12 +4016,12 @@ UI.blocksSelect = {
   blocksGripClick,
 };
 
-// ---- src/kinds/blocks-synced.js
+// ---- src/kinds/blocks/synced.js
 // BlockEditor, synced blocks: a `synced` block shows its source block (and what is inside it) in place. The copy is a
 // small editor of its own (`sub`) over the SAME block objects as the source, so a letter typed there is a change of the
 // source: it goes out through the main editor on the source id (`on_blocks`). The copy only edits text, tasks and
 // toggles; adding, removing and moving blocks happens at the source. A source from another document (`sources`) is
-// held here and its edits go to the `source` event. Python checks everything again (`blocks_wire.py`).
+// held here and its edits go to the `source` event. Python checks everything again (`components/blocks/wire.py`).
 
 /** The source blocks of `ref` (the top block, then what is inside it), or `null` when the source is gone. */
 function blocksSyncedBlocks(el, ref) {
@@ -3466,7 +4157,7 @@ UI.blocksSynced = {
   blocksSyncedUpdate,
 };
 
-// ---- src/kinds/blocks-table.js
+// ---- src/kinds/blocks/table.js
 // BlockEditor, the table block: rows of plain text cells (`contenteditable`), Tab and Enter move between cells and a
 // small bar adds or removes rows and columns. Python checks the sizes again (`max_rows`, `max_cols`, `max_cell`).
 
@@ -3646,7 +4337,7 @@ function blocksCellKey(el, root, cell, ev) {
 // used by blocks.js: Biome looks at one file at a time and would flag them as unused
 UI.blocksTable = { blocksTableBuild, blocksTableRefresh };
 
-// ---- src/kinds/blocks-tree.js
+// ---- src/kinds/blocks/tree.js
 // BlockEditor, the tree: a toggle or columns block holds other blocks (`parent`, and `col` under columns) while the
 // list stays flat. Here: reading order, the boxes that hold children, nesting, removing, moving and dragging.
 
@@ -3919,10 +4610,10 @@ UI.blocksTree = {
   blocksDrag,
 };
 
-// ---- src/kinds/blocks-wire.js
+// ---- src/kinds/blocks/wire.js
 // BlockEditor, the change as it travels. Python holds a copy of the document (`el._base`, the last list it sent or
 // echoed). The page sends the ids in order (`null` when the sequence did not change) and, for each block, all of it when
-// it is new or only the fields that changed. Python merges and validates (`blocks_wire.py`); a typed letter is one small
+// it is new or only the fields that changed. Python merges and validates (`components/blocks/wire.py`); a typed letter is one small
 // event, not the whole document. An app with `on_blocks` gets the same event under that name.
 
 const blocksSameField = (key, a, b) =>
@@ -3951,7 +4642,7 @@ function blocksDeltaOf(base, list) {
   return blocks.length || !same ? { order: same ? null : list.map((b) => b.id), blocks } : null;
 }
 
-const BLOCKS_ECHO_FREE_MAX = 8; // same as `ECHO_FREE_MAX` in components/blocks.py
+const BLOCKS_ECHO_FREE_MAX = 8; // same as `ECHO_FREE_MAX` in components/blocks/blocks.py
 
 /** Python takes a change of this size without sending the document back (typing in blocks that exist). */
 const blocksEchoFree = (data) => data.order === null && data.blocks.length <= BLOCKS_ECHO_FREE_MAX;
@@ -3973,659 +4664,11 @@ function blocksEmit(el) {
 // used by other files: Biome looks at one file at a time and would flag them as unused
 UI.blocksWire = { blocksBaseOf, blocksDeltaOf, blocksEmit };
 
-// ---- src/kinds/blocks.js
+// ---- src/kinds/blocks/blocks.js
 // BlockEditor: block text editor. Each block is a `contenteditable`; the text goes to Python and back as
 // line markdown (bold, italic, strike, code, link, colour, page link, mention), never HTML. Other files: the marks and
-// cursor (blocks-inline.js), the lists at the caret (blocks-menu.js), the format bar (blocks-bar.js), toggle and
-// columns (blocks-tree.js), table (blocks-table.js) and image (blocks-media.js).
-
-const BLOCKS_DEBOUNCE_MS = 300; // ms of typing pause before sending the blocks to Python
-const BLOCKS_INFLIGHT_MAX = 20; // sends without an echo kept (Python refusing does not make the list grow forever)
-const BLOCKS_FOCUSABLE = 'a[href],button,input,select,textarea,[tabindex],[contenteditable="true"]';
-const BLOCK_LABELS = UI.tmap({
-  paragraph: "blocks.type.paragraph",
-  h1: "blocks.type.h1",
-  h2: "blocks.type.h2",
-  h3: "blocks.type.h3",
-  bullet: "blocks.type.bullet",
-  number: "blocks.type.number",
-  todo: "blocks.type.todo",
-  quote: "blocks.type.quote",
-  code: "blocks.type.code",
-  callout: "blocks.type.callout",
-  divider: "blocks.type.divider",
-  toggle: "blocks.type.toggle",
-  table: "blocks.type.table",
-  image: "blocks.type.image",
-  columns: "blocks.type.columns",
-  file: "blocks.type.file",
-  audio: "blocks.type.audio",
-  video: "blocks.type.video",
-  pdf: "blocks.type.pdf",
-  bookmark: "blocks.type.bookmark",
-  equation: "blocks.type.equation",
-  synced: "blocks.type.synced",
-});
-const BLOCK_LISTS = ["bullet", "number", "todo"];
-const BLOCKS_CONTAINERS = ["toggle", "columns"];
-// markdown shortcuts: what is in the block (and only that) becomes the type
-const BLOCKS_SHORTCUTS = {
-  "# ": "h1",
-  "## ": "h2",
-  "### ": "h3",
-  "- ": "bullet",
-  "* ": "bullet",
-  "1. ": "number",
-  "[] ": "todo",
-  "[ ] ": "todo",
-  "> ": "quote",
-  ">> ": "toggle",
-  "```": "code",
-  "---": "divider",
-};
-// ---------------------------------------------------------------- local state
-
-const blocksFind = (el, id) => el._blocks.findIndex((b) => b.id === id);
-const blocksFocusable = (dom) => dom?._focus; // what takes the cursor: the text, the divider, a cell, the picture
-const BLOCK_FIELDS = [
-  "id",
-  "type",
-  "text",
-  "checked",
-  "language",
-  "indent",
-  "open",
-  "parent",
-  "col",
-  "cols",
-  "rows",
-  "header",
-  "src",
-  "width",
-  "name",
-  "size",
-  "description",
-  "image",
-  "ref",
-];
-const blocksKey = (list) => JSON.stringify(list.map((b) => BLOCK_FIELDS.map((k) => b[k])));
-// the fields of a block that only some types use, with their defaults and the type that owns them
-const BLOCKS_OWN = {
-  checked: ["todo"],
-  language: ["code"],
-  open: ["toggle"],
-  cols: ["columns"],
-  rows: ["table"],
-  header: ["table"],
-  src: ["image", "file", "audio", "video", "pdf", "bookmark"],
-  width: ["image"],
-  name: ["file", "pdf", "bookmark"],
-  size: ["file", "pdf"],
-  description: ["bookmark"],
-  image: ["bookmark"],
-  ref: ["synced"],
-};
-const BLOCKS_ATOMS = ["image", "file", "pdf", "audio", "video", "bookmark", "synced"]; // blocks the cursor cannot type in
-const BLOCKS_DEFAULT = {
-  checked: false,
-  language: "",
-  open: false,
-  cols: 2,
-  rows: [],
-  header: false,
-  src: "",
-  width: 100,
-  name: "",
-  size: 0,
-  description: "",
-  image: "",
-  ref: "",
-};
-const blocksFrom = (list) =>
-  list.map((b) => ({
-    id: b.id,
-    type: b.type,
-    text: b.text || "",
-    checked: !!b.checked,
-    language: b.language || "",
-    indent: b.indent || 0,
-    open: !!b.open,
-    parent: b.parent || "",
-    col: b.col || 0,
-    cols: b.cols || 2,
-    rows: (b.rows || []).map((r) => [...r]),
-    header: !!b.header,
-    src: b.src || "",
-    width: b.width || 100,
-    name: b.name || "",
-    size: b.size || 0,
-    description: b.description || "",
-    image: b.image || "",
-    ref: b.ref || "",
-  }));
-const blocksSig = (b) => `${b.type}|${b.indent}|${b.cols}`;
-
-function blocksNewId(el) {
-  let id;
-  do id = `b${Math.random().toString(36).slice(2, 9)}`;
-  while (blocksFind(el, id) >= 0);
-  return id;
-}
-
-/** A new block; `at` (a block or `{ parent, col }`) says which toggle or column it belongs to. */
-function blocksNew(el, type = "paragraph", text = "", indent = 0, at = null) {
-  return blocksFrom([{ id: blocksNewId(el), type, text, indent, parent: at?.parent, col: at?.col }])[0];
-}
-
-function blocksSay(el, text) {
-  el._live.textContent = "";
-  requestAnimationFrame(() => {
-    el._live.textContent = text;
-  });
-}
-
-/** Reached `max_blocks`? Warns through the aria-live region (whoever inserts a block checks before touching anything). */
-function blocksFull(el, more = 1) {
-  const full = el._blocks.length + more > el._node.p.max_blocks;
-  if (full) blocksSay(el, UI.t("blocks.block_limit", { max: el._node.p.max_blocks }));
-  return full;
-}
-
-/** Sends the whole list to Python; `now` skips the pause (structure change, leaving focus). */
-function blocksCommit(el, now = false) {
-  if (el._main) return blocksCommit(el._main, now); // an edit in a synced copy goes out through the main editor
-  blocksSyncedRefresh(el);
-  clearTimeout(el._timer);
-  const send = () => {
-    el._timer = 0;
-    blocksSyncedSend(el);
-    const key = blocksKey(el._blocks);
-    if (key === el._sent) return; // the same content that already went (and was maybe refused): do not send again
-    el._sent = key;
-    if (!blocksEmit(el)) return; // Python keeps the document it holds and sends nothing back
-    if (el._inflight.at(-1) !== key) el._inflight.push(key);
-    if (el._inflight.length > BLOCKS_INFLIGHT_MAX) el._inflight.shift();
-  };
-  if (now) send();
-  else el._timer = setTimeout(send, BLOCKS_DEBOUNCE_MS);
-}
-
-// ---------------------------------------------------------------- drawing
-
-function blocksMarker(el, b) {
-  if (b.type === "bullet") return UI.h("span", "ui-block-marker", "•");
-  if (b.type === "number") return UI.h("span", "ui-block-marker");
-  if (b.type === "callout") return UI.glyph("span", "ui-block-marker", "info", 16);
-  if (b.type !== "todo") return null;
-  const box = UI.h("button", "ui-block-check");
-  box.type = "button";
-  box.setAttribute("role", "checkbox");
-  box.setAttribute("aria-label", UI.t("blocks.done"));
-  box.append(UI.icon(UI.ICONS.check, 12));
-  box.disabled = !!el._node.p.readonly && !el._synced;
-  box.addEventListener("click", () => {
-    const cur = el._blocks[blocksFind(el, box.closest(".ui-block").dataset.id)];
-    cur.checked = !cur.checked;
-    blocksRefresh(el, box.closest(".ui-block"), cur);
-    blocksCommit(el, true);
-  });
-  return box;
-}
-
-function blocksTextEl(el, b) {
-  const p = el._node.p;
-  const t = UI.h("div", `ui-block-text${b.type === "code" ? " ui-code" : ""}`);
-  const ro = p.readonly && !el._synced; // a synced copy is `readonly` for the structure, not for the text
-  t.contentEditable = ro ? "false" : BLOCKS_RAW.includes(b.type) ? "plaintext-only" : "true";
-  t.setAttribute("role", "textbox");
-  t.setAttribute("aria-label", BLOCK_LABELS[b.type]);
-  if (b.type === "code") t.setAttribute("aria-multiline", "true");
-  if (ro) t.setAttribute("aria-readonly", "true");
-  t.spellcheck = b.type !== "code";
-  t.dataset.ph = b.type === "paragraph" ? p.placeholder : BLOCK_LABELS[b.type];
-  blocksFill(t, b);
-  t.addEventListener("input", () => blocksInput(el, t));
-  t.addEventListener("keydown", (ev) => (el._synced ? blocksSyncedKey(ev, t) : blocksKeydown(el, t, ev)));
-  t.addEventListener("keyup", (ev) => el._synced || blocksMenuKeyup(el, t, ev));
-  t.addEventListener("paste", (ev) => blocksPaste(el, t, ev));
-  t.addEventListener("blur", () => {
-    const cur = el._blocks[blocksFind(el, b.id)];
-    if (cur && t.isConnected) blocksHighlight(el, t.closest(".ui-block"), cur);
-  });
-  return t;
-}
-
-function blocksHandles(el, root) {
-  const add = UI.h("button", "ui-block-add");
-  add.type = "button";
-  add.setAttribute("aria-label", UI.t("blocks.insert_below"));
-  add.append(UI.icon(el._node.p.plus_icon, 16));
-  add.addEventListener("click", () => {
-    if (blocksFull(el)) return;
-    const i = blocksFind(el, root.dataset.id);
-    const nb = blocksNew(el, "paragraph", "/", 0, el._blocks[i]);
-    el._blocks.splice(i + 1, 0, nb);
-    blocksSync(el);
-    blocksFocus(el, nb.id);
-    blocksMenuCheck(el, blocksFocusable(el._doms.get(nb.id)), nb);
-  });
-  const grip = UI.h("button", "ui-block-grip");
-  grip.type = "button";
-  grip.setAttribute("aria-label", UI.t("blocks.block_help"));
-  grip.append(UI.icon(el._node.p.grip_icon, 16));
-  grip.addEventListener("pointerdown", (ev) => blocksDrag(el, root, ev));
-  grip.addEventListener("click", (ev) => ev.detail === 0 && blocksGripClick(el, root, ev)); // Enter or Space on it
-  grip.addEventListener("keydown", (ev) => {
-    const b = el._blocks[blocksFind(el, root.dataset.id)];
-    if (ev.key === "Delete" || ev.key === "Backspace") {
-      ev.preventDefault();
-      return blocksDelete(el, b.id);
-    }
-    const dir = { ArrowUp: -1, ArrowDown: 1 }[ev.key];
-    if (!dir) return;
-    ev.preventDefault();
-    blocksStep(el, b, dir);
-    el._doms.get(b.id)._grip.focus();
-  });
-  root._grip = grip;
-  return [add, grip];
-}
-
-function blocksBuild(el, b) {
-  const ro = !!el._node.p.readonly;
-  const root = UI.h("div", `ui-block t-${b.type}`);
-  root.dataset.id = b.id;
-  root.dataset.type = b.type;
-  root.style.setProperty("--indent", b.indent);
-  root.setAttribute("role", "group");
-  root.setAttribute("aria-label", BLOCK_LABELS[b.type]);
-  root._sig = blocksSig(b);
-  if (!ro) root.append(...blocksHandles(el, root));
-  const body = UI.h("div", "ui-block-body");
-  const mark = blocksMarker(el, b);
-  if (mark) body.append(mark);
-  if (b.type === "columns") blocksColumnsBuild(el, root, b);
-  else root.append(body);
-  if (b.type === "divider") {
-    const hr = UI.h("div", "ui-block-divider");
-    hr.tabIndex = 0;
-    hr.setAttribute("role", "separator");
-    hr.addEventListener("keydown", (ev) => blocksAtomKey(el, root, ev));
-    body.append(hr);
-    root._focus = hr;
-  } else if (b.type === "table") blocksTableBuild(el, root, b, body);
-  else if (b.type === "image") blocksImageBuild(el, root, b, body);
-  else if (b.type === "synced") blocksSyncedBuild(el, root, body);
-  else if (BLOCKS_POINTING.includes(b.type)) blocksPointBuild(el, root, b, body);
-  else if (b.type === "equation") blocksEquationBuild(el, root, b, body);
-  else if (b.type !== "columns") {
-    root._text = root._focus = blocksTextEl(el, b);
-    body.append(root._text);
-    if (b.type === "code") body.append(blocksLangInput(el, root, b));
-    if (b.type === "toggle") blocksToggleBuild(el, root, b, body);
-  }
-  blocksRefresh(el, root, b);
-  return root;
-}
-
-function blocksLangInput(el, root, b) {
-  const input = UI.h("input", "ui-block-lang");
-  input.placeholder = UI.t("blocks.code_language");
-  input.maxLength = 32;
-  input.setAttribute("aria-label", UI.t("blocks.code_language"));
-  input.readOnly = !!el._node.p.readonly;
-  input.value = b.language;
-  input.addEventListener("input", () => {
-    el._blocks[blocksFind(el, root.dataset.id)].language = input.value.replace(/[^\w+#.-]/g, "");
-    blocksCommit(el);
-  });
-  return input;
-}
-
-/** Applies to the DOM of an existing block what changed in the data: task mark, text, toggle, table, image, highlight. */
-function blocksRefresh(el, dom, b) {
-  if (b.type === "synced") return blocksSyncedDraw(el, dom, b);
-  const t = dom._text;
-  dom.classList.toggle("checked", b.checked);
-  dom.querySelector(".ui-block-check")?.setAttribute("aria-checked", String(b.checked));
-  const lang = dom.querySelector(".ui-block-lang");
-  if (lang && lang.value !== b.language) lang.value = b.language;
-  if (t && blocksRead(t, b.type) !== b.text) blocksFill(t, b);
-  blocksContainerRefresh(dom, b);
-  if (b.type === "table") blocksTableRefresh(el, dom, b);
-  if (b.type === "image") blocksImageRefresh(el, dom, b);
-  if (BLOCKS_POINTING.includes(b.type)) blocksPointRefresh(el, dom, b);
-  if (b.type === "equation") blocksEquationDraw(dom, b);
-  blocksHighlight(el, dom, b);
-}
-
-// The highlight comes from Python (`hl`: id -> [text, html]); it only applies if the text is still the same and the block is not focused.
-function blocksHighlight(el, dom, b) {
-  const t = dom._text;
-  const hl = el._hl[b.id];
-  if (b.type !== "code" || !hl || hl[0] !== b.text || t === document.activeElement || t.dataset.hl === hl[1]) return;
-  t.innerHTML = hl[1]; // html from `highlight` (already escaped by Python)
-  t.dataset.hl = hl[1];
-}
-
-function blocksNumbers(el) {
-  const counts = [];
-  for (const b of blocksOrder(el)) {
-    if (b.type !== "number") {
-      counts.length = 0;
-      continue;
-    }
-    counts.length = b.indent + 1;
-    counts[b.indent] = (counts[b.indent] || 0) + 1;
-    const mark = el._doms.get(b.id).querySelector(".ui-block-marker");
-    mark.textContent = `${counts[b.indent]}.`;
-  }
-}
-
-/** Syncs the DOM with `_blocks`: creates, swaps, moves and removes blocks; focus returns to the same block and position. */
-function blocksSync(el) {
-  if (!el._blocks.length && !el._node.p.readonly) el._blocks.push(blocksNew(el));
-  const active = document.activeElement;
-  const own = el.contains(active) ? active.closest(".ui-block") : null;
-  const at = own?.contains(active) && active.classList.contains("ui-block-text") ? blocksCaret(active) : null;
-  const keep = new Map();
-  blocksRootCheck(el);
-  for (const b of blocksShown(el)) {
-    let dom = el._doms.get(b.id);
-    if (!dom || dom._sig !== blocksSig(b)) dom = blocksBuild(el, b);
-    else blocksRefresh(el, dom, b);
-    keep.set(b.id, dom);
-  }
-  for (const [id, dom] of el._doms) if (keep.get(id) !== dom) blocksPdfDispose(dom); // a viewer goes with its block
-  el._doms = keep;
-  blocksPlaceAll(el, keep);
-  blocksNumbers(el);
-  blocksSelPaint(el);
-  if (own && !el.contains(document.activeElement) && keep.has(own.dataset.id)) blocksFocus(el, own.dataset.id, at);
-}
-
-/** Focus on block `id`; in a text block, the cursor goes to `offset` (`null` = end). */
-function blocksFocus(el, id, offset = null) {
-  const f = blocksFocusable(el._doms.get(id));
-  if (!f) {
-    const kid = el._blocks.find((b) => b.parent === id); // columns hold no text: the cursor goes to the first block inside
-    if (kid) blocksFocus(el, kid.id, offset);
-    return;
-  }
-  f.focus();
-  if (f.classList.contains("ui-block-text")) blocksPlace(f, offset);
-}
-
-function blocksRetype(el, b, type, text = b.text) {
-  const more =
-    {
-      divider: [["paragraph", 0]],
-      columns: [
-        ["paragraph", 0],
-        ["paragraph", 1],
-      ],
-    }[type] || []; // blocks that come with it
-  if (more.length && blocksFull(el, more.length)) return;
-  if (BLOCKS_CONTAINERS.includes(b.type) && type !== b.type) blocksPromote(el, b);
-  b.type = type;
-  b.text = ["divider", "table", "columns", "file", "pdf", "bookmark"].includes(type) ? "" : text;
-  if (!BLOCK_LISTS.includes(type)) b.indent = 0;
-  for (const [field, owner] of Object.entries(BLOCKS_OWN))
-    if (!owner.includes(type)) b[field] = structuredClone(BLOCKS_DEFAULT[field]);
-  if (type === "table") Object.assign(b, { rows: Array.from({ length: 3 }, () => ["", "", ""]), header: true });
-  if (type === "toggle") b.open = true;
-  const added = more.map(([kind, col]) => {
-    const nb = blocksNew(el, kind, "", 0, type === "columns" ? { parent: b.id, col } : b);
-    el._blocks.splice(blocksFind(el, b.id) + 1, 0, nb);
-    return nb;
-  });
-  blocksSync(el);
-  const first = added[0] || b;
-  blocksFocus(el, first.id, first === b && (type === "code" || !text) ? 0 : null);
-  blocksSay(el, BLOCK_LABELS[type]);
-  blocksCommit(el, true);
-}
-
-// ---------------------------------------------------------------- editing
-
-function blocksInput(el, t) {
-  const b = el._blocks[blocksFind(el, t.closest(".ui-block").dataset.id)];
-  if (!t.textContent) t.replaceChildren(); // removes the <br> the browser leaves
-  const shortcut = b.type === "paragraph" && !el._synced && BLOCKS_SHORTCUTS[t.textContent.replaceAll(" ", " ")];
-  if (shortcut) {
-    blocksRetype(el, b, shortcut, "");
-    return;
-  }
-  const text = blocksRead(t, b.type);
-  if (text.length > el._node.p.max_text) {
-    blocksFill(t, b); // went over the limit: what was valid stays
-    blocksPlace(t, null);
-    return blocksSay(el, UI.t("blocks.text_limit", { max: el._node.p.max_text }));
-  }
-  b.text = text;
-  if (b.type === "equation") blocksEquationDraw(el._doms.get(b.id), b);
-  if (!el._synced) blocksMenuCheck(el, t, b);
-  blocksCommit(el);
-}
-
-function blocksPaste(el, t, ev) {
-  if (!el._synced && blocksClipPaste(el, t, ev)) return;
-  ev.preventDefault();
-  const code = t.classList.contains("ui-code");
-  const raw = ev.clipboardData.getData("text/plain");
-  const text = code ? raw : raw.replace(/\s*\n\s*/g, " ");
-  const room =
-    el._node.p.max_text - blocksRead(t, code ? "code" : "paragraph").length + getSelection().toString().length;
-  if (text.length > room) blocksSay(el, UI.t("blocks.paste_cut", { max: el._node.p.max_text }));
-  document.execCommand("insertText", false, text.slice(0, Math.max(room, 0)));
-}
-
-function blocksEnter(el, t, b) {
-  if (b.type === "code") return blocksCodeEnter(el, t, b);
-  if (!b.text && b.type !== "paragraph" && !BLOCKS_ATOMS.includes(b.type)) {
-    if (!b.indent) return blocksRetype(el, b, "paragraph", "");
-    b.indent -= 1;
-    return blocksResync(el, b);
-  }
-  if (!b.text && b.parent && b.type === "paragraph" && blocksUnnest(el, b)) return blocksResync(el, b);
-  if (blocksFull(el)) return;
-  const [head, tail] = blocksSplit(t, b.type);
-  const list = BLOCK_LISTS.includes(b.type);
-  b.text = head;
-  const nb = blocksNew(el, list ? b.type : "paragraph", tail, list ? b.indent : 0, b);
-  el._blocks.splice(blocksFind(el, b.id) + 1, 0, nb);
-  blocksSync(el);
-  blocksFocus(el, nb.id, 0);
-  blocksCommit(el, true);
-}
-
-// In code, Enter breaks the line; Enter on an empty last line leaves the block, for a new paragraph.
-function blocksCodeEnter(el, t, b) {
-  const text = blocksRead(t, "code");
-  if (text.endsWith("\n") && blocksCaret(t) === text.length) {
-    if (blocksFull(el)) return;
-    b.text = text.slice(0, -1);
-    const nb = blocksNew(el, "paragraph", "", 0, b);
-    el._blocks.splice(blocksFind(el, b.id) + 1, 0, nb);
-    blocksSync(el);
-    blocksFocus(el, nb.id);
-    return blocksCommit(el, true);
-  }
-  document.execCommand("insertLineBreak");
-}
-
-/** The block takes the place of the one that has to go (children and focus included) and the document is sent. */
-function blocksResync(el, b, at = 0) {
-  blocksSync(el);
-  blocksFocus(el, b.id, at);
-  blocksCommit(el, true);
-}
-
-function blocksBackspace(el, b) {
-  if (BLOCKS_ATOMS.includes(b.type)) return; // the picture goes away with Delete on its handle, not by accident
-  if (b.type !== "paragraph") {
-    if (b.indent) b.indent -= 1;
-    else {
-      blocksRetype(el, b, "paragraph");
-      return blocksFocus(el, b.id, 0);
-    }
-    return blocksResync(el, b);
-  }
-  const prev = blocksNeighbor(el, b.id, -1);
-  if (!prev) return;
-  if (prev.type === "table" || BLOCKS_ATOMS.includes(prev.type)) return blocksFocus(el, prev.id);
-  if (prev.type === "divider") el._blocks.splice(blocksFind(el, prev.id), 1);
-  else {
-    const at = blocksFocusable(el._doms.get(prev.id)).textContent.length;
-    prev.text += b.text;
-    el._blocks.splice(blocksFind(el, b.id), 1);
-    return blocksResync(el, prev, at);
-  }
-  blocksResync(el, b);
-}
-
-/** Removes up to two spaces from the start of the cursor line, in code; `false` if there was nothing to remove. */
-function blocksOutdent(t) {
-  const at = blocksCaret(t);
-  const text = blocksRead(t, "code");
-  if (at === null) return false;
-  const start = at ? text.lastIndexOf("\n", at - 1) + 1 : 0;
-  const n = /^ {1,2}/.exec(text.slice(start))?.[0].length;
-  if (!n) return false;
-  const r = blocksRangeAt(t, start);
-  const end = blocksRangeAt(t, start + n);
-  r.setEnd(end.startContainer, end.startOffset);
-  const sel = getSelection();
-  sel.removeAllRanges();
-  sel.addRange(r);
-  document.execCommand("delete");
-  return true;
-}
-
-/** Tab in the block: indents in lists and code, puts a block inside the toggle above (Shift+Tab takes it out); only
- * returns `true` (and the browser does not move focus) if something changed. */
-function blocksTab(el, t, b, ev) {
-  if (b.type === "code") {
-    if (!ev.shiftKey) return document.execCommand("insertText", false, "  ");
-    return blocksOutdent(t);
-  }
-  const indent = Math.max(0, Math.min(el._node.p.max_indent, b.indent + (ev.shiftKey ? -1 : 1)));
-  if (BLOCK_LISTS.includes(b.type) && indent !== b.indent) b.indent = indent;
-  else if (!(ev.shiftKey ? blocksUnnest(el, b) : blocksNest(el, b))) return false; // into the toggle above, or out of it
-  blocksResync(el, b, blocksCaret(t));
-  return true;
-}
-
-/** After Esc, Tab leaves the editor: focus on the next (or previous, with Shift) focusable element outside it. */
-function blocksLeave(el, ev) {
-  const pos = ev.shiftKey ? Node.DOCUMENT_POSITION_PRECEDING : Node.DOCUMENT_POSITION_FOLLOWING;
-  const out = [...document.querySelectorAll(BLOCKS_FOCUSABLE)].filter(
-    (x) => !el.contains(x) && !x.closest("[inert],[hidden]") && x.tabIndex >= 0 && el.compareDocumentPosition(x) & pos,
-  );
-  const target = ev.shiftKey ? out.at(-1) : out[0];
-  if (target) target.focus();
-  else document.activeElement.blur();
-}
-
-/** Ctrl+B, Ctrl+I, Ctrl+U (underline), Ctrl+E (code) and Ctrl+K (link): only in a text block, over the selection. */
-function blocksFormat(el, t, b, ev) {
-  const key = ev.key.toLowerCase();
-  if (!(ev.ctrlKey || ev.metaKey) || ev.altKey || !["b", "i", "u", "e", "k"].includes(key)) return false;
-  ev.preventDefault();
-  if (key === "k") ev.stopPropagation(); // the link prompt only: not the app's Ctrl+K or the command palette
-  if (BLOCKS_RAW.includes(b.type)) return true;
-  if (key === "k") blocksLinkOpen(el, t);
-  else blocksApply(el, t, key);
-  return true;
-}
-
-function blocksKeydown(el, t, ev) {
-  const b = el._blocks[blocksFind(el, t.closest(".ui-block").dataset.id)];
-  if (el._menu && blocksMenuKey(el, ev)) return;
-  if (blocksFormat(el, t, b, ev)) return;
-  if (ev.key === "F10" && ev.altKey && blocksBarFocus(el)) return ev.preventDefault();
-  const link = ev.key === "Enter" && (ev.ctrlKey || ev.metaKey) && getSelection().anchorNode;
-  if (link && blocksElement(link).closest("[data-page]")) {
-    blocksOpenPage(el, blocksElement(link).closest("[data-page]"));
-    return ev.preventDefault();
-  }
-  if (ev.key === "Escape" && blocksBarEscape(el)) return ev.stopPropagation(); // hides the bar first
-  const sel = getSelection();
-  const edge = sel.isCollapsed && !ev.shiftKey;
-  const plain = !ev.ctrlKey && !ev.metaKey && !ev.altKey;
-  const leaving = el._leave;
-  if (ev.key !== "Tab" && ev.key !== "Shift") el._leave = false;
-  if (ev.key === "Escape" && plain) return blocksSelPick(el, b.id); // then Esc, Esc and Tab leave the editor
-  if ((ev.ctrlKey || ev.metaKey) && !ev.altKey && ev.key.toLowerCase() === "a" && blocksTextAll(t)) {
-    ev.preventDefault();
-    return blocksSelAll(el);
-  }
-  const arrow = { ArrowUp: -1, ArrowDown: 1 }[ev.key];
-  if (arrow && ev.shiftKey && plain && blocksFocusEdge(t, arrow < 0) && blocksSelFromCaret(el, b, arrow))
-    return ev.preventDefault();
-  if (ev.key === "Tab" && plain && leaving) {
-    ev.preventDefault();
-    el._leave = false;
-    return blocksLeave(el, ev);
-  }
-  let handled = true;
-  if (ev.key === "Enter" && plain && !ev.isComposing) blocksEnter(el, t, b);
-  else if (ev.key === "Backspace" && plain && edge && blocksCaret(t) === 0) blocksBackspace(el, b);
-  else if (ev.key === "Tab" && plain) handled = blocksTab(el, t, b, ev);
-  else if (ev.altKey && (ev.key === "ArrowUp" || ev.key === "ArrowDown"))
-    blocksStep(el, b, ev.key === "ArrowUp" ? -1 : 1);
-  else if ((ev.key === "ArrowUp" || ev.key === "ArrowDown") && plain && edge) handled = blocksArrow(el, t, b, ev.key);
-  else handled = false;
-  if (handled) ev.preventDefault();
-}
-
-// ---------------------------------------------------------------- arrows between blocks
-
-/** Is the cursor on the first (`up`) or last visual line of the block? */
-function blocksAtEdge(t, up) {
-  const r = getSelection().getRangeAt(0).cloneRange();
-  r.collapse(true);
-  return Math.abs(blocksRect(r, t).top - blocksRect(blocksRangeAt(t, up ? 0 : null), t).top) < 2;
-}
-
-function blocksArrow(el, t, b, key) {
-  const up = key === "ArrowUp";
-  if (!blocksAtEdge(t, up)) return false;
-  const next = blocksNeighbor(el, b.id, up ? -1 : 1);
-  if (!next) return false;
-  const r = getSelection().getRangeAt(0).cloneRange();
-  r.collapse(true);
-  blocksGoto(el, next.id, up, blocksRect(r, t).left);
-  return true;
-}
-
-// Focus on the neighboring block, on the entry line (the last going up, the first going down) and near column `x`.
-function blocksGoto(el, id, up, x) {
-  const f = blocksFocusable(el._doms.get(id));
-  f.focus();
-  if (!f.classList.contains("ui-block-text")) return;
-  const edge = blocksRect(blocksRangeAt(f, up ? null : 0), f);
-  const at = document.caretRangeFromPoint?.(x, edge.top + edge.height / 2);
-  const sel = getSelection();
-  sel.removeAllRanges();
-  sel.addRange(at && f.contains(at.startContainer) ? at : blocksRangeAt(f, up ? null : 0));
-}
-
-/** Keys on a block with no text of its own (divider, picture): arrows, Enter adds a paragraph, Delete removes it. */
-function blocksAtomKey(el, root, ev) {
-  const b = el._blocks[blocksFind(el, root.dataset.id)];
-  if (ev.key === "ArrowUp" || ev.key === "ArrowDown") {
-    const next = blocksNeighbor(el, b.id, ev.key === "ArrowUp" ? -1 : 1);
-    if (next) blocksFocus(el, next.id, ev.key === "ArrowUp" ? null : 0);
-  } else if (ev.key === "Enter") {
-    if (blocksFull(el)) return ev.preventDefault();
-    const nb = blocksNew(el, "paragraph", "", 0, b);
-    el._blocks.splice(blocksFind(el, b.id) + 1, 0, nb);
-    blocksResync(el, nb);
-  } else if (ev.key === "Backspace" || ev.key === "Delete") blocksDelete(el, b.id);
-  else return;
-  ev.preventDefault();
-}
+// cursor (inline.js), the lists at the caret (menu.js), the format bar (bar.js), toggle and columns (tree.js),
+// table (table.js), image (media.js), the block list (model.js), drawing (draw.js) and typing (edit.js).
 
 // ---------------------------------------------------------------- the component
 
@@ -5790,7 +5833,7 @@ UI.chartPicks = (el) => {
   });
 };
 
-// ---- src/kinds/chat-blocks.js
+// ---- src/kinds/chat/blocks.js
 // Chat agent and answer blocks: thinking, tools (with approval), suggestions, sources, usage and message extras.
 
 // ---------------------------------------------------------------- agent blocks
@@ -6060,7 +6103,7 @@ UI.chatExtras = {
   },
 };
 
-// ---- src/kinds/chat-compose.js
+// ---- src/kinds/chat/compose.js
 // Chat composer triggers: "/" opens the commands and "@" the mentions in a listbox above the field.
 // The list reuses the Select option rows (`formPaintList`, `formSetActive`, `formStep`) and `paletteText`.
 
@@ -6253,7 +6296,7 @@ UI.chatCompose = {
   },
 };
 
-// ---- src/kinds/chat-stream.js
+// ---- src/kinds/chat/stream.js
 // The streaming tail of a chat message: what Python's `chat_append` adds is appended as text and never parsed as
 // Markdown, so a token costs one `appendData`. A fenced block (```) is monospace; everything else is plain text with
 // its line breaks (pre-wrap). The full Markdown is drawn once, when the app sets the final text.
@@ -6321,9 +6364,9 @@ UI.chatReceive = (el, name, data) => {
   }
 };
 
-// ---- src/kinds/chat.js
+// ---- src/kinds/chat/chat.js
 // Chat: the conversation (scrolls and sticks to the end), messages and the send field.
-// Agent blocks are in chat-blocks.js, the composer triggers in chat-compose.js.
+// Agent blocks are in blocks.js, the composer triggers in compose.js.
 // `enableCopy` (content.js), `typing` (form.js) and `DROP_NATIVE` (extras.js) are top-level in the same bundle.
 
 const CHAT_STICK_PX = 48; // how far from the end still counts as "at the end"
@@ -6907,7 +6950,7 @@ UI.kind("appearance", {
   },
 });
 
-// ---- src/kinds/code-editor-hooks.js
+// ---- src/kinds/code-editor/hooks.js
 // CodeEditor hooks: hover, completion and go-to-definition ask Python and wait for the answer.
 // A request is an event with an id made here; Python answers with `send(key, "answer", {id, what, result})`, which
 // arrives at `codeAnswer`. One request of each kind is open at a time: a new one cancels the older, and a late
@@ -7027,7 +7070,7 @@ function codeHooks(el) {
 
 UI.codeHooks = { install: codeHooks, answer: codeAnswer };
 
-// ---- src/kinds/code-editor-theme.js
+// ---- src/kinds/code-editor/theme.js
 // CodeEditor look: the app's theme tokens as CodeMirror styles. Colors are CSS variables, so a theme change repaints
 // the editor by itself; the compartment only tells CodeMirror whether the theme is dark (its own defaults need it).
 // The syntax colors are the ones the `Code` component uses (`.tk-*` in content.css).
@@ -7179,9 +7222,9 @@ const codeDarkness = () => window.ArdorCM.EditorView.darkTheme.of(codeIsDark());
 
 UI.codeTheme = { look: codeLook, dark: codeDarkness };
 
-// ---- src/kinds/code-editor.js
+// ---- src/kinds/code-editor/code-editor.js
 // CodeEditor on CodeMirror 6, loaded from libs/codemirror only when one is on screen (`window.ArdorCM`).
-// The text is never put in the page as HTML. The theme is in code-editor-theme.js, the hooks in code-editor-hooks.js.
+// The text is never put in the page as HTML. The theme is in theme.js, the hooks in hooks.js.
 
 const CODE_CURSOR_MS = 150; // the caret must rest this long before `on_cursor` fires
 const CODE_SELECTED_MAX = 10000; // same as `SELECTED_MAX` in components/code_editor.py
@@ -8377,10 +8420,19 @@ function dataTableReset(el) {
   const t = el._table;
   t.st.gen += 1;
   t.st.fetching = false;
+  t.st.stale = false;
   for (const row of t.st.rows.values()) row.remove();
   t.st.rows.clear();
   t.layer.replaceChildren();
   UI.replay(t.layer);
+}
+
+// New data: the old rows stay on screen until the new slice arrives (no empty frame).
+function dataTableRefresh(el) {
+  const st = el._table.st;
+  st.gen += 1;
+  st.fetching = false;
+  st.stale = true;
 }
 
 // The header only reserves space for the scrollbar when the body has one.
@@ -8407,8 +8459,9 @@ function dataTableFill(el) {
       st.rows.delete(i);
     }
   }
+  if (st.stale && first >= last) dataTableReset(el);
   const missing = [];
-  for (let i = first; i < last; i++) if (!st.rows.has(i)) missing.push(i);
+  for (let i = first; i < last; i++) if (st.stale || !st.rows.has(i)) missing.push(i);
   if (!missing.length || st.fetching) return;
   st.fetching = true;
   const gen = st.gen;
@@ -8421,6 +8474,11 @@ function dataTableFill(el) {
       if (data && Number.isInteger(data.count) && data.count !== Number(el._node.p.count)) {
         // the server corrected the count: waits for the next patch or asks again with the right total
         st.count = data.count;
+      }
+      if (st.stale) {
+        st.stale = false;
+        for (const row of st.rows.values()) row.remove();
+        st.rows.clear();
       }
       if (data && Array.isArray(data.rows)) {
         data.rows.forEach((cells, k) => {
@@ -8557,6 +8615,7 @@ UI.kind("table", {
         rows: new Map(),
         version: p.version,
         fetching: false,
+        stale: false,
         gen: 0,
         count: p.count ?? 0,
         selected: p.selected ?? null,
@@ -8583,7 +8642,7 @@ UI.kind("table", {
     const t = el._table;
     if (prop === "version" || prop === "count") {
       if (prop === "version") t.st.version = value;
-      dataTableReset(el);
+      dataTableRefresh(el);
       dataTableSync(el);
       dataTableSyncAll(el);
       dataTableFill(el);
@@ -9037,7 +9096,7 @@ UI.kind("tree", {
   },
 });
 
-// ---- src/kinds/diff-review.js
+// ---- src/kinds/diff/review.js
 // Diff review: the hunk header (Accept and Reject), the "+" button of a line and the comment threads. Python decides
 // what exists (hunks, comments) and checks every event; here it is only drawn. Used by diff.js through `UI.diffReview`.
 
@@ -9133,7 +9192,7 @@ function diffThread(items, cells, hunk) {
 
 UI.diffReview = { hunkRow: diffHunkRow, add: diffAdd, thread: diffThread };
 
-// ---- src/kinds/diff.js
+// ---- src/kinds/diff/diff.js
 // Diff: Python computes the lines (ctx, del, add, fold) with the code already escaped and highlighted; here it is only drawn.
 
 const DIFF_SIGN = { add: "+", del: "−", ctx: "" };
@@ -9499,7 +9558,7 @@ UI.kind("separator", {
 });
 
 // ---- src/kinds/dv-form.js
-// DataView form view (components/dataview_form.py): the fields keep what is typed and Submit sends it all at once.
+// DataView form view (components/dataview/form.py): the fields keep what is typed and Submit sends it all at once.
 
 const DVF_FIELD = "[data-key^='dvf-']";
 
@@ -9872,7 +9931,7 @@ UI.kind("emoji-panel", {
   },
 });
 
-// ---- src/kinds/event-calendar-drag.js
+// ---- src/kinds/event-calendar/drag.js
 // EventCalendar: dragging an event to another day with the pointer (the keyboard way is Alt+arrows, in event-calendar.js).
 
 const EVC_DRAG_START = 4; // px of drag before the event leaves its place
@@ -9924,9 +9983,9 @@ UI.evcPointer = (el, chip, down) => {
   document.addEventListener("pointercancel", stop);
 };
 
-// ---- src/kinds/event-calendar.js
+// ---- src/kinds/event-calendar/event-calendar.js
 // EventCalendar: a month or a week of days with events that open, move to another day and add.
-// The pointer drag is in event-calendar-drag.js.
+// The pointer drag is in drag.js.
 
 const EVC_TITLE = (date) => UI.fmt.date(date, "month_year");
 const EVC_SHORT = (date) => UI.fmt.date(date, "day_month");
@@ -9967,7 +10026,7 @@ function evcByDay(events, range) {
   return map;
 }
 
-function evcChip(el, ev, iso) {
+function evcChip(el, ev, iso, plain = false) {
   const p = el._node.p;
   const chip = UI.h("button", `ui-evcal-event ${ev.color || "default"}`);
   chip.type = "button";
@@ -9978,7 +10037,7 @@ function evcChip(el, ev, iso) {
   if (time) chip.append(UI.h("span", "ui-evcal-time", time));
   chip.append(UI.h("span", "ui-evcal-name", ev.title));
   chip.setAttribute("aria-label", `${ev.title}, ${EVC_LONG(calParse(iso))}${time ? `, ${time}` : ""}`);
-  if (p.movable) {
+  if (p.movable && !plain) {
     chip.setAttribute("aria-roledescription", UI.t("calendar.draggable"));
     chip.addEventListener("pointerdown", (down) => UI.evcPointer(el, chip, down));
   }
@@ -9989,17 +10048,51 @@ function evcChip(el, ev, iso) {
   return chip;
 }
 
+// "+N more" opens a popover with all the events of the day, beside the button.
 function evcMore(el, iso, text) {
   const btn = UI.h("button", "ui-evcal-more", text);
   btn.type = "button";
   btn.dataset.iso = iso;
+  btn.setAttribute("aria-haspopup", "dialog");
   btn.addEventListener("click", (e) => {
     e.stopPropagation();
-    const open = el._evc.expanded;
-    if (!open.delete(iso)) open.add(iso);
-    evcRender(el, { more: iso });
+    evcPopover(el, btn, iso);
   });
   return btn;
+}
+
+function evcPopover(el, btn, iso) {
+  const pop = el._pop;
+  const date = calParse(iso);
+  const list = UI.h("div", "ui-evcal-pop-list");
+  for (const ev of el._evc.byDay.get(iso) || []) {
+    const chip = evcChip(el, ev, iso, true);
+    chip.tabIndex = 0;
+    chip.addEventListener("click", () => pop.hidePopover());
+    list.append(chip);
+  }
+  pop.setAttribute("aria-label", EVC_LONG(date));
+  pop.replaceChildren(UI.h("div", "ui-evcal-pop-title", EVC_LONG(date)), list);
+  pop._more = btn;
+  pop.showPopover();
+  btn.setAttribute("aria-expanded", "true");
+  followTrigger(pop, btn, () => ({}));
+  list.firstChild?.focus();
+}
+
+function evcPopoverKey(el, ev) {
+  const pop = el._pop;
+  if (ev.key === "Escape") {
+    ev.preventDefault();
+    pop.hidePopover();
+    pop._more?.focus();
+    return;
+  }
+  const step = { ArrowDown: 1, ArrowUp: -1 }[ev.key];
+  const chips = [...pop.querySelectorAll(".ui-evcal-event")];
+  if (!step || !chips.length) return;
+  ev.preventDefault();
+  chips[(chips.indexOf(document.activeElement) + step + chips.length) % chips.length].focus();
 }
 
 function evcCell(el, date, evs) {
@@ -10020,13 +10113,11 @@ function evcCell(el, date, evs) {
     num.classList.add("today");
     cell.setAttribute("aria-current", "date");
   }
-  const open = st.view === "week" || st.expanded.has(iso);
-  const shown = open ? evs : evs.slice(0, p.max_events);
+  const shown = st.view === "week" ? evs : evs.slice(0, p.max_events);
   const list = UI.h("div", "ui-evcal-events");
   list.append(...shown.map((ev) => evcChip(el, ev, iso)));
-  if (evs.length > shown.length) list.append(evcMore(el, iso, `+${evs.length - shown.length} more`));
-  else if (st.view === "month" && open && evs.length > p.max_events)
-    list.append(evcMore(el, iso, UI.t("calendar.show_less")));
+  if (evs.length > shown.length)
+    list.append(evcMore(el, iso, UI.t("calendar.more", { count: evs.length - shown.length })));
   cell.append(num, list);
   cell.addEventListener("click", () => {
     st.focus = date;
@@ -10054,6 +10145,7 @@ function evcFocused(el) {
 // Rebuilds the days; `want` says what gets the focus after (default: what had it before).
 function evcRender(el, want = evcFocused(el)) {
   const st = el._evc;
+  if (el._pop.matches(":popover-open")) el._pop.hidePopover(); // its day is about to be drawn again
   const range = evcRange(st);
   const byDay = evcByDay(st.events, range);
   el._title.textContent = evcTitle(st, range);
@@ -10195,7 +10287,6 @@ UI.kind("eventcalendar", {
       view: p.view,
       first: p.first_day ?? 0,
       focus: (p.day && calParse(p.day)) || new Date(),
-      expanded: new Set(),
       byDay: new Map(),
     };
     el._body = UI.h("div", "ui-evcal-grid");
@@ -10203,7 +10294,14 @@ UI.kind("eventcalendar", {
     el._body.setAttribute("aria-label", p.label || UI.t("calendar.label"));
     el._live = UI.h("div", "ui-evcal-live");
     el._live.setAttribute("aria-live", "assertive");
-    el.append(evcHead(el), el._body, el._live);
+    el._pop = UI.h("div", "ui-evcal-pop");
+    el._pop.setAttribute("popover", "auto");
+    el._pop.setAttribute("role", "dialog");
+    el._pop.addEventListener("keydown", (ev) => evcPopoverKey(el, ev));
+    el._pop.addEventListener("toggle", (ev) => {
+      if (ev.newState === "closed") el._pop._more?.setAttribute("aria-expanded", "false");
+    });
+    el.append(evcHead(el), el._body, el._live, el._pop);
     el._body.addEventListener("keydown", (ev) => evcKey(el, ev));
     evcRender(el, null);
     return el;
@@ -10406,7 +10504,7 @@ UI.kind("file-drop", {
   },
 });
 
-// ---- src/kinds/flow-edit.js
+// ---- src/kinds/flow/edit.js
 // FlowEditor, part 3: create a node ("Add" menu), rename a node, edit a wire label and go back to what Python
 // has when it refuses the change. The rest of the editor is in flow.js.
 
@@ -10593,7 +10691,7 @@ UI.flow = Object.assign(UI.flow || {}, {
   dblclick: flowDblClick,
 });
 
-// ---- src/kinds/flow-keys.js
+// ---- src/kinds/flow/keys.js
 // FlowEditor, part 2: keyboard (Tab between nodes, arrows move, Delete, undo) and linking by keyboard (C key).
 
 const FLOW_BIG_STEP = 5; // how many grid cells an arrow with Shift moves
@@ -10710,7 +10808,7 @@ function flowKey(el, ev) {
 
 UI.flow = Object.assign(UI.flow || {}, { key: flowKey });
 
-// ---- src/kinds/flow-wires.js
+// ---- src/kinds/flow/wires.js
 // FlowEditor, part 1: link rule, wire geometry and minimap. Shared by UI.flow (flow.js).
 // The rule is the same as Python's (`link_error` in components/flow.py).
 
@@ -10864,9 +10962,9 @@ UI.flow = Object.assign(UI.flow || {}, {
   mini: FLOW_MINI,
 });
 
-// ---- src/kinds/flow.js
+// ---- src/kinds/flow/flow.js
 // FlowEditor: canvas with pan and zoom, node cards, wires, selection, drag, linking and undo.
-// Link rule, geometry and minimap: flow-wires.js. Keyboard: flow-keys.js. Pan and zoom: canvas-view.js.
+// Link rule, geometry and minimap: wires.js. Keyboard: keys.js. Pan and zoom: canvas-view.js.
 
 const FLOW_SNAP = 20; // px of the snap grid when moving nodes
 const FLOW_DRAG_MIN = 3; // px the pointer moves before a click becomes a drag
@@ -11381,506 +11479,10 @@ UI.flow = Object.assign(UI.flow || {}, {
   snap: FLOW_SNAP,
 });
 
-// ---- src/kinds/form.js
-// Input: button, text field, switch (and the other form controls).
-
-function buttonContent(el, p) {
-  el.replaceChildren();
-  if (p.loading) el.append(UI.h("span", "ui-spinner-inline"));
-  else if (p.icon) el.append(UI.icon(p.icon));
-  if (p.text) el.append(UI.h("span", "ui-button-label", p.text));
-  if (p.icon_right) el.append(UI.icon(p.icon_right));
-  el.disabled = !!(p.disabled || p.loading);
-  el.className = `ui-button ${p.variant || "default"} ${p.size || "md"}${p.text ? "" : " icon-only"}`;
-  buttonName(el, p);
-}
-
-// icon-only: the name follows the tooltip (an explicit `aria_label` wins); with text, the text is the name
-function buttonName(el, p) {
-  const name = p.aria_label || (p.text ? "" : p.tooltip || "button");
-  if (name) el.setAttribute("aria-label", name);
-  else el.removeAttribute("aria-label");
-}
-
-UI.kind("button", {
-  leaf: true,
-  create(node) {
-    const el = UI.h("button");
-    el.type = node.p.submit ? "submit" : "button";
-    buttonContent(el, node.p);
-    el.addEventListener("click", () => UI.emit(el._node.id, "click"));
-    return el;
-  },
-  update(el, prop, _value, node) {
-    if (["text", "icon", "icon_right", "variant", "size", "disabled", "loading"].includes(prop)) {
-      buttonContent(el, node.p);
-      return true;
-    }
-    if (prop === "tooltip" || prop === "aria_label") buttonName(el, node.p); // `title` comes from the common props
-    return false;
-  },
-});
-
-/** Label + control + description/error, like shadcn's Field. */
-UI.field = (node, control) => {
-  const wrap = UI.h("div", "ui-field");
-  const id = `ui-control-${node.id}`;
-  control.id = id;
-  if (node.p.label) {
-    const label = UI.label(node.p, "label");
-    label.htmlFor = id;
-    wrap.append(label);
-  }
-  wrap.append(control);
-  const help = UI.h("p", "ui-field-help");
-  help.id = `ui-help-${++helpSeq}`;
-  wrap.append(help);
-  UI.fieldHelp(wrap, node.p);
-  wrap._control = control;
-  return wrap;
-};
-
-let helpSeq = 0;
-
-UI.fieldHelp = (wrap, p) => {
-  const help = wrap.querySelector(":scope > .ui-field-help");
-  if (p.error) help.textContent = p.error;
-  else UI.rich(help, p.description, p.description_html);
-  help.classList.toggle("error", !!p.error);
-  help.hidden = !(p.error || p.description);
-  const control = wrap._control || wrap.querySelector("input,textarea,select,button");
-  if (control) {
-    control.setAttribute("aria-invalid", p.error ? "true" : "false");
-    if (!help.id) help.id = `ui-help-${++helpSeq}`;
-    if (help.hidden) control.removeAttribute("aria-describedby");
-    else control.setAttribute("aria-describedby", help.id);
-  }
-};
-
-const INPUT_DEBOUNCE_MS = 0; // Number sends on every key
-
-/** Sends the typed text: delays `p.debounce` ms; `flush()` sends the pending one right away. Pending is never overwritten. */
-const ECHO_MAX = 64; // sent values waiting for the echo
-
-function typing(control, node, send) {
-  let timer = null;
-  const echoes = [];
-  const flush = () => {
-    if (timer === null) return;
-    clearTimeout(timer);
-    timer = null;
-    echoes.push(control.value);
-    if (echoes.length > ECHO_MAX) echoes.shift();
-    send(control.value);
-  };
-  // Python returns each sent value; an echo arriving after the user typed more must not roll the field back
-  const isEcho = (value) => {
-    const at = echoes.indexOf(value);
-    if (at < 0) return false;
-    echoes.splice(0, at + 1);
-    return true;
-  };
-  const schedule = () => {
-    clearTimeout(timer);
-    control._sent = control.value; // Python only returns the value if it differs: the cursor does not jump
-    timer = setTimeout(flush, node.p.debounce || 0);
-  };
-  control.addEventListener("blur", flush);
-  return { schedule, flush, isEcho, pending: () => timer !== null };
-}
-
-const EYE = {
-  on: '<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/>',
-  off: '<path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/>',
-};
-
-/** Small button inside the field box (eye, ×). */
-function inputAction(label, glyph, onClick) {
-  const btn = UI.h("button", "ui-input-action");
-  btn.type = "button";
-  btn.setAttribute("aria-label", label);
-  btn.append(UI.icon(glyph, 14));
-  btn.addEventListener("click", onClick);
-  return btn;
-}
-
-/** Eye (password), × (clearable) and right icon; returns the `sync` that shows/hides the ×. */
-function inputExtras(box, input, p, out) {
-  const clear = p.clearable
-    ? inputAction(UI.t("common.clear"), UI.ICONS.x, () => {
-        input.value = "";
-        out.schedule();
-        out.flush();
-        input.focus();
-        sync();
-      })
-    : null;
-  const sync = () => {
-    if (clear) clear.hidden = !input.value || input.disabled || input.readOnly;
-  };
-  if (clear) box.append(clear);
-  if (p.type === "password") {
-    const eye = inputAction(UI.t("form.reveal"), EYE.on, () => {
-      const show = input.type === "password";
-      input.type = show ? "text" : "password";
-      eye.setAttribute("aria-label", show ? UI.t("form.conceal") : UI.t("form.reveal"));
-      eye.setAttribute("aria-pressed", String(show));
-      eye.replaceChildren(UI.icon(show ? EYE.off : EYE.on, 14));
-    });
-    eye.setAttribute("aria-pressed", "false");
-    box.append(eye);
-  }
-  if (p.icon_right) box.append(UI.icon(p.icon_right));
-  input.addEventListener("input", sync);
-  sync();
-  return sync;
-}
-
-const MASK_TOKENS = { 0: /\d/, A: /\p{L}/u, "*": /./u };
-
-/**
- * Applies the mask (`0` digit, `A` letter, `*` any, the rest literal) to `text`. Returns the formatted text and where
- * the cursor goes: after the last typed character that was before `caret`. Literals only come in when one more
- * character follows them. shortcut: with `*` a mask literal typed in the middle counts as data.
- */
-function maskApply(mask, text, caret) {
-  let out = "";
-  let pending = "";
-  let at = 0;
-  let pos = 0;
-  for (const tok of mask) {
-    const test = MASK_TOKENS[tok];
-    if (!test) {
-      pending += tok;
-      if (text[at] === tok) at++;
-      continue;
-    }
-    while (at < text.length && !test.test(text[at])) at++;
-    if (at >= text.length) break;
-    out += pending + text[at];
-    pending = "";
-    if (at++ < caret) pos = out.length;
-  }
-  return { out, pos: caret >= text.length ? out.length : pos, over: at < text.length };
-}
-
-/** The first of the masks (smallest to largest) that fits the whole text; the last if none does. */
-function maskPick(masks, text, caret) {
-  let res;
-  for (const m of masks) if (!(res = maskApply(m, text, caret)).over) break;
-  return res;
-}
-
-/** Mask while typing: reformats on every `input` and returns the cursor to the right place; Backspace/Delete over a literal erase the neighboring data. */
-function maskInput(input, mask) {
-  const masks = [].concat(mask);
-  let before = input.value;
-  input.addEventListener("beforeinput", () => {
-    before = input.value;
-  });
-  input.addEventListener("input", (ev) => {
-    let [text, caret] = [input.value, input.selectionStart ?? input.value.length];
-    let res = maskPick(masks, text, caret);
-    if (ev.inputType === "deleteContentBackward" && res.out === before && caret > 0) {
-      text = text.slice(0, caret - 1) + text.slice(caret);
-      res = maskPick(masks, text, caret - 1);
-    }
-    if (ev.inputType === "deleteContentForward" && res.out === before && caret < text.length) {
-      text = text.slice(0, caret) + text.slice(caret + 1);
-      res = maskPick(masks, text, caret);
-    }
-    if (res.out === input.value) return;
-    input.value = res.out;
-    input.setSelectionRange(res.pos, res.pos);
-  });
-}
-
-UI.kind("input", {
-  leaf: true,
-  create(node) {
-    const p = node.p;
-    const box = UI.h("div", "ui-input");
-    const input = UI.h("input", "ui-input-control");
-    input.type = p.type || "text";
-    input.value = p.value ?? "";
-    input.placeholder = p.placeholder || "";
-    input.disabled = !!p.disabled;
-    input.readOnly = !!p.readonly;
-    if (p.max_length) input.maxLength = p.max_length;
-    if (p.autocomplete) input.autocomplete = p.autocomplete;
-    if (p.icon) box.append(UI.icon(p.icon));
-    box.append(input);
-    const wrap = UI.field(node, input);
-    wrap.replaceChild(box, input);
-    box.append(input);
-    if (p.mask) maskInput(input, p.mask);
-    const out = typing(input, node, (v) => UI.emit(wrap._node.id, "change", v));
-    input._typing = out;
-    input._sync = inputExtras(box, input, p, out);
-    input.addEventListener("input", out.schedule);
-    input.addEventListener("keydown", (ev) => {
-      if (ev.key !== "Enter" || ev.isComposing) return;
-      out.flush();
-      UI.emit(wrap._node.id, "submit", input.value);
-    });
-    return wrap;
-  },
-  update(el, prop, value, node) {
-    const input = el._control;
-    if (prop === "value") {
-      const pending = input._typing.pending(); // typing: the patch is of an old value
-      if (!pending && !input._typing.isEcho(value ?? "")) {
-        if (input.value !== (value ?? "") && value !== input._sent) input.value = value ?? "";
-        input._sent = undefined;
-      }
-      input._sync();
-    } else if (prop === "placeholder") input.placeholder = value || "";
-    else if (prop === "disabled") {
-      input.disabled = !!value;
-      input._sync();
-    } else if (prop === "readonly") {
-      input.readOnly = !!value;
-      input._sync();
-    } else if (prop === "max_length") {
-      if (value) input.maxLength = value;
-      else input.removeAttribute("maxlength");
-    } else if (prop === "autocomplete") input.autocomplete = value || "";
-    else if (prop === "debounce") return true;
-    else if (prop === "error" || prop === "description" || prop === "description_html") UI.fieldHelp(el, node.p);
-    else return false;
-    return true;
-  },
-});
-
-UI.kind("switch", {
-  leaf: true,
-  create(node) {
-    const p = node.p;
-    const wrap = UI.h("label", "ui-switch-row");
-    const btn = UI.h("button", "ui-switch");
-    btn.type = "button";
-    btn.setAttribute("role", "switch");
-    btn.setAttribute("aria-checked", String(!!p.checked));
-    btn.disabled = !!p.disabled;
-    if (p.aria_label) btn.setAttribute("aria-label", p.aria_label);
-    btn.append(UI.h("span", "ui-switch-thumb"));
-    // sends the new value, not "invert": two quick clicks end up equal to the screen
-    btn.addEventListener("click", () => {
-      const next = btn.getAttribute("aria-checked") !== "true";
-      btn.setAttribute("aria-checked", String(next));
-      UI.emit(wrap._node.id, "change", next);
-    });
-    if (p.description) {
-      // settings row: title and description on the left, the switch on the right
-      wrap.classList.add("setting");
-      const text = UI.h("span", "ui-switch-text");
-      if (p.label) text.append(UI.h("span", "ui-switch-label", p.label));
-      const desc = UI.h("span", "ui-switch-desc");
-      UI.rich(desc, p.description, p.description_html);
-      text.append(desc);
-      wrap.append(text, btn);
-    } else {
-      wrap.append(btn);
-      if (p.label) wrap.append(UI.h("span", "ui-switch-label", p.label));
-    }
-    wrap._control = btn;
-    return wrap;
-  },
-  update(el, prop, value) {
-    if (prop === "checked") el._control.setAttribute("aria-checked", String(!!value));
-    else if (prop === "disabled") el._control.disabled = !!value;
-    else return false;
-    return true;
-  },
-});
-
-// ---------------------------------------------------------------- helpers of the new controls
+// ---- src/kinds/form/choice.js
+// Form controls: radio group, slider, toggle and toggle group.
 
 const formSame = (a, b) => a === b || (Number.isNaN(a) && Number.isNaN(b));
-
-/** Wraps an input with the `.ui-input` box and the label/help of `UI.field`. */
-function formBox(node, control, extra = "") {
-  const box = UI.h("div", `ui-input${extra ? ` ${extra}` : ""}`);
-  box.append(control);
-  const wrap = UI.field(node, control);
-  wrap.replaceChild(box, control);
-  box.append(control);
-  return wrap;
-}
-
-/** Box for controls that are not an `<input>` (groups, sliders, buttons). */
-function _formGroup(node, control) {
-  const wrap = UI.h("div", "ui-field");
-  if (node.p.label) {
-    wrap.append(UI.label(node.p));
-    if (!control.getAttribute("aria-label") && !control.getAttribute("aria-labelledby")) {
-      control.setAttribute("aria-label", node.p.label);
-    }
-  }
-  wrap.append(control);
-  const help = UI.h("p", "ui-field-help");
-  help.hidden = true;
-  wrap.append(help);
-  wrap._control = control;
-  if (node.p.description || node.p.error) UI.fieldHelp(wrap, node.p);
-  return wrap;
-}
-
-// ---------------------------------------------------------------- textarea, number, checkbox
-
-UI.kind("textarea", {
-  leaf: true,
-  create(node) {
-    const p = node.p;
-    const ta = UI.h("textarea", "ui-input-control ui-textarea");
-    ta.rows = p.rows || 3;
-    ta.value = p.value ?? "";
-    ta.placeholder = p.placeholder || "";
-    ta.disabled = !!p.disabled;
-    const wrap = formBox(node, ta, "ui-textarea-box");
-    const grow = () => {
-      if (!node.p.auto_grow) return;
-      ta.style.height = "auto";
-      ta.style.height = `${ta.scrollHeight}px`;
-    };
-    if (p.auto_grow) {
-      ta.classList.add("auto-grow");
-      queueMicrotask(grow);
-    }
-    const out = typing(ta, node, (v) => UI.emit(wrap._node.id, "change", v));
-    ta._typing = out;
-    ta.addEventListener("input", () => {
-      grow();
-      out.schedule();
-    });
-    return wrap;
-  },
-  update(el, prop, value, node) {
-    const ta = el._control;
-    if (prop === "value") {
-      if (ta._typing.pending()) return true; // typing: the patch is of an old value
-      const text = value ?? "";
-      if (ta._typing.isEcho(text)) return true;
-      if (ta.value !== text && text !== ta._sent) ta.value = text;
-      ta._sent = undefined;
-    } else if (prop === "placeholder") ta.placeholder = value || "";
-    else if (prop === "rows") ta.rows = value || 3;
-    else if (prop === "debounce") return true;
-    else if (prop === "disabled") ta.disabled = !!value;
-    else if (prop === "auto_grow") {
-      ta.classList.toggle("auto-grow", !!value);
-      ta.style.height = "";
-      if (value) {
-        ta.style.height = "auto";
-        ta.style.height = `${ta.scrollHeight}px`;
-      }
-    } else if (prop === "error" || prop === "description" || prop === "description_html") UI.fieldHelp(el, node.p);
-    else return false;
-    return true;
-  },
-});
-
-function formNumberOut(value, p) {
-  let v = value;
-  if (p.min != null) v = Math.max(v, p.min);
-  if (p.max != null) v = Math.min(v, p.max);
-  const step = p.step ?? 1;
-  const integer = Number.isInteger(step) && Number.isInteger(p.min ?? 0) && Number.isInteger(p.max ?? 0);
-  return integer ? Math.round(v) : v;
-}
-
-UI.kind("number", {
-  leaf: true,
-  create(node) {
-    const p = node.p;
-    const input = UI.h("input", "ui-input-control");
-    input.type = "number";
-    if (p.min != null) input.min = String(p.min);
-    if (p.max != null) input.max = String(p.max);
-    if (p.step != null) input.step = String(p.step);
-    input.value = p.value ?? "";
-    input.placeholder = p.placeholder || "";
-    input.disabled = !!p.disabled;
-    const wrap = formBox(node, input);
-    let timer = null;
-    input.addEventListener("input", () => {
-      const raw = input.valueAsNumber;
-      if (!Number.isFinite(raw)) return;
-      const out = formNumberOut(raw, node.p);
-      input._sent = String(out);
-      clearTimeout(timer);
-      timer = setTimeout(() => UI.emit(wrap._node.id, "change", out), INPUT_DEBOUNCE_MS);
-    });
-    return wrap;
-  },
-  update(el, prop, value, node) {
-    const input = el._control;
-    if (prop === "value") {
-      const text = value == null ? "" : String(value);
-      if (input.value !== text && text !== input._sent) input.value = text;
-      input._sent = undefined;
-    } else if (prop === "min" || prop === "max" || prop === "step") {
-      if (value == null) input.removeAttribute(prop);
-      else input.setAttribute(prop, String(value));
-    } else if (prop === "placeholder") input.placeholder = value || "";
-    else if (prop === "disabled") input.disabled = !!value;
-    else if (prop === "error" || prop === "description" || prop === "description_html") UI.fieldHelp(el, node.p);
-    else return false;
-    return true;
-  },
-});
-
-UI.kind("checkbox", {
-  leaf: true,
-  create(node) {
-    const p = node.p;
-    const wrap = UI.h("div", "ui-field");
-    const row = UI.h("label", "ui-checkbox-row");
-    const input = UI.h("input", "ui-checkbox");
-    input.type = "checkbox";
-    input.id = `ui-control-${node.id}`;
-    input.checked = !!p.checked;
-    input.indeterminate = !!p.indeterminate;
-    if (p.indeterminate) input.setAttribute("aria-checked", "mixed");
-    input.disabled = !!p.disabled;
-    const text = UI.h("span", "ui-checkbox-label", p.label || "");
-    text.hidden = !p.label;
-    row.append(input, text);
-    wrap.append(row);
-    const help = UI.h("p", "ui-field-help");
-    help.hidden = true;
-    wrap.append(help);
-    wrap._control = input;
-    wrap._label = text;
-    if (p.description || p.error) UI.fieldHelp(wrap, p);
-    input.addEventListener("change", () => {
-      input.indeterminate = false;
-      input.removeAttribute("aria-checked");
-      UI.emit(wrap._node.id, "change", input.checked);
-    });
-    return wrap;
-  },
-  update(el, prop, value, node) {
-    const input = el._control;
-    if (prop === "checked") {
-      input.checked = !!value;
-      if (value) {
-        input.indeterminate = false;
-        input.removeAttribute("aria-checked");
-      }
-    } else if (prop === "indeterminate") {
-      input.indeterminate = !!value;
-      if (value) input.setAttribute("aria-checked", "mixed");
-      else if (input.getAttribute("aria-checked") === "mixed") input.removeAttribute("aria-checked");
-    } else if (prop === "label") {
-      el._label.textContent = value || "";
-      el._label.hidden = !value;
-    } else if (prop === "disabled") input.disabled = !!value;
-    else if (prop === "error" || prop === "description" || prop === "description_html") UI.fieldHelp(el, node.p);
-    else return false;
-    return true;
-  },
-});
 
 // ---------------------------------------------------------------- radio, slider, toggle
 
@@ -12196,6 +11798,512 @@ UI.kind("togglegroup", {
   },
 });
 
+// ---- src/kinds/form/fields.js
+// Form controls: the shared box helpers, textarea, number and checkbox.
+
+// ---------------------------------------------------------------- helpers of the new controls
+
+const INPUT_DEBOUNCE_MS = 0; // Number sends on every key
+
+/** Wraps an input with the `.ui-input` box and the label/help of `UI.field`. */
+function formBox(node, control, extra = "") {
+  const box = UI.h("div", `ui-input${extra ? ` ${extra}` : ""}`);
+  box.append(control);
+  const wrap = UI.field(node, control);
+  wrap.replaceChild(box, control);
+  box.append(control);
+  return wrap;
+}
+
+/** Box for controls that are not an `<input>` (groups, sliders, buttons). */
+function _formGroup(node, control) {
+  const wrap = UI.h("div", "ui-field");
+  if (node.p.label) {
+    wrap.append(UI.label(node.p));
+    if (!control.getAttribute("aria-label") && !control.getAttribute("aria-labelledby")) {
+      control.setAttribute("aria-label", node.p.label);
+    }
+  }
+  wrap.append(control);
+  const help = UI.h("p", "ui-field-help");
+  help.hidden = true;
+  wrap.append(help);
+  wrap._control = control;
+  if (node.p.description || node.p.error) UI.fieldHelp(wrap, node.p);
+  return wrap;
+}
+
+// ---------------------------------------------------------------- textarea, number, checkbox
+
+UI.kind("textarea", {
+  leaf: true,
+  create(node) {
+    const p = node.p;
+    const ta = UI.h("textarea", "ui-input-control ui-textarea");
+    ta.rows = p.rows || 3;
+    ta.value = p.value ?? "";
+    ta.placeholder = p.placeholder || "";
+    ta.disabled = !!p.disabled;
+    const wrap = formBox(node, ta, "ui-textarea-box");
+    const grow = () => {
+      if (!node.p.auto_grow) return;
+      ta.style.height = "auto";
+      ta.style.height = `${ta.scrollHeight}px`;
+    };
+    if (p.auto_grow) {
+      ta.classList.add("auto-grow");
+      queueMicrotask(grow);
+    }
+    const out = typing(ta, node, (v) => UI.emit(wrap._node.id, "change", v));
+    ta._typing = out;
+    ta.addEventListener("input", () => {
+      grow();
+      out.schedule();
+    });
+    return wrap;
+  },
+  update(el, prop, value, node) {
+    const ta = el._control;
+    if (prop === "value") {
+      if (ta._typing.pending()) return true; // typing: the patch is of an old value
+      const text = value ?? "";
+      if (ta._typing.isEcho(text)) return true;
+      if (ta.value !== text && text !== ta._sent) ta.value = text;
+      ta._sent = undefined;
+    } else if (prop === "placeholder") ta.placeholder = value || "";
+    else if (prop === "rows") ta.rows = value || 3;
+    else if (prop === "debounce") return true;
+    else if (prop === "disabled") ta.disabled = !!value;
+    else if (prop === "auto_grow") {
+      ta.classList.toggle("auto-grow", !!value);
+      ta.style.height = "";
+      if (value) {
+        ta.style.height = "auto";
+        ta.style.height = `${ta.scrollHeight}px`;
+      }
+    } else if (prop === "error" || prop === "description" || prop === "description_html") UI.fieldHelp(el, node.p);
+    else return false;
+    return true;
+  },
+});
+
+function formNumberOut(value, p) {
+  let v = value;
+  if (p.min != null) v = Math.max(v, p.min);
+  if (p.max != null) v = Math.min(v, p.max);
+  const step = p.step ?? 1;
+  const integer = Number.isInteger(step) && Number.isInteger(p.min ?? 0) && Number.isInteger(p.max ?? 0);
+  return integer ? Math.round(v) : v;
+}
+
+UI.kind("number", {
+  leaf: true,
+  create(node) {
+    const p = node.p;
+    const input = UI.h("input", "ui-input-control");
+    input.type = "number";
+    if (p.min != null) input.min = String(p.min);
+    if (p.max != null) input.max = String(p.max);
+    if (p.step != null) input.step = String(p.step);
+    input.value = p.value ?? "";
+    input.placeholder = p.placeholder || "";
+    input.disabled = !!p.disabled;
+    const wrap = formBox(node, input);
+    let timer = null;
+    input.addEventListener("input", () => {
+      const raw = input.valueAsNumber;
+      if (!Number.isFinite(raw)) return;
+      const out = formNumberOut(raw, node.p);
+      input._sent = String(out);
+      clearTimeout(timer);
+      timer = setTimeout(() => UI.emit(wrap._node.id, "change", out), INPUT_DEBOUNCE_MS);
+    });
+    // leaving the field: it shows what was sent (the clamp), not what was typed
+    input.addEventListener("change", () => {
+      if (Number.isFinite(input.valueAsNumber)) input.value = String(formNumberOut(input.valueAsNumber, node.p));
+    });
+    return wrap;
+  },
+  update(el, prop, value, node) {
+    const input = el._control;
+    if (prop === "value") {
+      const text = value == null ? "" : String(value);
+      if (input.value !== text && text !== input._sent) input.value = text;
+      input._sent = undefined;
+    } else if (prop === "min" || prop === "max" || prop === "step") {
+      if (value == null) input.removeAttribute(prop);
+      else input.setAttribute(prop, String(value));
+    } else if (prop === "placeholder") input.placeholder = value || "";
+    else if (prop === "disabled") input.disabled = !!value;
+    else if (prop === "error" || prop === "description" || prop === "description_html") UI.fieldHelp(el, node.p);
+    else return false;
+    return true;
+  },
+});
+
+UI.kind("checkbox", {
+  leaf: true,
+  create(node) {
+    const p = node.p;
+    const wrap = UI.h("div", "ui-field");
+    const row = UI.h("label", "ui-checkbox-row");
+    const input = UI.h("input", "ui-checkbox");
+    input.type = "checkbox";
+    input.id = `ui-control-${node.id}`;
+    input.checked = !!p.checked;
+    input.indeterminate = !!p.indeterminate;
+    if (p.indeterminate) input.setAttribute("aria-checked", "mixed");
+    input.disabled = !!p.disabled;
+    const text = UI.h("span", "ui-checkbox-label", p.label || "");
+    text.hidden = !p.label;
+    row.append(input, text);
+    wrap.append(row);
+    const help = UI.h("p", "ui-field-help");
+    help.hidden = true;
+    wrap.append(help);
+    wrap._control = input;
+    wrap._label = text;
+    if (p.description || p.error) UI.fieldHelp(wrap, p);
+    input.addEventListener("change", () => {
+      input.indeterminate = false;
+      input.removeAttribute("aria-checked");
+      UI.emit(wrap._node.id, "change", input.checked);
+    });
+    return wrap;
+  },
+  update(el, prop, value, node) {
+    const input = el._control;
+    if (prop === "checked") {
+      input.checked = !!value;
+      if (value) {
+        input.indeterminate = false;
+        input.removeAttribute("aria-checked");
+      }
+    } else if (prop === "indeterminate") {
+      input.indeterminate = !!value;
+      if (value) input.setAttribute("aria-checked", "mixed");
+      else if (input.getAttribute("aria-checked") === "mixed") input.removeAttribute("aria-checked");
+    } else if (prop === "label") {
+      el._label.textContent = value || "";
+      el._label.hidden = !value;
+    } else if (prop === "disabled") input.disabled = !!value;
+    else if (prop === "error" || prop === "description" || prop === "description_html") UI.fieldHelp(el, node.p);
+    else return false;
+    return true;
+  },
+});
+
+// ---- src/kinds/form/form.js
+// Input: button, text field, switch and form; fields.js and choice.js hold the other controls.
+
+function buttonContent(el, p) {
+  el.replaceChildren();
+  if (p.loading) el.append(UI.h("span", "ui-spinner-inline"));
+  else if (p.icon) el.append(UI.icon(p.icon));
+  if (p.text) el.append(UI.h("span", "ui-button-label", p.text));
+  if (p.icon_right) el.append(UI.icon(p.icon_right));
+  el.disabled = !!(p.disabled || p.loading);
+  el.className = `ui-button ${p.variant || "default"} ${p.size || "md"}${p.text ? "" : " icon-only"}`;
+  buttonName(el, p);
+}
+
+// icon-only: the name follows the tooltip (an explicit `aria_label` wins); with text, the text is the name
+function buttonName(el, p) {
+  const name = p.aria_label || (p.text ? "" : p.tooltip || "button");
+  if (name) el.setAttribute("aria-label", name);
+  else el.removeAttribute("aria-label");
+}
+
+UI.kind("button", {
+  leaf: true,
+  create(node) {
+    const el = UI.h("button");
+    el.type = node.p.submit ? "submit" : "button";
+    buttonContent(el, node.p);
+    el.addEventListener("click", () => UI.emit(el._node.id, "click"));
+    return el;
+  },
+  update(el, prop, _value, node) {
+    if (["text", "icon", "icon_right", "variant", "size", "disabled", "loading"].includes(prop)) {
+      buttonContent(el, node.p);
+      return true;
+    }
+    if (prop === "tooltip" || prop === "aria_label") buttonName(el, node.p); // `title` comes from the common props
+    return false;
+  },
+});
+
+/** Label + control + description/error, like shadcn's Field. */
+UI.field = (node, control) => {
+  const wrap = UI.h("div", "ui-field");
+  const id = `ui-control-${node.id}`;
+  control.id = id;
+  if (node.p.label) {
+    const label = UI.label(node.p, "label");
+    label.htmlFor = id;
+    wrap.append(label);
+  }
+  wrap.append(control);
+  const help = UI.h("p", "ui-field-help");
+  help.id = `ui-help-${++helpSeq}`;
+  wrap.append(help);
+  UI.fieldHelp(wrap, node.p);
+  wrap._control = control;
+  return wrap;
+};
+
+let helpSeq = 0;
+
+UI.fieldHelp = (wrap, p) => {
+  const help = wrap.querySelector(":scope > .ui-field-help");
+  if (p.error) help.textContent = p.error;
+  else UI.rich(help, p.description, p.description_html);
+  help.classList.toggle("error", !!p.error);
+  help.hidden = !(p.error || p.description);
+  const control = wrap._control || wrap.querySelector("input,textarea,select,button");
+  if (control) {
+    control.setAttribute("aria-invalid", p.error ? "true" : "false");
+    if (!help.id) help.id = `ui-help-${++helpSeq}`;
+    if (help.hidden) control.removeAttribute("aria-describedby");
+    else control.setAttribute("aria-describedby", help.id);
+  }
+};
+
+/** Sends the typed text: delays `p.debounce` ms; `flush()` sends the pending one right away. Pending is never overwritten. */
+const ECHO_MAX = 64; // sent values waiting for the echo
+
+function typing(control, node, send) {
+  let timer = null;
+  const echoes = [];
+  const flush = () => {
+    if (timer === null) return;
+    clearTimeout(timer);
+    timer = null;
+    echoes.push(control.value);
+    if (echoes.length > ECHO_MAX) echoes.shift();
+    send(control.value);
+  };
+  // Python returns each sent value; an echo arriving after the user typed more must not roll the field back
+  const isEcho = (value) => {
+    const at = echoes.indexOf(value);
+    if (at < 0) return false;
+    echoes.splice(0, at + 1);
+    return true;
+  };
+  const schedule = () => {
+    clearTimeout(timer);
+    control._sent = control.value; // Python only returns the value if it differs: the cursor does not jump
+    timer = setTimeout(flush, node.p.debounce || 0);
+  };
+  control.addEventListener("blur", flush);
+  return { schedule, flush, isEcho, forget: () => echoes.splice(0), pending: () => timer !== null };
+}
+
+const EYE = {
+  on: '<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/>',
+  off: '<path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/>',
+};
+
+/** Small button inside the field box (eye, ×). */
+function inputAction(label, glyph, onClick) {
+  const btn = UI.h("button", "ui-input-action");
+  btn.type = "button";
+  btn.setAttribute("aria-label", label);
+  btn.append(UI.icon(glyph, 14));
+  btn.addEventListener("click", onClick);
+  return btn;
+}
+
+/** Eye (password), × (clearable) and right icon; returns the `sync` that shows/hides the ×. */
+function inputExtras(box, input, p, out) {
+  const clear = p.clearable
+    ? inputAction(UI.t("common.clear"), UI.ICONS.x, () => {
+        input.value = "";
+        out.schedule();
+        out.flush();
+        input.focus();
+        sync();
+      })
+    : null;
+  const sync = () => {
+    if (clear) clear.hidden = !input.value || input.disabled || input.readOnly;
+  };
+  if (clear) box.append(clear);
+  if (p.type === "password") {
+    const eye = inputAction(UI.t("form.reveal"), EYE.on, () => {
+      const show = input.type === "password";
+      input.type = show ? "text" : "password";
+      eye.setAttribute("aria-label", show ? UI.t("form.conceal") : UI.t("form.reveal"));
+      eye.setAttribute("aria-pressed", String(show));
+      eye.replaceChildren(UI.icon(show ? EYE.off : EYE.on, 14));
+    });
+    eye.setAttribute("aria-pressed", "false");
+    box.append(eye);
+  }
+  if (p.icon_right) box.append(UI.icon(p.icon_right));
+  input.addEventListener("input", sync);
+  sync();
+  return sync;
+}
+
+const MASK_TOKENS = { 0: /\d/, A: /\p{L}/u, "*": /./u };
+
+/**
+ * Applies the mask (`0` digit, `A` letter, `*` any, the rest literal) to `text`. Returns the formatted text and where
+ * the cursor goes: after the last typed character that was before `caret`. Literals only come in when one more
+ * character follows them. shortcut: with `*` a mask literal typed in the middle counts as data.
+ */
+function maskApply(mask, text, caret) {
+  let out = "";
+  let pending = "";
+  let at = 0;
+  let pos = 0;
+  for (const tok of mask) {
+    const test = MASK_TOKENS[tok];
+    if (!test) {
+      pending += tok;
+      if (text[at] === tok) at++;
+      continue;
+    }
+    while (at < text.length && !test.test(text[at])) at++;
+    if (at >= text.length) break;
+    out += pending + text[at];
+    pending = "";
+    if (at++ < caret) pos = out.length;
+  }
+  return { out, pos: caret >= text.length ? out.length : pos, over: at < text.length };
+}
+
+/** The first of the masks (smallest to largest) that fits the whole text; the last if none does. */
+function maskPick(masks, text, caret) {
+  let res;
+  for (const m of masks) if (!(res = maskApply(m, text, caret)).over) break;
+  return res;
+}
+
+/** Mask while typing: reformats on every `input` and returns the cursor to the right place; Backspace/Delete over a literal erase the neighboring data. */
+function maskInput(input, mask) {
+  const masks = [].concat(mask);
+  let before = input.value;
+  input.addEventListener("beforeinput", () => {
+    before = input.value;
+  });
+  input.addEventListener("input", (ev) => {
+    let [text, caret] = [input.value, input.selectionStart ?? input.value.length];
+    let res = maskPick(masks, text, caret);
+    if (ev.inputType === "deleteContentBackward" && res.out === before && caret > 0) {
+      text = text.slice(0, caret - 1) + text.slice(caret);
+      res = maskPick(masks, text, caret - 1);
+    }
+    if (ev.inputType === "deleteContentForward" && res.out === before && caret < text.length) {
+      text = text.slice(0, caret) + text.slice(caret + 1);
+      res = maskPick(masks, text, caret);
+    }
+    if (res.out === input.value) return;
+    input.value = res.out;
+    input.setSelectionRange(res.pos, res.pos);
+  });
+}
+
+UI.kind("input", {
+  leaf: true,
+  create(node) {
+    const p = node.p;
+    const box = UI.h("div", "ui-input");
+    const input = UI.h("input", "ui-input-control");
+    input.type = p.type || "text";
+    input.value = p.value ?? "";
+    input.placeholder = p.placeholder || "";
+    input.disabled = !!p.disabled;
+    input.readOnly = !!p.readonly;
+    if (p.max_length) input.maxLength = p.max_length;
+    if (p.autocomplete) input.autocomplete = p.autocomplete;
+    if (p.icon) box.append(UI.icon(p.icon));
+    box.append(input);
+    const wrap = UI.field(node, input);
+    wrap.replaceChild(box, input);
+    box.append(input);
+    if (p.mask) maskInput(input, p.mask);
+    const out = typing(input, node, (v) => UI.emit(wrap._node.id, "change", v));
+    input._typing = out;
+    input._sync = inputExtras(box, input, p, out);
+    input.addEventListener("input", out.schedule);
+    input.addEventListener("keydown", (ev) => {
+      if (ev.key !== "Enter" || ev.isComposing) return;
+      out.flush();
+      UI.emit(wrap._node.id, "submit", input.value);
+    });
+    return wrap;
+  },
+  update(el, prop, value, node) {
+    const input = el._control;
+    if (prop === "value") {
+      const pending = input._typing.pending(); // typing: the patch is of an old value
+      if (!pending && !input._typing.isEcho(value ?? "")) {
+        if (input.value !== (value ?? "") && value !== input._sent) input.value = value ?? "";
+        input._sent = undefined;
+      }
+      input._sync();
+    } else if (prop === "placeholder") input.placeholder = value || "";
+    else if (prop === "disabled") {
+      input.disabled = !!value;
+      input._sync();
+    } else if (prop === "readonly") {
+      input.readOnly = !!value;
+      input._sync();
+    } else if (prop === "max_length") {
+      if (value) input.maxLength = value;
+      else input.removeAttribute("maxlength");
+    } else if (prop === "autocomplete") input.autocomplete = value || "";
+    else if (prop === "debounce") return true;
+    else if (prop === "error" || prop === "description" || prop === "description_html") UI.fieldHelp(el, node.p);
+    else return false;
+    return true;
+  },
+});
+
+UI.kind("switch", {
+  leaf: true,
+  create(node) {
+    const p = node.p;
+    const wrap = UI.h("label", "ui-switch-row");
+    const btn = UI.h("button", "ui-switch");
+    btn.type = "button";
+    btn.setAttribute("role", "switch");
+    btn.setAttribute("aria-checked", String(!!p.checked));
+    btn.disabled = !!p.disabled;
+    if (p.aria_label) btn.setAttribute("aria-label", p.aria_label);
+    btn.append(UI.h("span", "ui-switch-thumb"));
+    // sends the new value, not "invert": two quick clicks end up equal to the screen
+    btn.addEventListener("click", () => {
+      const next = btn.getAttribute("aria-checked") !== "true";
+      btn.setAttribute("aria-checked", String(next));
+      UI.emit(wrap._node.id, "change", next);
+    });
+    if (p.description) {
+      // settings row: title and description on the left, the switch on the right
+      wrap.classList.add("setting");
+      const text = UI.h("span", "ui-switch-text");
+      if (p.label) text.append(UI.h("span", "ui-switch-label", p.label));
+      const desc = UI.h("span", "ui-switch-desc");
+      UI.rich(desc, p.description, p.description_html);
+      text.append(desc);
+      wrap.append(text, btn);
+    } else {
+      wrap.append(btn);
+      if (p.label) wrap.append(UI.h("span", "ui-switch-label", p.label));
+    }
+    wrap._control = btn;
+    return wrap;
+  },
+  update(el, prop, value) {
+    if (prop === "checked") el._control.setAttribute("aria-checked", String(!!value));
+    else if (prop === "disabled") el._control.disabled = !!value;
+    else return false;
+    return true;
+  },
+});
+
 UI.kind("form", {
   create() {
     const el = UI.h("form", "ui-form");
@@ -12267,7 +12375,7 @@ UI.kind("gallery", {
   },
 });
 
-// ---- src/kinds/gantt-edit.js
+// ---- src/kinds/gantt/edit.js
 // Gantt editing: drag a bar or its edges, keys, click to open. Snaps to whole days.
 
 const GANTT_DRAG_START = 3; // px of movement before a press becomes a drag
@@ -12355,8 +12463,8 @@ function ganttWire(el, bar, task) {
 
 UI.ganttEdit = { wire: ganttWire };
 
-// ---- src/kinds/gantt.js
-// Gantt: bars over a time axis (components/gantt.py). Pointer and keys: gantt-edit.js.
+// ---- src/kinds/gantt/gantt.js
+// Gantt: bars over a time axis (components/gantt.py). Pointer and keys: edit.js.
 
 const GANTT_ROW = 36; // px per row
 const GANTT_BAR_PAD = 7; // px above and below a bar inside its row
@@ -12649,7 +12757,7 @@ UI.gantt = {
   settle: GANTT_SETTLE,
 };
 
-// ---- src/kinds/graph-sim.js
+// ---- src/kinds/graph/sim.js
 // Graph, part 1: force simulation (repulsion by spatial grid, spring, center, damping).
 // No DOM: takes the node count and the index pairs, and moves x/y. Used by graph.js via UI.graph.
 
@@ -12767,8 +12875,8 @@ UI.graph = Object.assign(UI.graph || {}, {
   min: GRAPH_ALPHA_MIN,
 });
 
-// ---- src/kinds/graph.js
-// Graph: graph of linked notes on <canvas>. Force simulation in graph-sim.js (UI.graph); pan and zoom in canvas-view.js.
+// ---- src/kinds/graph/graph.js
+// Graph: graph of linked notes on <canvas>. Force simulation in sim.js (UI.graph); pan and zoom in canvas-view.js.
 
 const GRAPH_RADIUS = 5; // world px of a size 1 node
 const GRAPH_LABEL_K = 0.8; // below this zoom the labels vanish
@@ -13164,7 +13272,7 @@ UI.kind("graph", {
   },
 });
 
-// ---- src/kinds/grid-edit.js
+// ---- src/kinds/grid/edit.js
 // DataGrid, part 1: cell types, in-place editing, option picker and clipboard.
 // The grid itself (mount, selection, keyboard, columns) is in grid.js.
 
@@ -13517,8 +13625,17 @@ function gridPicker(el, r, c, seed) {
 
 // ---------------------------------------------------------------- clipboard (TSV)
 
+/** A range of a windowed grid goes to Python by row place and column key: it holds the rows the page does not. */
+function gridRangeAsk(el, op, extra = {}) {
+  const [r0, c0, r1, c1] = gridRange(el);
+  const keys = el._cols.slice(c0, c1 + 1).map((col) => col.key);
+  UI.emit(el._node.id, "range", { op, rows: [r0, r1], cols: keys, ...extra });
+}
+
 function gridCopy(el, ev) {
   if (el._editing || !el._cur) return;
+  ev.preventDefault();
+  if (el._win) return gridRangeAsk(el, "copy"); // Python sends the text back through the clipboard effect
   const [r0, c0, r1, c1] = gridRange(el);
   const lines = [];
   for (let r = r0; r <= r1; r++) {
@@ -13529,7 +13646,6 @@ function gridCopy(el, ev) {
     lines.push(cells.join("\t"));
   }
   ev.clipboardData.setData("text/plain", lines.join("\n"));
-  ev.preventDefault();
 }
 
 function gridPaste(el, ev) {
@@ -13547,12 +13663,18 @@ function gridPaste(el, ev) {
       const c = el._cur.c + j;
       if (c >= el._cols.length) return;
       cols = Math.max(cols, j + 1);
-      const hit = gridCanEdit(el, el._cols[c]) ? gridParse(el._cols[c], part) : null;
+      const hit = gridCanEdit(el, el._cols[c]) ? gridParse(el._cols[c], part) : null; // read-only: never sent
       if (hit) edits.push([r, c, hit.value]);
     });
   });
-  gridCommit(el, edits.slice(0, GRID_MAX_PASTE));
-  if (edits.length > GRID_MAX_PASTE) gridSay(el, UI.t("grid.paste_cut", { max: GRID_MAX_PASTE, total: edits.length }));
+  if (el._win) {
+    if (edits.length)
+      UI.emit(el._node.id, "range", { op: "paste", cells: edits.map(([r, c, v]) => [r, el._cols[c].key, v]) });
+  } else {
+    gridCommit(el, edits.slice(0, GRID_MAX_PASTE));
+    if (edits.length > GRID_MAX_PASTE)
+      gridSay(el, UI.t("grid.paste_cut", { max: GRID_MAX_PASTE, total: edits.length }));
+  }
   if (rows && cols) {
     el._anchor = { ...el._cur };
     gridSetCur(el, el._cur.r + rows - 1, el._cur.c + cols - 1, true);
@@ -13562,7 +13684,7 @@ function gridPaste(el, ev) {
 // used by grid.js: Biome looks at one file at a time and would flag them as unused
 UI.gridEdit = { gridOpenLink, gridEdit, gridCopy, gridPaste };
 
-// ---- src/kinds/grid-window.js
+// ---- src/kinds/grid/window.js
 // DataGrid, part 3: the window. Above a row count Python sends only `count` and `version`; the rows in view (and a
 // few around them) come from `UI.transport.rows`, the call the virtual table makes while it scrolls.
 // The row height is fixed (the header's), so row `r` sits at `r * height` and the scroll bar is the real size.
@@ -13571,7 +13693,17 @@ UI.gridEdit = { gridOpenLink, gridEdit, gridCopy, gridPaste };
 const GRID_OVERSCAN = 12; // rows kept drawn above and below the visible ones (more than a PageUp / PageDown)
 
 function gridWinInit(el) {
-  el._win = { gen: 0, fetching: false, live: new Set(), wait: null, queued: false, raf: 0, first: 0, last: 0 };
+  el._win = {
+    gen: 0,
+    fetching: false,
+    live: new Set(),
+    wait: null,
+    queued: false,
+    raf: 0,
+    first: 0,
+    last: 0,
+    top: false,
+  };
   el._rows = [];
   el._rows.length = Number(el._node.p.count) || 0;
   el._rowEls = [];
@@ -13743,6 +13875,12 @@ function gridWinRefresh(el) {
   });
 }
 
+/** Back to the first row at the next refetch, when the new rows are in. */
+function gridWinTop(el) {
+  el._win.top = true;
+  gridWinRefresh(el);
+}
+
 function gridWinRefetch(el) {
   const w = el._win;
   const count = Math.max(0, Number(el._node.p.count) || 0);
@@ -13753,6 +13891,11 @@ function gridWinRefetch(el) {
     else gridWinDrop(el, r);
   }
   el._rows = kept;
+  if (w.top) {
+    w.top = false;
+    el._scroll.scrollTop = 0;
+    if (count && el._cols.length) gridSetCur(el, 0, el._cur?.c ?? 0, false, false); // same column, first row
+  }
   w.gen += 1;
   w.fetching = false;
   el._table.setAttribute("aria-rowcount", String(count + 1));
@@ -13776,6 +13919,7 @@ function gridWinRefetch(el) {
 UI.gridWin = {
   init: gridWinInit,
   fill: gridWinFill,
+  top: gridWinTop,
   render: gridWinRender,
   refresh: gridWinRefresh,
   refetch: gridWinRefetch,
@@ -13784,9 +13928,9 @@ UI.gridWin = {
   clamp: gridWinClamp,
 };
 
-// ---- src/kinds/grid.js
+// ---- src/kinds/grid/grid.js
 // DataGrid: editable grid. Mount, selection, keyboard, columns and row menu.
-// Cell types, editing, option picker and clipboard: grid-edit.js.
+// Cell types, editing, option picker and clipboard: edit.js.
 
 const GRID_COL_W = 160; // px of a column without width
 const GRID_MIN_COL = 56; // minimum px when resizing
@@ -14185,6 +14329,7 @@ function gridEachInRange(el, fn) {
 }
 
 function gridClear(el) {
+  if (el._win) return el._node.p.editable && gridRangeAsk(el, "clear"); // Python clears the real rows, drawn or not
   const edits = [];
   gridEachInRange(el, (r, c) => {
     if (!el._cols[c].required) edits.push([r, c, gridEmpty(el._cols[c])]);
@@ -14485,7 +14630,9 @@ UI.kind("datagrid", {
   },
   update(el, prop) {
     if (el._win && (prop === "count" || prop === "version")) UI.gridWin.refresh(el);
-    else if (prop === "windowed")
+    else if (prop === "reset") {
+      if (el._win) UI.gridWin.top(el); // another filter or sort: start at the first row
+    } else if (prop === "windowed")
       return false; // the grid changed mode: rebuild it
     else if (prop === "rows") {
       if (!el._win) gridRows(el);
@@ -14501,7 +14648,7 @@ UI.kind("datagrid", {
   },
 });
 
-// used by grid-edit.js: Biome looks at one file at a time and would flag them as unused
+// used by edit.js: Biome looks at one file at a time and would flag them as unused
 UI.gridSettle = gridSettle;
 
 // ---- src/kinds/groups.js
@@ -15160,9 +15307,9 @@ UI.kind("fit", {
   },
 });
 
-// ---- src/kinds/md-editor-keys.js
+// ---- src/kinds/md/editor/keys.js
 // MarkdownEditor, editing: the toolbar actions, the shortcuts and the help with lists. They work on a text model (see
-// md-model.js: `value`, `selectionStart`, `selectionEnd`, `readOnly` and `edit(from, to, text, a, b)`), so the textarea
+// md/model.js: `value`, `selectionStart`, `selectionEnd`, `readOnly` and `edit(from, to, text, a, b)`), so the textarea
 // and the live view share them. Shortcuts: later numbers of a list are not renumbered (the preview numbers by itself).
 
 const MD_INDENT = "  ";
@@ -15318,10 +15465,10 @@ function mdKey(m, ev) {
 
 UI.mdEdit = { act: mdAct, key: mdKey, paste: mdPaste };
 
-// ---- src/kinds/md-editor.js
+// ---- src/kinds/md/editor/editor.js
 // MarkdownEditor: "source" and "split" keep the text in a `<textarea>` with transparent text; a mirror behind it
-// (md-tokens.js) draws the same characters with the Markdown syntax in classes. Caret, selection, IME, undo and
-// spellcheck stay native. "live" is a `contenteditable` with one element per line (md-live.js). The preview HTML comes
+// (md/tokens.js) draws the same characters with the Markdown syntax in classes. Caret, selection, IME, undo and
+// spellcheck stay native. "live" is a `contenteditable` with one element per line (md/live/live.js). The preview HTML comes
 // from Python (`render_markdown`). Typing goes through the `typing` helper of the other fields: one for both views.
 
 const MD_MODES = [
@@ -15633,12 +15780,12 @@ UI.kind("md-editor", {
   },
 });
 
-// ---- src/kinds/md-live-input.js
+// ---- src/kinds/md/live/input.js
 // MarkdownEditor, live view, input. The browser never changes the lines itself: every `beforeinput` is cancelled and
 // turned into an edit of the source (`mdlEdit`), so the one-element-per-line structure cannot break. Two paths stay
 // native: an IME composition (nothing is touched between `compositionstart` and `compositionend`) and whatever else
 // mutates the DOM, which `mdlReconcile` reads back from the line with the caret. Keys: the shortcuts of
-// md-editor-keys.js, Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y for the history, Ctrl+Enter toggles the task of the caret line
+// md/editor/keys.js, Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y for the history, Ctrl+Enter toggles the task of the caret line
 // (the box is one textbox, so a task cannot be a checkbox of its own: the change is announced by `onTask`).
 
 const MDL_TASK = /^([ \t]*[-*+][ \t]+\[)([ xX])\]/;
@@ -15823,11 +15970,11 @@ function mdlWire(L) {
 UI.md ??= {};
 UI.md.wire = mdlWire;
 
-// ---- src/kinds/md-live-render.js
+// ---- src/kinds/md/live/render.js
 // MarkdownEditor, live view, one line: the source line is drawn in its `.md-ln` element. Every character of the line
 // stays in the element as text (the markers in `.md-mk` spans, hidden by CSS on the lines without the caret), so the
 // `textContent` of a line is always its source. Only text nodes enter the DOM. The inline marks come from `mdInline`
-// (md-tokens.js); the block regexes are those of the mirror.
+// (md/tokens.js); the block regexes are those of the mirror.
 
 const MDL_ITEM = /^([ \t]*)([-*+]|\d{1,9}[.)])([ \t]+)(\[[ xX]\][ \t]+)?/;
 const MDL_NONE = 0; // what a line is in a code fence
@@ -15897,7 +16044,7 @@ function mdlDraw(el, line, fence) {
 UI.md ??= {};
 UI.md.draw = mdlDraw;
 
-// ---- src/kinds/md-live-undo.js
+// ---- src/kinds/md/live/undo.js
 // MarkdownEditor, live view, history. The editor replaces the nodes of the lines it draws again, which empties the
 // native undo of the browser, so it keeps its own: a stack of edits `{at, del, ins, before, after}` (text removed and
 // inserted at an offset, and the selection before and after). Typing, and runs of Backspace or Delete, within a pause
@@ -15956,11 +16103,11 @@ function mdlRedo(L) {
 UI.md ??= {};
 UI.md.undo = { push: mdlUndoPush, undo: mdlUndo, redo: mdlRedo };
 
-// ---- src/kinds/md-live.js
+// ---- src/kinds/md/live/live.js
 // MarkdownEditor, live view: ONE `contenteditable` element with one `.md-ln` element per source line. `lines` (strings)
 // and `els` (elements) are the model: the text is `lines.join("\n")`, and the DOM only shows it. Edits never trust the
-// browser to change the structure: md-live-input.js turns them into `mdlEdit(a, b, text)` on offsets of the source, and
-// only the lines that changed are drawn again (md-live-render.js). The lines with the caret, or touched by the
+// browser to change the structure: input.js turns them into `mdlEdit(a, b, text)` on offsets of the source, and
+// only the lines that changed are drawn again (render.js). The lines with the caret, or touched by the
 // selection, get `.act`: CSS shows their markers (a whole code fence when the caret is in it). The caret is saved and
 // restored as (line, column).
 
@@ -16211,7 +16358,7 @@ function mdlBox(label) {
   return box;
 }
 
-/** The live editor of `el`: it has the shape of the text model (md-model.js) plus what the kind needs. */
+/** The live editor of `el`: it has the shape of the text model (md/model.js) plus what the kind needs. */
 function mdlCreate(label) {
   const L = {
     box: mdlBox(label),
@@ -16261,8 +16408,8 @@ function mdlDestroy(L) {
 UI.md.live = mdlCreate;
 UI.md.destroy = mdlDestroy;
 
-// ---- src/kinds/md-model.js
-// MarkdownEditor, the text model. The shortcuts and the toolbar (md-editor-keys.js) only need an object with `value`,
+// ---- src/kinds/md/model.js
+// MarkdownEditor, the text model. The shortcuts and the toolbar (md/editor/keys.js) only need an object with `value`,
 // `selectionStart`, `selectionEnd`, `readOnly` and `edit(from, to, text, a, b)`: replace `from..to` with `text`, then
 // select `a..b` (the caret after the text when left out). The textarea has one here; the live view has its own.
 
@@ -16300,7 +16447,7 @@ function mdTextareaModel(ta) {
 
 UI.md.textareaModel = mdTextareaModel;
 
-// ---- src/kinds/md-tokens.js
+// ---- src/kinds/md/tokens.js
 // MarkdownEditor, the mirror: the text of the textarea drawn again behind it, one `.md-line` per line, with the
 // Markdown syntax in classes. The mirror holds exactly the same characters as the textarea (the markers are only
 // dimmed, never hidden), so a line wraps in the same place and the caret sits under the text. Only text nodes enter
@@ -17374,7 +17521,7 @@ UI.kind("command-palette", {
   mounted: openOnMount,
 });
 
-// ---- src/kinds/pdf-view-bar.js
+// ---- src/kinds/pdf-view/bar.js
 // PdfView: the toolbar (page box, previous and next, zoom, fit) and the keys of the scroll area.
 // PgUp, PgDn, Home, End and the arrows are the scroll area's own: it is focusable.
 
@@ -17468,7 +17615,7 @@ function pdfKeys(el) {
 
 UI.pdfBar = { build: pdfBuildBar, show: pdfShowBar, keys: pdfKeys };
 
-// ---- src/kinds/pdf-view-find.js
+// ---- src/kinds/pdf-view/find.js
 // PdfView: `pdf_find`. Each call goes to the next match (case does not matter), over the whole document, and marks it.
 // The match is looked for in the text pdf.js reads from the page, the mark is drawn on the text layer's text.
 // shortcut: case is folded with `toLowerCase`; the few letters whose lowercase has another length may shift the mark.
@@ -17562,7 +17709,7 @@ async function pdfFindNext(el, text) {
 
 UI.pdfFind = { next: pdfFindNext };
 
-// ---- src/kinds/pdf-view-marks.js
+// ---- src/kinds/pdf-view/marks.js
 // PdfView: highlights drawn over the pages (and their clicks) and the user's text selection as `on_select`.
 // Rectangles are `[x, y, width, height]` in points from the top left of the page: the zoom does not change them.
 
@@ -17731,7 +17878,7 @@ function pdfUnwatch(el) {
 
 UI.pdfMarks = { draw: pdfDraw, watch: pdfWatch, unwatch: pdfUnwatch };
 
-// ---- src/kinds/pdf-view-pages.js
+// ---- src/kinds/pdf-view/pages.js
 // PdfView: the page boxes, the zoom, the scroll and the drawing of the pages that are near the screen.
 // A page is drawn (canvas + text layer + marks) when it comes within `PDF_MARGIN` of the viewport and released when it
 // leaves, so a long document keeps only a few canvases in memory.
@@ -17962,9 +18109,9 @@ UI.pdfPages = {
   layout: pdfLayout,
 };
 
-// ---- src/kinds/pdf-view.js
-// PdfView on pdf.js, loaded from libs/pdfjs only when one is on screen. The pages and layers are in pdf-view-pages.js,
-// the toolbar and keys in pdf-view-bar.js, marks and selection in pdf-view-marks.js, search in pdf-view-find.js.
+// ---- src/kinds/pdf-view/pdf-view.js
+// PdfView on pdf.js, loaded from libs/pdfjs only when one is on screen. The pages and layers are in pages.js,
+// the toolbar and keys in bar.js, marks and selection in marks.js, search in find.js.
 // PDFs are untrusted: no scripting, no eval, no annotation layer (so no links), text only through pdf.js' text layer.
 
 const PDF_PAGE_MS = 150; // the page must rest this long before `on_page` fires
@@ -21279,7 +21426,7 @@ function webReadPick(el) {
 
 UI.webRead = { on: webReads, send: webReadSend, pick: webReadPick };
 
-// ---- src/kinds/whiteboard-cards.js
+// ---- src/kinds/whiteboard/cards.js
 // Whiteboard: what the shapes besides the plain ones add to the drawing: the title of a frame, an image, rendered
 // Markdown, a file card and the placeholder of an embed with no component. Stateless; called by wbDraw.
 
@@ -21354,11 +21501,11 @@ const WB_CARDS = {
 
 UI.wb = Object.assign(UI.wb ?? {}, { card: (s, o) => WB_CARDS[s.type]?.(s, o) ?? [], titleH: WB_TITLE_H });
 
-// ---- src/kinds/whiteboard-connect.js
+// ---- src/kinds/whiteboard/connect.js
 // Whiteboard: connectors. A line or an arrow can attach its ends to shapes (`start` and `end` hold the id); the
 // end then sits on the border of the shape, toward the other end, and follows it. Also the moves that go with
 // that: a shape moving takes its connectors and the shapes inside a frame along. Mirrors
-// components/whiteboard_connect.py.
+// components/whiteboard/connect.py.
 
 const WB_SNAP = 10; // screen px around a shape where a dragged end attaches to it
 const WB_NO_ANCHOR = new Set(["line", "arrow", "pen"]); // an end cannot attach to these
@@ -21488,7 +21635,7 @@ UI.wb = Object.assign(UI.wb ?? {}, {
   snap: WB_SNAP,
 });
 
-// ---- src/kinds/whiteboard-edit.js
+// ---- src/kinds/whiteboard/edit.js
 // Whiteboard: what the user does to the selection. Selection, tool and style, delete, duplicate, move by key,
 // text editing in place and the keyboard. Called by whiteboard.js.
 
@@ -21699,7 +21846,7 @@ UI.wb = Object.assign(UI.wb ?? {}, {
   keydown: wbKeydown,
 });
 
-// ---- src/kinds/whiteboard-embed.js
+// ---- src/kinds/whiteboard/embed.js
 // Whiteboard: embedded components. The children of the Whiteboard live in an HTML layer over the board that
 // follows pan and zoom; each one sits inside the `embed` shape whose `embed` is the child's key.
 
@@ -21739,7 +21886,7 @@ function wbEmbeds(el) {
 
 UI.wb = Object.assign(UI.wb ?? {}, { embedLayer: wbEmbedLayer, embeds: wbEmbeds });
 
-// ---- src/kinds/whiteboard-layers.js
+// ---- src/kinds/whiteboard/layers.js
 // Whiteboard: groups and layers. The order of the list is the order of the layers (last on top): the arrange
 // bar moves the selection through it, groups select and move together, and the layers panel lists the shapes
 // top to bottom with a lock and an eye on each.
@@ -21913,7 +22060,7 @@ UI.wb = Object.assign(UI.wb ?? {}, {
   arrangeBar: wbArrangeBar,
 });
 
-// ---- src/kinds/whiteboard-media.js
+// ---- src/kinds/whiteboard/media.js
 // Whiteboard: images pasted or dropped on the board. An image file becomes an `image` shape holding a `data:` URL
 // (within the limits Python sends in `limits`); any other file becomes a `file` card with its name. Nothing is read
 // beyond that: the page has no file access.
@@ -22016,7 +22163,7 @@ function wbMedia(el) {
 
 UI.wb = Object.assign(UI.wb ?? {}, { media: wbMedia, srcFull: wbSrcFull, read: wbRead });
 
-// ---- src/kinds/whiteboard-shapes.js
+// ---- src/kinds/whiteboard/shapes.js
 // Whiteboard: geometry and drawing of the shapes in SVG, stateless. What whiteboard.js uses lives in UI.wb.
 
 const WB_NS = "http://www.w3.org/2000/svg";
@@ -22201,10 +22348,10 @@ UI.wb = Object.assign(UI.wb ?? {}, {
   round: WB_ROUND,
 });
 
-// ---- src/kinds/whiteboard-sync.js
+// ---- src/kinds/whiteboard/sync.js
 // Whiteboard: the shape list as data. The wire shape, the undo history and the exchange with Python (send on
-// release, adopt what Python returns; the change itself is built in whiteboard-wire.js). Called by whiteboard.js and
-// whiteboard-tools.js.
+// release, adopt what Python returns; the change itself is built in wire.js). Called by whiteboard.js and
+// tools.js.
 
 const WB_DEBOUNCE = 250; // ms between releasing the pointer and sending the list to Python
 const WB_HISTORY = 100; // steps kept for undo
@@ -22316,7 +22463,7 @@ UI.wb = Object.assign(UI.wb ?? {}, {
   },
 });
 
-// ---- src/kinds/whiteboard-tools.js
+// ---- src/kinds/whiteboard/tools.js
 // Whiteboard: pointer gestures (pan, select, move, resize, draw, erase). Called by whiteboard.js.
 
 const WB_DRAG = 3; // px before the click becomes a drag
@@ -22654,11 +22801,11 @@ function wbDown(el, ev) {
 
 Object.assign(UI.wb, { down: wbDown, id: wbId, maxShapes: WB_MAX_SHAPES, maxCoord: WB_MAX_COORD });
 
-// ---- src/kinds/whiteboard-wire.js
+// ---- src/kinds/whiteboard/wire.js
 // Whiteboard: the change as it travels. Python holds a copy of the board (`el._base`, the last list it sent or
 // returned). The page sends the ids in order, the shapes that are new and, for the others, only the fields that
 // changed. A change that does not fit one request (`limits.body`) goes in several, each a valid board. Called by
-// whiteboard-sync.js.
+// sync.js.
 
 const WB_ENVELOPE = 200; // bytes of an event around its data
 const WB_SENT_MAX = 8; // sent lists still waiting for Python's echo
@@ -22748,12 +22895,12 @@ function wbSend(el, parts) {
 
 UI.wb = Object.assign(UI.wb ?? {}, { plan: wbPlan, send: wbSend, sameList: wbSameList });
 
-// ---- src/kinds/whiteboard.js
+// ---- src/kinds/whiteboard/whiteboard.js
 // Whiteboard: infinite whiteboard. Mount, toolbar, view (pan and zoom) and drawing. The data and history live in
-// whiteboard-sync.js, the user's edits and the keyboard in whiteboard-edit.js, pointer gestures in
-// whiteboard-tools.js, connectors in whiteboard-connect.js, groups, layers and the layers panel in
-// whiteboard-layers.js, embedded components in whiteboard-embed.js, pasted and dropped files in
-// whiteboard-media.js and the drawing of shapes in whiteboard-shapes.js and whiteboard-cards.js (linked by UI.wb).
+// sync.js, the user's edits and the keyboard in edit.js, pointer gestures in
+// tools.js, connectors in connect.js, groups, layers and the layers panel in
+// layers.js, embedded components in embed.js, pasted and dropped files in
+// media.js and the drawing of shapes in shapes.js and cards.js (linked by UI.wb).
 
 const WB_MIN_ZOOM = 0.1;
 const WB_MAX_ZOOM = 4;
@@ -23132,7 +23279,7 @@ function syncMaximized() {
 }
 window.addEventListener("resize", syncMaximized);
 
-// ---- src/kinds/workspace-input.js
+// ---- src/kinds/workspace/input.js
 // Workspace tabs: drag to reorder, to move to another pane or to split at an edge; the tab's context menu.
 
 const WS_DRAG_START = 4; // px of movement before a press becomes a drag
@@ -23269,9 +23416,9 @@ function wsWire(pane, tabEl, tab) {
 
 UI.wsInput = { wire: wsWire };
 
-// ---- src/kinds/workspace.js
-// Workspace: document tabs in nested split panes (components/workspace.py, workspace_tree.py). Every change sends the whole new layout to
-// Python; nothing is moved here until Python answers. Drag and menu: workspace-input.js.
+// ---- src/kinds/workspace/workspace.js
+// Workspace: document tabs in nested split panes (components/workspace/workspace.py, tree.py). Every change sends the whole new layout to
+// Python; nothing is moved here until Python answers. Drag and menu: input.js.
 
 const wsRoot = (el) => el.closest(".ui-workspace");
 const wsEditable = (el) => !!el._node.p.editable;

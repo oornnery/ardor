@@ -5,6 +5,7 @@ from __future__ import annotations
 from ardor import (
     CodeCompletion,
     CodeCursor,
+    CodeDiagnostic,
     CodeLocation,
     CodePosition,
     Field,
@@ -81,6 +82,7 @@ class EmbedsState(State):
 
     def shell_close(self) -> None:
         SHELL.stop()  # its reader thread ends with it, so the app can exit
+        demo_code.stop_server()
 
     def shell_exited(self, pid: int) -> None:
         SHELL.stop(pid)
@@ -140,6 +142,8 @@ class EmbedsState(State):
     lint_text: str = demo_code.LINT_SAMPLE
     goto_line: int = 1
     smart_text: str = demo_code.SMART_SAMPLE
+    lsp_text: str = demo_code.LSP_SAMPLE
+    lsp_problems: tuple[CodeDiagnostic, ...] = ()
 
     def moved(self, cursor: CodeCursor) -> None:
         picked = f", {len(cursor.selected_text)} selected" if cursor.selected_text else ""

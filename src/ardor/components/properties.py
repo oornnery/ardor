@@ -11,7 +11,7 @@ from urllib.parse import urlsplit
 from ..l10n import pick, t
 from ..tree import Node, Text
 from .content import Avatar, Badge, Icon, Link
-from .dataview_fields import DataField
+from .dataview.fields import DataField, FieldType
 from .form import Button, Checkbox, Input
 from .layout import Column, Row
 from .pickers import Combobox, DatePicker, Select
@@ -21,7 +21,6 @@ type PropertyType = Literal["text", "number", "date", "checkbox", "select", "mul
 
 __all__ = ["PROPERTY_TYPES", "Properties", "Property"]
 PROPERTY_TYPES = ("text", "number", "date", "checkbox", "select", "multiselect", "person", "url")
-_BASE = {"person": "select", "url": "text"}  # the DataField type that holds the value
 _ICONS = {
     "text": "type",
     "number": "hash",
@@ -35,6 +34,19 @@ _ICONS = {
 URL_SCHEMES = ("http", "https", "mailto")
 MAX_URL = 2048  # characters of a url value
 MAX_PROPERTIES = 100
+
+
+def _unknown_type(kind: object) -> ValueError:
+    return ValueError(f"unknown property type {kind!r}; use {', '.join(PROPERTY_TYPES)}")
+
+
+def _base_type(kind: PropertyType) -> FieldType:
+    """The `DataField` type that holds the value."""
+    if kind == "person":
+        return "select"
+    if kind == "url":
+        return "text"
+    return kind
 
 
 @dataclass(frozen=True, slots=True)
@@ -56,17 +68,18 @@ class Property:
 
     def __post_init__(self) -> None:
         if self.type not in PROPERTY_TYPES:
-            raise ValueError(f"unknown property type {self.type!r}; use {', '.join(PROPERTY_TYPES)}")
+            raise _unknown_type(self.type)
         object.__setattr__(self, "options", tuple(self.options))
-        base = _BASE.get(self.type, self.type)
-        object.__setattr__(self, "_field", DataField(self.name, self.label, base, self.options))  # ty: ignore[invalid-argument-type]
+        object.__setattr__(self, "_field", DataField(self.name, self.label, _base_type(self.type), self.options))
 
     @classmethod
     def of(cls, item: Property | DataField) -> Property:
         """A `Property` from itself or from a `DataField` of a type properties have."""
         if isinstance(item, Property):
             return item
-        return cls(item.name, item.label, item.type, item.options, editable=item.editable)  # ty: ignore[invalid-argument-type]
+        if item.type not in PROPERTY_TYPES:
+            raise _unknown_type(item.type)
+        return cls(item.name, item.label, item.type, item.options, editable=item.editable)
 
     @property
     def title(self) -> str:

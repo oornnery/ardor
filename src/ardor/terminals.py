@@ -11,7 +11,7 @@ import codecs
 from collections import deque
 from typing import TYPE_CHECKING
 
-from .effects_page import deliver
+from .effects.page import deliver
 
 if TYPE_CHECKING:
     from .session import Session

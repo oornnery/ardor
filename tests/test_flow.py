@@ -145,11 +145,13 @@ def test_readonly_and_missing_handler_are_not_editable():
     assert FlowEditor(NODES, EDGES).props.get("runnable") is None
 
 
+@pytest.mark.parametrize(("bad", "match"), [({"kind": "magia"}, "kind"), ({"status": "parado"}, "status")])
+def test_node_rejects_unknown_kind_and_status(bad, match):
+    with pytest.raises(ValueError, match=match):
+        FlowNode("x", "x", 0, 0, **bad)
+
+
 def test_construction_rejects_bad_data():
-    with pytest.raises(ValueError, match="kind"):
-        FlowNode("x", "x", 0, 0, "magia")  # ty: ignore[invalid-argument-type]
-    with pytest.raises(ValueError, match="status"):
-        FlowNode("x", "x", 0, 0, status="parado")  # ty: ignore[invalid-argument-type]
     with pytest.raises(ValueError, match="finite"):
         FlowNode("x", "x", float("nan"), 0)
     with pytest.raises(ValueError, match="id"):
@@ -174,7 +176,8 @@ def test_auto_layout_puts_each_node_after_its_predecessors():
     assert NODES[1].x == 0  # the originals do not change
 
 
-def test_palette_models_reach_the_page_without_id_or_position():
+@pytest.mark.parametrize("short_model", [(("trigger", "x"),)])
+def test_palette_models_reach_the_page_without_id_or_position(short_model):
     models = (FlowNode("template", "Send email", 9, 9, "action", "mail"), ("trigger", "Webhook", "globe"))
     props = FlowEditor(NODES, EDGES, palette=models).props
     assert [m["title"] for m in props["palette"]] == ["Send email", "Webhook"]
@@ -182,7 +185,7 @@ def test_palette_models_reach_the_page_without_id_or_position():
     assert props["palette"][1]["inputs"] == []  # a trigger takes no wire
     assert "palette" not in FlowEditor(NODES, EDGES).props
     with pytest.raises(ValueError, match="palette"):
-        FlowEditor(NODES, palette=(("trigger", "x"),))  # ty: ignore[invalid-argument-type]
+        FlowEditor(NODES, palette=short_model)
     with pytest.raises(ValueError, match="kind"):
         FlowEditor(NODES, palette=(("magia", "x", "zap"),))
 

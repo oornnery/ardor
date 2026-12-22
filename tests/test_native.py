@@ -122,6 +122,15 @@ def test_tray_menu_runs_handlers_and_notify_never_reaches_the_desktop_when_headl
     assert result["dbus_sent"] == 0
 
 
+@pytest.mark.skipif(not LINUX, reason="the test reads the PNG with Qt")
+def test_export_page_writes_a_png_of_the_window_with_the_page_size_and_not_blank():
+    run("export-page")
+
+
+def test_open_popover_follows_its_trigger_when_the_layout_moves_it_and_stops_looping_when_closed():
+    run("popover-follow")
+
+
 def test_showcase_stepper_finishes_with_every_step_done():
     run("showcase-stepper")
 

@@ -56,7 +56,8 @@ if __name__ == "__main__":
   (`Field`), or a plain value plus `on_change=`.
 - **Effects**, only inside a handler: `toast`, `confirm`, `prompt`, `alert`,
   `background`, `every`, `copy`, `focus`, `scroll_to`, `navigate`, `open_file`,
-  `save_file`, `pick_folder`, `set_theme`, `open_window`, `window`, `quit_app`.
+  `save_file`, `pick_folder`, `open_url`, `export_page`, `set_theme`, `open_window`,
+  `window`, `quit_app`.
 - **Pages**: `App(state, pages={"home": home, ...}, layout=shell)`; the shell
   yields `Sidebar` with `NavItem("Home", to="home")` and `Outlet()`.
 - Everything the page sends is validated in Python. A handler gets clean data;
@@ -83,6 +84,8 @@ if __name__ == "__main__":
 | Charts                        | `LineChart`, `AreaChart`, `BarChart`, `PieChart`, `RadialChart`, `Sparkline`                    |
 | A PDF with selection, marks   | `PdfView`, `PdfHighlight`, `pdf_goto`, `pdf_find`                                               |
 | Language, money, dates        | `App(locale=, labels=)`, `Locale`, `format_money`, `format_date`, `set_locale`                  |
+| Kept between runs             | `App(store="name")`, `app.prefs.get(key)`, `app.prefs.set(key, value)`; the theme is saved      |
+| Language server               | `LanguageServer([cmd, ...])`, `CodeEditor(..., **server.hooks(path, text, Doc.problems))`       |
 | Notification and tray icon    | `notify(title, text)`, `App(tray=Tray(...))`                                                    |
 | Something the lib lacks       | `Html` (t-string), `Element`, `JsComponent`, `App(css=, js=)`                                   |
 

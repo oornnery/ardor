@@ -91,7 +91,7 @@ flowchart TB
   end
   subgraph wv["WebView"]
     direction LR
-    core["renderer.js<br/>mounts and applies patches"] --> kinds["kinds/*.js<br/>one file per group"]
+    core["renderer.js<br/>mounts and applies patches"] --> kinds["kinds/<br/>one file or folder per group"]
     kinds -.-> css["ardor.css<br/>theme variables"]
   end
   py -- "mount and patch" --> tr
@@ -125,11 +125,11 @@ sequenceDiagram
 |---|---|---|
 | State | `state.py` | frozen `State`, draft per event, `Field`, `Switch(Dash.dark)` binding |
 | Tree | `tree.py` | `Node`, building with `yield`/`with`, `lazy()`, diff by key that produces the patches |
-| Session | `session.py` | event queue, handlers (sync and `async`), timers, `background()` |
-| Effects | `effects.py` | `toast`, `confirm`, `open_file`... found through the current event in a `ContextVar` |
+| Session | `session/` | event queue, handlers (sync and `async`), timers, `background()` |
+| Effects | `effects/` | `toast`, `confirm`, `open_file`... found through the current event in a `ContextVar` |
 | App | `app.py` | `App`, `Menu`, `JsComponent`, `run()` and the flags `--web`, `--dev`, `--smoke`, `--headless`, `--screenshot` |
 | Transports | `transport/` | `native.py` (pywebview, no port) and `web.py` (stdlib, SSE + POST) |
-| Components | `components/` | one Python file per group; each component has a pair in `frontend/src/kinds/` and `frontend/css/` |
+| Components | `components/` | one Python file per group, a folder when a group has several; each component has a pair in `frontend/src/kinds/` and `frontend/css/` |
 | Renderer | `frontend/` → `static/` | JS and CSS without a framework; `tools/build.py` joins the files, no Node |
 | Tests | `testing.py` | `Tester`: the whole app without a window, with a fake transport |
 
@@ -147,7 +147,7 @@ through the same queue, so the state is never written by two threads at once.
 
 ## Components
 
-All of them come from `from ardor import ...` (318 names).
+All of them come from `from ardor import ...` (332 names).
 
 | Group | Components |
 |---|---|
@@ -366,13 +366,13 @@ The full design, with the heavy alternatives and the prototype measurements, is 
 
 ## Project status
 
-Version 0.0.40. On PyPI the package is called `pyardor` (`pip install 'pyardor[qt]'`); the import is `ardor`. History by version in [`CHANGELOG.md`](CHANGELOG.md).
+Version 0.0.41. On PyPI the package is called `pyardor` (`pip install 'pyardor[qt]'`); the import is `ardor`. History by version in [`CHANGELOG.md`](CHANGELOG.md).
 
 ### What exists
 
 - **Core**: `State` with draft, view with `yield`/`with`, diff by key, `lazy()`, sync and
   `async` handlers, `background()`, `every()` and the effects listed in [How it works](#how-it-works).
-- **318 public names**: all the components of the design's MVP and v1 phases and much of the "later" phase
+- **332 public names**: all the components of the design's MVP and v1 phases and much of the "later" phase
   (Calendar, DatePicker, Drawer, HoverCard, Menubar, Carousel, Tree, Log, charts), plus pieces the
   design left for the future, such as `SortableList`.
 - **Notes and databases**: a block editor and a Markdown editor, outline, backlinks and a link graph, page header with
@@ -390,7 +390,7 @@ Version 0.0.40. On PyPI the package is called `pyardor` (`pip install 'pyardor[q
 - **Theme**: light, dark and system; own tokens; live `Appearance`; compact mode; Geist.
 - **Escape hatches**: `Html`, `Element`, `JsComponent`, `css=`/`js=` with the user CSS in
   `@layer user`.
-- **Tests**: `Tester` without a window, 2502 tests in the default run and 67 in the native window (headless by default), which also measure fast typing
+- **Tests**: `Tester` without a window, 2679 tests in the default run and 81 in the native window (headless by default), which also measure fast typing
   (30 keys in a row, correct text and cursor, no late echo), memory (2000 clicks: +94 KB in Python,
   stable DOM) and
   latency.

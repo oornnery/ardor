@@ -5,8 +5,8 @@ import re
 import pytest
 
 from ardor import QRCode, qr_matrix, qr_svg, wifi_qr
-from ardor.components import qr_encode as enc
-from ardor.components.qr_tables import LEVELS
+from ardor.components.qr import encode as enc
+from ardor.components.qr.tables import LEVELS
 
 
 def size_of(text: str, level: str = "M") -> int:

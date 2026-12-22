@@ -6,13 +6,13 @@ import mimetypes
 from collections.abc import Iterable
 from typing import Any
 
-from ..effects import _discard, deliver, open_file, toast
+from ..effects.effects import _discard, deliver, open_file, toast
 from ..icons import icon_svg
 from ..l10n import pick, t
 from ..tree import Node, bind
 from ..uploads import MAX_READ, read_props
 from ._validate import _choice_cleaner, _options, _values
-from .chat import _clean_files, _clean_index, _clean_name, _file_info, _size_text
+from .chat.chat import _clean_files, _clean_index, _clean_name, _file_info, _size_text
 from .extras import _accepted
 from .form import Handler
 

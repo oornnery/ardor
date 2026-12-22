@@ -37,6 +37,12 @@ def menubar(s: Showcase):
                 MenuItem("Home", to="home", icon="house"),
             ],
         ),
-        MenubarMenu("Help", [MenuItem("About ardor...", Showcase.open_about, icon="info")]),
+        MenubarMenu(
+            "Help",
+            [
+                MenuItem("About ardor...", Showcase.open_about, icon="info"),
+                MenuItem("GitHub", href="https://github.com/oornnery/ardor", icon="github"),
+            ],
+        ),
         key="menubar",
     )

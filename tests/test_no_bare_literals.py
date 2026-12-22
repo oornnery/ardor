@@ -1,6 +1,6 @@
 """No page text bypasses the catalogue: a letter in a string literal that becomes visible text is a missing key.
 
-Regex-level scan of `frontend/src/kinds/*.js` for the places that show text: `.textContent =`, `.title =`,
+Regex-level scan of `frontend/src/kinds/**/*.js` for the places that show text: `.textContent =`, `.title =`,
 `.placeholder =`, `setAttribute("aria-label" | "title" | "placeholder" | ..., text)` and the text argument of
 `UI.h(tag, cls, text)`. A literal there must be a catalogue key (`UI.t(...)`) or be listed in
 `tests/literals_allowed.txt` (symbols, key names, code, with a comment saying why).
@@ -146,8 +146,8 @@ def test_scanner_finds_the_places_that_show_text():
 def test_no_page_text_is_a_bare_literal():
     ok = allowed()
     misses = {
-        f"{path.name}: {text}"
-        for path in sorted(KINDS.glob("*.js"))
+        f"{path.relative_to(KINDS).as_posix()}: {text}"
+        for path in sorted(KINDS.rglob("*.js"))
         for text in scan(path.read_text("utf-8"))
         if text not in ok
     }
@@ -157,20 +157,20 @@ def test_no_page_text_is_a_bare_literal():
 
 
 def test_every_allowed_literal_is_still_in_use():
-    seen = {text for path in KINDS.glob("*.js") for text in scan(path.read_text("utf-8"))}
+    seen = {text for path in KINDS.rglob("*.js") for text in scan(path.read_text("utf-8"))}
     assert sorted(allowed() - seen) == []
 
 
 COMPONENTS = HERE.parent / "src" / "ardor" / "components"
 TEXT_PARAMS = re.compile(r"label|placeholder|title|empty|description|tooltip|caption|hint|name_text")
 PY_ATTR = re.compile(r"""<[a-z][^>"']*(?:aria-label|title|placeholder|alt)=\\?["'][^"'{}<>]*[A-Za-z]""")
-PY_ALLOWED = {("dataview_fields.py", "to_label")}  # `to_label="name"` is a field name, not text
+PY_ALLOWED = {("dataview/fields.py", "to_label")}  # `to_label="name"` is a field name, not text
 
 
 def _python_text_defaults() -> list[str]:
     """A parameter that names visible text (`label`, `placeholder`...) with a string default: English in the code."""
     found = []
-    for path in sorted(COMPONENTS.glob("*.py")):
+    for path in sorted(COMPONENTS.rglob("*.py")):
         for node in ast.walk(ast.parse(path.read_text("utf-8"))):
             if not isinstance(node, ast.FunctionDef):
                 continue
@@ -179,7 +179,11 @@ def _python_text_defaults() -> list[str]:
             pairs += [(a, d) for a, d in zip(args.kwonlyargs, args.kw_defaults, strict=True) if d is not None]
             for arg, default in pairs:
                 text = isinstance(default, ast.Constant) and isinstance(default.value, str) and default.value
-                if text and TEXT_PARAMS.search(arg.arg) and (path.name, arg.arg) not in PY_ALLOWED:
+                if (
+                    text
+                    and TEXT_PARAMS.search(arg.arg)
+                    and (path.relative_to(COMPONENTS).as_posix(), arg.arg) not in PY_ALLOWED
+                ):
                     found.append(f"{path.name}: {node.name}({arg.arg}={default.value!r})")
     return found
 
@@ -191,7 +195,7 @@ def test_no_component_parameter_defaults_to_english_text():
 def test_no_python_markup_carries_a_literal_label():
     found = [
         f"{path.name}: {m.group()}"
-        for path in sorted(COMPONENTS.glob("*.py"))
+        for path in sorted(COMPONENTS.rglob("*.py"))
         for m in PY_ATTR.finditer(path.read_text("utf-8"))
     ]
     assert found == [], "a label in HTML built by Python must come from `t(key)`"

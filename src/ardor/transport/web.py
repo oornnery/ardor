@@ -11,6 +11,7 @@ authentication (planned, see "Future plans" in the README).
 
 from __future__ import annotations
 
+import atexit
 import hmac
 import json
 import mimetypes
@@ -18,6 +19,9 @@ import os
 import queue
 import re
 import secrets
+import shutil
+import signal
+import tempfile
 import threading
 import time
 import webbrowser
@@ -27,10 +31,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from socketserver import TCPServer
 from typing import TYPE_CHECKING, Any
-from urllib.parse import parse_qs, urlencode, urlparse
+from urllib.parse import parse_qs, quote, urlencode, urlparse
 
 from .. import desktop, media, reload, vendor
 from ..session import Session
+from ..store import WINDOWS_DEVICE
 from ..uploads import UploadError, Uploads
 
 if TYPE_CHECKING:
@@ -38,10 +43,14 @@ if TYPE_CHECKING:
     from ..state import State
 
 STATIC = Path(__file__).resolve().parent.parent / "static"
-TOKEN_HEADER = "X-Ardor-Token"  # noqa: S105  header name, not a secret  # nosec B105
+AUTH_HEADER = "X-Ardor-Token"  # the header that carries the run token
 SOCKET_TIMEOUT = 30  # seconds without data in a request; a stalled connection does not hold the thread forever
 MAX_BODY = 1_000_000  # bytes in a POST; an event is small
 MAX_ROWS = 500
+MAX_DOWNLOAD = 100 * 1024 * 1024  # bytes of a `save_file` the browser may download
+DOWNLOAD_TTL = 300  # seconds a written save waits for the browser; after that it is dropped
+MAX_NAME = 120  # characters of a downloaded file name
+MAX_SUFFIX = 16  # of those, the most the extension may take
 KEEPALIVE_S = 15
 
 
@@ -64,6 +73,20 @@ def _byte_range(header: str | None, size: int) -> tuple[int, int] | None:
     return (start, end - start + 1) if start <= end else None
 
 
+# controls (C0, C1), bidi marks and embeddings (they flip `exe.txt` into `txt.exe`), and what a path or header refuses
+_UNSAFE_NAME = re.compile(r'[\x00-\x1f\x7f-\x9f"\\/:*?<>|;\u200e\u200f\u202a-\u202e\u2066-\u2069]')
+
+
+def _file_name(name: str) -> str:
+    """A name safe for a path and a header: no folders, controls or quotes, never empty, never a Windows device.
+    Too long, the stem is cut and the extension stays."""
+    base = _UNSAFE_NAME.sub("_", Path(name.replace("\\", "/")).name).strip(". ")
+    stem, suffix = os.path.splitext(base)
+    suffix = suffix[:MAX_SUFFIX]
+    stem = stem[: MAX_NAME - len(suffix)].rstrip(". ") or "download"
+    return f"_{stem}{suffix}" if WINDOWS_DEVICE.fullmatch(stem) else f"{stem}{suffix}"
+
+
 class WebTransport:
     native = False  # the browser has its own frame: without `frameless`, the TitleBar shows only the title
 
@@ -71,6 +94,9 @@ class WebTransport:
         self.outbox: queue.Queue[dict[str, Any] | None] = queue.Queue()
         self.server: ThreadingHTTPServer | None = None
         self.uploads = Uploads()  # the files `read=True` components receive; removed when the run ends
+        self.saves: Path | None = None  # private folder of the `save_file` files (made on the first one)
+        self.downloads: dict[str, tuple[Path, str, float]] = {}  # one-time id -> (file, name, time) of a written save
+        self._saves_lock = threading.Lock()  # the dialog workers and the HTTP threads share `saves` and `downloads`
         self.token = token or secrets.token_urlsafe(
             24
         )  # `media_url` puts it in the URL: a media tag cannot send headers
@@ -85,13 +111,56 @@ class WebTransport:
             self.send({"op": "patch", "patches": [["title", str(arg)]]})
 
     def file_dialog(self, kind: str, options: dict[str, Any]) -> Any:
-        raise NotImplementedError("file dialogs only exist in native mode")
+        """`save`: a path in a private folder for the app to write; `dialog_done` then sends it as a download."""
+        if kind != "save":
+            raise NotImplementedError("open and folder dialogs only exist in native mode")
+        with self._saves_lock:
+            if self.saves is None:
+                self.saves = Path(tempfile.mkdtemp(prefix="ardor-save-"))  # mode 0700
+                atexit.register(self.discard)  # the interpreter ends without `run_web`'s `finally` (exit, SIGHUP)
+            folder = Path(tempfile.mkdtemp(dir=self.saves))
+        return str(folder / _file_name(str(options.get("save_filename") or "")))
+
+    def dialog_done(self, session: Session, kind: str, path: str, ok: bool = True) -> None:
+        """The save handler ended (`ok`: without raising): the file it wrote goes to the browser once (the token is
+        still needed). A save nobody downloaded within `DOWNLOAD_TTL` is dropped."""
+        if kind != "save":
+            return
+        file = Path(path)
+        size = file.stat().st_size if ok and file.is_file() else None
+        if size is None or size > MAX_DOWNLOAD:  # not written, or the handler failed (its error was already shown)
+            shutil.rmtree(file.parent, ignore_errors=True)
+            if size is not None:
+                session.submit(session._report, ValueError(f"save_file: over {MAX_DOWNLOAD // 2**20} MiB"))
+            return
+        key, now = secrets.token_urlsafe(16), time.monotonic()
+        with self._saves_lock:
+            for old in [k for k, (_, _, born) in self.downloads.items() if now - born > DOWNLOAD_TTL]:
+                shutil.rmtree(self.downloads.pop(old)[0].parent, ignore_errors=True)
+            self.downloads[key] = file, file.name, now
+        self.send({"op": "patch", "patches": [["download", f"/download/{key}?{urlencode({'token': self.token})}"]]})
+
+    def discard(self) -> None:
+        """Removes the saves nobody downloaded."""
+        with self._saves_lock:
+            saves, self.saves = self.saves, None
+            self.downloads.clear()
+        if saves is not None:
+            shutil.rmtree(saves, ignore_errors=True)
+            atexit.unregister(self.discard)
 
     def media_url(self, path: Path) -> str:
         return f"/media?{urlencode({'token': self.token, 'path': str(path)})}"
 
     def open_path(self, path: str, *, reveal: bool) -> None:
         """In the browser the server opens nothing on the machine of whoever is viewing the page."""
+
+    def export_page(self, path: str) -> None:
+        # shortcut: the server cannot rasterise the browser's page; `window.print()` would make a PDF, not this PNG
+        raise NotImplementedError("export_page is native-only; with --web use the browser's own print or save")
+
+    def open_url(self, url: str) -> None:
+        self.send({"op": "patch", "patches": [["open_url", url]]})
 
     def notify(self, session: Session, note: desktop.Notice, on_click: Callable[..., Any] | None) -> None:
         desktop.page_notice(session, note, on_click)  # the browser's Notification API, a toast if it refuses
@@ -118,7 +187,7 @@ def _handler(session: Session, transport: WebTransport, token: str) -> type[Base
             return  # no per-request log: the token would show up in the SSE URLs
 
         def _authorized(self) -> bool:
-            sent = self.headers.get(TOKEN_HEADER) or parse_qs(urlparse(self.path).query).get("token", [""])[0]
+            sent = self.headers.get(AUTH_HEADER) or parse_qs(urlparse(self.path).query).get("token", [""])[0]
             return sent.isascii() and hmac.compare_digest(sent, token)  # compare_digest raises on non-ASCII
 
         def _json(self, status: int, body: Any) -> None:
@@ -149,6 +218,9 @@ def _handler(session: Session, transport: WebTransport, token: str) -> type[Base
                 return
             if path == "/media":
                 self._media()
+                return
+            if path.startswith("/download/"):
+                self._download(path.removeprefix("/download/"))
                 return
             self._static(path)
 
@@ -256,6 +328,48 @@ def _handler(session: Session, transport: WebTransport, token: str) -> type[Base
                 except OSError:
                     return  # the player closed the connection (seek, pause)
 
+        def _download(self, key: str) -> None:
+            """A `save_file` the app wrote, once: needs the token, and the id comes from `dialog_done` only."""
+            if not self._authorized():
+                self._json(HTTPStatus.FORBIDDEN, {"error": "token"})
+                return
+            with transport._saves_lock:
+                found = transport.downloads.pop(key, None)
+            if found is None:
+                self._json(HTTPStatus.NOT_FOUND, {"error": "not found"})
+                return
+            file, name, _ = found
+            try:
+                self._send_file(file, name)
+            finally:
+                shutil.rmtree(file.parent, ignore_errors=True)
+
+        def _send_file(self, file: Path, name: str) -> None:
+            """Streams the file in chunks and never more than `MAX_DOWNLOAD` bytes, whatever the file grows to."""
+            try:
+                source = file.open("rb")
+            except OSError:
+                self._json(HTTPStatus.NOT_FOUND, {"error": "not found"})
+                return
+            with source:
+                size = os.fstat(source.fileno()).st_size
+                if size > MAX_DOWNLOAD:
+                    self._json(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"error": "too large"})
+                    return
+                self.send_response(HTTPStatus.OK)
+                self.send_header("Content-Type", "application/octet-stream")
+                self.send_header("Content-Disposition", f"attachment; filename*=UTF-8''{quote(name)}")
+                self.send_header("Content-Length", str(size))
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.end_headers()
+                try:
+                    while size > 0 and (chunk := source.read(min(size, MEDIA_CHUNK))):
+                        self.wfile.write(chunk)
+                        size -= len(chunk)
+                except OSError:
+                    return  # the browser gave up
+
         def _static(self, path: str) -> None:
             root, name = STATIC, "index.html" if path in {"", "/"} else path.lstrip("/")
             if name.startswith("vendor/"):  # /vendor/<lib>/...: only inside the installed extra's folder
@@ -295,6 +409,22 @@ def _content_type(name: str) -> str:
     return SCRIPT_TYPES.get(Path(name).suffix.lower()) or mimetypes.guess_type(name)[0] or "application/octet-stream"
 
 
+def _stop_on_signals() -> dict[signal.Signals, Any]:
+    """SIGTERM and SIGHUP end the run like Ctrl+C, so `run_web`'s `finally` removes the temp files. Only from the
+    main thread and only where nobody installed a handler; returns what to put back."""
+    if threading.current_thread() is not threading.main_thread():
+        return {}
+
+    def stop(signum: int, frame: Any) -> None:
+        raise KeyboardInterrupt
+
+    previous: dict[signal.Signals, Any] = {}
+    for name in ("SIGTERM", "SIGHUP"):  # no SIGHUP on Windows
+        if (sig := getattr(signal, name, None)) is not None and signal.getsignal(sig) is signal.SIG_DFL:
+            previous[sig] = signal.signal(sig, stop)
+    return previous
+
+
 def run_web(app: App[Any], *, port: int = 0, smoke: float | None = None, headless: bool = False) -> State:
     # tests, CI and --headless do not open the browser
     open_browser = not (headless or os.environ.get("ARDOR_NO_BROWSER"))
@@ -311,13 +441,17 @@ def run_web(app: App[Any], *, port: int = 0, smoke: float | None = None, headles
         threading.Timer(smoke, transport.close).start()
     elif open_browser:
         threading.Timer(0.3, webbrowser.open, (url,)).start()
+    previous = _stop_on_signals()
     try:
         server.serve_forever(poll_interval=0.2)
     except KeyboardInterrupt:
         pass
     finally:
+        for sig, handler in previous.items():
+            signal.signal(sig, handler)
         server.server_close()
         session.stop()
         transport.uploads.close()
+        transport.discard()
         time.sleep(0.05)
     return session.state

@@ -8,6 +8,7 @@ assert t.state.hosts[-1].name == "srv-01"
 assert t.toasts == ["Saved"]
 t.click("Inspector")             # a handler that calls open_window("inspector")
 t.window("inspector").texts()     # the same app seen through the other window
+t.settle()                        # waits for every background task; an action waits 1 s for them (`EVENT_TASKS_S`)
 ```
 """
 
@@ -25,13 +26,14 @@ from typing import Any, cast
 from . import desktop
 from .app import App, ThemeMode, _normalize_key
 from .components.overlay import MenuCheck, MenuItem, MenuLabel, MenuSeparator, MenuSub
-from .effects import MAIN
+from .effects.effects import MAIN
 from .session import Session
 from .state import State
 from .tree import Node, iter_nodes
 
 SETTLE_STEP_S = 0.01
 SETTLE_LIMIT_S = 5.0
+EVENT_TASKS_S = 1.0  # an event waits this long for background tasks; one still running then is endless or slow
 
 
 class FakeTransport:
@@ -61,6 +63,12 @@ class FakeTransport:
 
     def open_path(self, path: str, *, reveal: bool) -> None:
         self.messages.append({"op": "open_path", "path": path, "reveal": reveal})
+
+    def open_url(self, url: str) -> None:
+        self.messages.append({"op": "open_url", "url": url})
+
+    def export_page(self, path: str) -> None:
+        self.messages.append({"op": "export_page", "path": path})
 
     def media_url(self, path: Path) -> str:
         return path.as_uri()
@@ -110,7 +118,7 @@ class TrayProbe:
     def click(self) -> None:
         """Left click on the icon: the tray's `on_click`, or the window coming back."""
         desktop.tray_clicked(self._t.session)
-        self._t.settle()
+        self._t.settle(EVENT_TASKS_S)
 
     def pick(self, label: str) -> None:
         """Choose the menu item with this text (also inside a submenu); a check item flips."""
@@ -118,7 +126,7 @@ class TrayProbe:
         if getattr(entry, "disabled", False):
             raise LookupError(f"tray item {label!r} is disabled")
         desktop.tray_picked(self._t.session, entry)
-        self._t.settle()
+        self._t.settle(EVENT_TASKS_S)
 
 
 def _find_entry(entries: tuple[Any, ...], label: str) -> Any:
@@ -141,7 +149,7 @@ class Tester[S: State]:
         self.session = Session(app, self.transport)
         self.name = MAIN  # the window this Tester reads and fires events on
         self.session.ready()
-        self.settle()
+        self.settle(EVENT_TASKS_S)
 
     def window(self, name: str) -> Tester[S]:
         """The same app seen through another open window (`open_window`): its `find`, `click`, `texts`, `toasts`.
@@ -191,6 +199,16 @@ class Tester[S: State]:
         return [("reveal" if m["reveal"] else "open", m["path"]) for m in asked]
 
     @property
+    def urls(self) -> list[str]:
+        """The addresses `open_url` asked for; nothing is really opened."""
+        return [m["url"] for m in self.transport.messages if m["op"] == "open_url"]
+
+    @property
+    def exports(self) -> list[str]:
+        """The paths `export_page` asked for; no picture is really taken."""
+        return [m["path"] for m in self.transport.messages if m["op"] == "export_page"]
+
+    @property
     def notifications(self) -> list[tuple[str, str]]:
         """What `notify` asked the system for, as `(title, text)`; nothing is really shown."""
         return [(note.title, note.text) for note, _ in self.transport.notifications]
@@ -200,7 +218,7 @@ class Tester[S: State]:
         click = desktop.click_handler(self.session, self.transport.notifications[index][1])
         if click is not None:
             click()
-        self.settle()
+        self.settle(EVENT_TASKS_S)
 
     @property
     def tray(self) -> TrayProbe:
@@ -235,7 +253,7 @@ class Tester[S: State]:
         if name not in node.events:
             raise LookupError(f"{node!r} has no event {name!r} (has: {sorted(node.events)})")
         self.session.event(node.id, name, data, self.name)
-        self.settle()
+        self.settle(EVENT_TASKS_S)
 
     def click(self, target: str | int) -> None:
         self.send(target, "click")
@@ -250,30 +268,37 @@ class Tester[S: State]:
         """Drop files on a `FileDrop` area (what the native transport does with the real path)."""
         node = self.find(target)
         self.session.drop(node.id, paths, self.name)
-        self.settle()
+        self.settle(EVENT_TASKS_S)
 
     def navigate(self, page: str | int) -> None:
         """Go to a page (`-1` goes back); an unknown page raises, like the handler's `navigate`."""
         self.session.submit(self.session.go, page).result()
-        self.settle()
+        self.settle(EVENT_TASKS_S)
 
     def answer(self, reply: str = "yes", data: Any = None) -> None:
         """Answer the last dialog (`confirm`, `prompt`, `choose`): "yes" or "no"; `data` is the text or the option."""
         dialog = self.dialogs[-1]
         self.session.event(dialog["id"], reply, data, self.name)
-        self.settle()
+        self.settle(EVENT_TASKS_S)
 
     def press(self, combo: str) -> None:
         """Press a shortcut of `keys=` or the menu: "Ctrl+K", "ctrl+k" and "Cmd+K" all work (as the page sends it)."""
         self.session.event("app", "key", _normalize_key(combo), self.name)
-        self.settle()
+        self.settle(EVENT_TASKS_S)
 
-    def settle(self) -> None:
-        """Wait for the event queue and the background tasks (background, async) to finish."""
-        deadline = time.monotonic() + SETTLE_LIMIT_S
-        while time.monotonic() < deadline:
+    def settle(self, tasks_s: float | None = None) -> None:
+        """Wait for the event queue and the background tasks (background, async) to finish; `TimeoutError` after 5 s.
+
+        `tasks_s` ends the wait for the tasks after that many seconds once the queue is idle: a task that is still
+        running (a generator that never ends, a long poll) stays running. `click`, `type` and the other actions
+        wait like that (`EVENT_TASKS_S`); call `settle()` yourself to wait for every task.
+        """
+        start = time.monotonic()
+        while (now := time.monotonic()) < start + SETTLE_LIMIT_S:
             self.session.drain()
-            if not self.session.pending and self.session.jobs.empty():
+            if self.session.jobs.empty() and (
+                not self.session.pending or (tasks_s is not None and now - start >= tasks_s)
+            ):
                 return
             time.sleep(SETTLE_STEP_S)
         raise TimeoutError(f"the app did not settle in {SETTLE_LIMIT_S:.0f} s (pending tasks: {self.session.pending})")
@@ -281,14 +306,14 @@ class Tester[S: State]:
     def try_close(self) -> bool:
         """Ask to close the window like the X: `False` if `on_close` called `keep_open()` (the app stays open)."""
         kept = self.session.close()
-        self.settle()
+        self.settle(EVENT_TASKS_S)
         return kept
 
     def close(self) -> None:
         """Stop the app; on a Tester of another window (`window(name)`), close only that window, like the frame's X."""
         if self.name != MAIN:
             self.transport.close()
-            self.settle()
+            self.settle(EVENT_TASKS_S)
             return
         self.session.stop()
 
@@ -328,7 +353,7 @@ def capture(
     if before is not None:
         tester = Tester(shot)
         before(tester)
-        tester.settle()
+        tester.settle(EVENT_TASKS_S)
         shot.state, shot.start = tester.state, tester.page
         tester.session.closed = True  # the app's `on_close` is for the real run, not for this rehearsal
         tester.close()

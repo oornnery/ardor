@@ -13,7 +13,7 @@ import copy
 import dataclasses
 from annotationlib import Format, get_annotations
 from collections.abc import Iterator
-from typing import Any, Self, dataclass_transform
+from typing import TYPE_CHECKING, Any, ClassVar, Self, dataclass_transform
 
 type Path = tuple[str | int, ...]
 
@@ -73,6 +73,9 @@ _RESERVED = frozenset({"draft", "freeze", "snapshot", "set", "is_frozen"})
 class State:
     """State base. Subclasses declare fields like a dataclass; methods become handlers."""
 
+    if TYPE_CHECKING:  # each subclass is a dataclass: tells the checker `dataclasses.fields` takes it
+        __dataclass_fields__: ClassVar[dict[str, dataclasses.Field[Any]]]
+
     def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
         # FORWARDREF: a type imported only under TYPE_CHECKING must not be evaluated here
@@ -83,11 +86,11 @@ class State:
             )
         dataclasses.dataclass(cls)
         cls.__hash__ = object.__hash__  # allows a State as another's default value (it is immutable from outside)
-        for f in dataclasses.fields(cls):  # ty: ignore[invalid-argument-type]
+        for f in dataclasses.fields(cls):
             setattr(cls, f.name, FieldRef(cls, f.name))
 
     def __post_init__(self) -> None:
-        for f in dataclasses.fields(self):  # ty: ignore[invalid-argument-type]
+        for f in dataclasses.fields(self):
             value = self.__dict__[f.name]
             if isinstance(value, Field) and value is f.default:
                 # each instance gets its own Field: binding by identity must not mix up two fields
@@ -142,7 +145,7 @@ class State:
 
 
 def field_names(state: State) -> tuple[str, ...]:
-    return tuple(f.name for f in dataclasses.fields(state))  # ty: ignore[invalid-argument-type]
+    return tuple(f.name for f in dataclasses.fields(state))
 
 
 # ---------------------------------------------------------------- paths inside the state

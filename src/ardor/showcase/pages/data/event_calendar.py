@@ -51,8 +51,10 @@ def event_calendar(s):
             calendar_month,
             "Month",
             "Drag an event to another day (or focus it and press Alt+arrows). Click an event for `on_open` and a "
-            "day for `on_create`. A day with more than `max_events` shows `+N more`. Arrows move between days, "
-            "PageUp and PageDown change the month, Enter opens the first event of the day or adds one.",
+            "day for `on_create`. A day with more than `max_events` shows `+N more`, which opens a popover with every "
+            "event of that day (Enter or Space opens it, Esc closes it and the focus goes back). "
+            "Arrows move between days, PageUp and PageDown change the month, "
+            "Enter opens the first event of the day or adds one.",
             width=56,
         ),
         demo(
@@ -68,7 +70,7 @@ def event_calendar(s):
             "view": "`month` or `week`, the one it starts in.",
             "day": "The day it starts on (default today).",
             "first_day": "0 starts the week on Sunday, 1 on Monday.",
-            "max_events": "Events a month day shows before `+N more`.",
+            "max_events": "Events a month day shows before `+N more`, which opens a popover with all of them.",
             "on_move": "Handler `(state, move)`: an `EventMove` (`event`, `start`); `move.apply(events)` writes it.",
             "on_open": "Handler `(state, event)` for a click or Enter on an event.",
             "on_create": "Handler `(state, day)` for a click or Enter on an empty day.",

@@ -186,8 +186,9 @@ def test_scroll_event_is_validated_and_delivered():
     t.close()
 
 
-def test_toast_position_goes_to_the_page_and_is_validated():
+@pytest.mark.parametrize("bad", ["middle"])
+def test_toast_position_goes_to_the_page_and_is_validated(bad):
     assert App(Lab(), view).page_config("light")["toast_position"] == "bottom-right"
     assert App(Lab(), view, toast_position="top-center").page_config("light")["toast_position"] == "top-center"
     with pytest.raises(ValueError, match="toast_position"):
-        App(Lab(), view, toast_position="middle")  # ty: ignore[invalid-argument-type]
+        App(Lab(), view, toast_position=bad)

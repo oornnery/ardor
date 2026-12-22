@@ -84,7 +84,7 @@ def test_mermaid_keeps_code_and_label():
 
 
 @pytest.fixture
-def web_base(monkeypatch):
+def web_host(monkeypatch):
     from ardor.transport import web
 
     monkeypatch.setenv("ARDOR_NO_BROWSER", "1")
@@ -96,19 +96,19 @@ def web_base(monkeypatch):
     deadline = time.monotonic() + 10  # a slow runner takes long to bring the server up
     while not printed and time.monotonic() < deadline:
         time.sleep(0.01)
-    yield printed[0].split(" at ")[1].split("/#")[0]
+    yield printed[0].split(" at ")[1].split("/#")[0].removeprefix("http://")
     thread.join(timeout=5)
 
 
-def get(url: str) -> bytes:
-    with urllib.request.urlopen(url, timeout=3) as r:  # noqa: S310  127.0.0.1 of the test
+def get(host: str, path: str) -> bytes:
+    with urllib.request.urlopen(f"http://{host}{path}", timeout=3) as r:
         return r.read()
 
 
-def test_web_serves_extras_and_nothing_outside_their_folders(web_base):
-    assert get(f"{web_base}/vendor/leaflet/leaflet.js").startswith(b"/* @preserve")
-    assert get(f"{web_base}/vendor/leaflet/images/marker-icon.png")[:4] == b"\x89PNG"
-    assert len(get(f"{web_base}/vendor/mermaid/mermaid.min.js")) > 1_000_000
+def test_web_serves_extras_and_nothing_outside_their_folders(web_host):
+    assert get(web_host, "/vendor/leaflet/leaflet.js").startswith(b"/* @preserve")
+    assert get(web_host, "/vendor/leaflet/images/marker-icon.png")[:4] == b"\x89PNG"
+    assert len(get(web_host, "/vendor/mermaid/mermaid.min.js")) > 1_000_000
     bad = (
         "/vendor/leaflet/../../../../pyproject.toml",
         "/vendor/leaflet/%2e%2e/__init__.py",
@@ -119,7 +119,7 @@ def test_web_serves_extras_and_nothing_outside_their_folders(web_base):
     )
     for path in bad:
         with pytest.raises(urllib.error.HTTPError):
-            get(web_base + path)
+            get(web_host, path)
 
 
 def test_mount_tells_the_page_where_each_extra_lives():

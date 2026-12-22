@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
 from .components.overlay import MenuCheck, MenuItem, MenuLabel, MenuSeparator, MenuSub
-from .effects import MAIN, _existing, _sink
+from .effects.effects import MAIN, _existing, _sink
 from .icons import icon_svg
 from .tree import UNSET, Callback
 
@@ -197,8 +197,8 @@ def _entries(items: Iterable[Any]) -> tuple[TrayEntry, ...]:
     out: list[TrayEntry] = []
     for item in items:
         match item:
-            case MenuItem(to=str()):
-                raise ValueError(f"Tray menu: {item.text!r} uses to=, use on_click")
+            case MenuItem(to=str()) | MenuItem(href=str()):
+                raise ValueError(f"Tray menu: {item.text!r} uses to= or href=, use on_click")
             case MenuCheck(on_change=None):
                 raise ValueError(f"Tray menu: {item.text!r} needs on_change=")
             case MenuCheck(checked=bool()) | MenuItem() | MenuSeparator() | MenuLabel():

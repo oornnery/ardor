@@ -8,6 +8,7 @@ def button(s):
 from __future__ import annotations
 
 from collections.abc import Mapping
+from typing import Protocol, runtime_checkable
 
 import ardor
 from ardor import Button, Code, Column, Row, Separator, current_page
@@ -21,6 +22,11 @@ from .style import READING
 from .ui_state import DemoUi
 
 IMPORT_WIDTH = 70  # characters of names that fit on the import line
+
+
+@runtime_checkable
+class _ShowcaseState(Protocol):
+    ui: DemoUi
 
 
 def _pager_button(doc: Doc | None, icon: str, side: str):
@@ -56,7 +62,9 @@ def page(name: str, description: str, *demos: Demo, props: Mapping[str, str] | N
     default come from the signature.
     """
     state = current_builder().state
-    ui: DemoUi = state.ui  # ty: ignore[missing-attribute]
+    if not isinstance(state, _ShowcaseState):
+        raise TypeError("a showcase page needs the showcase state (with `ui`)")
+    ui = state.ui
     with Column(gap=8, css=READING, key=f"page-{current_page()}"):
         yield from intro(name, description)
         if ui.show_import:

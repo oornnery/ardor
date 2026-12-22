@@ -26,10 +26,13 @@ from ._core import (
     _number,
     _Picker,
     _plot,
+    _sample,
     _summary,
     _svg,
     _tip,
     _x_labels,
+    _y_labels,
+    _y_room,
 )
 
 # ---------------------------------------------------------------- sparkline
@@ -85,25 +88,40 @@ def _curve(points: Sequence[tuple[float, float]], smooth: bool) -> str:
 
 
 def _stack(
-    series: list[tuple[str, list[float]]], length: int, stacked: bool
+    series: list[tuple[str, list[float | None]]], length: int, stacked: bool
 ) -> tuple[list[list[float]], list[list[float]]]:
-    """Top and base of each series at each point; stacked adds on top of the previous one (missing = 0)."""
+    """Top and base of each series at each point; stacked adds on top of the previous one (missing = 0, so a gap
+    in one series leaves the others stacked as they are). Unstacked, a gap is 0 here: it is never drawn."""
     if not stacked:
-        return [values for _, values in series], [[0.0] * len(values) for _, values in series]
-    if any(v < 0 for _, values in series for v in values):
+        tops = [[v or 0.0 for v in values] for _, values in series]
+        return tops, [[0.0] * len(values) for values in tops]
+    if any(v is not None and v < 0 for _, values in series for v in values):
         raise ValueError("chart: stacked=True needs non-negative values")
     uppers: list[list[float]] = []
     lowers: list[list[float]] = []
     run = [0.0] * length
     for _, values in series:
-        top = [run[i] + (values[i] if i < len(values) else 0.0) for i in range(length)]
+        top = [run[i] + (values[i] or 0.0 if i < len(values) else 0.0) for i in range(length)]
         uppers.append(top)
         lowers.append(run)
         run = top
     return uppers, lowers
 
 
+def _runs(values: Sequence[float | None]) -> list[range]:
+    """The stretches of consecutive samples: a gap (`None`) ends one and the next starts after it."""
+    runs, start = [], None
+    for i in range(len(values) + 1):
+        if _sample(values, i) is not None:
+            start = i if start is None else start
+        elif start is not None:
+            runs.append(range(start, i))
+            start = None
+    return runs
+
+
 def _line_shapes(
+    series: list[tuple[str, list[float | None]]],
     uppers: list[list[float]],
     lowers: list[list[float]],
     x_at: Any,
@@ -113,38 +131,41 @@ def _line_shapes(
     smooth: bool,
     faded: Collection[int] = (),
 ) -> str:
-    """`faded`: the series drawn dashed and dimmed (no entrance animation: its dash is the line itself)."""
+    """`faded`: the series drawn dashed and dimmed (no entrance animation: its dash is the line itself).
+    A gap in a series breaks its line and its area into separate segments."""
     gradients, fills, strokes = [], [], []
-    for k, (up, lo) in enumerate(zip(uppers, lowers, strict=True)):
+    for k, ((_, values), up, lo) in enumerate(zip(series, uppers, lowers, strict=True)):
         color = _color(k)
-        top = [(x_at(i), y_at(v)) for i, v in enumerate(up)]
-        if len(top) == 1:
-            strokes.append(f'<circle cx="{_fmt(top[0][0])}" cy="{_fmt(top[0][1])}" r="3" fill="{color}"/>')
-            continue
         look = (
             f'class="dash" stroke-dasharray="{DASH}" opacity="0.6"' if k in faded else 'class="stroke" pathLength="1"'
         )
-        strokes.append(
-            f'<path {look} d="{_curve(top, smooth)}" fill="none" stroke="{color}" '
-            'stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>'
-        )
+        for run in _runs(values):
+            top = [(x_at(i), y_at(up[i])) for i in run]
+            if len(top) == 1:
+                strokes.append(f'<circle cx="{_fmt(top[0][0])}" cy="{_fmt(top[0][1])}" r="3" fill="{color}"/>')
+                continue
+            strokes.append(
+                f'<path {look} d="{_curve(top, smooth)}" fill="none" stroke="{color}" '
+                'stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>'
+            )
+            if area:
+                back = [(x_at(i), y_at(lo[i])) for i in reversed(run)]
+                shape = _curve(top, smooth) + "L" + _curve(back, smooth)[1:] + "Z"
+                fade = ' opacity="0.4"' if k in faded else ""
+                fills.append(f'<path class="fill" d="{shape}" fill="url(#ardor-fill-{k})"{fade}/>')
         if area:
-            back = [(x_at(i), y_at(v)) for i, v in reversed(list(enumerate(lo)))]
-            shape = _curve(top, smooth) + "L" + _curve(back, smooth)[1:] + "Z"
             gradients.append(
                 f'<linearGradient id="ardor-fill-{k}" x1="0" y1="0" x2="0" y2="1">'
                 f'<stop offset="5%" stop-color="{color}" stop-opacity="0.8"/>'
                 f'<stop offset="95%" stop-color="{color}" stop-opacity="0.1"/></linearGradient>'
             )
-            fade = ' opacity="0.4"' if k in faded else ""
-            fills.append(f'<path class="fill" d="{shape}" fill="url(#ardor-fill-{k})"{fade}/>')
     defs = f"<defs>{''.join(gradients)}</defs>" if gradients else ""
     return defs + "".join(fills) + "".join(strokes)
 
 
 def _columns(
     cats: Sequence[str],
-    series: list[tuple[str, list[float]]],
+    series: list[tuple[str, list[float | None]]],
     uppers: list[list[float]],
     box: _Box,
     x_at: Any,
@@ -160,12 +181,12 @@ def _columns(
         x = x_at(i)
         left = max(box.left, x - step / 2)
         right = min(box.right, x + step / 2)
-        rows = [(name, values[i], k) for k, (name, values) in enumerate(series) if i < len(values)]
+        found = [(k, name, v) for k, (name, values) in enumerate(series) if (v := _sample(values, i)) is not None]
+        rows = [(name, v, k) for k, name, v in found]
         dots = "".join(
             f'<circle class="dot" cx="{_fmt(x)}" cy="{_fmt(y_at(uppers[k][i]))}" r="4" fill="{_color(k)}" '
-            f"{pick.attrs(name, i, title, values[i])}/>"
-            for k, (name, values) in enumerate(series)
-            if i < len(values)
+            f"{pick.attrs(name, i, title, v)}/>"
+            for k, name, v in found
         )
         parts.append(
             f'<g class="col" {_tip(title, rows, focus=not pick.on)}>'
@@ -189,6 +210,7 @@ def _line_area(
     aspect: float = 2.0,
     dashed: Collection[str] = (),
     pick: _Picker = NO_PICK,
+    y_axis: bool = True,
 ) -> str:
     series = _clean(data)
     faded = _dashed(series, dashed)
@@ -199,6 +221,8 @@ def _line_area(
         return _svg(_WIDTH, height, label, "")
     uppers, lowers = _stack(series, length, stacked)
     axis = _axis([v for up in uppers for v in up])
+    if y_axis:
+        box = box._replace(left=_y_room(axis))
 
     def x_at(index: int) -> float:
         return box.left + (box.w / 2 if length == 1 else box.w * index / (length - 1))
@@ -209,7 +233,9 @@ def _line_area(
     cats = [str(labels[i]) if i < len(labels) else "" for i in range(length)]
     body = (
         _grid(box, axis)
+        + (_y_labels(box, axis) if y_axis else "")
         + _line_shapes(
+            series,
             uppers,
             lowers,
             x_at,
@@ -237,7 +263,7 @@ def _rect(c0: float, c1: float, p0: float, p1: float, *, horizontal: bool) -> tu
 
 def _bar_category(
     i: int,
-    series: list[tuple[str, list[float]]],
+    series: list[tuple[str, list[float | None]]],
     pos: Any,
     zero: float,
     center: float,
@@ -255,18 +281,18 @@ def _bar_category(
     width = thick if stacked else (thick - gap * (len(series) - 1)) / len(series)
     run = 0.0
     for k, (name, values) in enumerate(series):
-        if i >= len(values):
+        if (value := _sample(values, i)) is None:
             continue
         start = center - thick / 2 + (0 if stacked else k * (width + gap))
-        a, b = (pos(run), pos(run + values[i])) if stacked else (zero, pos(values[i]))
-        run += values[i]
+        a, b = (pos(run), pos(run + value)) if stacked else (zero, pos(value))
+        run += value
         x, y, w, h = _rect(start, start + width, a, b, horizontal=horizontal)
         edge = ' stroke="var(--card)" stroke-width="2"' if stacked else ""
         if name in faded:
             edge = f' fill-opacity="0.4" stroke="{_color(k)}" stroke-width="1.5" stroke-dasharray="4 3"'
         parts.append(
             f'<rect class="bar{" h" if horizontal else ""}" x="{_fmt(x)}" y="{_fmt(y)}" width="{_fmt(w)}" '
-            f'height="{_fmt(h)}" rx="4" fill="{_color(k)}"{edge} {pick.attrs(name, i, title, values[i])}/>'
+            f'height="{_fmt(h)}" rx="4" fill="{_color(k)}"{edge} {pick.attrs(name, i, title, value)}/>'
         )
     return "".join(parts)
 
@@ -282,6 +308,7 @@ def _bars(
     aspect: float = 2.0,
     dashed: Collection[str] = (),
     pick: _Picker = NO_PICK,
+    y_axis: bool = True,
 ) -> str:
     series = _clean(data)
     faded = _dashed(series, dashed)
@@ -296,7 +323,10 @@ def _bars(
     if count == 0:
         return _svg(_WIDTH, height, label, "")
     uppers, _ = _stack(series, count, stacked)
-    axis = _axis([v for up in uppers for v in up] + [v for _, values in series for v in values])
+    axis = _axis([v for up in uppers for v in up] + [v for _, values in series for v in values if v is not None])
+    labelled = y_axis and not horizontal
+    if labelled:
+        box = box._replace(left=_y_room(axis))
 
     def pos(value: float) -> float:
         return box.left + axis.ratio(value) * box.w if horizontal else box.bottom - axis.ratio(value) * box.h
@@ -304,11 +334,11 @@ def _bars(
     slot = (box.h if horizontal else box.w) / count
     origin = box.top if horizontal else box.left
     thick = min(slot * 0.7, 56.0)
-    parts = [_grid(box, axis, vertical=horizontal)]
+    parts = [_grid(box, axis, vertical=horizontal), _y_labels(box, axis) if labelled else ""]
     for i, title in enumerate(cats):
         center = origin + slot * (i + 0.5)
         band = (box.left, origin + slot * i, box.w, slot) if horizontal else (origin + slot * i, box.top, slot, box.h)
-        rows = [(name, values[i], k) for k, (name, values) in enumerate(series) if i < len(values)]
+        rows = [(name, v, k) for k, (name, values) in enumerate(series) if (v := _sample(values, i)) is not None]
         parts.append(
             f'<g class="col" {_tip(title, rows, focus=not pick.on)}>'
             f'<rect class="band" x="{_fmt(band[0])}" y="{_fmt(band[1])}" '

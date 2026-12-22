@@ -3,10 +3,10 @@
 import pytest
 
 from ardor import Block, DataField, WorkspaceLayout, WorkspacePane, records_to_csv
-from ardor.components.blocks_wire import merge
-from ardor.components.dataview_conditions import check_condition
-from ardor.components.whiteboard import MAX_SRC, Shape, _merge
-from ardor.components.workspace_tree import check_layout, split
+from ardor.components.blocks.wire import merge
+from ardor.components.dataview.conditions import check_condition
+from ardor.components.whiteboard.whiteboard import MAX_SRC, Shape, _merge
+from ardor.components.workspace.tree import check_layout, split
 
 
 def test_whole_document_from_the_page_cannot_name_a_new_local_file() -> None:

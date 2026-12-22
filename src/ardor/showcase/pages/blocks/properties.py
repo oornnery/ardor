@@ -6,8 +6,8 @@ from ardor import Properties, Text
 
 from ...components import demo, page
 from ...registry import docs
-from .note_samples import FIELDS
-from .note_state import NoteState
+from .note.samples import FIELDS
+from .note.state import NoteState
 
 
 def properties_editable(s):

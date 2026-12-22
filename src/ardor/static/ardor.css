@@ -1061,7 +1061,7 @@
 }
 
 /* BlockEditor: block text editor (paragraph, headings, lists, task, quote, code, callout, divider). Toggle and columns:
-   blocks-tree.css, table: blocks-table.css, image: blocks-media.css, marks and the bar: blocks-inline.css. */
+   tree.css, table: table.css, image: media.css, marks and the bar: inline.css. */
 @layer components {
   .ui-blocks {
     position: relative;
@@ -3109,7 +3109,7 @@
 }
 
 @layer components {
-  /* CodeEditor (CodeMirror 6): the colors come from the theme tokens in code-editor-theme.js; the box is here */
+  /* CodeEditor (CodeMirror 6): the colors come from the theme tokens in code-editor/theme.js; the box is here */
   .ui-code-editor {
     height: 24rem;
     min-height: 6rem;
@@ -3143,6 +3143,7 @@
   }
 }
 
+/* Heading, Card, Stat, Badge, QR code, Avatar and Image. */
 @layer components {
   .ui-heading {
     margin: 0;
@@ -3432,7 +3433,10 @@
     height: auto;
     border-radius: calc(var(--radius) - 2px);
   }
+}
 
+/* Link, Kbd and Code. */
+@layer components {
   /* Link, Kbd, Code */
   .ui-link {
     border-radius: 2px;
@@ -3556,7 +3560,10 @@
   .ui-code .tk-p {
     color: var(--muted-foreground);
   }
+}
 
+/* Markdown and rich text. */
+@layer components {
   /* Markdown */
   .ui-markdown {
     color: var(--foreground);
@@ -3642,7 +3649,10 @@
     font-size: 0.875em;
     font-weight: 600;
   }
+}
 
+/* Empty and Skeleton. */
+@layer components {
   /* Empty */
   .ui-empty {
     display: flex;
@@ -3692,7 +3702,10 @@
       opacity: 0.5;
     }
   }
+}
 
+/* Alert, Progress and Spinner. */
+@layer components {
   /* Alert */
   .ui-alert {
     display: flex;
@@ -3841,7 +3854,10 @@
       transform: rotate(360deg);
     }
   }
+}
 
+/* Timeline and Stepper. */
+@layer components {
   /* Timeline */
   .ui-timeline {
     display: flex;
@@ -5264,6 +5280,34 @@
     outline: none;
     box-shadow: var(--ring-shadow);
   }
+  .ui-evcal-pop {
+    position: fixed;
+    inset: auto;
+    margin: 0;
+    width: 16rem;
+    max-width: calc(100vw - 1rem);
+    max-height: min(20rem, calc(100vh - 1rem));
+    overflow: auto;
+    padding: 0.5rem;
+    border: 1px solid var(--border);
+    border-radius: calc(var(--radius) - 2px);
+    background: var(--popover);
+    color: var(--popover-foreground);
+    box-shadow: var(--shadow-md);
+  }
+  .ui-evcal-pop-title {
+    padding: 0 0.25rem 0.375rem;
+    color: var(--muted-foreground);
+    font-size: var(--text-xs);
+  }
+  .ui-evcal-pop-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+  }
+  .ui-evcal-pop-list .ui-evcal-event {
+    padding: 0.25rem 0.375rem;
+  }
   .ui-evcal-live {
     position: absolute;
     width: 1px;
@@ -5822,6 +5866,7 @@
   }
 }
 
+/* Button and the inline spinner. */
 @layer components {
   .ui-button {
     display: inline-flex;
@@ -5927,6 +5972,10 @@
       transform: rotate(360deg);
     }
   }
+}
+
+/* Field, label, input, switch row, textarea, checkbox and radio. */
+@layer components {
   .ui-field {
     display: flex;
     flex-direction: column;
@@ -6198,6 +6247,134 @@
     font-size: var(--text-sm);
     color: var(--muted-foreground);
   }
+}
+
+/* Select, combobox and their options. */
+@layer components {
+  .ui-select,
+  .ui-combobox {
+    position: relative;
+    min-width: 0;
+  }
+  .ui-select-trigger {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    width: 100%;
+    height: 2.25rem;
+    padding: 0 0.75rem;
+    border: 1px solid var(--input);
+    border-radius: calc(var(--radius) - 2px);
+    background: transparent;
+    color: var(--foreground);
+    font-size: var(--text-base);
+    text-align: left;
+    cursor: pointer;
+    transition:
+      border-color var(--duration-fast),
+      box-shadow var(--duration-fast);
+  }
+  .ui-select-trigger:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+  .ui-select-label {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .ui-select-label.placeholder {
+    color: var(--muted-foreground);
+  }
+  .ui-select-caret {
+    display: inline-flex;
+    flex: none;
+    color: var(--muted-foreground);
+    opacity: 0.6;
+  }
+  .ui-select-popup {
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 0;
+    z-index: 30;
+    min-width: 100%;
+    max-height: 15rem;
+    overflow: auto;
+    padding: 0.25rem;
+    border: 1px solid var(--border);
+    border-radius: calc(var(--radius) - 2px);
+    background: var(--popover);
+    color: var(--popover-foreground);
+    box-shadow: var(--shadow-md);
+  }
+  .ui-select-popup.up {
+    top: auto;
+    bottom: calc(100% + 4px);
+  }
+  .ui-option {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.375rem 0.5rem;
+    border-radius: calc(var(--radius) - 4px);
+    font-size: var(--text-base);
+    cursor: pointer;
+    user-select: none;
+  }
+  /* every select-like control shares this: a trigger and an option lift on hover and show the pointer */
+  .ui-option:hover,
+  .ui-option.active,
+  .ui-select-trigger:hover:not(:disabled) {
+    background: var(--accent);
+    color: var(--accent-foreground);
+  }
+  .ui-option.selected {
+    font-weight: 500;
+  }
+  .ui-option-check {
+    display: inline-flex;
+    flex: none;
+    margin-left: auto;
+    padding-left: 0.5rem;
+  }
+  .ui-option-empty {
+    padding: 0.375rem 0.5rem;
+    font-size: var(--text-sm);
+    color: var(--muted-foreground);
+  }
+  .ui-option-loading {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  .ui-option.disabled {
+    opacity: 0.5;
+    pointer-events: none;
+  }
+  .ui-option-group {
+    padding: 0.375rem 0.5rem;
+    font-size: var(--text-xs);
+    color: var(--muted-foreground);
+  }
+  .ui-option-group:not(:first-child) {
+    margin-top: 0.25rem;
+    border-top: 1px solid var(--border);
+    padding-top: 0.5rem;
+  }
+  .ui-select-trigger.sm {
+    height: 2rem;
+    padding: 0 0.625rem;
+    font-size: var(--text-sm);
+  }
+}
+
+/* Slider. */
+@layer components {
   .ui-slider {
     display: flex;
     align-items: center;
@@ -6341,181 +6518,10 @@
   .ui-slider.bubbles .ui-slider-value {
     display: none;
   }
-  .ui-select,
-  .ui-combobox {
-    position: relative;
-    min-width: 0;
-  }
-  .ui-select-trigger {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.5rem;
-    width: 100%;
-    height: 2.25rem;
-    padding: 0 0.75rem;
-    border: 1px solid var(--input);
-    border-radius: calc(var(--radius) - 2px);
-    background: transparent;
-    color: var(--foreground);
-    font-size: var(--text-base);
-    text-align: left;
-    cursor: pointer;
-    transition:
-      border-color var(--duration-fast),
-      box-shadow var(--duration-fast);
-  }
-  .ui-select-trigger:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
-  .ui-select-label {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .ui-select-label.placeholder {
-    color: var(--muted-foreground);
-  }
-  .ui-select-caret {
-    display: inline-flex;
-    flex: none;
-    color: var(--muted-foreground);
-    opacity: 0.6;
-  }
-  .ui-select-popup {
-    position: absolute;
-    top: calc(100% + 4px);
-    left: 0;
-    z-index: 30;
-    min-width: 100%;
-    max-height: 15rem;
-    overflow: auto;
-    padding: 0.25rem;
-    border: 1px solid var(--border);
-    border-radius: calc(var(--radius) - 2px);
-    background: var(--popover);
-    color: var(--popover-foreground);
-    box-shadow: var(--shadow-md);
-  }
-  .ui-select-popup.up {
-    top: auto;
-    bottom: calc(100% + 4px);
-  }
-  .ui-option {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    padding: 0.375rem 0.5rem;
-    border-radius: calc(var(--radius) - 4px);
-    font-size: var(--text-base);
-    cursor: pointer;
-    user-select: none;
-  }
-  /* every select-like control shares this: a trigger and an option lift on hover and show the pointer */
-  .ui-option:hover,
-  .ui-option.active,
-  .ui-select-trigger:hover:not(:disabled) {
-    background: var(--accent);
-    color: var(--accent-foreground);
-  }
-  .ui-option.selected {
-    font-weight: 500;
-  }
-  .ui-option-check {
-    display: inline-flex;
-    flex: none;
-    margin-left: auto;
-    padding-left: 0.5rem;
-  }
-  .ui-option-empty {
-    padding: 0.375rem 0.5rem;
-    font-size: var(--text-sm);
-    color: var(--muted-foreground);
-  }
-  .ui-option-loading {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-  }
-  .ui-option.disabled {
-    opacity: 0.5;
-    pointer-events: none;
-  }
-  .ui-option-group {
-    padding: 0.375rem 0.5rem;
-    font-size: var(--text-xs);
-    color: var(--muted-foreground);
-  }
-  .ui-option-group:not(:first-child) {
-    margin-top: 0.25rem;
-    border-top: 1px solid var(--border);
-    padding-top: 0.5rem;
-  }
-  .ui-select-trigger.sm {
-    height: 2rem;
-    padding: 0 0.625rem;
-    font-size: var(--text-sm);
-  }
-  .ui-toggle {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.375rem;
-    min-width: 2.25rem;
-    height: 2.25rem;
-    padding: 0 0.5rem;
-    border: 1px solid transparent;
-    border-radius: calc(var(--radius) - 2px);
-    background: transparent;
-    color: var(--foreground);
-    font-size: var(--text-base);
-    font-weight: 500;
-    cursor: pointer;
-    transition:
-      background-color var(--duration-fast),
-      color var(--duration-fast),
-      box-shadow var(--duration-fast);
-  }
-  .ui-toggle:hover {
-    background: var(--muted);
-    color: var(--muted-foreground);
-  }
-  .ui-toggle[aria-pressed="true"] {
-    background: var(--accent);
-    color: var(--accent-foreground);
-  }
-  .ui-toggle:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
-  .ui-togglegroup {
-    display: inline-flex;
-    width: fit-content;
-    border-radius: calc(var(--radius) - 2px);
-  }
-  .ui-togglegroup > .ui-toggle {
-    border-color: var(--input);
-    border-radius: 0;
-    padding: 0 0.75rem;
-  }
-  .ui-togglegroup > .ui-toggle:not(:first-child) {
-    margin-left: -1px;
-  }
-  .ui-togglegroup > .ui-toggle:first-child {
-    border-radius: calc(var(--radius) - 2px) 0 0 calc(var(--radius) - 2px);
-  }
-  .ui-togglegroup > .ui-toggle:last-child {
-    border-radius: 0 calc(var(--radius) - 2px) calc(var(--radius) - 2px) 0;
-  }
-  .ui-togglegroup > .ui-toggle:focus-visible {
-    position: relative;
-    z-index: 1;
-  }
+}
+
+/* Tags and combobox boxes. */
+@layer components {
   .ui-tags-box,
   .ui-combobox-box {
     height: auto;
@@ -6575,6 +6581,69 @@
     min-width: 3rem;
     height: 1.75rem;
   }
+}
+
+/* Toggle and toggle group. */
+@layer components {
+  .ui-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.375rem;
+    min-width: 2.25rem;
+    height: 2.25rem;
+    padding: 0 0.5rem;
+    border: 1px solid transparent;
+    border-radius: calc(var(--radius) - 2px);
+    background: transparent;
+    color: var(--foreground);
+    font-size: var(--text-base);
+    font-weight: 500;
+    cursor: pointer;
+    transition:
+      background-color var(--duration-fast),
+      color var(--duration-fast),
+      box-shadow var(--duration-fast);
+  }
+  .ui-toggle:hover {
+    background: var(--muted);
+    color: var(--muted-foreground);
+  }
+  .ui-toggle[aria-pressed="true"] {
+    background: var(--accent);
+    color: var(--accent-foreground);
+  }
+  .ui-toggle:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+  .ui-togglegroup {
+    display: inline-flex;
+    width: fit-content;
+    border-radius: calc(var(--radius) - 2px);
+  }
+  .ui-togglegroup > .ui-toggle {
+    border-color: var(--input);
+    border-radius: 0;
+    padding: 0 0.75rem;
+  }
+  .ui-togglegroup > .ui-toggle:not(:first-child) {
+    margin-left: -1px;
+  }
+  .ui-togglegroup > .ui-toggle:first-child {
+    border-radius: calc(var(--radius) - 2px) 0 0 calc(var(--radius) - 2px);
+  }
+  .ui-togglegroup > .ui-toggle:last-child {
+    border-radius: 0 calc(var(--radius) - 2px) calc(var(--radius) - 2px) 0;
+  }
+  .ui-togglegroup > .ui-toggle:focus-visible {
+    position: relative;
+    z-index: 1;
+  }
+}
+
+/* Color, OTP, Rating and the form column. */
+@layer components {
   .ui-color-box {
     width: fit-content;
     height: 2.25rem;
@@ -7154,7 +7223,8 @@
   .ui-grid-cell.type-checkbox {
     justify-content: center;
   }
-  .ui-grid-cell[aria-readonly="true"] {
+  /* a read-only column beside editable ones is muted; a grid with no editing at all keeps the normal text */
+  .ui-grid-table:not([aria-readonly="true"]) .ui-grid-cell[aria-readonly="true"] {
     color: var(--muted-foreground);
   }
   .ui-grid-text {
@@ -7984,8 +8054,8 @@
 }
 
 /* MarkdownEditor: the source and split views are a textarea with transparent text over a mirror that draws the same
-   characters with the Markdown syntax in classes (md-tokens.js). Both share one box and one font, so the caret sits
-   under the mirror text: the styles of the mirror never change the width of a character. The live view is md-live.css. */
+   characters with the Markdown syntax in classes (md/tokens.js). Both share one box and one font, so the caret sits
+   under the mirror text: the styles of the mirror never change the width of a character. The live view is live.css. */
 @layer components {
   .ui-mdedit {
     display: flex;
@@ -8128,7 +8198,7 @@
   }
 }
 
-/* MarkdownEditor, live view: one `contenteditable` with a `.md-ln` block per source line (md-live-render.js). The text
+/* MarkdownEditor, live view: one `contenteditable` with a `.md-ln` block per source line (md/live/render.js). The text
    looks as in the preview (same sizes, rules and colours as `.ui-markdown`). The syntax markers (`.md-mk`, `.md-url`)
    are in the DOM as text but out of the layout (`display: none`) except on the lines with `.act`: the line with the
    caret or touched by the selection, and a whole code fence when the caret is in it. */

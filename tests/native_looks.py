@@ -40,9 +40,9 @@ def look_view(s: Look):
         Chat(variant="flush", max_width="20rem", key="chat"),
     ):
         yield ChatMessage(CODE, key="code")
-        yield ChatMessage("first", ChatMessage_button("one"), name="Bot", key="m1")
-        yield ChatMessage("second", ChatMessage_button("two"), actions_visible="always", name="Bot", key="m2")
-        yield ChatMessage("last", ChatMessage_button("three"), name="Bot", key="m3")
+        yield ChatMessage("first", chat_message_button("one"), name="Bot", key="m1")
+        yield ChatMessage("second", chat_message_button("two"), actions_visible="always", name="Bot", key="m2")
+        yield ChatMessage("last", chat_message_button("three"), name="Bot", key="m3")
     yield Workspace(
         LAYOUT, Text("doc", key="a"), tabs=(WorkspaceTab("a", "A"),), variant="flush", tab_height="3rem", key="ws"
     )
@@ -51,7 +51,7 @@ def look_view(s: Look):
     yield Markdown(CODE, key="md")
 
 
-def ChatMessage_button(label: str):  # noqa: N802 - reads like a component
+def chat_message_button(label: str):
     from ardor import Button
 
     return Button(label, size="sm", variant="ghost", key=f"btn-{label}")

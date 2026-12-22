@@ -8,7 +8,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Literal
 
-from ..effects import _discard, deliver, open_file, toast
+from ..effects.effects import _discard, deliver, open_file, toast
 from ..icons import icon_svg
 from ..l10n import format_datetime, pick, t
 from ..tree import Node

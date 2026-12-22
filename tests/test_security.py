@@ -14,7 +14,7 @@ from ardor.transport.native import bridge
 
 
 def test_bridge_exposes_three_plain_functions_and_no_object_to_walk():
-    functions = bridge(object())  # ty: ignore[invalid-argument-type]
+    functions = bridge(Tester(App(Form(), view)).session)
     assert [f.__name__ for f in functions] == ["ready", "event", "rows"]
     for function in functions:  # no `self`: the JS has nowhere to climb up to the session
         assert not hasattr(function, "__self__")
@@ -82,21 +82,21 @@ def test_choice_list_longer_than_the_options_is_refused():
         _clean_choices(["a"] * 3, ["a", "b"])
 
 
-def test_forged_drop_path_is_ignored(tmp_path):
+def test_forged_drop_path_is_ignored(tmp_path, monkeypatch):
     got = []
-
-    class Spy:
-        def drop(self, node_id, paths, window):
-            got.append(paths)
+    session = Tester(App(Form(), view)).session
+    monkeypatch.setattr(session, "drop", lambda node_id, paths, window: got.append(paths))
 
     def event(path):
         files = [{"name": "x", "pywebviewFullPath": path}]
         return {"target": {"attributes": {"data-id": "7"}}, "dataTransfer": {"files": files}}
 
-    on_drop = native.drop_handler(Spy())  # ty: ignore[invalid-argument-type]
+    on_drop = native.drop_handler(session)
     real = str(tmp_path / "real.txt")
     on_drop(event("/etc/passwd"))  # only the page said so: the system never delivered this path
-    native._dnd_state["paths"] += [("real.txt", real)]  # ty: ignore[unsupported-operator]
+    delivered = native._dnd_state["paths"]
+    assert isinstance(delivered, list)
+    delivered += [("real.txt", real)]
     on_drop(event(real))
     on_drop(event(real))  # each drag counts once
     assert got == [[real]]

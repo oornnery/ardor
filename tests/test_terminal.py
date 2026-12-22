@@ -222,7 +222,7 @@ def test_xterm_files_are_bundled():
 
 
 @pytest.fixture
-def web_base(monkeypatch):
+def web_host(monkeypatch):
     from ardor.transport import web
 
     monkeypatch.setenv("ARDOR_NO_BROWSER", "1")
@@ -234,17 +234,17 @@ def web_base(monkeypatch):
     deadline = time.monotonic() + 10
     while not printed and time.monotonic() < deadline:
         time.sleep(0.01)
-    yield printed[0].split(" at ")[1].split("/#")[0]
+    yield printed[0].split(" at ")[1].split("/#")[0].removeprefix("http://")
     thread.join(timeout=5)
 
 
-def test_web_serves_xterm_with_the_right_content_types(web_base):
+def test_web_serves_xterm_with_the_right_content_types(web_host):
     wanted = {
         "xterm.js": "javascript",
         "addon-fit.js": "javascript",
         "xterm.css": "text/css",
     }
     for name, kind in wanted.items():
-        with urllib.request.urlopen(f"{web_base}/vendor/xterm/{name}", timeout=3) as r:  # noqa: S310  test server
+        with urllib.request.urlopen(f"http://{web_host}/vendor/xterm/{name}", timeout=3) as r:
             assert kind in r.headers["Content-Type"]
             assert len(r.read()) > 1000

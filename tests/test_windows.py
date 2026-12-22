@@ -4,7 +4,7 @@ import pytest
 
 from ardor import App, Button, Column, State, Text, confirm, set_theme, toast
 from ardor.components.window import TitleBar
-from ardor.effects import close_window, open_window, window_open
+from ardor.effects.effects import close_window, open_window, window_open
 from ardor.session import Session
 from ardor.testing import Tester
 from ardor.transport.web import WebTransport

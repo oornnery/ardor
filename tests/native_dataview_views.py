@@ -2,7 +2,7 @@
 
     uv run python tests/native_dataview_views.py timeline-drag
 
-Used by tests/test_dataview_views_native.py (`uv run pytest -m native`). Each scenario runs in its own process.
+Used by tests/dataview/test_views_native.py (`uv run pytest -m native`). Each scenario runs in its own process.
 """
 
 from __future__ import annotations

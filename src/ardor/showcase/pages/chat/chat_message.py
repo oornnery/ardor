@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from ardor import Button, Chat, ChatMessage, ChatSources, ChatThinking, ChatTool, Column, Text
-from ardor.components.chat import ToolStatus
+from ardor.components.chat.chat import ToolStatus
 
 from ...components import demo, page
 from ...data.media import portrait

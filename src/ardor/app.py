@@ -17,16 +17,17 @@ from collections.abc import Callable, Hashable, Iterable, Mapping
 from dataclasses import dataclass, field
 from os import PathLike
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, ClassVar, Literal, cast
+from typing import TYPE_CHECKING, Any, ClassVar, Literal, cast, get_args
 
 from . import reload
 from .components.overlay import MenuItem, MenuSeparator
 from .desktop import Tray
-from .effects import MAIN, Outlet
+from .effects.effects import MAIN, Outlet
 from .l10n import L10n, Locale
-from .labels import Label, check_keys
+from .labels.labels import Label, check_keys
 from .media import folders as media_folders
 from .state import State
+from .store import Prefs
 from .theme import contrast_warnings, theme_css
 from .tree import UNSET, Node
 
@@ -133,6 +134,18 @@ def _load(item: str, base: Path) -> str:
 
 
 class App[S: State]:
+    """The app: a `State`, a view (or `pages=`) and the options of the window.
+
+    `store="name"` keeps the user's choices between runs in `prefs.json` in their config folder (Linux
+    `$XDG_CONFIG_HOME` or `~/.config/name/`, macOS `~/Library/Application Support/name/`, Windows
+    `%APPDATA%\\name\\`): the theme mode set with `set_theme` (it wins over `theme=` at the next start; `--theme`
+    still wins over both) and the values the app saves with `app.prefs.set("key", value)` and reads with
+    `app.prefs.get("key", default)` (JSON values only, at most 256 KiB in all). The file is written through a temp
+    file and `os.replace`; a broken, oversized or unreadable one is ignored and logged as a warning. `name` is a
+    plain name: no path separators, not made of dots. With `store=None` (the default) nothing is written and
+    `app.prefs` only lives in memory.
+    """
+
     def __init__(
         self,
         state: S,
@@ -166,6 +179,7 @@ class App[S: State]:
         dev: bool = False,
         media: Iterable[str | PathLike[str]] = (),
         workers: int = WORKERS,
+        store: str | None = None,
     ) -> None:
         if not isinstance(state, State):
             raise TypeError("App takes a State instance: App(Dash(), view)")
@@ -185,7 +199,8 @@ class App[S: State]:
         self.state = state
         self.view = cast("Callable[[S], Any]", view)
         self.title = title
-        self.theme = theme
+        self.prefs = Prefs(store)
+        self.theme = self.prefs.theme or theme  # what the user chose last wins over the app's default
         if toast_position not in TOAST_POSITIONS:
             raise ValueError(f"toast_position must be one of {TOAST_POSITIONS}, got {toast_position!r}")
         self.density = density
@@ -286,7 +301,8 @@ class App[S: State]:
         On the command line: `--web`, `--port N`, `--dev`, `--smoke SECONDS` (open, wait and close),
         `--headless` (window not shown; with `--web`, the browser is not opened), `--screenshot FILE.png`
         (implies headless: saves a PNG of `size` and closes; native mode only) and `--size WxH`
-        (overrides `size`, for photos); `--page NAME` starts an app with `pages=` on that page (an unknown name raises
+        (overrides `size`, for photos); `--theme light|dark|system` (overrides `theme`, in every mode, so a photo
+        can be taken in either theme); `--page NAME` starts an app with `pages=` on that page (an unknown name raises
         `ValueError`). For a photo of any state, see `ardor.testing.capture`.
         """
         if reload.capture(self):  # reloading (--dev): the reloader only wants this app, not another window
@@ -296,6 +312,8 @@ class App[S: State]:
         self.dev = self.dev or args.dev
         if args.size:
             self.size = args.size
+        if args.theme:
+            self.theme = args.theme
         if args.page is not None:
             self.start_at(args.page)
         smoke = args.smoke if smoke is None else smoke
@@ -335,6 +353,7 @@ def _parse_args() -> argparse.Namespace:
     parser.add_argument("--screenshot", default=None, metavar="FILE.png")
     parser.add_argument("--size", type=_size, default=None, metavar="WxH")
     parser.add_argument("--page", default=None, metavar="NAME")
+    parser.add_argument("--theme", default=None, choices=get_args(ThemeMode.__value__), metavar="light|dark|system")
     args, _ = parser.parse_known_args(sys.argv[1:])
     return args
 

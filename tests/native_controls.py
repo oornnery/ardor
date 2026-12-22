@@ -21,10 +21,13 @@ from ardor import (
     App,
     ChatInput,
     Column,
+    DataGrid,
     DropdownMenu,
+    GridColumn,
     MenuItem,
     NavAction,
     NavItem,
+    Number,
     Sidebar,
     State,
     Text,
@@ -115,6 +118,34 @@ def event_calendar_open(page: Page) -> dict[str, Any]:
     return {"title": title}
 
 
+def event_calendar_more(page: Page) -> dict[str, Any]:
+    """ "+N more" opens a popover with the day's events; Esc closes it and the button gets the focus back;
+    a chip in it still fires `on_open`."""
+    page.js(HELPERS)
+    page.until("document.querySelector('.ui-evcal-more')")
+    assert page.js("probe('.ui-evcal-more')") == {"cursor": "pointer", "hover": True}
+    more = "document.querySelector('.ui-evcal-more')"
+    hidden = page.js(f"{more}.textContent.match(/\\d+/)[0]")
+    page.js(f"{more}.focus(); {more}.click(); true")
+    page.until("document.querySelector('.ui-evcal-pop:popover-open')", timeout=3)
+    inside = page.js("document.activeElement.closest('.ui-evcal-pop') !== null")
+    chips = page.js("document.querySelectorAll('.ui-evcal-pop .ui-evcal-event').length")
+    cell_chips = page.js(f"{more}.closest('.ui-evcal-events').querySelectorAll('.ui-evcal-event').length")
+    assert inside, "the focus did not move into the popover"
+    assert chips == cell_chips + int(hidden), (chips, cell_chips, hidden)
+    assert page.js(f"{more}.getAttribute('aria-expanded')") == "true"
+    page.js("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true})); true")
+    page.until("!document.querySelector('.ui-evcal-pop:popover-open')", timeout=3)
+    assert page.js(f"document.activeElement === {more}")
+    page.js(f"{more}.click(); true")
+    page.until("document.querySelector('.ui-evcal-pop:popover-open')", timeout=3)
+    title = page.js("document.querySelector('.ui-evcal-pop .ui-evcal-name').textContent")
+    page.js("document.querySelector('.ui-evcal-pop .ui-evcal-event').click(); true")
+    page.until(f"[...document.querySelectorAll('dialog[open]')].some(d => d.textContent.includes({json.dumps(title)}))")
+    assert page.js("!document.querySelector('.ui-evcal-pop:popover-open')")
+    return {"title": title}
+
+
 class Rail(State):
     done: str = ""
 
@@ -176,16 +207,59 @@ def queue_send(page: Page) -> dict[str, Any]:
     return {}
 
 
+class Level(State):
+    n: int = 255
+
+
+def level_view(s: Level):
+    yield Number(Level.n, min=1, max=255, key="n")
+
+
+def number_clamp(page: Page) -> dict[str, Any]:
+    """The field shows what Python stored: the clamp on leaving it, and a clamp the page did not make (the echo)."""
+    page.type("[data-key=n] input", "500")
+    page.js("document.querySelector('[data-key=n] input').dispatchEvent(new Event('change', {bubbles: true})); true")
+    page.until("document.querySelector('[data-key=n] input').value === '255'", timeout=5)
+    page.js(  # a page that sent 500 as it is: Python clamps to the state it already has and tells the field
+        "const i = document.querySelector('[data-key=n] input'); i.value = '500';"
+        " UI.emit(Number(document.querySelector('[data-key=n]').dataset.id), 'change', 500); true"
+    )
+    page.until("document.querySelector('[data-key=n] input').value === '255'", timeout=5)
+    return {}
+
+
+class Cells(State):
+    rows: tuple = ({"id": 1, "name": "Ana"},)
+
+
+def grid_view(s: Cells):
+    yield DataGrid(s.rows, [GridColumn("name", "Name")], key="g")
+
+
+def grid_text_color(page: Page) -> dict[str, Any]:
+    """A grid that cannot be edited at all keeps the normal text colour; muting is for a read-only column."""
+    page.until("document.querySelector('.ui-grid-cell')")
+    color = page.js("getComputedStyle(document.querySelector('.ui-grid-cell')).color")
+    root = page.js("getComputedStyle(document.querySelector('.ui-datagrid')).getPropertyValue('--foreground').trim()")
+    assert color == root, (color, root)
+    return {}
+
+
 APPS: dict[str, Callable[[], App[Any]]] = {
     "event-calendar": lambda: _showcase("event-calendar"),
     "rail": lambda: App(Rail(), rail_view),
     "queue": lambda: App(Queue(), queue_view),
+    "level": lambda: App(Level(), level_view),
+    "cells": lambda: App(Cells(), grid_view),
     **{slug: (lambda slug=slug: _showcase(slug)) for slug in KINDS},
 }
 SCENARIOS: dict[str, tuple[str, Callable[[Page], dict[str, Any]]]] = {
     "event-calendar-open": ("event-calendar", event_calendar_open),
+    "event-calendar-more": ("event-calendar", event_calendar_more),
     "row-action": ("rail", row_action),
     "queue-send": ("queue", queue_send),
+    "number-clamp": ("level", number_clamp),
+    "grid-text-color": ("cells", grid_text_color),
     **{f"select-{slug}": (slug, lambda page, slug=slug: select_kinds(page, slug)) for slug in KINDS},
 }
 

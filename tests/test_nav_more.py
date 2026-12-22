@@ -60,9 +60,10 @@ def test_tabs_refuse_disabled_or_unknown_tab():
         assert t.state.tab == "c"  # invalid event does not write
 
 
-def test_tabs_reject_bad_orientation():
+@pytest.mark.parametrize("bad", ["diagonal"])
+def test_tabs_reject_bad_orientation(bad):
     with pytest.raises(ValueError, match="orientation"):
-        Tabs(tabs=[], orientation="diagonal")  # ty: ignore[invalid-argument-type]
+        Tabs(tabs=[], orientation=bad)
 
 
 def test_stepper_click_sets_current_and_marks_error():

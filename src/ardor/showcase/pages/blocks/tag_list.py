@@ -6,8 +6,8 @@ from ardor import TagList, Text, count_tags
 
 from ...components import demo, page
 from ...registry import docs
-from .note_samples import TAGGED
-from .note_state import NoteState
+from .note.samples import TAGGED
+from .note.state import NoteState
 
 TAGS = count_tags(TAGGED)
 

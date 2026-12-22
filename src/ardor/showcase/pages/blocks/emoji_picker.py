@@ -6,7 +6,7 @@ from ardor import EmojiPicker, Text
 
 from ...components import demo, page
 from ...registry import docs
-from .note_state import NoteState
+from .note.state import NoteState
 
 
 def emoji_basic(s):

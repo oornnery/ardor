@@ -1,0 +1,12 @@
+# Suppression comments that stay: fixing them would change behaviour or loosen the checker config.
+# One per line, `path: line` with the line stripped, exactly as the scan prints it; an entry no longer in the code
+# fails the test.
+# public names: renaming them breaks every app that uses them
+src/ardor/effects/effects.py: def Outlet() -> Any:  # noqa: N802 - used like a component
+src/ardor/html.py: class raw(str):  # noqa: N801  lowercase on purpose: reads like a function
+# S603 flags any subprocess whose arguments are not all literals; these run the project's own files in a child
+# process (a native window must not share the test process)
+tests/lib/test_fixes.py: done = subprocess.run(  # noqa: S603  runs the project itself
+tests/test_headless.py: done = subprocess.run(  # noqa: S603
+tests/test_native.py: done = subprocess.run(  # noqa: S603  runs the project's own driver
+tools/screenshots.py: done = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, timeout=90, check=False)  # noqa: S603

@@ -3,8 +3,9 @@
 `from ardor import App, State, Button, Column, toast`. It only re-exports; each name lives in its own module.
 """
 
-from .app import App, JsComponent, Menu
-from .components.blocks import (
+from .app import App, Density, JsComponent, Menu, ThemeMode, ToastPosition
+from .components._validate import Handler
+from .components.blocks.blocks import (
     BLOCK_FIELDS,
     Block,
     BlockChange,
@@ -26,9 +27,9 @@ from .components.charts import (
     chart_svg,
     export_chart,
 )
-from .components.chat import Chat, ChatInput, ChatMessage, ChatSuggestions, ChatThinking, ChatTool
-from .components.chat_llm import ChatSources, ChatUsage
-from .components.chat_tools import ChatToolOption
+from .components.chat.chat import Chat, ChatInput, ChatMessage, ChatRole, ChatSuggestions, ChatThinking, ChatTool
+from .components.chat.llm import ChatSources, ChatUsage
+from .components.chat.tools import ChatToolOption
 from .components.chrome import Appearance, Fab, SearchButton, Shortcuts, ThemeToggle
 from .components.code_editor import (
     CodeCompletion,
@@ -43,8 +44,10 @@ from .components.code_editor import (
 )
 from .components.content import (
     Alert,
+    AlertTone,
     Avatar,
     AvatarGroup,
+    AvatarSize,
     Badge,
     Card,
     CardAction,
@@ -63,11 +66,12 @@ from .components.content import (
     Stat,
     Stepper,
     Timeline,
+    Tone,
 )
-from .components.data import List, Log, Pagination, Table, TableColumn, Tree, TreeItem
+from .components.data import List, Log, Pagination, Table, TableColumn
 from .components.datatable import DataTable, TableState
-from .components.dataview import DataView
-from .components.dataview_engine import (
+from .components.dataview.dataview import DataView
+from .components.dataview.engine import (
     Aggregation,
     Category,
     aggregate_records,
@@ -81,20 +85,21 @@ from .components.dataview_engine import (
     records_to_csv,
     rollup_values,
 )
-from .components.dataview_fields import DataField
-from .components.dataview_formula import formula_error
-from .components.dataview_query import DataFilter, DataQuery, FilterGroup
-from .components.dataview_records import Record, RowChange
-from .components.dataview_spec import ViewSpec
-from .components.diff import Diff, DiffComment, DiffHunk, DiffLine
-from .components.diff_review import apply_hunks
+from .components.dataview.fields import DataField
+from .components.dataview.formula import formula_error
+from .components.dataview.query import DataFilter, DataQuery, FilterGroup
+from .components.dataview.records import Record, RowChange
+from .components.dataview.spec import ViewSpec
+from .components.diff.diff import Diff, DiffComment, DiffHunk, DiffLine
+from .components.diff.review import apply_hunks
 from .components.embeds import Map, Marker, Mermaid
-from .components.emoji import EmojiPicker
+from .components.emoji.emoji import EmojiPicker
 from .components.event_calendar import CalendarEvent, EventCalendar, EventMove
 from .components.extras import Banner, DescriptionList, Fieldset, FileDrop, RelativeTime
 from .components.flow import FlowChange, FlowEdge, FlowEditor, FlowNode, auto_layout
 from .components.form import (
     Button,
+    ButtonVariant,
     Checkbox,
     Form,
     Input,
@@ -155,8 +160,8 @@ from .components.layout import (
 from .components.markdown import markdown_outline
 from .components.md_editor import MarkdownEditor
 from .components.note_header import NoteHeader
-from .components.notes import Backlinks, Outline, backlinks, link_graph
-from .components.notes_text import search_documents, search_snippets, text_stats
+from .components.notes.notes import Backlinks, Outline, backlinks, link_graph
+from .components.notes.text import search_documents, search_snippets, text_stats
 from .components.overlay import (
     CommandPalette,
     ContextMenu,
@@ -167,6 +172,7 @@ from .components.overlay import (
     Menubar,
     MenubarMenu,
     MenuCheck,
+    MenuEntry,
     MenuItem,
     MenuLabel,
     MenuRadio,
@@ -189,24 +195,25 @@ from .components.pickers import (
     Tags,
 )
 from .components.properties import Properties, Property
-from .components.qr import QRCode, qr_matrix, qr_svg, wifi_qr
+from .components.qr.qr import QRCode, qr_matrix, qr_svg, wifi_qr
 from .components.search import SearchResults
 from .components.taglist import TagList, count_tags
 from .components.terminal import Terminal
 from .components.timepicker import TimePicker
 from .components.transfer import FileUpload, TransferList
-from .components.tree import TreeMove
+from .components.tree.extras import TreeMove
+from .components.tree.tree import Tree, TreeItem
 from .components.treetable import TreeRow, TreeTable
-from .components.whiteboard import Shape, Whiteboard
-from .components.whiteboard_canvas import canvas_losses, canvas_to_shapes, shapes_to_canvas
-from .components.whiteboard_connect import snap_connectors
-from .components.whiteboard_raster import export_png, shapes_to_pdf, shapes_to_png
-from .components.whiteboard_svg import shapes_to_svg
+from .components.whiteboard.canvas import canvas_losses, canvas_to_shapes, shapes_to_canvas
+from .components.whiteboard.connect import snap_connectors
+from .components.whiteboard.raster import export_png, shapes_to_pdf, shapes_to_png
+from .components.whiteboard.svg import shapes_to_svg
+from .components.whiteboard.whiteboard import Shape, Whiteboard
 from .components.window import TitleBar
-from .components.workspace import Workspace, WorkspaceTab
-from .components.workspace_tree import WorkspaceLayout, WorkspacePane, WorkspaceSplit, close_doc, open_doc, split
-from .desktop import Tray, notify
-from .effects import (
+from .components.workspace.tree import WorkspaceLayout, WorkspacePane, WorkspaceSplit, close_doc, open_doc, split
+from .components.workspace.workspace import Workspace, WorkspaceTab
+from .desktop import Tray, TrayEntry, notify
+from .effects.effects import (
     Outlet,
     alert,
     background,
@@ -217,6 +224,7 @@ from .effects import (
     copy,
     current_page,
     every,
+    export_page,
     focus,
     focus_window,
     keep_open,
@@ -224,6 +232,7 @@ from .effects import (
     navigate,
     open_file,
     open_path,
+    open_url,
     open_window,
     pick_folder,
     prompt,
@@ -240,7 +249,7 @@ from .effects import (
     window,
     window_open,
 )
-from .effects_page import (
+from .effects.page import (
     cancellable,
     chat_append,
     chat_append_end,
@@ -261,7 +270,8 @@ from .l10n import (
     parse_number,
     t,
 )
-from .labels import label_keys
+from .labels.labels import label_keys
+from .lsp import LanguageServer
 from .state import Field, FieldRef, FrozenStateError, State
 from .theme import Look
 from .tree import Node, Text, lazy
@@ -271,12 +281,14 @@ __all__ = [
     "Accordion",
     "Aggregation",
     "Alert",
+    "AlertTone",
     "App",
     "Appearance",
     "AreaChart",
     "AspectRatio",
     "Avatar",
     "AvatarGroup",
+    "AvatarSize",
     "Backlinks",
     "Badge",
     "Banner",
@@ -287,6 +299,7 @@ __all__ = [
     "Breadcrumb",
     "Button",
     "ButtonGroup",
+    "ButtonVariant",
     "Calendar",
     "CalendarEvent",
     "Card",
@@ -299,6 +312,7 @@ __all__ = [
     "Chat",
     "ChatInput",
     "ChatMessage",
+    "ChatRole",
     "ChatSources",
     "ChatSuggestions",
     "ChatThinking",
@@ -326,6 +340,7 @@ __all__ = [
     "DataTable",
     "DataView",
     "DatePicker",
+    "Density",
     "DescriptionList",
     "Dialog",
     "Diff",
@@ -360,6 +375,7 @@ __all__ = [
     "Grid",
     "GridColumn",
     "GridEdit",
+    "Handler",
     "Header",
     "Heading",
     "HoverCard",
@@ -378,6 +394,7 @@ __all__ = [
     "KanbanColumn",
     "KanbanMove",
     "Kbd",
+    "LanguageServer",
     "LineChart",
     "Link",
     "List",
@@ -390,6 +407,7 @@ __all__ = [
     "Marker",
     "Menu",
     "MenuCheck",
+    "MenuEntry",
     "MenuItem",
     "MenuLabel",
     "MenuRadio",
@@ -465,18 +483,22 @@ __all__ = [
     "Terminal",
     "Text",
     "TextArea",
+    "ThemeMode",
     "ThemeToggle",
     "TimePicker",
     "Timeline",
     "TitleBar",
+    "ToastPosition",
     "Toggle",
     "ToggleGroup",
+    "Tone",
     "Toolbar",
     "Tooltip",
     "Tour",
     "TourStep",
     "TransferList",
     "Tray",
+    "TrayEntry",
     "Tree",
     "TreeItem",
     "TreeMove",
@@ -520,6 +542,7 @@ __all__ = [
     "evaluate_formula",
     "every",
     "export_chart",
+    "export_page",
     "export_png",
     "filters_from_wire",
     "filters_to_wire",
@@ -545,6 +568,7 @@ __all__ = [
     "open_doc",
     "open_file",
     "open_path",
+    "open_url",
     "open_window",
     "parse_number",
     "pdf_find",

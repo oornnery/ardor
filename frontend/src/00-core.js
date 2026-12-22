@@ -360,6 +360,13 @@ const ops = {
     if (applyCommon(el, prop, value, node)) return;
     rebuild(el); // the component cannot update this prop: rebuild the element, keeping the children
   },
+  /** Python's answer to an edit: what it holds, shown even if it equals what the field last got (a clamp). */
+  echo(id, prop, value) {
+    const control = UI.els.get(id)?._control;
+    if (control) control._sent = undefined;
+    control?._typing?.forget();
+    ops.set(id, prop, value);
+  },
   insert(parentId, index, node) {
     const parent = UI.els.get(parentId);
     if (!parent) return missing("insert", parentId);
@@ -404,6 +411,13 @@ const ops = {
   dialog: (props) => UI.dialog(props),
   notify: (props) => UI.notify(props),
   png: (job) => UI.svgExport(job),
+  open_url: (url) => {
+    if (/^https?:\/\//i.test(url)) window.open(url, "_blank", "noopener");
+  },
+  download: (url) => {
+    // `download` keeps an error answer from taking the tab away from the app
+    if (url.startsWith("/download/")) Object.assign(document.createElement("a"), { href: url, download: "" }).click();
+  },
   copy: (text) => navigator.clipboard?.writeText(text),
   focus(key) {
     const el = byKey(key);

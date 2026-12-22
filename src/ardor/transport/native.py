@@ -30,7 +30,7 @@ from webview.dom import DOMEventHandler, _dnd_state
 
 from .. import desktop, reload, vendor
 from ..components.overlay import MenuItem, MenuSeparator
-from ..effects import MAIN
+from ..effects.effects import MAIN
 from ..session import Session
 from ..tree import UNSET
 
@@ -150,6 +150,14 @@ class NativeTransport:
 
     def open_path(self, path: str, *, reveal: bool) -> None:
         _open_path(Path(path), reveal=reveal)
+
+    def export_page(self, path: str) -> None:
+        if self.win is None or not grab_page(self.win, Path(path)):
+            raise OSError(f"export_page: the window gave no image for {path}")
+
+    def open_url(self, url: str) -> None:
+        if not webbrowser.open(url):
+            raise OSError(f"the system did not open {url}")
 
     def qt_desktop(self) -> Any:
         """The process's tray and notification host (Qt, Linux only)."""
@@ -421,7 +429,7 @@ def _ghost(win: webview.Window, headless: bool) -> None:
         return
 
     def show() -> None:
-        from PyObjCTools import AppHelper  # ty: ignore[import-not-found]
+        from PyObjCTools import AppHelper
 
         native: Any = win.native
 
@@ -510,9 +518,8 @@ def _screenshot(transport: NativeTransport, path: Path, timeout: float = 15.0) -
     while time.monotonic() < deadline and not _mounted(win):
         time.sleep(0.05)
     time.sleep(1.0)  # let fonts, transitions and entrance animations finish before the photo
-    grab = _grab_qt if sys.platform.startswith("linux") else _grab_winforms if sys.platform == "win32" else _grab_cocoa
     try:
-        ok = grab(win, path)
+        ok = grab_page(win, path)
     except (
         Exception
     ) as exc:  # the photo is diagnostic: the error goes to the output, and the window closes all the same
@@ -523,6 +530,12 @@ def _screenshot(transport: NativeTransport, path: Path, timeout: float = 15.0) -
 
 
 GRAB_TIMEOUT = 10  # seconds waiting for the GUI to deliver the image
+
+
+def grab_page(win: Any, path: Path) -> bool:
+    """Save a PNG of the window's page with the platform's own call. False if the system gave no image."""
+    grab = _grab_qt if sys.platform.startswith("linux") else _grab_winforms if sys.platform == "win32" else _grab_cocoa
+    return grab(win, path)
 
 
 def _grab_qt(win: Any, path: Path) -> bool:
@@ -542,9 +555,11 @@ def _grab_qt(win: Any, path: Path) -> bool:
 
 def _grab_winforms(win: Any, path: Path) -> bool:
     """WebView2: `CapturePreviewAsync` writes the PNG to a stream; the call must leave the window's thread."""
-    from Microsoft.Web.WebView2.Core import CoreWebView2CapturePreviewImageFormat  # ty: ignore[import-not-found]
-    from System import Action  # ty: ignore[import-not-found]
-    from System.IO import FileMode, FileStream  # ty: ignore[import-not-found]
+    if sys.platform != "win32":  # .NET modules: they exist only on Windows
+        return False
+    from Microsoft.Web.WebView2.Core import CoreWebView2CapturePreviewImageFormat
+    from System import Action
+    from System.IO import FileMode, FileStream
 
     form = win.native
     stream = FileStream(str(path), FileMode.Create)
@@ -565,8 +580,10 @@ def _grab_winforms(win: Any, path: Path) -> bool:
 
 def _grab_cocoa(win: Any, path: Path) -> bool:
     """WKWebView: `takeSnapshot` returns an NSImage in a callback, on the main thread."""
-    import AppKit  # ty: ignore[import-not-found]
-    from PyObjCTools import AppHelper  # ty: ignore[import-not-found]
+    if sys.platform != "darwin":  # PyObjC modules: they exist only on macOS
+        return False
+    import AppKit
+    from PyObjCTools import AppHelper
     from webview.platforms.cocoa import BrowserView
 
     view = BrowserView.instances[win.uid].webview

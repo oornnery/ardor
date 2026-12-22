@@ -120,3 +120,24 @@ def test_drawer_content_width():
     assert Drawer(content="lg").props["content"] == "lg"
     with pytest.raises(ValueError, match="content"):
         Drawer(content="huge")
+
+
+def test_a_disabled_menu_entry_has_no_handler_even_if_the_page_forges_the_event():
+    def off(s: Prefs):
+        yield DropdownMenu(
+            "x",
+            key="menu",
+            items=[
+                MenuItem("Off", Prefs.pick, "item", disabled=True),
+                MenuCheck("Off", Prefs.grid, disabled=True),
+                MenuSub("Off", [MenuItem("In", Prefs.pick, "sub")], disabled=True),
+            ],
+        )
+
+    t = Tester(App(Prefs(), off))
+    menu = t.find("menu")
+    assert not [name for name in menu.events if name.startswith("item:")]
+    for name in ("item:0", "item:1", "item:2:0"):
+        t.session.event(menu.id, name, True)
+    t.settle(0.2)
+    assert (t.state.picked, t.state.grid) == ("", False)

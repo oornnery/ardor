@@ -9,7 +9,7 @@ from collections.abc import Callable
 from functools import wraps
 from typing import Any
 
-from ..effects_page import TERMINAL_KEY_MAX, _terminal_replay
+from ..effects.page import TERMINAL_KEY_MAX, _terminal_replay
 from ..l10n import pick
 from ..tree import Node
 

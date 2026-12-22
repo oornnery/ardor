@@ -17,8 +17,8 @@ from ardor import (
 from ...components import BOX, demo, page
 from ...data.media import PHOTO_WARM
 from ...registry import docs
-from .note_samples import NOTE_FIELDS
-from .note_state import NoteState
+from .note.samples import NOTE_FIELDS
+from .note.state import NoteState
 
 
 def header_editable(s):

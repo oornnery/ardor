@@ -5,6 +5,7 @@ from __future__ import annotations
 import time
 from datetime import datetime
 from pathlib import Path
+from typing import Literal
 
 from ardor import (
     Field,
@@ -17,10 +18,12 @@ from ardor import (
     confirm,
     copy,
     every,
+    export_page,
     focus,
     navigate,
     open_file,
     open_path,
+    open_url,
     open_window,
     pick_folder,
     prompt,
@@ -34,7 +37,7 @@ from ardor import (
     window,
     window_open,
 )
-from ardor.effects import Tone
+from ardor.effects.effects import Tone
 
 from .jobs import broken_job, crunch, slow_report
 
@@ -51,6 +54,7 @@ class SysState(State):
     link: Field = Field("https://ardor.dev/docs")
     picked: str = "No file chosen."
     saved: str = "No destination chosen."
+    picture: str = "No picture taken."
     folder: str = "No folder chosen."
     total: int = 1280
     note: Field = Field()
@@ -64,8 +68,8 @@ class SysState(State):
         set_title(self.window_title.value.strip() or "ardor")
         toast("Window title changed", description=self.window_title.value)
 
-    def do_window(self, action: str) -> None:
-        window(action)  # ty: ignore[invalid-argument-type]
+    def do_window(self, action: Literal["maximize", "restore", "focus", "fullscreen", "on_top", "off_top"]) -> None:
+        window(action)
 
     def hide_a_moment(self) -> None:
         window("hide")
@@ -99,6 +103,16 @@ class SysState(State):
     def destination_picked(self, path: str) -> None:
         self.saved = f"Would save to {path}" if path else "Cancelled."
 
+    def take_picture(self) -> None:
+        save_file(SysState.picture_path, name="page.png", types=("PNG (*.png)",))
+
+    def picture_path(self, path: str) -> None:
+        if path:
+            export_page(path, on_done=SysState.picture_done)
+
+    def picture_done(self, path: str) -> None:
+        self.picture = f"Saved {path}"
+
     def choose_folder(self) -> None:
         pick_folder(SysState.folder_picked)
 
@@ -107,6 +121,9 @@ class SysState(State):
 
     def open_here(self) -> None:
         open_path(Path.home())
+
+    def open_github(self) -> None:
+        open_url("https://github.com/oornnery/ardor")
 
     def reveal_here(self) -> None:
         reveal_path(Path(__file__))

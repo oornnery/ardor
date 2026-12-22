@@ -74,6 +74,7 @@ def dropdown_link(s):
         items=[
             MenuItem("Button", to="button", icon="mouse-pointer-click"),
             MenuItem("Input", to="input", icon="text-cursor-input"),
+            MenuItem("GitHub", href="https://github.com/oornnery/ardor", icon="external-link"),
         ],
     )
 
@@ -100,7 +101,8 @@ def dropdown_menu(s):
         demo(
             dropdown_link,
             "Going to another page",
-            "The item handler calls `navigate`. With a plain `App(pages=...)`, `to=` does the same.",
+            "The item handler calls `navigate`. With a plain `App(pages=...)`, `to=` does the same. "
+            "`href=` opens an address in the browser (`http` and `https` only).",
         ),
         also=("MenuItem", "MenuLabel", "MenuSeparator", "MenuSub", "MenuCheck", "MenuRadio"),
         props={

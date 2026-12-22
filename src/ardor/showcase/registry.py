@@ -258,8 +258,10 @@ GROUPS: dict[str, Group] = {
                 "scroll_to",
                 "open_file",
                 "save_file",
+                "export_page",
                 "pick_folder",
                 "open_path",
+                "open_url",
                 "media_url",
                 "quit_app",
                 "lazy",
@@ -293,7 +295,7 @@ COVERED: dict[str, str] = {
     "terminal_write": "Terminal", "terminal_clear": "Terminal", "terminal_focus": "Terminal",
     "CodeDiagnostic": "CodeEditor", "CodeCursor": "CodeEditor", "CodePosition": "CodeEditor",
     "CodeCompletion": "CodeEditor", "CodeLocation": "CodeEditor", "code_goto": "CodeEditor",
-    "code_select": "CodeEditor", "code_focus": "CodeEditor",
+    "code_select": "CodeEditor", "code_focus": "CodeEditor", "LanguageServer": "CodeEditor",
     "PdfSelection": "PdfView", "PdfSelectionPage": "PdfView", "PdfHighlight": "PdfView",
     "pdf_goto": "PdfView", "pdf_find": "PdfView",
     "cancellable": "cancel", "chat_append": "Assistant", "chat_append_end": "Assistant", "send": "JsComponent",
@@ -331,7 +333,19 @@ COVERED: dict[str, str] = {
     "shapes_to_canvas": "Whiteboard", "canvas_to_shapes": "Whiteboard", "canvas_losses": "Whiteboard",
 }  # fmt: skip
 # Public names that are not components (the lib base).
-INFRA = frozenset({"App", "Menu", "State", "Field", "FieldRef", "FrozenStateError", "Node"})
+INFRA = frozenset(
+    {"App", "Menu", "State", "Field", "FieldRef", "FrozenStateError", "Node"}
+    | {
+        "AlertTone",
+        "AvatarSize",
+        "ButtonVariant",
+        "ChatRole",
+        "Density",
+        "Handler",
+        "MenuEntry",
+    }  # types to annotate with
+    | {"ThemeMode", "ToastPosition", "Tone", "TrayEntry"}
+)
 
 
 # The pages that are not a component's: (title, icon).

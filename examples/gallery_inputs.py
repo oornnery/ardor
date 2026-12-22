@@ -24,7 +24,7 @@ from ardor import (
     ThemeToggle,
     toast,
 )
-from ardor.components.data import List, Log, Pagination, Table, TableColumn, Tree, TreeItem
+from ardor.components.data import List, Log, Pagination, Table, TableColumn
 from ardor.components.form import (
     Checkbox,
     Form,
@@ -46,6 +46,7 @@ from ardor.components.pickers import (
     Select,
     Tags,
 )
+from ardor.components.tree.tree import Tree, TreeItem
 
 _COUNT = 50_000
 _ROWS: tuple[dict[str, Any], ...] = tuple(

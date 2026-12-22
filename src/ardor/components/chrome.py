@@ -6,7 +6,7 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import fields, replace
 from typing import Any
 
-from ..effects import set_theme
+from ..effects.effects import set_theme
 from ..icons import icon_svg
 from ..l10n import pick
 from ..theme import ACCENTS, BASES, RADII, SCALES, Look, look_css

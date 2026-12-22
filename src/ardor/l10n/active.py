@@ -11,8 +11,8 @@ from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import Any
 
-from ..labels import CATALOGUE, Label, plain
-from ..labels_pt import PT
+from ..labels.labels import CATALOGUE, Label, plain
+from ..labels.pt import PT
 from .locale import DEFAULT, Locale
 
 

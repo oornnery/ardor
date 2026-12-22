@@ -13,7 +13,7 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal
 
-from ..effects import current_page, go, is_current
+from ..effects.effects import current_page, go, is_current
 from ..icons import icon_svg
 from ..l10n import pick
 from ..tree import UNSET, Node, bind

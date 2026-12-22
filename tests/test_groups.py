@@ -98,5 +98,9 @@ def test_resizable_default_sizes_and_validation():
         Resizable(Text("a"), Text("b"), sizes=[30, 30, 40])
     with pytest.raises(ValueError, match="minimum"):
         Resizable(Text("a"), Text("b"), sizes=[5, 95], minimum=10)
+
+
+@pytest.mark.parametrize("bad", ["diagonal"])
+def test_button_group_rejects_bad_orientation(bad):
     with pytest.raises(ValueError, match="orientation"):
-        ButtonGroup(orientation="diagonal")  # ty: ignore[invalid-argument-type]
+        ButtonGroup(orientation=bad)

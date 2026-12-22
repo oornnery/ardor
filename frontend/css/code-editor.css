@@ -1,5 +1,5 @@
 @layer components {
-  /* CodeEditor (CodeMirror 6): the colors come from the theme tokens in code-editor-theme.js; the box is here */
+  /* CodeEditor (CodeMirror 6): the colors come from the theme tokens in code-editor/theme.js; the box is here */
   .ui-code-editor {
     height: 24rem;
     min-height: 6rem;

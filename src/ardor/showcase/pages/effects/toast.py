@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from ardor import Button, Row, Text
-from ardor.effects import Tone
+from ardor.effects.effects import Tone
 
 from ...components import demo, page
 from ...registry import docs

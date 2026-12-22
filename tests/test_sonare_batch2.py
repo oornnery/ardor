@@ -137,9 +137,10 @@ def test_chat_message_is_markdown_by_default() -> None:
     assert "<strong>a</strong>" in ChatMessage("**a**").props["html"]
 
 
-def test_chat_message_markdown_must_be_a_bool() -> None:
+@pytest.mark.parametrize("bad", ["no"])
+def test_chat_message_markdown_must_be_a_bool(bad) -> None:
     with pytest.raises(ValueError, match="markdown must be True or False"):
-        ChatMessage("a", markdown="no")  # ty: ignore[invalid-argument-type]
+        ChatMessage("a", markdown=bad)
 
 
 # ---------------------------------------------------------------- media over --web

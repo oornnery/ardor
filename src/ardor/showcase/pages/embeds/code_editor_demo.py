@@ -1,10 +1,14 @@
-"""Sample text and the small pieces of "intelligence" behind the CodeEditor demos: a fake linter and a word index."""
+"""Sample text and the small pieces of "intelligence" behind the CodeEditor demos: a fake linter, a word index and
+`ruff server` behind a `LanguageServer`."""
 
 from __future__ import annotations
 
 import re
+import shutil
+import tempfile
+from typing import Any
 
-from ardor import CodeCompletion, CodeDiagnostic, CodeLocation, CodePosition
+from ardor import App, CodeCompletion, CodeDiagnostic, CodeLocation, CodePosition, LanguageServer, current_page
 
 LANGUAGES = (
     ("python", "Python"),
@@ -51,6 +55,17 @@ cart = Cart()
 cart.add(item)
 cart.total()
 """
+LSP_SAMPLE = """import os
+import sys
+
+
+def greet(name):
+    print("hello", nam)
+"""
+LSP_PAGE = "code-editor"
+LSP_FILE = "ardor_demo.py"
+RUFF = shutil.which("ruff")
+SERVER = LanguageServer([RUFF, "server"], root=tempfile.gettempdir()) if RUFF else None
 LINE_LIMIT = 80
 _WORD = re.compile(r"[A-Za-z_]\w*")
 _DEF = re.compile(r"^\s*(def|class)\s+(\w+)|^(\w+)\s*=", re.MULTILINE)
@@ -126,3 +141,21 @@ def complete(text: str, prefix: str) -> list[CodeCompletion]:
 def definition(text: str, pos: CodePosition) -> CodeLocation | None:
     known = definitions(text).get(word_at(text, pos) or "")
     return CodeLocation(known[0], 1) if known else None
+
+
+def bind_server(app: App[Any]) -> None:
+    """The showcase builds its `App` once; the server needs it to post the diagnostics."""
+    if SERVER is not None:
+        SERVER.app = app
+
+
+def follow_page() -> None:
+    """Runs with the layout on every render: the ruff process lives only while the CodeEditor page is open (a later
+    visit starts another)."""
+    if SERVER is not None and current_page() != LSP_PAGE:
+        SERVER.close()
+
+
+def stop_server() -> None:
+    if SERVER is not None:
+        SERVER.close()

@@ -12,7 +12,6 @@ from ._validate import (
     _choice_cleaner,
     _clean_color,
     _clean_date,
-    _clean_handler,
     _clean_rating,
     _clean_tags,
     _digits_cleaner,
@@ -165,7 +164,7 @@ class Select(Node):
             disabled=disabled,
             **props,
         )
-        self.on("change", on_change or _clean_handler(clean, setter), value)
+        self.on("change", on_change or setter, value, clean=clean)
 
 
 class Combobox(Node):
@@ -215,7 +214,7 @@ class Combobox(Node):
             disabled=disabled,
             **props,
         )
-        self.on("change", on_change or _clean_handler(clean, setter), value)
+        self.on("change", on_change or setter, value, clean=clean)
 
 
 class SortableList(Node):
@@ -253,7 +252,7 @@ class SortableList(Node):
             plus_icon=icon_svg("plus"),
             **props,
         )
-        self.on("change", on_change or _clean_handler(_choice_cleaner(_values(opts), multi=True), setter), value)
+        self.on("change", on_change or setter, value, clean=_choice_cleaner(_values(opts), multi=True))
 
 
 class Tags(Node):
@@ -286,7 +285,7 @@ class Tags(Node):
             disabled=disabled,
             **props,
         )
-        self.on("change", on_change or _clean_handler(_clean_tags, setter), value)
+        self.on("change", on_change or setter, value, clean=_clean_tags)
 
 
 class Calendar(Node):
@@ -324,7 +323,7 @@ class Calendar(Node):
             disabled=disabled,
             **props,
         )
-        self.on("change", on_change or _clean_handler(clean, setter), value)
+        self.on("change", on_change or setter, value, clean=clean)
 
 
 class DatePicker(Node):
@@ -370,7 +369,7 @@ class DatePicker(Node):
             disabled=disabled,
             **props,
         )
-        self.on("change", on_change or _clean_handler(clean, setter), value)
+        self.on("change", on_change or setter, value, clean=clean)
 
 
 class ColorPicker(Node):
@@ -400,7 +399,7 @@ class ColorPicker(Node):
             disabled=disabled,
             **props,
         )
-        self.on("change", on_change or _clean_handler(_clean_color, setter), value)
+        self.on("change", on_change or setter, value, clean=_clean_color)
 
 
 class InputOTP(Node):
@@ -436,7 +435,7 @@ class InputOTP(Node):
             **props,
         )
         clean = _digits_cleaner(length)
-        self.on("change", on_change or _clean_handler(clean, setter), value)
+        self.on("change", on_change or setter, value, clean=clean, echo=on_change is None)
         if on_complete is not None:
 
             def complete(state: Any, data: Any) -> None:
@@ -475,4 +474,4 @@ class Rating(Node):
             disabled=disabled,
             **props,
         )
-        self.on("change", on_change or _clean_handler(clean, setter), value)
+        self.on("change", on_change or setter, value, clean=clean, echo=on_change is None)
