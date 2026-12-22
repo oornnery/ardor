@@ -2,6 +2,21 @@
 
 Versions are tagged in git. Up to 0.0.4 the package was called `leve` (a provisional name).
 
+## 0.0.44 (2026-12-22)
+
+New:
+
+- `Block(id, "view")` with `BlockEditor(doc, *views)`: a component of the app between the text blocks. Each child's
+  `key=` is the id of its `view` block. The page can move and delete a view, never create or copy one; Markdown
+  leaves it out. Build the children from the document: a child whose block is gone raises `ValueError`.
+- `BlockEditor(slash=[MenuItem(...)], on_slash=)`: app entries in the `/` list, after the block types. Picking one
+  clears the `/search` and calls `on_slash(state, block_id, key)`.
+
+Fixed:
+
+- `BlockEditor`: ArrowUp and ArrowDown between blocks, and out of a table, keep the cursor column.
+- `BlockEditor`: typed text stays on screen when a prop change rebuilds the editor (`placeholder`, `actions`).
+
 ## 0.0.43 (2026-12-22)
 
 Breaking:
