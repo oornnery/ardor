@@ -126,10 +126,12 @@
     background: var(--foreground);
   }
   .ui-ws-mark.dirty svg,
+  .ui-ws-mark.running svg,
   .ui-ws-tab:hover .ui-ws-mark.dirty::before {
     display: none;
   }
-  .ui-ws-tab:hover .ui-ws-mark.dirty svg {
+  .ui-ws-tab:hover .ui-ws-mark.dirty svg,
+  .ui-ws-tab:hover .ui-ws-mark.running svg {
     display: block;
   }
   /* a running job: a spinner that turns into the x on hover, when there is one */
@@ -140,12 +142,8 @@
     width: 0.75rem;
     height: 0.75rem;
   }
-  .ui-ws-mark.running svg,
   .ui-ws-tab:hover .ui-ws-mark.running:has(svg) .ui-spinner-inline {
     display: none;
-  }
-  .ui-ws-tab:hover .ui-ws-mark.running svg {
-    display: block;
   }
   .ui-ws-new {
     display: inline-flex;

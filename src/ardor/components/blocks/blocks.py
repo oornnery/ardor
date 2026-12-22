@@ -160,14 +160,16 @@ def block_goto(key: str | int, block_id: str) -> None:
     send(key, "goto", block_id)
 
 
-def _actions(raw: Iterable[Any]) -> tuple[MenuItem, ...]:
-    """The app's own block menu entries: `MenuItem`s that only name themselves (`on_action` gets the block id)."""
+def _actions(raw: Iterable[Any], name: str = "actions", handler: Handler | None = None) -> tuple[MenuItem, ...]:
+    """The app's own entries of the block menu or of the "/" menu: `MenuItem`s that only name themselves (the
+    handler gets the block id)."""
     entries = tuple(raw)
+    on = "on_action" if name == "actions" else f"on_{name}"
     for e in entries:
         if not isinstance(e, MenuItem) or e.on_click is not None or e.to is not None or e.href is not None:
-            raise TypeError(
-                "BlockEditor actions: MenuItem with no on_click, to or href; on_action gets (block_id, key)"
-            )
+            raise TypeError(f"BlockEditor {name}: MenuItem with no on_click, to or href; {on} gets (block_id, key)")
+    if entries and handler is None:
+        raise ValueError(f"BlockEditor: {name} needs {on}")
     return entries
 
 
@@ -270,6 +272,10 @@ class BlockEditor(Node):
     `actions=[MenuItem("Open as page", key="open"), ...]` adds the app's entries to the block menu, after the built-in
     ones, when one block is selected; `on_action(state, block_id, key)` gets the block id and the item's `key=` (or its
     index), like `Tree(actions=...)`.
+
+    `slash=[MenuItem("Insert chart", key="chart"), ...]` adds the app's entries to the list `/` opens, after the block
+    types. Picking one removes the `/search` from the block and calls `on_slash(state, block_id, key)`; the app then
+    changes the document as it wants (the block keeps its type and the text that followed the cursor).
     """
 
     kind = "block_editor"
@@ -297,11 +303,12 @@ class BlockEditor(Node):
         gutter: float | str | None = None,
         actions: Iterable[MenuItem] = (),
         on_action: Handler | None = None,
+        slash: Iterable[MenuItem] = (),
+        on_slash: Handler | None = None,
         **props: Any,
     ) -> None:
-        entries = _actions(actions)
-        if entries and on_action is None:
-            raise ValueError("BlockEditor: actions needs on_action")
+        entries = _actions(actions, "actions", on_action)
+        commands = _actions(slash, "slash", on_slash)
         if on_create_link and props.get("key") is None:
             raise ValueError("BlockEditor: on_create_link needs key=, the page uses it to get the new link")
         if gutter is not None:
@@ -343,6 +350,7 @@ class BlockEditor(Node):
             plus_icon=icon_svg("plus"),
             chevron_icon=icon_svg("chevron-right"),
             actions=_menu_data(entries) or None,
+            slash=_menu_data(commands) or None,
             **props,
         )
         self.on("page_query", on_page_query, clean=_clean_query)
@@ -353,7 +361,9 @@ class BlockEditor(Node):
         self.on("root", on_root, clean=lambda data: _clean_focus(data, items))
         keys = {_tag(e, n) for n, e in enumerate(entries) if not e.disabled}
         self.on("action", on_action, clean=lambda data: _clean_action(data, items, keys))
+        picks = {_tag(e, n) for n, e in enumerate(commands) if not e.disabled}
         if not readonly:
+            self.on("slash", on_slash, clean=lambda data: _clean_action(data, items, picks))
             self.on("change", on_change or setter, clean=self._page_holds(page_cleaner(items, held.keys())))
             self.on("blocks", on_blocks, clean=changes_cleaner(items, held.keys()))
             self.on("source", on_source, clean=source_cleaner(held))

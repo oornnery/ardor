@@ -84,3 +84,7 @@ def test_an_app_shortcut_wins_over_the_editors_own_binding_of_the_same_keys():
 
 def test_an_app_entry_in_the_handle_menu_follows_a_separator_and_reports_its_block():
     run("app-menu-entry")
+
+
+def test_an_app_entry_in_the_slash_list_clears_the_search_and_reports_its_block():
+    run("app-slash-entry")

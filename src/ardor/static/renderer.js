@@ -3029,11 +3029,16 @@ const blocksPlain = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCas
 
 // ---------------------------------------------------------------- what the lists hold
 
-function blocksMenuItems(query) {
+/** The block types, then the app's own entries (`slash=`), that match what follows the "/". */
+function blocksMenuItems(el, query) {
   const q = blocksPlain(query.trim());
-  return BLOCKS_MENU.filter(([type, , , words]) => blocksPlain(`${BLOCK_LABELS[type]} ${words}`).includes(q)).map(
-    ([type, hint, glyph]) => ({ key: type, label: BLOCK_LABELS[type], hint, glyph }),
-  );
+  const types = BLOCKS_MENU.filter(([type, , , words]) =>
+    blocksPlain(`${BLOCK_LABELS[type]} ${words}`).includes(q),
+  ).map(([type, hint, glyph]) => ({ key: type, label: BLOCK_LABELS[type], hint, glyph }));
+  const app = (el._node.p.slash || [])
+    .filter((a) => !a.disabled && blocksPlain(a.text).includes(q))
+    .map((a) => ({ app: a.i, label: a.text, hint: a.shortcut || "", icon: a.icon, glyph: "›" }));
+  return [...types, ...app];
 }
 
 /** The pages (`[[`) or people and items (`@`) that match `query`; the app's own search is trusted as it is. With
@@ -3103,7 +3108,7 @@ function blocksMenuCheck(el, t, b) {
   const items = !hit
     ? []
     : hit.kind === "type"
-      ? blocksMenuItems(hit.query)
+      ? blocksMenuItems(el, hit.query)
       : blocksPickItems(el._node.p, hit.kind, hit.query);
   if (!items.length) return blocksMenuClose(el, !!hit);
   if (!el._panel) {
@@ -3186,7 +3191,10 @@ function blocksMenuPick(el, item) {
   }
   const [, tail] = blocksSplit(m.t, b.type); // what comes after the cursor stays in the block; the "/search" goes away
   blocksMenuClose(el);
-  blocksRetype(el, b, item.key, tail);
+  if (item.app === undefined) return blocksRetype(el, b, item.key, tail);
+  blocksRetype(el, b, b.type, tail); // the "/search" goes away; the app decides what the block becomes
+  const tell = () => UI.emit(el._node.id, "slash", [b.id, item.app]);
+  el._out = (el._out || Promise.resolve()).then(tell).catch(() => {}); // after the change: Python has the clean text
 }
 
 function blocksMenuClose(el, searching = false) {
