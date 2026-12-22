@@ -38,6 +38,7 @@ GROUPS: dict[str, Group] = {
             "Text and number fields, checkboxes, selectors and forms.",
             (
                 "Input",
+                "KeyCapture",
                 "TextArea",
                 "Number",
                 "InputGroup",

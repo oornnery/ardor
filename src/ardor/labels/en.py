@@ -355,6 +355,9 @@ LABELS = {
     # ---- image
     "image.too_large": "Image too large",
     "image.type_unsupported": "Image type not supported",
+    # ---- keycapture
+    "keycapture.placeholder": "Click to set a shortcut",
+    "keycapture.recording": "Press the keys...",
     # ---- layout
     "layout.collapse": "Collapse sidebar",
     "layout.sidebar": "Sidebar",

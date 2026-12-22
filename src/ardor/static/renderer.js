@@ -551,11 +551,20 @@ document.addEventListener("mouseup", (ev) => {
 });
 
 const MODS = ["ctrl", "alt", "shift", "meta"];
+
+/** The shortcut text of a key event ("ctrl+shift+k", as Python's `App(keys=)` writes it); `null` for a bare modifier. */
+UI.combo = (ev) => {
+  const key = { " ": "space", Control: "ctrl" }[ev.key] || ev.key.toLowerCase();
+  return MODS.includes(key) ? null : [...MODS.filter((m) => ev[`${m}Key`]), key].join("+");
+};
+
+/** An app shortcut (`App(keys=)`, `set_keys`) on this combination wins over an editor's own binding of it. */
+UI.appKey = (ev) => UI.keys.has(UI.combo(ev));
+
 document.addEventListener("keydown", (ev) => {
   if (!UI.keys.size || ev.repeat) return;
-  const key = ev.key.length === 1 ? ev.key.toLowerCase() : ev.key.toLowerCase();
-  if (MODS.includes(key)) return;
-  const combo = [...MODS.filter((m) => ev[`${m}Key`]), key].join("+");
+  const combo = UI.combo(ev);
+  if (!combo) return;
   // a key without Ctrl/Alt/Meta belongs to the focused field, dialog or popup (Esc closes the palette, does not clear the app selection)
   const plain = !ev.ctrlKey && !ev.altKey && !ev.metaKey;
   const local =
@@ -1994,8 +2003,9 @@ function blocksLeave(el, ev) {
 function blocksFormat(el, t, b, ev) {
   const key = ev.key.toLowerCase();
   if (!(ev.ctrlKey || ev.metaKey) || ev.altKey || !["b", "i", "u", "e", "k"].includes(key)) return false;
+  if (UI.appKey(ev)) return false; // an app shortcut on the same combination wins; the page handler runs it
   ev.preventDefault();
-  if (key === "k") ev.stopPropagation(); // the link prompt only: not the app's Ctrl+K or the command palette
+  if (key === "k") ev.stopPropagation(); // the link prompt only: not the command palette
   if (BLOCKS_RAW.includes(b.type)) return true;
   if (key === "k") blocksLinkOpen(el, t);
   else blocksApply(el, t, key);
@@ -4146,7 +4156,7 @@ function blocksSyncedRefresh(el) {
 
 /** A text block inside a copy: Enter, formatting shortcuts and Alt+arrows would change the structure or need the bar. */
 function blocksSyncedKey(ev, t) {
-  const mod = ev.ctrlKey || ev.metaKey;
+  const mod = (ev.ctrlKey || ev.metaKey) && !UI.appKey(ev);
   if (ev.key === "Enter" && !ev.isComposing) {
     ev.preventDefault();
     if (t.classList.contains("ui-code")) document.execCommand("insertLineBreak");
@@ -11562,6 +11572,91 @@ UI.flow = Object.assign(UI.flow || {}, {
   snap: FLOW_SNAP,
 });
 
+// ---- src/kinds/form/capture.js
+// KeyCapture: a field that records a keyboard shortcut.
+
+function captureDraw(el) {
+  const p = el._node.p;
+  const field = el._field;
+  field.replaceChildren();
+  let text = p.placeholder || UI.t("keycapture.placeholder");
+  if (el._armed) {
+    text = UI.t("keycapture.recording");
+    field.append(UI.h("span", "ui-keycapture-hint", text));
+  } else if (el._value) {
+    text = el._value;
+    field.append(UI.kbd(el._value));
+  } else field.append(UI.h("span", "ui-keycapture-hint", text));
+  const name = p.aria_label || p.label;
+  field.setAttribute("aria-label", name ? `${name}: ${text}` : text);
+}
+
+function captureArm(el, on) {
+  if (el._armed === on) return;
+  el._armed = on;
+  captureDraw(el);
+}
+
+function captureSet(el, value) {
+  el._value = value;
+  UI.emit(el._node.id, "change", value);
+  captureArm(el, false);
+  captureDraw(el);
+}
+
+// Armed (focused): every key is the answer, and the app's own shortcuts do not see it. Tab always moves on.
+function captureKey(el, ev) {
+  if (el._node.p.disabled) return;
+  if (!el._armed) {
+    if (ev.key === "Enter" || ev.key === " ") {
+      ev.preventDefault();
+      captureArm(el, true);
+    }
+    return;
+  }
+  if (ev.key === "Tab" && !ev.ctrlKey && !ev.altKey && !ev.metaKey) return;
+  ev.preventDefault();
+  ev.stopPropagation();
+  if (ev.repeat || ev.isComposing || ev.key === "+") return; // "+" cannot be written in a shortcut text
+  const bare = !(ev.ctrlKey || ev.altKey || ev.shiftKey || ev.metaKey);
+  if (bare && ev.key === "Escape") captureArm(el, false);
+  else if (bare && (ev.key === "Backspace" || ev.key === "Delete")) captureSet(el, "");
+  else {
+    const combo = UI.combo(ev); // null for a modifier alone: it waits for the key
+    if (combo) captureSet(el, combo);
+  }
+}
+
+UI.kind("key-capture", {
+  leaf: true,
+  create(node) {
+    const field = UI.h("div", "ui-keycapture");
+    field.setAttribute("role", "button");
+    field.tabIndex = node.p.disabled ? -1 : 0;
+    field.setAttribute("aria-disabled", String(!!node.p.disabled));
+    const wrap = formBox(node, field);
+    wrap._node = node; // the first draw is before the renderer sets it
+    wrap._field = field;
+    wrap._value = node.p.value || "";
+    wrap._armed = false;
+    field.addEventListener("focus", () => !node.p.disabled && captureArm(wrap, true));
+    field.addEventListener("blur", () => captureArm(wrap, false));
+    field.addEventListener("click", () => !node.p.disabled && captureArm(wrap, true));
+    field.addEventListener("keydown", (ev) => captureKey(wrap, ev));
+    captureDraw(wrap);
+    return wrap;
+  },
+  update(el, prop, value) {
+    if (prop === "value") el._value = value || "";
+    else if (prop === "disabled") {
+      el._field.tabIndex = value ? -1 : 0;
+      el._field.setAttribute("aria-disabled", String(!!value));
+    } else if (prop !== "placeholder") return false;
+    captureDraw(el);
+    return true;
+  },
+});
+
 // ---- src/kinds/form/choice.js
 // Form controls: radio group, slider, toggle and toggle group.
 
@@ -15562,6 +15657,7 @@ function mdKey(m, ev) {
   const mod = ev.ctrlKey || ev.metaKey;
   const bare = !mod && !ev.altKey;
   let done = false;
+  if (UI.appKey(ev)) return; // an app shortcut on the same combination wins; the page handler runs it
   if (mod && !ev.altKey && !ev.shiftKey && MD_KEYS[ev.key.toLowerCase()]) {
     mdAct(m, MD_KEYS[ev.key.toLowerCase()]);
     if (ev.key.toLowerCase() === "k") ev.stopPropagation(); // the link only: not the app's Ctrl+K or the palette
@@ -17469,7 +17565,8 @@ function paletteButton(el, item, index) {
 }
 
 function renderPalette(el) {
-  const query = paletteText(el._input.value.trim());
+  // `search` (`on_query` set): Python already searched, so the items shown are exactly what it sent
+  const query = el._node.p.search ? "" : paletteText(el._input.value.trim());
   let groups = paletteGroups(el._node.p.items || [], query);
   let filtered = groups.flatMap((g) => g.items);
   const typed = el._input.value.trim();

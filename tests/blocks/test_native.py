@@ -78,5 +78,9 @@ def test_ctrl_k_opens_the_link_prompt_and_does_not_reach_the_palette_from_either
     run("ctrl-k")
 
 
+def test_an_app_shortcut_wins_over_the_editors_own_binding_of_the_same_keys():
+    run("app-key-wins")
+
+
 def test_an_app_entry_in_the_handle_menu_follows_a_separator_and_reports_its_block():
     run("app-menu-entry")

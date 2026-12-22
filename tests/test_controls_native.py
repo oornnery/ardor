@@ -52,6 +52,10 @@ def test_a_nav_row_with_an_action_is_as_wide_as_a_plain_nav_item():
     run("row-action-width")
 
 
+def test_a_key_capture_field_takes_the_next_combo_and_keeps_it_from_app_shortcuts():
+    run("key-capture")
+
+
 def test_a_number_field_shows_the_clamp_python_stored_even_when_the_state_did_not_change():
     run("number-clamp")
 

@@ -451,7 +451,8 @@ class CommandPalette(Node):
 
     `CommandPalette(open=Dash.palette, items=[MenuItem("Open", Dash.open)])`
 
-    `on_query(state, text)` receives what was typed (after a pause; `""` on close). `on_submit(state, text)`
+    `on_query(state, text)` receives what was typed (after a pause; `""` on close); with it the page does not filter:
+    the items shown are exactly what Python sent. `on_submit(state, text)`
     adds a row that uses the text, when no item matches; Enter picks it. `submit_label` is its label,
     with `{query}` in place of the text: `submit_label="Call {query}"`.
     """
@@ -482,6 +483,7 @@ class CommandPalette(Node):
             items=_menu_data(entries),
             placeholder=placeholder,
             search_icon=icon_svg("search"),
+            search=on_query is not None or None,
             submit_label=submit_label if on_submit is not None else None,
             **props,
         )

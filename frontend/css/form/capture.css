@@ -1,0 +1,21 @@
+/* KeyCapture: the field that records a shortcut; the box, focus ring and Kbd chips come from Input and Kbd. */
+@layer components {
+  .ui-keycapture {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    height: 100%;
+    min-width: 0;
+    color: var(--foreground);
+    outline: 0;
+    cursor: pointer;
+  }
+  .ui-keycapture[aria-disabled="true"] {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+  .ui-keycapture-hint {
+    color: var(--muted-foreground);
+    font-size: 0.875rem;
+  }
+}

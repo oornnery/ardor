@@ -17,6 +17,7 @@ from .components.blocks.blocks import (
     markdown_to_blocks,
 )
 from .components.board import Kanban, KanbanCard, KanbanColumn, KanbanMove, Tour, TourStep
+from .components.capture import KeyCapture
 from .components.charts import (
     AreaChart,
     BarChart,
@@ -397,6 +398,7 @@ __all__ = [
     "KanbanColumn",
     "KanbanMove",
     "Kbd",
+    "KeyCapture",
     "LanguageServer",
     "LineChart",
     "Link",

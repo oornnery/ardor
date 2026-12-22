@@ -359,6 +359,9 @@ PT: dict[str, Label] = {
     # ---- image
     "image.too_large": "Imagem grande demais",
     "image.type_unsupported": "Tipo de imagem não suportado",
+    # ---- keycapture
+    "keycapture.placeholder": "Clique para definir um atalho",
+    "keycapture.recording": "Pressione as teclas...",
     # ---- layout
     "layout.collapse": "Recolher barra lateral",
     "layout.sidebar": "Barra lateral",
