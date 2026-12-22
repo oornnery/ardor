@@ -16,7 +16,7 @@ from typing import Any
 
 from native_driver import Page
 
-from ardor import App, Block, BlockEditor, Field, MarkdownEditor, State, Text, blocks_to_markdown
+from ardor import App, Block, BlockEditor, Button, Field, MarkdownEditor, State, Text, block_goto, blocks_to_markdown
 from ardor.transport.native import NativeTransport, run_native
 
 DOC = (
@@ -182,6 +182,39 @@ def zoom_view(s: Zoom):
 
 def focus_app() -> App[Any]:
     return App(Zoom(), zoom_view)
+
+
+class Goto(Doc):
+    doc: tuple[Block, ...] = (
+        Block("t", "toggle", "Closed"),
+        Block("k", "paragraph", "deep inside", parent="t"),
+        *(Block(f"p{n}", "paragraph", f"line {n}") for n in range(60)),
+    )
+
+    def go(self) -> None:
+        block_goto("ed", "k")
+
+
+def goto_view(s: Goto):
+    yield BlockEditor(s.doc, on_change=Goto.edited, key="ed")
+    yield Button("Go", on_click=Goto.go, key="go")
+
+
+def goto_app() -> App[Any]:
+    return App(Goto(), goto_view)
+
+
+class Picks(Doc):
+    doc: tuple[Block, ...] = (Block("a", "paragraph"), *(Block(c, "paragraph", c) for c in "bcd"))
+
+
+def picks_view(s: Picks):
+    pages = [(f"{'a-very-long-internal-id/' * 3}{n}", "Page title", None, "Folder/Sub folder") for n in range(3)]
+    yield BlockEditor(s.doc, on_change=Picks.edited, pages=pages, key="ed")
+
+
+def picks_app() -> App[Any]:
+    return App(Picks(), picks_view)
 
 
 class Big(State):
@@ -414,6 +447,31 @@ def focus_on_a_block(page: Page) -> dict[str, Any]:
     return {}
 
 
+def goto_a_block(page: Page) -> dict[str, Any]:
+    """`block_goto` opens the toggle above the block, scrolls to it and puts the cursor in it."""
+    page.js(HELPERS)
+    page.js("document.querySelector('[data-key=go]').click(); true")
+    page.until("document.activeElement === txt('k')", timeout=5)
+    assert page.js("document.querySelector('[data-id=t]').classList.contains('open')")
+    box = page.js("(() => { const r = txt('k').getBoundingClientRect(); return [r.top, r.bottom, innerHeight]; })()")
+    assert box[0] >= 0, box
+    assert box[1] <= box[2], box
+    return {}
+
+
+def page_list_hides_ids(page: Page) -> dict[str, Any]:
+    """The `[[` list shows the title and the path, never the id, and it does not scroll sideways."""
+    page.js(HELPERS)
+    page.js("""const t = txt('a'); t.focus(); t.textContent = '[[';
+      getSelection().collapse(t.firstChild, 2); t.dispatchEvent(new Event('input', {bubbles: true})); true""")
+    page.until("document.querySelector('.ui-blocks-menu:popover-open .ui-menu-item')", timeout=5)
+    panel = ".ui-blocks-menu"
+    assert not page.js(f"document.querySelector('{panel}').textContent.includes('internal-id')")
+    assert page.js(f"document.querySelector('{panel}').scrollWidth <= document.querySelector('{panel}').clientWidth")
+    assert page.js(f"document.querySelector('{panel} .ui-blocks-path').getBoundingClientRect().width > 0")
+    return {}
+
+
 def typing_in_a_big_document(page: Page) -> dict[str, Any]:
     """One letter in a 2,000 block document is one small event, and Python has it a moment later."""
     page.js(HELPERS)
@@ -443,6 +501,8 @@ SCENARIOS: dict[str, Callable[[Page], dict[str, Any]]] = {
     "paste-refuses-bad-json": paste_refuses_bad_json,
     "group-move": group_move,
     "mouse-and-menu": mouse_and_menu,
+    "goto-a-block": goto_a_block,
+    "page-list-hides-ids": page_list_hides_ids,
 }
 
 
@@ -464,6 +524,8 @@ def run_scenario(name: str) -> dict[str, Any]:
         "markdown-mirror": rich_app,
         "focus-on-a-block": focus_app,
         "new-types": files_app,
+        "goto-a-block": goto_app,
+        "page-list-hides-ids": picks_app,
         "typing-in-a-big-document": big_app,
     }
     run_native(apps.get(name, app)(), driver=drive, headless=not os.environ.get("ARDOR_SHOW"))

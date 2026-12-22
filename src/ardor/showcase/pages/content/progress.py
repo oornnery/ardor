@@ -26,7 +26,7 @@ def progress_upload(s):
 
 
 def progress_labeled(s):
-    yield Progress(s.content.progress, label="File upload", show_value=True)
+    yield Progress(s.content.progress, label="File upload", show_label=True, show_value=True)
 
 
 def progress_indeterminate():
@@ -45,7 +45,7 @@ def progress_page(s):
         demo(
             progress_labeled,
             "With a percentage",
-            "`show_value=True` writes the value; `label=` names the bar.",
+            "`show_value=True` writes the value beside the bar; `show_label=True` writes `label=` above it.",
             width=26,
         ),
         demo(progress_indeterminate, "Indeterminate", "`Progress()` with no value, when the end is unknown.", width=26),
@@ -53,6 +53,7 @@ def progress_page(s):
             "value": "From 0 to `max`; `None` makes the bar indeterminate.",
             "max": "The value that means 100%.",
             "label": "Bar name for screen readers.",
+            "show_label": "Writes the label above the bar.",
             "show_value": "Shows the percentage beside the bar.",
         },
     )

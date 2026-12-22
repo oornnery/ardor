@@ -24,7 +24,7 @@ from urllib.parse import urlsplit
 from ..l10n import Locale, pick
 from ..labels.labels import Label
 from ..media import Url
-from ..tree import UNSET, current_builder
+from ..tree import UNSET, Callback, current_builder
 
 if TYPE_CHECKING:
     from ..session import Session
@@ -82,11 +82,31 @@ def _sink(name: str) -> Effects:
 # ---------------------------------------------------------------- screen
 
 
-def toast(text: str, *, tone: Tone = "default", description: str | None = None, duration: float = 4.0) -> None:
-    """Temporary notice in the window corner."""
-    _sink("toast").patches.append(
-        ["toast", {"text": text, "tone": tone, "description": description, "duration": duration}]
-    )
+def toast(
+    text: str,
+    *,
+    tone: Tone = "default",
+    description: str | None = None,
+    duration: float = 4.0,
+    action: tuple[str, Handler] | None = None,
+) -> None:
+    """Temporary notice in the window corner. `action=("Undo", Notes.restore)` adds a button: a click runs the
+    handler (no arguments, like any handler) and closes the toast."""
+    props = {"text": text, "tone": tone, "description": description, "duration": duration}
+    sink = _sink("toast")
+    if action is None:
+        sink.patches.append(["toast", props])
+        return
+    if not (
+        isinstance(action, tuple)
+        and len(action) == 2
+        and isinstance(action[0], str)
+        and action[0]
+        and callable(action[1])
+    ):
+        raise ValueError('toast: action is a ("label", handler) pair')
+    label, handler = action
+    sink.actions.append(lambda session: session.run_in_page("toast", {**props, "action": label}, Callback(handler)))
 
 
 def set_theme(mode: Literal["light", "dark", "system"]) -> None:
@@ -104,6 +124,14 @@ def set_locale(locale: Locale | str, labels: Mapping[str, Label] | None = None) 
     replaces the app's `App(labels=...)` for the new language; left out, the app's stay."""
     loc = Locale.of(locale)
     _sink("set_locale").actions.append(lambda session: session.set_locale(loc, labels))
+
+
+def set_keys(keys: Mapping[str, Handler]) -> None:
+    """Replace the `App(keys=...)` shortcuts for this session (the menu's stay). `set_keys({})` clears them."""
+    from ..app import _keymap  # here, not at the top: app imports this module
+
+    bound = _keymap(keys)
+    _sink("set_keys").actions.append(lambda session: session.set_keys(bound))
 
 
 def copy(text: str) -> None:

@@ -54,6 +54,7 @@ class Session(Calls, Async, Render, Tasks):
         self.history: list[str] = []
         self.undone: list[str] = []  # pages we went back from: `navigate(1)` redoes them
         self.theme = app.theme
+        self.keys = app.keys  # `set_keys` changes them for this session
         self.l10n = app.l10n
         self.ids = count(1)  # one counter: ids never repeat across windows
         frameless = app.frameless and transport.native
@@ -213,7 +214,7 @@ class Session(Calls, Async, Render, Tasks):
 
     def _show(self, screen: Screen, tree: Node) -> None:
         screen.tree = tree
-        config = self.app.page_config(self.theme) | {"title": screen.title}
+        config = self.app.page_config(self.theme) | {"title": screen.title, "keys": sorted(self.keys)}
         config |= {"l10n": self.l10n.to_json()}
         screen.transport.send({"op": "mount", "tree": tree.to_json(), **config})
 
@@ -223,6 +224,7 @@ class Session(Calls, Async, Render, Tasks):
         before = (self.app, self.state, self.page, self.history, main.view, main.tree, main.lazy_cache)
         self.app, self.state, main.view, main.tree, main.lazy_cache = app, state, app.view, None, {}
         self.l10n = app.l10n
+        self.keys = app.keys
         app._session = self
         main.title = app.title
         if restarted or self.page not in app.pages:
@@ -254,7 +256,7 @@ class Session(Calls, Async, Render, Tasks):
         if screen is None:
             return  # the window closed before the page was ready
         screen.tree, screen.lazy_cache = None, {}
-        tree = self._render_tree(screen)
+        tree = self._render_tree(screen, first=True)
         if tree is None:
             return
         self._show(screen, tree)
@@ -280,7 +282,7 @@ class Session(Calls, Async, Render, Tasks):
             if name == "nav" and data in (BACK, FORWARD):  # mouse back and forward buttons
                 self.go(data)
                 return
-            callback = self.app.keys.get(data) if name == "key" else None
+            callback = self.keys.get(data) if name == "key" else None
             if callback is not None:
                 self._apply(Callback(callback), UNSET)
             return
@@ -351,9 +353,12 @@ class Session(Calls, Async, Render, Tasks):
             if patches:
                 screen.transport.send({"op": "patch", "patches": patches})
 
+    def _error_text(self, exc: BaseException) -> str:
+        return f"{type(exc).__name__}: {exc}" if self.app.dev else "Something went wrong"
+
     def _report(self, exc: BaseException) -> None:
         log.error("app error:\n%s", "".join(traceback.format_exception(exc)))
-        text = f"{type(exc).__name__}: {exc}" if self.app.dev else "Something went wrong"
+        text = self._error_text(exc)
         self.screen.transport.send(
             {"op": "patch", "patches": [["toast", {"text": text, "tone": "destructive", "duration": 8}]]}
         )

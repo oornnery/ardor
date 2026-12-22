@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable
+from datetime import date
 from typing import Any
 
 from ..icons import icon_svg
@@ -17,6 +18,7 @@ from ._validate import (
     _digits_cleaner,
     _options,
     _same,
+    _today,
     _values,
 )
 from .markdown import inline_html
@@ -292,7 +294,8 @@ class Calendar(Node):
     """Month calendar, like the shadcn one. ISO value (`YYYY-MM-DD`); the month switch stays in the JS.
 
     `Calendar(Agenda.day, min="2026-01-01")`. Arrows walk the days, PageUp/PageDown switch the month; the header has
-    month and year selectors and the footer the "Today" button. `mode="range"` picks a range: the value is the tuple
+    month and year selectors and the footer the "Today" button. `today=date(2026, 1, 15)` fixes the day "today" is
+    (default: the browser clock), for pictures that do not change. `mode="range"` picks a range: the value is the tuple
     `(start, end)`, the first click marks the start and the second the end. `first_day=1` starts the week on Monday;
     left out, it is the locale's `week_start` (Sunday with no locale).
     """
@@ -307,6 +310,7 @@ class Calendar(Node):
         max: str | None = None,
         mode: str = "single",
         first_day: int | None = None,
+        today: date | None = None,
         on_change: Handler | None = None,
         value: Any = UNSET,
         disabled: bool | None = None,
@@ -320,6 +324,7 @@ class Calendar(Node):
             max=max,
             mode=None if mode == "single" else mode,
             first_day=_first_day(first_day) or None,
+            today=_today(today),
             disabled=disabled,
             **props,
         )
@@ -330,7 +335,7 @@ class DatePicker(Node):
     """ISO date (`YYYY-MM-DD`): a field where `dd/mm/yyyy` is typed and a button that opens a `Calendar` in a popover.
 
     Accepts `mode="range"` (value `(start, end)`, typed as `dd/mm/yyyy - dd/mm/yyyy`) and `first_day`, like
-    `Calendar`. A date outside `min`/`max` is rejected, typed or not.
+    `Calendar` (`today` too). A date outside `min`/`max` is rejected, typed or not.
     """
 
     kind = "datepicker"
@@ -347,6 +352,7 @@ class DatePicker(Node):
         placeholder: str | None = None,
         mode: str = "single",
         first_day: int | None = None,
+        today: date | None = None,
         on_change: Handler | None = None,
         value: Any = UNSET,
         disabled: bool | None = None,
@@ -360,6 +366,7 @@ class DatePicker(Node):
             max=max,
             mode=None if mode == "single" else mode,
             first_day=_first_day(first_day) or None,
+            today=_today(today),
             label=label,
             description=description,
             description_html=inline_html(description),

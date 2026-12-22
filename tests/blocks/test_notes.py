@@ -98,7 +98,13 @@ def test_block_fields_lists_the_types_that_may_set_each_field():
     assert "checked" in BLOCK_FIELDS
     assert not isinstance(BLOCK_FIELDS, MutableMapping)
     with pytest.raises(ValueError, match="only applies"):
-        Block("p", "paragraph", open=True)
+        Block("p", "paragraph", checked=True)
+
+
+def test_open_on_a_block_that_cannot_fold_is_dropped_at_construction():
+    assert Block("p", "paragraph", open=True) == Block("p", "paragraph")
+    assert not Block("p", "bullet", open=True).open
+    assert Block("t", "toggle", open=True).open
 
 
 def test_children_must_name_a_container_and_a_real_column():

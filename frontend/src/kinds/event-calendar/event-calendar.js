@@ -123,7 +123,7 @@ function evcCell(el, date, evs) {
     `${EVC_LONG(date)}${evs.length ? `, ${UI.t("calendar.events", { count: evs.length })}` : ""}`,
   );
   const num = UI.h("span", "ui-evcal-num", date.getDate() === 1 ? EVC_SHORT(date) : String(date.getDate()));
-  if (iso === calIso(new Date())) {
+  if (iso === calIso(calNow(p.today))) {
     num.classList.add("today");
     cell.setAttribute("aria-current", "date");
   }
@@ -265,7 +265,7 @@ function evcHead(el) {
   next.addEventListener("click", () => evcNav(el, 1));
   const today = UI.h("button", "ui-button outline sm", UI.t("calendar.today"));
   today.type = "button";
-  today.addEventListener("click", () => evcGo(el, new Date()));
+  today.addEventListener("click", () => evcGo(el, calNow(el._node.p.today)));
   el._title = UI.h("h2", "ui-evcal-heading");
   el._title.setAttribute("aria-live", "polite");
   const views = UI.h("div", "ui-evcal-views");
@@ -300,7 +300,7 @@ UI.kind("eventcalendar", {
       events: p.events,
       view: p.view,
       first: p.first_day ?? 0,
-      focus: (p.day && calParse(p.day)) || new Date(),
+      focus: calParse(p.day) || calNow(p.today),
       byDay: new Map(),
     };
     el._body = UI.h("div", "ui-evcal-grid");
@@ -328,7 +328,7 @@ UI.kind("eventcalendar", {
     } else if (prop === "view") st.view = value;
     else if (prop === "day") st.focus = (value && calParse(value)) || st.focus;
     else if (prop === "first_day") st.first = value ?? 0;
-    else if (!["max_events", "movable", "openable", "creatable", "label"].includes(prop)) return false;
+    else if (!["max_events", "movable", "openable", "creatable", "label", "today"].includes(prop)) return false;
     el._body.setAttribute("aria-label", node.p.label || UI.t("calendar.label"));
     evcRender(el);
     return true;

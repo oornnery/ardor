@@ -18,6 +18,11 @@ def number_step(s):
     yield Number(InputsState.price, min=0, step=0.5, label="Price ($)", description="Half-dollar step.")
 
 
+def number_size(s):
+    yield Number(InputsState.qty, min=1, max=10, size="sm")
+    yield Number(InputsState.qty, min=1, max=10, size="lg")
+
+
 def number_disabled(s):
     yield Number(3, label="Seats", disabled=True)
 
@@ -34,12 +39,14 @@ def number(s):
             width=18,
         ),
         demo(number_step, "Fractional step", width=18),
+        demo(number_size, "Sizes", "`size` is `sm`, `md` or `lg`, like `Input`.", width=18),
         demo(number_disabled, "Disabled", width=18),
         props={
             "target": "A numeric field of the state.",
             "min": "Smallest accepted value.",
             "max": "Largest accepted value.",
             "step": "Arrow step; an integer returns `int`.",
+            "size": "`sm`, `md` (default) or `lg`: the heights of `Button`.",
             "label": "Label above the field.",
             "description": "Hint below.",
             "error": "Error message.",

@@ -11,7 +11,7 @@ from the JS is validated before being written to the state draft.
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable
-from typing import Any, Literal
+from typing import Any, Literal, get_args
 
 from ..effects.effects import go
 from ..icons import icon_svg
@@ -137,13 +137,21 @@ class Button(Node):
         self.on("click", on_click, value)
 
 
+def _field_size(size: str) -> str | None:
+    """`size` of a text field: the same heights as `Button` (`"md"` is the default and goes unsent)."""
+    if size not in get_args(Size.__value__):
+        raise ValueError(f"size must be one of {get_args(Size.__value__)}, got {size!r}")
+    return None if size == "md" else size
+
+
 class Input(Node):
     """Text field. `Input(s.name)` binds to the `Field`; `on_submit` runs on Enter.
 
     `debounce=300` waits 300 ms without typing before sending the text (Enter and losing focus send at once).
     `type="password"` gets an eye that shows/hides the text; `clearable=True` adds a × that clears the field
     (and sends empty); `icon_right=` is the icon on the right; `readonly=True` allows copying but not editing;
-    `max_length=` limits the characters; `autocomplete=` is the browser hint (`"email"`, `"off"`...).
+    `max_length=` limits the characters; `autocomplete=` is the browser hint (`"email"`, `"off"`...); `size` is
+    `"sm"`, `"md"` or `"lg"`, with the heights of `Button`.
 
     `mask=` formats while typing: `0` is a digit, `A` a letter, `*` any character and the rest is literal
     (`mask="000.000.000-00"`); shortcuts `"cpf"`, `"cnpj"`, `"phone"` (landline or mobile), `"cpf_cnpj"`, `"cep"` and
@@ -175,6 +183,7 @@ class Input(Node):
         autocomplete: str | None = None,
         debounce: int = 0,
         mask: str | tuple[str, ...] | None = None,
+        size: Size = "md",
         **props: Any,
     ) -> None:
         if max_length is not None and max_length < 1:
@@ -201,6 +210,7 @@ class Input(Node):
             max_length=max_length,
             autocomplete=autocomplete,
             mask=(masks[0] if len(masks) == 1 else list(masks)) if masks else None,
+            size=_field_size(size),
             **props,
         )
         self.on("change", on_change or setter, value, clean=clean, echo=on_change is None)
@@ -248,7 +258,8 @@ class TextArea(Node):
 
 
 class Number(Node):
-    """Number with minimum, maximum and step. An integer `step` produces `int`; a fractional one produces `float`."""
+    """Number with minimum, maximum and step. An integer `step` produces `int`; a fractional one produces `float`.
+    `size` is `"sm"`, `"md"` or `"lg"`, like `Input`."""
 
     kind = "number"
 
@@ -266,6 +277,7 @@ class Number(Node):
         on_change: Handler | None = None,
         value: Any = UNSET,
         disabled: bool | None = None,
+        size: Size = "md",
         **props: Any,
     ) -> None:
         if step <= 0:
@@ -293,6 +305,7 @@ class Number(Node):
             description_html=inline_html(description),
             error=error,
             disabled=disabled,
+            size=_field_size(size),
             **props,
         )
         self.on("change", on_change or setter, value, clean=clean, echo=on_change is None)

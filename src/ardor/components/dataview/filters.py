@@ -238,7 +238,7 @@ def _group(b: _Builder, path: tuple[int, ...], group: FilterGroup, drop: Any = N
     ]
     if not rows:
         rows = [Text(t("dataview.no_filters"), muted=True, size="sm", key=f"{key}-none")]
-    box = {"pad": 2, "css": _BOX} if path else {}
+    box: dict[str, Any] = {"pad": 2, "css": _BOX} if path else {}
     top = Row(*head, gap=2, align="center", justify="between")
     return Column(top, *rows, _footer(b, path, key), gap=2, key=key, **box)
 

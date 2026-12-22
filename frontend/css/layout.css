@@ -181,13 +181,15 @@
     flex: none; /* a grow= item shares the row (an action beside it) */
   }
   .ui-nav-row {
-    display: flex;
-    align-items: center;
-    gap: 0.125rem;
+    position: relative;
     min-width: 0;
   }
+  /* the action sits over the end of the item (shadcn SidebarMenuAction); the row background stays full width */
   .ui-nav-row > :not(.ui-nav-item) {
-    flex: none;
+    position: absolute;
+    top: 50%;
+    right: 0.25rem;
+    transform: translateY(-50%);
     opacity: 0;
   }
   .ui-nav-row:is(:hover, :focus-within) > :not(.ui-nav-item),
@@ -204,6 +206,10 @@
   }
   .ui-nav-item.active {
     font-weight: 500;
+  }
+  .ui-nav-row:is(:hover, :focus-within) > .ui-nav-item,
+  .ui-nav-row:has([aria-expanded="true"]) > .ui-nav-item {
+    padding-right: 2rem; /* the label stops before the action */
   }
   .ui-nav-badge {
     margin-left: auto;

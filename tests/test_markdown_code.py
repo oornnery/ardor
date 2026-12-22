@@ -105,3 +105,19 @@ def test_nodes_update_through_app():
     t = Tester(App(Doc(), view))
     assert '<h1 id="md-um">Um</h1>' in t.find("md").props["html"]
     assert t.find("code").props["lang"] == "python"
+
+
+def test_markdown_fenced_code_in_a_list_item_is_a_code_block_inside_the_item():
+    out = render_markdown("- item\n  ```py\n  x = 1\n  ```\n- two")
+    assert out.startswith('<ul><li>item<div class="ui-code-block">')
+    assert "```" not in out
+    assert out.endswith("</div></li><li>two</li></ul>")
+
+
+def test_markdown_ordered_list_keeps_the_number_it_starts_at():
+    out = render_markdown("1. a\n\ntext\n\n3. c\n4. d")
+    assert out == '<ol><li>a</li></ol><p>text</p><ol start="3"><li>c</li><li>d</li></ol>'
+
+
+def test_markdown_lazy_continuation_line_continues_the_list_item():
+    assert render_markdown("- first\nlazy line\n- second") == "<ul><li>first lazy line</li><li>second</li></ul>"

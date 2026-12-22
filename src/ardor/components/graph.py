@@ -60,7 +60,7 @@ def _check_graph(nodes: tuple[GraphNode, ...], edges: tuple[Any, ...]) -> tuple[
         if a == b:
             raise ValueError(f"edge {(a, b)!r} links the node to itself")
         if (key := frozenset(edge)) in seen:
-            raise ValueError(f"duplicate edge {(a, b)!r}")
+            continue  # the same pair in either order is one edge
         seen.add(key)
         links.append([index[a], index[b]])
     return index, links

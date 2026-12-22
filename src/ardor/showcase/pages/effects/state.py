@@ -31,6 +31,7 @@ from ardor import (
     reveal_path,
     save_file,
     scroll_to,
+    set_keys,
     set_title,
     stop_every,
     toast,
@@ -148,6 +149,9 @@ class SysState(State):
 class EffectsState(State):
     # toast, confirm, prompt, choose, alert
     toasts: int = 0
+    notes: tuple[str, ...] = ("Note 1", "Note 2", "Note 3")
+    bound: bool = False
+    pings: int = 0
     warned: int = 0
     files: tuple[str, ...] = FILES
     answer: str = "No answer yet."
@@ -174,6 +178,29 @@ class EffectsState(State):
 
     def show_long_toast(self) -> None:
         toast("Backup complete", tone="success", description="This one stays on screen longer.", duration=8.0)
+
+    def delete_note(self) -> None:
+        self.notes = self.notes[:-1]
+        toast("Note deleted", action=("Undo", EffectsState.undo_delete))
+
+    def undo_delete(self) -> None:
+        self.notes = (*self.notes, f"Note {len(self.notes) + 1}")
+
+    # ---- set_keys
+    def bind_key(self) -> None:
+        from ...bindings import app_keys  # here: the bindings import the pages
+
+        set_keys({**app_keys(), "alt+j": EffectsState.ping})
+        self.bound = True
+
+    def unbind_key(self) -> None:
+        from ...bindings import app_keys  # here: the bindings import the pages
+
+        set_keys(app_keys())
+        self.bound = False
+
+    def ping(self) -> None:
+        self.pings += 1
 
     # ---- confirm
     def ask_discard(self) -> None:

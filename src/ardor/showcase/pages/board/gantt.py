@@ -56,7 +56,7 @@ def gantt(s):
             "scale": "`day` (weekends shaded), `week` or `month`.",
             "on_change": "Handler `(state, task_id, start, end)` for a moved or resized bar. Without it bars stay put.",
             "on_open": "Handler `(state, task_id)` for a click or Enter on a bar.",
-            "today": "Draws a line on today.",
+            "today": "`True` draws a line on today; a `datetime.date` draws it on that day.",
             "height": "Height of the chart (a number in steps of 0.25rem, or a CSS length); it scrolls past that.",
         },
         also=("GanttTask",),

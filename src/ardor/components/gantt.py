@@ -10,7 +10,7 @@ from typing import Any, Literal
 
 from ..l10n import pick
 from ..tree import Node
-from ._validate import _DATE_RE, _clean_color
+from ._validate import _DATE_RE, _clean_color, _today
 
 type Handler = Callable[..., Any]
 
@@ -90,10 +90,10 @@ def _check_tasks(tasks: tuple[GanttTask, ...]) -> None:
             raise ValueError(f"Gantt: task {task.id!r} depends on itself or on an unknown task")
 
 
-def _chart_range(tasks: tuple[GanttTask, ...], start: date | None, end: date | None) -> tuple[date, date]:
+def _chart_range(tasks: tuple[GanttTask, ...], start: date | None, end: date | None, anchor: date) -> tuple[date, date]:
     """The shown range: `start` and `end` when given, else the tasks plus some room; always covers every task."""
     if not tasks:
-        first = start or end or date.today()
+        first = start or end or anchor
         return first, end or first + PAD_AFTER
     low = min(t.start for t in tasks)
     high = max(t.end for t in tasks)
@@ -134,7 +134,8 @@ class Gantt(Node):
 
     `Gantt(s.tasks, scale="week", on_change=Plan.change, on_open=Plan.open)`. `scale` is `"day"` (weekends shaded),
     `"week"` or `"month"`. `start` and `end` set the shown range (it always covers every task). `today=True`
-    draws a line on today. Dependencies draw as elbow arrows from the end of one bar to the start of the next.
+    draws a line on today; a `date` draws it on that day. Dependencies draw as elbow arrows from the end of one bar to
+    the start of the next.
     With `on_change(state, task_id, start, end)` bars drag (move, or edges for start and end, snapped to days) and
     the handler receives real dates already checked against the tasks and the limits; without it the chart is
     read-only. Click or Enter on a bar runs `on_open(state, task_id)`. Keyboard: Up and Down move between tasks;
@@ -152,7 +153,7 @@ class Gantt(Node):
         scale: Literal["day", "week", "month"] = "week",
         on_change: Handler | None = None,
         on_open: Handler | None = None,
-        today: bool = True,
+        today: bool | date = True,
         height: float | str | None = None,
         label: str | None = None,
         **props: Any,
@@ -161,13 +162,14 @@ class Gantt(Node):
             raise ValueError(f"Gantt: scale must be one of {', '.join(SCALES)}")
         items = tuple(tasks)
         _check_tasks(items)
-        first, last = _chart_range(items, start, end)
+        shown = date.today() if today is True else today or None
+        first, last = _chart_range(items, start, end, shown or date.today())
         super().__init__(
             tasks=[_task_json(t) for t in items],
             start=first.isoformat(),
             end=last.isoformat(),
             scale=scale,
-            today=date.today().isoformat() if today else None,
+            today=_today(shown),
             editable=True if on_change else None,
             openable=True if on_open else None,
             height=height,

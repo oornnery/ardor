@@ -24,6 +24,7 @@ from ardor import (
     DataGrid,
     DropdownMenu,
     GridColumn,
+    Item,
     MenuItem,
     NavAction,
     NavItem,
@@ -160,6 +161,7 @@ def rail_view(s: Rail):
     with Column(width=240):
         with Sidebar(title="Mail"):
             yield NavAction(NavItem("A rather long label that has to be cut before it reaches the action"), menu)
+            yield NavItem("Plain")
         yield Text(s.done, key="done")
 
 
@@ -179,6 +181,17 @@ def row_action(page: Page) -> dict[str, Any]:
     page.until("document.querySelector('.ui-menu:popover-open')", timeout=3)
     page.js("document.querySelector('.ui-menu-item').click(); true")
     page.until("document.querySelector('[data-key=done]')?.textContent === 'read'", timeout=5)
+    return {}
+
+
+def row_action_width(page: Page) -> dict[str, Any]:
+    """The item of a row with an action is as wide as a plain NavItem: the action does not take room."""
+    page.until("document.querySelector('.ui-nav-row')")
+    widths = page.js(
+        "['.ui-nav-row > .ui-nav-item', '.ui-sidebar-body > .ui-nav-item']"
+        ".map(q => document.querySelector(q).getBoundingClientRect().width)"
+    )
+    assert widths[0] == widths[1], widths
     return {}
 
 
@@ -245,11 +258,26 @@ def grid_text_color(page: Page) -> dict[str, Any]:
     return {}
 
 
+def flush_view(s: Rail):
+    yield Item(title="Plain", key="plain")
+    yield Item(title="Flush", variant="flush", key="flush")
+
+
+def item_flush(page: Page) -> dict[str, Any]:
+    """An `Item` with `variant="flush"` has no side padding, a plain one keeps it."""
+    page.until("document.querySelector('[data-key=flush]')")
+    pad = "getComputedStyle(document.querySelector('[data-key=%s]')).paddingLeft"
+    assert page.js(pad % "plain") != "0px"
+    assert page.js(pad % "flush") == "0px"
+    return {}
+
+
 APPS: dict[str, Callable[[], App[Any]]] = {
     "event-calendar": lambda: _showcase("event-calendar"),
     "rail": lambda: App(Rail(), rail_view),
     "queue": lambda: App(Queue(), queue_view),
     "level": lambda: App(Level(), level_view),
+    "flush": lambda: App(Rail(), flush_view),
     "cells": lambda: App(Cells(), grid_view),
     **{slug: (lambda slug=slug: _showcase(slug)) for slug in KINDS},
 }
@@ -257,9 +285,11 @@ SCENARIOS: dict[str, tuple[str, Callable[[Page], dict[str, Any]]]] = {
     "event-calendar-open": ("event-calendar", event_calendar_open),
     "event-calendar-more": ("event-calendar", event_calendar_more),
     "row-action": ("rail", row_action),
+    "row-action-width": ("rail", row_action_width),
     "queue-send": ("queue", queue_send),
     "number-clamp": ("level", number_clamp),
     "grid-text-color": ("cells", grid_text_color),
+    "item-flush": ("flush", item_flush),
     **{f"select-{slug}": (slug, lambda page, slug=slug: select_kinds(page, slug)) for slug in KINDS},
 }
 

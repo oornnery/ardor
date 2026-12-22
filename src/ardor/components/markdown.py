@@ -266,7 +266,8 @@ _HEADING = re.compile(r"^(#{1,4})[ \t]+(.*)$")  # the closing `#` goes out with 
 _BULLET = re.compile(r"^\s*[-*]\s+(.*)")
 _ORDERED = re.compile(r"^\s*\d+[.)]\s+(.*)")
 _RULE = re.compile(r"^\s*(?:-{3,}|\*{3,}|_{3,})\s*$")
-_FENCE = re.compile(r"^```\s*(\w*)")
+_FENCE = re.compile(r"^(\s*)```\s*(\w*)")  # indented: a fence inside a list item
+_START = re.compile(r"\s*(\d{1,9})")
 
 
 def _is_block_start(line: str) -> bool:
@@ -280,21 +281,36 @@ def _is_block_start(line: str) -> bool:
     )
 
 
-def _take(lines: list[str], i: int, pattern: re.Pattern[str]) -> tuple[list[str], int]:
+def _list(lines: list[str], i: int, pattern: re.Pattern[str], tag: str) -> tuple[str, int]:
+    """`<ul>` or `<ol>` (with `start`, as in the source). An item goes on with the lines that are not a block start (a
+    lazy continuation, as in CommonMark) and with fenced code that is indented."""
+    first = _START.match(lines[i]) if tag == "ol" else None
+    start = f' start="{int(first[1])}"' if first and int(first[1]) != 1 else ""
     items: list[str] = []
     while i < len(lines) and (m := pattern.match(lines[i])):
-        items.append(m[1])
+        text, out = [m[1]], ""
         i += 1
-    return items, i
+        while i < len(lines) and lines[i].strip():
+            if lines[i][0].isspace() and _FENCE.match(lines[i]):
+                code, i = _fence(lines, i)
+                out += inline(" ".join(text)) + code
+                text = []
+            elif _is_block_start(lines[i]):
+                break
+            else:
+                text.append(lines[i].strip())
+                i += 1
+        items.append(f"<li>{out}{inline(' '.join(text))}</li>")
+    return f"<{tag}{start}>{''.join(items)}</{tag}>", i
 
 
 def _fence(lines: list[str], i: int) -> tuple[str, int]:
     m = _FENCE.match(lines[i])
-    lang = m[1] if m else ""
+    indent, lang = (len(m[1]), m[2]) if m else (0, "")
     body: list[str] = []
     i += 1
-    while i < len(lines) and not lines[i].startswith("```"):
-        body.append(lines[i])
+    while i < len(lines) and not lines[i].lstrip().startswith("```"):
+        body.append(lines[i][min(indent, len(lines[i]) - len(lines[i].lstrip())) :])  # the indent of the fence goes out
         i += 1
     code = "\n".join(body)
     if lang == "mermaid":  # the Markdown JS draws the diagram (components/embeds.py)
@@ -327,8 +343,7 @@ def _block(lines: list[str], i: int, seen: dict[str, int] | None = None) -> tupl
         return "<hr>", i + 1
     for pattern, tag in ((_BULLET, "ul"), (_ORDERED, "ol")):
         if pattern.match(line):
-            items, i = _take(lines, i, pattern)
-            return f"<{tag}>" + "".join(f"<li>{inline(t)}</li>" for t in items) + f"</{tag}>", i
+            return _list(lines, i, pattern, tag)
     if line.startswith(">"):
         quote: list[str] = []
         while i < len(lines) and lines[i].startswith(">"):

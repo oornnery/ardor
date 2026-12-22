@@ -37,3 +37,7 @@ def test_rows_move_by_drag_and_alt_arrows_and_never_into_their_own_branch():
 
 def test_flush_rows_match_nav_item_and_drop_the_card():
     run("tree-flush")
+
+
+def test_a_drop_or_alt_right_into_a_closed_branch_lands_after_its_children():
+    run("tree-move-collapsed")

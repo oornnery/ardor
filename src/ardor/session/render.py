@@ -6,6 +6,7 @@ import os
 from typing import TYPE_CHECKING, Any
 
 from .. import media
+from ..components.content import Alert
 from ..effects.effects import BACK, FORWARD, MAIN, Effects, Frame, _frame, _route
 from ..tree import Node, build, diff, iter_nodes
 from .screen import Screen
@@ -62,12 +63,18 @@ class Render:
         self.page = target
         self._refresh()
 
-    def _render_tree(self: Session, screen: Screen) -> Node | None:
+    def _render_tree(self: Session, screen: Screen, *, first: bool = False) -> Node | None:
         try:
             tree, builder = self._build(screen)
         except Exception as exc:
             self._report(exc)  # the previous screen stays
-            return None
+            if not first:
+                return None
+            # first mount: there is no previous screen, and a toast alone would leave the window white
+            tree = Alert(text=self._error_text(exc), tone="destructive", icon="circle-alert", pad=4)
+            self._assign_all(tree)
+            self._index(screen, tree)
+            return tree
         screen.lazy_cache, screen.tables, screen.rows_kept = builder.lazy_next, builder.tables_next, builder.rows_kept
         if screen.tree is None:
             self._assign_all(tree)

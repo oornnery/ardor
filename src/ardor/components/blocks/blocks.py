@@ -151,6 +151,15 @@ def _created(handler: Handler, key: Any) -> Handler:
     return run
 
 
+def block_goto(key: str | int, block_id: str) -> None:
+    """Scroll the `BlockEditor(key=...)` to the block `block_id` and focus it. It leaves a focus root that hides the
+    block and opens the toggles above it. An id the document does not hold does nothing. Straight to the page, no
+    `State`: only works inside a handler."""
+    if not isinstance(block_id, str) or not 0 < len(block_id) <= MAX_ID:
+        raise ValueError(f"block_goto: block_id must be a text of 1 to {MAX_ID} characters, got {block_id!r}")
+    send(key, "goto", block_id)
+
+
 def _root(root: object, items: tuple[Block, ...]) -> str | None:
     """The block the editor focuses on: a toggle or columns block of the document; any other id shows everything."""
     if root is not None and not isinstance(root, str):

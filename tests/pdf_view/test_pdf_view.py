@@ -236,8 +236,8 @@ def test_a_local_file_outside_the_media_folders_is_refused(folder, tmp_path_fact
         caplog.clear()
         t = Tester(App(Reader(), lambda s, path=path: [PdfView(path, key="doc")], media=[folder]))
         assert "must be inside App(media=" in caplog.text  # the view fails like any view error; no page is made
-        with pytest.raises(RuntimeError, match="did not mount"):
-            t.find("doc")
+        with pytest.raises(LookupError):
+            t.find("doc")  # the window shows the error instead
         t.close()
 
 

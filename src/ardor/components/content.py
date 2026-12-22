@@ -369,7 +369,8 @@ class Alert(Node):
 class Progress(Node):
     """Progress bar (`<progress>`). `value` from 0 to `max`; `None` = indeterminate.
 
-    `label` is the name for screen readers; `show_value=True` shows the percentage beside it.
+    `label` is the name for screen readers; `show_label=True` also writes it above the bar and `show_value=True`
+    shows the percentage beside the bar.
     """
 
     kind = "progress"
@@ -381,6 +382,7 @@ class Progress(Node):
         max: float = 100,
         label: str | None = None,
         show_value: bool = False,
+        show_label: bool = False,
         **props: Any,
     ) -> None:
         if max <= 0:
@@ -393,6 +395,7 @@ class Progress(Node):
             max=float(max),
             label=label,
             show_value=show_value or None,
+            show_label=show_label or None,
             **props,
         )
 

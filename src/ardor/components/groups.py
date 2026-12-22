@@ -170,7 +170,8 @@ class Item(Node):
     `Item("Ann", description="ann@x.com", icon="user", actions=[Button("Open", size="sm")])`
 
     `inset=True` pads the row on the left by the width of an `icon` or `media` (as shadcn's `inset` on menu items), so
-    the text of a row with none lines up with the text of rows that have one.
+    the text of a row with none lines up with the text of rows that have one. `variant="flush"` drops the side padding
+    and the radius, for rows that fill a panel edge to edge.
     """
 
     kind = "item"
@@ -183,14 +184,14 @@ class Item(Node):
         icon: str | None = None,
         media: Node | None = None,
         actions: Iterable[Any] | Node = (),
-        variant: Literal["default", "outline", "muted"] = "default",
+        variant: Literal["default", "outline", "muted", "flush"] = "default",
         size: Literal["default", "sm"] = "default",
         inset: bool = False,
         on_click: Handler | None = None,
         value: Any = UNSET,
         **props: Any,
     ) -> None:
-        if variant not in ("default", "outline", "muted") or size not in ("default", "sm"):
+        if variant not in ("default", "outline", "muted", "flush") or size not in ("default", "sm"):
             raise ValueError(f"Item: invalid variant {variant!r} or size {size!r}")
         if not isinstance(inset, bool):
             raise ValueError(f"Item: inset must be True or False, got {inset!r}")

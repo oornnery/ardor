@@ -37,6 +37,9 @@
   .ui-toast-title {
     font-weight: 500;
   }
+  .ui-toast-action {
+    margin-top: 0.5rem;
+  }
   .ui-toast-description {
     color: var(--muted-foreground);
   }

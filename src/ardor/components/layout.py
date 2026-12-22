@@ -18,27 +18,51 @@ from ..icons import icon_svg
 from ..l10n import pick
 from ..tree import UNSET, Node, bind
 from ._validate import _clean_choice, _clean_number
+from .groups import _css_length
 from .markdown import inline_html
 from .overlay import _bind_items, _menu_data
 
 type Handler = Callable[..., Any]
 
 
+def _capped(props: dict[str, Any], max_width: float | str | None, who: str) -> None:
+    """`max_width=`: the box takes the full width up to it, so the `align` of its parent places it (left, centred)."""
+    if max_width is not None:
+        props["css"] = {**props.get("css", {}), "max-width": _css_length(max_width, who)}
+        props.setdefault("width", "100%")
+
+
 class Row(Node):
-    """Children side by side. `Row(a, b, gap=2)` or `with Row(gap=2):`."""
+    """Children side by side. `Row(a, b, gap=2)` or `with Row(gap=2):`.
+
+    `max_width=720` (px) or `"45rem"`: the row never grows past it. In a parent with `align="center"` it is centred."""
 
     kind = "row"
 
-    def __init__(self, *children: Any, gap: int | str | None = 2, wrap: bool | None = None, **props: Any) -> None:
+    def __init__(
+        self,
+        *children: Any,
+        gap: int | str | None = 2,
+        wrap: bool | None = None,
+        max_width: float | str | None = None,
+        **props: Any,
+    ) -> None:
+        _capped(props, max_width, "Row: max_width")
         super().__init__(*children, gap=gap, wrap=wrap, **props)
 
 
 class Column(Node):
-    """Stacked children. `Column(a, b, gap=2)` or `with Column():`."""
+    """Stacked children. `Column(a, b, gap=2)` or `with Column():`.
+
+    `max_width=720` (px) or `"45rem"`: the column never grows past it. In a parent with `align="center"` it is
+    centred; in one that stretches it sits at the start."""
 
     kind = "column"
 
-    def __init__(self, *children: Any, gap: int | str | None = 2, **props: Any) -> None:
+    def __init__(
+        self, *children: Any, gap: int | str | None = 2, max_width: float | str | None = None, **props: Any
+    ) -> None:
+        _capped(props, max_width, "Column: max_width")
         super().__init__(*children, gap=gap, **props)
 
 

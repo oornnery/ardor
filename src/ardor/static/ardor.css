@@ -271,6 +271,9 @@
   .ui-toast-title {
     font-weight: 500;
   }
+  .ui-toast-action {
+    margin-top: 0.5rem;
+  }
   .ui-toast-description {
     color: var(--muted-foreground);
   }
@@ -1328,7 +1331,7 @@
     max-width: min(32rem, 90vw);
     min-width: 14rem;
     max-height: 18rem;
-    overflow-y: auto;
+    overflow: hidden auto;
   }
   .ui-blocks-menu .ui-menu-item[aria-selected="true"] {
     background: var(--accent);
@@ -3743,10 +3746,15 @@
     outline-offset: 1px;
   }
   .ui-progress-wrap {
-    display: grid;
-    grid-template-columns: 1fr auto;
+    display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 0.75rem;
+    gap: 0.5rem 0.75rem;
+  }
+  .ui-progress-label {
+    flex: 0 0 100%;
+    font-size: var(--text-sm);
+    font-weight: 500;
   }
   .ui-progress-value {
     min-width: 2.5rem;
@@ -3836,6 +3844,9 @@
     to {
       background-position: -200% 0;
     }
+  }
+  .ui-progress-wrap > .ui-progress {
+    flex: 1;
   }
 
   /* Spinner */
@@ -6035,6 +6046,14 @@
       border-color var(--duration-fast),
       box-shadow var(--duration-fast);
   }
+  /* the heights of Button sm and lg */
+  .ui-input.sm {
+    height: 2rem;
+    padding: 0 0.625rem;
+  }
+  .ui-input.lg {
+    height: 2.5rem;
+  }
   .ui-input-control {
     flex: 1;
     min-width: 0;
@@ -7564,6 +7583,11 @@
     gap: 0.625rem;
     padding: 0.75rem 1rem;
   }
+  /* a row that fills its panel edge to edge: no side padding, no radius */
+  .ui-item.flush {
+    padding-inline: 0;
+    border-radius: 0;
+  }
   /* the width of the icon or media of another row, and the gap after it */
   .ui-item.inset {
     padding-left: calc(1rem + 2rem + 1rem);
@@ -7956,13 +7980,15 @@
     flex: none; /* a grow= item shares the row (an action beside it) */
   }
   .ui-nav-row {
-    display: flex;
-    align-items: center;
-    gap: 0.125rem;
+    position: relative;
     min-width: 0;
   }
+  /* the action sits over the end of the item (shadcn SidebarMenuAction); the row background stays full width */
   .ui-nav-row > :not(.ui-nav-item) {
-    flex: none;
+    position: absolute;
+    top: 50%;
+    right: 0.25rem;
+    transform: translateY(-50%);
     opacity: 0;
   }
   .ui-nav-row:is(:hover, :focus-within) > :not(.ui-nav-item),
@@ -7979,6 +8005,10 @@
   }
   .ui-nav-item.active {
     font-weight: 500;
+  }
+  .ui-nav-row:is(:hover, :focus-within) > .ui-nav-item,
+  .ui-nav-row:has([aria-expanded="true"]) > .ui-nav-item {
+    padding-right: 2rem; /* the label stops before the action */
   }
   .ui-nav-badge {
     margin-left: auto;

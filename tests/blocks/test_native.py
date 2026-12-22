@@ -51,6 +51,14 @@ def test_focus_shows_only_the_block_and_its_children_with_a_way_back():
     run("focus-on-a-block")
 
 
+def test_block_goto_opens_the_toggle_above_scrolls_to_the_block_and_focuses_it():
+    run("goto-a-block")
+
+
+def test_the_page_list_never_shows_the_id_and_does_not_scroll_sideways():
+    run("page-list-hides-ids")
+
+
 def test_every_new_type_draws_and_a_file_card_opens_through_the_app():
     run("new-types")
 

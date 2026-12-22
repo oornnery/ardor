@@ -72,5 +72,20 @@ function blocksRootCheck(el) {
   }
 }
 
+/** `block_goto`: shows block `id` (leaves a focus root that hides it, opens the toggles above it), scrolls and focuses. */
+function blocksGoto(el, id) {
+  if (typeof id !== "string" || blocksFind(el, id) < 0) return;
+  const chain = blocksChain(el, id);
+  if (el._root && !chain.some((b) => b.id === el._root)) blocksSetRoot(el, "");
+  const closed = chain.slice(0, -1).filter((b) => b.type === "toggle" && !b.open);
+  for (const b of closed) b.open = true;
+  if (closed.length) {
+    blocksSync(el);
+    blocksCommit(el, true);
+  }
+  el._doms.get(id)?.scrollIntoView({ block: "center" });
+  blocksFocus(el, id, 0);
+}
+
 // used by other files: Biome looks at one file at a time and would flag them as unused
-UI.blocksFocus = { blocksShown, blocksCrumbs, blocksSetRoot, blocksRootCheck };
+UI.blocksFocus = { blocksShown, blocksCrumbs, blocksSetRoot, blocksRootCheck, blocksGoto };

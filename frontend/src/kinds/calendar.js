@@ -12,6 +12,9 @@ function calParse(iso) {
   return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : null;
 }
 
+/** The day "today" is: the app's `today=` (ISO), else the browser clock. */
+const calNow = (iso) => calParse(iso) || new Date();
+
 function calAddDays(d, n) {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
 }
@@ -83,17 +86,18 @@ function calSyncCaption(st, month, year) {
 }
 
 /** Builds the calendar. `onPick(value)` receives the day (or `[start, end]`); `el._cal` swaps value, options and focus. */
-function buildCalendar({ value, min, max, disabled, mode, first_day: first, onPick }) {
+function buildCalendar({ value, min, max, disabled, mode, first_day: first, today: now, onPick }) {
   const st = {
     min: min || "",
     max: max || "",
     disabled: !!disabled,
     range: mode === "range",
     first: first ?? 0,
+    now,
     pending: "",
   };
   st.value = calValue(value, st.range);
-  st.focus = calParse(st.range ? st.value[0] : st.value) || new Date();
+  st.focus = calParse(st.range ? st.value[0] : st.value) || calNow(st.now);
   const el = UI.h("div", "ui-calendar");
   const head = UI.h("div", "ui-calendar-head");
   const prev = UI.glyph("button", "ui-calendar-nav", "left");
@@ -153,7 +157,7 @@ function buildCalendar({ value, min, max, disabled, mode, first_day: first, onPi
   prev.addEventListener("click", () => move(calAddMonths(st.focus, -1)));
   next.addEventListener("click", () => move(calAddMonths(st.focus, 1)));
   today.addEventListener("click", () => {
-    const now = new Date();
+    const now = calNow(st.now);
     if (outOfRange(calIso(now))) move(now);
     else pick(now);
   });
@@ -168,7 +172,14 @@ function buildCalendar({ value, min, max, disabled, mode, first_day: first, onPi
     setOptions(p) {
       const range = p.mode === "range";
       if (range !== st.range) st.value = calValue(st.value, range);
-      Object.assign(st, { min: p.min || "", max: p.max || "", disabled: !!p.disabled, range, first: p.first_day ?? 0 });
+      Object.assign(st, {
+        min: p.min || "",
+        max: p.max || "",
+        disabled: !!p.disabled,
+        range,
+        first: p.first_day ?? 0,
+        now: p.today,
+      });
       render();
     },
     focus: focusDay,
@@ -200,7 +211,7 @@ function calMarks(iso, st) {
 
 function calBody(first, st, outOfRange, pick) {
   const tbody = UI.h("tbody");
-  const today = calIso(new Date());
+  const today = calIso(calNow(st.now));
   const focus = calIso(st.focus);
   const lead = calOffset(first, st.first);
   const start = calAddDays(first, -lead);
@@ -270,7 +281,7 @@ UI.kind("calendar", {
   },
   update(el, prop, _value, node) {
     if (prop === "value") el._cal.set(node.p.value);
-    else if (["min", "max", "disabled", "mode", "first_day"].includes(prop)) el._cal.setOptions(node.p);
+    else if (["min", "max", "disabled", "mode", "first_day", "today"].includes(prop)) el._cal.setOptions(node.p);
     else return false;
     return true;
   },
@@ -401,7 +412,7 @@ UI.kind("datepicker", {
     const dp = el._dp;
     if (["value", "placeholder", "mode"].includes(prop)) datepickerSync(dp, p);
     if (prop === "mode") dp.box.classList.toggle("range", p.mode === "range");
-    if (["min", "max", "mode", "first_day"].includes(prop)) dp.cal._cal.setOptions({ ...p, disabled: false });
+    if (["min", "max", "mode", "first_day", "today"].includes(prop)) dp.cal._cal.setOptions({ ...p, disabled: false });
     else if (prop === "disabled") dp.input.disabled = dp.trigger.disabled = !!p.disabled;
     else if (prop === "error" || prop === "description" || prop === "description_html") UI.fieldHelp(el, p);
     else if (!["value", "placeholder", "label"].includes(prop)) return false;

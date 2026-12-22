@@ -95,7 +95,8 @@ class Block:
 
     `checked` only applies to `todo`, `language` only to `code` and `indent` (0 to `MAX_INDENT`) only to lists;
     `BLOCK_FIELDS` maps each such field to the types that may set it (a `Block` that sets it on another type raises
-    ValueError, but a list from the page has `open` dropped from blocks that are not toggles).
+    ValueError, except `open`: a block that is not a toggle cannot fold, so `open=True` on it is dropped and the block
+    is equal to one built without it).
     `toggle` (`text` is its title, `open` its state) and `columns` (`cols` of 2 to 4) hold other blocks: those name
     them in `parent`, and under `columns` pick the column in `col`. `table` has `rows` of plain text cells (all rows
     the same length; the first is a header when `header`). `image` has `src` (checked like `Image`; empty shows a
@@ -133,6 +134,8 @@ class Block:
     ref: str = ""
 
     def __post_init__(self) -> None:
+        if self.open is True and self.type != "toggle":
+            object.__setattr__(self, "open", False)
         if isinstance(self.rows, list):  # a list of lists is accepted and kept as tuples
             object.__setattr__(self, "rows", tuple(tuple(r) if isinstance(r, list) else r for r in self.rows))
         _check_block(self)
@@ -276,8 +279,6 @@ def _check_synced(by_id: dict[str, Block]) -> None:
 def _from_dict(item: object) -> Block:
     if not isinstance(item, dict) or not item.keys() <= {f.name for f in fields(Block)}:
         raise ValueError("invalid block")
-    if item.get("type") != "toggle":  # the page keeps `open` on a retyped toggle: a block that cannot fold ignores it
-        item = {k: v for k, v in item.items() if k != "open"}
     try:
         return Block(**item)
     except TypeError as exc:  # missing field (e.g. no `id`)
