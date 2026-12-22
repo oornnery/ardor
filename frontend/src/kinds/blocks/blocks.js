@@ -67,6 +67,7 @@ UI.kind("block_editor", {
   removed(el) {
     document.removeEventListener("selectionchange", el._onSel);
     if (el._timer) blocksCommit(el, true); // the last change is not lost when the node leaves
+    el._node.p.blocks = el._blocks; // Python sends no echo for typing: a rebuild draws what the page holds
   },
   update(el, prop, value) {
     if (prop === "pages" || prop === "mentions") {

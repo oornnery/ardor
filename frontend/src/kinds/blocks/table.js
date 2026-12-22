@@ -171,7 +171,7 @@ function blocksCellKey(el, root, cell, ev) {
   const next = blocksNeighbor(el, b.id, to[0] < 0 ? -1 : 1);
   if (!next) return;
   ev.preventDefault();
-  blocksGoto(el, next.id, to[0] < 0, cell.getBoundingClientRect().left);
+  blocksStepTo(el, next.id, to[0] < 0, cell.getBoundingClientRect().left);
 }
 
 // used by blocks.js: Biome looks at one file at a time and would flag them as unused

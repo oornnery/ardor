@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import os
 import sys
+import time
 import traceback
 from collections.abc import Callable
 from typing import Any
@@ -575,6 +576,28 @@ def app_menu_entry(page: Page) -> dict[str, Any]:
     return {}
 
 
+def arrow_keeps_the_column(page: Page) -> dict[str, Any]:
+    """ArrowDown at the end of a block lands in the next one near the same column, not at its start."""
+    page.js(HELPERS)
+    page.js("const t = txt('e'); t.focus(); getSelection().collapse(t.firstChild, 4); key(t, 'ArrowDown'); true")
+    page.until("document.activeElement === txt('f')", timeout=5)
+    assert page.js("getSelection().anchorOffset") > 0
+    return {}
+
+
+def rebuild_keeps_typed_text(page: Page) -> dict[str, Any]:
+    """Text typed and already taken by Python stays when a prop the editor cannot update rebuilds it."""
+    page.js(HELPERS)
+    page.js("""const t = txt('a'); t.focus(); t.textContent = 'before!';
+      t.dispatchEvent(new Event('input', {bubbles: true})); true""")
+    page.until("!ed()._timer", timeout=5)
+    time.sleep(0.5)  # the change reaches Python, which sends no echo for typing
+    page.js("window.old = ed(); document.querySelector('[data-key=turn]').click(); true")
+    page.until("ed() !== old", timeout=5)
+    assert page.js("txt('a').textContent") == "before!"
+    return {}
+
+
 def app_slash_entry(page: Page) -> dict[str, Any]:
     """The app's own entry sits after the block types in the "/" list; picking it clears the search and tells Python,
     which by then holds the clean text."""
@@ -730,6 +753,8 @@ SCENARIOS: dict[str, Callable[[Page], dict[str, Any]]] = {
     "mouse-and-menu": mouse_and_menu,
     "app-menu-entry": app_menu_entry,
     "app-slash-entry": app_slash_entry,
+    "arrow-keeps-the-column": arrow_keeps_the_column,
+    "rebuild-keeps-typed-text": rebuild_keeps_typed_text,
     "goto-a-block": goto_a_block,
     "page-list-hides-ids": page_list_hides_ids,
     "embedded-view": embedded_view,
@@ -761,6 +786,7 @@ def run_scenario(name: str) -> dict[str, Any]:
         "page-list-hides-ids": picks_app,
         "typing-in-a-big-document": big_app,
         "embedded-view": embed_app,
+        "rebuild-keeps-typed-text": embed_app,
     }
     run_native(apps.get(name, app)(), driver=drive, headless=not os.environ.get("ARDOR_SHOW"))
     return result

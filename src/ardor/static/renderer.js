@@ -2082,12 +2082,12 @@ function blocksArrow(el, t, b, key) {
   if (!next) return false;
   const r = getSelection().getRangeAt(0).cloneRange();
   r.collapse(true);
-  blocksGoto(el, next.id, up, blocksRect(r, t).left);
+  blocksStepTo(el, next.id, up, blocksRect(r, t).left);
   return true;
 }
 
 // Focus on the neighboring block, on the entry line (the last going up, the first going down) and near column `x`.
-function blocksGoto(el, id, up, x) {
+function blocksStepTo(el, id, up, x) {
   const f = blocksFocusable(el._doms.get(id));
   f.focus();
   if (!f.classList.contains("ui-block-text")) return;
@@ -4412,7 +4412,7 @@ function blocksCellKey(el, root, cell, ev) {
   const next = blocksNeighbor(el, b.id, to[0] < 0 ? -1 : 1);
   if (!next) return;
   ev.preventDefault();
-  blocksGoto(el, next.id, to[0] < 0, cell.getBoundingClientRect().left);
+  blocksStepTo(el, next.id, to[0] < 0, cell.getBoundingClientRect().left);
 }
 
 // used by blocks.js: Biome looks at one file at a time and would flag them as unused
@@ -4865,6 +4865,7 @@ UI.kind("block_editor", {
   removed(el) {
     document.removeEventListener("selectionchange", el._onSel);
     if (el._timer) blocksCommit(el, true); // the last change is not lost when the node leaves
+    el._node.p.blocks = el._blocks; // Python sends no echo for typing: a rebuild draws what the page holds
   },
   update(el, prop, value) {
     if (prop === "pages" || prop === "mentions") {
