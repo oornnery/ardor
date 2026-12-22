@@ -39,6 +39,21 @@ def test_action_outside_the_document_or_the_menu_is_refused(bad):
     assert t.state.seen == ()
 
 
+def test_slash_entry_reaches_on_slash_and_one_that_is_off_or_unknown_is_refused():
+    t = Tester(App(Notes(), lambda s: BlockEditor(DOC, slash=ACTIONS, on_slash=Notes.act, key="ed")))
+    assert [e["text"] for e in t.find("ed").props["slash"]] == ["Open as page", "Archive", "Off"]
+    for data in (["a", "open"], ["b", 1], ["a", 2], ["x", "open"], ["a", "nope"]):
+        t.send("ed", "slash", data)
+    assert t.state.seen == ("a open", "b 1")
+
+
+def test_slash_takes_only_menu_items_that_name_themselves_and_needs_on_slash():
+    with pytest.raises(TypeError, match="on_slash gets"):
+        BlockEditor(DOC, slash=[MenuItem("Go", to="home")], on_slash=Notes.act)
+    with pytest.raises(ValueError, match="slash needs on_slash"):
+        BlockEditor(DOC, slash=[MenuItem("Go")])
+
+
 def test_actions_take_only_menu_items_that_name_themselves_and_need_on_action():
     with pytest.raises(TypeError, match="on_action gets"):
         BlockEditor(DOC, actions=[MenuItem("Go", on_click=Notes.act)], on_action=Notes.act)

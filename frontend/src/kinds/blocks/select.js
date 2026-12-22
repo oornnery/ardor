@@ -168,6 +168,7 @@ function blocksSelEdit(el) {
 function blocksSelMouse(el, ev) {
   if (ev.button !== 0 || el._node.p.readonly || ev.target.closest?.(".ui-blocks-menu,.ui-blocks-bar,.ui-block-actions"))
     return;
+  if (blocksInView(el, ev.target)) return;
   const dom = ev.target.closest?.(".ui-block");
   if (dom && !ev.target.closest(".ui-block-add,.ui-block-grip")) {
     const typing = document.activeElement?.closest?.(".ui-block");
@@ -275,7 +276,7 @@ function blocksSelWire(el) {
   el.addEventListener("keydown", (ev) => blocksSelKey(el, ev));
   el.addEventListener("focusout", (ev) => !el.contains(ev.relatedTarget) && blocksActionsClose(el));
   el.addEventListener("contextmenu", (ev) => {
-    if (!el._sel.size) return;
+    if (!el._sel.size || blocksInView(el, ev.target)) return;
     ev.preventDefault();
     blocksActionsOpen(el);
   });

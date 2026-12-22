@@ -1067,6 +1067,24 @@
   }
 }
 
+/* BlockEditor: a view block, the place of a component of the app. */
+@layer components {
+  .ui-block-view {
+    flex: 1;
+    min-width: 0;
+    border-radius: calc(var(--radius) - 2px);
+    outline: none;
+    line-height: 1.5;
+  }
+  .ui-block-view:focus-visible {
+    box-shadow: var(--ring-shadow);
+  }
+  .ui-block-view:empty {
+    min-height: 2.5rem;
+    border: 1px dashed var(--border);
+  }
+}
+
 /* BlockEditor: block text editor (paragraph, headings, lists, task, quote, code, callout, divider). Toggle and columns:
    tree.css, table: table.css, image: media.css, marks and the bar: inline.css. */
 @layer components {
@@ -11124,10 +11142,12 @@
     background: var(--foreground);
   }
   .ui-ws-mark.dirty svg,
+  .ui-ws-mark.running svg,
   .ui-ws-tab:hover .ui-ws-mark.dirty::before {
     display: none;
   }
-  .ui-ws-tab:hover .ui-ws-mark.dirty svg {
+  .ui-ws-tab:hover .ui-ws-mark.dirty svg,
+  .ui-ws-tab:hover .ui-ws-mark.running svg {
     display: block;
   }
   /* a running job: a spinner that turns into the x on hover, when there is one */
@@ -11138,12 +11158,8 @@
     width: 0.75rem;
     height: 0.75rem;
   }
-  .ui-ws-mark.running svg,
   .ui-ws-tab:hover .ui-ws-mark.running:has(svg) .ui-spinner-inline {
     display: none;
-  }
-  .ui-ws-tab:hover .ui-ws-mark.running svg {
-    display: block;
   }
   .ui-ws-new {
     display: inline-flex;

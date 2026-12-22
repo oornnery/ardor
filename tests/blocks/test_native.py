@@ -84,3 +84,19 @@ def test_an_app_shortcut_wins_over_the_editors_own_binding_of_the_same_keys():
 
 def test_an_app_entry_in_the_handle_menu_follows_a_separator_and_reports_its_block():
     run("app-menu-entry")
+
+
+def test_an_app_entry_in_the_slash_list_clears_the_search_and_reports_its_block():
+    run("app-slash-entry")
+
+
+def test_arrow_down_between_blocks_keeps_the_cursor_column():
+    run("arrow-keeps-the-column")
+
+
+def test_typed_text_stays_when_the_editor_is_rebuilt():
+    run("rebuild-keeps-typed-text")
+
+
+def test_a_view_keeps_its_own_events_and_stays_through_a_rebuild_and_a_move_until_it_is_deleted():
+    run("embedded-view")

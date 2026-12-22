@@ -1059,12 +1059,11 @@ const BLOCKS_ACTION_TONES = [
 function blocksActionItems(el) {
   const list = blocksSelList(el);
   const turn = list.some((b) => BLOCKS_TURN.includes(b.type));
-  const items = [
-    [BLOCKS_GROUP_BLOCK, UI.t("blocks.duplicate"), "⧉", "Ctrl+D", () => blocksSelDuplicate(el)],
-    [BLOCKS_GROUP_BLOCK, UI.t("blocks.delete"), "×", "Del", () => blocksSelDelete(el)],
-  ];
+  const items = [[BLOCKS_GROUP_BLOCK, UI.t("blocks.delete"), "×", "Del", () => blocksSelDelete(el)]];
+  if (list.some((b) => b.type !== "view"))
+    items.unshift([BLOCKS_GROUP_BLOCK, UI.t("blocks.duplicate"), "⧉", "Ctrl+D", () => blocksSelDuplicate(el)]);
   const [only, ...more] = blocksSelRoots(el);
-  if (only && !more.length && only.type !== "synced")
+  if (only && !more.length && only.type !== "synced" && only.type !== "view")
     items.splice(1, 0, [BLOCKS_GROUP_BLOCK, UI.t("blocks.copy_sync"), "⇄", "", () => blocksSyncedMake(el, only)]);
   if (only && !more.length && BLOCKS_CONTAINERS.includes(only.type))
     items.splice(1, 0, [BLOCKS_GROUP_BLOCK, UI.t("blocks.focus"), "⌖", "", () => blocksSetRoot(el, only.id)]);
@@ -1257,6 +1256,7 @@ function blocksBarText(el) {
   const sel = getSelection();
   const node = sel.anchorNode && blocksElement(sel.anchorNode);
   const t = node?.closest(".ui-block-text");
+  if (blocksInView(el, t)) return null; // an editor inside a view has a bar of its own
   const ok = t && el.contains(t) && t.contentEditable === "true" && !sel.isCollapsed && t.contains(sel.focusNode);
   return ok ? t : null;
 }
@@ -1489,7 +1489,7 @@ function blocksMarkdown(list) {
   const emit = (parent, col = null) => {
     let runs = {};
     for (const b of kids.get(parent) || []) {
-      if (col !== null && b.col !== col) continue;
+      if (b.type === "view" || (col !== null && b.col !== col)) continue;
       if (b.type !== "number") runs = {};
       if (b.type === "toggle") {
         pieces.push(["toggle", `<details${b.open ? " open" : ""}>\n<summary>${blocksMdText(b.text)}</summary>`]);
@@ -1518,8 +1518,10 @@ function blocksMarkdown(list) {
 
 function blocksClipCopy(el, ev, cut) {
   if (!el._sel.size || ev.target !== el) return;
-  const list = blocksSelList(el);
-  const roots = new Set(blocksSelRoots(el));
+  const all = blocksSelList(el);
+  const list = all.filter((b) => b.type !== "view");
+  if (!list.length || (cut && list.length < all.length)) return blocksSay(el, UI.t("blocks.view_no_copy")); // a cut would lose it
+  const roots = new Set(blocksSelRoots(el).filter((b) => b.type !== "view"));
   const blocks = list.map((b) => (roots.has(b) ? { ...b, parent: "", col: 0 } : b));
   ev.preventDefault();
   ev.clipboardData.setData("text/plain", blocksMarkdown(list));
@@ -1561,6 +1563,7 @@ function blocksClipRead(el, raw) {
       b.id.length <= 64 &&
       !seen.has(b.id) &&
       BLOCK_LABELS[b.type] &&
+      b.type !== "view" && // only the app makes one
       (b.text || "").length <= p.max_text;
     if (!ok) return null;
     seen.add(b.id);
@@ -1723,6 +1726,7 @@ function blocksBuild(el, b) {
   } else if (b.type === "table") blocksTableBuild(el, root, b, body);
   else if (b.type === "image") blocksImageBuild(el, root, b, body);
   else if (b.type === "synced") blocksSyncedBuild(el, root, body);
+  else if (b.type === "view") blocksViewBuild(el, root, body);
   else if (BLOCKS_POINTING.includes(b.type)) blocksPointBuild(el, root, b, body);
   else if (b.type === "equation") blocksEquationBuild(el, root, b, body);
   else if (b.type !== "columns") {
@@ -1752,10 +1756,12 @@ function blocksLangInput(el, root, b) {
 /** Applies to the DOM of an existing block what changed in the data: task mark, text, toggle, table, image, highlight. */
 function blocksRefresh(el, dom, b) {
   if (b.type === "synced") return blocksSyncedDraw(el, dom, b);
+  if (b.type === "view") return; // what is inside belongs to the app
   const t = dom._text;
   dom.classList.toggle("checked", b.checked);
-  dom.querySelector(".ui-block-check")?.setAttribute("aria-checked", String(b.checked));
-  const lang = dom.querySelector(".ui-block-lang");
+  const own = ":scope > .ui-block-body >"; // not the ones of the blocks inside a toggle
+  dom.querySelector(`${own} .ui-block-check`)?.setAttribute("aria-checked", String(b.checked));
+  const lang = dom.querySelector(`${own} .ui-block-lang`);
   if (lang && lang.value !== b.language) lang.value = b.language;
   if (t && blocksRead(t, b.type) !== b.text) blocksFill(t, b);
   blocksContainerRefresh(dom, b);
@@ -1803,12 +1809,20 @@ function blocksSync(el) {
     else blocksRefresh(el, dom, b);
     keep.set(b.id, dom);
   }
-  for (const [id, dom] of el._doms) if (keep.get(id) !== dom) blocksPdfDispose(dom); // a viewer goes with its block
+  for (const [id, dom] of el._doms) {
+    if (keep.get(id) === dom) continue;
+    blocksPdfDispose(dom); // a viewer goes with its block
+    blocksViewPark(el, dom);
+  }
   el._doms = keep;
   blocksPlaceAll(el, keep);
+  blocksViewPlace(el);
   blocksNumbers(el);
   blocksSelPaint(el);
-  if (own && !el.contains(document.activeElement) && keep.has(own.dataset.id)) blocksFocus(el, own.dataset.id, at);
+  if (!own || el.contains(document.activeElement)) return;
+  // what had the focus moved with its view
+  if (blocksInView(el, active)) active.focus({ preventScroll: true });
+  else if (keep.has(own.dataset.id)) blocksFocus(el, own.dataset.id, at);
 }
 
 /** Focus on block `id`; in a text block, the cursor goes to `offset` (`null` = end). */
@@ -2068,12 +2082,12 @@ function blocksArrow(el, t, b, key) {
   if (!next) return false;
   const r = getSelection().getRangeAt(0).cloneRange();
   r.collapse(true);
-  blocksGoto(el, next.id, up, blocksRect(r, t).left);
+  blocksStepTo(el, next.id, up, blocksRect(r, t).left);
   return true;
 }
 
 // Focus on the neighboring block, on the entry line (the last going up, the first going down) and near column `x`.
-function blocksGoto(el, id, up, x) {
+function blocksStepTo(el, id, up, x) {
   const f = blocksFocusable(el._doms.get(id));
   f.focus();
   if (!f.classList.contains("ui-block-text")) return;
@@ -2972,6 +2986,7 @@ function blocksMediaWire(el) {
   el.addEventListener(
     "paste",
     (ev) => {
+      if (blocksInView(el, ev.target)) return;
       if (blocksImages(el, ev.clipboardData?.files || [], ev.target.closest?.(".ui-block"))) {
         ev.preventDefault();
         ev.stopPropagation();
@@ -2985,7 +3000,7 @@ function blocksMediaWire(el) {
   el.addEventListener("drop", (ev) => {
     if (!ev.dataTransfer?.types.includes("Files")) return;
     ev.preventDefault(); // a file dropped on the page would otherwise open in it
-    blocksImages(el, ev.dataTransfer.files, ev.target.closest?.(".ui-block"));
+    if (!blocksInView(el, ev.target)) blocksImages(el, ev.dataTransfer.files, ev.target.closest?.(".ui-block"));
   });
 }
 
@@ -3029,11 +3044,16 @@ const blocksPlain = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCas
 
 // ---------------------------------------------------------------- what the lists hold
 
-function blocksMenuItems(query) {
+/** The block types, then the app's own entries (`slash=`), that match what follows the "/". */
+function blocksMenuItems(el, query) {
   const q = blocksPlain(query.trim());
-  return BLOCKS_MENU.filter(([type, , , words]) => blocksPlain(`${BLOCK_LABELS[type]} ${words}`).includes(q)).map(
-    ([type, hint, glyph]) => ({ key: type, label: BLOCK_LABELS[type], hint, glyph }),
-  );
+  const types = BLOCKS_MENU.filter(([type, , , words]) =>
+    blocksPlain(`${BLOCK_LABELS[type]} ${words}`).includes(q),
+  ).map(([type, hint, glyph]) => ({ key: type, label: BLOCK_LABELS[type], hint, glyph }));
+  const app = (el._node.p.slash || [])
+    .filter((a) => !a.disabled && blocksPlain(a.text).includes(q))
+    .map((a) => ({ app: a.i, label: a.text, hint: a.shortcut || "", icon: a.icon, glyph: "›" }));
+  return [...types, ...app];
 }
 
 /** The pages (`[[`) or people and items (`@`) that match `query`; the app's own search is trusted as it is. With
@@ -3103,7 +3123,7 @@ function blocksMenuCheck(el, t, b) {
   const items = !hit
     ? []
     : hit.kind === "type"
-      ? blocksMenuItems(hit.query)
+      ? blocksMenuItems(el, hit.query)
       : blocksPickItems(el._node.p, hit.kind, hit.query);
   if (!items.length) return blocksMenuClose(el, !!hit);
   if (!el._panel) {
@@ -3186,7 +3206,10 @@ function blocksMenuPick(el, item) {
   }
   const [, tail] = blocksSplit(m.t, b.type); // what comes after the cursor stays in the block; the "/search" goes away
   blocksMenuClose(el);
-  blocksRetype(el, b, item.key, tail);
+  if (item.app === undefined) return blocksRetype(el, b, item.key, tail);
+  blocksRetype(el, b, b.type, tail); // the "/search" goes away; the app decides what the block becomes
+  const tell = () => UI.emit(el._node.id, "slash", [b.id, item.app]);
+  el._out = (el._out || Promise.resolve()).then(tell).catch(() => {}); // after the change: Python has the clean text
 }
 
 function blocksMenuClose(el, searching = false) {
@@ -3280,6 +3303,7 @@ const BLOCK_LABELS = UI.tmap({
   bookmark: "blocks.type.bookmark",
   equation: "blocks.type.equation",
   synced: "blocks.type.synced",
+  view: "blocks.type.view",
 });
 const BLOCK_LISTS = ["bullet", "number", "todo"];
 const BLOCKS_CONTAINERS = ["toggle", "columns"];
@@ -3340,7 +3364,8 @@ const BLOCKS_OWN = {
   image: ["bookmark"],
   ref: ["synced"],
 };
-const BLOCKS_ATOMS = ["image", "file", "pdf", "audio", "video", "bookmark", "synced"]; // blocks the cursor cannot type in
+// blocks the cursor cannot type in
+const BLOCKS_ATOMS = ["image", "file", "pdf", "audio", "video", "bookmark", "synced", "view"];
 const BLOCKS_DEFAULT = {
   checked: false,
   language: "",
@@ -3499,10 +3524,12 @@ function blocksSelDelete(el) {
 }
 
 function blocksSelDuplicate(el) {
-  const list = blocksSelList(el);
-  if (!list.length || blocksFull(el, list.length)) return;
+  const all = blocksSelList(el);
+  const list = all.filter((b) => b.type !== "view"); // a view has one component: it is not copied
+  if (!list.length) return blocksSay(el, UI.t("blocks.view_no_copy"));
+  if (blocksFull(el, list.length)) return;
   const { made, roots } = blocksClone(el, list, null);
-  const last = Math.max(...list.map((b) => blocksFind(el, b.id)));
+  const last = Math.max(...all.map((b) => blocksFind(el, b.id)));
   el._blocks.splice(last + 1, 0, ...made);
   blocksSync(el);
   blocksSelSet(
@@ -3739,7 +3766,7 @@ function blocksPreviewWire(el) {
     clearTimeout(timer);
     timer = setTimeout(fn, ms);
   };
-  const pageLink = (node) => node?.closest?.("a[data-page]");
+  const pageLink = (node) => (blocksInView(el, node) ? null : node?.closest?.("a[data-page]"));
   const near = (node) => pageLink(node) || (node && panel.contains(node));
   el.addEventListener("mouseover", (ev) => {
     const a = pageLink(ev.target);
@@ -3940,6 +3967,7 @@ function blocksSelEdit(el) {
 function blocksSelMouse(el, ev) {
   if (ev.button !== 0 || el._node.p.readonly || ev.target.closest?.(".ui-blocks-menu,.ui-blocks-bar,.ui-block-actions"))
     return;
+  if (blocksInView(el, ev.target)) return;
   const dom = ev.target.closest?.(".ui-block");
   if (dom && !ev.target.closest(".ui-block-add,.ui-block-grip")) {
     const typing = document.activeElement?.closest?.(".ui-block");
@@ -4047,7 +4075,7 @@ function blocksSelWire(el) {
   el.addEventListener("keydown", (ev) => blocksSelKey(el, ev));
   el.addEventListener("focusout", (ev) => !el.contains(ev.relatedTarget) && blocksActionsClose(el));
   el.addEventListener("contextmenu", (ev) => {
-    if (!el._sel.size) return;
+    if (!el._sel.size || blocksInView(el, ev.target)) return;
     ev.preventDefault();
     blocksActionsOpen(el);
   });
@@ -4074,13 +4102,15 @@ UI.blocksSelect = {
 // toggles; adding, removing and moving blocks happens at the source. A source from another document (`sources`) is
 // held here and its edits go to the `source` event. Python checks everything again (`components/blocks/wire.py`).
 
-/** The source blocks of `ref` (the top block, then what is inside it), or `null` when the source is gone. */
+/** The source blocks of `ref` (the top block, then what is inside it), or `null` when the source is gone. A view block
+ * holds one component, at the source: the copy leaves it out. */
 function blocksSyncedBlocks(el, ref) {
+  let blocks = el._sources.get(ref)?.blocks;
   if (blocksFind(el, ref) >= 0) {
     const ids = new Set([ref, ...blocksSubtree(el, ref)]);
-    return el._blocks.filter((b) => ids.has(b.id));
+    blocks = el._blocks.filter((b) => ids.has(b.id));
   }
-  return el._sources.get(ref)?.blocks || null;
+  return blocks?.filter((b) => b.type !== "view") || null;
 }
 
 /** `{ id: [block, ...] }` from Python as `{ blocks, base }` by id; `base` is what Python holds. */
@@ -4382,7 +4412,7 @@ function blocksCellKey(el, root, cell, ev) {
   const next = blocksNeighbor(el, b.id, to[0] < 0 ? -1 : 1);
   if (!next) return;
   ev.preventDefault();
-  blocksGoto(el, next.id, to[0] < 0, cell.getBoundingClientRect().left);
+  blocksStepTo(el, next.id, to[0] < 0, cell.getBoundingClientRect().left);
 }
 
 // used by blocks.js: Biome looks at one file at a time and would flag them as unused
@@ -4521,15 +4551,13 @@ function blocksContainerRefresh(dom, b) {
 
 /** The blocks of one box, in order, with the leftovers removed; the box's own last button stays last. */
 function blocksPlaceIn(box, doms) {
+  const keep = new Set(doms);
+  // what left goes first: then the blocks after it stay in place, with their focus and what a view holds
+  for (const node of [...box.childNodes]) if (node !== box._end && !keep.has(node)) node.remove();
   let ref = box.firstChild;
   for (const dom of doms) {
     if (dom === ref) ref = ref.nextSibling;
     else box.insertBefore(dom, ref);
-  }
-  while (ref && ref !== box._end) {
-    const next = ref.nextSibling;
-    ref.remove();
-    ref = next;
   }
 }
 
@@ -4661,6 +4689,58 @@ UI.blocksTree = {
   blocksDrag,
 };
 
+// ---- src/kinds/blocks/view.js
+// BlockEditor, view blocks: a component of the app between the text blocks. The children Python sends are the
+// components; the `data-key` of each one is the id of the `view` block it belongs to. A child is always in the page: in
+// the holder of its block, or in the hidden `el._park` while that block is not drawn (focus on another block, or gone
+// from the document until Python takes the child away). Events inside a child are its own: `blocksInView` tells them.
+
+function blocksViewBuild(el, root, body) {
+  const holder = UI.h("div", "ui-block-view");
+  holder.tabIndex = 0;
+  holder.setAttribute("role", "group");
+  holder.setAttribute("aria-label", UI.t("blocks.view_label"));
+  if (!el._node.p.readonly) holder.addEventListener("keydown", (ev) => blocksPointKey(el, root, ev));
+  root._view = root._focus = holder;
+  body.append(holder);
+}
+
+/** What the core sees as the parent of the children (it builds, inserts, orders and carries them over a rebuild through
+ * it). The key says where a child goes, so the position the core asks for is not needed. */
+function blocksViewSlot(el) {
+  const place = (child) => {
+    const home = el._doms.get(child.dataset.key)?._view || el._park;
+    if (child.parentElement !== home) home.append(child);
+  };
+  return {
+    get children() {
+      const holders = [...el._doms.values()].map((dom) => dom._view).filter(Boolean);
+      return [el._park, ...holders].flatMap((box) => [...box.children]);
+    },
+    append: place,
+    insertBefore: place,
+  };
+}
+
+/** The block leaves the page: its child waits in the park. */
+function blocksViewPark(el, dom) {
+  if (dom._view) el._park.append(...dom._view.children);
+}
+
+/** After a draw: the children that wait go to their blocks, if these are drawn now. */
+function blocksViewPlace(el) {
+  if (el._park) for (const child of [...el._park.children]) el._slot.append(child); // a synced copy has no park
+}
+
+/** Is `target` inside a component a view block of this editor holds? Then the event is not the editor's. */
+function blocksInView(el, target) {
+  const holder = target?.parentElement?.closest(".ui-block-view");
+  return !!holder && el.contains(holder);
+}
+
+// used by other files: Biome looks at one file at a time and would flag them as unused
+UI.blocksView = { blocksViewBuild, blocksViewSlot, blocksViewPark, blocksViewPlace, blocksInView };
+
 // ---- src/kinds/blocks/wire.js
 // BlockEditor, the change as it travels. Python holds a copy of the document (`el._base`, the last list it sent or
 // echoed). The page sends the ids in order (`null` when the sequence did not change) and, for each block, all of it when
@@ -4719,12 +4799,12 @@ UI.blocksWire = { blocksBaseOf, blocksDeltaOf, blocksEmit };
 // BlockEditor: block text editor. Each block is a `contenteditable`; the text goes to Python and back as
 // line markdown (bold, italic, strike, code, link, colour, page link, mention), never HTML. Other files: the marks and
 // cursor (inline.js), the lists at the caret (menu.js), the format bar (bar.js), toggle and columns (tree.js),
-// table (table.js), image (media.js), the block list (model.js), drawing (draw.js) and typing (edit.js).
+// table (table.js), image (media.js), the app's own components (view.js), the block list (model.js), drawing (draw.js)
+// and typing (edit.js).
 
 // ---------------------------------------------------------------- the component
 
 UI.kind("block_editor", {
-  leaf: true,
   create(node) {
     const el = UI.h("div", "ui-blocks");
     const list = UI.h("div", "ui-blocks-list");
@@ -4736,9 +4816,13 @@ UI.kind("block_editor", {
     const tail = UI.h("div", "ui-blocks-tail");
     const live = UI.h("div", "ui-blocks-live");
     live.setAttribute("aria-live", "polite");
-    el.append(crumbs, list, tail, live);
+    const park = UI.h("div");
+    park.hidden = true;
+    el.append(crumbs, list, tail, live, park);
     Object.assign(el, {
       _list: list,
+      _park: park,
+      _slot: blocksViewSlot(el),
       _crumbs: crumbs,
       _root: node.p.root || "",
       _live: live,
@@ -4781,6 +4865,7 @@ UI.kind("block_editor", {
   removed(el) {
     document.removeEventListener("selectionchange", el._onSel);
     if (el._timer) blocksCommit(el, true); // the last change is not lost when the node leaves
+    el._node.p.blocks = el._blocks; // Python sends no echo for typing: a rebuild draws what the page holds
   },
   update(el, prop, value) {
     if (prop === "pages" || prop === "mentions") {
@@ -4825,7 +4910,7 @@ UI.kind("block_editor", {
 
 /** A page link was clicked (or Enter, or Ctrl+Enter in the text): Python opens it if the document links to it. */
 function blocksOpenPage(el, link) {
-  if (link && el._node.p.opens_pages) UI.emit(el._node.id, "open_page", link.dataset.page);
+  if (link && el._node.p.opens_pages && !blocksInView(el, link)) UI.emit(el._node.id, "open_page", link.dataset.page);
 }
 
 function blocksTailClick(el) {

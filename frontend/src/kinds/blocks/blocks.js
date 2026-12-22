@@ -1,12 +1,12 @@
 // BlockEditor: block text editor. Each block is a `contenteditable`; the text goes to Python and back as
 // line markdown (bold, italic, strike, code, link, colour, page link, mention), never HTML. Other files: the marks and
 // cursor (inline.js), the lists at the caret (menu.js), the format bar (bar.js), toggle and columns (tree.js),
-// table (table.js), image (media.js), the block list (model.js), drawing (draw.js) and typing (edit.js).
+// table (table.js), image (media.js), the app's own components (view.js), the block list (model.js), drawing (draw.js)
+// and typing (edit.js).
 
 // ---------------------------------------------------------------- the component
 
 UI.kind("block_editor", {
-  leaf: true,
   create(node) {
     const el = UI.h("div", "ui-blocks");
     const list = UI.h("div", "ui-blocks-list");
@@ -18,9 +18,13 @@ UI.kind("block_editor", {
     const tail = UI.h("div", "ui-blocks-tail");
     const live = UI.h("div", "ui-blocks-live");
     live.setAttribute("aria-live", "polite");
-    el.append(crumbs, list, tail, live);
+    const park = UI.h("div");
+    park.hidden = true;
+    el.append(crumbs, list, tail, live, park);
     Object.assign(el, {
       _list: list,
+      _park: park,
+      _slot: blocksViewSlot(el),
       _crumbs: crumbs,
       _root: node.p.root || "",
       _live: live,
@@ -63,6 +67,7 @@ UI.kind("block_editor", {
   removed(el) {
     document.removeEventListener("selectionchange", el._onSel);
     if (el._timer) blocksCommit(el, true); // the last change is not lost when the node leaves
+    el._node.p.blocks = el._blocks; // Python sends no echo for typing: a rebuild draws what the page holds
   },
   update(el, prop, value) {
     if (prop === "pages" || prop === "mentions") {
@@ -107,7 +112,7 @@ UI.kind("block_editor", {
 
 /** A page link was clicked (or Enter, or Ctrl+Enter in the text): Python opens it if the document links to it. */
 function blocksOpenPage(el, link) {
-  if (link && el._node.p.opens_pages) UI.emit(el._node.id, "open_page", link.dataset.page);
+  if (link && el._node.p.opens_pages && !blocksInView(el, link)) UI.emit(el._node.id, "open_page", link.dataset.page);
 }
 
 function blocksTailClick(el) {

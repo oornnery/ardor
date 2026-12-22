@@ -5,8 +5,8 @@ table (a table without a header gets an empty header row), an image is `![captio
 mentions `@name`. Columns are `<!-- columns -->`, `<!-- column -->` between the columns and `<!-- /columns -->`:
 comments that markdown shows as nothing and `markdown_to_blocks` reads back. A synced block is written as its source
 content (once at each place, nothing marks it) and reads back as plain blocks. File, audio, video and bookmark blocks
-are links, an equation is `$$ tex $$` (only the equation comes back as a block). Text colours and image widths are
-lost.
+are links, an equation is `$$ tex $$` (only the equation comes back as a block). A view block writes nothing. Text
+colours and image widths are lost.
 """
 
 from __future__ import annotations
@@ -87,7 +87,7 @@ def _emit(
         if col is not None and item.col != col:
             continue
         b = held.get(item.ref) if item.type == "synced" else item  # a synced block gives way to its source
-        if b is None:
+        if b is None or b.type == "view":
             continue
         if b.type != "number":
             runs = {}

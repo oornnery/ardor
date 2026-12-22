@@ -128,6 +128,7 @@ function blocksMediaWire(el) {
   el.addEventListener(
     "paste",
     (ev) => {
+      if (blocksInView(el, ev.target)) return;
       if (blocksImages(el, ev.clipboardData?.files || [], ev.target.closest?.(".ui-block"))) {
         ev.preventDefault();
         ev.stopPropagation();
@@ -141,7 +142,7 @@ function blocksMediaWire(el) {
   el.addEventListener("drop", (ev) => {
     if (!ev.dataTransfer?.types.includes("Files")) return;
     ev.preventDefault(); // a file dropped on the page would otherwise open in it
-    blocksImages(el, ev.dataTransfer.files, ev.target.closest?.(".ui-block"));
+    if (!blocksInView(el, ev.target)) blocksImages(el, ev.dataTransfer.files, ev.target.closest?.(".ui-block"));
   });
 }
 

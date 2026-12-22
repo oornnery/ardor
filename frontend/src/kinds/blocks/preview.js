@@ -35,7 +35,7 @@ function blocksPreviewWire(el) {
     clearTimeout(timer);
     timer = setTimeout(fn, ms);
   };
-  const pageLink = (node) => node?.closest?.("a[data-page]");
+  const pageLink = (node) => (blocksInView(el, node) ? null : node?.closest?.("a[data-page]"));
   const near = (node) => pageLink(node) || (node && panel.contains(node));
   el.addEventListener("mouseover", (ev) => {
     const a = pageLink(ev.target);

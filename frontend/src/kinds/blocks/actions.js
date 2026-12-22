@@ -19,12 +19,11 @@ const BLOCKS_ACTION_TONES = [
 function blocksActionItems(el) {
   const list = blocksSelList(el);
   const turn = list.some((b) => BLOCKS_TURN.includes(b.type));
-  const items = [
-    [BLOCKS_GROUP_BLOCK, UI.t("blocks.duplicate"), "⧉", "Ctrl+D", () => blocksSelDuplicate(el)],
-    [BLOCKS_GROUP_BLOCK, UI.t("blocks.delete"), "×", "Del", () => blocksSelDelete(el)],
-  ];
+  const items = [[BLOCKS_GROUP_BLOCK, UI.t("blocks.delete"), "×", "Del", () => blocksSelDelete(el)]];
+  if (list.some((b) => b.type !== "view"))
+    items.unshift([BLOCKS_GROUP_BLOCK, UI.t("blocks.duplicate"), "⧉", "Ctrl+D", () => blocksSelDuplicate(el)]);
   const [only, ...more] = blocksSelRoots(el);
-  if (only && !more.length && only.type !== "synced")
+  if (only && !more.length && only.type !== "synced" && only.type !== "view")
     items.splice(1, 0, [BLOCKS_GROUP_BLOCK, UI.t("blocks.copy_sync"), "⇄", "", () => blocksSyncedMake(el, only)]);
   if (only && !more.length && BLOCKS_CONTAINERS.includes(only.type))
     items.splice(1, 0, [BLOCKS_GROUP_BLOCK, UI.t("blocks.focus"), "⌖", "", () => blocksSetRoot(el, only.id)]);

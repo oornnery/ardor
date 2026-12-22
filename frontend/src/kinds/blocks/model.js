@@ -26,6 +26,7 @@ const BLOCK_LABELS = UI.tmap({
   bookmark: "blocks.type.bookmark",
   equation: "blocks.type.equation",
   synced: "blocks.type.synced",
+  view: "blocks.type.view",
 });
 const BLOCK_LISTS = ["bullet", "number", "todo"];
 const BLOCKS_CONTAINERS = ["toggle", "columns"];
@@ -86,7 +87,8 @@ const BLOCKS_OWN = {
   image: ["bookmark"],
   ref: ["synced"],
 };
-const BLOCKS_ATOMS = ["image", "file", "pdf", "audio", "video", "bookmark", "synced"]; // blocks the cursor cannot type in
+// blocks the cursor cannot type in
+const BLOCKS_ATOMS = ["image", "file", "pdf", "audio", "video", "bookmark", "synced", "view"];
 const BLOCKS_DEFAULT = {
   checked: false,
   language: "",

@@ -106,6 +106,7 @@ function blocksBuild(el, b) {
   } else if (b.type === "table") blocksTableBuild(el, root, b, body);
   else if (b.type === "image") blocksImageBuild(el, root, b, body);
   else if (b.type === "synced") blocksSyncedBuild(el, root, body);
+  else if (b.type === "view") blocksViewBuild(el, root, body);
   else if (BLOCKS_POINTING.includes(b.type)) blocksPointBuild(el, root, b, body);
   else if (b.type === "equation") blocksEquationBuild(el, root, b, body);
   else if (b.type !== "columns") {
@@ -135,10 +136,12 @@ function blocksLangInput(el, root, b) {
 /** Applies to the DOM of an existing block what changed in the data: task mark, text, toggle, table, image, highlight. */
 function blocksRefresh(el, dom, b) {
   if (b.type === "synced") return blocksSyncedDraw(el, dom, b);
+  if (b.type === "view") return; // what is inside belongs to the app
   const t = dom._text;
   dom.classList.toggle("checked", b.checked);
-  dom.querySelector(".ui-block-check")?.setAttribute("aria-checked", String(b.checked));
-  const lang = dom.querySelector(".ui-block-lang");
+  const own = ":scope > .ui-block-body >"; // not the ones of the blocks inside a toggle
+  dom.querySelector(`${own} .ui-block-check`)?.setAttribute("aria-checked", String(b.checked));
+  const lang = dom.querySelector(`${own} .ui-block-lang`);
   if (lang && lang.value !== b.language) lang.value = b.language;
   if (t && blocksRead(t, b.type) !== b.text) blocksFill(t, b);
   blocksContainerRefresh(dom, b);
@@ -186,12 +189,20 @@ function blocksSync(el) {
     else blocksRefresh(el, dom, b);
     keep.set(b.id, dom);
   }
-  for (const [id, dom] of el._doms) if (keep.get(id) !== dom) blocksPdfDispose(dom); // a viewer goes with its block
+  for (const [id, dom] of el._doms) {
+    if (keep.get(id) === dom) continue;
+    blocksPdfDispose(dom); // a viewer goes with its block
+    blocksViewPark(el, dom);
+  }
   el._doms = keep;
   blocksPlaceAll(el, keep);
+  blocksViewPlace(el);
   blocksNumbers(el);
   blocksSelPaint(el);
-  if (own && !el.contains(document.activeElement) && keep.has(own.dataset.id)) blocksFocus(el, own.dataset.id, at);
+  if (!own || el.contains(document.activeElement)) return;
+  // what had the focus moved with its view
+  if (blocksInView(el, active)) active.focus({ preventScroll: true });
+  else if (keep.has(own.dataset.id)) blocksFocus(el, own.dataset.id, at);
 }
 
 /** Focus on block `id`; in a text block, the cursor goes to `offset` (`null` = end). */

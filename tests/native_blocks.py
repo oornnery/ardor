@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import os
 import sys
+import time
 import traceback
 from collections.abc import Callable
 from typing import Any
@@ -22,8 +23,10 @@ from ardor import (
     BlockEditor,
     Button,
     Field,
+    Input,
     MarkdownEditor,
     MenuItem,
+    Row,
     State,
     Text,
     block_goto,
@@ -128,6 +131,7 @@ RICH = (
     Block("n1", "number", "one"),
     Block("n2", "number", "two"),
     Block("n3", "number", "nested", indent=1),
+    Block("vw", "view"),
     Block("n4", "number", "three"),
     Block("b1", "bullet", "dot"),
     Block("t1", "todo", "open"),
@@ -218,10 +222,20 @@ class Acts(Doc):
     def act(self, block_id: str, key: object) -> None:
         self.seen = f"{block_id} {key}"
 
+    def slashed(self, block_id: str, key: object) -> None:
+        text = next(b.text for b in self.doc if b.id == block_id)
+        self.seen = f"slash {block_id} {key} [{text}]"
+
 
 def acts_view(s: Acts):
     yield BlockEditor(
-        s.doc, on_change=Acts.edited, actions=[MenuItem("Open as page", key="open")], on_action=Acts.act, key="ed"
+        s.doc,
+        on_change=Acts.edited,
+        actions=[MenuItem("Open as page", key="open")],
+        on_action=Acts.act,
+        slash=[MenuItem("Insert chart", key="chart")],
+        on_slash=Acts.slashed,
+        key="ed",
     )
     yield Text(s.seen, key="seen")
 
@@ -261,6 +275,48 @@ def picks_view(s: Picks):
 
 def picks_app() -> App[Any]:
     return App(Picks(), picks_view)
+
+
+class Embed(State):
+    doc: tuple[Block, ...] = (
+        Block("a", "paragraph", "before"),
+        Block("form", "view"),
+        Block("b", "paragraph", "after"),
+        Block("t", "toggle", "More", open=True),
+        Block("chart", "view", parent="t"),
+        Block("s", "synced", ref="t"),
+        Block("u", "toggle", "Other"),
+    )
+    note: Field = Field("")
+    hits: int = 0
+    turn: int = 0
+
+    def got(self, blocks: tuple[Block, ...]) -> None:
+        self.doc = blocks
+
+    def hit(self) -> None:
+        self.hits += 1
+
+    def next_turn(self) -> None:
+        self.turn += 1
+
+
+def embed_view(s: Embed):
+    views = {
+        "form": lambda: Row(
+            Button(f"Hit {s.hits}", on_click=Embed.hit, key="hit"), Input(s.note, key="note"), key="form"
+        ),
+        "chart": lambda: Text(f"chart {s.hits}", key="chart"),
+    }
+    children = [views[b.id]() for b in s.doc if b.type == "view"]
+    yield BlockEditor(s.doc, *children, on_change=Embed.got, placeholder=f"Write {s.turn}", key="ed")
+    yield Button("Turn", on_click=Embed.next_turn, key="turn")
+    yield Text(s.note.value, key="said")
+    yield Text(",".join(f"{b.id}:{b.parent}" for b in s.doc), key="ids")
+
+
+def embed_app() -> App[Any]:
+    return App(Embed(), embed_view)
 
 
 class Big(State):
@@ -520,6 +576,43 @@ def app_menu_entry(page: Page) -> dict[str, Any]:
     return {}
 
 
+def arrow_keeps_the_column(page: Page) -> dict[str, Any]:
+    """ArrowDown at the end of a block lands in the next one near the same column, not at its start."""
+    page.js(HELPERS)
+    page.js("const t = txt('e'); t.focus(); getSelection().collapse(t.firstChild, 4); key(t, 'ArrowDown'); true")
+    page.until("document.activeElement === txt('f')", timeout=5)
+    assert page.js("getSelection().anchorOffset") > 0
+    return {}
+
+
+def rebuild_keeps_typed_text(page: Page) -> dict[str, Any]:
+    """Text typed and already taken by Python stays when a prop the editor cannot update rebuilds it."""
+    page.js(HELPERS)
+    page.js("""const t = txt('a'); t.focus(); t.textContent = 'before!';
+      t.dispatchEvent(new Event('input', {bubbles: true})); true""")
+    page.until("!ed()._timer", timeout=5)
+    time.sleep(0.5)  # the change reaches Python, which sends no echo for typing
+    page.js("window.old = ed(); document.querySelector('[data-key=turn]').click(); true")
+    page.until("ed() !== old", timeout=5)
+    assert page.js("txt('a').textContent") == "before!"
+    return {}
+
+
+def app_slash_entry(page: Page) -> dict[str, Any]:
+    """The app's own entry sits after the block types in the "/" list; picking it clears the search and tells Python,
+    which by then holds the clean text."""
+    page.js(HELPERS)
+    page.js("""const t = txt('a'); t.focus(); t.textContent = '/chart';
+      getSelection().collapse(t.firstChild, 6); t.dispatchEvent(new Event('input', {bubbles: true})); true""")
+    page.until("document.querySelector('.ui-blocks-menu:popover-open .ui-menu-item')", timeout=5)
+    labels = page.js("[...document.querySelectorAll('.ui-blocks-menu .ui-menu-text')].map((e) => e.textContent)")
+    assert labels == ["Insert chart"], labels
+    page.js("document.querySelector('.ui-blocks-menu .ui-menu-item').click(); true")
+    page.until("document.querySelector('[data-key=seen]').textContent === 'slash a chart []'", timeout=5)
+    assert page.js("txt('a').textContent") == ""
+    return {}
+
+
 def goto_a_block(page: Page) -> dict[str, Any]:
     """`block_goto` opens the toggle above the block, scrolls to it and puts the cursor in it."""
     page.js(HELPERS)
@@ -563,6 +656,89 @@ def typing_in_a_big_document(page: Page) -> dict[str, Any]:
     return {"event_bytes": sent[0][1], "events": len(sent), "typed_to_python_ms": round(ms)}
 
 
+EMBED = """
+window.at = (id) => document.querySelector(`.ui-block[data-id="${id}"] > .ui-block-body > .ui-block-view`);
+window.box = () => at('form').querySelector('[data-key=note]');
+window.field = () => box().matches('input') ? box() : box().querySelector('input');
+window.held = () => at('form')?.querySelector('[data-key=hit]')?.textContent.trim();
+window.said = (k) => document.querySelector(`[data-key=${k}]`).textContent;
+true
+"""
+
+
+def embedded_view(page: Page) -> dict[str, Any]:
+    """A component in a `view` block works as anywhere else, and it stays through redraws, rebuilds and moves."""
+    page.js(HELPERS)
+    page.js(MOUSE)
+    page.js(EMBED)
+    start = "a:,form:,b:,t:,chart:t,s:,u:"
+    assert page.js("held()") == "Hit 0"
+    assert page.js("at('chart').textContent") == "chart 0"
+    assert page.js("document.querySelectorAll('[data-key=chart]').length") == 1  # the synced copy has none
+    # a click runs the handler and the child is drawn again in its place
+    page.js("at('form').querySelector('[data-key=hit]').click(); true")
+    page.until("held() === 'Hit 1' && at('chart').textContent === 'chart 1'")
+    # typing reaches the state; keys and the mouse inside the view are not the editor's
+    page.js("""field().focus(); field().value = '/hello'; field().dispatchEvent(new Event('input', {bubbles: true}));
+      for (const k of ['Enter', 'ArrowDown', 'ArrowUp', 'Delete', 'Backspace', 'Escape']) key(field(), k);
+      for (const k of ['a', 'b']) key(field(), k, {ctrlKey: true});
+      key(field(), 'ArrowDown', {shiftKey: true});
+      const r = field().getBoundingClientRect(); mouse(field(), 'mousedown', r.left + 5, r.top + 5, {shiftKey: true});
+      mouse(field(), 'mousedown', r.left + 5, r.top + 5, {ctrlKey: true});
+      mouse(document, 'mousemove', r.left + 90, r.top + 90); mouse(document, 'mouseup', r.left + 90, r.top + 90);
+      field().select(); true""")
+    page.until("said('said') === '/hello'")
+    assert page.js("document.activeElement === field()")
+    assert page.js("picked()") == []
+    assert page.js("document.querySelectorAll('.ui-blocks-menu:popover-open, .ui-blocks-bar:popover-open').length") == 0
+    assert page.js("said('ids')") == start
+    # the editor is built again: the same child goes to the new block
+    page.js("field().focus(); window.old = ed(); document.querySelector('[data-key=turn]').click(); true")
+    page.until("ed() !== old && held() === 'Hit 1' && at('chart').textContent === 'chart 1'")
+    assert page.js("field().value") == "/hello"
+    # the keyboard moves it up, the handle drags it past the toggle, Tab puts it inside
+    page.js("grip('form').focus(); key(grip('form'), 'ArrowUp'); true")
+    page.until("said('ids').startsWith('form:,a:') && held() === 'Hit 1'")
+    page.js("""const rect = (id) => grip(id).parentElement.getBoundingClientRect();
+      const center = (id) => rect(id).top + rect(id).height / 2;
+      const y = 5 + center('t') - center('form') + 6; pointer(grip('form'), 'pointerdown', 5, 5);
+      pointer(document, 'pointermove', 5, y); pointer(document, 'pointerup', 5, y); true""")
+    page.until("ids().slice(0, 5).join() === 'a,b,t,chart,form' && held() === 'Hit 1'")
+    page.js("blocksSelPick(ed(), 'form'); key(ed(), 'Tab'); true")
+    page.until("said('ids').includes('form:t') && held() === 'Hit 1'")
+    # a closed toggle keeps them, and they still follow the state
+    page.js(
+        "document.querySelector('[data-id=t] .ui-block-chev').click(); at('form').querySelector('button').click(); true"
+    )
+    page.js("document.querySelector('[data-id=t] .ui-block-chev').click(); true")
+    page.until("held() === 'Hit 2' && at('chart').textContent === 'chart 2'")
+    # the focus on another block hides them; the way back shows them, as Python has them now
+    page.js("pick('u'); click(grip('u')); menu('Focus'); true")
+    page.until("ids()[0] === 'u' && !at('form')")
+    page.js("document.querySelector('[data-key=hit]').click(); true")
+    page.until("document.querySelector('[data-key=hit]').textContent.trim() === 'Hit 3'")
+    page.js("document.querySelector('.ui-blocks-crumb').click(); true")
+    page.until("at('form') && held() === 'Hit 3' && at('chart').textContent === 'chart 3'")
+    # it is never copied, and the handle deletes it
+    page.js("key(ed(), 'Escape'); click(grip('form')); true")
+    labels = page.js("[...document.querySelectorAll('.ui-block-actions .ui-menu-text')].map((e) => e.textContent)")
+    assert "Delete" in labels, labels
+    assert not {"Duplicate", "Copy and sync"} & set(labels), labels
+    before = page.js("ids().length")
+    page.js("key(ed(), 'd', {ctrlKey: true}); true")
+    assert page.js("ids().length") == before
+    assert page.js("clip('copy').types.length") == 0
+    page.js("clip('cut'); true")
+    pasted = json.dumps({"v": 1, "blocks": [{"id": "x", "type": "view"}]})
+    page.js("paste(ed(), {'application/x-ardor-blocks': " + json.dumps(pasted) + "}); true")
+    assert page.js("ids().length") == before
+    assert not page.js("BLOCKS_MENU.some(([type]) => type === 'view') || BLOCKS_TURN.includes('view')")
+    page.js("click(grip('form')); menu('Delete'); true")
+    page.until("!said('ids').includes('form') && !document.querySelector('[data-key=hit]')")
+    assert page.js("at('chart').textContent") == "chart 3"
+    return {"ids": page.js("said('ids')")}
+
+
 SCENARIOS: dict[str, Callable[[Page], dict[str, Any]]] = {
     "ctrl-k": ctrl_k_stays_in_the_editor,
     "app-key-wins": app_key_wins_in_the_editor,
@@ -576,8 +752,12 @@ SCENARIOS: dict[str, Callable[[Page], dict[str, Any]]] = {
     "group-move": group_move,
     "mouse-and-menu": mouse_and_menu,
     "app-menu-entry": app_menu_entry,
+    "app-slash-entry": app_slash_entry,
+    "arrow-keeps-the-column": arrow_keeps_the_column,
+    "rebuild-keeps-typed-text": rebuild_keeps_typed_text,
     "goto-a-block": goto_a_block,
     "page-list-hides-ids": page_list_hides_ids,
+    "embedded-view": embedded_view,
 }
 
 
@@ -601,9 +781,12 @@ def run_scenario(name: str) -> dict[str, Any]:
         "focus-on-a-block": focus_app,
         "new-types": files_app,
         "app-menu-entry": acts_app,
+        "app-slash-entry": acts_app,
         "goto-a-block": goto_app,
         "page-list-hides-ids": picks_app,
         "typing-in-a-big-document": big_app,
+        "embedded-view": embed_app,
+        "rebuild-keeps-typed-text": embed_app,
     }
     run_native(apps.get(name, app)(), driver=drive, headless=not os.environ.get("ARDOR_SHOW"))
     return result

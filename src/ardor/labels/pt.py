@@ -126,6 +126,9 @@ PT: dict[str, Label] = {
     "blocks.type.todo": "Tarefa",
     "blocks.type.toggle": "Bloco recolhível",
     "blocks.type.video": "Vídeo",
+    "blocks.type.view": "Visualização",
+    "blocks.view_label": "Visualização incorporada (Delete a remove)",
+    "blocks.view_no_copy": "Uma visualização incorporada não pode ser copiada.",
     "blocks.what_file": "arquivo",
     "blocks.what_link": "link",
     # ---- board

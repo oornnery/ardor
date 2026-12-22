@@ -38,6 +38,7 @@ type BlockType = Literal[
     "bookmark",
     "equation",
     "synced",
+    "view",
 ]
 
 BLOCK_TYPES = (
@@ -63,6 +64,7 @@ BLOCK_TYPES = (
     "bookmark",
     "equation",
     "synced",
+    "view",
 )
 MEDIA = ("image", "file", "audio", "video", "pdf", "bookmark")  # blocks that point at something through `src`
 LISTS = ("bullet", "number", "todo")
@@ -75,6 +77,7 @@ NO_TEXT = (
     "file",
     "pdf",
     "synced",
+    "view",
 )  # blocks that have no `text` (a file shows its `name`)
 MAX_BLOCKS = 2_000  # blocks per document
 MAX_TEXT = 20_000  # characters per block
@@ -111,6 +114,8 @@ class Block:
     cannot point at itself, at one of its ancestors or at another synced block, and a source holds no synced block.
     `bookmark` is a link card: `src` (an http or https address), `name` as its title, `description` and `image`
     (a preview picture); the app fills them, the library never fetches the network. `equation` keeps TeX in `text`.
+    `view` is the place of a component of the app: the child of the `BlockEditor` whose `key=` is the id of the block.
+    It has no other field, and only Python makes one.
     """
 
     id: str
@@ -267,6 +272,8 @@ def _check_synced(by_id: dict[str, Block]) -> None:
         target = by_id.get(b.ref) if b.type == "synced" else None
         if target is None:
             continue
+        if target.type == "view":
+            raise ValueError("a synced block cannot point at a view")
         node = b
         while node.parent:
             node = by_id[node.parent]

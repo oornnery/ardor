@@ -99,6 +99,9 @@ def test_save_file_becomes_a_download_with_the_suggested_name_and_is_served_once
         assert response.headers["Content-Disposition"].startswith("attachment")
         assert server.get(url).status == 404  # one time only
         assert server.transport.saves is not None
+        deadline = time.monotonic() + 3  # the HTTP thread removes the file after the body is already here
+        while any(server.transport.saves.iterdir()) and time.monotonic() < deadline:
+            time.sleep(0.01)
         assert not any(server.transport.saves.iterdir())
     finally:
         server.close()

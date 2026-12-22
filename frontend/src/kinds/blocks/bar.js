@@ -70,6 +70,7 @@ function blocksBarText(el) {
   const sel = getSelection();
   const node = sel.anchorNode && blocksElement(sel.anchorNode);
   const t = node?.closest(".ui-block-text");
+  if (blocksInView(el, t)) return null; // an editor inside a view has a bar of its own
   const ok = t && el.contains(t) && t.contentEditable === "true" && !sel.isCollapsed && t.contains(sel.focusNode);
   return ok ? t : null;
 }
