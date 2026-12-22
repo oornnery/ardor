@@ -211,6 +211,12 @@ class Session(Calls, Async, Render, Tasks):
                 future.set_exception(exc)
             else:
                 future.set_result(result)
+            finally:
+                self.jobs.task_done()  # `idle()` counts a job until it ends, not until it leaves the queue
+
+    def idle(self) -> bool:
+        """No job waiting or running."""
+        return self.jobs.unfinished_tasks == 0
 
     def _show(self, screen: Screen, tree: Node) -> None:
         screen.tree = tree

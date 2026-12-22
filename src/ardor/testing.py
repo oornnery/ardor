@@ -302,7 +302,7 @@ class Tester[S: State]:
         start = time.monotonic()
         while (now := time.monotonic()) < start + SETTLE_LIMIT_S:
             self.session.drain()
-            if self.session.jobs.empty() and (
+            if self.session.idle() and (
                 not self.session.pending or (tasks_s is not None and now - start >= tasks_s)
             ):
                 return
