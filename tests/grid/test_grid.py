@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 from datetime import date, datetime
+from typing import Any
 
 import pytest
 
@@ -195,8 +196,9 @@ def test_wire_format_and_read_only_without_on_edit():
 
 
 def test_construction_errors():
+    unknown: Any = "cor"
     with pytest.raises(ValueError, match="type"):
-        GridColumn("a", "A", "cor")  # ty: ignore[invalid-argument-type]
+        GridColumn("a", "A", unknown)
     with pytest.raises(ValueError, match="options"):
         GridColumn("a", "A", "select")
     with pytest.raises(ValueError, match="key"):

@@ -6,7 +6,17 @@
 const GRID_OVERSCAN = 12; // rows kept drawn above and below the visible ones (more than a PageUp / PageDown)
 
 function gridWinInit(el) {
-  el._win = { gen: 0, fetching: false, live: new Set(), wait: null, queued: false, raf: 0, first: 0, last: 0 };
+  el._win = {
+    gen: 0,
+    fetching: false,
+    live: new Set(),
+    wait: null,
+    queued: false,
+    raf: 0,
+    first: 0,
+    last: 0,
+    top: false,
+  };
   el._rows = [];
   el._rows.length = Number(el._node.p.count) || 0;
   el._rowEls = [];
@@ -178,6 +188,12 @@ function gridWinRefresh(el) {
   });
 }
 
+/** Back to the first row at the next refetch, when the new rows are in. */
+function gridWinTop(el) {
+  el._win.top = true;
+  gridWinRefresh(el);
+}
+
 function gridWinRefetch(el) {
   const w = el._win;
   const count = Math.max(0, Number(el._node.p.count) || 0);
@@ -188,6 +204,11 @@ function gridWinRefetch(el) {
     else gridWinDrop(el, r);
   }
   el._rows = kept;
+  if (w.top) {
+    w.top = false;
+    el._scroll.scrollTop = 0;
+    if (count && el._cols.length) gridSetCur(el, 0, el._cur?.c ?? 0, false, false); // same column, first row
+  }
   w.gen += 1;
   w.fetching = false;
   el._table.setAttribute("aria-rowcount", String(count + 1));
@@ -211,6 +232,7 @@ function gridWinRefetch(el) {
 UI.gridWin = {
   init: gridWinInit,
   fill: gridWinFill,
+  top: gridWinTop,
   render: gridWinRender,
   refresh: gridWinRefresh,
   refetch: gridWinRefetch,

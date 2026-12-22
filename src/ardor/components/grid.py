@@ -15,7 +15,10 @@ from datetime import date, datetime
 from typing import Any, Literal
 from urllib.parse import urlsplit
 
+from ..effects import copy as to_clipboard
+from ..effects import deliver, toast
 from ..icons import icon_svg
+from ..l10n import current, format_date, t
 from ..tree import Node, current_builder
 
 type Handler = Callable[..., Any]
@@ -33,6 +36,8 @@ WINDOW_ROWS = (
     500  # rows from which a DataGrid draws only the ones in view (`window=None`); Python sends the rest on scroll
 )
 MAX_SLICE = 500  # rows of one slice the page may ask for
+MAX_RANGE = 10_000  # cells one copy, paste or clear over a windowed grid may reach; above it a toast says so
+EMPTY = {"text": "", "url": "", "checkbox": False, "multi": ()}  # what clearing a cell leaves, by column type
 
 
 @dataclass(frozen=True, slots=True)
@@ -221,8 +226,8 @@ class GridEdit:
         return tuple(out)
 
 
-def _clean_edit(data: Any, rows: dict[str | int, Any], cols: dict[str, GridColumn]) -> GridEdit:
-    if not isinstance(data, (list, tuple)) or not 0 < len(data) <= MAX_EDITS:
+def _clean_edit(data: Any, rows: dict[str | int, Any], cols: dict[str, GridColumn], limit: int = MAX_EDITS) -> GridEdit:
+    if not isinstance(data, (list, tuple)) or not 0 < len(data) <= limit:
         raise ValueError("invalid edit")
     cells: list[GridEdit] = []
     for item in data:
@@ -236,6 +241,86 @@ def _clean_edit(data: Any, rows: dict[str | int, Any], cols: dict[str, GridColum
             raise ValueError(f"column {key!r} is read-only")
         cells.append(GridEdit(row_id, key, col.clean(raw)))
     return dataclasses.replace(cells[0], more=tuple(cells[1:]))
+
+
+def _clip_text(col: GridColumn, value: Any) -> str:
+    """A cell as the clipboard holds it, as the page writes it: the locale's decimal and date order."""
+    value = col.wire(value)
+    match col.type:
+        case _ if value is None:
+            text = ""
+        case "number":
+            text = str(value).replace(".", current().locale.decimal)
+        case "checkbox":
+            text = "true" if value else "false"
+        case "multi":
+            text = ", ".join(value)
+        case "date":
+            text = format_date(date.fromisoformat(value))
+        case _:
+            text = str(value)
+    return " ".join(text.replace("\t", " ").replace("\r", " ").split("\n"))
+
+
+def _row_span(data: Any, count: int) -> range:
+    ok = isinstance(data, (list, tuple)) and len(data) == 2 and all(type(n) is int for n in data)
+    if not ok or not 0 <= data[0] <= data[1] < count:
+        raise ValueError("invalid row range")
+    return range(data[0], data[1] + 1)
+
+
+def _window_range(
+    node: Node, items: tuple[Any, ...], ids: list[str | int], cols: dict[str, GridColumn]
+) -> Callable[[Any], tuple[str, Any] | None]:
+    """The check of the `range` event of a windowed grid, which reads and writes the real rows by place:
+    `{op: "copy" | "clear", rows: [first, last], cols: [keys]}` or `{op: "paste", cells: [[row, key, value], ...]}`.
+    It gives `("copy", text)`, `("edit", (handler, value))`, `("limit", cells)` above `MAX_RANGE`, or `None` for nothing
+    to do. An edit is checked, and converted, by whatever the grid's own `edit` event does with the page's data."""
+
+    def edit(picks: list[list[Any]]) -> tuple[str, Any] | None:
+        callback = node.events.get("edit")
+        if callback is None:
+            raise ValueError("the grid is read-only")
+        return ("edit", (callback.fn, callback.clean(picks) if callback.clean else picks)) if picks else None
+
+    def clean(data: Any) -> tuple[str, Any] | None:
+        op = data.get("op") if isinstance(data, dict) else None
+        if op == "paste":
+            cells = data.get("cells")
+            if not isinstance(cells, (list, tuple)) or not all(
+                isinstance(c, (list, tuple)) and len(c) == 3 for c in cells
+            ):
+                raise ValueError("invalid paste")
+            if len(cells) > MAX_RANGE:
+                return "limit", len(cells)
+            if not all(type(r) is int and 0 <= r < len(ids) for r, _, _ in cells):
+                raise ValueError("unknown row")
+            return edit([[ids[r], key, value] for r, key, value in cells])
+        if op not in ("copy", "clear"):
+            raise ValueError("unknown range operation")
+        rows, keys = _row_span(data.get("rows"), len(ids)), data.get("cols")
+        if not isinstance(keys, (list, tuple)) or not keys or not all(k in cols for k in keys):
+            raise ValueError("unknown column")
+        if len(rows) * len(keys) > MAX_RANGE:
+            return "limit", len(rows) * len(keys)
+        if op == "copy":
+            return "copy", "\n".join("\t".join(_clip_text(cols[k], _field(items[r], k)) for k in keys) for r in rows)
+        open_ = [k for k in keys if cols[k].editable and not cols[k].required]
+        return edit([[ids[r], k, EMPTY.get(cols[k].type)] for r in rows for k in open_])
+
+    return clean
+
+
+def _range_done(state: Any, result: tuple[str, Any] | None) -> None:
+    """The handler of a checked `range`: text to the clipboard, the edit to the grid's own handler, too many cells
+    to a toast."""
+    match result:
+        case ("copy", text):
+            to_clipboard(text)
+        case ("edit", (handler, value)):
+            deliver(handler, value)
+        case ("limit", size):
+            toast(t("grid.range_limit", total=size, max=MAX_RANGE), tone="destructive")
 
 
 def _clean_ids(data: Any, rows: dict[str | int, Any]) -> tuple[str | int, ...]:
@@ -302,7 +387,10 @@ class DataGrid(Node):
     row height, sends the page only the row count and draws just the rows in view, which the page asks Python for
     while it scrolls (the same call as the virtual `Table`). Editing, keyboard, ticking, column changes and
     the row menu work as before; "select all" ticks every row, including those not drawn, and `on_delete` gets all
-    their ids. Copy, paste and Backspace over a range only reach the rows already loaded.
+    their ids. Copy, paste and Backspace over a range read and write the real rows in Python, whether the page holds
+    them or not: up to `MAX_RANGE` cells at a time (above it a toast says so), the edits reaching `on_edit` as one
+    `GridEdit`. `reset=` (any value) sends a windowed grid back to the top when it changes: `DataView` passes its
+    query, so a filter starts at the first row.
     """
 
     kind = "datagrid"
@@ -352,11 +440,13 @@ class DataGrid(Node):
             label=label,
             **props,
         )
-        self.on("edit", on_edit, clean=lambda d: _clean_edit(d, by_id, cols))
+        self.on("edit", on_edit, clean=lambda d: _clean_edit(d, by_id, cols, MAX_RANGE if windowed else MAX_EDITS))
         self.on("add", on_add, clean=lambda d: None)
         self.data = items if windowed else None  # what stays in Python for `slice_rows`
         self.ids = ids
         self.cols = cols
+        if windowed:
+            self.on("range", _range_done, clean=_window_range(self, items, ids, cols))
         self.on("delete", on_delete, clean=lambda d: (_clean_window_ids if windowed else _clean_ids)(d, by_id))
         self.on("columns", on_columns, clean=lambda d: _clean_layout(d, cols))
         self.on("open", on_open, clean=lambda d: _clean_ids([d], by_id)[0])

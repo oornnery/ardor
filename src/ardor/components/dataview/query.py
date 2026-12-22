@@ -213,18 +213,22 @@ def shown(
     *,
     today: date | None = None,
     week_start: int = 0,
+    texts: Sequence[tuple[str, ...]] | None = None,
 ) -> list[Record]:
     """The records that pass the search and the filters, sorted by the query. `today` (default: the real day) and
-    `week_start` (0 Monday ... 6 Sunday) are what the relative date filters count from."""
+    `week_start` (0 Monday ... 6 Sunday) are what the relative date filters count from. `texts` is the folded text
+    of each record's values, when the caller kept it from an earlier search over the same records."""
     needle = query.search.casefold()
     test = _compile(query.root, by_name, Clock.of(today, week_start))
-    out = [
-        r
-        for r in records
-        if (test is None or test(r.values))
-        and (not needle or any(needle in by_name[n].show(v).casefold() for n, v in r.values.items()))
-    ]
-    return sort_records(out, query.sort)
+    found = records
+    if needle:
+        texts = (
+            texts
+            if texts is not None
+            else [tuple(by_name[n].show(v).casefold() for n, v in r.values.items()) for r in records]
+        )
+        found = [r for r, text in zip(records, texts, strict=True) if any(needle in s for s in text)]
+    return sort_records(found if test is None else [r for r in found if test(r.values)], query.sort)
 
 
 def group_records(

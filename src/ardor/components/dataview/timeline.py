@@ -104,7 +104,7 @@ def timeline_view(ctx: Ctx) -> Node:
     movable = ctx.on_change if editable else None
     chart = Gantt(
         tasks,
-        scale=spec.scale or DEFAULT_SCALE,  # ty: ignore[invalid-argument-type]
+        scale="day" if spec.scale == "day" else "month" if spec.scale == "month" else "week",
         on_change=movable,
         on_open=ctx.on_open,
         label=ctx.label,

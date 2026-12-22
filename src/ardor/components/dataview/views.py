@@ -138,6 +138,7 @@ def table_view(ctx: Ctx) -> Node:
         on_delete=ask_delete(ctx.on_delete) if ctx.on_delete else None,
         on_columns=ctx.on_views,
         label=ctx.label,
+        reset=hash(repr(ctx.query)) % 2**32,  # a new search, filter or sort starts at the first row
         key="dv-table",
     )
     if ctx.on_change:

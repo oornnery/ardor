@@ -350,8 +350,17 @@ function gridPicker(el, r, c, seed) {
 
 // ---------------------------------------------------------------- clipboard (TSV)
 
+/** A range of a windowed grid goes to Python by row place and column key: it holds the rows the page does not. */
+function gridRangeAsk(el, op, extra = {}) {
+  const [r0, c0, r1, c1] = gridRange(el);
+  const keys = el._cols.slice(c0, c1 + 1).map((col) => col.key);
+  UI.emit(el._node.id, "range", { op, rows: [r0, r1], cols: keys, ...extra });
+}
+
 function gridCopy(el, ev) {
   if (el._editing || !el._cur) return;
+  ev.preventDefault();
+  if (el._win) return gridRangeAsk(el, "copy"); // Python sends the text back through the clipboard effect
   const [r0, c0, r1, c1] = gridRange(el);
   const lines = [];
   for (let r = r0; r <= r1; r++) {
@@ -362,7 +371,6 @@ function gridCopy(el, ev) {
     lines.push(cells.join("\t"));
   }
   ev.clipboardData.setData("text/plain", lines.join("\n"));
-  ev.preventDefault();
 }
 
 function gridPaste(el, ev) {
@@ -380,12 +388,18 @@ function gridPaste(el, ev) {
       const c = el._cur.c + j;
       if (c >= el._cols.length) return;
       cols = Math.max(cols, j + 1);
-      const hit = gridCanEdit(el, el._cols[c]) ? gridParse(el._cols[c], part) : null;
+      const hit = gridCanEdit(el, el._cols[c]) ? gridParse(el._cols[c], part) : null; // read-only: never sent
       if (hit) edits.push([r, c, hit.value]);
     });
   });
-  gridCommit(el, edits.slice(0, GRID_MAX_PASTE));
-  if (edits.length > GRID_MAX_PASTE) gridSay(el, UI.t("grid.paste_cut", { max: GRID_MAX_PASTE, total: edits.length }));
+  if (el._win) {
+    if (edits.length)
+      UI.emit(el._node.id, "range", { op: "paste", cells: edits.map(([r, c, v]) => [r, el._cols[c].key, v]) });
+  } else {
+    gridCommit(el, edits.slice(0, GRID_MAX_PASTE));
+    if (edits.length > GRID_MAX_PASTE)
+      gridSay(el, UI.t("grid.paste_cut", { max: GRID_MAX_PASTE, total: edits.length }));
+  }
   if (rows && cols) {
     el._anchor = { ...el._cur };
     gridSetCur(el, el._cur.r + rows - 1, el._cur.c + cols - 1, true);

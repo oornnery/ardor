@@ -11,13 +11,24 @@ from typing import Any, Literal
 
 from ...l10n import format_date, format_number, t
 from ..data import FORMATS
-from ..grid import GridColumn, _field
+from ..grid import GridColumn, GridType, _field
 from .formula import Err, is_number
 
 type FieldType = Literal[
     "text", "number", "money", "date", "checkbox", "select", "multiselect", "relation", "rollup", "formula"
 ]
 
+_GRID_KINDS: dict[str, GridType] = {
+    "text": "text",
+    "number": "number",
+    "money": "number",
+    "date": "date",
+    "checkbox": "checkbox",
+    "select": "select",
+    "multiselect": "multi",
+    "rollup": "text",
+    "formula": "text",
+}
 FIELD_TYPES = ("text", "number", "money", "date", "checkbox", "select", "multiselect", "relation", "rollup", "formula")
 COMPUTED = ("rollup", "formula")
 DATE_ROLLUPS = ("earliest", "latest")  # `min` and `max` of dates
@@ -233,13 +244,12 @@ class DataField:
         return self.format is not None or (bool(cells) and all(is_number(v) for v in cells))
 
     def grid_column(self, values: Iterable[Any] = ()) -> GridColumn:
-        kinds = {"money": "number", "multiselect": "multi", "rollup": "text", "formula": "text"}
-        kind = ("multi" if self.many else "select") if self.type == "relation" else kinds.get(self.type, self.type)
+        kind: GridType = ("multi" if self.many else "select") if self.type == "relation" else _GRID_KINDS[self.type]
         options = tuple(label for _, label in self.choices())
         return GridColumn(
             self.name,
             self.title,
-            kind,  # ty: ignore[invalid-argument-type]
+            kind,
             options,
             width=self.width,
             editable=self.editable,

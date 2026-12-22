@@ -13,6 +13,7 @@ from ...tree import Node, Text, bind
 from ..form import Input, ToggleGroup
 from ..layout import Column, Row
 from ..pickers import Select
+from .cache import read
 from .chart import chart_view
 from .columns import properties_popover
 from .conditions import effective_kind
@@ -20,7 +21,6 @@ from .fields import DataField, check_fields
 from .filters import filter_popover
 from .form import form_view
 from .query import MAX_SEARCH, DataQuery, check_query, shown
-from .records import records
 from .sort_ui import sort_popover
 from .spec import VIEW_ICONS, ViewSpec, groupable
 from .timeline import timeline_view
@@ -166,8 +166,9 @@ class DataView(Column):
         q = q if isinstance(q, DataQuery) else DataQuery()
         check_query(q, by_name, [n for n, f in by_name.items() if groupable(f)])
         write = on_query or set_query
-        every = records(rows, fields, row_key)
-        recs = shown(every, by_name, q, week_start=week_start)
+        kept = read(rows, fields, row_key)
+        every = kept.records
+        recs = shown(every, by_name, q, week_start=week_start, texts=kept.texts(by_name) if q.search else None)
         ctx = Ctx(
             by_name,
             recs,

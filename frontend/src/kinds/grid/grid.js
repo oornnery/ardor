@@ -398,6 +398,7 @@ function gridEachInRange(el, fn) {
 }
 
 function gridClear(el) {
+  if (el._win) return el._node.p.editable && gridRangeAsk(el, "clear"); // Python clears the real rows, drawn or not
   const edits = [];
   gridEachInRange(el, (r, c) => {
     if (!el._cols[c].required) edits.push([r, c, gridEmpty(el._cols[c])]);
@@ -698,7 +699,9 @@ UI.kind("datagrid", {
   },
   update(el, prop) {
     if (el._win && (prop === "count" || prop === "version")) UI.gridWin.refresh(el);
-    else if (prop === "windowed")
+    else if (prop === "reset") {
+      if (el._win) UI.gridWin.top(el); // another filter or sort: start at the first row
+    } else if (prop === "windowed")
       return false; // the grid changed mode: rebuild it
     else if (prop === "rows") {
       if (!el._win) gridRows(el);
