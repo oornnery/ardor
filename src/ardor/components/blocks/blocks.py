@@ -56,7 +56,7 @@ from .model import (
     block_outline,
     clean_blocks,
 )
-from .wire import BlockChange, changes_cleaner, page_cleaner, source_cleaner
+from .wire import BlockChange, Removed, changes_cleaner, page_cleaner, source_cleaner
 
 type Handler = Callable[..., Any]
 
@@ -246,8 +246,10 @@ class BlockEditor(Node):
     blocks)` receives the new tuple, already validated (known types, unique ids, sizes, marks); anything invalid raises
     ValueError. Type `/` in an empty block to pick the type, or use the markdown shortcuts (`# `, `- `, `1. `, `[] `,
     `> `, three backticks, `---`). The handle on the left drags the block; Alt+arrows also move it; Delete on the
-    handle removes it. Esc then Tab leave the editor. Selecting text shows a bar: bold, italic, strike, code, colour
-    and link (Ctrl+B, Ctrl+I, Ctrl+E for code, Ctrl+K for a link). `readonly=True` only displays.
+    handle removes it. Esc then Tab leave the editor. Ctrl+Z undoes and Ctrl+Shift+Z or Ctrl+Y redoes, over text and
+    blocks alike (200 steps); a document that changes from Python starts a new history. Selecting text shows a bar:
+    bold, italic, strike, code, colour and link (Ctrl+B, Ctrl+I, Ctrl+E for code, Ctrl+K for a link). `readonly=True`
+    only displays.
 
     Blocks of other types: a toggle (Tab puts a block inside the one above, Shift+Tab takes it out), a table (Tab moves
     between cells), an image (paste or drop one; `MAX_IMAGE_BYTES`, about 640 KB so it fits a web request; over it a
@@ -363,6 +365,7 @@ class BlockEditor(Node):
             **props,
         )
         self._check_views()
+        self._removed = Removed(items)
         self.on("page_query", on_page_query, clean=_clean_query)
         self.on("mention_query", on_mention_query, clean=_clean_query)
         self.on("open_page", on_open_page, clean=lambda data: _clean_page(data, links))
@@ -374,9 +377,14 @@ class BlockEditor(Node):
         picks = {_tag(e, n) for n, e in enumerate(commands) if not e.disabled}
         if not readonly:
             self.on("slash", on_slash, clean=lambda data: _clean_action(data, items, picks))
-            self.on("change", on_change or setter, clean=self._page_holds(page_cleaner(items, held.keys())))
-            self.on("blocks", on_blocks, clean=changes_cleaner(items, held.keys()))
+            clean = page_cleaner(items, held.keys(), self._removed)
+            self.on("change", on_change or setter, clean=self._page_holds(clean))
+            self.on("blocks", on_blocks, clean=changes_cleaner(items, held.keys(), self._removed))
             self.on("source", on_source, clean=source_cleaner(held))
+
+    def follow(self, old: Node) -> None:
+        if isinstance(old, BlockEditor):
+            self._removed.follow(old._removed)
 
     def __exit__(self, *exc: object) -> None:
         super().__exit__(*exc)

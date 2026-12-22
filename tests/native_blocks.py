@@ -739,6 +739,151 @@ def embedded_view(page: Page) -> dict[str, Any]:
     return {"ids": page.js("said('ids')")}
 
 
+UNDO = """
+window.put = (id, text) => {
+  const t = txt(id);
+  t.focus();
+  t.textContent = text;
+  getSelection().selectAllChildren(t);
+  getSelection().collapseToEnd();
+  t.dispatchEvent(new Event('input', {bubbles: true}));
+};
+window.undo = () => key(document.activeElement, 'z', {ctrlKey: true});
+window.redo = () => key(document.activeElement, 'z', {ctrlKey: true, shiftKey: true});
+window.md = () => document.querySelector('[data-key=md]').textContent;
+true
+"""
+
+
+def undo_and_redo(page: Page) -> dict[str, Any]:
+    """Ctrl+Z goes back over typing, removals, moves, types and opened menus alike, and Python follows."""
+    page.js(HELPERS)
+    page.js(UNDO)
+    start, first = page.js("ids()"), page.js("md()")
+    # a text typed back to what it was, after Python took the other one, reaches Python too
+    page.js("put('a', 'Titles'); true")
+    page.until("md().startsWith('# Titles')")
+    page.js("put('a', 'Title'); true")
+    page.until(f"md() === {json.dumps(first)}")
+    page.js("ed()._undo = blocksUndoNew(ed()); true")
+    # typing without a pause is one step; the cursor goes to where the text changed
+    page.js("put('f', 'Last o'); put('f', 'Last on'); put('f', 'Last one'); true")
+    page.until("md().endsWith('Last one')")
+    page.js("undo(); true")
+    assert page.js("txt('f').textContent") == "Last"
+    assert page.js("document.activeElement === txt('f') && blocksCaret(txt('f'))") == 4
+    page.until("md().endsWith('Last')")
+    page.js("redo(); true")
+    assert page.js("txt('f').textContent") == "Last one"
+    page.js("undo(); true")
+    # a toggle and its child, removed as a selection
+    page.js("pick('t'); key(ed(), 'Delete'); true")
+    python_has(page, len(DOC) - 2)
+    page.js("undo(); true")
+    assert page.js("ids()") == start
+    assert page.js("document.activeElement === txt('t')")
+    python_has(page, len(DOC))
+    # a move and a change of type are two steps; Ctrl+Y redoes
+    page.js("pick('b'); key(ed(), 'ArrowUp', {altKey: true}); blocksSelTurn(ed(), 'quote'); true")
+    assert page.js("ids()[0]") == "b"
+    page.js("undo(); true")
+    assert page.js("document.querySelector('[data-id=b]').dataset.type") == "paragraph"
+    page.js("undo(); true")
+    assert page.js("ids()") == start
+    page.js("key(document.activeElement, 'y', {ctrlKey: true}); true")
+    assert page.js("ids()[0]") == "b"
+    page.js("undo(); undo(); undo(); undo(); true")  # past the first step nothing happens
+    page.until(f"md() === {json.dumps(first)}")
+    # opening a toggle is no step, and what is in it stays reachable
+    page.js("put('k', 'inside!'); document.querySelector('[data-id=t] .ui-block-chev').click(); true")
+    page.js("txt('a').focus(); undo(); true")
+    assert (
+        page.js("document.querySelector('[data-id=t]').classList.contains('open') && txt('k').textContent") == "inside"
+    )
+    page.until(f"md() === {json.dumps(first)}")
+    # a new change drops what could be redone
+    page.js("put('a', 'New'); redo(); true")
+    assert page.js("txt('k').textContent") == "inside"
+    return {}
+
+
+class Side(Doc):
+    doc: tuple[Block, ...] = (
+        Block("a", "paragraph", "before"),
+        Block("cl", "columns"),
+        Block("chart", "view", parent="cl"),
+        Block("c", "paragraph", "right", parent="cl", col=1),
+        Block("form", "view"),
+        Block("b", "paragraph", "after"),
+    )
+    hits: int = 0
+    turn: int = 0
+
+    def hit(self) -> None:
+        self.hits += 1
+
+    def next_turn(self) -> None:
+        self.turn += 1
+
+    def other(self) -> None:
+        self.doc = (Block("z", "paragraph", "another document"),)
+
+
+def side_view(s: Side):
+    children = [
+        Button(f"{b.id} {s.hits}", on_click=Side.hit, key=b.id, css={"width": "100px"})
+        for b in s.doc
+        if b.type == "view"
+    ]
+    yield BlockEditor(s.doc, *children, on_change=Side.edited, placeholder=f"Write {s.turn}", key="ed")
+    yield Button("Turn", on_click=Side.next_turn, key="turn")
+    yield Button("Other", on_click=Side.other, key="other")
+    yield Text(",".join(b.id for b in s.doc), key="ids")
+
+
+def side_app() -> App[Any]:
+    return App(Side(), side_view)
+
+
+def undo_a_view(page: Page) -> dict[str, Any]:
+    """A view in a column works, moves with a group, and comes back with its component after a removal is undone."""
+    page.js(HELPERS)
+    page.js(MOUSE)
+    page.js(UNDO)
+    page.js("""window.at = (id) =>
+      document.querySelector(`.ui-block[data-id="${id}"] > .ui-block-body > .ui-block-view`);
+      window.held = (id) => at(id)?.textContent.trim();
+      window.has = () => document.querySelector('[data-key=ids]').textContent; true""")
+    start = page.js("has()")
+    page.js("at('chart').querySelector('button').click(); true")
+    page.until("held('chart') === 'chart 1' && held('form') === 'form 1'")
+    # the group: the view and the paragraph after it, over the columns
+    page.js("blocksSelSet(ed(), ['form', 'b']); key(ed(), 'ArrowUp', {altKey: true}); true")
+    page.until("has() === 'a,form,b,cl,chart,c' && held('form') === 'form 1'")
+    page.js("undo(); true")
+    page.until(f"has() === '{start}' && held('form') === 'form 1'")
+    # the columns with a view in them, removed and brought back
+    page.js("blocksSelPick(ed(), 'cl'); key(ed(), 'Delete'); true")
+    page.until("has() === 'a,form,b' && !document.querySelector('[data-key=chart]')")
+    page.js("undo(); true")
+    page.until(f"has() === '{start}' && held('chart') === 'chart 1'")
+    page.js("at('chart').querySelector('button').click(); true")
+    page.until("held('chart') === 'chart 2'")
+    # the history survives a rebuild of the editor
+    page.js("blocksSelPick(ed(), 'form'); key(ed(), 'Delete'); true")
+    page.until("!has().includes('form')")
+    page.js("window.old = ed(); document.querySelector('[data-key=turn]').click(); true")
+    page.until("ed() !== old")
+    page.js("txt('a').focus(); undo(); true")
+    page.until(f"has() === '{start}' && held('form') === 'form 2'")
+    # another document from the app: nothing of the old one comes back
+    page.js("document.querySelector('[data-key=other]').click(); true")
+    page.until("ids().join() === 'z'")
+    page.js("txt('z').focus(); undo(); true")
+    assert page.js("ids()") == ["z"]
+    return {}
+
+
 SCENARIOS: dict[str, Callable[[Page], dict[str, Any]]] = {
     "ctrl-k": ctrl_k_stays_in_the_editor,
     "app-key-wins": app_key_wins_in_the_editor,
@@ -758,6 +903,8 @@ SCENARIOS: dict[str, Callable[[Page], dict[str, Any]]] = {
     "goto-a-block": goto_a_block,
     "page-list-hides-ids": page_list_hides_ids,
     "embedded-view": embedded_view,
+    "undo": undo_and_redo,
+    "undo-view": undo_a_view,
 }
 
 
@@ -786,6 +933,7 @@ def run_scenario(name: str) -> dict[str, Any]:
         "page-list-hides-ids": picks_app,
         "typing-in-a-big-document": big_app,
         "embedded-view": embed_app,
+        "undo-view": side_app,
         "rebuild-keeps-typed-text": embed_app,
     }
     run_native(apps.get(name, app)(), driver=drive, headless=not os.environ.get("ARDOR_SHOW"))

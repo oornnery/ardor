@@ -47,8 +47,7 @@ function blocksSelApply(el, set, anchor, head) {
   blocksSelPaint(el);
   if (document.activeElement !== el) el.focus({ preventScroll: true });
   el._doms.get(head)?.scrollIntoView({ block: "nearest" });
-  const n = blocksSelRoots(el).length;
-  blocksSay(el, `${n} ${n === 1 ? "block" : "blocks"} selected.`);
+  blocksSay(el, UI.t("blocks.count_selected", { count: blocksSelRoots(el).length }));
 }
 
 function blocksSelClear(el) {

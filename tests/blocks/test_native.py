@@ -98,5 +98,13 @@ def test_typed_text_stays_when_the_editor_is_rebuilt():
     run("rebuild-keeps-typed-text")
 
 
+def test_ctrl_z_goes_back_over_text_and_blocks_and_python_follows():
+    run("undo")
+
+
+def test_undo_brings_a_view_back_with_its_component_but_not_from_another_document():
+    run("undo-view")
+
+
 def test_a_view_keeps_its_own_events_and_stays_through_a_rebuild_and_a_move_until_it_is_deleted():
     run("embedded-view")

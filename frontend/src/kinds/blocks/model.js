@@ -157,6 +157,7 @@ function blocksFull(el, more = 1) {
 /** Sends the whole list to Python; `now` skips the pause (structure change, leaving focus). */
 function blocksCommit(el, now = false) {
   if (el._main) return blocksCommit(el._main, now); // an edit in a synced copy goes out through the main editor
+  blocksUndoRecord(el, !now);
   blocksSyncedRefresh(el);
   clearTimeout(el._timer);
   const send = () => {

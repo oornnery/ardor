@@ -37,21 +37,27 @@ class BlockChange:
     index: int = -1
 
 
+def _local(b: Block) -> dict[str, str]:
+    """The addresses of a block only the app may give, by field: not on the web, nor a picture's data. (A picture
+    keeps the `Image` check only.)"""
+    out = {}
+    if b.src and b.type != "image" and not b.src.strip().lower().startswith(REMOTE):
+        out["src"] = b.src
+    if b.image and not b.image.strip().lower().startswith((*REMOTE, "data:image/")):
+        out["image"] = b.image
+    return out
+
+
 def _check_origin(held: dict[str, Block], blocks: list[Block]) -> None:
     """A local address (`file:` or a path) the page puts on a block must be one the document already holds: the page
-    keeps what the app put there and never names a new file. (A picture keeps the `Image` check only.)"""
+    keeps what the app put there and never names a new file."""
     known = {v for b in held.values() for v in (b.src, b.image) if v}
     for b in blocks:
-        before = held.get(b.id)
-        for field in ("src", "image"):
-            value = getattr(b, field)
-            if not value or value in known or (before and getattr(before, field) == value):
-                continue
-            if (b.type == "image" and field == "src") or value.strip().lower().startswith(REMOTE):
-                continue
-            if field == "image" and value.strip().lower().startswith("data:image/"):
-                continue
-            raise ValueError(f"{field} {value!r:.60} is a local file the document does not hold; only the app adds one")
+        for field, value in _local(b).items():
+            if value not in known:
+                raise ValueError(
+                    f"{field} {value!r:.60} is a local file the document does not hold; only the app adds one"
+                )
 
 
 def _check_refs(held: dict[str, Block], blocks: list[Block], sources: Collection[str]) -> None:
@@ -69,6 +75,32 @@ def _check_views(held: dict[str, Block], blocks: list[Block]) -> None:
         before = held.get(b.id)
         if b.type == "view" and not (before and before.type == "view"):
             raise ValueError(f"block {b.id!r:.40} is a view this document does not hold; only the app adds one")
+
+
+class Removed:
+    """What the page took out of a document and could not add by itself (a view, a local file, a synced copy), so that
+    its undo may bring it back. It lasts while the document changes only through the page: `follow` empties it when the
+    app shows another one."""
+
+    def __init__(self, items: tuple[Block, ...]) -> None:
+        self.items = self.expected = items
+        self.blocks: dict[str, Block] = {}
+
+    def take(self, new: tuple[Block, ...]) -> None:
+        """The page changed the document to `new`."""
+        now = {b.id: b for b in new}
+        for b in self.items:
+            if b != now.get(b.id) and (b.type in ("view", "synced") or _local(b)):
+                self.blocks.pop(b.id, None)  # the newest goes last
+                self.blocks[b.id] = b
+        while len(self.blocks) > MAX_BLOCKS:
+            del self.blocks[next(iter(self.blocks))]
+        self.expected = new
+
+    def follow(self, old: Removed) -> None:
+        """`old` is the same editor in the previous build."""
+        if self.items in (old.items, old.expected):
+            self.blocks, self.expected = old.blocks, old.expected
 
 
 def _check_total(blocks: tuple[Block, ...]) -> None:
@@ -93,16 +125,24 @@ def _delta(held: dict[str, Block], raw_blocks: Any) -> dict[str, Block]:
     return sent
 
 
-def merge(items: tuple[Block, ...], data: Any, sources: Collection[str] = ()) -> tuple[Block, ...]:
+def _check(known: dict[str, Block], blocks: list[Block], sources: Collection[str], out: tuple[Block, ...]) -> None:
+    _check_origin(known, blocks)
+    _check_refs(known, blocks, sources)
+    _check_views(known, blocks)
+    _check_total(out)
+
+
+def merge(
+    items: tuple[Block, ...], data: Any, sources: Collection[str] = (), removed: Removed | None = None
+) -> tuple[Block, ...]:
     """The document the page means: `items` with `data` applied (see the module doc); any defect raises ValueError.
-    `sources` are the ids of the blocks the editor gets from other documents: a synced block may point at them."""
+    `sources` are the ids of the blocks the editor gets from other documents: a synced block may point at them.
+    `removed` holds what the page may bring back."""
     held = {b.id: b for b in items}
+    known = (removed.blocks if removed else {}) | held
     if isinstance(data, (list, tuple)):  # the whole document: the same origin and size checks as a delta
         whole = clean_blocks(data)
-        _check_origin(held, list(whole))
-        _check_refs(held, list(whole), sources)
-        _check_views(held, list(whole))
-        _check_total(whole)
+        _check(known, list(whole), sources, whole)
         return whole
     if not isinstance(data, dict) or set(data) != {"order", "blocks"}:
         raise ValueError("invalid change")
@@ -124,16 +164,22 @@ def merge(items: tuple[Block, ...], data: Any, sources: Collection[str] = ()) ->
             raise ValueError(f"block id {unknown[0]!r:.40} is not in the document or not in `order`")
     out = tuple(sent[i] if i in sent else held[i] for i in ids)
     check_tree({b.id: b for b in out})
-    _check_origin(held, list(sent.values()))
-    _check_refs(held, list(sent.values()), sources)
-    _check_views(held, list(sent.values()))
-    _check_total(out)
+    _check(known, list(sent.values()), sources, out)
     return out
 
 
-def page_cleaner(items: tuple[Block, ...], sources: Collection[str] = ()) -> Callable[[Any], tuple[Block, ...]]:
+def page_cleaner(
+    items: tuple[Block, ...], sources: Collection[str] = (), removed: Removed | None = None
+) -> Callable[[Any], tuple[Block, ...]]:
     """Validates what the page sends on `change`: the whole document as `items` would be after the event."""
-    return lambda data: merge(items, data, sources)
+
+    def clean(data: Any) -> tuple[Block, ...]:
+        new = merge(items, data, sources, removed)
+        if removed:
+            removed.take(new)
+        return new
+
+    return clean
 
 
 def _moved(old_ids: list[str], new_ids: list[str]) -> set[str]:
@@ -172,9 +218,12 @@ def block_changes(old: tuple[Block, ...], new: tuple[Block, ...]) -> list[BlockC
     return out
 
 
-def changes_cleaner(items: tuple[Block, ...], sources: Collection[str] = ()) -> Callable[[Any], list[BlockChange]]:
+def changes_cleaner(
+    items: tuple[Block, ...], sources: Collection[str] = (), removed: Removed | None = None
+) -> Callable[[Any], list[BlockChange]]:
     """Validates what the page sends and gives the handler of `on_blocks` the list of changes."""
-    return lambda data: block_changes(items, merge(items, data, sources))
+    clean = page_cleaner(items, sources, removed)
+    return lambda data: block_changes(items, clean(data))
 
 
 def source_cleaner(sources: dict[str, tuple[Block, ...]]) -> Callable[[Any], Args]:

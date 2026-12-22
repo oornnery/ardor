@@ -1526,7 +1526,7 @@ function blocksClipCopy(el, ev, cut) {
   ev.preventDefault();
   ev.clipboardData.setData("text/plain", blocksMarkdown(list));
   ev.clipboardData.setData(BLOCKS_CLIP_MIME, JSON.stringify({ v: BLOCKS_CLIP_VERSION, blocks }));
-  blocksSay(el, `${roots.size} ${roots.size === 1 ? "block" : "blocks"} ${cut ? "cut" : "copied"}.`);
+  blocksSay(el, UI.t(cut ? "blocks.count_cut" : "blocks.count_copied", { count: roots.size }));
   if (cut) blocksSelDelete(el);
 }
 
@@ -3434,6 +3434,7 @@ function blocksFull(el, more = 1) {
 /** Sends the whole list to Python; `now` skips the pause (structure change, leaving focus). */
 function blocksCommit(el, now = false) {
   if (el._main) return blocksCommit(el._main, now); // an edit in a synced copy goes out through the main editor
+  blocksUndoRecord(el, !now);
   blocksSyncedRefresh(el);
   clearTimeout(el._timer);
   const send = () => {
@@ -3519,7 +3520,7 @@ function blocksSelDelete(el) {
   el._blocks = el._blocks.filter((b) => !gone.has(b.id));
   blocksSync(el);
   if (near) blocksFocus(el, near.id);
-  blocksSay(el, `${gone.size} ${gone.size === 1 ? "block" : "blocks"} removed.`);
+  blocksSay(el, UI.t("blocks.count_removed", { count: gone.size }));
   blocksCommit(el, true);
 }
 
@@ -3565,7 +3566,7 @@ function blocksMoveGroup(el, roots, targetId, after) {
   for (const r of roots) [r.parent, r.col] = [target.parent, target.col];
   el._blocks.splice(blocksFind(el, targetId) + (after ? 1 : 0), 0, ...roots);
   blocksSync(el);
-  blocksSay(el, `${roots.length} ${roots.length === 1 ? "block" : "blocks"} moved.`);
+  blocksSay(el, UI.t("blocks.count_moved", { count: roots.length }));
   blocksCommit(el, true);
 }
 
@@ -3846,8 +3847,7 @@ function blocksSelApply(el, set, anchor, head) {
   blocksSelPaint(el);
   if (document.activeElement !== el) el.focus({ preventScroll: true });
   el._doms.get(head)?.scrollIntoView({ block: "nearest" });
-  const n = blocksSelRoots(el).length;
-  blocksSay(el, `${n} ${n === 1 ? "block" : "blocks"} selected.`);
+  blocksSay(el, UI.t("blocks.count_selected", { count: blocksSelRoots(el).length }));
 }
 
 function blocksSelClear(el) {
@@ -4689,6 +4689,136 @@ UI.blocksTree = {
   blocksDrag,
 };
 
+// ---- src/kinds/blocks/undo.js
+// BlockEditor, history. The browser's own undo knows nothing of blocks, so the editor keeps its steps: every change ends
+// in `blocksCommit`, which compares the document with the last one seen and stores the blocks before and after. Typing in
+// one block within a pause is one step; opening a toggle is none. A change that comes from the app empties the history.
+
+const BLOCKS_UNDO_MAX = 200; // steps kept
+const BLOCKS_UNDO_PAUSE = 800; // ms between two edits of a block that still make one step
+
+const blocksUndoNew = (el) => ({ seen: blocksBaseOf(blocksFrom(el._blocks)), past: [], next: [], busy: false });
+const blocksUndoCopy = (b) => blocksFrom([b])[0];
+
+/** Stores what changed since the last call. `typed`: the change is text being typed, not an action. */
+function blocksUndoRecord(el, typed = false) {
+  const u = el._undo;
+  const delta = blocksDeltaOf(u.seen, el._blocks);
+  if (!delta) return;
+  const now = new Map(el._blocks.map((b) => [b.id, b]));
+  const pairs = new Map(); // id -> [before, after], `null` where the block does not exist
+  for (const { id } of delta.blocks) pairs.set(id, [u.seen.by.get(id) || null, blocksUndoCopy(now.get(id))]);
+  for (const [id, b] of u.seen.by) if (!now.has(id)) pairs.set(id, [b, null]);
+  const step = { pairs, order: delta.order && [u.seen.ids, delta.order], typed: "", t: performance.now() };
+  for (const [id, [, b]] of pairs) {
+    if (b) u.seen.by.set(id, b);
+    else u.seen.by.delete(id);
+  }
+  if (delta.order) u.seen.ids = delta.order;
+  const quiet = !delta.order && delta.blocks.every((p) => Object.keys(p).every((k) => k === "id" || k === "open"));
+  if (u.busy || quiet) return;
+  u.next = [];
+  if (typed && !step.order && pairs.size === 1) [step.typed] = pairs.keys();
+  const last = u.past.at(-1);
+  if (step.typed && last?.typed === step.typed && step.t - last.t < BLOCKS_UNDO_PAUSE) {
+    last.pairs.get(step.typed)[1] = pairs.get(step.typed)[1];
+    last.t = step.t;
+    return;
+  }
+  u.past.push(step);
+  if (u.past.length > BLOCKS_UNDO_MAX) u.past.shift();
+}
+
+/** The block the cursor goes to: the first one the step brings back or changes, or the one above what it removes. */
+function blocksUndoTarget(el, step, side) {
+  const hit = el._blocks.find((b) => step.pairs.has(b.id));
+  if (hit || !step.order) return hit;
+  const [from, to] = [step.order[1 - side], step.order[side]];
+  const at = from.findIndex((id, i) => id !== to[i]);
+  return el._blocks[Math.max(0, Math.min(at, el._blocks.length) - 1)];
+}
+
+/** Visible offset where `after` stops differing from `before`, seen from the end. */
+function blocksUndoCaret(before, after) {
+  let same = 0;
+  const max = Math.min(before.length, after.length);
+  while (same < max && before.at(-1 - same) === after.at(-1 - same)) same++;
+  return after.length - same;
+}
+
+/** Focus where the step acted; a table goes back to the cell that changed. */
+function blocksUndoFocus(el, target, was, text) {
+  const dom = el._doms.get(target?.id);
+  if (!dom) return el.focus({ preventScroll: true }); // outside the block in focus: the keys still reach the editor
+  const r = target.type === "table" && was ? target.rows.findIndex((row, i) => `${row}` !== `${was.rows[i]}`) : -1;
+  if (r >= 0) {
+    const c = target.rows[r].findIndex((cell, i) => cell !== was.rows[r]?.[i]);
+    blocksCellAt(dom, r, Math.max(c, 0)).focus();
+  } else
+    blocksFocus(el, target.id, dom._text && text !== undefined ? blocksUndoCaret(text, dom._text.textContent) : null);
+  if (!el.contains(document.activeElement)) el.focus({ preventScroll: true });
+  dom.scrollIntoView({ block: "nearest" });
+}
+
+/** Takes the document to one side of `step`: 0 is before it, 1 after it. */
+function blocksUndoApply(el, step, side) {
+  const by = new Map(el._blocks.map((b) => [b.id, b]));
+  const before = new Map(by);
+  for (const [id, pair] of step.pairs) {
+    const b = pair[side];
+    if (b) by.set(id, { ...blocksUndoCopy(b), open: by.has(id) ? by.get(id).open : b.open });
+    else by.delete(id);
+  }
+  el._blocks = (step.order ? step.order[side] : el._blocks.map((b) => b.id)).map((id) => by.get(id));
+  const target = blocksUndoTarget(el, step, side);
+  for (let box = by.get(target?.parent); box; box = by.get(box.parent)) if (box.type === "toggle") box.open = true;
+  const text = el._doms.get(target?.id)?._text?.textContent;
+  blocksMenuClose(el);
+  blocksSelClear(el);
+  blocksSync(el);
+  blocksUndoFocus(el, target, before.get(target?.id), text);
+  el._undo.busy = true;
+  blocksCommit(el, true);
+  el._undo.busy = false;
+}
+
+function blocksUndoRun(el, back) {
+  const u = el._undo;
+  blocksUndoRecord(el); // what was not sent yet is a step too
+  const step = (back ? u.past : u.next).pop();
+  if (!step) return;
+  step.typed = ""; // what is typed next is a new step
+  (back ? u.next : u.past).push(step);
+  blocksUndoApply(el, step, back ? 0 : 1);
+  blocksSay(el, UI.t(back ? "blocks.undone" : "blocks.redone"));
+}
+
+/** Is the event the field's own? A form field, a component of the app, or a copy of a block of another document. */
+function blocksUndoForeign(el, target) {
+  if (target.matches("input,textarea,select") || blocksInView(el, target)) return true;
+  const copy = target.closest(".ui-blocks-sub")?.closest(".ui-block");
+  return !!copy && blocksFind(el, el._blocks[blocksFind(el, copy.dataset.id)]?.ref) < 0;
+}
+
+function blocksUndoWire(el) {
+  el.addEventListener("keydown", (ev) => {
+    const key = ev.key.toLowerCase();
+    if (!(ev.ctrlKey || ev.metaKey) || ev.altKey || ev.defaultPrevented || (key !== "z" && key !== "y")) return;
+    if (UI.appKey(ev) || blocksUndoForeign(el, ev.target)) return;
+    ev.preventDefault();
+    blocksUndoRun(el, key === "z" && !ev.shiftKey);
+  });
+  el.addEventListener("beforeinput", (ev) => {
+    // the browser's menu
+    if (!["historyUndo", "historyRedo"].includes(ev.inputType) || blocksUndoForeign(el, ev.target)) return;
+    ev.preventDefault();
+    blocksUndoRun(el, ev.inputType === "historyUndo");
+  });
+}
+
+// used by other files: Biome looks at one file at a time and would flag them as unused
+UI.blocksUndo = { blocksUndoNew, blocksUndoRecord, blocksUndoWire };
+
 // ---- src/kinds/blocks/view.js
 // BlockEditor, view blocks: a component of the app between the text blocks. The children Python sends are the
 // components; the `data-key` of each one is the id of the `view` block it belongs to. A child is always in the page: in
@@ -4778,18 +4908,34 @@ const BLOCKS_ECHO_FREE_MAX = 8; // same as `ECHO_FREE_MAX` in components/blocks/
 /** Python takes a change of this size without sending the document back (typing in blocks that exist). */
 const blocksEchoFree = (data) => data.order === null && data.blocks.length <= BLOCKS_ECHO_FREE_MAX;
 
+/** The change to tell. Python took the fields in `el._ahead` (id -> their names) without an echo, so `el._base` is behind
+ *  on them: they go again, or a text typed back to what the base has would look like no change. */
+function blocksDeltaNow(el) {
+  const data = blocksDeltaOf(el._base, el._blocks) || { order: null, blocks: [] };
+  const patches = new Map(data.blocks.map((p) => [p.id, p]));
+  for (const b of el._ahead.size ? el._blocks : []) {
+    if (!el._ahead.has(b.id)) continue;
+    const patch = patches.get(b.id) || { id: b.id };
+    if (!patches.has(b.id)) data.blocks.push(patch);
+    for (const key of el._ahead.get(b.id)) patch[key] = b[key];
+  }
+  return data.order || data.blocks.length ? data : null;
+}
+
 /** Sends the change to each handler the node has (`blocks` first: it must see the document as it was), in order.
  *  Returns whether Python will send the document back (the page then recognises the echo: `el._inflight`). */
 function blocksEmit(el) {
-  const data = blocksDeltaOf(el._base, el._blocks);
+  const data = blocksDeltaNow(el);
   const names = ["blocks", "change"].filter((name) => el._node.on?.includes(name));
   if (!data || !names.length) return false;
+  const quiet = names.includes("change") && blocksEchoFree(data);
+  if (quiet) for (const { id: at, ...patch } of data.blocks) el._ahead.set(at, Object.keys(patch));
   const id = el._node.id;
   const run = async () => {
     for (const name of names) await UI.emit(id, name, data);
   };
   el._out = (el._out || Promise.resolve()).then(run).catch(() => {});
-  return !(names.includes("change") && blocksEchoFree(data));
+  return !quiet;
 }
 
 // used by other files: Biome looks at one file at a time and would flag them as unused
@@ -4829,6 +4975,7 @@ UI.kind("block_editor", {
       _doms: new Map(),
       _hl: node.p.hl,
       _inflight: [],
+      _ahead: new Map(),
       _sent: null,
       _leave: false,
       _timer: 0,
@@ -4844,6 +4991,7 @@ UI.kind("block_editor", {
     el._node = node; // the first draw already needs the node (the core restores it later)
     el._blocks = blocksFrom(node.p.blocks);
     el._base = blocksBaseOf(blocksFrom(node.p.blocks)); // a copy of its own: the blocks change in place
+    el._undo = node.undo || blocksUndoNew(el);
     blocksSync(el);
     blocksCrumbs(el);
     tail.addEventListener("click", () => blocksTailClick(el));
@@ -4856,6 +5004,7 @@ UI.kind("block_editor", {
       if (ev.key === "Enter" && ev.target.matches?.("a[data-page]")) blocksOpenPage(el, ev.target);
     });
     if (!node.p.readonly) blocksMediaWire(el);
+    if (!node.p.readonly) blocksUndoWire(el);
     return el;
   },
   receive(el, name, data) {
@@ -4866,6 +5015,7 @@ UI.kind("block_editor", {
     document.removeEventListener("selectionchange", el._onSel);
     if (el._timer) blocksCommit(el, true); // the last change is not lost when the node leaves
     el._node.p.blocks = el._blocks; // Python sends no echo for typing: a rebuild draws what the page holds
+    el._node.undo = el._undo; // and it keeps the history
   },
   update(el, prop, value) {
     if (prop === "pages" || prop === "mentions") {
@@ -4896,12 +5046,14 @@ UI.kind("block_editor", {
     el._base = blocksBaseOf(incoming); // what Python holds now: the next change is told against it
     const key = blocksKey(incoming);
     const at = el._inflight.indexOf(key);
+    if (at < 0 || key === el._sent) el._ahead.clear(); // the base is up to date (an older echo leaves later typing out)
     if (at >= 0)
       el._inflight.splice(0, at + 1); // the echo of what the page sent: nothing to repaint
     else if (key !== blocksKey(el._blocks)) {
       el._inflight = [];
       el._sent = null;
       el._blocks = blocksFrom(value);
+      el._undo = blocksUndoNew(el);
       blocksSync(el);
     }
     return true;
