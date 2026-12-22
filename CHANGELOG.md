@@ -2,6 +2,44 @@
 
 Versions are tagged in git. Up to 0.0.4 the package was called `leve` (a provisional name).
 
+## 0.0.41 (2026-12-21)
+
+Breaking:
+
+- Charts draw value labels on the Y axis; `y_axis=False` hides them.
+- With `on_change=`, choice components (`Select`, `ToggleGroup`, `RadioGroup`, `Combobox`, `Tags`, `Pagination`,
+  `Number`, `Slider`) check the value before the handler runs, as they did without it.
+- `Tester` actions wait up to 1 s for background tasks, not for all of them; `t.settle()` waits for all.
+- `EventCalendar`: `+N more` opens a popover with the day's events (it grew the cell).
+- Internal modules moved into folders by subject (`ardor.components.dataview.engine`, `ardor.session`, ...).
+  Everything imported from `ardor` is unchanged; `Tree` and `TreeItem` now live in `ardor.components.tree`.
+
+New:
+
+- `LanguageServer(command, root=, app=)`: an LSP client over stdio that fills the `CodeEditor` hooks (completion,
+  hover, definition, diagnostics as you type). Linux and macOS.
+- `App(store="name")`: `app.prefs.get/set` kept as JSON in the user's config folder; the theme mode is saved too.
+- `open_url(url)` (http and https) and `MenuItem(href=)`.
+- `export_page(path, on_done=)`: a PNG of the window, from a handler. Native only.
+- `save_file` works in web mode: the file the handler writes becomes a browser download.
+- `LineChart`, `AreaChart` and `BarChart` accept `None` as a missing sample: the line breaks there.
+- `--theme light|dark|system` on the command line.
+- `DataGrid(window=)`: copy, paste and range delete reach every row, not only the loaded ones (10,000 cells per
+  operation); the grid returns to the top when the filter changes.
+- Exported types: `Tone`, `AlertTone`, `ButtonVariant`, `AvatarSize`, `ChatRole`, `MenuEntry`, `TrayEntry`,
+  `ThemeMode`, `Density`, `ToastPosition`, `Handler`.
+
+Fixed:
+
+- `Table` and `DataTable` flickered on every update: the old rows stay until the new ones arrive.
+- `Number(min=, max=)` kept showing the typed value after Python clamped it; the same for `Input`, `Slider`,
+  `Rating` and `InputOTP`.
+- `DataView`: built records and search text are kept between renders (100,000 rows: a search keystroke from
+  1.2 s to 43 ms).
+- A `DataGrid` without `on_edit` drew every cell muted.
+- The first chart colour had too little contrast in the dark theme.
+- A disabled `MenuItem` no longer answers an event sent by the page.
+
 ## 0.0.40 (2026-12-21)
 
 Breaking:
