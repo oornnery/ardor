@@ -345,7 +345,7 @@ INFRA = frozenset(
         "Handler",
         "MenuEntry",
     }  # types to annotate with
-    | {"ThemeMode", "ToastPosition", "Tone", "TrayEntry"}
+    | {"ThemeMode", "ToastPosition", "Tone", "TrayEntry", "Prefs"}
 )
 
 

@@ -275,6 +275,7 @@ from .l10n import (
 from .labels.labels import label_keys
 from .lsp import LanguageServer
 from .state import Field, FieldRef, FrozenStateError, State
+from .store import Prefs
 from .theme import Look
 from .tree import Node, Text, lazy
 
@@ -437,6 +438,7 @@ __all__ = [
     "PdfView",
     "PieChart",
     "Popover",
+    "Prefs",
     "Progress",
     "Properties",
     "Property",

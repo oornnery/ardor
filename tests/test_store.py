@@ -7,7 +7,7 @@ import logging
 
 import pytest
 
-from ardor import App, Button, State, set_theme
+from ardor import App, Button, State, set_locale, set_theme
 from ardor.store import MAX_BYTES, Prefs
 from ardor.testing import Tester
 
@@ -167,3 +167,35 @@ def test_a_relative_xdg_config_home_is_ignored(tmp_path, monkeypatch):
     monkeypatch.setattr("ardor.store.Path.home", lambda: tmp_path)
     monkeypatch.setenv("XDG_CONFIG_HOME", "relative/dir")
     assert Prefs("lab").path == tmp_path / ".config" / "lab" / "prefs.json"
+
+
+class Lang(State):
+    def pt(self) -> None:
+        set_locale("pt-BR")
+
+
+def lang_view(s):
+    yield Button("pt", on_click=Lang.pt, key="pt")
+
+
+def test_the_locale_the_user_chose_wins_at_the_next_start(config):
+    t = Tester(App(Lang(), lang_view, store="lab"))
+    t.click("pt")
+    t.close()
+    assert json.loads(config.read_text())["locale"] == "pt-BR"
+    assert App(Lang(), lang_view, store="lab").l10n.locale.tag == "pt-BR"
+    assert App(Lang(), lang_view).l10n.locale.tag == "en"
+
+
+def test_a_bad_locale_in_the_file_is_ignored(config):
+    config.parent.mkdir(parents=True)
+    for bad in ("klingon", ["pt-BR"], 3):
+        config.write_text(json.dumps({"locale": bad}))
+        assert App(Lang(), lang_view, store="lab", locale="de").l10n.locale.tag == "de-DE"
+
+
+def test_a_locale_without_a_store_is_memory_only(config):
+    t = Tester(App(Lang(), lang_view))
+    t.click("pt")
+    t.close()
+    assert not config.parent.exists()

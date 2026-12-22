@@ -36,6 +36,7 @@ class Tasks:
         """A new locale applies to all windows: the views run again and each page mounts anew."""
         self.l10n = L10n.build(locale, self.app.labels if labels is None else check_keys(labels))
         activate(self.l10n)
+        self.app.prefs.remember_locale(self.l10n.locale)
         for screen in list(self.screens.values()):
             screen.tree, screen.lazy_cache = None, {}
             if (tree := self._render_tree(screen)) is not None:

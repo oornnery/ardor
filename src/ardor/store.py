@@ -12,6 +12,8 @@ import threading
 from pathlib import Path
 from typing import Any
 
+from .l10n import PRESETS, Locale
+
 log = logging.getLogger("ardor")
 FILE = "prefs.json"
 MAX_BYTES = 256 * 1024  # the file never grows past this; a bigger one on disk is ignored
@@ -38,9 +40,10 @@ class Prefs:
     """The app's saved preferences: `app.prefs.get("sidebar", True)`, `app.prefs.set("sidebar", False)`.
 
     Values must be JSON (`None`, bool, number, text, list, dict with text keys). With `App(store="name")` each
-    `set` and each `set_theme` is written to `prefs.json` in the user's config folder (Linux `~/.config/name/`,
-    macOS `~/Library/Application Support/name/`, Windows `%APPDATA%\\name\\`) through a temp file and
-    `os.replace`, so the file is never half-written. Without a store the values live in memory only.
+    `set`, `set_theme` and `set_locale` (a preset) is written to `prefs.json` in the user's config folder
+    (Linux `~/.config/name/`, macOS `~/Library/Application Support/name/`, Windows `%APPDATA%\\name\\`)
+    through a temp file and `os.replace`, so the file is never half-written.
+    Without a store the values live in memory only.
     A missing, broken or oversized file, or a field of the wrong type, is ignored (logged as a warning).
     """
 
@@ -53,6 +56,7 @@ class Prefs:
             raise ValueError(f"store= must be a plain name (letters, digits, space, _ . -), got {name!r}")
         self.path = None if name is None else config_dir(name) / FILE
         self.theme: str | None = None  # the mode the user chose last
+        self.locale: str | None = None  # the preset name of the locale the user chose last
         self._values: dict[str, Any] = {}
         self._lock = threading.Lock()
         if self.path is not None:
@@ -79,8 +83,14 @@ class Prefs:
             self.theme = mode
             self._save()
 
+    def remember_locale(self, locale: Locale) -> None:
+        """Keep the name of a preset; a custom `Locale` has no name to restore, so the saved one is dropped."""
+        with self._lock:
+            self.locale = next((name for name, preset in PRESETS.items() if preset == locale), None)
+            self._save()
+
     def _document(self, values: dict[str, Any]) -> str:
-        return json.dumps({"theme": self.theme, "prefs": values}, allow_nan=False)
+        return json.dumps({"theme": self.theme, "locale": self.locale, "prefs": values}, allow_nan=False)
 
     def _check(self, values: dict[str, Any]) -> None:
         if _too_deep(values):
@@ -106,6 +116,8 @@ class Prefs:
             return
         if data.get("theme") in THEMES:
             self.theme = data["theme"]
+        if isinstance(data.get("locale"), str) and data["locale"] in PRESETS:
+            self.locale = data["locale"]
         saved = data.get("prefs")
         if isinstance(saved, dict):
             self._values = {k: v for k, v in saved.items() if isinstance(k, str)}
