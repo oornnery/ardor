@@ -113,7 +113,7 @@ function blocksClipCopy(el, ev, cut) {
   ev.preventDefault();
   ev.clipboardData.setData("text/plain", blocksMarkdown(list));
   ev.clipboardData.setData(BLOCKS_CLIP_MIME, JSON.stringify({ v: BLOCKS_CLIP_VERSION, blocks }));
-  blocksSay(el, `${roots.size} ${roots.size === 1 ? "block" : "blocks"} ${cut ? "cut" : "copied"}.`);
+  blocksSay(el, UI.t(cut ? "blocks.count_cut" : "blocks.count_copied", { count: roots.size }));
   if (cut) blocksSelDelete(el);
 }
 

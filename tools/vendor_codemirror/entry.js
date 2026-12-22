@@ -35,6 +35,7 @@ import {
   placeholder,
 } from "@codemirror/view";
 import { tags } from "@lezer/highlight";
+import { toml } from "./toml.js";
 
 // language name -> a function that returns the extension (a parser plus its editor helpers)
 const languages = {
@@ -53,6 +54,7 @@ const languages = {
   go: () => go(),
   cpp: () => cpp(),
   xml: () => xml(),
+  toml: () => toml,
 };
 
 window.ArdorCM = {

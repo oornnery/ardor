@@ -1,8 +1,8 @@
 codemirror.js is ONE file made from the packages below by tools/vendor_codemirror (Vite 8.4.4 library mode, IIFE,
 minified). It sets `window.ArdorCM`. Rebuild: see tools/vendor_codemirror/README.md. The build is reproducible: the
-same lockfile gives the same bytes.
+same lockfile gives the same bytes. The TOML mode is ours (tools/vendor_codemirror/toml.js).
 
-codemirror.js  890 KB  sha256 13197ad45eeb268f7cebf2a092afcd5918bb2ba73e86e764b106151fe3f70765
+codemirror.js  899 KB  sha256 2d25d83daaa7a7af9a5b97c285ef56b3acfba3125141019b99c9d803c8030167
 
 Contents (all MIT; the licences are in LICENSE: CodeMirror's and the 2024 text used by lang-go and lang-yaml; the Lezer
 grammars, style-mod, w3c-keyname, crelt and find-cluster-break carry the same MIT text by the same author).

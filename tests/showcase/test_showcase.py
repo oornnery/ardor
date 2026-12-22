@@ -212,3 +212,14 @@ def test_every_page_renders_and_every_demo_opens_its_code_tab(caplog):
     assert len(seen) > 250
     assert "app error" not in caplog.text
     t.close()
+
+
+def test_block_editor_demo_inserts_a_chart_in_the_same_column_and_moves_a_group_to_the_top():
+    t = Tester(build_app())
+    t.navigate("block-editor")
+    t.send("report", "slash", ["r4", "chart"])
+    made = next(b for b in t.state.blocks.report if b.id == "chart3")
+    assert (made.type, made.parent, made.col) == ("view", "r3", 0)
+    t.send("report", "action", ["r3", "top"])
+    assert t.state.blocks.report[0].id == "r3"
+    assert {c.key for c in t.find("report").children} >= {"chart1", "chart2", "chart3"}

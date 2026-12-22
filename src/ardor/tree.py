@@ -90,6 +90,10 @@ class Node:
         """Convert an event's data before the handler (the table swaps the index for the row)."""
         return data
 
+    def follow(self, old: Node) -> None:
+        """The diff matched this node with `old`, of the previous build: a component that remembers something between
+        builds takes it from there."""
+
     def to_json(self) -> dict[str, Any]:
         node: dict[str, Any] = {"id": self.id, "t": self.kind, "p": self.props}
         if self.children:
@@ -345,6 +349,7 @@ def diff(old: Node, new: Node, ids: Iterator[int], out: list[list[Any]]) -> None
         out.append(["replace", old.id, assign(new, ids).to_json()])
         return
     new.id = old.id
+    new.follow(old)
     if old.props != new.props:
         for name, value in new.props.items():
             if old.props.get(name, UNSET) != value:

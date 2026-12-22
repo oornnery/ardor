@@ -50,7 +50,7 @@ function blocksSelDelete(el) {
   el._blocks = el._blocks.filter((b) => !gone.has(b.id));
   blocksSync(el);
   if (near) blocksFocus(el, near.id);
-  blocksSay(el, `${gone.size} ${gone.size === 1 ? "block" : "blocks"} removed.`);
+  blocksSay(el, UI.t("blocks.count_removed", { count: gone.size }));
   blocksCommit(el, true);
 }
 
@@ -96,7 +96,7 @@ function blocksMoveGroup(el, roots, targetId, after) {
   for (const r of roots) [r.parent, r.col] = [target.parent, target.col];
   el._blocks.splice(blocksFind(el, targetId) + (after ? 1 : 0), 0, ...roots);
   blocksSync(el);
-  blocksSay(el, `${roots.length} ${roots.length === 1 ? "block" : "blocks"} moved.`);
+  blocksSay(el, UI.t("blocks.count_moved", { count: roots.length }));
   blocksCommit(el, true);
 }
 

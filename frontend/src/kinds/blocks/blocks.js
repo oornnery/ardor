@@ -31,6 +31,7 @@ UI.kind("block_editor", {
       _doms: new Map(),
       _hl: node.p.hl,
       _inflight: [],
+      _ahead: new Map(),
       _sent: null,
       _leave: false,
       _timer: 0,
@@ -46,6 +47,7 @@ UI.kind("block_editor", {
     el._node = node; // the first draw already needs the node (the core restores it later)
     el._blocks = blocksFrom(node.p.blocks);
     el._base = blocksBaseOf(blocksFrom(node.p.blocks)); // a copy of its own: the blocks change in place
+    el._undo = node.undo || blocksUndoNew(el);
     blocksSync(el);
     blocksCrumbs(el);
     tail.addEventListener("click", () => blocksTailClick(el));
@@ -58,6 +60,7 @@ UI.kind("block_editor", {
       if (ev.key === "Enter" && ev.target.matches?.("a[data-page]")) blocksOpenPage(el, ev.target);
     });
     if (!node.p.readonly) blocksMediaWire(el);
+    if (!node.p.readonly) blocksUndoWire(el);
     return el;
   },
   receive(el, name, data) {
@@ -68,6 +71,7 @@ UI.kind("block_editor", {
     document.removeEventListener("selectionchange", el._onSel);
     if (el._timer) blocksCommit(el, true); // the last change is not lost when the node leaves
     el._node.p.blocks = el._blocks; // Python sends no echo for typing: a rebuild draws what the page holds
+    el._node.undo = el._undo; // and it keeps the history
   },
   update(el, prop, value) {
     if (prop === "pages" || prop === "mentions") {
@@ -98,12 +102,14 @@ UI.kind("block_editor", {
     el._base = blocksBaseOf(incoming); // what Python holds now: the next change is told against it
     const key = blocksKey(incoming);
     const at = el._inflight.indexOf(key);
+    if (at < 0 || key === el._sent) el._ahead.clear(); // the base is up to date (an older echo leaves later typing out)
     if (at >= 0)
       el._inflight.splice(0, at + 1); // the echo of what the page sent: nothing to repaint
     else if (key !== blocksKey(el._blocks)) {
       el._inflight = [];
       el._sent = null;
       el._blocks = blocksFrom(value);
+      el._undo = blocksUndoNew(el);
       blocksSync(el);
     }
     return true;

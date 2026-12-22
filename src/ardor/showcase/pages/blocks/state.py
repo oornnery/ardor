@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import re
+from dataclasses import replace
 
 from ardor import Block, BlockChange, State, blocks_to_markdown
 
-from .samples import DOC, FILES, GUIDE, NOTES, PAGES, SHARED, SYNCED, WIKI, ZOOM
+from .samples import DOC, FILES, GUIDE, NOTES, PAGES, REPORT, SHARED, SYNCED, WIKI, ZOOM
 
 
 class BlocksState(State):
@@ -27,6 +28,8 @@ class BlocksState(State):
     log: tuple[str, ...] = ()
     zoom: tuple[Block, ...] = ZOOM
     root: str | None = None
+    report: tuple[Block, ...] = REPORT
+    charts_made: int = 2
     synced: tuple[Block, ...] = SYNCED
     shared: tuple[Block, ...] = SHARED
     source_log: str = ""
@@ -82,6 +85,22 @@ class BlocksState(State):
 
     def focus(self, block_id: str | None) -> None:
         self.root = block_id
+
+    def reported(self, blocks: tuple[Block, ...]) -> None:
+        self.report = blocks
+
+    def insert_chart(self, block_id: str, key: str) -> None:
+        """The app's entry of the `/` list: a new `view` block under the one the person typed in."""
+        self.charts_made += 1
+        at = next(n for n, b in enumerate(self.report) if b.id == block_id)
+        here = self.report[at]
+        chart = Block(f"chart{self.charts_made}", "view", parent=here.parent, col=here.col)
+        self.report = (*self.report[: at + 1], chart, *self.report[at + 1 :])
+
+    def move_to_top(self, block_id: str, key: str) -> None:
+        """The app's entry of the block menu; the stable sort keeps the others in order."""
+        moved = tuple(replace(b, parent="", col=0) if b.id == block_id else b for b in self.report)
+        self.report = tuple(sorted(moved, key=lambda b: b.id != block_id))
 
     def synced_edit(self, blocks: tuple[Block, ...]) -> None:
         self.synced = blocks
