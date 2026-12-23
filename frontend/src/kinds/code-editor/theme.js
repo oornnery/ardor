@@ -38,6 +38,9 @@ function codeHighlight() {
     { tag: [t.heading, t.strong], fontWeight: "700" },
     { tag: t.emphasis, fontStyle: "italic" },
     { tag: [t.link, t.url], color: fn, textDecoration: "underline" },
+    { tag: t.inserted, color: string },
+    { tag: t.deleted, color: tag },
+    { tag: t.meta, color: muted },
     { tag: t.invalid, color: "var(--destructive)" },
   ]);
 }
@@ -56,6 +59,11 @@ function codeChrome() {
     ".cm-scroller": { fontFamily: "var(--font-mono, ui-monospace, monospace)", lineHeight: "1.55" },
     ".cm-content": { caretColor: "var(--foreground)", padding: "0.5rem 0" },
     ".cm-cursor, .cm-dropCursor": { borderLeftColor: "var(--foreground)" },
+    "&.cm-focused .cm-fat-cursor": { background: "var(--foreground)", color: "var(--background) !important" },
+    "&:not(.cm-focused) .cm-fat-cursor": {
+      background: "none !important",
+      outline: "1px solid var(--muted-foreground) !important",
+    },
     ".cm-line": { padding: "0 0.75rem" },
     "&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground": {
       background: "color-mix(in oklab, var(--ring) 35%, transparent)",
@@ -104,6 +112,13 @@ function codePopups() {
     ".cm-panels": { ...box, borderRadius: 0, borderLeft: "none", borderRight: "none" },
     ".cm-panels.cm-panels-top": { borderTop: "none" },
     ".cm-panels.cm-panels-bottom": { borderBottom: "none" },
+    ".cm-vim-panel": {
+      padding: "0.125rem 0.75rem",
+      fontFamily: "var(--font-mono, ui-monospace, monospace)",
+      fontSize: "0.75rem",
+      color: "var(--muted-foreground)",
+    },
+    ".cm-vim-panel input": { color: "var(--foreground)", fontFamily: "inherit" },
     ".cm-panel.cm-search": { padding: "0.5rem 2rem 0.5rem 0.75rem", fontSize: "0.8125rem" },
     ".cm-panel.cm-search input.cm-textfield": {
       ...CODE_FIELD,
