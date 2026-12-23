@@ -2,7 +2,7 @@
 
 Versions are tagged in git. Up to 0.0.4 the package was called `leve` (a provisional name).
 
-## 0.0.51 (unreleased)
+## 0.0.51 (2026-12-23)
 
 Added:
 
