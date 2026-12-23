@@ -172,7 +172,7 @@ def text_area_grows(page: Any) -> dict[str, Any]:
     page.click("[data-key=more]")
     page.until("document.querySelector('textarea').value.includes('line 11')")
     tall = page.js(size)
-    assert tall[0] == tall[1] > start[0] * 2
+    assert tall[0] == tall[1] > start[0] * 2, (start, tall, page.js("document.querySelector('textarea').style.height"))
     page.click("[data-key=less]")
     page.until("document.querySelector('textarea').value === 'one line'")
     assert page.js(size) == start
