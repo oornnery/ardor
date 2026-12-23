@@ -248,14 +248,14 @@
 
   /* "/" menu and format bar (`popover` panels, reuse the look of .ui-menu) */
   .ui-blocks-path {
-    flex: 0 1 auto;
+    flex: 1 1 0; /* only the room the title leaves */
     min-width: 0;
     max-width: 16rem;
     margin-left: auto;
     overflow: hidden;
     color: var(--muted-foreground);
     font-size: var(--text-xs);
-    text-align: left;
+    text-align: right;
     text-overflow: ellipsis;
     direction: rtl; /* the ellipsis goes at the start of the path */
   }
@@ -289,6 +289,7 @@
     align-items: center;
     gap: 0.125rem;
     min-width: 0;
+    max-width: calc(100vw - 1rem);
   }
   .ui-blocks-bar [aria-pressed="true"] {
     background: var(--accent);

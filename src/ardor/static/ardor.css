@@ -1335,14 +1335,14 @@
 
   /* "/" menu and format bar (`popover` panels, reuse the look of .ui-menu) */
   .ui-blocks-path {
-    flex: 0 1 auto;
+    flex: 1 1 0; /* only the room the title leaves */
     min-width: 0;
     max-width: 16rem;
     margin-left: auto;
     overflow: hidden;
     color: var(--muted-foreground);
     font-size: var(--text-xs);
-    text-align: left;
+    text-align: right;
     text-overflow: ellipsis;
     direction: rtl; /* the ellipsis goes at the start of the path */
   }
@@ -1376,6 +1376,7 @@
     align-items: center;
     gap: 0.125rem;
     min-width: 0;
+    max-width: calc(100vw - 1rem);
   }
   .ui-blocks-bar [aria-pressed="true"] {
     background: var(--accent);
@@ -9535,6 +9536,7 @@
     min-width: 10rem;
     max-width: min(320px, calc(100vw - 1rem));
     padding: 0.25rem;
+    overflow: hidden auto;
     border: 1px solid var(--border);
     border-radius: calc(var(--radius) - 2px);
     background: var(--popover);
@@ -9545,6 +9547,13 @@
     display: flex;
     flex-direction: column;
     gap: 0.0625rem;
+  }
+  /* a menu longer than the window scrolls: its rows keep their height; a panel with a cap of its own keeps that */
+  :where(.ui-menu) {
+    max-height: calc(100vh - 1rem);
+  }
+  .ui-menu > * {
+    flex: none;
   }
   .ui-menu-item {
     display: flex;
@@ -9583,8 +9592,14 @@
   .ui-menu-item[aria-checked="true"] > .ui-menu-mark {
     visibility: visible;
   }
+  .ui-menu-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
   .ui-menu-chevron {
     display: inline-flex;
+    flex: none;
     margin-left: auto;
     color: var(--muted-foreground);
   }
@@ -9593,6 +9608,7 @@
     color: var(--accent-foreground);
   }
   .ui-menu-shortcut {
+    flex: none;
     margin-left: auto;
     padding-left: 1rem;
     color: var(--muted-foreground);

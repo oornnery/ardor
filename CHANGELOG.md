@@ -2,6 +2,15 @@
 
 Versions are tagged in git. Up to 0.0.4 the package was called `leve` (a provisional name).
 
+## 0.0.48 (2026-12-23)
+
+Fixed:
+
+- Menus longer than the window (`DropdownMenu`, `Sidebar(menu=)`, `ContextMenu`, submenus and the others) stop at its
+  height and scroll, so their last items can be reached.
+- A menu label too long for the menu ends in "…"; its shortcut and submenu arrow stay inside.
+- `BlockEditor`: the format bar is as wide as its buttons.
+
 ## 0.0.47 (2026-12-23)
 
 Changed:

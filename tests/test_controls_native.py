@@ -66,3 +66,7 @@ def test_a_grid_that_cannot_be_edited_keeps_the_normal_text_colour():
 
 def test_a_flush_item_has_no_side_padding():
     run("item-flush")
+
+
+def test_a_menu_longer_than_the_window_stays_inside_and_scrolls_to_its_last_item():
+    run("long-menu")
