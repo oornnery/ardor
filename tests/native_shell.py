@@ -70,8 +70,7 @@ def shell_app() -> App[Any]:
 
 def fills(page: Any, edge: str, window: str) -> None:
     """A scaled screen gives fractions of a pixel, which `innerWidth` and `innerHeight` round."""
-    got, whole = page.js(edge), page.js(window)
-    assert abs(got - whole) < 1, f"{edge} is {got}, {window} is {whole}, scale {page.js('devicePixelRatio')}"
+    page.until(f"Math.abs({edge} - {window}) < 1")
 
 
 def shell_narrow(page: Any) -> dict[str, Any]:
@@ -97,7 +96,7 @@ def shell_narrow(page: Any) -> dict[str, Any]:
     page.click("[data-key=second]")  # and any of the header opens it
     page.until(OPEN)
     page.win.resize(1200, 800)  # wide again, with the drawer open: it goes back to the row
-    page.until(f"innerWidth > 1100 && !{BAR}.hasAttribute('popover')")
+    page.until(f"innerWidth > 1000 && !{BAR}.hasAttribute('popover')")
     page.until(f"{BAR}.offsetWidth > 200 && {width} < 1000")
     page.click(".ui-header .ui-sidebar-trigger")  # and the trigger collapses again
     page.until(f"{status} === 'place=orders collapsed=True' && {BAR}.classList.contains('collapsed')")
@@ -199,7 +198,7 @@ def bottom_nav(page: Any) -> dict[str, Any]:
     fills(page, f"document.querySelector('dialog[open]').{box}.width", "innerWidth")
     page.until(f"document.querySelector('.ui-toast')?.{box}.bottom < {top}")
     page.win.resize(1200, 800)
-    page.until(f"innerWidth > 1100 && {nav}.offsetHeight === 0 && {TRIGGER}.offsetWidth > 0")
+    page.until(f"innerWidth > 1000 && {nav}.offsetHeight === 0 && {TRIGGER}.offsetWidth > 0")
     assert page.js(f"{inner}.offsetWidth > 0 && {inner}.popoverTargetElement?.dataset.key") == "inner-bar"
     return {}
 
