@@ -2,6 +2,32 @@
 
 Versions are tagged in git. Up to 0.0.4 the package was called `leve` (a provisional name).
 
+## 0.0.52 (2026-12-23)
+
+Added:
+
+- `BlockEditor`: a pasted web page or document becomes blocks (headings, lists, tasks, quotes, code, dividers, tables and
+  paragraphs, with bold, italic, strike, underline, highlight, code and links). Several lines of plain text become a
+  paragraph each; Ctrl+Shift+V pastes only the text. A paste is one step of undo and one change event.
+- `BlockEditor(group_actions=, on_group_action=)`: entries of the app in the block menu when several blocks are selected.
+  The handler gets every selected id.
+- `BlockEditor(text_actions=, on_text_action=)`: buttons of the app in the bar over selected text. The handler gets the
+  block id and the start and end of the selection in its `text`.
+
+Changed:
+
+- `BlockEditor`: a paste of several lines inside a paragraph no longer joins them in one line.
+
+Fixed:
+
+- `BlockEditor`: bold and italic on the same text (`***text***`) read back as they were written.
+- `BlockEditor`: the notice about a picture that is too large says the limit.
+- `BlockEditor`: cells copied from a spreadsheet paste as a table and not as a picture of them.
+- `BlockEditor`: a text with thousands of `<u>` that never close no longer takes a second per block to check, and a line
+  with a long run of spaces no longer freezes the page when pasted.
+- `BlockEditor`: `[text](color:x)` typed or joined in a block, with a colour that does not exist, stays as text; before,
+  Python refused every change after it.
+
 ## 0.0.51 (2026-12-23)
 
 Added:

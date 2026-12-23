@@ -13,4 +13,10 @@ One entry per work session, newest first. What changed for users of the library 
 - Bug: two native tests failed on Windows, where the size of a window includes its frame → compare with the size of the
   page, with a pixel of tolerance → `shell-narrow` and `bottom-nav` in `tests/native_driver.py`.
 - Checked: `task lint`, `type`, `code` and `sec` pass; 2941 tests in the default run and 118 in the native window (Linux).
+- Did: `BlockEditor` turns a pasted page or document into blocks (issue 60) and takes entries of the app for several
+  blocks and for selected text (issue 57).
+- Bug: the regex of `<u>` was quadratic in Python and in the page → a repeated group must not cross its own opening
+  mark → `test_a_long_run_of_open_marks_is_read_soon`.
+- Bug: a mark split between the block and the paste was refused by Python, with every change after it → check the
+  joined text, not the piece → `paste-hostile` in `tests/native_blocks.py`.
 - Left: issue 59.
