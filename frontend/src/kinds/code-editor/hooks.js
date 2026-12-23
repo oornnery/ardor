@@ -16,8 +16,10 @@ const CODE_KINDS = [
   "text",
   "namespace",
 ];
-const CODE_WORD = /[\w$]*/;
-const CODE_WORD_ALL = /^[\w$]*$/;
+const CODE_WORD = /[\p{L}\p{N}_$]*/u;
+const CODE_WORD_ALL = /^[\p{L}\p{N}_$]*$/u;
+const CODE_WORDS = /[\p{L}_$][\p{L}\p{N}_$]{2,}/gu;
+const CODE_WORDS_NEAR = 50000; // characters before and after the caret whose words are suggested
 
 const codeHas = (el, what) => (el._node.on || []).includes(what);
 
@@ -73,8 +75,32 @@ function codeOption(item) {
   return option;
 }
 
+/** Without a hook: what the language itself suggests (keywords, names in scope, tags) or else the
+ *  words of the text, with the keywords of a language that only lists them. */
+async function codeOwnWords(el, ctx) {
+  if (!el._node.p.language) return null; // plain text: prose needs no suggestions
+  const data = ctx.state.languageDataAt("autocomplete", ctx.pos);
+  const sources = data.filter((s) => typeof s === "function");
+  const found = (await Promise.all(sources.map((source) => source(ctx)))).filter((r) => r?.options.length);
+  if (found.length) {
+    const { from } = found[0];
+    const options = found.filter((r) => r.from === from).flatMap((r) => r.options);
+    return { from, options: [...new Map(options.map((o) => [o.label, o])).values()], validFor: CODE_WORD_ALL };
+  }
+  const word = ctx.matchBefore(CODE_WORD);
+  if (!word || (word.from === word.to && !ctx.explicit)) return null;
+  const near = ctx.state.sliceDoc(Math.max(0, word.from - CODE_WORDS_NEAR), word.from);
+  const after = ctx.state.sliceDoc(ctx.pos, ctx.pos + CODE_WORDS_NEAR);
+  const words = new Set(`${near} ${after}`.match(CODE_WORDS));
+  const keywords = new Set(data.filter(Array.isArray).flat());
+  const options = [...words].filter((label) => !keywords.has(label)).map((label) => ({ label, type: "text" }));
+  options.push(...[...keywords].map((label) => ({ label, type: "keyword" })));
+  return { from: word.from, options, validFor: CODE_WORD_ALL };
+}
+
 async function codeSuggest(el, ctx) {
-  if (!codeHas(el, "complete")) return null;
+  if (el._node.p.autocomplete === false) return null;
+  if (!codeHas(el, "complete")) return codeOwnWords(el, ctx);
   const word = ctx.matchBefore(CODE_WORD);
   if (!word || (word.from === word.to && !ctx.explicit)) return null;
   const where = codeLocate(ctx.state.doc, ctx.pos);
@@ -107,7 +133,7 @@ function codeDefinition(el) {
   ];
 }
 
-/** The extensions of the three hooks; each one answers only if Python gave the editor that handler. */
+/** The extensions of the three hooks; hover and definition answer only if Python gave the editor that handler. */
 function codeHooks(el) {
   return [
     codeHover(el),

@@ -46,14 +46,16 @@ def _short(value: Any, limit: int) -> str | None:
 
 
 def completions(result: Any) -> list[CodeCompletion]:
-    """A `CompletionItem[]` or a `CompletionList`."""
+    """A `CompletionItem[]` or a `CompletionList`, without the items that also edit another place (an automatic import):
+    the editor only types at the caret."""
     items = result.get("items") if isinstance(result, dict) else result
     found: list[CodeCompletion] = []
     for item in items if isinstance(items, list) else ():
         if len(found) >= COMPLETIONS_MAX:
             break
         try:
-            found.append(_completion(item))
+            if not item.get("additionalTextEdits"):
+                found.append(_completion(item))
         except MALFORMED:
             continue
     return found

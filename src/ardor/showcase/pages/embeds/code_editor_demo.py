@@ -1,40 +1,28 @@
-"""Sample text and the small pieces of "intelligence" behind the CodeEditor demos: a fake linter, a word index and
-`ruff server` behind a `LanguageServer`."""
+"""Sample text and the small pieces of "intelligence" behind the CodeEditor demos: a fake linter, a word index,
+the servers of this machine behind `LanguageServers` and `ruff server` behind a `LanguageServer`."""
 
 from __future__ import annotations
 
 import re
 import shutil
 import tempfile
+from functools import cache
 from typing import Any
 
-from ardor import App, CodeCompletion, CodeDiagnostic, CodeLocation, CodePosition, LanguageServer, current_page
-
-LANGUAGES = (
-    ("python", "Python"),
-    ("javascript", "JavaScript"),
-    ("json", "JSON"),
-    ("sql", "SQL"),
-    ("toml", "TOML"),
-    ("", "Plain text"),
+from ardor import (
+    App,
+    CodeCompletion,
+    CodeDiagnostic,
+    CodeLocation,
+    CodePosition,
+    LanguageServer,
+    LanguageServers,
+    current_page,
+    known_servers,
 )
-SOURCE = '''from dataclasses import dataclass
 
+from .code_samples import SAMPLES
 
-@dataclass
-class Order:
-    id: int
-    total: float
-
-
-def total_of(orders: list[Order]) -> float:
-    """Sum of the totals."""
-    return sum(order.total for order in orders)
-
-
-orders = [Order(1, 9.5), Order(2, 20.0)]
-print(f"Total: {total_of(orders):.2f}")
-'''
 LINT_SAMPLE = """def report(items):
     # TODO: sort the items
     print("starting the report of every item we know about, with a very long line of text")
@@ -144,19 +132,46 @@ def definition(text: str, pos: CodePosition) -> CodeLocation | None:
     return CodeLocation(known[0], 1) if known else None
 
 
+@cache
+def workspace() -> tempfile.TemporaryDirectory[str]:
+    """An empty folder for the servers of the first demo, so they read no file of the user; removed on exit."""
+    return tempfile.TemporaryDirectory(prefix="ardor-demo-")
+
+
+@cache
+def servers() -> LanguageServers:
+    return LanguageServers(root=workspace().name)
+
+
+def server_status(language: str, picked: tuple[str, ...], count: int) -> str:
+    """The line under the first demo while its language server switch is on."""
+    label, file, _text = SAMPLES[language]
+    if not (known := known_servers(file)):
+        return f"ardor knows no language server for {label}."
+    if not servers().names(file):
+        return f"No server for {label} on this machine. ardor looks for {', '.join(s.name for s in known)}."
+    if not picked:
+        return "No server picked."
+    if len(servers().running(file)) < len(picked):
+        return f"Starting {', '.join(picked)}..."
+    return f"{', '.join(picked)}: {count} problem{'s' * (count != 1)}."
+
+
 def bind_server(app: App[Any]) -> None:
-    """The showcase builds its `App` once; the server needs it to post the diagnostics."""
+    """The showcase builds its `App` once; the servers need it to post the diagnostics."""
+    servers().app = app
     if SERVER is not None:
         SERVER.app = app
 
 
 def follow_page() -> None:
-    """Runs with the layout on every render: the ruff process lives only while the CodeEditor page is open (a later
-    visit starts another)."""
-    if SERVER is not None and current_page() != LSP_PAGE:
-        SERVER.close()
+    """Runs with the layout on every render: the server processes live only while the CodeEditor page is open (a later
+    visit starts others)."""
+    if current_page() != LSP_PAGE:
+        stop_server()
 
 
 def stop_server() -> None:
+    servers().close()
     if SERVER is not None:
         SERVER.close()

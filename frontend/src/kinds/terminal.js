@@ -10,6 +10,18 @@ const TERM_RESIZE_MS = 80;
 const TERM_COLS = [2, 1000]; // same limits as COLS_RANGE and ROWS_RANGE in Python
 const TERM_ROWS = [1, 1000];
 const TERM_FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace';
+// Prompts and `ls` tools draw icons from the private use area, where the browser looks only in the fonts it is told.
+// The first of these that is installed draws them; the text keeps the theme's font. Windows knows them by the short name.
+const TERM_ICONS = [
+  "Symbols Nerd Font Mono",
+  ...["JetBrainsMono", "CaskaydiaCove", "FiraCode", "Hack", "MesloLGS"].flatMap((n) => [
+    `${n} Nerd Font Mono`,
+    `${n} NFM`,
+  ]),
+  "MesloLGS NF",
+]
+  .map((name) => `"${name}"`)
+  .join(", ");
 const terminals = new Map(); // key -> element, for the theme
 
 // 16 ANSI colors: [dark, light, fixed fallback]. "--x" is a theme token; "#x" is a fixed color.
@@ -79,7 +91,7 @@ function termOptions(p) {
   const mono = getComputedStyle(document.documentElement).getPropertyValue("--font-mono").trim();
   return {
     fontSize: p.font_size ?? 13,
-    fontFamily: mono || TERM_FONT,
+    fontFamily: `${mono || TERM_FONT}, ${TERM_ICONS}`,
     scrollback: p.scrollback ?? 5000,
     cursorBlink: p.cursor_blink ?? true,
     disableStdin: !!p.readonly,

@@ -173,9 +173,27 @@ function codeReceive(el, name, data) {
 
 // ---------------------------------------------------------------- keys
 
+/** Vim keys, when the app asks for them. `:w` is the editor's own save. */
+function codeVim(on) {
+  if (!on) return [];
+  const { Vim, vim } = window.ArdorCM;
+  if (!codeVim.ready) {
+    Vim.defineEx("write", "w", (cm) => codeSave(cm.cm6.dom.closest(".ui-code-editor")));
+    codeVim.ready = true;
+  }
+  return vim({ status: true });
+}
+
+/** Vim is on and not inserting text. */
+function codeVimNormal(view) {
+  const vim = window.ArdorCM.getCM(view)?.state.vim;
+  return !!vim && !vim.insertMode;
+}
+
 function codeKeys(el) {
   const { Prec, keymap, indentMore, indentLess, indentUnit } = window.ArdorCM;
   const tab = (view) => {
+    if (codeVimNormal(view)) return false; // the browser moves the focus: the way out of the editor
     if (view.state.selection.ranges.some((r) => !r.empty)) return indentMore(view);
     view.dispatch({
       ...view.state.replaceSelection(view.state.facet(indentUnit)),
@@ -187,7 +205,7 @@ function codeKeys(el) {
   return Prec.high(
     keymap.of([
       { key: "Mod-s", run: () => codeSave(el), preventDefault: true },
-      { key: "Tab", run: tab, shift: indentLess },
+      { key: "Tab", run: tab, shift: (view) => !codeVimNormal(view) && indentLess(view) },
     ]),
   );
 }
@@ -223,12 +241,18 @@ function codeStart(el) {
   const cm = window.ArdorCM;
   const p = el._node.p;
   codeRemoteNote ??= cm.Annotation.define();
-  const parts = { lang: new cm.Compartment(), set: new cm.Compartment(), dark: new cm.Compartment() };
+  const parts = {
+    lang: new cm.Compartment(),
+    set: new cm.Compartment(),
+    dark: new cm.Compartment(),
+    vim: new cm.Compartment(),
+  };
   const view = new cm.EditorView({
     parent: el,
     state: cm.EditorState.create({
       doc: codeNormalize(p.value),
       extensions: [
+        parts.vim.of(codeVim(p.vim)), // first: it sees the keys before the other keymaps
         codeKeys(el),
         codeBasics(),
         UI.codeHooks.install(el),
@@ -277,11 +301,13 @@ UI.kind("code-editor", {
   receive: codeReceive,
   update(el, prop, value, node) {
     if (prop === "height") el.style.height = value || "";
-    else if (prop === "debounce") return true;
+    else if (prop === "debounce" || prop === "autocomplete")
+      return true; // read when used
     else if (!el._cm)
       return true; // not started: `codeStart` reads the props
     else if (prop === "value") codeSetValue(el, value);
     else if (prop === "language") el._cm.view.dispatch({ effects: el._cm.lang.reconfigure(codeLanguage(value)) });
+    else if (prop === "vim") el._cm.view.dispatch({ effects: el._cm.vim.reconfigure(codeVim(value)) });
     else if (prop === "diagnostics") codeMark(el, value);
     else if (CODE_SETTINGS.includes(prop))
       el._cm.view.dispatch({ effects: el._cm.set.reconfigure(codeSettings(node.p)) });

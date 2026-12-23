@@ -1522,6 +1522,7 @@ function blocksClipCopy(el, ev, cut) {
   const list = all.filter((b) => b.type !== "view");
   if (!list.length || (cut && list.length < all.length)) return blocksSay(el, UI.t("blocks.view_no_copy")); // a cut would lose it
   const roots = new Set(blocksSelRoots(el).filter((b) => b.type !== "view"));
+  el._undo.clip = list.flatMap((b) => [b.src, b.image]);
   const blocks = list.map((b) => (roots.has(b) ? { ...b, parent: "", col: 0 } : b));
   ev.preventDefault();
   ev.clipboardData.setData("text/plain", blocksMarkdown(list));
@@ -1532,9 +1533,9 @@ function blocksClipCopy(el, ev, cut) {
 
 // ---------------------------------------------------------------- paste
 
-/** The address of a pasted block: a web address or a picture inline, or one this document already holds. */
+/** The address of a pasted block: a web address or a picture inline, or one this document holds or just had cut. */
 function blocksClipAddress(el, b, value) {
-  const known = el._blocks.some((x) => x.src === value || x.image === value);
+  const known = el._undo.clip.includes(value) || el._blocks.some((x) => x.src === value || x.image === value);
   if (!value || known || BLOCKS_ADDRESS.test(value)) return value;
   return b.type === "image" && /^data:image\/(png|jpe?g|gif|webp);base64,[\w+/=]+$/i.test(value) ? value : "";
 }
@@ -4693,11 +4694,18 @@ UI.blocksTree = {
 // BlockEditor, history. The browser's own undo knows nothing of blocks, so the editor keeps its steps: every change ends
 // in `blocksCommit`, which compares the document with the last one seen and stores the blocks before and after. Typing in
 // one block within a pause is one step; opening a toggle is none. A change that comes from the app empties the history.
+// `clip` has the addresses of the last copy or cut: a cut block has left the document but may come back by a paste.
 
 const BLOCKS_UNDO_MAX = 200; // steps kept
 const BLOCKS_UNDO_PAUSE = 800; // ms between two edits of a block that still make one step
 
-const blocksUndoNew = (el) => ({ seen: blocksBaseOf(blocksFrom(el._blocks)), past: [], next: [], busy: false });
+const blocksUndoNew = (el) => ({
+  seen: blocksBaseOf(blocksFrom(el._blocks)),
+  past: [],
+  next: [],
+  busy: false,
+  clip: [],
+});
 const blocksUndoCopy = (b) => blocksFrom([b])[0];
 
 /** Stores what changed since the last call. `typed`: the change is text being typed, not an action. */
@@ -7269,8 +7277,10 @@ const CODE_KINDS = [
   "text",
   "namespace",
 ];
-const CODE_WORD = /[\w$]*/;
-const CODE_WORD_ALL = /^[\w$]*$/;
+const CODE_WORD = /[\p{L}\p{N}_$]*/u;
+const CODE_WORD_ALL = /^[\p{L}\p{N}_$]*$/u;
+const CODE_WORDS = /[\p{L}_$][\p{L}\p{N}_$]{2,}/gu;
+const CODE_WORDS_NEAR = 50000; // characters before and after the caret whose words are suggested
 
 const codeHas = (el, what) => (el._node.on || []).includes(what);
 
@@ -7326,8 +7336,32 @@ function codeOption(item) {
   return option;
 }
 
+/** Without a hook: what the language itself suggests (keywords, names in scope, tags) or else the
+ *  words of the text, with the keywords of a language that only lists them. */
+async function codeOwnWords(el, ctx) {
+  if (!el._node.p.language) return null; // plain text: prose needs no suggestions
+  const data = ctx.state.languageDataAt("autocomplete", ctx.pos);
+  const sources = data.filter((s) => typeof s === "function");
+  const found = (await Promise.all(sources.map((source) => source(ctx)))).filter((r) => r?.options.length);
+  if (found.length) {
+    const { from } = found[0];
+    const options = found.filter((r) => r.from === from).flatMap((r) => r.options);
+    return { from, options: [...new Map(options.map((o) => [o.label, o])).values()], validFor: CODE_WORD_ALL };
+  }
+  const word = ctx.matchBefore(CODE_WORD);
+  if (!word || (word.from === word.to && !ctx.explicit)) return null;
+  const near = ctx.state.sliceDoc(Math.max(0, word.from - CODE_WORDS_NEAR), word.from);
+  const after = ctx.state.sliceDoc(ctx.pos, ctx.pos + CODE_WORDS_NEAR);
+  const words = new Set(`${near} ${after}`.match(CODE_WORDS));
+  const keywords = new Set(data.filter(Array.isArray).flat());
+  const options = [...words].filter((label) => !keywords.has(label)).map((label) => ({ label, type: "text" }));
+  options.push(...[...keywords].map((label) => ({ label, type: "keyword" })));
+  return { from: word.from, options, validFor: CODE_WORD_ALL };
+}
+
 async function codeSuggest(el, ctx) {
-  if (!codeHas(el, "complete")) return null;
+  if (el._node.p.autocomplete === false) return null;
+  if (!codeHas(el, "complete")) return codeOwnWords(el, ctx);
   const word = ctx.matchBefore(CODE_WORD);
   if (!word || (word.from === word.to && !ctx.explicit)) return null;
   const where = codeLocate(ctx.state.doc, ctx.pos);
@@ -7360,7 +7394,7 @@ function codeDefinition(el) {
   ];
 }
 
-/** The extensions of the three hooks; each one answers only if Python gave the editor that handler. */
+/** The extensions of the three hooks; hover and definition answer only if Python gave the editor that handler. */
 function codeHooks(el) {
   return [
     codeHover(el),
@@ -7412,6 +7446,9 @@ function codeHighlight() {
     { tag: [t.heading, t.strong], fontWeight: "700" },
     { tag: t.emphasis, fontStyle: "italic" },
     { tag: [t.link, t.url], color: fn, textDecoration: "underline" },
+    { tag: t.inserted, color: string },
+    { tag: t.deleted, color: tag },
+    { tag: t.meta, color: muted },
     { tag: t.invalid, color: "var(--destructive)" },
   ]);
 }
@@ -7430,6 +7467,11 @@ function codeChrome() {
     ".cm-scroller": { fontFamily: "var(--font-mono, ui-monospace, monospace)", lineHeight: "1.55" },
     ".cm-content": { caretColor: "var(--foreground)", padding: "0.5rem 0" },
     ".cm-cursor, .cm-dropCursor": { borderLeftColor: "var(--foreground)" },
+    "&.cm-focused .cm-fat-cursor": { background: "var(--foreground)", color: "var(--background) !important" },
+    "&:not(.cm-focused) .cm-fat-cursor": {
+      background: "none !important",
+      outline: "1px solid var(--muted-foreground) !important",
+    },
     ".cm-line": { padding: "0 0.75rem" },
     "&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground": {
       background: "color-mix(in oklab, var(--ring) 35%, transparent)",
@@ -7478,6 +7520,13 @@ function codePopups() {
     ".cm-panels": { ...box, borderRadius: 0, borderLeft: "none", borderRight: "none" },
     ".cm-panels.cm-panels-top": { borderTop: "none" },
     ".cm-panels.cm-panels-bottom": { borderBottom: "none" },
+    ".cm-vim-panel": {
+      padding: "0.125rem 0.75rem",
+      fontFamily: "var(--font-mono, ui-monospace, monospace)",
+      fontSize: "0.75rem",
+      color: "var(--muted-foreground)",
+    },
+    ".cm-vim-panel input": { color: "var(--foreground)", fontFamily: "inherit" },
     ".cm-panel.cm-search": { padding: "0.5rem 2rem 0.5rem 0.75rem", fontSize: "0.8125rem" },
     ".cm-panel.cm-search input.cm-textfield": {
       ...CODE_FIELD,
@@ -7699,9 +7748,27 @@ function codeReceive(el, name, data) {
 
 // ---------------------------------------------------------------- keys
 
+/** Vim keys, when the app asks for them. `:w` is the editor's own save. */
+function codeVim(on) {
+  if (!on) return [];
+  const { Vim, vim } = window.ArdorCM;
+  if (!codeVim.ready) {
+    Vim.defineEx("write", "w", (cm) => codeSave(cm.cm6.dom.closest(".ui-code-editor")));
+    codeVim.ready = true;
+  }
+  return vim({ status: true });
+}
+
+/** Vim is on and not inserting text. */
+function codeVimNormal(view) {
+  const vim = window.ArdorCM.getCM(view)?.state.vim;
+  return !!vim && !vim.insertMode;
+}
+
 function codeKeys(el) {
   const { Prec, keymap, indentMore, indentLess, indentUnit } = window.ArdorCM;
   const tab = (view) => {
+    if (codeVimNormal(view)) return false; // the browser moves the focus: the way out of the editor
     if (view.state.selection.ranges.some((r) => !r.empty)) return indentMore(view);
     view.dispatch({
       ...view.state.replaceSelection(view.state.facet(indentUnit)),
@@ -7713,7 +7780,7 @@ function codeKeys(el) {
   return Prec.high(
     keymap.of([
       { key: "Mod-s", run: () => codeSave(el), preventDefault: true },
-      { key: "Tab", run: tab, shift: indentLess },
+      { key: "Tab", run: tab, shift: (view) => !codeVimNormal(view) && indentLess(view) },
     ]),
   );
 }
@@ -7749,12 +7816,18 @@ function codeStart(el) {
   const cm = window.ArdorCM;
   const p = el._node.p;
   codeRemoteNote ??= cm.Annotation.define();
-  const parts = { lang: new cm.Compartment(), set: new cm.Compartment(), dark: new cm.Compartment() };
+  const parts = {
+    lang: new cm.Compartment(),
+    set: new cm.Compartment(),
+    dark: new cm.Compartment(),
+    vim: new cm.Compartment(),
+  };
   const view = new cm.EditorView({
     parent: el,
     state: cm.EditorState.create({
       doc: codeNormalize(p.value),
       extensions: [
+        parts.vim.of(codeVim(p.vim)), // first: it sees the keys before the other keymaps
         codeKeys(el),
         codeBasics(),
         UI.codeHooks.install(el),
@@ -7803,11 +7876,13 @@ UI.kind("code-editor", {
   receive: codeReceive,
   update(el, prop, value, node) {
     if (prop === "height") el.style.height = value || "";
-    else if (prop === "debounce") return true;
+    else if (prop === "debounce" || prop === "autocomplete")
+      return true; // read when used
     else if (!el._cm)
       return true; // not started: `codeStart` reads the props
     else if (prop === "value") codeSetValue(el, value);
     else if (prop === "language") el._cm.view.dispatch({ effects: el._cm.lang.reconfigure(codeLanguage(value)) });
+    else if (prop === "vim") el._cm.view.dispatch({ effects: el._cm.vim.reconfigure(codeVim(value)) });
     else if (prop === "diagnostics") codeMark(el, value);
     else if (CODE_SETTINGS.includes(prop))
       el._cm.view.dispatch({ effects: el._cm.set.reconfigure(codeSettings(node.p)) });
@@ -20558,6 +20633,18 @@ const TERM_RESIZE_MS = 80;
 const TERM_COLS = [2, 1000]; // same limits as COLS_RANGE and ROWS_RANGE in Python
 const TERM_ROWS = [1, 1000];
 const TERM_FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace';
+// Prompts and `ls` tools draw icons from the private use area, where the browser looks only in the fonts it is told.
+// The first of these that is installed draws them; the text keeps the theme's font. Windows knows them by the short name.
+const TERM_ICONS = [
+  "Symbols Nerd Font Mono",
+  ...["JetBrainsMono", "CaskaydiaCove", "FiraCode", "Hack", "MesloLGS"].flatMap((n) => [
+    `${n} Nerd Font Mono`,
+    `${n} NFM`,
+  ]),
+  "MesloLGS NF",
+]
+  .map((name) => `"${name}"`)
+  .join(", ");
 const terminals = new Map(); // key -> element, for the theme
 
 // 16 ANSI colors: [dark, light, fixed fallback]. "--x" is a theme token; "#x" is a fixed color.
@@ -20627,7 +20714,7 @@ function termOptions(p) {
   const mono = getComputedStyle(document.documentElement).getPropertyValue("--font-mono").trim();
   return {
     fontSize: p.font_size ?? 13,
-    fontFamily: mono || TERM_FONT,
+    fontFamily: `${mono || TERM_FONT}, ${TERM_ICONS}`,
     scrollback: p.scrollback ?? 5000,
     cursorBlink: p.cursor_blink ?? true,
     disableStdin: !!p.readonly,

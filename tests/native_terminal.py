@@ -93,6 +93,9 @@ def terminal(page: Any) -> dict[str, Any]:
     page.until(f"{LINE0} === 'hello é'")
     red = page.js(f"{TERM}.buffer.active.getLine(0).getCell(0).getFgColor()")
     assert red == 1, f"the first letter should be ANSI red (1), got {red}"
+    fonts = page.js(f"{TERM}.options.fontFamily")
+    assert "Geist Mono" in fonts.split(",")[0], f"the text keeps the theme's font: {fonts}"
+    assert "Symbols Nerd Font Mono" in fonts, f"the icon fonts are named: {fonts}"
     area = "document.querySelector('[data-key=t] textarea')"
     for ch in "ls":  # keys: keypress carries the character, Enter is a keydown
         page.js(

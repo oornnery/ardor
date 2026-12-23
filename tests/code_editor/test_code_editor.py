@@ -98,7 +98,7 @@ def test_props_reach_the_page_with_their_defaults():
     props = CodeEditor("x", language="app.py", key="k", label="Source").props
     assert props == {
         "value": "x", "language": "python", "readonly": False, "line_numbers": True, "wrap": False, "tab_size": 4,
-        "indent_with_tabs": False, "debounce": 300, "label": "Source",
+        "indent_with_tabs": False, "autocomplete": True, "vim": False, "debounce": 300, "label": "Source",
     }  # fmt: skip
 
 

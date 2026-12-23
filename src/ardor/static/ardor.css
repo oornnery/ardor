@@ -43,10 +43,27 @@
   *::after {
     box-sizing: border-box;
   }
-  /* thin scrollbar in the theme color, without system arrows */
-  * {
-    scrollbar-width: thin;
-    scrollbar-color: color-mix(in oklab, var(--foreground) 25%, transparent) transparent;
+  /* thin scrollbar in the theme color, without system arrows: Chromium draws them when `scrollbar-width` or
+     `scrollbar-color` is set, so those two are only for engines without the ::-webkit-scrollbar parts */
+  @supports not selector(::-webkit-scrollbar) {
+    * {
+      scrollbar-width: thin;
+      scrollbar-color: color-mix(in oklab, var(--foreground) 25%, transparent) transparent;
+    }
+  }
+  ::-webkit-scrollbar {
+    width: 0.5rem;
+    height: 0.5rem;
+  }
+  ::-webkit-scrollbar-thumb {
+    border-radius: 999px;
+    background: color-mix(in oklab, var(--foreground) 25%, transparent);
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: color-mix(in oklab, var(--foreground) 40%, transparent);
+  }
+  ::-webkit-scrollbar-corner {
+    background: transparent;
   }
   html,
   body {
@@ -10332,7 +10349,6 @@
     padding: 0.25rem;
     overflow-y: auto;
     border-left: 1px solid var(--border);
-    scrollbar-width: thin;
   }
   .ui-timepicker-col:first-child {
     border-left: 0;

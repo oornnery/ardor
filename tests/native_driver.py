@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import Any
 
 from native_code_editor import code_editor, code_editor_app, code_toml, code_toml_app
+from native_code_options import code_options, code_options_app
 from native_desktop import desktop, desktop_app
 from native_export import export, export_app
 from native_l10n import l10n, l10n_app
@@ -213,6 +214,7 @@ LOCAL_APPS: dict[str, Callable[[], App[Any]]] = {
     "terminal": terminal_app,
     "code-editor": code_editor_app,
     "code-toml": code_toml_app,
+    "code-options": code_options_app,
     "pdf-view": pdf_view_app,
     "md-live": md_live_app,
     "push": push_app,
@@ -677,6 +679,7 @@ SCENARIOS: dict[str, tuple[str, Callable[[Page], dict[str, Any]]]] = {
     "terminal": ("terminal", terminal),
     "code-editor": ("code-editor", code_editor),
     "code-toml": ("code-toml", code_toml),
+    "code-options": ("code-options", code_options),
     "pdf-view": ("pdf-view", pdf_view),
     "md-live": ("md-live", md_live),
     "push": ("push", push),

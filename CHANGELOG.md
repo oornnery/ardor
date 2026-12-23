@@ -2,6 +2,30 @@
 
 Versions are tagged in git. Up to 0.0.4 the package was called `leve` (a provisional name).
 
+## 0.0.49 (2026-12-23)
+
+Added:
+
+- `CodeEditor`: 24 more languages (Java, PHP, C#, Kotlin, Swift, Ruby, Lua, shell, Dockerfile and others), 40 in all.
+- `CodeEditor(autocomplete=)`: on by default. Without `on_complete` the editor now suggests from the language and the
+  words of the text; `autocomplete=False` turns every suggestion off.
+- `CodeEditor(vim=True)`: Vim keys, with the mode at the bottom; `:w` calls `on_save`.
+- `LanguageServers`: finds the language servers and linters installed on the machine, starts the ones for the language of
+  the file (`ty` or `pyright` with `ruff` for Python) and joins their problems. `use=` picks others;
+  `known_servers(language)` and `installed_servers(language)` list them.
+
+Changed:
+
+- `LanguageServer` leaves out completions that also add an import, which the editor cannot apply.
+- The CodeMirror bundle grew by about 125 KB in the wheel.
+
+Fixed:
+
+- `Terminal` draws the icons of prompts and `ls` tools when a Nerd Font is installed.
+- Scrollbars have no arrow buttons on Linux.
+- `BlockEditor`: a picture or a file that is cut and pasted in the same document keeps its address, also when it is a
+  local file or an SVG picture.
+
 ## 0.0.48 (2026-12-23)
 
 Fixed:

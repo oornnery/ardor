@@ -46,7 +46,9 @@ SEVERITIES = ("error", "warning", "info", "hint")
 KINDS = ("function", "method", "class", "variable", "property", "keyword", "constant", "type", "text", "namespace")
 LANGUAGES = (
     "python", "javascript", "typescript", "jsx", "tsx", "json", "html", "css", "markdown", "sql", "yaml", "rust",
-    "go", "cpp", "xml", "toml",
+    "go", "cpp", "xml", "toml", "java", "php", "scss", "csharp", "kotlin", "scala", "dart", "swift", "groovy", "shell",
+    "powershell", "dockerfile", "lua", "ruby", "perl", "r", "julia", "haskell", "clojure", "cmake", "protobuf", "nginx",
+    "ini", "diff",
 )  # fmt: skip
 # file extension or short name -> language of the bundle
 ALIASES = {
@@ -54,8 +56,17 @@ ALIASES = {
     "js": "javascript", "mjs": "javascript", "cjs": "javascript", "ts": "typescript", "mts": "typescript",
     "cts": "typescript", "jsonc": "json", "htm": "html", "xhtml": "html", "md": "markdown", "mdx": "markdown",
     "yml": "yaml", "rs": "rust", "c": "cpp", "h": "cpp", "cc": "cpp", "cxx": "cpp", "hpp": "cpp", "hh": "cpp",
-    "svg": "xml", "xsd": "xml", "plist": "xml", "golang": "go",
+    "svg": "xml", "xsd": "xml", "plist": "xml", "golang": "go", "cs": "csharp", "c#": "csharp", "kt": "kotlin",
+    "kts": "kotlin", "sc": "scala", "gradle": "groovy", "jenkinsfile": "groovy", "sh": "shell", "bash": "shell",
+    "zsh": "shell", "bashrc": "shell", "zshrc": "shell", "profile": "shell", "ps1": "powershell", "psm1": "powershell",
+    "docker": "dockerfile", "containerfile": "dockerfile", "rb": "ruby", "gemfile": "ruby", "rakefile": "ruby",
+    "pl": "perl", "pm": "perl", "jl": "julia", "hs": "haskell", "clj": "clojure", "cljs": "clojure", "edn": "clojure",
+    "proto": "protobuf", "cfg": "ini", "conf": "ini", "env": "ini", "properties": "ini", "editorconfig": "ini",
+    "patch": "diff",
 }  # fmt: skip
+
+
+FILE_NAMES = {"cmakelists.txt": "cmake", "nginx.conf": "nginx"}  # where the extension says something else
 
 
 def resolve_language(name: Any) -> str | None:
@@ -64,7 +75,10 @@ def resolve_language(name: Any) -> str | None:
         return None
     if not isinstance(name, str) or len(name) > PAGE_KEY_MAX:
         raise ValueError(f"CodeEditor: language must be a name or a file name, got {name!r}")
-    ext = posixpath.basename(name.replace("\\", "/")).lower().rpartition(".")[2]
+    base = posixpath.basename(name.replace("\\", "/")).lower()
+    if base in FILE_NAMES:
+        return FILE_NAMES[base]
+    ext = base.rpartition(".")[2]
     if ext in LANGUAGES:
         return ext
     return ALIASES.get(ext)
@@ -311,12 +325,15 @@ class CodeEditor(Node):
     editor first: the same text changes nothing, so the caret and the undo history stay; a different one replaces
     only the part that differs, in one step, and keeps the selection where it can.
 
-    - `language`: `"python"`, `"javascript"`, `"typescript"`, `"jsx"`, `"tsx"`, `"json"`, `"html"`, `"css"`,
-      `"markdown"`, `"sql"`, `"yaml"`, `"rust"`, `"go"`, `"cpp"`, `"xml"` or `"toml"`, a short name (`"py"`, `"ts"`,
-      `"yml"`) or a file name (`"app.py"`); anything else is plain text. Changing it keeps the editor, the text and the
-      caret.
+    - `language`: one of the 40 `LANGUAGES` (`"python"`, `"typescript"`, `"shell"`, `"dockerfile"`...), a short name
+      (`"py"`, `"ts"`, `"yml"`) or a file name (`"app.py"`); anything else is plain text. Changing it keeps the editor,
+      the text and the caret.
     - `readonly`, `line_numbers`, `wrap` (long lines wrap), `tab_size`, `indent_with_tabs` (Tab inserts a tab
       character), `height` (px or a CSS length; default 24rem), `placeholder`, `label` (the accessible name).
+    - `autocomplete`: suggestions while typing and on Ctrl+Space. They come from `on_complete` when there is one, else
+      from the language (keywords, names in scope, tags) or the words of the text. `False` turns both off.
+    - `vim`: Vim keys, with the mode shown at the bottom. `:w` saves like Ctrl/Cmd+S. In normal and
+      visual mode Tab leaves the editor.
     - `key`: names the editor for `code_goto`, `code_select` and `code_focus`; needed with a hook.
     - `on_save(state, text)`: Ctrl/Cmd+S (the pending change goes first, so the state is current).
     - `on_cursor(state, CodeCursor)`: the caret or selection moved (a short pause after the last move).
@@ -355,6 +372,8 @@ class CodeEditor(Node):
         wrap: bool = False,
         tab_size: int = 4,
         indent_with_tabs: bool = False,
+        autocomplete: bool = True,
+        vim: bool = False,
         height: float | str | None = None,
         placeholder: str | None = None,
         debounce: int = 300,
@@ -383,6 +402,8 @@ class CodeEditor(Node):
             wrap=bool(wrap),
             tab_size=_int_from(tab_size, "tab_size", *TAB_RANGE),
             indent_with_tabs=bool(indent_with_tabs),
+            autocomplete=bool(autocomplete),
+            vim=bool(vim),
             height=_css_length(height, "CodeEditor: height"),
             placeholder=placeholder,
             debounce=_debounce(debounce),

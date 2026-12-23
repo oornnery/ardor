@@ -21,6 +21,7 @@ from ardor import (
 )
 
 from . import code_editor_demo as demo_code
+from .code_samples import SAMPLES
 from .terminal_shell import BANNER, EXITED, PROMPT, REAL, SHELL, answer
 
 SAMPLE = "graph TD\n    Python --> ardor\n    ardor --> Window"
@@ -133,17 +134,35 @@ class EmbedsState(State):
         terminal_clear("right")
 
     # CodeEditor demos
-    source: str = demo_code.SOURCE
+    source: str = SAMPLES["python"][2]
     language: str = "python"
     readonly: bool = False
     wrap: bool = False
     numbers: bool = True
+    autocomplete: bool = True
+    vim: bool = False
+    lsp: bool = False
+    lsp_picked: tuple[str, ...] = ()
+    lsp_found: tuple[CodeDiagnostic, ...] = ()
     where: str = "Line 1, column 1"
     lint_text: str = demo_code.LINT_SAMPLE
     goto_line: int = 1
     smart_text: str = demo_code.SMART_SAMPLE
     lsp_text: str = demo_code.LSP_SAMPLE
     lsp_problems: tuple[CodeDiagnostic, ...] = ()
+
+    def use_language(self, language: str) -> None:
+        _label, file, sample = SAMPLES[self.language]
+        demo_code.servers().close_document(file)
+        self.lsp_found = ()
+        if self.source == sample:  # an edited text stays
+            self.source = SAMPLES[language][2]
+        self.language = language
+        self.lsp_picked = demo_code.servers().names(SAMPLES[language][1])
+
+    def use_lsp(self, on: bool) -> None:
+        self.lsp = on
+        self.lsp_picked = demo_code.servers().names(SAMPLES[self.language][1])
 
     def moved(self, cursor: CodeCursor) -> None:
         picked = f", {len(cursor.selected_text)} selected" if cursor.selected_text else ""
