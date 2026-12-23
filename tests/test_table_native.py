@@ -29,3 +29,7 @@ def run(scenario: str) -> dict:
 
 def test_new_rows_replace_the_old_ones_without_an_empty_frame():
     run("table-refresh")
+
+
+def test_long_text_gets_an_ellipsis_and_rows_are_as_wide_as_the_columns():
+    run("table-wide")

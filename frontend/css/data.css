@@ -213,6 +213,7 @@
     right: 0;
     display: grid;
     grid-template-columns: var(--tcols);
+    min-width: min-content; /* columns wider than the table: the row goes as far as they do */
     align-items: center;
     border-bottom: 1px solid var(--border);
     background: var(--card);
@@ -231,9 +232,14 @@
     padding: 0 0.75rem;
     min-width: 0;
     overflow: hidden;
-    text-overflow: ellipsis;
     white-space: nowrap;
     font-size: var(--text-base);
+  }
+  /* the cell is a flex box, where an ellipsis has no effect: the text has its own */
+  .ui-table-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .align-left {
     justify-content: flex-start;

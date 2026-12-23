@@ -84,6 +84,7 @@ UI.kind("table", {
     if (el._table.menu) el.append(el._table.menu);
     if (el._table.colmenu) el.append(el._table.colmenu);
     dataTableListen(el);
+    UI.dataRows.tips(el);
     el._fill = () => UI.dataRows.fill(el);
     return el;
   },
