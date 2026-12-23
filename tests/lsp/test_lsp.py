@@ -190,15 +190,17 @@ def test_ruff_server_sends_diagnostics(tmp_path):
 @pytest.mark.skipif(shutil.which("ruff") is None, reason="ruff is not installed")
 def test_the_showcase_ruff_demo_stops_when_the_page_is_left():
     from ardor.showcase.app import build_app
-    from ardor.showcase.pages.embeds.code_editor_demo import SERVER
+    from ardor.showcase.pages.embeds.code_editor_demo import SERVER, servers
 
     assert SERVER is not None
     t = Tester(build_app())
     try:
         t.navigate("code-editor")
         wait_for(lambda: (t.settle(), t.state.embeds.lsp_problems)[1])  # `import os` unused, `nam` undefined
+        assert servers()._servers == {}  # the switch is off
         t.navigate("button")
         assert SERVER._rpc is None
+        assert servers()._servers == {}
     finally:
         t.close()
         SERVER.close()

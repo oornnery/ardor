@@ -276,7 +276,7 @@ from .l10n import (
     t,
 )
 from .labels.labels import label_keys
-from .lsp import LanguageServer
+from .lsp import KnownServer, LanguageServer, LanguageServers, installed_servers, known_servers
 from .state import Field, FieldRef, FrozenStateError, State
 from .store import Prefs
 from .theme import Look
@@ -402,7 +402,9 @@ __all__ = [
     "KanbanMove",
     "Kbd",
     "KeyCapture",
+    "KnownServer",
     "LanguageServer",
+    "LanguageServers",
     "LineChart",
     "Link",
     "List",
@@ -567,7 +569,9 @@ __all__ = [
     "format_time",
     "formula_error",
     "group_records",
+    "installed_servers",
     "keep_open",
+    "known_servers",
     "label_keys",
     "lazy",
     "link_graph",

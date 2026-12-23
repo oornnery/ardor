@@ -73,6 +73,7 @@ def answer(method: str, params: dict) -> object:
         if MODE == "die":
             os._exit(1)
         return {"isIncomplete": False, "items": [
+            {"label": "sqrt (import math)", "kind": 3, "additionalTextEdits": [{"newText": "import math\n"}]},
             {"label": "print", "kind": 3, "detail": "builtin"},
             {"label": "Path", "kind": 7, "textEdit": {"newText": "Path()"}},
             {"label": "snip", "insertText": "snip($1)", "insertTextFormat": 2},

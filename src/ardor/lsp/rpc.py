@@ -76,11 +76,12 @@ def _message(method: str, params: Any, req_id: int | None = None) -> dict[str, A
 
 class Rpc:
     """One server process: `start`, `call`/`request`/`notify`, `close`. `handle(method, params)` gets the server's
-    notifications on the reader thread."""
+    notifications on the reader thread, `ended()` runs there after the process left."""
 
-    def __init__(self, argv: Sequence[str], handle: Callable[[str, Any], None]) -> None:
+    def __init__(self, argv: Sequence[str], handle: Callable[[str, Any], None], ended: Callable[[], None]) -> None:
         self.argv = list(argv)
         self.handle = handle
+        self.ended = ended
         self.proc: subprocess.Popen[bytes] | None = None
         self.alive = False
         self._ids = count(1)
@@ -177,6 +178,7 @@ class Rpc:
                 waiting, self._pending = list(self._pending.values()), {}
             for done in waiting:
                 done(None)
+            self.ended()
 
     def _dispatch(self, message: dict[str, Any]) -> None:
         method = message.get("method")

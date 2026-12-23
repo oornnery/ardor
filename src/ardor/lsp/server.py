@@ -11,7 +11,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from ..components.code_editor import CodeCompletion, CodeLocation, CodePosition, resolve_language
-from ..tree import Setter, bind
+from ..effects.effects import _sink
+from ..tree import bind
 from . import convert
 from .rpc import Rpc, log
 
@@ -19,7 +20,13 @@ if TYPE_CHECKING:
     from ..app import App
 
 REQUEST_S = 1.0  # under the 1.5 s the page waits for a hook
-LANGUAGE_IDS = {"jsx": "javascriptreact", "tsx": "typescriptreact"}  # the rest has the same name in LSP
+Write = Callable[[Any, Any], None]  # (state, diagnostics): a field setter or a handler
+LANGUAGE_IDS = {  # the rest has the same name in LSP
+    "jsx": "javascriptreact",
+    "tsx": "typescriptreact",
+    "shell": "shellscript",
+    "protobuf": "proto",
+}
 
 
 @dataclass(slots=True)
@@ -27,7 +34,7 @@ class _Doc:
     path: str
     version: int
     text: str
-    setter: Setter | None
+    setter: Write | None
 
 
 class LanguageServer:
@@ -39,6 +46,8 @@ class LanguageServer:
 
         def view(s):
             yield CodeEditor(Doc.text, key="main", language="py", **LSP.hooks("main.py", s.text, Doc.problems))
+
+    For the servers installed on the machine, picked by the language of the file, use `LanguageServers`.
 
     `command` is the argv list of the server, started without a shell. It comes from your code, never from the page.
     `root` is the workspace folder (sent as `rootUri`; the process itself runs in the app's working folder).
@@ -56,7 +65,7 @@ class LanguageServer:
     Columns: the editor and LSP both count UTF-16 code units, so positions go through unchanged. Go to definition
     jumps only inside the same file; for another one call `definition(path, position)` in your own `on_definition`.
     Not covered: incremental sync, pull diagnostics, rename, code actions, formatting, signature help, snippets
-    (a snippet completion types its label).
+    (a snippet completion types its label), completions that add an import (they are left out).
     """
 
     def __init__(
@@ -85,26 +94,27 @@ class LanguageServer:
     @property
     def running(self) -> bool:
         """The server started, answered `initialize` and is still alive."""
-        return self._ready and self._rpc is not None and self._rpc.alive
+        return self._ready and self.alive
+
+    @property
+    def alive(self) -> bool:
+        """The process runs; it may still be starting."""
+        return self._rpc is not None and self._rpc.alive
+
+    @property
+    def documents(self) -> tuple[str, ...]:
+        """The paths open in the server."""
+        with self._lock:
+            return tuple(doc.path for doc in self._docs.values())
 
     # ------------------------------------------------------------ for the view
 
     def hooks(self, path: str, text: str, diagnostics: Any = None) -> dict[str, Any]:
         """The `CodeEditor` arguments for the document `path` holding `text`; see the class docstring."""
         current, setter = bind(diagnostics, kind="LanguageServer") if diagnostics is not None else ((), None)
-        self._sync(path, text, setter)
+        self.sync(path, text, setter)
 
-        def on_hover(_state: Any, position: CodePosition) -> str | None:
-            return self.hover(path, position)
-
-        def on_complete(_state: Any, position: CodePosition, _prefix: str) -> list[CodeCompletion]:
-            return self.complete(path, position)
-
-        def on_definition(_state: Any, position: CodePosition) -> CodeLocation | None:
-            found = self.definition(path, position)
-            return found[1] if found and found[0] == path else None
-
-        hooks: dict[str, Any] = {"on_hover": on_hover, "on_complete": on_complete, "on_definition": on_definition}
+        hooks = answers(self, path)
         if diagnostics is not None:
             hooks["diagnostics"] = current
         return hooks
@@ -148,7 +158,7 @@ class LanguageServer:
     def _uri(self, path: str) -> str:
         return (self.root / path).resolve().as_uri()
 
-    def _sync(self, path: str, text: str, setter: Setter | None) -> None:
+    def sync(self, path: str, text: str, setter: Write | None) -> None:
         uri = self._uri(path)
         with self._lock:
             doc = self._docs.get(uri)
@@ -171,7 +181,7 @@ class LanguageServer:
         with self._lock:
             if self._rpc is not None or self._failed:
                 return
-            rpc = Rpc(self.command, self._handle)
+            rpc = Rpc(self.command, self._handle, lambda: self._ended(rpc))
             try:
                 rpc.start()
             except OSError as exc:
@@ -203,7 +213,8 @@ class LanguageServer:
     def _initialized(self, rpc: Rpc) -> Callable[[Any], None]:
         def done(result: Any) -> None:  # on the reader thread
             if result is None:
-                log.warning("language server %s did not initialize", self.command[0])
+                if self._rpc is rpc:  # not closed by us while it was starting
+                    log.warning("language server %s did not initialize", self.command[0])
                 return
             with self._lock:
                 if self._rpc is not rpc:
@@ -213,8 +224,21 @@ class LanguageServer:
                     rpc.notify(method, params)
                 self._queue.clear()
                 self._ready = True
+            if self.app is not None:  # `running` changed, which no field shows
+                self.app.post(redraw, key=("lsp-ready", id(self)))
 
         return done
+
+    def _ended(self, rpc: Rpc) -> None:
+        """The process left, on the reader thread. If we did not close it, what it had found goes away."""
+        with self._lock:
+            if self._rpc is not rpc:
+                return
+            setters = [doc.setter for doc in self._docs.values() if doc.setter]
+        if self.app is not None:
+            for setter in setters:
+                self.app.post(setter, ())
+            self.app.post(redraw)
 
     def _notify(self, method: str, params: Any) -> None:
         with self._lock:
@@ -244,3 +268,24 @@ class LanguageServer:
             setter = doc.setter if doc else None
         if setter is not None and self.app is not None:
             self.app.post(setter, convert.diagnostics(params.get("diagnostics")), key=("lsp", id(self), uri))
+
+
+def redraw(_state: Any) -> None:
+    """A handler that builds the view again although no field changed: it shows what a server said or is."""
+    _sink("redraw").actions.append(lambda session: session._refresh())
+
+
+def answers(server: LanguageServer, path: str) -> dict[str, Any]:
+    """The three question hooks, answered by `server`."""
+
+    def on_hover(_state: Any, position: CodePosition) -> str | None:
+        return server.hover(path, position)
+
+    def on_complete(_state: Any, position: CodePosition, _prefix: str) -> list[CodeCompletion]:
+        return server.complete(path, position)
+
+    def on_definition(_state: Any, position: CodePosition) -> CodeLocation | None:
+        found = server.definition(path, position)
+        return found[1] if found and found[0] == path else None
+
+    return {"on_hover": on_hover, "on_complete": on_complete, "on_definition": on_definition}

@@ -299,6 +299,8 @@ COVERED: dict[str, str] = {
     "CodeDiagnostic": "CodeEditor", "CodeCursor": "CodeEditor", "CodePosition": "CodeEditor",
     "CodeCompletion": "CodeEditor", "CodeLocation": "CodeEditor", "code_goto": "CodeEditor",
     "code_select": "CodeEditor", "code_focus": "CodeEditor", "LanguageServer": "CodeEditor",
+    "LanguageServers": "CodeEditor", "KnownServer": "CodeEditor", "installed_servers": "CodeEditor",
+    "known_servers": "CodeEditor",
     "PdfSelection": "PdfView", "PdfSelectionPage": "PdfView", "PdfHighlight": "PdfView",
     "pdf_goto": "PdfView", "pdf_find": "PdfView",
     "cancellable": "cancel", "chat_append": "Assistant", "chat_append_end": "Assistant", "send": "JsComponent",
