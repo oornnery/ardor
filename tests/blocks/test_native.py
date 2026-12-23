@@ -35,6 +35,10 @@ def test_duplicate_gets_new_ids_and_copy_cut_paste_carry_markdown_and_blocks():
     run("duplicate-copy-paste")
 
 
+def test_a_picture_and_a_file_that_were_cut_come_back_with_their_address():
+    run("cut-keeps-addresses")
+
+
 def test_pasted_json_that_is_not_valid_adds_nothing():
     run("paste-refuses-bad-json")
 

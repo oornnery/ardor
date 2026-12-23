@@ -400,6 +400,44 @@ def duplicate_copy_paste(page: Page) -> dict[str, Any]:
     return {}
 
 
+WAITING = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E"  # what an app shows before "Load image"
+
+
+class Held(State):
+    doc: tuple[Block, ...] = (
+        Block("a", "paragraph", "above"),
+        Block("i", "image", src=WAITING),
+        Block("f", "file", name="report.xlsx", src="/data/report.xlsx"),
+        Block("z", "paragraph", "below"),
+    )
+
+    def got(self, blocks: tuple[Block, ...]) -> None:
+        self.doc = blocks
+
+
+def held_view(s: Held):
+    yield BlockEditor(s.doc, on_change=Held.got, key="ed")
+    yield Text("|".join(b.src or b.text for b in s.doc), key="held")
+
+
+def held_app() -> App[Any]:
+    return App(Held(), held_view)
+
+
+def cut_keeps_addresses(page: Page) -> dict[str, Any]:
+    """A picture and a file whose address only the app may give come back whole from a cut and a paste."""
+    page.js(HELPERS)
+    page.js("window.held = () => document.querySelector('[data-key=held]').textContent; true")
+    page.js("blocksSelSet(ed(), ['i', 'f']); window.cut = clip('cut').getData(MIME); true")
+    page.until("held() === 'above|below'")
+    page.js("paste(txt('z'), {'application/x-ardor-blocks': cut}); true")
+    page.until(f"held() === {json.dumps(f'above|below|{WAITING}|/data/report.xlsx')}")
+    # an address that was never in the document is still left out
+    page.js("""paste(txt('z'), {'application/x-ardor-blocks': cut.replaceAll('/data/report', '/etc/other')}); true""")
+    page.until(f"held() === {json.dumps(f'above|below|{WAITING}||{WAITING}|/data/report.xlsx')}")
+    return {}
+
+
 def paste_refuses_bad_json(page: Page) -> dict[str, Any]:
     page.js(HELPERS)
     page.js("txt('f').focus(); true")
@@ -897,6 +935,7 @@ SCENARIOS: dict[str, Callable[[Page], dict[str, Any]]] = {
     "typing-in-a-big-document": typing_in_a_big_document,
     "selection": selection,
     "duplicate-copy-paste": duplicate_copy_paste,
+    "cut-keeps-addresses": cut_keeps_addresses,
     "paste-refuses-bad-json": paste_refuses_bad_json,
     "group-move": group_move,
     "mouse-and-menu": mouse_and_menu,
@@ -927,6 +966,7 @@ def run_scenario(name: str) -> dict[str, Any]:
 
     apps = {
         "ctrl-k": both_app,
+        "cut-keeps-addresses": held_app,
         "app-key-wins": pressed_app,
         "markdown-mirror": rich_app,
         "focus-on-a-block": focus_app,

@@ -109,6 +109,7 @@ function blocksClipCopy(el, ev, cut) {
   const list = all.filter((b) => b.type !== "view");
   if (!list.length || (cut && list.length < all.length)) return blocksSay(el, UI.t("blocks.view_no_copy")); // a cut would lose it
   const roots = new Set(blocksSelRoots(el).filter((b) => b.type !== "view"));
+  el._undo.clip = list.flatMap((b) => [b.src, b.image]);
   const blocks = list.map((b) => (roots.has(b) ? { ...b, parent: "", col: 0 } : b));
   ev.preventDefault();
   ev.clipboardData.setData("text/plain", blocksMarkdown(list));
@@ -119,9 +120,9 @@ function blocksClipCopy(el, ev, cut) {
 
 // ---------------------------------------------------------------- paste
 
-/** The address of a pasted block: a web address or a picture inline, or one this document already holds. */
+/** The address of a pasted block: a web address or a picture inline, or one this document holds or just had cut. */
 function blocksClipAddress(el, b, value) {
-  const known = el._blocks.some((x) => x.src === value || x.image === value);
+  const known = el._undo.clip.includes(value) || el._blocks.some((x) => x.src === value || x.image === value);
   if (!value || known || BLOCKS_ADDRESS.test(value)) return value;
   return b.type === "image" && /^data:image\/(png|jpe?g|gif|webp);base64,[\w+/=]+$/i.test(value) ? value : "";
 }

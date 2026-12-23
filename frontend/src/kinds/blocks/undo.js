@@ -1,11 +1,18 @@
 // BlockEditor, history. The browser's own undo knows nothing of blocks, so the editor keeps its steps: every change ends
 // in `blocksCommit`, which compares the document with the last one seen and stores the blocks before and after. Typing in
 // one block within a pause is one step; opening a toggle is none. A change that comes from the app empties the history.
+// `clip` has the addresses of the last copy or cut: a cut block has left the document but may come back by a paste.
 
 const BLOCKS_UNDO_MAX = 200; // steps kept
 const BLOCKS_UNDO_PAUSE = 800; // ms between two edits of a block that still make one step
 
-const blocksUndoNew = (el) => ({ seen: blocksBaseOf(blocksFrom(el._blocks)), past: [], next: [], busy: false });
+const blocksUndoNew = (el) => ({
+  seen: blocksBaseOf(blocksFrom(el._blocks)),
+  past: [],
+  next: [],
+  busy: false,
+  clip: [],
+});
 const blocksUndoCopy = (b) => blocksFrom([b])[0];
 
 /** Stores what changed since the last call. `typed`: the change is text being typed, not an action. */
