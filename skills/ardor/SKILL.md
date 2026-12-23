@@ -51,7 +51,7 @@ if __name__ == "__main__":
 - **Handlers**: a method of the class (`on_click=Todo.add`), with `value=item`
   for a list item, or the item's own method (`on_change=task.toggle`). Never a
   lambda that closes over the state. `async def` works; heavy work goes to
-  `background(fn, on_done)`.
+  `background(fn, *args, on_done=...)`.
 - **Bound controls**: `Switch(Todo.dark)` (class field), `Input(s.entry)`
   (`Field`), or a plain value plus `on_change=`.
 - **Effects**, only inside a handler: `toast`, `confirm`, `prompt`, `alert`,
@@ -59,7 +59,7 @@ if __name__ == "__main__":
   `save_file`, `pick_folder`, `open_url`, `export_page`, `set_keys`, `block_goto`, `set_theme`, `open_window`,
   `window`, `quit_app`.
 - **Pages**: `App(state, pages={"home": home, ...}, layout=shell)`; the shell
-  yields `Sidebar` with `NavItem("Home", to="home")` and `Outlet()`.
+  yields `AppShell` with `NavItem("Home", to="home")` and `Outlet()`.
 - Everything the page sends is validated in Python. A handler gets clean data;
   do not re-parse it, and do not build HTML from user text (`Html(t"...")`
   escapes `{...}`).
@@ -68,7 +68,8 @@ if __name__ == "__main__":
 
 | Need                          | Use                                                                                            |
 | ----------------------------- | ---------------------------------------------------------------------------------------------- |
-| Layout                        | `Row`, `Column`, `Grid`, `Page`, `PageHeader`, `Sidebar`, `Header`, `StatusBar`, `Resizable`, `Tabs` |
+| Frame of the app              | `AppShell` + `SidebarInset`, `Menubar`, `Sidebar(menu=)`, `Header`, `StatusBar`, `TitleBar`      |
+| Layout                        | `Row`, `Column`, `Grid`, `Page`, `PageHeader`, `Resizable`, `Tabs` |
 | Text and status               | `Text`, `Heading`, `Card`, `Stat`, `Badge`, `Alert`, `Markdown`, `Code`, `Empty`, `Skeleton`    |
 | Fields                        | `Input`, `TextArea`, `Number`, `Select`, `Combobox`, `Switch`, `Checkbox`, `DatePicker`, `Form` |
 | A table of records            | `DataTable` (ready-made: filter, sort, paging), `Table` (virtual), `DataGrid` (editable cells)  |
@@ -98,9 +99,12 @@ line each is the Components table in the lib's README.
 
 One file while it reads top to bottom: docstring with the run command, data,
 `State`, small view functions, `view`, `App(...).run()` under `__main__`.
-When it grows, a package, as `examples/admin/` in the lib's repository:
-`app.py` (`build_app()`), `state.py`, `data.py` (no UI), `layout.py` (the
-shell), `components/` (pieces used twice), `pages/` (one page per file).
+
+**More than one page: read [references/app.md](references/app.md) before
+writing the shell.** It has the files of a bigger app, the frame (`AppShell`:
+menu bar on top, sidebar, header with back, forward and search, content in a
+rounded panel, status bar), one table of commands feeding menus, palette and
+shortcuts, what a page is made of, and what keeps it fluid.
 
 ## Checking the work
 

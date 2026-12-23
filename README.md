@@ -147,11 +147,11 @@ through the same queue, so the state is never written by two threads at once.
 
 ## Components
 
-All of them come from `from ardor import ...` (336 names).
+All of them come from `from ardor import ...` (338 names).
 
 | Group | Components |
 |---|---|
-| Layout | `Row`, `Column`, `Grid`, `Span`, `Stack`, `Center`, `Spacer`, `Page`, `PageHeader` (title, description, actions and "‹ back"), `Sidebar` (`icon=`, `subtitle=`; collapsed shows only the logo) + `SidebarGroup`/`SidebarFooter` (pinned to the bottom), `SidebarTrigger` (the collapse button, in the header), `NavItem`, `Fit` (`Fit({0: narrow, 720: wide})` switches the arrangement by container width), `Scroll`, `Tabs`, `Accordion`, `Collapsible`, `Separator`, `Header`, `StatusBar`, `Toolbar`, `Breadcrumb`, `AspectRatio`, `Carousel`, `NavigationMenu` + `NavGroup`/`NavLink` |
+| Layout | `AppShell` + `SidebarInset` (the frame: menu bar, sidebar and status bar around a rounded content panel), `Row`, `Column`, `Grid`, `Span`, `Stack`, `Center`, `Spacer`, `Page`, `PageHeader` (title, description, actions and "‹ back"), `Sidebar` (`icon=`, `subtitle=`; `menu=` turns the brand into a menu; collapsed shows only the logo) + `SidebarGroup`/`SidebarFooter` (pinned to the bottom), `SidebarTrigger` (the collapse button, in the header), `NavItem`, `Fit` (`Fit({0: narrow, 720: wide})` switches the arrangement by container width), `Scroll`, `Tabs`, `Accordion`, `Collapsible`, `Separator`, `Header`, `StatusBar`, `Toolbar`, `Breadcrumb`, `AspectRatio`, `Carousel`, `NavigationMenu` + `NavGroup`/`NavLink` |
 | Content | `Text` (`mono=`), `Heading`, `Card` (`icon=`, `meta=`) + `CardAction`/`CardFooter`, `Stat` (`size="sm"`, `dot=`), `Badge` (`dot=`), `Icon` (1951 Lucide icons), `Avatar`, `Image`, `Link`, `Kbd`, `Code` (`lang=` highlights python, js, json and bash; copy button), `Markdown` (safe subset, done in Python), `Empty`, `Skeleton`, `Alert`, `Progress`, `Spinner`, `Timeline`, `Stepper` |
 | Input | `Button`, `Input`, `TextArea`, `Number`, `Switch`, `Checkbox`, `RadioGroup`, `Slider` (value or range), `Toggle`, `ToggleGroup`, `Form` |
 | Choice | `Select`, `Combobox` (with search, `multi=`), `Tags`, `Calendar`, `DatePicker` (popover with the calendar), `ColorPicker`, `InputOTP`, `Rating`, `SortableList` (drag or ↑/↓ to sort; "+" adds what was left out) |
@@ -194,11 +194,12 @@ An app with several screens declares the pages and the frame; the current page l
 
 ```python
 def shell(s):
-    with Row():
+    with AppShell():
         with Sidebar(title="Shop"):
             yield NavItem("Home", to="home")  # active by itself, no handler
             yield NavItem("Orders", to="orders")
-        yield Outlet()  # where the page goes
+        with SidebarInset(), Page():
+            yield Outlet()  # where the page goes
 
 
 App(Shop(), pages={"home": home, "orders": orders}, layout=shell).run()
@@ -372,7 +373,7 @@ Version 0.0.46. On PyPI the package is called `pyardor` (`pip install 'pyardor[q
 
 - **Core**: `State` with draft, view with `yield`/`with`, diff by key, `lazy()`, sync and
   `async` handlers, `background()`, `every()` and the effects listed in [How it works](#how-it-works).
-- **336 public names**: all the components of the design's MVP and v1 phases and much of the "later" phase
+- **338 public names**: all the components of the design's MVP and v1 phases and much of the "later" phase
   (Calendar, DatePicker, Drawer, HoverCard, Menubar, Carousel, Tree, Log, charts), plus pieces the
   design left for the future, such as `SortableList`.
 - **Notes and databases**: a block editor and a Markdown editor, outline, backlinks and a link graph, page header with
