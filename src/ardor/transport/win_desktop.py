@@ -102,6 +102,7 @@ class WinDesktop:
         self.session: Session | None = None
         self.tray: Any = None  # the Tray's NotifyIcon
         self.balloon_click: Callable[[], None] | None = None
+        self.balloon_key: str | None = None  # the key of the notification the Tray's balloon shows
         self.notes: dict[str | int, Any] = {}  # NotifyIcons made for one notification each (no Tray), by key
         self.exit_hooked = False
 
@@ -165,22 +166,17 @@ class WinDesktop:
         _, _, forms = _net()
         title, text = balloon_texts(note.title, note.text)
         if self.tray is not None and self.tray.Visible:
-            self.balloon_click = click
+            self.balloon_click, self.balloon_key = click, note.key
             self.tray.ShowBalloonTip(BALLOON_MS, title, text, forms.ToolTipIcon.Info)
             return
         name = note.key or id(note)
-        old = self.notes.pop(name, None)
-        if old is not None:  # the same key: the old one goes, the new one takes its place
-            old.Visible = False
-            old.Dispose()
+        self._remove(name)  # the same key: the old one goes, the new one takes its place
         notify_icon = self._new_icon(note.icon, note.title)
         self.notes[name] = notify_icon
 
         def done(*_: Any) -> None:
             if self.notes.get(name) is notify_icon:
-                del self.notes[name]
-                notify_icon.Visible = False
-                notify_icon.Dispose()
+                self._remove(name)
 
         def clicked(*_: Any) -> None:
             if click is not None:
@@ -191,6 +187,23 @@ class WinDesktop:
         notify_icon.BalloonTipClosed += done
         notify_icon.Visible = True  # a balloon needs its icon in the tray
         notify_icon.ShowBalloonTip(BALLOON_MS, title, text, forms.ToolTipIcon.Info)
+
+    def _remove(self, name: str | int) -> None:
+        notify_icon = self.notes.pop(name, None)
+        if notify_icon is not None:
+            notify_icon.Visible = False
+            notify_icon.Dispose()
+
+    def dismiss(self, key: str) -> None:
+        def close() -> None:
+            self._remove(key)
+            if self.tray is not None and self.balloon_key == key:
+                self.balloon_click = self.balloon_key = None
+                if self.tray.Visible:  # a balloon goes only with its icon, which comes right back
+                    self.tray.Visible = False
+                    self.tray.Visible = True
+
+        self.run(close)
 
     # ------------------------------------------------------------ tray
 

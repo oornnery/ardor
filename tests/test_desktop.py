@@ -15,6 +15,7 @@ from ardor import (
     State,
     Text,
     Tray,
+    dismiss_notification,
     notify,
     quit_app,
     toast,
@@ -103,6 +104,9 @@ def test_notify_rejects_a_bad_title_or_text(args):
         {"on_click": "later"},
         {"icon": "no-such-lucide-icon"},
         {"icon": "/nowhere/a.png"},
+        {"actions": [("Answer", None)]},
+        {"actions": [("", Button)]},
+        {"actions": ("Answer", Button)},
     ],
 )
 def test_notify_rejects_a_bad_key_icon_or_handler(kwargs):
@@ -137,6 +141,67 @@ def test_clicking_the_notification_runs_its_handler_with_effects():
     assert t.state.opened == 1
     assert t.toasts == ["Report opened"]
     t.close()
+
+
+class Phone(State):
+    said: str = ""
+
+    def ring(self) -> None:
+        notify("Ana", key="call", stay=True, actions=[("Answer", Phone.answer), ("Decline", Phone.decline)])
+
+    def answer(self) -> None:
+        self.said = "answered"
+
+    def decline(self) -> None:
+        self.said = "declined"
+
+    def gave_up(self) -> None:
+        dismiss_notification("call")
+
+
+def phone_view(s: Phone):
+    yield Button("Ring", on_click=Phone.ring)
+    yield Button("Give up", on_click=Phone.gave_up)
+
+
+def test_a_button_of_the_notification_runs_its_handler():
+    t = Tester(App(Phone(), phone_view))
+    t.click("Ring")
+    t.click_notification(action="Decline")
+    assert t.state.said == "declined"
+    t.click_notification(action="Answer")
+    assert t.state.said == "answered"
+    with pytest.raises(LookupError, match="Answer"):
+        t.click_notification(action="Later")
+    t.close()
+
+
+def test_dismiss_notification_goes_by_key():
+    t = Tester(App(Phone(), phone_view))
+    t.click("Ring")
+    t.click("Give up")
+    assert t.dismissed_notifications == ["call"]
+    t.close()
+    with pytest.raises(ValueError, match="key"):
+        dismiss_notification("")
+
+
+def test_web_mode_tells_the_page_to_keep_and_to_dismiss():
+    transport = WebTransport()
+    session = Session(App(Phone(), phone_view), transport)
+    session.ready()
+    session.drain()
+    session.post(Phone.ring, None, None)
+    session.post(Phone.gave_up, None, None)
+    session.drain()
+    sent = []
+    while not transport.outbox.empty():
+        sent.append(transport.outbox.get_nowait())
+    ops = [p for m in sent if m and m["op"] == "patch" for p in m["patches"] if "notif" in p[0]]
+    assert [op for op, _ in ops] == ["notify", "dismiss_notification"]
+    assert ops[0][1]["stay"] is True
+    assert ops[1][1] == "call"
+    session.stop()
 
 
 def test_a_notification_without_on_click_has_no_click_to_run():

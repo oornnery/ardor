@@ -4,14 +4,24 @@
 
 const NOTIFY_TOAST_S = 6; // how long the fallback toast stays
 
-UI.notify = ({ title, text, key, id, result }) => {
+const NOTIFY_KEYED = new Map(); // key -> {note, gone} of the notification that has it, also while permission is asked
+
+UI.notify = ({ title, text, key, stay, id, result }) => {
+  const slot = { note: null, gone: false };
+  const before = NOTIFY_KEYED.get(key);
+  if (before && !before.note) before.gone = true; // still waiting for the permission: only the newest one shows
+  if (key) NOTIFY_KEYED.set(key, slot);
   const said = (shown) => result && UI.transport.event(result, "done", shown); // where it went, if Python asked
   const fallback = () => {
+    if (slot.gone) return;
     UI.toast({ text: title, description: text || undefined, duration: NOTIFY_TOAST_S });
     said("toast");
   };
   const show = () => {
-    const note = new Notification(title, { body: text, tag: key || undefined });
+    if (slot.gone) return; // dismissed before the user allowed it
+    const note = new Notification(title, { body: text, tag: key || undefined, requireInteraction: !!stay });
+    slot.note = note;
+    note.onclose = () => NOTIFY_KEYED.get(key) === slot && NOTIFY_KEYED.delete(key);
     said("page");
     note.onclick = () => {
       window.focus();
@@ -23,4 +33,12 @@ UI.notify = ({ title, text, key, id, result }) => {
   Notification.requestPermission()
     .then((answer) => (answer === "granted" ? show() : fallback()))
     .catch(fallback);
+};
+
+UI.notifyDismiss = (key) => {
+  const slot = NOTIFY_KEYED.get(key);
+  if (!slot) return;
+  slot.gone = true;
+  NOTIFY_KEYED.delete(key);
+  slot.note?.close();
 };
