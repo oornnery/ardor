@@ -41,6 +41,18 @@
     white-space: nowrap;
   }
 
+  /* in a narrow AppShell only the magnifier is left */
+  .ui-shell.narrow .ui-header .ui-search-button {
+    flex: none;
+    justify-content: center;
+    width: 2rem !important; /* over `width=` */
+    min-width: 0;
+    padding: 0;
+  }
+  .ui-shell.narrow .ui-header .ui-search-button > :not(.ui-icon) {
+    display: none;
+  }
+
   /* Fab: round, in the corner, above the content */
   .ui-fab {
     position: fixed;

@@ -357,6 +357,58 @@
     grid-column: 1 / 3;
   }
 
+  /* A narrow window (sidebar-drawer.js): the panel takes it all and the sidebar is a drawer over it */
+  .ui-shell.narrow {
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+  .ui-shell.narrow > .ui-statusbar {
+    display: none;
+  }
+  .ui-shell.narrow > .ui-menubar {
+    max-width: 100%;
+    padding-right: 0.5rem;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .ui-shell.narrow > .ui-inset {
+    grid-column: 1 / 3;
+    border-width: 1px 0 0;
+    border-radius: 0;
+  }
+  .ui-shell > .ui-sidebar[popover] {
+    position: fixed;
+    inset: 0 auto 0 0;
+    box-sizing: border-box;
+    width: min(18rem, 85vw);
+    height: auto;
+    max-height: none;
+    margin: 0;
+    padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom) env(safe-area-inset-left);
+    border-width: 0 1px 0 0;
+    border-style: solid;
+    border-color: var(--sidebar-border);
+    background: var(--sidebar);
+    translate: -100% 0;
+    transition:
+      translate var(--duration-base) var(--ease-out),
+      overlay var(--duration-base) allow-discrete,
+      display var(--duration-base) allow-discrete;
+  }
+  .ui-shell > .ui-sidebar[popover]:not(:popover-open) {
+    display: none;
+  }
+  .ui-shell > .ui-sidebar[popover]:popover-open {
+    translate: 0 0;
+  }
+  @starting-style {
+    .ui-shell > .ui-sidebar[popover]:popover-open {
+      translate: -100% 0;
+    }
+  }
+  .ui-shell > .ui-sidebar[popover]::backdrop {
+    background: rgb(0 0 0 / 0.5);
+  }
+
   /* Fit */
   .ui-fit {
     min-width: 0;

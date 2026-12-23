@@ -148,6 +148,10 @@ def test_showcase_table_row_click_patches_only_the_text_that_changed():
     print(f"\ntable click: {result['messages']} message(s), {result['bytes']} bytes")
 
 
+def test_app_shell_turns_its_sidebar_into_a_drawer_in_a_narrow_window():
+    run("shell-narrow")
+
+
 def test_showcase_frame_menu_and_history():
     run("showcase-frame")
 
