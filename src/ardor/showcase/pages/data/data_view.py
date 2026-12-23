@@ -72,7 +72,7 @@ def data_view_big(s):
 
 def data_view_csv(s):
     db = s.database
-    with Row(gap=2):
+    with Row(gap=2, wrap=True):
         yield Button("Export the table", variant="outline", on_click=DatabaseState.export_csv, value=TASK_FIELDS)
         yield Button("Import the text as new rows", on_click=DatabaseState.import_csv, value=TASK_FIELDS)
     yield TextArea(db.csv, rows=7, placeholder="title,status,due,hours\nA new task,To do,2026-12-31,3", key="csv")

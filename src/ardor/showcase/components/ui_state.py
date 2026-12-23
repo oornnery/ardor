@@ -6,7 +6,7 @@ from ardor import State, current_page, navigate
 
 from ..registry import all_slugs
 
-MODES = ("preview", "code")
+MODES = ("preview", "phone", "code")
 
 
 class DemoUi(State):

@@ -53,7 +53,7 @@ def home(s):
             "ardor",
             "Desktop UI in Python with the look of shadcn/ui. State and logic stay in Python; the window only draws.",
         )
-        with Row(gap=2):
+        with Row(gap=2, wrap=True):
             yield Button("Browse the components", icon_right="arrow-right", to=first)
             yield Button("Customize the theme", variant="outline", icon="palette", on_click=Showcase.open_themes)
         with Column(gap=3):

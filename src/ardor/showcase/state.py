@@ -29,6 +29,15 @@ from .pages.flow.state import FlowState, GraphState, StepsState
 from .pages.inputs.state import InputsState
 from .pages.layout.state import LayoutState, WorkspaceState
 from .pages.overlay.state import OverlayState
+from .pages.templates.state import (
+    CheckoutState,
+    DashboardState,
+    FeedState,
+    MailState,
+    PanesState,
+    SettingsState,
+    SignInState,
+)
 
 COMPACT_SCALE = 90  # percent: the View > Compact menu
 
@@ -76,6 +85,13 @@ class Showcase(State):
     flow: FlowState = FlowState()
     steps: StepsState = StepsState()
     graph: GraphState = GraphState()
+    dashboard: DashboardState = DashboardState()
+    mail: MailState = MailState()
+    settings: SettingsState = SettingsState()
+    panes: PanesState = PanesState()
+    access: SignInState = SignInState()
+    checkout: CheckoutState = CheckoutState()
+    feed: FeedState = FeedState()
 
     def toggle_sidebar(self) -> None:
         self.collapsed = not self.collapsed

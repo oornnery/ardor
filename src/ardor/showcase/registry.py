@@ -86,6 +86,7 @@ GROUPS: dict[str, Group] = {
                 "AppShell",
                 "Sidebar",
                 "SidebarTrigger",
+                "BottomNav",
                 "NavItem",
                 "Resizable",
                 "SidePanel",
@@ -104,6 +105,13 @@ GROUPS: dict[str, Group] = {
                 "Carousel",
                 "NavigationMenu",
             ),
+        ),
+        Group(
+            "templates",
+            "Templates",
+            "layout-template",
+            "Whole screens to start from: copy the code and change the content.",
+            ("Dashboard", "Mail", "Settings screen", "Three panes", "Sign in", "Checkout", "Feed"),
         ),
         Group(
             "content",
@@ -374,8 +382,8 @@ DOCS: dict[str, Doc] = {}
 
 
 def slugify(name: str) -> str:
-    """`ButtonGroup` → `button-group`; `QRCode` → `qr-code`; `set_theme` → `set-theme`."""
-    return re.sub(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])", "-", name).replace("_", "-").lower()
+    """`ButtonGroup` → `button-group`; `QRCode` → `qr-code`; `set_theme` → `set-theme`; `Sign in` → `sign-in`."""
+    return re.sub(r"[_ ]|(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])", "-", name).lower()
 
 
 def slug_of(name: str) -> str:

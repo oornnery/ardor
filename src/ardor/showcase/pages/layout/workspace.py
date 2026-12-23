@@ -21,7 +21,7 @@ Tabs hold documents. **Drag** a tab to reorder it or to move it to another pane,
 
 def workspace_docs(s):
     layout = s.workspace.layout
-    with Row():
+    with Row(wrap=True):
         for doc in DOC_ORDER:
             closed = not any(doc in pane.tabs for pane in layout.panes)
             yield Button(
