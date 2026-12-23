@@ -1,0 +1,16 @@
+# Work log
+
+One entry per work session, newest first. What changed for users of the library is in [`CHANGELOG.md`](../CHANGELOG.md).
+
+## 2026-12-23
+
+- Did: released 0.0.51 (layouts for a phone, Templates, apps on Android).
+- Did: one task list for the machine and CI (`uv run task check`), workflows `lint`, `test` and `publish`, tags with a
+  `v`. Why: the CI file and the README listed the checks by hand and differed.
+- Did: rumdl, tach, vulture, xenon and semgrep in the checks. The 18 most complex functions were split; xenon stands at
+  C, and issue 59 takes it to B.
+- Did: the contributor guide is in English.
+- Bug: two native tests failed on Windows, where the size of a window includes its frame → compare with the size of the
+  page, not of the window → `shell-narrow` and `bottom-nav` in `tests/native_driver.py`.
+- Checked: `task lint`, `type`, `code` and `sec` pass; 2941 tests in the default run and 118 in the native window (Linux).
+- Left: issue 59.
