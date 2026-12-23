@@ -31,7 +31,6 @@
     padding: 0.25rem;
     overflow-y: auto;
     border-left: 1px solid var(--border);
-    scrollbar-width: thin;
   }
   .ui-timepicker-col:first-child {
     border-left: 0;
