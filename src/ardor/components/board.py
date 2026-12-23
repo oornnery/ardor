@@ -130,7 +130,8 @@ class Kanban(Node):
     of each column and receives the `id` of the column whose button was pressed.
     `filter=` (card -> bool) hides cards without removing them from the data: the
     move `index` still holds in the whole column. Drag with the mouse (the card follows the pointer and the
-    neighbors make room) or by keyboard: Space picks up and drops, arrows move, Esc cancels; each step is announced.
+    neighbors make room) or a finger that first rests on the card, so that a swipe scrolls. By keyboard, Space picks
+    up and drops, arrows move, Esc cancels; each step is announced.
     """
 
     kind = "kanban"

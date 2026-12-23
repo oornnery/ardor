@@ -840,6 +840,7 @@ JS.
 | `Center`, `Spacer` | center; push the rest to the end | MVP | flexbox |
 | `Page` | main area with scrolling and padding | MVP | `<main>` |
 | `Sidebar`, `Nav` | collapsible sidebar, items with icon and active | MVP | by hand |
+| `BottomNav` | the main pages at the bottom of a narrow `AppShell`, as in a phone app | done | `<nav>` |
 | `Split` | two panels with a draggable divider. Left in 0.0.17: `Resizable` covers it | removed | by hand (pointer events) |
 | `Scroll` | area with its own scroll; `follow=` for logs | v1 | `overflow` |
 | `Tabs` | tabs; `body=` the active page | v1 | Zag (`tabs`) |

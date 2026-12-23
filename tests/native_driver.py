@@ -33,7 +33,7 @@ from native_md_live import md_live, md_live_app
 from native_page import chat_app, chat_stream, push, push_app
 from native_pdf_view import pdf_view, pdf_view_app
 from native_popover import drift_app, popover_follow
-from native_shell import shell_app, shell_narrow
+from native_shell import bottom_nav, phone_app, shell_app, shell_narrow
 from native_showcase import frame, shell, stepper, table_click
 from native_terminal import terminal, terminal_app
 
@@ -223,6 +223,7 @@ LOCAL_APPS: dict[str, Callable[[], App[Any]]] = {
     "chat-stream": chat_app,
     "desktop": desktop_app,
     "shell": shell_app,
+    "phone": phone_app,
     "export": export_app,
     "popover-follow": drift_app,
     "look": look_app,
@@ -689,6 +690,7 @@ SCENARIOS: dict[str, tuple[str, Callable[[Page], dict[str, Any]]]] = {
     "chat-stream": ("chat-stream", chat_stream),
     "desktop": ("desktop", desktop),
     "shell-narrow": ("shell", shell_narrow),
+    "bottom-nav": ("phone", bottom_nav),
     "export-page": ("export", export),
     "popover-follow": ("popover-follow", popover_follow),
     "showcase-stepper": ("showcase", stepper),

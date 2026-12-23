@@ -46,7 +46,7 @@ UI.field = (node, control) => {
     const label = UI.label(node.p, "label");
     label.htmlFor = id;
     wrap.append(label);
-  }
+  } else if (node.p.aria_label) control.setAttribute("aria-label", node.p.aria_label);
   wrap.append(control);
   const help = UI.h("p", "ui-field-help");
   help.id = `ui-help-${++helpSeq}`;

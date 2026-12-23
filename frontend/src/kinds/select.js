@@ -203,7 +203,7 @@ UI.kind("select", {
     trigger.setAttribute("aria-haspopup", "listbox");
     trigger.setAttribute("aria-expanded", "false");
     trigger.setAttribute("aria-controls", `${id}-list`);
-    trigger.setAttribute("aria-label", p.label || p.placeholder || UI.t("select.label"));
+    trigger.setAttribute("aria-label", p.label || p.aria_label || p.placeholder || UI.t("select.label"));
     trigger.disabled = !!p.disabled;
     const labelSpan = UI.h("span", "ui-select-label");
     const caret = UI.glyph("span", "ui-select-caret", "down");
@@ -479,7 +479,7 @@ UI.kind("combobox", {
     input.setAttribute("aria-expanded", "false");
     input.setAttribute("aria-autocomplete", "list");
     input.setAttribute("aria-controls", `${id}-list`);
-    input.setAttribute("aria-label", p.label || p.placeholder || UI.t("select.search"));
+    input.setAttribute("aria-label", p.label || p.aria_label || p.placeholder || UI.t("select.search"));
     input.placeholder = p.placeholder || "";
     input.disabled = !!p.disabled;
     const caret = UI.glyph("span", "ui-select-caret", "updown");

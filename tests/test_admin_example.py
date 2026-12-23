@@ -36,7 +36,7 @@ def test_cancel_order_asks_then_changes_status():
     t.click("Orders")
     first = t.state.orders[0]
     assert first.status != "Cancelled"
-    t.send("orders-table", "action", [0, 3])  # "Cancel order"
+    t.send("orders-table", "action:3", 0)  # "Cancel order"
     assert t.dialogs[-1]["kind"] == "confirm"
     t.answer("yes")
     assert t.state.orders[0].status == "Cancelled"
@@ -47,7 +47,7 @@ def test_cancel_order_asks_then_changes_status():
 def test_view_order_opens_sheet():
     t = open_app()
     t.click("Orders")
-    t.send("orders-table", "action", [2, 0])  # "View details"
+    t.send("orders-table", "action:0", 2)  # "View details"
     assert t.state.detail == FIRST_ORDER + 2
     assert t.find("order-sheet").props["open"] is True
     t.close()

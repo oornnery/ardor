@@ -16,15 +16,17 @@ if TYPE_CHECKING:
 
 
 @cache
-def _positional_count(fn: Callable[..., Any]) -> int:
-    """How many positional arguments the handler takes (decides whether it receives the event value)."""
+def _positional_count(fn: Callable[..., Any], defaults: bool) -> int:
+    """How many positional arguments the handler takes (decides whether it receives the event value); `defaults` also
+    counts those that have one."""
     try:
         params = inspect.signature(fn).parameters.values()
     except TypeError, ValueError:
         return 2
     if any(p.kind is p.VAR_POSITIONAL for p in params):
         return 99
-    return sum(p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD) and p.default is p.empty for p in params)
+    named = [p for p in params if p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD)]
+    return sum(defaults or p.default is p.empty for p in named)
 
 
 def _owner(fn: Callable[..., Any]) -> type | None:
@@ -119,10 +121,11 @@ class Calls:
         fn = getattr(callback.fn, "__func__", callback.fn)
         target, path = self._target(callback.fn, draft)
         args = [] if callback.value is UNSET else [callback.value]
-        if data is not UNSET:
-            cleaned = callback.clean(data) if callback.clean else data
-            args.extend(cleaned if isinstance(cleaned, Args) else [cleaned])
-        result = fn(target, *args[: max(_positional_count(fn) - 1, 0)])
+        cleaned = data if data is UNSET or callback.clean is None else callback.clean(data)
+        several = isinstance(cleaned, Args)  # the event has all these values: `desc=False` gets its own too
+        if cleaned is not UNSET:
+            args.extend(cleaned if several else [cleaned])
+        result = fn(target, *args[: max(_positional_count(fn, several) - 1, 0)])
         if not path:
             return result
         if inspect.iscoroutine(result):

@@ -4,6 +4,7 @@
   .ui-kanban {
     position: relative;
     min-width: 0;
+    max-width: 100%;
   }
   .ui-kanban-board {
     display: flex;
@@ -87,7 +88,7 @@
     color: var(--card-foreground);
     box-shadow: var(--shadow-sm);
     user-select: none;
-    touch-action: none;
+    touch-action: manipulation;
   }
   .ui-kanban-card.openable {
     cursor: pointer;

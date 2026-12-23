@@ -395,6 +395,7 @@ PT: dict[str, Label] = {
     "keycapture.placeholder": "Clique para definir um atalho",
     "keycapture.recording": "Pressione as teclas...",
     # ---- layout
+    "layout.bottom_nav": "Páginas principais",
     "layout.collapse": "Recolher barra lateral",
     "layout.sidebar": "Barra lateral",
     # ---- list

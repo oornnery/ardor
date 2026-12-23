@@ -152,6 +152,10 @@ def test_app_shell_turns_its_sidebar_into_a_drawer_in_a_narrow_window():
     run("shell-narrow")
 
 
+def test_bottom_nav_touch_drag_and_dialog_of_a_phone():
+    run("bottom-nav")
+
+
 def test_showcase_frame_menu_and_history():
     run("showcase-frame")
 

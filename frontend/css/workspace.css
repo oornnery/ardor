@@ -59,7 +59,7 @@
     font-size: var(--text-sm);
     white-space: nowrap;
     user-select: none;
-    touch-action: none;
+    touch-action: manipulation;
   }
   .ui-ws-tab.editable {
     cursor: pointer;

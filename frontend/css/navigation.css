@@ -11,6 +11,7 @@
     align-items: center;
     flex: none;
     height: 2.25rem;
+    max-width: 100%;
     padding: 3px;
     overflow-x: auto;
     border-radius: var(--radius);
@@ -79,6 +80,12 @@
     overflow: visible;
     border-radius: 0;
     background: transparent;
+  }
+  @media (max-width: 47.99rem) {
+    .ui-tabs.line > .ui-tablist {
+      overflow: auto hidden;
+      scrollbar-width: none;
+    }
   }
   .ui-tabs.line .ui-tab {
     position: relative;
@@ -390,7 +397,6 @@
   .ui-breadcrumb-current {
     color: var(--foreground);
   }
-  /* one line in the header: a long page name is cut, never drawn over the rest */
   .ui-header .ui-breadcrumb-list {
     flex-wrap: nowrap;
     white-space: nowrap;
@@ -401,6 +407,13 @@
   .ui-header .ui-breadcrumb-current {
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+  /* one line in the header: a long page name is cut, never drawn over the rest */
+  .ui-shell.narrow .ui-header .ui-breadcrumb-item:not(:last-child) {
+    display: none;
+  }
+  .ui-shell.narrow .ui-header .ui-breadcrumb-item:last-child::before {
+    content: none;
   }
   .ui-breadcrumb-menu {
     display: inline-flex;
@@ -618,6 +631,14 @@
   }
   .ui-carousel-nav.next {
     right: -3rem;
+  }
+  @media (max-width: 47.99rem) {
+    .ui-carousel-nav.prev {
+      left: 0.5rem; /* over the slide: there is no room beside it */
+    }
+    .ui-carousel-nav.next {
+      right: 0.5rem;
+    }
   }
   .ui-carousel-nav:hover {
     background: var(--accent);

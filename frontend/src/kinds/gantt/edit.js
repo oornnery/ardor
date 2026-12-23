@@ -75,7 +75,7 @@ function ganttKey(el, bar, task, ev) {
 
 /** Connects a bar: pointer drag, keys, click and the roving tab stop. */
 function ganttWire(el, bar, task) {
-  bar.addEventListener("pointerdown", (ev) => ganttPointer(el, bar, task, ev));
+  UI.drag.press(bar, (ev) => ganttPointer(el, bar, task, ev));
   bar.addEventListener("keydown", (ev) => ev.target === bar && ganttKey(el, bar, task, ev));
   bar.addEventListener("click", () => el._node.p.openable && !el._dragged && UI.emit(el._node.id, "open", task.id));
   bar.addEventListener("focus", () => {

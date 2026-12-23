@@ -257,7 +257,7 @@ UI.kind("togglegroup", {
     if (p.label) wrap.append(UI.label(p));
     const group = UI.h("div", "ui-togglegroup");
     group.setAttribute("role", "group");
-    if (p.label) group.setAttribute("aria-label", p.label);
+    if (p.label || p.aria_label) group.setAttribute("aria-label", p.label || p.aria_label);
     const multi = !!p.multi;
     const st = { value: p.value };
     const buttons = [];

@@ -443,12 +443,7 @@ class InputOTP(Node):
         )
         clean = _digits_cleaner(length)
         self.on("change", on_change or setter, value, clean=clean, echo=on_change is None)
-        if on_complete is not None:
-
-            def complete(state: Any, data: Any) -> None:
-                on_complete(state, clean(data))
-
-            self.on("complete", complete, value)
+        self.on("complete", on_complete, value, clean=clean)
 
 
 class Rating(Node):

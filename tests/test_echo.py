@@ -52,3 +52,23 @@ def test_a_refused_value_brings_back_the_stored_one():
     t.change("code", "12a")  # not digits: refused
     assert t.state.code == "12"
     assert echoes(t, "code")[0][3] == "12"
+
+
+class Login(State):
+    code: str = ""
+    sent: str = ""
+
+    def verify(self, code: str) -> None:
+        self.sent = code
+
+
+class Site(State):
+    login: Login = Login()
+
+
+def test_the_complete_handler_of_a_sub_state_gets_the_code():
+    t = Tester(App(Site(), lambda s: InputOTP(Login.code, length=4, key="code", on_complete=Login.verify)))
+    t.send("code", "complete", "1234")
+    assert t.state.login.sent == "1234"
+    t.send("code", "complete", "12a4")  # not digits: refused
+    assert t.state.login.sent == "1234"

@@ -111,7 +111,7 @@
     background: color-mix(in oklab, var(--primary) 20%, transparent);
   }
   .ui-progress::-webkit-progress-bar {
-    background: color-mix(in oklab, var(--primary) 20%, transparent);
+    background: transparent; /* the track is the element: a second tint over it came out darker */
     border-radius: 999px;
   }
   .ui-progress::-webkit-progress-value {

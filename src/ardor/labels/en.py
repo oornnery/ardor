@@ -391,6 +391,7 @@ LABELS = {
     "keycapture.placeholder": "Click to set a shortcut",
     "keycapture.recording": "Press the keys...",
     # ---- layout
+    "layout.bottom_nav": "Main pages",
     "layout.collapse": "Collapse sidebar",
     "layout.sidebar": "Sidebar",
     # ---- list

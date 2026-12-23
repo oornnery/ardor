@@ -234,6 +234,19 @@
     width: calc(100vw - 2rem);
     height: calc(100vh - 4rem);
   }
+  /* on a phone a dialog rises from the bottom, like a Drawer, within reach of the thumb */
+  @media (max-width: 47.99rem) {
+    .ui-modal:not(.ui-sheet, .ui-drawer, .ui-palette) {
+      --ui-hidden: translateY(100%);
+      width: 100vw;
+      max-width: 100vw;
+      max-height: calc(100dvh - 3rem);
+      margin: auto 0 0;
+      padding-bottom: env(safe-area-inset-bottom);
+      border-width: 1px 0 0;
+      border-radius: calc(var(--radius) + 4px) calc(var(--radius) + 4px) 0 0;
+    }
+  }
 
   /* Sheet */
   .ui-sheet {

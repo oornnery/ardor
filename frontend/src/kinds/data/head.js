@@ -1,6 +1,7 @@
 // Virtual table: the header. Sort, column menu, drag to reorder, resize.
 
 const DATA_MIN_COL = 56; // minimum width (px) when dragging a column's edge
+const DATA_FLEX_COL = "minmax(6rem, 1fr)"; // without width=: takes the space left, and past this the table scrolls
 
 // Grid columns: [checkbox] + columns + [actions menu]. `widths` comes from dragging the edge.
 function dataCols(p, widths) {
@@ -8,7 +9,7 @@ function dataCols(p, widths) {
   const parts = columns.map((col, i) => {
     const w = widths?.[i];
     if (w != null) return i === columns.length - 1 ? `minmax(${w}px, 1fr)` : `${w}px`;
-    if (col.width == null) return "1fr";
+    if (col.width == null) return DATA_FLEX_COL;
     return typeof col.width === "number" ? `${col.width}px` : String(col.width);
   });
   if (p.checked != null) parts.unshift("2.5rem");
@@ -214,7 +215,7 @@ function dataHeadDrag(el, cell, col) {
   grip.setAttribute("aria-hidden", "true");
   grip.append(UI.icon(el._node.p.menu_icons.grip, 14));
   cell.prepend(grip);
-  cell.addEventListener("pointerdown", (ev) => {
+  UI.drag.press(cell, (ev) => {
     if (ev.button !== 0 || ev.target.closest(".ui-table-resize")) return;
     const cells = [...t.head.querySelectorAll("[data-col]")];
     const boxes = cells.map((c) => c.getBoundingClientRect());

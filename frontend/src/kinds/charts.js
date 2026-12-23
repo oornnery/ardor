@@ -2,6 +2,8 @@
 // The tooltip is the chart's only JS: reads `data-tip` = [title, [[name, value, color 1..5], ...]] from the target
 // under the mouse or with focus and builds the box with textContent. With `on_pick` the marks carry `data-pick` =
 // [series, index]: click or Enter sends it to Python, which looks the mark up (label and value never come from here).
+const CHART_TEXT_MAX = 1.2;
+
 UI.kind("chart", {
   leaf: true,
   create(node) {
@@ -9,10 +11,11 @@ UI.kind("chart", {
     el.innerHTML = node.p.svg || "";
     UI.chartTips(el);
     UI.chartPicks(el);
-    // the SVG scales with the width: above the viewBox width the text shrinks in the same proportion and keeps its usual size
+    // the SVG scales with the width, and its text the other way round, so that it keeps its usual size: whole when the
+    // chart is wide, up to CHART_TEXT_MAX on a phone (more than that and the labels run into each other)
     new ResizeObserver(() => {
       const box = el.querySelector("svg")?.viewBox.baseVal.width;
-      if (box && el.clientWidth) el.style.setProperty("--chart-zoom", Math.min(1, box / el.clientWidth));
+      if (box && el.clientWidth) el.style.setProperty("--chart-zoom", Math.min(CHART_TEXT_MAX, box / el.clientWidth));
     }).observe(el);
     setTimeout(() => el.classList.remove("enter"), 600);
     return el;

@@ -124,7 +124,7 @@ function wsMenu(pane, tabEl, tab, ev) {
 }
 
 function wsWire(pane, tabEl, tab) {
-  tabEl.addEventListener("pointerdown", (ev) => wsPointer(pane, tabEl, tab, ev));
+  UI.drag.press(tabEl, (ev) => wsPointer(pane, tabEl, tab, ev));
   tabEl.addEventListener("contextmenu", (ev) => wsMenu(pane, tabEl, tab, ev));
   // the wheel scrolls the strip sideways
   tabEl.addEventListener("wheel", (ev) => {
