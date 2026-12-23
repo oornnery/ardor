@@ -1,6 +1,6 @@
 // BlockEditor, paste from elsewhere. `text/html` (a web page, a document) and plain text of several lines become blocks;
-// a short piece of a line stays in the line. The HTML is read in an inert document (`DOMParser`: no script runs, no
-// picture loads) and only text, the inline marks and the tags below come out of it, never a node. Python checks the
+// a short piece of a line stays in the line. The HTML is read in an inert document (no script runs, no picture
+// loads) and only text, the inline marks and the tags below come out of it, never a node. Python checks the
 // blocks again like any other change.
 
 const BLOCKS_PASTE_DROP =
@@ -11,6 +11,9 @@ const BLOCKS_PASTE_LINES =
   "h4,h5,h6,header,hr,li,main,nav,ol,p,pre,section,summary,table,tbody,td,tfoot,th,thead,tr,ul";
 const BLOCKS_PASTE_BYTES = 800_000; // of one paste: a change has to fit a web request (`MAX_BODY` in transport/web.py)
 const BLOCKS_PASTE_MS = 1500; // to read one paste: what is left after it stays out
+const BLOCKS_PASTE_CHUNK = 256; // characters given to the browser's parser at a time
+const BLOCKS_PASTE_FORMAT = /<(?:a|b|big|code|em|font|i|nobr|s|small|strike|strong|tt|u)(?=[\s/>])/gi;
+const BLOCKS_PASTE_FORMATS = 20_000; // tags of those in one paste, at most
 const BLOCKS_PASTE_EACH = 300; // bytes of a block besides its text, at most
 const BLOCKS_PASTE_TYPES = { H1: "h1", H2: "h2", H3: "h3", H4: "h3", H5: "h3", H6: "h3", BLOCKQUOTE: "quote" };
 
@@ -232,9 +235,28 @@ function blocksPasteKnown(sub) {
   return (ref) => refs.has(ref);
 }
 
-/** The inert document of a pasted HTML. The links to pages and people not known here lose their target. */
-function blocksPasteDoc(el, html) {
-  const doc = new DOMParser().parseFromString(html, "text/html");
+/** The inert document of `html`, or `null` when reading it takes too long: the parser opens every formatting tag left
+ *  open again in each block that follows, so a short text can make millions of elements. */
+function blocksPasteParse(html) {
+  const formats = html.match(BLOCKS_PASTE_FORMAT)?.length || 0;
+  if (html.length > BLOCKS_CLIP_MAX || formats > BLOCKS_PASTE_FORMATS) return null;
+  const doc = document.implementation.createHTMLDocument("");
+  const end = performance.now() + BLOCKS_PASTE_MS;
+  doc.open();
+  for (let at = 0; at < html.length; at += BLOCKS_PASTE_CHUNK) {
+    if (performance.now() > end) return null;
+    doc.write(html.slice(at, at + BLOCKS_PASTE_CHUNK));
+  }
+  doc.close();
+  return doc;
+}
+
+/** The inert document of a pasted HTML, or `null` when only its text can be pasted. The links to pages and people not
+ *  known here lose their target. */
+function blocksPasteDoc(el, data) {
+  const html = el._plain ? "" : data.getData("text/html");
+  const doc = html && blocksPasteParse(html);
+  if (!doc?.body) return null;
   blocksPasteUnname(doc);
   const known = blocksPasteKnown(el);
   for (const kind of ["page", "mention"])
@@ -257,9 +279,8 @@ const blocksPasteOneLine = (raw) => {
 /** The cells of a paste that is a table and nothing else (a range of a spreadsheet), or `null`. */
 function blocksPasteGrid(el, data, cut) {
   const p = el._node.p;
-  const html = el._plain ? "" : data.getData("text/html");
-  if (html && html.length <= BLOCKS_CLIP_MAX) {
-    const doc = blocksPasteDoc(el, html);
+  const doc = blocksPasteDoc(el, data);
+  if (doc) {
     const table = doc.querySelector("table");
     if (table && blocksPasteRaw(doc.body).trim() === blocksPasteRaw(table).trim())
       return blocksPasteTable(table, p, cut, 1)?.rows || null;
@@ -279,9 +300,8 @@ function blocksPasteGrid(el, data, cut) {
 
 /** The blocks of a paste from elsewhere; `[]` when it has none. `el._plain`: Ctrl+Shift+V asks for the text only. */
 function blocksPasteRead(el, data, cut) {
-  const html = el._plain ? "" : data.getData("text/html");
-  let list = [];
-  if (html && html.length <= BLOCKS_CLIP_MAX) list = blocksPasteHtml(blocksPasteDoc(el, html), el._node.p, cut);
+  const doc = blocksPasteDoc(el, data);
+  let list = doc ? blocksPasteHtml(doc, el._node.p, cut) : [];
   if (!list.length)
     list = data
       .getData("text/plain")

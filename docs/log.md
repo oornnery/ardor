@@ -23,4 +23,9 @@ One entry per work session, newest first. What changed for users of the library 
   to a page or a person must be one the document or the app knows. Why: any web page can write such a link.
 - Bug: a synced block pasted in a document without its source was refused by Python, with every change after it → what
   the page inserts must pass the same rules as Python → `paste-links` in `tests/native_blocks.py`.
+- Bug: on Windows, `quit_app()` with an `on_close`, and `window("hide")` inside one, froze the app: pywebview's calls
+  wait for the GUI thread, which waits for the session's worker → `window()`, `set_title()` and closing go through the
+  outbox, as the messages do → `close-hides` and `close-quit` in `tests/native_driver.py`.
+- Bug: a paste with thousands of formatting tags left open held the page for seconds or minutes in the browser's own
+  parser → the HTML is read in pieces: over 1.5 s, or over 20,000 formatting tags, it comes in as text → `paste-limits` in `tests/native_blocks.py`.
 - Left: issue 59.

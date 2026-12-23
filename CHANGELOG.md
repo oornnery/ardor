@@ -25,11 +25,15 @@ Changed:
 
 Fixed:
 
+- Windows: `quit_app()` no longer freezes the app when `App(on_close=)` is set, nor does `window()` or `set_title()`
+  called inside `on_close`: `keep_open()` with `window("hide")` works there. `export_page()` inside `on_close` reports
+  an error after 10 seconds, as the page cannot be drawn while the window waits.
 - `BlockEditor`: bold and italic on the same text (`***text***`) read back as they were written.
 - `BlockEditor`: the notice about a picture that is too large says the limit.
 - `BlockEditor`: cells copied from a spreadsheet paste as a table and not as a picture of them.
 - `BlockEditor`: a text with thousands of `<u>` that never close no longer takes a second per block to check, and a line
-  with a long run of spaces no longer freezes the page when pasted.
+  with a long run of spaces no longer freezes the page when pasted. HTML with over 20,000 formatting tags (`<b>`,
+  `<a>`, `<font>` and the like), or that the browser cannot read in 1.5 seconds, is pasted as text.
 - `BlockEditor`: `[text](color:x)` typed or joined in a block, with a colour that does not exist, stays as text; before,
   Python refused every change after it.
 - `BlockEditor`: a source and its synced copy pasted together stay in sync. A copy pasted where its source is not is left

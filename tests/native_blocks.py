@@ -634,7 +634,16 @@ def paste_limits(page: Page) -> dict[str, Any]:
         "html('f', 0, '<pre>' + '\\n'.repeat(200000) + 'x</pre>'); true"
     )
     took = page.js("performance.now() - t0")
-    assert took < 5000, took
+    assert took < 2000, took  # the browser's parser alone takes longer with that many open tags
+    # tags left open come back in every block after them, whatever hides that from a reader of the text
+    for shut in ("", "</b>", "<!--</b>-->", "<style></b></style>"):
+        page.js("window.t0 = performance.now(); true")
+        page.js(
+            f"html('f', 0, '<div>' + Array.from({{length: 19000}}, (_, i) => `<b x=${{i}}>{shut}`).join('')"
+            " + '</div>' + '<div>a</div>'.repeat(19000)); true"
+        )
+        slow = page.js("performance.now() - t0")
+        assert slow < 6000, (shut, slow)
     page.js("t0 = performance.now(); true")
     page.js(
         "html('f', 0, '<span>'.repeat(450) + '<i></i>'.repeat(100000) + '<p>x</p>');"
