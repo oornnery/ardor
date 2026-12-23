@@ -1,9 +1,9 @@
 """PNG and PDF export of `Whiteboard` shapes: `shapes_to_svg` drawn by Qt's SVG renderer, or by the page.
 
-`shapes_to_png` and `shapes_to_pdf` need Qt and a running Qt application, which is native mode on Linux
-(`ardor[qt]`). Anywhere else (web mode, Windows or macOS without Qt) they raise `RuntimeError`. `export_png` is the
-effect that works in every mode: the page draws the same SVG on a canvas. Remote (http/https) images are never
-fetched: they are left out of the PNG and the PDF.
+`shapes_to_png` and `shapes_to_pdf` need Qt and a running Qt application, which is native mode on Linux.
+Anywhere else (web mode, Windows, macOS) they raise `RuntimeError`. `export_png` is the effect that works in every
+mode: the page draws the same SVG on a canvas. Remote (http/https) images are never fetched: they are left out of the
+PNG and the PDF.
 """
 
 from __future__ import annotations
@@ -24,7 +24,7 @@ def _qt() -> Any:
     try:
         from qtpy import QtCore, QtGui, QtSvg
     except ImportError as exc:
-        raise RuntimeError("PNG and PDF export needs Qt (native mode, `ardor[qt]`); use shapes_to_svg here") from exc
+        raise RuntimeError("PNG and PDF export needs Qt (native mode on Linux); use shapes_to_svg here") from exc
     if QtGui.QGuiApplication.instance() is None:
         raise RuntimeError("PNG and PDF export needs a running Qt application (native mode); use shapes_to_svg here")
     return QtCore, QtGui, QtSvg

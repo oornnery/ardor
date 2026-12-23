@@ -11,7 +11,7 @@ from ardor import desktop
 
 pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="the D-Bus notification is Linux only")
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-qt_desktop = pytest.importorskip("ardor.transport.qt_desktop")
+qt_desktop = pytest.importorskip("ardor.transport.qt_desktop", exc_type=ImportError)
 
 
 class FakeSession:

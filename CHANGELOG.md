@@ -6,7 +6,9 @@ Versions are tagged in git. Up to 0.0.4 the package was called `leve` (a provisi
 
 Changed:
 
-- The showcase command is now `demo`: `uvx --from "pyardor[qt]" demo`. On upgrade, replace `ardor-demo` with `demo`.
+- `pip install pyardor` is enough on Linux: Qt is now installed along there (glibc 2.34 or newer), also when the app
+  only runs with `--web`. `pyardor[qt]` still works.
+- The showcase command is now `demo`: `uvx --from pyardor demo`. On upgrade, replace `ardor-demo` with `demo`.
 
 Fixed:
 

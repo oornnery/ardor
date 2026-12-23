@@ -8,8 +8,8 @@ from ..components import READING, intro, prose
 from ..registry import DOCS, GROUPS, ordered
 from ..state import Showcase
 
-INSTALL = """uv sync --extra qt
-uvx --from "pyardor[qt]" demo"""
+INSTALL = """pip install pyardor
+uvx --from pyardor demo"""
 HELLO = """from ardor import App, Button, Column, State, Text
 
 

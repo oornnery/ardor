@@ -1,7 +1,7 @@
 # A whole app: files, frame, commands, pages, feel
 
-A working app with this structure, whole and running: `src/ardor/showcase/` in the lib's repository (`uvx --from
-"pyardor[qt]" demo`). A smaller one: `examples/admin/`.
+A working app with this structure, whole and running: `src/ardor/showcase/` in the lib's repository (`uvx
+--from pyardor demo`). A smaller one: `examples/admin/`.
 
 ## Files
 

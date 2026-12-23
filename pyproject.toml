@@ -6,15 +6,21 @@ readme = "README.md"
 requires-python = ">=3.14"  # t-strings (PEP 750)
 license = "MIT"
 license-files = ["LICENSE", "src/ardor/libs/*/LICENSE", "src/ardor/static/LUCIDE-LICENSE.txt"]
-# Windows ships no time zone database: `Locale(time_zone=)` reads it through zoneinfo.
-dependencies = ["pywebview>=6.2", "tzdata; sys_platform == 'win32'"]
+dependencies = [
+    "pywebview>=6.2",
+    # Linux has no system webview to count on: the window is Qt WebEngine.
+    "qtpy>=2.4; sys_platform == 'linux'",
+    "PySide6==6.12.0; sys_platform == 'linux'",
+    # Windows ships no time zone database: `Locale(time_zone=)` reads it through zoneinfo.
+    "tzdata; sys_platform == 'win32'",
+]
 
 [project.scripts]
 demo = "ardor.showcase.__main__:main"  # the component showcase
 
 [project.optional-dependencies]
-# Linux without WebKitGTK: pywebview uses Qt WebEngine.
-qt = ["qtpy>=2.4", "PySide6==6.12.0"]
+# Qt is a plain dependency on Linux since 0.0.47: `pyardor[qt]` stays valid and adds nothing.
+qt = []
 
 [dependency-groups]
 dev = [

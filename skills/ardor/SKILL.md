@@ -3,7 +3,7 @@ name: ardor
 description: Build a desktop app in Python with ardor (PyPI `pyardor`), the UI lib with the shadcn look - State, view, handlers, effects, pages, the component map and how to check the app headless. Use when writing or changing an app that imports `ardor`, or when choosing an ardor component for a screen.
 ---
 
-Install `pyardor[qt]` (Linux) or `pyardor`; the import is `ardor`. Python 3.14+.
+Install `pyardor`; the import is `ardor`. Python 3.14+.
 Everything comes from `from ardor import ...`. Exact signatures: the docstring
 (`uv run python -c "import ardor; help(ardor.DataView)"`) or the showcase page
 (`uv run demo`, Code tab). Do not guess a prop: read it.

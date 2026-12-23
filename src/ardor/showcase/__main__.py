@@ -1,4 +1,4 @@
-"""`uvx --from "pyardor[qt]" demo` or `uv run python -m ardor.showcase` (`--web`, `--screenshot a.png`)."""
+"""`uvx --from pyardor demo` or `uv run python -m ardor.showcase` (`--web`, `--screenshot a.png`)."""
 
 import sys
 

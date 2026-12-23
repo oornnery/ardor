@@ -11,7 +11,7 @@ events arrive as handlers, the screen changes by diff.
 The showcase shows each component with preview, variations and code. To open it without cloning the repository:
 
 ```bash
-uvx --from "pyardor[qt]" demo
+uvx --from pyardor demo
 ```
 
 In the repository: `uv run demo` (`--web` opens in the browser).
@@ -44,8 +44,8 @@ def view(s: Counter):
 App(Counter(), view, title="Counter").run()  # --web opens in the browser
 ```
 
-Needs Python 3.14+ (t-strings, PEP 750). On Linux the window uses Qt: `pip install 'pyardor[qt]'`
-(`uv sync --extra qt` in the repository). The import is `import ardor`.
+Needs Python 3.14+ (t-strings, PEP 750). `pip install pyardor`; the import is `import ardor`. The window is WebView2
+on Windows, WKWebView on macOS and Qt WebEngine on Linux, where Qt is installed along (glibc 2.34 or newer).
 
 ## How it works
 
@@ -302,7 +302,7 @@ npx skills add oornnery/ardor -g     # your user: every project
 
 `-a claude-code` picks the agent without asking. Without Node, copy the folder yourself: `skills/ardor/` goes to `~/.claude/skills/` (every project) or to `.claude/skills/` in one project. In the Claude app, zip the `ardor` folder and upload the zip where you manage skills.
 
-The skill writes code for the library, so install it too (`pip install 'pyardor[qt]'`) where that code will run.
+The skill writes code for the library, so install it too (`pip install pyardor`) where that code will run.
 
 ## Font
 
@@ -313,7 +313,7 @@ To ship the font with the app, use `@font-face` in `css=` and, if you want anoth
 ## Development
 
 ```bash
-uv sync --extra qt && npm install
+uv sync && npm install
 uv run python tools/build.py      # joins frontend/ into src/ardor/static/
 uv run ruff check && uv run ruff format --check && uv run ty check && uv run pytest -q && npm run lint
 uv run pytest -m native -s        # native window that does not appear on screen; ARDOR_SHOW=1 shows the windows
@@ -367,7 +367,7 @@ The full design, with the heavy alternatives and the prototype measurements, is 
 
 ## Project status
 
-Version 0.0.47. On PyPI the package is called `pyardor` (`pip install 'pyardor[qt]'`); the import is `ardor`. History by version in [`CHANGELOG.md`](CHANGELOG.md).
+Version 0.0.47. On PyPI the package is called `pyardor` (`pip install pyardor`); the import is `ardor`. History by version in [`CHANGELOG.md`](CHANGELOG.md).
 
 ### What exists
 
