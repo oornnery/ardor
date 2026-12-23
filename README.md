@@ -147,11 +147,11 @@ through the same queue, so the state is never written by two threads at once.
 
 ## Components
 
-All of them come from `from ardor import ...` (338 names).
+All of them come from `from ardor import ...` (348 names).
 
 | Group | Components |
 |---|---|
-| Layout | `AppShell` + `SidebarInset` (the frame: menu bar, sidebar and status bar around a rounded content panel), `Row`, `Column`, `Grid`, `Span`, `Stack`, `Center`, `Spacer`, `Page`, `PageHeader` (title, description, actions and "‹ back"), `Sidebar` (`icon=`, `subtitle=`; `menu=` turns the brand into a menu; collapsed shows only the logo) + `SidebarGroup`/`SidebarFooter` (pinned to the bottom), `SidebarTrigger` (the collapse button, in the header), `NavItem`, `Fit` (`Fit({0: narrow, 720: wide})` switches the arrangement by container width), `Scroll`, `Tabs`, `Accordion`, `Collapsible`, `Separator`, `Header`, `StatusBar`, `Toolbar`, `Breadcrumb`, `AspectRatio`, `Carousel`, `NavigationMenu` + `NavGroup`/`NavLink` |
+| Layout | `AppShell` + `SidebarInset` (the frame: menu bar, sidebar and status bar around a rounded content panel; in a narrow window the sidebar is a drawer), `Row`, `Column`, `Grid`, `Span`, `Stack`, `Center`, `Spacer`, `Page`, `PageHeader` (title, description, actions and "‹ back"), `Sidebar` (`icon=`, `subtitle=`; `menu=` turns the brand into a menu; collapsed shows only the logo) + `SidebarGroup`/`SidebarFooter` (pinned to the bottom), `SidebarTrigger` (the collapse button, in the header), `NavItem`, `Fit` (`Fit({0: narrow, 720: wide})` switches the arrangement by container width), `Scroll`, `Tabs`, `Accordion`, `Collapsible`, `Separator`, `Header`, `StatusBar`, `Toolbar`, `Breadcrumb`, `AspectRatio`, `Carousel`, `NavigationMenu` + `NavGroup`/`NavLink` |
 | Content | `Text` (`mono=`), `Heading`, `Card` (`icon=`, `meta=`) + `CardAction`/`CardFooter`, `Stat` (`size="sm"`, `dot=`), `Badge` (`dot=`), `Icon` (1951 Lucide icons), `Avatar`, `Image`, `Link`, `Kbd`, `Code` (`lang=` highlights python, js, json and bash; copy button), `Markdown` (safe subset, done in Python), `Empty`, `Skeleton`, `Alert`, `Progress`, `Spinner`, `Timeline`, `Stepper` |
 | Input | `Button`, `Input`, `TextArea`, `Number`, `Switch`, `Checkbox`, `RadioGroup`, `Slider` (value or range), `Toggle`, `ToggleGroup`, `Form` |
 | Choice | `Select`, `Combobox` (with search, `multi=`), `Tags`, `Calendar`, `DatePicker` (popover with the calendar), `ColorPicker`, `InputOTP`, `Rating`, `SortableList` (drag or ↑/↓ to sort; "+" adds what was left out) |
@@ -159,9 +159,9 @@ All of them come from `from ardor import ...` (338 names).
 | Chat | `Chat` (scrolling conversation that follows the end), `ChatMessage` (roles `user`, `assistant` and `system`, Markdown text, avatar, time, `pending=` with the three dots, actions below), `ChatInput` (Enter sends, Shift+Enter breaks the line, `loading=` swaps send for stop; `*controls` for model and effort pickers; `/` commands and `@` mentions), `ChatThinking`, `ChatTool` (with Allow/Deny), `ChatSuggestions`, `ChatSources`, `ChatUsage` (context ring); `ChatMessage` also takes `meta=`, a `pending=` status text, `streaming=`, `version=` and `attachments=` |
 | Overlay | `Dialog`, `Sheet`, `Drawer` (drag to close), `Popover`, `Tooltip`, `HoverCard`, `DropdownMenu`, `ContextMenu`, `Menubar` + `MenubarMenu`, `CommandPalette` (opens with Ctrl+K, groups and key footer), `MenuItem`, `MenuSeparator`, `MenuLabel` (group title) |
 | Frame | `TitleBar` (title bar for a frameless window: drag by the title, minimize, maximize and close), `ThemeToggle` (the moon/sun in the corner; `ThemeToggle(S.dark)` also writes the field), `SearchButton` (header field that opens the palette), `Fab` (round button in the corner), `Shortcuts` (list of shortcuts by group), `Appearance` (mode, base color, accent, radius, scale and animations, bound to a `Look`) |
-| Editors and boards | `BlockEditor` (block text: `/` menu, markdown shortcuts, drag, toggle, table, image and columns blocks, a formatting bar on selection, app entries in the `/` and block menus, `view` blocks drawn by the app, undo and redo, `[[` page links and `@` mentions, `blocks_to_markdown`), `DataGrid` (editable grid with a type per column, spreadsheet keyboard, TSV copy and paste), `Whiteboard` (infinite board: shapes, connectors that follow the shapes, pencil, text, notes, frames, images, Markdown, file cards, any component embedded, groups, layers, zoom, undo; export with `shapes_to_svg`, `shapes_to_png`, `shapes_to_pdf` and `shapes_to_canvas`), `FlowEditor` (nodes joined by cables, minimap, `auto_layout`, `palette=`), `Graph` (force graph on canvas, up to thousands of nodes) |
+| Editors and boards | `BlockEditor` (block text: `/` menu, markdown shortcuts, drag, toggle, table, image and columns blocks, a formatting bar on selection, app entries in the `/` and block menus, `view` blocks drawn by the app, undo and redo, `[[` page links and `@` mentions, `blocks_to_markdown`), `DataGrid` (editable grid with a type per column, spreadsheet keyboard, TSV copy and paste), `Sortable` (any children, reordered by drag or keyboard, also between containers), `FlowSteps` (an ordered flow with repeat and if/else blocks), `Whiteboard` (infinite board: shapes, connectors that follow the shapes, pencil, text, notes, frames, images, Markdown, file cards, any component embedded, groups, layers, zoom, undo; export with `shapes_to_svg`, `shapes_to_png`, `shapes_to_pdf` and `shapes_to_canvas`), `FlowEditor` (nodes joined by cables, minimap, `auto_layout`, `palette=`), `Graph` (force graph on canvas, up to thousands of nodes) |
 | Notes and databases | `DataView` (the same rows as table, board, list, gallery or calendar, with shared search, filter, sort and group; `DataField` types include `relation`, `rollup` and `formula`, checked by `formula_error`), `EventCalendar` (month and week, draggable events), `Gantt` + `GanttTask`, `Workspace` (document tabs in split panes) + `open_doc`/`close_doc`/`split`, `MarkdownEditor` (live, source, split and preview), `Outline` + `markdown_outline`/`block_outline`, `Backlinks` + `backlinks`/`link_graph`/`block_links`, `NoteHeader` (cover, emoji icon, editable title), `Properties` + `Property`, `EmojiPicker`, `TagList` + `count_tags`, `SearchResults` + `search_documents`/`search_snippets`, `text_stats` |
-| Extras | `QRCode` (drawn in Python as SVG; `wifi_qr`), `Banner` (notice strip with close), `Fieldset` (group of fields with a legend; `disabled=` turns the children off), `DescriptionList` (label and value pairs), `RelativeTime` ("3 min ago", computed in Python), `FileDrop` (area that opens the file dialog on click and accepts a dropped file; native only), `FileUpload` (dashed drop-or-choose area, file list, `accept=`, `max_size=`, `multiple=`), `TransferList` (two lists with check, search and move), `Kanban` + `KanbanColumn`/`KanbanCard`/`KanbanMove` (cards dragged between columns, by mouse or keyboard), `Tour` + `TourStep` (step by step that cuts out the element and puts a bubble beside it), `TimePicker` (time typed or in scrollable columns; `step=`, `min=`/`max=`, `hour12=`, `seconds=`; stores `datetime.time`), `Input(mask=)` (`"000.000.000-00"` or `cpf`, `cnpj`, `phone`, `cep`, `date`) with `unmask()`, `Diff` (unified or side-by-side code diff, computed with `difflib`), `AvatarGroup` (overlapping avatars with "+N"), `TreeTable` + `TreeRow` (table with tree rows: indent and arrow in the first column, tree grid keyboard) |
+| Extras | `AudioPlayer` (an audio file with a waveform per channel, seek and a mute for each), `QRCode` (drawn in Python as SVG; `wifi_qr`), `Banner` (notice strip with close), `Fieldset` (group of fields with a legend; `disabled=` turns the children off), `DescriptionList` (label and value pairs), `RelativeTime` ("3 min ago", computed in Python), `FileDrop` (area that opens the file dialog on click and accepts a dropped file; native only), `FileUpload` (dashed drop-or-choose area, file list, `accept=`, `max_size=`, `multiple=`), `TransferList` (two lists with check, search and move), `Kanban` + `KanbanColumn`/`KanbanCard`/`KanbanMove` (cards dragged between columns, by mouse or keyboard), `Tour` + `TourStep` (step by step that cuts out the element and puts a bubble beside it), `TimePicker` (time typed or in scrollable columns; `step=`, `min=`/`max=`, `hour12=`, `seconds=`; stores `datetime.time`), `Input(mask=)` (`"000.000.000-00"` or `cpf`, `cnpj`, `phone`, `cep`, `date`) with `unmask()`, `Diff` (unified or side-by-side code diff, computed with `difflib`), `AvatarGroup` (overlapping avatars with "+N"), `TreeTable` + `TreeRow` (table with tree rows: indent and arrow in the first column, tree grid keyboard) |
 | Groups | `ButtonGroup` (joined buttons), `InputGroup` (field with icon, text, button or `Kbd` on the same border), `Item` + `ItemGroup` (row with media, title, description and actions), `SidePanel` (one panel resized by its inner edge), `Resizable` (N panels with draggable dividers) |
 | Charts | `Sparkline`, `LineChart`, `AreaChart`, `BarChart` (`horizontal=`, `stacked=`), `PieChart` (`donut=`), `RadialChart`: SVG generated in Python, colors `--chart-1..5`, `legend=`, tooltip on mouse and keyboard |
 | Bundled JS libs | `Mermaid` (diagrams; the ` ```mermaid ` block of `Markdown` too), `Map` + `Marker` (Leaflet with OpenStreetMap, click on the map and on markers), `Terminal` (xterm.js; `terminal_write` streams output past the state), `CodeEditor` (CodeMirror 6 with 40 languages, suggestions, Vim keys, diagnostics, go to line and hover, completion and definition hooks; `LanguageServers` runs the language servers and linters installed on the machine behind them), `PdfView` (pdf.js: pages, zoom, search, text selection and highlights) |
@@ -181,7 +181,7 @@ shortcut="ctrl+o"), MenuSeparator()])])`; the `shortcut` becomes an app shortcut
 
 Effects beyond the dialogs: `open_path(path)` and `reveal_path(path)` hand a file or its folder to the system,
 `focus_window()` brings the window forward, `window("hide")` and `window("show")` hide and show it,
-`media_url(path)` gives a page a local file from the folders in `App(media=[...])`, `notify(title, text)` shows a system notification (`App(tray=Tray(...))` adds a tray icon on Linux and Windows), `export_chart(key)` saves a chart as PNG or SVG, `set_locale(locale)` switches language and formats, and `keep_open()` inside `App(on_close=)` cancels closing.
+`media_url(path)` gives a page a local file from the folders in `App(media=[...])`, `notify(title, text)` shows a system notification (`actions=[("Answer", handler)]` adds buttons, `stay=True` keeps it until it is answered, `dismiss_notification(key)` takes it away; `App(tray=Tray(...))` adds a tray icon on Linux and Windows), `export_chart(key)` saves a chart as PNG or SVG, `set_locale(locale)` switches language and formats, and `keep_open()` inside `App(on_close=)` cancels closing.
 `CommandPalette(on_query=, on_submit=)` sends the typed text to Python; `Scroll(on_scroll=)` and
 `Log(on_scroll=)` receive a `ScrollEvent`; `App(toast_position=)` moves the toasts.
 
@@ -367,13 +367,13 @@ The full design, with the heavy alternatives and the prototype measurements, is 
 
 ## Project status
 
-Version 0.0.49. On PyPI the package is called `pyardor` (`pip install pyardor`); the import is `ardor`. History by version in [`CHANGELOG.md`](CHANGELOG.md).
+Version 0.0.50. On PyPI the package is called `pyardor` (`pip install pyardor`); the import is `ardor`. History by version in [`CHANGELOG.md`](CHANGELOG.md).
 
 ### What exists
 
 - **Core**: `State` with draft, view with `yield`/`with`, diff by key, `lazy()`, sync and
   `async` handlers, `background()`, `every()` and the effects listed in [How it works](#how-it-works).
-- **338 public names**: all the components of the design's MVP and v1 phases and much of the "later" phase
+- **348 public names**: all the components of the design's MVP and v1 phases and much of the "later" phase
   (Calendar, DatePicker, Drawer, HoverCard, Menubar, Carousel, Tree, Log, charts), plus pieces the
   design left for the future, such as `SortableList`.
 - **Notes and databases**: a block editor and a Markdown editor, outline, backlinks and a link graph, page header with
@@ -391,7 +391,7 @@ Version 0.0.49. On PyPI the package is called `pyardor` (`pip install pyardor`);
 - **Theme**: light, dark and system; own tokens; live `Appearance`; compact mode; Geist.
 - **Escape hatches**: `Html`, `Element`, `JsComponent`, `css=`/`js=` with the user CSS in
   `@layer user`.
-- **Tests**: `Tester` without a window, 2789 tests in the default run and 103 in the native window (headless by default), which also measure fast typing
+- **Tests**: `Tester` without a window, 2886 tests in the default run and 117 in the native window (headless by default), which also measure fast typing
   (30 keys in a row, correct text and cursor, no late echo), memory (2000 clicks: +94 KB in Python,
   stable DOM) and
   latency.
@@ -402,6 +402,7 @@ Version 0.0.49. On PyPI the package is called `pyardor` (`pip install pyardor`);
 
 - The window is Qt WebEngine on Linux, WebView2 on Windows and WKWebView on macOS.
 - `Tray` and system notifications run on Linux (Qt) and Windows; on macOS `notify` shows a toast.
+  Buttons of a notification show on Linux only.
 - `export_page` writes PNG, in native mode.
 - `shapes_to_pdf` draws with Qt, so it needs native mode on Linux; `export_png` works everywhere.
 - Web mode serves one user per process, on 127.0.0.1, with no login.
@@ -410,7 +411,8 @@ Version 0.0.49. On PyPI the package is called `pyardor` (`pip install pyardor`);
   until the app closes, 500 MB at most per run.
 - The `MarkdownEditor` live mode and the `BlockEditor` lose their undo when the text changes from Python; `Terminal` keeps Tab.
 
-Open work is tracked in the [issues](https://github.com/oornnery/ardor/issues).
+Open work is tracked in the [issues](https://github.com/oornnery/ardor/issues). Two plans are written as drafts:
+[web mode for many users](docs/rfc/0001-web-mode-for-many-users.md) and [Android and iOS](docs/rfc/0002-android-and-ios.md).
 
 The long list of ideas for later (code editor, terminal, PDF view, form generators...)
 is in appendix B of the [design](docs/design.md#appendix-b-full-catalog-map).
