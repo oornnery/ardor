@@ -2,6 +2,14 @@
 
 Versions are tagged in git. Up to 0.0.4 the package was called `leve` (a provisional name).
 
+## 0.0.46 (2026-12-22)
+
+Fixed:
+
+- `CodeEditor`: `on_complete`, `on_hover` and `on_definition` run with the text on screen. A question asked before
+  `debounce` ended reached the handler with the older text. With one of these hooks, `on_change` can run before
+  `debounce` ends.
+
 ## 0.0.45 (2026-12-22)
 
 New:

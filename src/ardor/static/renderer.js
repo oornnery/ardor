@@ -7287,6 +7287,7 @@ function codeEmit(el, name, data) {
 }
 
 function codeAsk(el, what, args) {
+  codeFlush(el); // the position is in the text of now: the handler must see that text
   const open = el._ask.get(what);
   if (open) open.done(null); // a newer question of the same kind replaces the older
   return new Promise((resolve) => {
