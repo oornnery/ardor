@@ -198,8 +198,7 @@ function blocksMenuPick(el, item) {
   blocksMenuClose(el);
   if (item.app === undefined) return blocksRetype(el, b, item.key, tail);
   blocksRetype(el, b, b.type, tail); // the "/search" goes away; the app decides what the block becomes
-  const tell = () => UI.emit(el._node.id, "slash", [b.id, item.app]);
-  el._out = (el._out || Promise.resolve()).then(tell).catch(() => {}); // after the change: Python has the clean text
+  blocksTell(el, "slash", [b.id, item.app]);
 }
 
 function blocksMenuClose(el, searching = false) {

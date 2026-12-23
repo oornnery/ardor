@@ -103,7 +103,7 @@ function blocksImageAdd(el, file, after) {
     if (typeof reader.result !== "string" || blocksFull(el)) return;
     const nb = { ...blocksNew(el, "image", "", 0, after), src: reader.result };
     const spot = after ? blocksFind(el, after.id) : el._blocks.length - 1;
-    const blank = after && after.type === "paragraph" && !after.text && !blocksKids(el, after.id).length;
+    const blank = blocksBlank(el, after);
     el._blocks.splice(spot + (blank ? 0 : 1), blank ? 1 : 0, nb); // an empty paragraph makes room for the image
     blocksSync(el);
     blocksFocus(el, nb.id);
@@ -116,7 +116,7 @@ function blocksImageAdd(el, file, after) {
 /** The images among `files`: adds them and returns `true` when there was at least one image file. */
 function blocksImages(el, files, from) {
   const list = [...files].filter((f) => f.type.startsWith("image/"));
-  const at = from ? el._blocks[blocksFind(el, from.dataset.id)] : el._blocks.at(-1);
+  const at = from ? blocksSyncedOuter(el, from)[1] : el._blocks.at(-1);
   for (const f of list) {
     if (BLOCKS_IMAGE_TYPE.test(f.type)) blocksImageAdd(el, f, at);
     else UI.toast({ text: UI.t("image.type_unsupported"), description: UI.t("blocks.image_types"), tone: "warning" });
@@ -128,7 +128,7 @@ function blocksMediaWire(el) {
   el.addEventListener(
     "paste",
     (ev) => {
-      if (blocksInView(el, ev.target)) return;
+      if (blocksInView(el, ev.target) || blocksPasteHasText(ev.clipboardData)) return;
       if (blocksImages(el, ev.clipboardData?.files || [], ev.target.closest?.(".ui-block"))) {
         ev.preventDefault();
         ev.stopPropagation();

@@ -132,6 +132,7 @@ def window_edit(page: Page) -> dict[str, Any]:
     """A cell far down is edited in place and Python gets the change."""
     page.js(HELPERS)
     target = ROWS // 3
+    page.until(f"document.querySelector('.ui-grid-body').offsetHeight === {ROWS} * head()")  # laid out
     page.js(f"scroller().scrollTop = {target} * head(); true")
     page.until(f"cell({target}, 3)")
     page.js(

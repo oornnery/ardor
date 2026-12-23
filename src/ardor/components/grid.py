@@ -372,6 +372,16 @@ def _clean_layout(data: Any, cols: dict[str, GridColumn]) -> tuple[tuple[str, in
     return tuple(out)
 
 
+def _wire_rows(
+    items: tuple[Any, ...], ids: list[str | int], cols: dict[str, GridColumn], windowed: bool
+) -> dict[str, Any]:
+    """The rows as props: every cell, or only the count when windowed."""
+    if windowed:
+        return {"windowed": True, "count": len(items), "version": current_builder().table_version(items)}
+    rows = [{"id": i, "v": {k: c.wire(_field(r, k)) for k, c in cols.items()}} for i, r in zip(ids, items, strict=True)]
+    return {"rows": rows}
+
+
 class DataGrid(Node):
     """Editable grid in the style of a notes app database table: each column has a type and the
     cells are edited in place.
@@ -428,16 +438,7 @@ class DataGrid(Node):
         if len(by_id) != len(items):
             raise ValueError("DataGrid row `id`s must be unique")
         windowed = len(items) > WINDOW_ROWS if window is None else window
-        wire: dict[str, Any] = (
-            {"windowed": True, "count": len(items), "version": current_builder().table_version(items)}
-            if windowed
-            else {}
-        )
-        if not windowed:
-            wire["rows"] = [
-                {"id": i, "v": {k: c.wire(_field(r, k)) for k, c in cols.items()}}
-                for i, r in zip(ids, items, strict=True)
-            ]
+        wire = _wire_rows(items, ids, cols, windowed)
         super().__init__(
             *footer,
             columns=[c.to_json() for c in columns],
@@ -451,11 +452,25 @@ class DataGrid(Node):
             label=label,
             **props,
         )
-        self.on("edit", on_edit, clean=lambda d: _clean_edit(d, by_id, cols, MAX_RANGE if windowed else MAX_EDITS))
-        self.on("add", on_add, clean=lambda d: None)
         self.data = items if windowed else None  # what stays in Python for `slice_rows`
         self.ids = ids
         self.cols = cols
+        self._bind_events(items, by_id, windowed, on_edit, on_add, on_delete, on_columns, on_open)
+
+    def _bind_events(
+        self,
+        items: tuple[Any, ...],
+        by_id: dict[str | int, Any],
+        windowed: bool,
+        on_edit: Handler | None,
+        on_add: Handler | None,
+        on_delete: Handler | None,
+        on_columns: Handler | None,
+        on_open: Handler | None,
+    ) -> None:
+        ids, cols = self.ids, self.cols
+        self.on("edit", on_edit, clean=lambda d: _clean_edit(d, by_id, cols, MAX_RANGE if windowed else MAX_EDITS))
+        self.on("add", on_add, clean=lambda d: None)
         if windowed:
             self.on("range", _range_done, clean=_window_range(self, items, ids, cols))
         self.on("delete", on_delete, clean=lambda d: (_clean_window_ids if windowed else _clean_ids)(d, by_id))

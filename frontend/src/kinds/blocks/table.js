@@ -55,7 +55,7 @@ function blocksTableDraw(el, root, b) {
         cell.dataset.c = c;
         cell.addEventListener("input", () => blocksCellInput(el, root, cell));
         cell.addEventListener("keydown", (ev) => blocksCellKey(el, root, cell, ev));
-        cell.addEventListener("paste", (ev) => blocksCellPaste(el, cell, ev));
+        cell.addEventListener("paste", (ev) => blocksCellPaste(el, root, cell, ev));
         cell.addEventListener("focus", () => {
           root._at = [r, c];
           blocksTableTools(el, root, b);
@@ -112,9 +112,9 @@ function blocksTableAct(el, root, name) {
 function blocksCellInput(el, root, cell) {
   const b = el._blocks[blocksFind(el, root.dataset.id)];
   const max = el._node.p.max_cell;
-  let text = cell.textContent.replace(/\s*\n\s*/g, " ");
+  let text = blocksPasteOneLine(cell.textContent);
   if (text.length > max) {
-    text = text.slice(0, max);
+    text = blocksCut(text, max);
     cell.textContent = text;
     getSelection().selectAllChildren(cell);
     getSelection().collapseToEnd();
@@ -125,11 +125,41 @@ function blocksCellInput(el, root, cell) {
   blocksCommit(el);
 }
 
-function blocksCellPaste(el, cell, ev) {
+/** Fills the table from `cell` on with `grid`, which adds the rows and columns it needs, up to the limits. */
+function blocksCellFill(el, root, cell, grid, cut) {
+  const p = el._node.p;
+  const b = el._blocks[blocksFind(el, root.dataset.id)];
+  const [r, c] = [Number(cell.dataset.r), Number(cell.dataset.c)];
+  const wide = Math.max(...grid.map((row) => row.length));
+  const rows = Math.min(p.max_rows, Math.max(b.rows.length, r + grid.length));
+  const cols = Math.min(p.max_cols, Math.max(b.rows[0].length, c + wide));
+  if (r + grid.length > rows || c + wide > cols) cut();
+  b.rows = Array.from({ length: rows }, (_, i) =>
+    Array.from({ length: cols }, (_, j) => grid[i - r]?.[j - c] ?? b.rows[i]?.[j] ?? ""),
+  );
+  blocksTableDraw(el, root, b);
+  blocksCellAt(root, Math.min(r + grid.length, rows) - 1, Math.min(c + wide, cols) - 1).focus();
+  blocksCommit(el, true);
+}
+
+/** A range of a spreadsheet fills the cells; any other text goes in this one, in one line. */
+function blocksCellPaste(el, root, cell, ev) {
   ev.preventDefault();
+  if (cell.contentEditable === "false") return;
+  let short = false;
+  const cut = () => {
+    short = true;
+  };
+  const grid = blocksPasteGrid(el, ev.clipboardData, cut);
+  if (grid && (grid.length > 1 || grid[0].length > 1)) {
+    blocksCellFill(el, root, cell, grid, cut);
+    if (short) blocksSay(el, UI.t("blocks.paste_short"));
+    return;
+  }
   const room = el._node.p.max_cell - cell.textContent.length + getSelection().toString().length;
-  const text = ev.clipboardData.getData("text/plain").replace(/\s*\n\s*/g, " ");
-  document.execCommand("insertText", false, text.slice(0, Math.max(room, 0)));
+  const text = blocksPasteOneLine(ev.clipboardData.getData("text/plain"));
+  if (text.length > room) blocksSay(el, UI.t("blocks.cell_limit", { max: el._node.p.max_cell }));
+  document.execCommand("insertText", false, blocksCut(text, room));
 }
 
 function blocksCellKey(el, root, cell, ev) {

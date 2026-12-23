@@ -7,7 +7,7 @@ from dataclasses import replace
 
 from ardor import Block, BlockChange, State, blocks_to_markdown
 
-from .samples import DOC, FILES, GUIDE, NOTES, PAGES, REPORT, SHARED, SYNCED, WIKI, ZOOM
+from .samples import DOC, FILES, GUIDE, NOTES, PAGES, REPORT, REVIEW, SHARED, SYNCED, WIKI, ZOOM
 
 
 class BlocksState(State):
@@ -30,6 +30,8 @@ class BlocksState(State):
     root: str | None = None
     report: tuple[Block, ...] = REPORT
     charts_made: int = 2
+    review: tuple[Block, ...] = REVIEW
+    quotes_made: int = 0
     synced: tuple[Block, ...] = SYNCED
     shared: tuple[Block, ...] = SHARED
     source_log: str = ""
@@ -101,6 +103,27 @@ class BlocksState(State):
         """The app's entry of the block menu; the stable sort keeps the others in order."""
         moved = tuple(replace(b, parent="", col=0) if b.id == block_id else b for b in self.report)
         self.report = tuple(sorted(moved, key=lambda b: b.id != block_id))
+
+    def reviewed(self, blocks: tuple[Block, ...]) -> None:
+        self.review = blocks
+
+    def merge(self, block_ids: tuple[str, ...], key: str) -> None:
+        """The app's entry for several blocks: the lines of text among them become one, in the place of the first."""
+        lines = [b for b in self.review if b.id in block_ids and b.type in ("paragraph", "bullet", "number", "todo")]
+        if len(lines) < 2:
+            return
+        gone = {b.id for b in lines[1:]}
+        whole = replace(lines[0], text=" ".join(b.text for b in lines))
+        self.review = tuple(whole if b.id == whole.id else b for b in self.review if b.id not in gone)
+
+    def quote(self, block_id: str, start: int, end: int, key: str) -> None:
+        """The app's button over selected text: the piece also goes to a quote under its block."""
+        self.quotes_made += 1
+        at = next(n for n, b in enumerate(self.review) if b.id == block_id)
+        here = self.review[at]
+        piece = here.text[start:end].replace("\n", " ")
+        quote = Block(f"quote{self.quotes_made}", "quote", piece, parent=here.parent, col=here.col)
+        self.review = (*self.review[: at + 1], quote, *self.review[at + 1 :])
 
     def synced_edit(self, blocks: tuple[Block, ...]) -> None:
         self.synced = blocks

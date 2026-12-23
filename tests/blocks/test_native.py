@@ -90,6 +90,14 @@ def test_an_app_entry_in_the_handle_menu_follows_a_separator_and_reports_its_blo
     run("app-menu-entry")
 
 
+def test_an_app_entry_for_several_blocks_reports_every_selected_id_in_order():
+    run("app-group-entry")
+
+
+def test_an_app_button_over_selected_text_reports_the_piece_of_the_text():
+    run("app-text-entry")
+
+
 def test_an_app_entry_in_the_slash_list_clears_the_search_and_reports_its_block():
     run("app-slash-entry")
 
@@ -112,3 +120,39 @@ def test_undo_brings_a_view_back_with_its_component_but_not_from_another_documen
 
 def test_a_view_keeps_its_own_events_and_stays_through_a_rebuild_and_a_move_until_it_is_deleted():
     run("embedded-view")
+
+
+def test_a_pasted_web_page_becomes_blocks_in_one_change_and_one_undo_step():
+    run("paste-html")
+
+
+def test_a_pasted_piece_of_a_line_keeps_its_marks_and_lines_of_text_become_paragraphs():
+    run("paste-inline")
+
+
+def test_nothing_of_a_hostile_page_runs_loads_or_stays_but_its_text():
+    run("paste-hostile")
+
+
+def test_a_paste_past_the_limits_is_cut_with_a_notice():
+    run("paste-limits")
+
+
+def test_lines_pasted_in_a_synced_copy_become_blocks_under_it():
+    run("paste-synced")
+
+
+def test_a_paste_or_a_duplicate_never_makes_a_document_python_refuses():
+    run("paste-synced-edges")
+
+
+def test_a_pasted_link_to_an_unknown_page_or_person_stays_as_text():
+    run("paste-links")
+
+
+def test_a_paste_in_a_read_only_editor_changes_nothing():
+    run("paste-readonly")
+
+
+def test_a_spreadsheet_range_fills_the_cells_of_a_table():
+    run("paste-cells")

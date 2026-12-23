@@ -20,6 +20,7 @@ from native_driver import Page
 from ardor import (
     App,
     Block,
+    BlockChange,
     BlockEditor,
     Button,
     Field,
@@ -85,6 +86,7 @@ def view(s: Doc):
     yield BlockEditor(s.doc, on_change=Doc.edited, key="ed")
     yield Text(",".join(b.id for b in s.doc), key="ids")
     yield Text(str(len(s.doc)), key="n")
+    yield Text(str(s.events), key="events")
     yield Text(blocks_to_markdown(s.doc), key="md")
 
 
@@ -226,6 +228,13 @@ class Acts(Doc):
         text = next(b.text for b in self.doc if b.id == block_id)
         self.seen = f"slash {block_id} {key} [{text}]"
 
+    def grouped(self, block_ids: tuple[str, ...], key: object) -> None:
+        self.seen = f"{','.join(block_ids)} {key}"
+
+    def rewrite(self, block_id: str, start: int, end: int, key: object) -> None:
+        text = next(b.text for b in self.doc if b.id == block_id)
+        self.seen = f"{block_id} {key} [{text[start:end]}]"
+
 
 def acts_view(s: Acts):
     yield BlockEditor(
@@ -235,6 +244,10 @@ def acts_view(s: Acts):
         on_action=Acts.act,
         slash=[MenuItem("Insert chart", key="chart")],
         on_slash=Acts.slashed,
+        group_actions=[MenuItem("Merge", key="merge")],
+        on_group_action=Acts.grouped,
+        text_actions=[MenuItem("Rewrite", key="rewrite"), MenuItem("Off", disabled=True)],
+        on_text_action=Acts.rewrite,
         key="ed",
     )
     yield Text(s.seen, key="seen")
@@ -455,6 +468,384 @@ def paste_refuses_bad_json(page: Page) -> dict[str, Any]:
     return {}
 
 
+PASTE = """
+window.md = () => document.querySelector('[data-key=md]').textContent;
+window.events = () => Number(document.querySelector('[data-key=events]').textContent);
+window.at = (id, n) => { const t = txt(id); t.focus(); blocksPlace(t, n); return t; };
+window.fresh = (n) => ed()._blocks.slice(-n).map((b) => [b.type, b.text, b.indent, b.checked]);
+window.html = (id, n, data) => paste(at(id, n), {'text/html': data});
+true
+"""
+
+WEB_PAGE = """<html><head><title>no</title><style>p{}</style></head><body><!--StartFragment-->
+<h1>Plan</h1><h5>Small <b>title</b></h5>
+<p>One <strong>bold</strong>, <em>it</em>, <s>old</s>, <code>x*y</code> and <a
+href="https://example.com/a b">a link</a>.</p>
+<ul><li>dot<ol><li>deep<ul><li>deeper<ul><li>deepest</li></ul></li></ul></li></ol></li>
+<li><input type="checkbox" checked> done</li><li><input type="checkbox"> open</li></ul>
+<blockquote><p>said</p></blockquote>
+<pre><code class="language-python">if a:\n    b()\n</code></pre><hr>
+<table><tr><th>A</th><th>B</th></tr><tr><td>1</td><td>2 <b>x</b></td></tr></table>
+<!--EndFragment--></body></html>"""
+
+WEB_BLOCKS = [
+    ["h1", "Plan", 0, False],
+    ["h3", "Small **title**", 0, False],
+    ["paragraph", "One **bold**, *it*, ~~old~~, `x*y` and [a link](https://example.com/a%20b).", 0, False],
+    ["bullet", "dot", 0, False],
+    ["number", "deep", 1, False],
+    ["bullet", "deeper", 2, False],
+    ["bullet", "deepest", 2, False],
+    ["todo", "done", 0, True],
+    ["todo", "open", 0, False],
+    ["quote", "said", 0, False],
+    ["code", "if a:\n    b()", 0, False],
+    ["divider", "", 0, False],
+    ["table", "", 0, False],
+]
+
+
+def paste_html(page: Page) -> dict[str, Any]:
+    """A web page becomes blocks: one change event, one undo step, and Python holds the same document."""
+    page.js(HELPERS + PASTE)
+    before = page.js("events()")
+    page.js(f"html('f', 4, {json.dumps(WEB_PAGE)}); true")
+    total = len(DOC) + len(WEB_BLOCKS)
+    python_has(page, total)
+    got = page.js(f"fresh({len(WEB_BLOCKS)})")
+    assert got == WEB_BLOCKS, got
+    last = page.js("(() => { const b = ed()._blocks; return [b.at(-1).rows, b.at(-1).header, b.at(-3).language]; })()")
+    assert last == [[["A", "B"], ["1", "2 x"]], True, "python"], last
+    page.until(f"events() === {before + 1}")
+    page.js("key(txt('f'), 'z', {ctrlKey: true}); true")
+    python_has(page, len(DOC))
+    # in the middle of a line: the end of it goes on below what was pasted
+    page.js("html('b', 6, '<h2>In</h2><p>two</p>'); true")
+    python_has(page, len(DOC) + 3)
+    texts = page.js("ed()._blocks.slice(1, 5).map((b) => [b.type, b.text])")
+    assert texts == [["paragraph", "First "], ["h2", "In"], ["paragraph", "two"], ["paragraph", "**bold** line"]], texts
+    return {}
+
+
+def paste_inline(page: Page) -> dict[str, Any]:
+    """A piece of a line stays in the line with its marks; the cursor ends after it."""
+    page.js(HELPERS + PASTE)
+    page.js(
+        "html('f', 2, '<b style=\"font-weight:normal\"><span style=\"font-weight:700\">new</span> <i>x</i></b>'); true"
+    )
+    page.until("md().includes('La**new** *x*st')")
+    assert page.js("ids().length") == len(DOC)
+    assert (
+        page.js("(() => { document.execCommand('insertText', false, '!'); return txt('f').textContent; })()")
+        == "Lanew x!st"
+    )
+    # Ctrl+Shift+V: the text only; the next paste is an ordinary one
+    page.js("key(at('a', 5), 'V', {ctrlKey: true, shiftKey: true}); true")
+    page.js("paste(txt('a'), {'text/html': '<b>q</b>', 'text/plain': 'q'}); true")
+    page.until("md().includes('# Titleq')")
+    page.js("txt('a').dispatchEvent(new KeyboardEvent('keyup', {key: 'V', bubbles: true})); true")
+    page.js("paste(at('a', 6), {'text/html': '<b>r</b>', 'text/plain': 'r'}); true")
+    page.until("md().includes('# Titleq**r**')")
+    # several lines of plain text: a paragraph each, and code stays as it is
+    page.js("paste(at('f', 0), {'text/plain': 'one\\r\\n\\n  two\\nthree'}); true")
+    python_has(page, len(DOC) + 3)
+    assert page.js("fresh(4).map((b) => b[1])")[:3] == ["one", "two", "three"]
+    # with whole blocks selected it goes after them
+    page.js("pick('b'); paste(ed(), {'text/html': '<h3>After</h3><p>it</p>'}); true")
+    page.until("ed()._blocks[2].text === 'After' && ed()._blocks[3].text === 'it'")
+    python_has(page, len(DOC) + 5)
+    return {}
+
+
+HOSTILE = """<p onclick="hit()">safe<script>hit()</script><img src="x" onerror="hit()"><style>x</style></p>
+<iframe src="https://example.invalid/"></iframe><object data="x">obj</object><svg onload="hit()"><text>svg</text></svg>
+<form action="https://example.invalid/"><input value="secret"><button>Go</button><p>in form</p></form>
+<p><a href="javascript:hit()">js</a> <a href=" JaVa&#10;Script:hit()">js2</a> <a href="data:text/html,x">data</a>
+<a href="file:///etc/passwd">file</a> <a href="//example.invalid/x">bare</a></p>
+<p style="display: none">hidden</p><p hidden>hidden</p><p aria-hidden="true">hidden</p><template><p>tpl</p></template>
+<p>[x](color:zzz) [y](page:a/../b) [z](javascript:hit())</p>
+<p><span data-color="zzz">c</span><a data-page="no such id!">p</a><a data-mention="">m</a></p>
+<p><img alt="pic" src="https://example.invalid/pic.png"></p>
+<p><code>ls<span hidden>; hidden</span><script>hit()</script></code></p>
+<table><tbody hidden><tr><td>hidden</td><td>hidden</td></tr></tbody><tr><td>c1</td><td>c2</td></tr></table>
+<p style="display:/**/none">hidden</p><form><input name="childNodes"><input name="style"><p>named</p></form>
+<math><mtext></form><p>after</p><form data-page="zz"><input name="getAttribute"></form>"""
+
+
+def paste_hostile(page: Page) -> dict[str, Any]:
+    """Nothing of a hostile page runs, loads or gets in but its text, and Python takes the change."""
+    page.js(HELPERS + PASTE)
+    page.js("window.hits = 0; window.hit = () => { hits += 1; }; true")
+    page.js(f"html('f', 4, {json.dumps(HOSTILE)}); true")
+    page.until(f"ids().length > {len(DOC)}")
+    python_has(page, page.js("ids().length"))
+    texts = page.js(f"ed()._blocks.slice({len(DOC)}).map((b) => b.text)")
+    joined = "\n".join(texts)
+    assert texts[:3] == ["safe", "in form", "js js2 data file bare"], texts
+    for word in ("hit()</", "hidden", "tpl", "secret", "svg", "obj", "Go"):
+        assert word not in joined, (word, texts)
+    assert "[pic](https://example.invalid/pic.png)" in joined, texts
+    assert "`ls`" in texts, texts
+    assert "named" in texts, texts
+    assert page.js("ed()._blocks.find((b) => b.type === 'table').rows") == [["c1", "c2"]]
+    assert page.js("hits") == 0
+    bad = page.js(
+        "[...ed().querySelectorAll('script,iframe,object,svg text,form,img,[onclick],[onerror]')].length"
+        " + [...ed().querySelectorAll('a[href]')].filter((a) => !/^(https?|mailto):/.test(a.href)).length"
+    )
+    assert bad == 0
+    # half of a mark in the block and half in the paste: it stays as text, and Python takes this and what comes after
+    page.js("at('f', 4); document.execCommand('insertText', false, '(see )'); html('f', 9, '[x](color:zz'); true")
+    page.until("md().includes('Last(see [x] (color:zz)')")
+    page.js("at('a', 0); document.execCommand('insertText', false, '[x](color:zz) '); true")
+    page.until("md().includes('# [x] (color:zz) Title')")
+    return {"texts": texts}
+
+
+def paste_limits(page: Page) -> dict[str, Any]:
+    """What passes a limit is cut with a notice, and what came in is a valid document."""
+    page.js(HELPERS + PASTE)
+    said = "ed().querySelector('.ui-blocks-live').textContent"
+    page.js("html('f', 4, `<p>${'x'.repeat(25000)}</p><p>y</p>`); true")
+    python_has(page, len(DOC) + 2)
+    assert page.js("fresh(2)[0][1].length") == page.js("ed()._node.p.max_text")
+    page.until(f"{said}.includes('too long')")
+    page.js("key(txt('f'), 'z', {ctrlKey: true}); true")
+    python_has(page, len(DOC))
+    row = "'<tr>' + '<td>c</td>'.repeat(12) + '</tr>'"
+    page.js(f"html('f', 4, '<table>' + ({row}).repeat(80) + '</table>'); true")
+    python_has(page, len(DOC) + 1)
+    assert page.js("[ed()._blocks.at(-1).rows.length, ed()._blocks.at(-1).rows[0].length]") == [50, 8]
+    page.js("html('f', 4, '<p>z</p>'.repeat(3000)); true")
+    most = page.js("ed()._node.p.max_blocks")
+    python_has(page, most)
+    page.js("html('f', 4, '<p>z</p><p>z</p>'); true")
+    page.until(f"{said}.includes('{most}')")  # a full document says so and stays as it was
+    page.js("key(txt('f'), 'z', {ctrlKey: true}); true")
+    python_has(page, len(DOC) + 1)
+    page.js("html('f', 2, '<p>z</p>'.repeat(3000)); true")  # in the middle of a line, whose end keeps its place
+    python_has(page, most)
+    assert page.js("ed()._blocks.at(-2).text") == "st"  # the table of before is the last one
+    page.until(f"{said}.includes('too long')")
+    # deep nesting and long runs of spaces and marks end soon
+    page.js("window.t0 = performance.now(); true")
+    page.js(
+        "html('f', 0, '<div><b>'.repeat(20000) + 'x' + ' '.repeat(200000) + '*'.repeat(200000) + 'y');"
+        "html('f', 0, '<pre>' + '\\n'.repeat(200000) + 'x</pre>'); true"
+    )
+    took = page.js("performance.now() - t0")
+    assert took < 2000, took  # the browser's parser alone takes longer with that many open tags
+    # tags left open come back in every block after them, whatever hides that from a reader of the text
+    for shut in ("", "</b>", "<!--</b>-->", "<style></b></style>"):
+        page.js("window.t0 = performance.now(); true")
+        page.js(
+            f"html('f', 0, '<div>' + Array.from({{length: 19000}}, (_, i) => `<b x=${{i}}>{shut}`).join('')"
+            " + '</div>' + '<div>a</div>'.repeat(19000)); true"
+        )
+        slow = page.js("performance.now() - t0")
+        assert slow < 6000, (shut, slow)
+    page.js("t0 = performance.now(); true")
+    page.js(
+        "html('f', 0, '<span>'.repeat(450) + '<i></i>'.repeat(100000) + '<p>x</p>');"
+        "html('f', 0, `<p style=\"${'text-decoration:'.repeat(12000)}\">x</p>`);"
+        "paste(at('f', 0), {'text/plain': 'a' + ' '.repeat(200000) + 'b'}); true"
+    )
+    more = page.js("performance.now() - t0")
+    assert more < 10000, more
+    return {"ms": round(took), "more": round(more)}
+
+
+class Copies(State):
+    doc: tuple[Block, ...] = (
+        Block("t", "toggle", "Rules", open=True),
+        Block("k", "bullet", "see [Plan](page:plan)", parent="t"),
+        Block("s", "synced", ref="t"),
+        Block("x", "synced", ref="far"),
+        Block("g", "table", rows=(("a", "b"), ("c", "d"))),
+        Block("f", "paragraph", "Last"),
+    )
+    far: tuple[Block, ...] = (Block("far", "paragraph", "from [Ann](mention:ann)"),)
+
+    def got(self, blocks: tuple[Block, ...]) -> None:
+        self.doc = blocks
+
+    def source(self, source_id: str, changes: list[BlockChange]) -> None:
+        self.far = tuple(c.block for c in changes if c.block)
+
+
+def copies_view(s: Copies):
+    pages = [("roadmap", "Roadmap")]
+    yield BlockEditor(s.doc, on_change=Copies.got, sources={"far": s.far}, on_source=Copies.source, pages=pages)
+    yield Text(json.dumps([[b.id, b.type, b.text, b.parent] for b in s.doc]), key="held")
+    yield Text(json.dumps([[list(r) for r in b.rows] for b in s.doc if b.rows]), key="rows")
+    yield Text(s.far[0].text, key="far")
+
+
+def copies_app() -> App[Any]:
+    return App(Copies(), copies_view)
+
+
+COPIES = """
+window.said = (name) => document.querySelector(`[data-key=${name}]`).textContent;
+window.held = () => JSON.parse(said('held'));
+window.copy = (id, of) => document.querySelector(`[data-id="${id}"] .ui-blocks-sub [data-id="${of}"] .ui-block-text`);
+window.cell = (r, c) => document.querySelector(`[data-id=g] [data-r="${r}"][data-c="${c}"]`);
+window.inCell = (r, c, data) => { cell(r, c).focus(); blocksPlace(cell(r, c), 1); paste(cell(r, c), data); };
+true
+"""
+
+
+def paste_synced(page: Page) -> dict[str, Any]:
+    """Several lines pasted in a synced copy become blocks under it; one line goes in the text, at the source."""
+    page.js(HELPERS + PASTE + COPIES)
+    page.js("paste(copy('s', 'k'), {'text/plain': 'one\\ntwo'}); true")
+    page.until("held().length === 8")
+    assert [b[1:] for b in page.js("held()")][2:5] == [
+        ["synced", "", ""],
+        ["paragraph", "one", ""],
+        ["paragraph", "two", ""],
+    ]
+    page.js("key(txt('f'), 'z', {ctrlKey: true}); true")
+    page.until("held().length === 6")
+    page.js("paste(copy('x', 'far'), {'text/html': '<h2>A</h2><p>b</p>', 'text/plain': 'A\\nb'}); true")
+    page.until("held().length === 8 && held()[4][1] === 'h2'")
+    assert page.js("said('far')") == "from [Ann](mention:ann)"
+    page.js("{ const t = copy('x', 'far'); t.focus(); blocksPlace(t, 0); paste(t, {'text/plain': 'now '}); } true")
+    page.until("said('far') === 'now from [Ann](mention:ann)'")
+    # a link the document has stays a link in the copy
+    page.js("{ const t = copy('x', 'far'); paste(t, {'text/plain': '[b](page:plan) '}); } true")
+    page.until("said('far').includes('[b](page:plan)')")
+    page.js("paste(copy('x', 'far'), {'text/html': '<a data-page=plan>c</a>', 'text/plain': 'c'}); true")
+    page.until("said('far').includes('[c](page:plan)')")
+    # whole blocks go under the copy too
+    page.js("pick('f'); window.dt = clip('copy'); paste(copy('s', 't'), {[MIME]: dt.getData(MIME)}); true")
+    page.until("held().length === 9 && held()[3][2] === 'Last'")
+    # a table shown in a copy is read-only: a paste there changes nothing
+    page.js("blocksSyncedMake(ed(), ed()._blocks[blocksFind(ed(), 'g')]); true")
+    page.until("held().length === 10")
+    page.js("paste(document.querySelector('.ui-blocks-sub td'), {'text/plain': '1\\t2\\t3'}); true")
+    # a source and its copy pasted together follow each other; a copy inside its own source stays out, with a notice
+    page.js("blocksSelSet(ed(), ['t', 'k', 's']); window.dt = clip('cut'); true")
+    page.until("held().length === 7")
+    page.js("paste(txt('f'), {[MIME]: dt.getData(MIME)}); true")
+    page.until("held().length === 10")
+    assert page.js("said('rows')") == '[[["a", "b"], ["c", "d"]]]'
+    [top, kid, twin] = page.js("held()")[-3:]
+    assert (kid[3], twin[1]) == (top[0], "synced")
+    assert page.js("ed()._blocks.at(-1).ref") == top[0]
+    twins = [{"id": "1", "type": "synced", "ref": top[0]}, {"id": "2", "type": "paragraph", "text": "in"}]
+    same = json.dumps({"v": 1, "blocks": twins})
+    page.js(f"paste(txt({json.dumps(kid[0])}), {{[MIME]: {json.dumps(same)}}}); true")
+    page.until("held().length === 11 && held().some((b) => b[2] === 'in')")
+    page.until("ed().querySelector('.ui-blocks-live').textContent === 'Source removed'")
+    # nor does Tab put it there, and the menu makes no copy of a block that would hold one
+    [top, kid, twin] = [b[0] for b in page.js("held()") if b[1] in ("toggle", "bullet") or b[1] == "synced"][-3:]
+    before = page.js("said('held')")
+    page.js(f"blocksSelPick(ed(), {json.dumps(twin)}); key(ed(), 'Tab'); true")
+    page.until("ed().querySelector('.ui-blocks-live').textContent.includes('cannot hold a synced block')")
+    page.js(f"blocksSyncedMake(ed(), ed()._blocks[blocksFind(ed(), {json.dumps(kid)})]); true")
+    assert page.js("said('held')") == before
+    return {}
+
+
+def paste_synced_edges(page: Page) -> dict[str, Any]:
+    """What a paste or Ctrl+D adds is always a document Python takes: the next edit still arrives."""
+    page.js(HELPERS + PASTE + COPIES)
+    # a copy pasted in its own empty source: the source stays
+    page.js("blocksFocus(ed(), 'f'); ed()._blocks.at(-1).text = ''; blocksSync(ed()); blocksCommit(ed(), true); true")
+    page.js("blocksSyncedMake(ed(), ed()._blocks.at(-1)); true")
+    page.until("held().length === 7 && held()[5][2] === ''")
+    page.js("blocksSelSet(ed(), [held()[6][0]]); window.dt = clip('copy'); true")
+    page.js("paste(txt('f'), {[MIME]: dt.getData(MIME)}); true")
+    page.until("held().length === 8 && held()[5][0] === 'f'")
+    # the source goes: its copies stay as they are and Ctrl+D makes no other
+    page.js("blocksDelete(ed(), 'f'); true")
+    page.until("held().length === 7")
+    page.js("blocksSelSet(ed(), [held()[6][0]]); key(ed(), 'd', {ctrlKey: true}); true")
+    page.until("ed().querySelector('.ui-blocks-live').textContent === 'Source removed'")
+    # a text at the limit whose link becomes text
+    page.js("""window.long = {id: '1', type: 'paragraph', text: '[a](page:evil)'.padEnd(ed()._node.p.max_text, 'x')};
+      paste(txt('k'), {[MIME]: JSON.stringify({v: 1, blocks: [long]})}); true""")
+    page.until("held().length === 8 && held().some((b) => b[2].startsWith('[a] (page:evil)'))")
+    page.until("ed().querySelector('.ui-blocks-live').textContent.includes('too long')")
+    assert page.js("held().map((b) => b[0]).join() === ed()._blocks.map((b) => b.id).join()")
+    return {}
+
+
+def readonly_view(s: Copies):
+    yield BlockEditor(s.doc, sources={"far": s.far}, readonly=True)
+
+
+def readonly_app() -> App[Any]:
+    return App(Copies(), readonly_view)
+
+
+def paste_readonly(page: Page) -> dict[str, Any]:
+    """A paste in a read-only editor changes nothing on the page."""
+    page.js(HELPERS + PASTE + COPIES)
+    page.js("window.all = () => JSON.stringify(ed()._blocks) + ed()._list.textContent; window.was = all(); true")
+    page.js("""const web = {'text/plain': '1\\t2\\n3\\t4', 'text/html': '<h2>x</h2><p>y</p>'};
+      const own = {[MIME]: JSON.stringify({v: 1, blocks: [{id: '1', type: 'paragraph', text: 'z'}]})};
+      const all = [txt('f'), copy('s', 'k'), copy('x', 'far'), cell(0, 0)];
+      for (const t of all) { paste(t, web); paste(t, own); }; true""")
+    assert page.js("all() === was")
+    return {}
+
+
+def paste_links(page: Page) -> dict[str, Any]:
+    """A link to a page or a person comes in only when the document or the app knows it."""
+    page.js(HELPERS + PASTE + COPIES)
+    links = "".join(
+        f'<{tag} data-{kind}="{name}">{name}</{tag}> '
+        for tag, kind, names in (("a", "page", ("plan", "roadmap", "evil")), ("span", "mention", ("ann", "bob")))
+        for name in names
+    )
+    page.js(f"html('f', 4, {json.dumps(f'<h2>x</h2><p>{links}</p>')}); true")
+    page.until("held().length === 8")
+    known = "[plan](page:plan) [roadmap](page:roadmap) evil [ann](mention:ann) bob"
+    got = page.js("held().at(-1)[2]")
+    assert got == known, got
+    page.js("paste(at('f', 4), {'text/plain': ' [a](page:evil) [b](page:plan)'}); true")
+    page.until("held().some((b) => b[2] === 'Last [a] (page:evil) [b](page:plan)')")
+    # blocks another page wrote to the clipboard: unknown links stay as text, a copy with no source stays out
+    blocks = [{"id": "1", "type": "paragraph", "text": "[a](page:evil)"}, {"id": "2", "type": "synced", "ref": "nope"}]
+    page.js(f"paste(txt('f'), {{[MIME]: JSON.stringify({{v: 1, blocks: {json.dumps(blocks)}}})}}); true")
+    page.until("held().length === 9 && held().some((b) => b[2] === '[a] (page:evil)')")
+    # the same blocks from this app keep the link
+    page.js(f"window.same = {{v: 1, app: ed()._node.p.clip, blocks: {json.dumps(blocks[:1])}}}; true")
+    page.js("paste(txt('f'), {[MIME]: JSON.stringify(same)}); true")
+    page.until("held().length === 10 && held().some((b) => b[2] === '[a](page:evil)')")
+    return {}
+
+
+def paste_cells(page: Page) -> dict[str, Any]:
+    """A range of a spreadsheet fills the cells and grows the table; one value goes in the cell."""
+    page.js(HELPERS + PASTE + COPIES)
+    page.js("window.rows = () => JSON.parse(said('rows'))[0]; true")
+    page.js("inCell(1, 1, {'text/plain': '1\\t2\\r\\n3\\t4\\r\\n'}); true")
+    page.until("rows().length === 3")
+    assert page.js("rows()") == [["a", "b", ""], ["c", "1", "2"], ["", "3", "4"]]
+    page.js("key(document.activeElement, 'z', {ctrlKey: true}); true")
+    page.until("rows().length === 2")
+    assert page.js("rows()") == [["a", "b"], ["c", "d"]]
+    table = "<table><tr><td>x</td></tr><tr><td>y</td></tr></table>"
+    page.js(f"inCell(0, 0, {{'text/html': {json.dumps(table)}, 'text/plain': 'x\\ny'}}); true")
+    page.until("rows()[1][0] === 'y'")
+    page.js("inCell(0, 1, {'text/plain': ' one\\n two\\n'}); true")
+    page.until("rows()[0][1] === 'bone two'")
+    page.js("inCell(1, 1, {'text/plain': '😀'.repeat(5000)}); true")
+    page.until("rows()[1][1].length > 100")
+    assert page.js("rows()[1][1].isWellFormed()")
+    # past the limits it is cut, with a notice, and long runs of spaces end soon
+    page.js("inCell(0, 0, {'text/plain': ('v\\t'.repeat(11) + 'v\\n').repeat(80)}); true")
+    page.until("rows().length === 50 && rows()[0].length === 8")
+    page.until("ed().querySelector('.ui-blocks-live').textContent.includes('too long')")
+    page.js("window.t0 = performance.now(); inCell(0, 0, {'text/plain': 'a' + ' '.repeat(200000) + 'b'}); true")
+    took = page.js("performance.now() - t0")
+    assert took < 5000, took
+    return {"ms": round(took)}
+
+
 def group_move(page: Page) -> dict[str, Any]:
     """Alt+Arrow moves the selected blocks together, in order."""
     page.js(HELPERS)
@@ -611,6 +1002,52 @@ def app_menu_entry(page: Page) -> dict[str, Any]:
     assert kids[-2:] == ["-", "Open as page"], kids
     page.js("menu('Open as page'); true")
     page.until("document.querySelector('[data-key=seen]').textContent === 'b open'", timeout=5)
+    return {}
+
+
+def app_group_entry(page: Page) -> dict[str, Any]:
+    """With several blocks selected the menu has the group entries only, and the app gets every id in order."""
+    page.js(HELPERS)
+    page.js("blocksSelSet(ed(), ['t', 'b']); key(ed(), '/', {ctrlKey: true}); true")
+    page.until("document.querySelector('.ui-block-actions')?.matches(':popover-open')", timeout=5)
+    labels = page.js("[...document.querySelectorAll('.ui-block-actions .ui-menu-text')].map((e) => e.textContent)")
+    assert labels[-1] == "Merge", labels
+    assert "Open as page" not in labels
+    page.js("menu('Merge'); true")
+    page.until("document.querySelector('[data-key=seen]').textContent === 'b,t,k merge'", timeout=5)
+    return {}
+
+
+SELECT = """
+window.seen = () => document.querySelector('[data-key=seen]').textContent;
+window.select = (id, from, to) => {
+  const t = txt(id);
+  t.focus();
+  const [a, b] = [blocksRangeAt(t, from), blocksRangeAt(t, to)];
+  getSelection().setBaseAndExtent(a.startContainer, a.startOffset, b.startContainer, b.startOffset);
+};
+window.app = (label) => [...document.querySelectorAll('.ui-blocks-bar-app')].find((b) => b.textContent === label);
+true
+"""
+
+
+def app_text_entry(page: Page) -> dict[str, Any]:
+    """A button of the app in the bar gets the block and the selected piece of its text, with text just typed."""
+    page.js(HELPERS)
+    page.js(SELECT)
+    bar = "document.querySelector('.ui-blocks-bar').matches(':popover-open')"
+    # b is "First **bold** line"; the offsets given here count what is seen
+    for ends, want in (((0, 5), "First"), ((7, 9), "ol"), ((8, 13), "**bold** li"), ((13, 8), "**bold** li")):
+        page.js(f"getSelection().removeAllRanges(); select('b', {ends[0]}, {ends[1]}); true")
+        page.until(bar)
+        page.js("app('Rewrite').click(); true")
+        page.until(f"seen() === {json.dumps(f'b rewrite [{want}]')}")
+    assert page.js("app('Off').disabled")
+    page.js("""const t = txt('f'); t.focus(); t.textContent = '\U0001f600 new text';
+      t.dispatchEvent(new Event('input', {bubbles: true})); select('f', 3, 6); true""")
+    page.until(bar)
+    page.js("key(txt('f'), 'F10', {altKey: true}); app('Rewrite').focus(); app('Rewrite').click(); true")
+    page.until("seen() === 'f rewrite [new]'")
     return {}
 
 
@@ -937,9 +1374,20 @@ SCENARIOS: dict[str, Callable[[Page], dict[str, Any]]] = {
     "duplicate-copy-paste": duplicate_copy_paste,
     "cut-keeps-addresses": cut_keeps_addresses,
     "paste-refuses-bad-json": paste_refuses_bad_json,
+    "paste-html": paste_html,
+    "paste-inline": paste_inline,
+    "paste-hostile": paste_hostile,
+    "paste-limits": paste_limits,
+    "paste-synced": paste_synced,
+    "paste-links": paste_links,
+    "paste-synced-edges": paste_synced_edges,
+    "paste-readonly": paste_readonly,
+    "paste-cells": paste_cells,
     "group-move": group_move,
     "mouse-and-menu": mouse_and_menu,
     "app-menu-entry": app_menu_entry,
+    "app-group-entry": app_group_entry,
+    "app-text-entry": app_text_entry,
     "app-slash-entry": app_slash_entry,
     "arrow-keeps-the-column": arrow_keeps_the_column,
     "rebuild-keeps-typed-text": rebuild_keeps_typed_text,
@@ -972,12 +1420,19 @@ def run_scenario(name: str) -> dict[str, Any]:
         "focus-on-a-block": focus_app,
         "new-types": files_app,
         "app-menu-entry": acts_app,
+        "app-group-entry": acts_app,
+        "app-text-entry": acts_app,
         "app-slash-entry": acts_app,
         "goto-a-block": goto_app,
         "page-list-hides-ids": picks_app,
         "typing-in-a-big-document": big_app,
         "embedded-view": embed_app,
         "undo-view": side_app,
+        "paste-synced": copies_app,
+        "paste-links": copies_app,
+        "paste-synced-edges": copies_app,
+        "paste-readonly": readonly_app,
+        "paste-cells": copies_app,
         "rebuild-keeps-typed-text": embed_app,
     }
     run_native(apps.get(name, app)(), driver=drive, headless=not os.environ.get("ARDOR_SHOW"))

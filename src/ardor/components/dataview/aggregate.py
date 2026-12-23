@@ -126,6 +126,34 @@ def _reduce(agg: str, numbers: list[float], count: int) -> float:
     return {"sum": sum, "min": min, "max": max}[agg](numbers)
 
 
+def _check_request(by_name: Mapping[str, DataField], x: str, y: str, agg: str, series: str | None, bucket: str) -> None:
+    for name in (x, series or x, y if y != COUNT else x):
+        if name not in by_name:
+            raise ValueError(f"aggregate: unknown field {name!r}")
+    if agg not in AGGS or bucket not in BUCKETS:
+        raise ValueError(f"aggregate: agg is one of {', '.join(AGGS)} and bucket one of {', '.join(BUCKETS)}")
+    if y != COUNT and by_name[y].type not in NUMERIC:
+        raise ValueError(f"aggregate: {y!r} is not a number field")
+
+
+def _groups(
+    records: Sequence[Record],
+    xf: DataField,
+    sf: DataField | None,
+    x: str,
+    y: str,
+    series: str | None,
+    bucket: str,
+) -> dict[tuple[Any, Any], list[Any]]:
+    """The raw `y` values of each `(series, x)` category pair."""
+    groups: dict[tuple[Any, Any], list[Any]] = defaultdict(list)
+    for rec in records:
+        for sk in _keys(sf, rec.values.get(series), bucket) if sf and series else [None]:
+            for xk in _keys(xf, rec.values.get(x), bucket):
+                groups[sk, xk].append(None if y == COUNT else rec.values.get(y))
+    return groups
+
+
 def aggregate_records(
     records: Sequence[Record],
     fields: Sequence[DataField] | Mapping[str, DataField],
@@ -145,19 +173,9 @@ def aggregate_records(
     `ValueError` for a name that is not a field, a `y` that is not a number field, or an unknown `agg` or `bucket`.
     """
     by_name = dict(fields) if isinstance(fields, Mapping) else check_fields(fields)
-    for name in (x, series or x, y if y != COUNT else x):
-        if name not in by_name:
-            raise ValueError(f"aggregate: unknown field {name!r}")
-    if agg not in AGGS or bucket not in BUCKETS:
-        raise ValueError(f"aggregate: agg is one of {', '.join(AGGS)} and bucket one of {', '.join(BUCKETS)}")
-    if y != COUNT and by_name[y].type not in NUMERIC:
-        raise ValueError(f"aggregate: {y!r} is not a number field")
+    _check_request(by_name, x, y, agg, series, bucket)
     xf, sf = by_name[x], by_name[series] if series else None
-    groups: dict[tuple[Any, Any], list[Any]] = defaultdict(list)
-    for rec in records:
-        for sk in _keys(sf, rec.values.get(series), bucket) if sf and series else [None]:
-            for xk in _keys(xf, rec.values.get(x), bucket):
-                groups[sk, xk].append(None if y == COUNT else rec.values.get(y))
+    groups = _groups(records, xf, sf, x, y, series, bucket)
     xs = _ordered(xf, (k for _, k in groups), bucket)[:MAX_CELLS]
     ss = _ordered(sf, (k for k, _ in groups), bucket) if sf else [None]
     values = tuple(tuple(_cell(groups.get((s, k), []), y, agg) for k in xs) for s in ss)

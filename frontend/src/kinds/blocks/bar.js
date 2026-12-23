@@ -48,11 +48,22 @@ function blocksBarInit(el) {
   input.placeholder = "https://";
   input.setAttribute("aria-label", UI.t("blocks.link_address"));
   input.addEventListener("keydown", (ev) => blocksLinkKey(el, ev));
-  panel.append(...buttons, ...swatches, input);
+  const extra = (el._node.p.text_actions || []).map((a) => {
+    const btn = UI.h("button", "ui-button ghost sm ui-blocks-bar-app");
+    btn.type = "button";
+    btn.disabled = !!a.disabled;
+    if (a.icon) btn.append(UI.icon(a.icon, 16));
+    btn.append(a.text);
+    keep(btn);
+    btn.addEventListener("click", () => blocksBarTell(el, a.i));
+    return btn;
+  });
+  panel.append(...buttons, ...extra, ...swatches, input);
   panel.addEventListener("keydown", (ev) => blocksBarKey(el, ev));
   el._bar = {
     panel,
     buttons,
+    extra,
     swatches,
     input,
     t: null,
@@ -94,6 +105,8 @@ function blocksBarSync(el) {
   }
   if (bar.dismissed) return;
   bar.t = t;
+  const held = blocksFind(el, t.closest(".ui-block").dataset.id) >= 0; // not in the copy of another document's block
+  for (const btn of bar.extra) btn.hidden = !held;
   bar.panel.classList.remove("linking");
   bar.panel.classList.toggle("coloring", bar.coloring);
   if (!blocksBarOpen(bar)) bar.panel.showPopover();
@@ -163,6 +176,15 @@ function blocksBarAct(el, name) {
     bar.coloring = !bar.coloring;
     blocksBarSync(el);
   } else blocksApply(el, t, key);
+}
+
+/** One of the app's own buttons (`text_actions=`): Python gets the block and the piece of its text. */
+function blocksBarTell(el, key) {
+  const bar = el._bar;
+  if (bar.panel.contains(document.activeElement)) blocksBarBack(el);
+  const b = el._blocks[blocksFind(el, bar.t.closest(".ui-block").dataset.id)];
+  const [start, end] = blocksSpan(bar.t, b.type);
+  if (start < end) blocksTell(el, "text_action", [b.id, start, end, key]);
 }
 
 function blocksBarColor(el, tone) {

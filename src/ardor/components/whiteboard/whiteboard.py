@@ -244,12 +244,28 @@ def _merge(items: tuple[Shape, ...], data: Any) -> list[Shape]:
     """The list the page means. `data` is `{"order": [id, ...], "shapes": [...]}`: the ids of the new list in order,
     and a dict for each shape that is new (all fields) or changed (`id` plus the fields that changed). Every id of
     `order` must be a shape the board holds or one of `shapes`; the page cannot name what neither side has."""
+    order, delta = _envelope(data)
+    now = {s.id: s for s in items}
+    sent = _sent(now, delta)
+    if not all(isinstance(i, str) for i in order) or len(set(order)) != len(order):
+        raise ValueError("`order` must list each shape id once")
+    if unknown := [i for i in order if i not in now and i not in sent] or [i for i in sent if i not in order]:
+        raise ValueError(f"shape id {unknown[0]!r:.40} is not on the board or not in `order`")
+    return [sent[i] if i in sent else now[i] for i in order]
+
+
+def _envelope(data: Any) -> tuple[list[Any], list[Any]]:
+    """`order` and `shapes` of a change, with their shape and size checked."""
     if not isinstance(data, dict) or set(data) != {"order", "shapes"}:
         raise ValueError("invalid change")
     order, delta = data["order"], data["shapes"]
     if not isinstance(order, list) or not isinstance(delta, list) or max(len(order), len(delta)) > MAX_SHAPES:
         raise ValueError("invalid change")
-    now = {s.id: s for s in items}
+    return order, delta
+
+
+def _sent(now: dict[str, Shape], delta: list[Any]) -> dict[str, Shape]:
+    """The new and changed shapes of a change, by id, each one validated."""
     sent: dict[str, Shape] = {}
     points = 0
     for raw in delta:
@@ -266,11 +282,7 @@ def _merge(items: tuple[Shape, ...], data: Any) -> list[Shape]:
         points += len(sent[raw["id"]].points)
         if points > MAX_TOTAL_POINTS:  # refuse early, without validating the rest
             raise ValueError(f"the board accepts up to {MAX_TOTAL_POINTS} stroke points in total")
-    if not all(isinstance(i, str) for i in order) or len(set(order)) != len(order):
-        raise ValueError("`order` must list each shape id once")
-    if unknown := [i for i in order if i not in now and i not in sent] or [i for i in sent if i not in order]:
-        raise ValueError(f"shape id {unknown[0]!r:.40} is not on the board or not in `order`")
-    return [sent[i] if i in sent else now[i] for i in order]
+    return sent
 
 
 def _page_cleaner(items: tuple[Shape, ...]) -> Callable[[Any], tuple[Shape, ...]]:

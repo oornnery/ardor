@@ -169,6 +169,17 @@ _ONLY = BLOCK_FIELDS  # the old private name
 
 
 def _check_block(b: Block) -> None:
+    _check_kind(b)
+    _check_text(b)
+    _check_values(b)
+    _check_place(b)
+    _check_rows(b)
+    check_media(b)
+    _check_ref(b)
+
+
+def _check_kind(b: Block) -> None:
+    """The id, the type, and no field that belongs to another type."""
     if not isinstance(b.id, str) or not 0 < len(b.id) <= MAX_ID:
         raise ValueError(f"invalid block id: use a text of 1 to {MAX_ID} characters")
     if b.type not in BLOCK_TYPES:
@@ -176,13 +187,19 @@ def _check_block(b: Block) -> None:
     for name, types in BLOCK_FIELDS.items():
         if getattr(b, name) != _DEFAULTS[name] and b.type not in types:
             raise ValueError(f"`{name}` only applies to {', '.join(types)}")
-    _check_text(b)
+
+
+def _check_values(b: Block) -> None:
     if not isinstance(b.checked, bool) or not isinstance(b.open, bool) or not isinstance(b.header, bool):
         raise ValueError("`checked`, `open` and `header` are booleans")
     if not isinstance(b.language, str) or not _LANGUAGE.fullmatch(b.language):
         raise ValueError("invalid `language` (only on code, up to 32 letters, digits or + # . -)")
     if _bad_int(b.indent) or not 0 <= b.indent <= MAX_INDENT:
         raise ValueError(f"indent outside 0 to {MAX_INDENT}")
+
+
+def _check_place(b: Block) -> None:
+    """Where the block sits among the others and how wide it is."""
     if _bad_int(b.cols) or b.cols not in COLUMN_COUNTS:
         raise ValueError(f"`cols` is one of {COLUMN_COUNTS}")
     if _bad_int(b.col) or not 0 <= b.col < max(COLUMN_COUNTS) or (b.col and not b.parent):
@@ -191,9 +208,6 @@ def _check_block(b: Block) -> None:
         raise ValueError("invalid `parent`")
     if _bad_int(b.width) or b.width not in WIDTHS:
         raise ValueError(f"`width` is one of {WIDTHS}")
-    _check_rows(b)
-    check_media(b)
-    _check_ref(b)
 
 
 def _check_ref(b: Block) -> None:

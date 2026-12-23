@@ -1476,7 +1476,7 @@
     font: 600 var(--text-xs) / 1 var(--font-mono);
   }
   .ui-menu.ui-blocks-bar:popover-open {
-    flex-direction: row;
+    flex-flow: row wrap;
     align-items: center;
     gap: 0.125rem;
     min-width: 0;

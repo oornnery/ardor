@@ -11,17 +11,19 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping
 from functools import wraps
+from secrets import token_hex
 from typing import Any
 
 from ...effects.page import send
 from ...icons import icon_svg
 from ...l10n import pick
-from ...tree import Args, Node, bind
+from ...tree import Node, bind
 from ..chat.llm import _entries
 from ..groups import _css_length
 from ..markdown import highlight, render_markdown
-from ..overlay import MenuItem, _clean_query, _menu_data, _tag
+from ..overlay import MenuItem, _clean_query
 from ..pdf_view import _ICONS as PDF_ICONS
+from .actions import AppEntries
 from .inline import REF, TONES
 from .markdown import blocks_to_markdown, markdown_to_blocks
 from .media import (
@@ -109,6 +111,7 @@ MAX_PREVIEW = 1_000  # characters of the Markdown of a page preview
 ECHO_FREE_MAX = 8  # blocks of a change the page sent that Python does not send back (see `_page_holds`)
 MAX_SOURCES = 200  # blocks from other documents a document may show as synced
 MAX_LINK_TITLE = 500  # characters of the text of a link `on_create_link` makes
+CLIP_TOKEN = token_hex(8)  # marks the blocks copied in this app: a web page can write the same clipboard type
 
 
 def _picks(items: Iterable[Any] | None, owner: str) -> list[dict[str, Any]] | None:
@@ -158,31 +161,6 @@ def block_goto(key: str | int, block_id: str) -> None:
     if not isinstance(block_id, str) or not 0 < len(block_id) <= MAX_ID:
         raise ValueError(f"block_goto: block_id must be a text of 1 to {MAX_ID} characters, got {block_id!r}")
     send(key, "goto", block_id)
-
-
-def _actions(raw: Iterable[Any] | None, name: str = "actions", handler: Handler | None = None) -> tuple[MenuItem, ...]:
-    """The app's own entries of the block menu or of the "/" menu: `MenuItem`s that only name themselves (the
-    handler gets the block id)."""
-    entries = () if raw is None else tuple(raw)
-    on = "on_action" if name == "actions" else f"on_{name}"
-    for e in entries:
-        if not isinstance(e, MenuItem) or e.on_click is not None or e.to is not None or e.href is not None:
-            raise TypeError(f"BlockEditor {name}: MenuItem with no on_click, to or href; {on} gets (block_id, key)")
-    if entries and handler is None:
-        raise ValueError(f"BlockEditor: {name} needs {on}")
-    return entries
-
-
-def _clean_action(data: object, items: tuple[Block, ...], keys: set[int | str]) -> Args:
-    """`[block id, item key or index]`: a block the document holds and an enabled entry of `actions`."""
-    if not isinstance(data, (list, tuple)) or len(data) != 2:
-        raise ValueError("invalid block action")
-    block_id, tag = data
-    if not isinstance(tag, (int, str)) or isinstance(tag, bool) or tag not in keys:
-        raise ValueError("invalid block action")
-    if not any(b.id == block_id for b in items):
-        raise ValueError("invalid block action")
-    return Args((block_id, tag))
 
 
 def _root(root: object, items: tuple[Block, ...]) -> str | None:
@@ -238,6 +216,32 @@ def _sources(sources: Mapping[str, Iterable[Block]] | None, items: tuple[Block, 
     return out
 
 
+def _abilities(
+    on_page_query: Handler | None,
+    on_mention_query: Handler | None,
+    on_open_page: Handler | None,
+    on_create_link: Handler | None,
+    on_open: Handler | None,
+) -> dict[str, bool | None]:
+    """The props that tell the page what the app listens to."""
+    return {
+        "search_pages": bool(on_page_query) or None,
+        "search_mentions": bool(on_mention_query) or None,
+        "opens_pages": bool(on_open_page) or None,
+        "creates_pages": bool(on_create_link) or None,
+        "opens_files": bool(on_open) or None,
+    }
+
+
+def _highlighted(items: tuple[Block, ...]) -> dict[str, list[str]]:
+    """The code blocks as the page colours them: the text and its HTML, by id."""
+    return {b.id: [b.text, highlight(b.text, b.language)] for b in items if b.type == "code"}
+
+
+def _sources_json(held: dict[str, tuple[Block, ...]]) -> dict[str, list[dict[str, Any]]] | None:
+    return {k: [block_json(b) for b in v] for k, v in held.items()} or None
+
+
 class BlockEditor(Node):
     """Block-based text editor: each paragraph is a block (heading, list, task, quote, code, callout, divider, toggle,
     table, image or columns).
@@ -251,6 +255,12 @@ class BlockEditor(Node):
     bold, italic, strike, code, colour and link (Ctrl+B, Ctrl+I, Ctrl+E for code, Ctrl+K for a link). `readonly=True`
     only displays.
 
+    A pasted web page or document becomes blocks: its headings, lists, tasks, quotes, code, tables and paragraphs, with
+    the marks and the http, https and mailto links. Several lines of plain text make a paragraph each. Ctrl+Shift+V
+    pastes only the text. No HTML gets into the document, and a picture comes in as a link. A pasted link to a page or a
+    person stays only when the document, `pages=` or `mentions=` has it, or it was copied from an editor in this window.
+    A range of a spreadsheet pasted in a table cell fills the cells from there on.
+
     Blocks of other types: a toggle (Tab puts a block inside the one above, Shift+Tab takes it out), a table (Tab moves
     between cells), an image (paste or drop one; `MAX_IMAGE_BYTES`, about 640 KB so it fits a web request; over it a
     toast and nothing is added) and columns of 2 to 4.
@@ -260,23 +270,33 @@ class BlockEditor(Node):
     `[title](page:id)` or `[@id](mention:id)` mark. `on_page_query(state, text)` and `on_mention_query(state, text)`
     receive what follows `[[` or `@` (after a pause) so the app can search and update the lists, which the page then
     does not filter. `on_open_page(state, page_id)` runs when a page link is clicked, only for an id the document
-    links to. `previews` maps a page id to the Markdown of a short preview (`blocks_to_markdown(doc)` of that page,
-    cut to `MAX_PREVIEW` characters): hovering or focusing a link to that page shows it in a card after a short
-    pause, Esc closes it, and ids the document does not link to are ignored. `block_links(blocks)` and
-    `block_outline(blocks)` read a document for backlinks and an outline.
+    links to; the id comes from the page, so look it up and never use it as a path. `previews` maps a page id to the
+    Markdown of a short preview (`blocks_to_markdown(doc)` of that page, cut to `MAX_PREVIEW` characters):
+    hovering or focusing a link to that page shows it in a card after a short pause, Esc closes it, and ids the document
+    does not link to are ignored. `block_links(blocks)` and `block_outline(blocks)` read a document for backlinks and an
+    outline.
 
     A `synced` block (`Block(id, "synced", ref=source_id)`) shows its source block, and what is inside it, in place,
     with a thin outline and a "Synced" chip on hover; typing, ticking a task or opening a toggle there edits the
     source (the page sends the change on the source id, so `on_blocks` reports the source). Blocks are added, removed
-    or moved at the source only. The page makes one only from the block menu ("Copy and sync"). When its source is
-    gone it shows "Source removed". `sources={block_id: [Block, ...]}` supplies sources from other documents (the top
-    block, then what is inside it); edits to them go to `on_source(state, source_id, changes)` (a list of
-    `BlockChange`) and never change this document. The app keeps the source and passes it again. A copy leaves out the
-    view blocks of its source.
+    or moved at the source only; blocks pasted in a copy go under it. The page makes one only from the block menu
+    ("Copy and sync"). When its source is gone it shows "Source removed". `sources={block_id: [Block, ...]}` supplies
+    sources from other documents (the top block, then what is inside it); edits to them go to `on_source(state,
+    source_id, changes)` (a list of `BlockChange`) and never change this document. The app keeps the source and passes
+    it again. A copy leaves out the view blocks of its source.
 
     `actions=[MenuItem("Open as page", key="open"), ...]` adds the app's entries to the block menu, after the built-in
     ones, when one block is selected; `on_action(state, block_id, key)` gets the block id and the item's `key=` (or its
     index), like `Tree(actions=...)`.
+
+    `group_actions=[MenuItem("Merge", key="merge"), ...]` adds entries to the same menu when several blocks are
+    selected; `on_group_action(state, block_ids, key)` gets a tuple with every selected id (what is inside a selected
+    toggle too), in the order of the document.
+
+    `text_actions=[MenuItem("Rewrite", key="rewrite", icon="sparkles"), ...]` adds buttons to the bar over selected
+    text, after the link. `on_text_action(state, block_id, start, end, key)` gets the selection as offsets in the
+    `text` of the block, so `block.text[start:end]` is what was selected, marks included. A selection that cuts a mark
+    (half of a bold word and what follows) is widened to the whole mark: replacing that piece never breaks one.
 
     `slash=[MenuItem("Insert chart", key="chart"), ...]` adds the app's entries to the list `/` opens, after the block
     types. Picking one removes the `/search` from the block and calls `on_slash(state, block_id, key)`; the app then
@@ -315,10 +335,18 @@ class BlockEditor(Node):
         on_action: Handler | None = None,
         slash: Iterable[MenuItem] | None = None,
         on_slash: Handler | None = None,
+        group_actions: Iterable[MenuItem] | None = None,
+        on_group_action: Handler | None = None,
+        text_actions: Iterable[MenuItem] | None = None,
+        on_text_action: Handler | None = None,
         **props: Any,
     ) -> None:
-        entries = _actions(actions, "actions", on_action)
-        commands = _actions(slash, "slash", on_slash)
+        entries = AppEntries(
+            actions=(actions, on_action),
+            slash=(slash, on_slash),
+            group_actions=(group_actions, on_group_action),
+            text_actions=(text_actions, on_text_action),
+        )
         if on_create_link and props.get("key") is None:
             raise ValueError("BlockEditor: on_create_link needs key=, the page uses it to get the new link")
         if gutter is not None:
@@ -327,27 +355,23 @@ class BlockEditor(Node):
         items = clean_blocks(current)
         held = _sources(sources, items)
         links = block_links(items)
-        hl = {b.id: [b.text, highlight(b.text, b.language)] for b in items if b.type == "code"}
         super().__init__(
             *views,
             blocks=[block_json(b) for b in items],
-            hl=hl,
+            hl=_highlighted(items),
             placeholder=pick(placeholder, "blocks.placeholder"),
             readonly=readonly or None,
             pages=_picks(pages, "BlockEditor pages"),
             mentions=_picks(mentions, "BlockEditor mentions"),
-            search_pages=bool(on_page_query) or None,
-            search_mentions=bool(on_mention_query) or None,
-            opens_pages=bool(on_open_page) or None,
-            creates_pages=bool(on_create_link) or None,
-            opens_files=bool(on_open) or None,
+            **_abilities(on_page_query, on_mention_query, on_open_page, on_create_link, on_open),
             root=_root(root, items),
             icons={name: icon_svg(name) for name in FILE_ICONS},
             pdf_icons={name: icon_svg(icon) for name, icon in PDF_ICONS.items()},
             media=media_urls(items) or None,
             max_src=MAX_MEDIA_SRC,
             previews=_previews(previews, links),
-            sources={k: [block_json(b) for b in v] for k, v in held.items()} or None,
+            sources=_sources_json(held),
+            clip=CLIP_TOKEN,
             max_indent=MAX_INDENT,
             max_blocks=MAX_BLOCKS,
             max_text=MAX_TEXT,
@@ -360,8 +384,7 @@ class BlockEditor(Node):
             grip_icon=icon_svg("grip-vertical"),
             plus_icon=icon_svg("plus"),
             chevron_icon=icon_svg("chevron-right"),
-            actions=_menu_data(entries) or None,
-            slash=_menu_data(commands) or None,
+            **entries.props(),
             **props,
         )
         self._check_views()
@@ -372,15 +395,23 @@ class BlockEditor(Node):
         self.on("create_link", _created(on_create_link, self.key) if on_create_link else None, clean=_clean_new_page)
         self.on("open", on_open, clean=lambda data: _clean_open(data, items))
         self.on("root", on_root, clean=lambda data: _clean_focus(data, items))
-        keys = {_tag(e, n) for n, e in enumerate(entries) if not e.disabled}
-        self.on("action", on_action, clean=lambda data: _clean_action(data, items, keys))
-        picks = {_tag(e, n) for n, e in enumerate(commands) if not e.disabled}
         if not readonly:
-            self.on("slash", on_slash, clean=lambda data: _clean_action(data, items, picks))
-            clean = page_cleaner(items, held.keys(), self._removed)
-            self.on("change", on_change or setter, clean=self._page_holds(clean))
-            self.on("blocks", on_blocks, clean=changes_cleaner(items, held.keys(), self._removed))
-            self.on("source", on_source, clean=source_cleaner(held))
+            entries.listen(self, items)
+            self._on_edits(items, held, on_change or setter, on_blocks, on_source)
+
+    def _on_edits(
+        self,
+        items: tuple[Block, ...],
+        held: dict[str, tuple[Block, ...]],
+        on_change: Handler | None,
+        on_blocks: Handler | None,
+        on_source: Handler | None,
+    ) -> None:
+        """The events that change a document: this one or a source."""
+        clean = page_cleaner(items, held.keys(), self._removed)
+        self.on("change", on_change, clean=self._page_holds(clean))
+        self.on("blocks", on_blocks, clean=changes_cleaner(items, held.keys(), self._removed))
+        self.on("source", on_source, clean=source_cleaner(held))
 
     def follow(self, old: Node) -> None:
         if isinstance(old, BlockEditor):

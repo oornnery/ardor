@@ -153,11 +153,16 @@ function blocksPlaceAll(el, doms) {
 
 // ---------------------------------------------------------------- nesting and removing
 
+/** An empty paragraph gives its place to what is pasted in it, unless a synced copy shows it. */
+const blocksBlank = (el, b) =>
+  b?.type === "paragraph" && !b.text && !blocksKids(el, b.id).length && !el._blocks.some((x) => x.ref === b.id);
+
 /** Tab in a block: goes inside the toggle just above it. `false` if there is none, or it would nest too deep. */
 function blocksNest(el, b) {
   const sibs = blocksSiblings(el, b);
   const prev = sibs[sibs.indexOf(b) - 1];
   if (prev?.type !== "toggle" || blocksDepth(el, prev) + 1 + blocksHeight(el, b) > el._node.p.max_depth) return false;
+  if (!blocksSyncedMayGo(el, [b], prev.id)) return false;
   b.parent = prev.id;
   b.col = 0;
   prev.open = true;
@@ -260,6 +265,7 @@ UI.blocksTree = {
   blocksColumnsBuild,
   blocksContainerRefresh,
   blocksPlaceAll,
+  blocksBlank,
   blocksNest,
   blocksUnnest,
   blocksPromote,

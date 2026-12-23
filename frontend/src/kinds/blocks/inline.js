@@ -3,10 +3,11 @@
 // `append` and `textContent`, never HTML.
 
 const BLOCKS_INLINE =
-  /`([^`]+)`|\*\*(.+?)\*\*|~~(.+?)~~|\*([^*\s](?:[^*]*[^*\s])?)\*|<u>(.+?)<\/u>|==([^=\s](?:[^=]*[^=\s])?)==|\[([^\][]{1,500})\]\(([^)\s(]{1,2048})\)/g;
+  /`([^`]+)`|\*\*(\*[^*]+\*|.+?)\*\*|~~(.+?)~~|\*([^*\s](?:[^*]*[^*\s])?)\*|<u>((?:(?!<u>).)+?)<\/u>|==([^=\s](?:[^=]*[^=\s])?)==|\[([^\][]{1,500})\]\(([^)\s(]{1,2048})\)/g;
 const BLOCKS_SAFE_LINK = /^(?:https?:|mailto:)/i;
 const BLOCKS_REF = /^[\w.~:/@+-]{1,128}$/; // a page or mention id (Python checks the same)
 const BLOCKS_TONES = ["muted", "destructive", "success", "warning", "info"]; // the same as `TONES` in Python
+const BLOCKS_BAD_MARK = /\]\((color|page|mention):((?:[^()\s]|\uFEFF)*)\)/g; // Python reads U+FEFF as a letter
 const BLOCKS_WRAP = {
   B: "**",
   STRONG: "**",
@@ -40,6 +41,17 @@ function blocksMark(kind, value) {
   a.setAttribute("role", "link");
   return a;
 }
+
+/** A `[x](color:…)` in the text that names no colour, page or person would be refused by Python: it stays as text. So
+ *  does a page or a person that is not `known` (`page:id`, `mention:id`). */
+const blocksSafe = (text, known = () => true) =>
+  text.replace(BLOCKS_BAD_MARK, (all, kind, value) =>
+    blocksMark(kind, value) && (kind === "color" || known(`${kind}:${value}`)) ? all : `] (${kind}:${value})`,
+  );
+
+/** The first `max` characters, never half of an emoji. */
+const blocksCut = (text, max) =>
+  text.length > max ? text.slice(0, Math.max(max, 0)).replace(/[\uD800-\uDBFF]$/, "") : text;
 
 function blocksInline(parent, text) {
   let last = 0;
@@ -95,7 +107,8 @@ function blocksMd(node) {
 
 // In code the browser adds an extra "\n" at the end, so the last empty line shows up: it is not part of the text.
 const BLOCKS_RAW = ["code", "equation"]; // blocks whose text is kept as typed, not read as marks
-const blocksRead = (t, type) => (BLOCKS_RAW.includes(type) ? t.textContent.replace(/\n$/, "") : blocksMd(t));
+const blocksRead = (t, type) =>
+  BLOCKS_RAW.includes(type) ? t.textContent.replace(/\n$/, "") : blocksSafe(blocksMd(t));
 
 function blocksFill(t, b) {
   t.replaceChildren();
@@ -204,5 +217,38 @@ function blocksSplit(t, type) {
   return [read(head), read(tail)];
 }
 
+const BLOCKS_ENDS = ["\uFDD0", "\uFDD1"]; // stand for the ends of the selection: no text has these characters
+
+/** The selection in `t` as `[start, end]` in the markdown of the block, in characters as Python counts them. */
+function blocksSpan(t, type) {
+  const r = getSelection().getRangeAt(0);
+  const twin = t.cloneNode(true);
+  const same = (node) =>
+    node === t ? twin : same(node.parentNode).childNodes[[...node.parentNode.childNodes].indexOf(node)];
+  const ends = [
+    [same(r.startContainer), r.startOffset],
+    [same(r.endContainer), r.endOffset],
+  ];
+  for (const k of [1, 0]) {
+    const at = document.createRange();
+    at.setStart(...ends[k]);
+    at.insertNode(document.createTextNode(BLOCKS_ENDS[k]));
+  }
+  const text = blocksRead(twin, type);
+  const [start, end] = BLOCKS_ENDS.map((c) => text.indexOf(c));
+  return [[...text.slice(0, start)].length, [...text.slice(0, end)].length - 1];
+}
+
 // used by other files: Biome looks at one file at a time and would flag them as unused
-UI.blocksInline = { blocksFill, blocksPlace, blocksSetColor, blocksCaret, blocksRect, blocksSplit, blocksApply };
+UI.blocksInline = {
+  blocksSafe,
+  blocksCut,
+  blocksSpan,
+  blocksFill,
+  blocksPlace,
+  blocksSetColor,
+  blocksCaret,
+  blocksRect,
+  blocksSplit,
+  blocksApply,
+};

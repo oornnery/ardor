@@ -111,14 +111,14 @@ with BottomNav():  # two to five
 
 What goes where:
 
-| Place         | Holds                                                                                          |
-| ------------- | ---------------------------------------------------------------------------------------------- |
-| Menu bar      | Every command, by subject: File, View, Go, Help. Shortcuts shown beside the names               |
-| Sidebar brand | Name, version, and a menu with what belongs to the app: settings, shortcuts, about, account     |
-| Sidebar       | The places of the app, in groups of up to about seven. Settings and help in `SidebarFooter`      |
-| Header        | Sidebar trigger, back, forward, where I am, search in the middle, live state, theme              |
-| Panel         | The page, and nothing of the frame                                                              |
-| Status bar    | Quiet facts: connection, counts, cursor position. Nothing the user must act on                  |
+| Place         | Holds                                                                                       |
+| ------------- | ------------------------------------------------------------------------------------------- |
+| Menu bar      | Every command, by subject: File, View, Go, Help. Shortcuts shown beside the names           |
+| Sidebar brand | Name, version, and a menu with what belongs to the app: settings, shortcuts, about, account |
+| Sidebar       | The places of the app, in groups of up to about seven. Settings and help in `SidebarFooter` |
+| Header        | Sidebar trigger, back, forward, where I am, search in the middle, live state, theme         |
+| Panel         | The page, and nothing of the frame                                                          |
+| Status bar    | Quiet facts: connection, counts, cursor position. Nothing the user must act on              |
 
 Back and forward are `navigate(-1)` and `navigate(1)` in a handler; the mouse side buttons already do the same.
 

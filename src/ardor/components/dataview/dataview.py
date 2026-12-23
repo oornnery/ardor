@@ -84,6 +84,52 @@ def _search(q: DataQuery, write: Handler) -> Node:
     return box
 
 
+def _view_specs(
+    views: Sequence[ViewSpec], by_name: dict[str, DataField], on_add: Handler | None
+) -> dict[str, ViewSpec]:
+    """The views by kind, each checked against the fields."""
+    specs: dict[str, ViewSpec] = {v.kind: v for v in views}
+    if not views or len(specs) != len(views):
+        raise ValueError("DataView needs views, at most one of each kind")
+    for spec in views:
+        spec.check(by_name)
+    if "form" in specs and on_add is None:
+        raise ValueError("a form view needs on_add=")
+    return specs
+
+
+def _title_field(title: str | None, fields: Sequence[DataField], by_name: dict[str, DataField]) -> str:
+    name = title or next((f.name for f in fields if f.type == "text"), fields[0].name)
+    if name not in by_name:
+        raise ValueError(f"title field {name!r} is not one of the fields")
+    return name
+
+
+def _toolbar(
+    ctx: Ctx,
+    views: Sequence[ViewSpec],
+    specs: Mapping[str, ViewSpec],
+    records: Sequence[Any],
+    *,
+    switch: Handler | None,
+) -> list[Node]:
+    """View tabs, search, filter, sort, group and properties: each only if there is a way to write it."""
+    by_name, spec, q, write, on_views = ctx.fields, ctx.spec, ctx.query, ctx.write, ctx.on_views
+    parts: list[Node] = []
+    if len(views) > 1 and switch:
+        opts = [(v.kind, v.title, VIEW_ICONS[v.kind]) for v in views]
+        tabs = ToggleGroup(spec.kind, opts, required=True, tooltip=t("calendar.view"), key="dv-views")
+        parts.append(tabs.on("change", switch, clean=lambda raw: _kind(raw, specs)))
+    if write:
+        kinds = {n: effective_kind(f, (r.values.get(n) for r in records)) for n, f in by_name.items()}
+        parts += [_search(q, write), filter_popover(q, by_name, kinds, write), sort_popover(q, by_name, write)]
+        if spec.kind in ("board", "list", "timeline"):
+            parts.append(_group_control(q, by_name, spec, write))
+    if on_views:
+        parts.append(properties_popover(spec, by_name, ctx.title, on_views))
+    return parts
+
+
 class DataView(Column):
     """Rows of a database shown through views you switch between, over one shared search, filter and sort.
 
@@ -148,16 +194,8 @@ class DataView(Column):
         **props: Any,
     ) -> None:
         by_name = check_fields(fields)
-        specs: dict[str, ViewSpec] = {v.kind: v for v in views}
-        if not views or len(specs) != len(views):
-            raise ValueError("DataView needs views, at most one of each kind")
-        for spec in views:
-            spec.check(by_name)
-        if "form" in specs and on_add is None:
-            raise ValueError("a form view needs on_add=")
-        name = title or next((f.name for f in fields if f.type == "text"), fields[0].name)
-        if name not in by_name:
-            raise ValueError(f"title field {name!r} is not one of the fields")
+        specs = _view_specs(views, by_name, on_add)
+        name = _title_field(title, fields, by_name)
         current, set_view = bind(view, kind="DataView")
         spec = specs.get(current) or views[0]
         if name in spec.hidden:
@@ -191,18 +229,7 @@ class DataView(Column):
             write=write,
             table_rows=lambda names, make: kept.last("table", (view_key, names), make),
         )
-        parts: list[Node] = []
-        if len(views) > 1 and (set_view or on_view):
-            opts = [(v.kind, v.title, VIEW_ICONS[v.kind]) for v in views]
-            tabs = ToggleGroup(spec.kind, opts, required=True, tooltip=t("calendar.view"), key="dv-views")
-            parts.append(tabs.on("change", on_view or set_view, clean=lambda raw: _kind(raw, specs)))
-        if write:
-            kinds = {n: effective_kind(f, (r.values.get(n) for r in every)) for n, f in by_name.items()}
-            parts += [_search(q, write), filter_popover(q, by_name, kinds, write), sort_popover(q, by_name, write)]
-            if spec.kind in ("board", "list", "timeline"):
-                parts.append(_group_control(q, by_name, spec, write))
-        if on_views:
-            parts.append(properties_popover(spec, by_name, name, on_views))
+        parts = _toolbar(ctx, views, specs, every, switch=on_view or set_view)
         body: list[Node] = [VIEWS[spec.kind](ctx)]
         if not recs:
             body.append(Text(t("dataview.no_rows"), muted=True, size="sm", key="dv-empty"))

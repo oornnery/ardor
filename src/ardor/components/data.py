@@ -161,6 +161,42 @@ def _clean_flag(data: Any) -> bool:
 _MENU_ICONS = {"search": "search", "filter": "list-filter", "hide": "eye-off", "grip": "grip-vertical"}
 
 
+def _shown_columns(
+    cols: tuple[TableColumn, ...], hidden: Iterable[str], order: Iterable[str]
+) -> list[tuple[int, TableColumn]]:
+    """The visible columns in display order, each with its position in `cols` (for tuple rows)."""
+    hide = set(hidden)
+    rank = {name: position for position, name in enumerate(order)}
+    return sorted(  # sorted is stable: columns outside `order` keep the order they came in
+        ((index, col) for index, col in enumerate(cols) if col.name not in hide),
+        key=lambda pair: rank.get(pair[1].name, len(rank)),
+    )
+
+
+def _header_props(
+    names: set[str],
+    filters: Mapping[str, str] | None,
+    facets: Mapping[str, Sequence[tuple[str, int]]],
+    picks: Mapping[str, Sequence[str]] | None,
+    *,
+    can_hide: bool,
+    can_reorder: bool,
+) -> dict[str, Any]:
+    """Props of the header: drag to reorder and, with `filters`, the column menu."""
+    icons = None
+    if filters is not None or can_reorder:
+        icons = {name: icon_svg(icon) for name, icon in _MENU_ICONS.items()}
+    props: dict[str, Any] = {"reorder": can_reorder or None, "menu_icons": icons}
+    if filters is None:
+        return props | {"filters": None, "hide": None, "facets": None, "picks": None}
+    return props | {
+        "filters": {k: v for k, v in filters.items() if k in names and v},
+        "hide": can_hide or None,
+        "facets": {k: [list(pair) for pair in v] for k, v in facets.items()},
+        "picks": {k: list(v) for k, v in (picks or {}).items() if k in facets and v},
+    }
+
+
 class Table(Node):
     """Virtual table: 50 thousand rows without putting any of them in the tree.
 
@@ -220,15 +256,9 @@ class Table(Node):
         current_sort, setter = bind(sort, kind="Table")
         sortable = {col.name for col in cols if col.sortable}
         sort_prop = _sort_prop(current_sort, sortable)
-        hide = set(hidden)
         menu = tuple(actions)
-        rank = {name: position for position, name in enumerate(order)}
-        self.shown = sorted(  # sorted is stable: columns outside `order` keep the order they came in
-            ((index, col) for index, col in enumerate(cols) if col.name not in hide),
-            key=lambda pair: rank.get(pair[1].name, len(rank)),
-        )
+        self.shown = _shown_columns(cols, hidden, order)
         names = {col.name for _, col in self.shown}
-        menu_mode = filters is not None
         shown_facets = {k: v for k, v in (facets or {}).items() if k in names}
         super().__init__(
             count=len(data),
@@ -242,14 +272,14 @@ class Table(Node):
             actions=_menu_data(menu) if menu else None,
             actions_icon=icon_svg("ellipsis") if menu else None,
             fit=fit or None,
-            reorder=on_reorder is not None or None,
-            filters={k: v for k, v in filters.items() if k in names and v} if filters is not None else None,
-            hide=(menu_mode and on_hide is not None) or None,
-            menu_icons={name: icon_svg(icon) for name, icon in _MENU_ICONS.items()}
-            if menu_mode or on_reorder is not None
-            else None,
-            facets={k: [list(pair) for pair in v] for k, v in shown_facets.items()} if menu_mode else None,
-            picks={k: list(v) for k, v in (picks or {}).items() if k in shown_facets and v} if menu_mode else None,
+            **_header_props(
+                names,
+                filters,
+                shown_facets,
+                picks,
+                can_hide=on_hide is not None,
+                can_reorder=on_reorder is not None,
+            ),
             **props,
         )
         # `clean=`, never a wrapper: the session finds the handler's own sub-state by looking at the function
@@ -260,6 +290,18 @@ class Table(Node):
         self.data = data
         self.ids = ids
         self.columns = cols
+        self._bind_rows(on_pick, on_sort, setter, sortable, on_check, on_check_all, menu)
+
+    def _bind_rows(
+        self,
+        on_pick: Handler | None,
+        on_sort: Handler | None,
+        setter: Handler | None,
+        sortable: set[str],
+        on_check: Handler | None,
+        on_check_all: Handler | None,
+        menu: tuple[MenuEntry, ...],
+    ) -> None:
         self.on("pick", on_pick)
         if on_sort is not None:
             self.on("sort", on_sort, clean=lambda data: _clean_sort(data, sortable))

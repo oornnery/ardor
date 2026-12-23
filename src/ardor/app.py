@@ -184,21 +184,10 @@ class App[S: State]:
         workers: int = WORKERS,
         store: str | os.PathLike[str] | None = None,
     ) -> None:
-        if not isinstance(state, State):
-            raise TypeError("App takes a State instance: App(Dash(), view)")
-        if (view is None) == (pages is None):
-            raise TypeError("App takes a view (App(Dash(), view)) or pages (App(Dash(), pages={...})), not both")
-        if pages is not None:
-            view = _paged(layout)
-        elif layout is not None or start is not None:
-            raise TypeError("layout= and start= only work with pages=")
+        view = _main_view(state, view, pages, layout, start)
         self.pages = dict(pages or {})
-        if start is not None and start not in self.pages:
-            raise ValueError(f"start={start!r} is not a page ({', '.join(self.pages)})")
-        self.start = start or next(iter(self.pages), None)
-        self.windows = dict(windows or {})  # name → view of the windows `open_window(name)` opens
-        if MAIN in self.windows:
-            raise ValueError(f"windows=: {MAIN!r} is the name of the main window")
+        self.start = _start_page(self.pages, start)
+        self.windows = _window_views(windows)
         self.state = state
         self.view = cast("Callable[[S], Any]", view)
         self.title = title
@@ -214,8 +203,7 @@ class App[S: State]:
         self.toast_position = toast_position  # the corner for `toast(...)`
         self.tokens = dict(tokens or {})
         self.tokens_dark = dict(tokens_dark or {})
-        home = layout or next(iter(self.pages.values()), view)
-        self.base = Path(inspect.getfile(home)).resolve().parent if inspect.isfunction(home) else Path.cwd()
+        self.base = _app_dir(layout or next(iter(self.pages.values()), view))
         self.css = [_load(c, self.base) for c in css]
         self.js = [_load(j, self.base) for j in js]
         self.menu = tuple(menu)
@@ -229,17 +217,14 @@ class App[S: State]:
         if tray is not None and not isinstance(tray, Tray):
             raise TypeError(f"tray= takes a Tray, got {tray!r}")
         self.tray = tray  # the system tray icon (Linux with Qt only); see `Tray`
-        if icon is not None and not Path(icon).is_file():
-            raise ValueError(f"icon= takes the path of an image file, got {str(icon)!r}")
         # the window and taskbar icon: .ico on Windows, .png elsewhere (Qt also reads .svg); None keeps the default
-        self.icon = None if icon is None else str(Path(icon).resolve())
+        self.icon = _icon_path(icon)
         self.close_to_tray = close_to_tray  # the window's X hides it while the tray is up; `quit_app()` really quits
         self.size = size
         self.min_size = min_size
         self.frameless = frameless  # native only: no system frame; the view adds a TitleBar
         self.dev = dev
-        if isinstance(workers, bool) or not isinstance(workers, int) or workers < 1:
-            raise ValueError(f"workers must be a number of threads, 1 or more, got {workers!r}")
+        _check_workers(workers)
         self.workers = workers  # threads of the `background()` pool; file dialogs have their own
         self.media = media_folders(media)  # the folders `media_url()` may serve
         self._session: Session | None = None  # the running session (`post` needs it); the transports create it
@@ -353,6 +338,57 @@ def _paged[S: State](layout: Callable[[S], Any] | None) -> Callable[[S], Any]:
         return Outlet() if layout is None else layout(state)
 
     return view
+
+
+def _main_view[S: State](
+    state: S,
+    view: Callable[[S], Any] | None,
+    pages: Mapping[str, Callable[[S], Any]] | None,
+    layout: Callable[[S], Any] | None,
+    start: str | None,
+) -> Callable[[S], Any] | None:
+    """Check `state` and the way the app was given its view; with `pages=`, the view is made here."""
+    if not isinstance(state, State):
+        raise TypeError("App takes a State instance: App(Dash(), view)")
+    if (view is None) == (pages is None):
+        raise TypeError("App takes a view (App(Dash(), view)) or pages (App(Dash(), pages={...})), not both")
+    if pages is not None:
+        return _paged(layout)
+    if layout is not None or start is not None:
+        raise TypeError("layout= and start= only work with pages=")
+    return view
+
+
+def _start_page(pages: Mapping[str, object], start: str | None) -> str | None:
+    if start is not None and start not in pages:
+        raise ValueError(f"start={start!r} is not a page ({', '.join(pages)})")
+    return start or next(iter(pages), None)
+
+
+def _window_views[S: State](windows: Mapping[str, Callable[[S], Any]] | None) -> dict[str, Callable[[S], Any]]:
+    """name → view of the windows `open_window(name)` opens."""
+    views = dict(windows or {})
+    if MAIN in views:
+        raise ValueError(f"windows=: {MAIN!r} is the name of the main window")
+    return views
+
+
+def _app_dir(home: object) -> Path:
+    """The folder `css=` and `js=` files are read from: the one of the view's file."""
+    return Path(inspect.getfile(home)).resolve().parent if inspect.isfunction(home) else Path.cwd()
+
+
+def _icon_path(icon: str | PathLike[str] | None) -> str | None:
+    if icon is None:
+        return None
+    if not Path(icon).is_file():
+        raise ValueError(f"icon= takes the path of an image file, got {str(icon)!r}")
+    return str(Path(icon).resolve())
+
+
+def _check_workers(workers: object) -> None:
+    if isinstance(workers, bool) or not isinstance(workers, int) or workers < 1:
+        raise ValueError(f"workers must be a number of threads, 1 or more, got {workers!r}")
 
 
 def _size(text: str) -> tuple[int, int]:

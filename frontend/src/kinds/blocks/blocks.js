@@ -1,7 +1,7 @@
 // BlockEditor: block text editor. Each block is a `contenteditable`; the text goes to Python and back as
 // line markdown (bold, italic, strike, code, link, colour, page link, mention), never HTML. Other files: the marks and
 // cursor (inline.js), the lists at the caret (menu.js), the format bar (bar.js), toggle and columns (tree.js),
-// table (table.js), image (media.js), the app's own components (view.js), the block list (model.js), drawing (draw.js)
+// table (table.js), image (media.js), clipboard (clip.js, paste.js), the app's own components (view.js), the block list (model.js), drawing (draw.js)
 // and typing (edit.js).
 
 // ---------------------------------------------------------------- the component
@@ -34,6 +34,7 @@ UI.kind("block_editor", {
       _ahead: new Map(),
       _sent: null,
       _leave: false,
+      _plain: false,
       _timer: 0,
       _menu: null,
       _bmenu: null,
@@ -60,6 +61,7 @@ UI.kind("block_editor", {
       if (ev.key === "Enter" && ev.target.matches?.("a[data-page]")) blocksOpenPage(el, ev.target);
     });
     if (!node.p.readonly) blocksMediaWire(el);
+    blocksPasteWire(el);
     if (!node.p.readonly) blocksUndoWire(el);
     return el;
   },

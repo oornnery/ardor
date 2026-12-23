@@ -1,5 +1,7 @@
 """BlockEditor: underline and highlight marks, suggestion paths, "Create" row, gutter; NoteHeader inset and title."""
 
+import time
+
 import pytest
 
 from ardor import App, Block, BlockEditor, NoteHeader, State, blocks_to_markdown, markdown_to_blocks
@@ -39,6 +41,12 @@ def test_underline_and_highlight_marks_round_trip_through_markdown():
 
 def test_underline_and_highlight_show_no_marks_in_plain_text():
     assert inline_plain("a <u>b</u> ==c== d") == "a b c d"
+
+
+def test_bold_around_italic_shows_no_marks_in_plain_text():
+    assert inline_plain("a ***b c*** d") == "a b c d"
+    with pytest.raises(ValueError, match="colour"):
+        Block("a", "paragraph", "***[x](color:pink)***")
 
 
 def test_an_unclosed_or_spaced_mark_stays_plain_text():
@@ -102,3 +110,10 @@ def test_note_header_inset_and_placeholder():
 
 def test_note_header_untitled_comes_from_its_own_catalogue_key():
     assert "Untitled" in str(NoteHeader("").to_json())
+
+
+@pytest.mark.parametrize("mark", ["<u>", "**a ", "[", "~~a", "==a", "*a", "`"])
+def test_a_long_run_of_open_marks_is_read_soon(mark: str):
+    started = time.perf_counter()
+    check_inline(mark * (20_000 // len(mark)))
+    assert time.perf_counter() - started < 0.5

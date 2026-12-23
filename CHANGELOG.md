@@ -2,6 +2,46 @@
 
 Versions are tagged in git. Up to 0.0.4 the package was called `leve` (a provisional name).
 
+## 0.0.52 (2026-12-23)
+
+Added:
+
+- `BlockEditor`: a pasted web page or document becomes blocks (headings, lists, tasks, quotes, code, dividers, tables and
+  paragraphs, with bold, italic, strike, underline, highlight, code and links). Several lines of plain text become a
+  paragraph each; Ctrl+Shift+V pastes only the text. A paste is one step of undo and one change event.
+- `BlockEditor(group_actions=, on_group_action=)`: entries of the app in the block menu when several blocks are selected.
+  The handler gets every selected id.
+- `BlockEditor(text_actions=, on_text_action=)`: buttons of the app in the bar over selected text. The handler gets the
+  block id and the start and end of the selection in its `text`.
+- `BlockEditor`: a range of a spreadsheet pasted in a table cell fills the cells from there on, and the table grows up to
+  its limits.
+
+Changed:
+
+- `BlockEditor`: a paste of several lines inside a paragraph no longer joins them in one line. In a synced copy they
+  become blocks under the copy.
+- `BlockEditor`: a pasted link to a page or a person stays a link only when the document, `pages=` or `mentions=` has
+  it, or it was copied from an editor in the same window. Any other one stays as text.
+
+Fixed:
+
+- Windows: `quit_app()` no longer freezes the app when `App(on_close=)` is set, nor does `window()` or `set_title()`
+  called inside `on_close`: `keep_open()` with `window("hide")` works there. `export_page()` inside `on_close` reports
+  an error after 10 seconds, as the page cannot be drawn while the window waits.
+- `BlockEditor`: bold and italic on the same text (`***text***`) read back as they were written.
+- `BlockEditor`: the notice about a picture that is too large says the limit.
+- `BlockEditor`: cells copied from a spreadsheet paste as a table and not as a picture of them.
+- `BlockEditor`: a text with thousands of `<u>` that never close no longer takes a second per block to check, and a line
+  with a long run of spaces no longer freezes the page when pasted. HTML with over 20,000 formatting tags (`<b>`,
+  `<a>`, `<font>` and the like), or that the browser cannot read in 1.5 seconds, is pasted as text.
+- `BlockEditor`: `[text](color:x)` typed or joined in a block, with a colour that does not exist, stays as text; before,
+  Python refused every change after it.
+- `BlockEditor`: a source and its synced copy pasted together stay in sync. A copy pasted where its source is not is left
+  out with a notice, and Tab, a drag or "Copy and sync" no longer puts a synced block inside a block that has a copy;
+  before, Python refused every change after it.
+- `BlockEditor(readonly=True)`: a paste changes nothing on the page, and the text of a synced copy is read-only too.
+- `BlockEditor`: text cut to fit a table cell is told, and never ends in half an emoji.
+
 ## 0.0.51 (2026-12-23)
 
 Added:
@@ -299,7 +339,6 @@ New:
   and `@` suggestions, `on_create_link` to make a page from the query, and the public `BLOCK_FIELDS`.
   `NoteHeader(inset=, placeholder=)` lines up with the editor.
 - `DescriptionList` takes components as values; `Item(inset=)`.
-
 - `App(icon=)` sets the window and taskbar icon (`.ico` on Windows, `.png` elsewhere).
 - `ChatInput(tools=[ChatToolOption(...)], on_tools=)` shows a menu of tools to tick, and `ChatInput(queue=True)`
   keeps sending while `loading=True` shows Stop.

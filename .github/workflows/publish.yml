@@ -1,10 +1,10 @@
-name: Publish to PyPI
+name: publish
 
-# A version tag (0.0.31) builds and publishes pyardor. Trusted Publishing (OIDC): no stored token.
+# A version tag (v0.0.52) builds and publishes pyardor. Trusted Publishing (OIDC): no stored token.
 # PyPI publisher: owner oornnery, repository ardor, workflow publish.yml, environment pypi.
 on:
   push:
-    tags: ["[0-9]+.[0-9]+.[0-9]+"]
+    tags: ["v*"]
   workflow_dispatch:
 
 permissions:
@@ -14,15 +14,16 @@ jobs:
   build:
     name: build
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
       - name: tag matches the pyproject version
         if: github.event_name == 'push'
-        run: test "$(uv version --short)" = "$GITHUB_REF_NAME"
+        run: test "v$(uv version --short)" = "$GITHUB_REF_NAME"
       - run: uv run python tools/build.py --check  # the packaged renderer is up to date with frontend/
       - run: uv build
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: dist
           path: dist/
@@ -31,14 +32,17 @@ jobs:
     name: publish
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     environment: pypi
     permissions:
       id-token: write  # PyPI trusts this job's OIDC token
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: dist
           path: dist/
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: false  # nothing is checked out here
       # --check-url: a file already on PyPI is skipped, not an error
       - run: uv publish --trusted-publishing always --check-url https://pypi.org/simple/

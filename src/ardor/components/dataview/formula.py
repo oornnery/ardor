@@ -84,6 +84,14 @@ def _check(node: ast.AST, depth: int) -> None:
         raise ValueError("formula is nested too deeply")
     if not isinstance(node, ast.expr):
         return  # operators and contexts: their classes were checked by the parent
+    _check_node(node)
+    for child in ast.iter_child_nodes(node):
+        if not (isinstance(node, ast.Call) and child is node.func):
+            _check(child.value if isinstance(child, ast.keyword) else child, depth + 1)
+
+
+def _check_node(node: ast.expr) -> None:
+    """Raise `ValueError` unless this one node is on the whitelist; its children are not looked at."""
     match node:
         case ast.Constant(value=v) if v is None or isinstance(v, (bool, str)):
             if isinstance(v, str) and len(v) > MAX_STR:
@@ -105,9 +113,6 @@ def _check(node: ast.AST, depth: int) -> None:
             pass
         case _:
             raise ValueError(f"{type(node).__name__} is not allowed in a formula")
-    for child in ast.iter_child_nodes(node):
-        if not (isinstance(node, ast.Call) and child is node.func):
-            _check(child.value if isinstance(child, ast.keyword) else child, depth + 1)
 
 
 def _call_fits(name: str, call: ast.Call) -> bool:
