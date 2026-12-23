@@ -34,5 +34,6 @@ One entry per work session, newest first. What changed for users of the library 
   outbox too → `close-asks` in `tests/native_driver.py`.
 - Bug: a window opened again in the handler that closed it was forgotten when the old one closed → compare the window,
   not its name → `test_a_window_closed_and_opened_again_in_one_handler_stays` in `tests/test_windows.py`.
+- Did: released 0.0.53.
 - Did: `publish.yml` makes the README's relative addresses absolute before the build. Why: PyPI has only the README.
 - Left: issue 59.

@@ -2,7 +2,12 @@
 
 Versions are tagged in git. Up to 0.0.4 the package was called `leve` (a provisional name).
 
-## Unreleased
+## 0.0.53 (2026-12-23)
+
+Changed:
+
+- `open_window()` returns before the window exists. An error while creating it goes to the log and `window_open(name)`
+  turns false, instead of an exception in the handler.
 
 Fixed:
 
