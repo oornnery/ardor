@@ -122,6 +122,11 @@ def _picks(items: Iterable[Any] | None, owner: str) -> list[dict[str, Any]] | No
     return entries or None
 
 
+def _bare(data: Any) -> Any:
+    """A change without its name `n`."""
+    return {k: v for k, v in data.items() if k != "n"} if isinstance(data, dict) else data
+
+
 def _clean_page(data: object, linked: tuple[str, ...]) -> str:
     """A page id the page asks to open: only one the document links to."""
     if not isinstance(data, str) or data not in linked:
@@ -389,6 +394,7 @@ class BlockEditor(Node):
         )
         self._check_views()
         self._removed = Removed(items)
+        self._took: str | None = None  # the last change of the page that arrived
         self.on("page_query", on_page_query, clean=_clean_query)
         self.on("mention_query", on_mention_query, clean=_clean_query)
         self.on("open_page", on_open_page, clean=lambda data: _clean_page(data, links))
@@ -410,12 +416,18 @@ class BlockEditor(Node):
         """The events that change a document: this one or a source."""
         clean = page_cleaner(items, held.keys(), self._removed)
         self.on("change", on_change, clean=self._page_holds(clean))
-        self.on("blocks", on_blocks, clean=changes_cleaner(items, held.keys(), self._removed))
+        changes = changes_cleaner(items, held.keys(), self._removed)
+        self.on("blocks", on_blocks, clean=lambda data: changes(self._take(data) if on_change is None else _bare(data)))
         self.on("source", on_source, clean=source_cleaner(held))
 
     def follow(self, old: Node) -> None:
         if isinstance(old, BlockEditor):
             self._removed.follow(old._removed)
+            self._took = old._took
+            # Only a new document says what it already counts (before `blocks`): typing still sends nothing back.
+            took = self._took if self.props["blocks"] != old.props["blocks"] else old.props.get("took")
+            if took is not None:
+                self.props = {"took": took, **self.props}
 
     def __exit__(self, *exc: object) -> None:
         super().__exit__(*exc)
@@ -428,6 +440,13 @@ class BlockEditor(Node):
         if bad := next((c for c in self.children if c.key not in held), None):
             raise ValueError(f"BlockEditor: a child needs the id of a view block as its key=, got key={bad.key!r}")
 
+    def _take(self, data: Any) -> Any:
+        """Notes which change of the page this is (`n`), refused or not, and gives the change without it. A document the
+        app sends names the last one (`took`), and the page puts the later ones over it (blocks/merge.js)."""
+        if isinstance(data, dict) and isinstance(n := data.get("n"), str) and len(n) <= MAX_ID:
+            self._took = n
+        return _bare(data)
+
     def _page_holds(self, clean: Callable[[Any], tuple[Block, ...]]) -> Callable[[Any], tuple[Block, ...]]:
         """What the page sends and Python accepts is already on the page: the `blocks` prop of this node becomes that
         document, so the render that follows sends it back only if the app changed it. Only for typing in blocks that
@@ -436,6 +455,7 @@ class BlockEditor(Node):
         in blocks/wire.js). Until then the page tells each change against the older base: a few blocks more."""
 
         def run(data: Any) -> tuple[Block, ...]:
+            data = self._take(data)
             merged = clean(data)
             if isinstance(data, dict) and data["order"] is None and len(data["blocks"]) <= ECHO_FREE_MAX:
                 self.props["blocks"] = [block_json(b) for b in merged]

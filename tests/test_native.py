@@ -189,3 +189,30 @@ def test_ctrl_u_and_highlight_write_marks_and_the_create_row_inserts_the_new_lin
 
 def test_a_suggestion_path_shows_muted_in_the_page_list():
     run("look-path")
+
+
+QT_KEYS = pytest.mark.skipif(sys.platform != "linux", reason="presses the keys through Qt")
+
+
+@QT_KEYS
+def test_enter_in_a_prompt_answers_with_the_text():
+    run("prompt-enter")
+
+
+@QT_KEYS
+def test_enter_on_a_shape_keeps_its_text_and_the_bars_of_a_small_board_stay_apart():
+    run("board-keys")
+
+
+def test_a_text_the_app_sets_makes_the_text_area_grow():
+    run("text-area-grows")
+
+
+def test_a_text_area_grows_at_once_with_the_animations_of_the_system_off(monkeypatch: pytest.MonkeyPatch):
+    flags = os.environ.get("QTWEBENGINE_CHROMIUM_FLAGS", "")
+    monkeypatch.setenv("QTWEBENGINE_CHROMIUM_FLAGS", f"{flags} --force-prefers-reduced-motion")
+    run("text-area-grows")
+
+
+def test_a_click_right_after_typing_in_a_debounced_field_runs_with_the_text():
+    run("debounce-click")

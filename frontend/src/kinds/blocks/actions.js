@@ -49,8 +49,7 @@ function blocksActionItems(el) {
 /** Tells the app about a pick in one of its entries, after the changes: Python then has the text the user sees. */
 function blocksTell(el, name, data) {
   blocksCommit(el, true);
-  const tell = () => UI.emit(el._node.id, name, data);
-  el._out = (el._out || Promise.resolve()).then(tell).catch(() => {});
+  blocksQueue(el, () => UI.emitNow(el._node.id, name, data));
 }
 
 function blocksActionsOpen(el, anchor = null) {

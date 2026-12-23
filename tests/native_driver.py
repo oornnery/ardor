@@ -28,6 +28,7 @@ from native_code_editor import code_editor, code_editor_app, code_toml, code_tom
 from native_code_options import code_options, code_options_app
 from native_desktop import desktop, desktop_app
 from native_export import export, export_app
+from native_keys import asked_app, board_app, board_keys, debounce_click, grow_app, prompt_enter, text_area_grows
 from native_l10n import l10n, l10n_app
 from native_looks import look_app, look_blocks, look_page, notes_app, path_row
 from native_md_live import md_live, md_live_app
@@ -231,6 +232,9 @@ LOCAL_APPS: dict[str, Callable[[], App[Any]]] = {
     "popover-follow": drift_app,
     "look": look_app,
     "look-notes": notes_app,
+    "asked": asked_app,
+    "board": board_app,
+    "grow": grow_app,
 }
 
 
@@ -706,6 +710,10 @@ SCENARIOS: dict[str, tuple[str, Callable[[Page], dict[str, Any]]]] = {
     "look-page": ("look", look_page),
     "look-blocks": ("look-notes", look_blocks),
     "look-path": ("look-notes", path_row),
+    "prompt-enter": ("asked", prompt_enter),
+    "board-keys": ("board", board_keys),
+    "text-area-grows": ("grow", text_area_grows),
+    "debounce-click": ("grow", debounce_click),
 }
 
 

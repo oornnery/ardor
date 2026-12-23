@@ -24,13 +24,28 @@ UI.kind = (name, spec) => {
   UI.kinds[name] = spec;
 };
 
-/** Sends an event to Python, if the node has a handler for it (what nobody listens to does not cross the bridge).
- *  Returns what the transport returns: a promise that settles when the event arrived. */
-UI.emit = (id, name, data = null) => {
+/** Is there a handler for the event? What nobody listens to does not cross the bridge. */
+const hasHandler = (id, name) => {
   const el = UI.els.get(id);
-  if (el && !(el._node.on || []).includes(name)) return undefined;
-  return UI.transport.event(id, name, data);
+  return !el || (el._node.on || []).includes(name);
 };
+
+/** What typing holds back for a moment: functions that send it now. Each returns a promise while it is on its way. */
+UI.held = new Set();
+
+/** Runs `send` once the text the user already typed has left: the handler of a click or a shortcut must see it. */
+UI.after = (send) => {
+  const going = [...UI.held].map((flush) => flush()).filter(Boolean);
+  return going.length ? Promise.all(going).then(send) : send();
+};
+
+/** Sends an event to Python, if the node has a handler for it, after what typing holds back.
+ *  Returns what the transport returns: a promise that settles when the event arrived. */
+UI.emit = (id, name, data = null) =>
+  hasHandler(id, name) ? UI.after(() => UI.transport.event(id, name, data)) : undefined;
+
+/** `UI.emit` for what is itself held back: it goes now. */
+UI.emitNow = (id, name, data = null) => (hasHandler(id, name) ? UI.transport.event(id, name, data) : undefined);
 
 const SCROLL_THROTTLE_MS = 100; // `on_scroll`: the interval between events while scrolling
 const SCROLL_EDGE_PX = 8; // how far from the edge still counts as "at the start" / "at the end"
@@ -553,7 +568,7 @@ document.addEventListener("submit", (ev) => ev.target.getAttribute("action") && 
 document.addEventListener("mouseup", (ev) => {
   if (ev.button !== 3 && ev.button !== 4) return;
   ev.preventDefault();
-  UI.transport.event("app", "nav", ev.button === 3 ? -1 : 1);
+  UI.after(() => UI.transport.event("app", "nav", ev.button === 3 ? -1 : 1));
 });
 
 const MODS = ["ctrl", "alt", "shift", "meta"];
@@ -579,7 +594,7 @@ document.addEventListener("keydown", (ev) => {
   if (ev.defaultPrevented || (plain && local)) return;
   if (UI.keys.has(combo)) {
     ev.preventDefault();
-    UI.transport.event("app", "key", combo);
+    UI.after(() => UI.transport.event("app", "key", combo));
   }
 });
 
@@ -916,7 +931,8 @@ UI.dialog = ({
   const footer = UI.h("div", "ui-dialog-footer");
   if (kind !== "alert") {
     const cancel = UI.h("button", "ui-button outline md", no);
-    cancel.value = "no";
+    cancel.type = "button"; // Enter in the field presses the first submit button of the form: that is OK
+    cancel.addEventListener("click", () => dlg.close("no"));
     footer.append(cancel);
   }
   const ok = UI.h("button", `ui-button ${destructive ? "destructive" : "primary"} md`, yes);
@@ -1436,8 +1452,7 @@ function blocksActionItems(el) {
 /** Tells the app about a pick in one of its entries, after the changes: Python then has the text the user sees. */
 function blocksTell(el, name, data) {
   blocksCommit(el, true);
-  const tell = () => UI.emit(el._node.id, name, data);
-  el._out = (el._out || Promise.resolve()).then(tell).catch(() => {});
+  blocksQueue(el, () => UI.emitNow(el._node.id, name, data));
 }
 
 function blocksActionsOpen(el, anchor = null) {
@@ -2272,7 +2287,7 @@ function blocksRetype(el, b, type, text = b.text) {
   if (more.length && blocksFull(el, more.length)) return;
   if (BLOCKS_CONTAINERS.includes(b.type) && type !== b.type) blocksPromote(el, b);
   b.type = type;
-  b.text = ["divider", "table", "columns", "file", "pdf", "bookmark"].includes(type) ? "" : text;
+  b.text = BLOCKS_TEXTLESS.includes(type) ? "" : text;
   if (!BLOCK_LISTS.includes(type)) b.indent = 0;
   for (const [field, owner] of Object.entries(BLOCKS_OWN))
     if (!owner.includes(type)) b[field] = structuredClone(BLOCKS_DEFAULT[field]);
@@ -3745,6 +3760,103 @@ function blocksLinkMade(el, { page, title }) {
 // used by other files: Biome looks at one file at a time and would flag them as unused
 UI.blocksMenu = { blocksMenuKey, blocksMenuKeyup, blocksLinkMade };
 
+// ---- src/kinds/blocks/merge.js
+// BlockEditor, a document from the app while the user writes. It replaces the one on the page, except for what Python had
+// not seen when it made it: the changes on their way (`el._waiting`; the `took` prop, which comes before `blocks`, names
+// the last one Python took) and the text that waits for a pause in the typing. These go over the new document. A change
+// Python took is never put back: the app may have refused it or written something else.
+
+/** Python took the change `n`, and with it every one before. */
+function blocksTook(el, n) {
+  el._waiting.splice(0, el._waiting.findIndex((w) => w.n === n) + 1);
+}
+
+/** What the user typed since the page last sent the document, or got it; `null` when nothing. */
+function blocksTyped(el) {
+  if (!el._timer) return null;
+  const named = (values) => Object.fromEntries(BLOCK_FIELDS.map((key, i) => [key, values[i]]));
+  const last = el._sent ? blocksBaseOf(blocksFrom(JSON.parse(el._sent).map(named))) : el._base;
+  return blocksDeltaOf(last, el._blocks);
+}
+
+/** Empties the fields the type of `b` does not have: the app may have changed it, and Python refuses such a block. */
+function blocksFit(b) {
+  if (BLOCKS_TEXTLESS.includes(b.type)) b.text = "";
+  else if (b.type !== "code") b.text = b.text.replaceAll("\n", " ");
+  if (!BLOCK_LISTS.includes(b.type)) b.indent = 0;
+  for (const [field, owner] of Object.entries(BLOCKS_OWN))
+    if (!owner.includes(b.type)) b[field] = structuredClone(BLOCKS_DEFAULT[field]);
+}
+
+/** The blocks `by` in the order of a change, less what the app removed. What the app added in `list` stays above the same
+ *  block. */
+function blocksLateOrder(list, by, { order, gone }) {
+  const ids = order.filter((id) => by.has(id));
+  const here = new Set(ids);
+  const out = new Set(gone);
+  const above = new Map(); // id -> the added ones right above it ("" is the end)
+  let under = "";
+  for (const { id } of [...list].reverse()) {
+    if (here.has(id)) under = id;
+    else if (!out.has(id)) above.set(under, [id, ...(above.get(under) || [])]);
+  }
+  return [...ids, ""].flatMap((id) => [...(above.get(id) || []), ...(id ? [id] : [])]).map((id) => by.get(id));
+}
+
+/** `list` with one change over it. A patch of a block the app removed has only some of the fields, and stays out. Same
+ *  rules as `_late` in components/blocks/wire.py, so both sides reach the same document. */
+function blocksOverOne(list, change) {
+  const by = new Map(list.map((b) => [b.id, b]));
+  for (const patch of structuredClone(change.blocks)) {
+    const b = by.get(patch.id);
+    if (b) {
+      Object.assign(b, patch);
+      blocksFit(b);
+    } else if (change.order && Object.keys(patch).length === BLOCK_FIELDS.length)
+      by.set(patch.id, blocksFrom([patch])[0]);
+  }
+  return change.order ? blocksLateOrder(list, by, change) : [...by.values()];
+}
+
+/** `list` with `changes` over it, in order. A block whose toggle or column is gone goes to the top level. */
+function blocksOver(list, changes) {
+  const out = changes.reduce(blocksOverOne, list);
+  const by = new Map(out.map((b) => [b.id, b]));
+  for (const b of out) {
+    const box = by.get(b.parent);
+    if (!BLOCKS_CONTAINERS.includes(box?.type)) b.parent = "";
+    b.col = b.parent ? Math.min(b.col, box.type === "columns" ? box.cols - 1 : 0) : 0;
+  }
+  return out;
+}
+
+/** The `blocks` prop: what Python holds now. */
+function blocksAdopt(el, value) {
+  const typed = blocksTyped(el);
+  const incoming = blocksFrom(value);
+  el._base = blocksBaseOf(incoming); // the next change is told against it
+  const key = blocksKey(incoming);
+  const at = el._inflight.indexOf(key);
+  if (at < 0 || key === el._sent) el._ahead.clear(); // the base is up to date (an older echo leaves later typing out)
+  if (at >= 0) {
+    el._inflight.splice(0, at + 1); // the echo of what the page sent: nothing to repaint
+    return;
+  }
+  const going = el._waiting.map((w) => w.data);
+  for (const data of going) blocksAhead(el, data);
+  const next = blocksOver(blocksFrom(value), typed ? [...going, typed] : going);
+  if (blocksKey(next) !== blocksKey(el._blocks)) {
+    el._inflight = [];
+    el._sent = typed ? null : blocksKey(next);
+    blocksUndoOver(el, incoming, next);
+    blocksSync(el);
+  }
+  if (typed) blocksCommit(el, true);
+}
+
+// used by other files: Biome looks at one file at a time and would flag them as unused
+UI.blocksMerge = { blocksTook, blocksOver, blocksAdopt };
+
 // ---- src/kinds/blocks/model.js
 // BlockEditor: the block list and its constants, a new block, sending the document to Python.
 
@@ -3835,6 +3947,8 @@ const BLOCKS_OWN = {
   image: ["bookmark"],
   ref: ["synced"],
 };
+// blocks with no text of their own
+const BLOCKS_TEXTLESS = ["divider", "table", "columns", "file", "pdf", "bookmark", "synced", "view"];
 // blocks the cursor cannot type in
 const BLOCKS_ATOMS = ["image", "file", "pdf", "audio", "video", "bookmark", "synced", "view"];
 const BLOCKS_DEFAULT = {
@@ -3931,6 +4045,7 @@ UI.blocksModel = {
   blocksFocusable,
   BLOCKS_OWN,
   BLOCKS_ATOMS,
+  BLOCKS_TEXTLESS,
   BLOCKS_DEFAULT,
   blocksSig,
   blocksNew,
@@ -5132,14 +5247,20 @@ function blocksSyncedSend(el) {
     const data = blocksDeltaOf(src.base, src.blocks);
     if (!data) continue;
     src.base = blocksBaseOf(structuredClone(src.blocks));
-    const run = () => UI.emit(el._node.id, "source", { id, ...data });
-    el._out = (el._out || Promise.resolve()).then(run).catch(() => {});
+    blocksQueue(el, () => UI.emitNow(el._node.id, "source", { id, ...data }));
   }
 }
 
-/** Python sent the sources again: they replace the local ones and the copies draw them. */
+/** Python sent the sources again: they replace the local ones, except for text still to be sent, and the copies draw
+ * them. */
 function blocksSyncedUpdate(el, data) {
+  const old = el._sources;
   el._sources = blocksSyncedSources(data);
+  for (const [id, src] of el._timer ? old : []) {
+    const typed = blocksDeltaOf(src.base, src.blocks);
+    const now = el._sources.get(id);
+    if (typed && now) now.blocks = blocksOver(now.blocks, [typed]);
+  }
   blocksSyncedRefresh(el);
 }
 
@@ -5649,7 +5770,8 @@ UI.blocksTree = {
 // ---- src/kinds/blocks/undo.js
 // BlockEditor, history. The browser's own undo knows nothing of blocks, so the editor keeps its steps: every change ends
 // in `blocksCommit`, which compares the document with the last one seen and stores the blocks before and after. Typing in
-// one block within a pause is one step; opening a toggle is none. A change that comes from the app empties the history.
+// one block within a pause is one step; opening a toggle is none. A document from the app takes out the steps
+// on what it changed (`blocksUndoOver`).
 // `clip` has the addresses of the last copy or cut: a cut block has left the document but may come back by a paste.
 
 const BLOCKS_UNDO_MAX = 200; // steps kept
@@ -5691,6 +5813,32 @@ function blocksUndoRecord(el, typed = false) {
   }
   u.past.push(step);
   if (u.past.length > BLOCKS_UNDO_MAX) u.past.shift();
+}
+
+/** The document of the app (`theirs`) with what the user wrote over it (`next`) takes the place of the one on the page. The
+ *  steps on blocks the app left alone stay; so do the ones that add, remove or move blocks, if the app did none of it. */
+function blocksUndoOver(el, theirs, next) {
+  const u = el._undo;
+  const { order, blocks, gone } = blocksDeltaOf(blocksBaseOf(el._blocks), next);
+  const changed = [...blocks.map((b) => b.id), ...gone];
+  const keep = (steps) => {
+    const out = new Set(changed); // a step dropped takes along the older ones of its blocks
+    let moved = !!order;
+    const stays = (step) => {
+      const ids = [...step.pairs.keys()];
+      if (!(step.order && moved) && !ids.some((id) => out.has(id))) return true;
+      for (const id of ids) out.add(id);
+      moved ||= !!step.order;
+      return false;
+    };
+    return steps.reverse().filter(stays).reverse();
+  };
+  u.past = keep(u.past);
+  u.next = keep(u.next);
+  const app = new Map(theirs.map((b) => [b.id, b]));
+  u.seen = blocksBaseOf(blocksFrom(next.map((b) => (changed.includes(b.id) && app.get(b.id)) || b)));
+  el._blocks = next;
+  blocksUndoRecord(el, true);
 }
 
 /** The block the cursor goes to: the first one the step brings back or changes, or the one above what it removes. */
@@ -5781,7 +5929,7 @@ function blocksUndoWire(el) {
 }
 
 // used by other files: Biome looks at one file at a time and would flag them as unused
-UI.blocksUndo = { blocksUndoNew, blocksUndoRecord, blocksUndoWire };
+UI.blocksUndo = { blocksUndoNew, blocksUndoOver, blocksUndoRecord, blocksUndoWire };
 
 // ---- src/kinds/blocks/view.js
 // BlockEditor, view blocks: a component of the app between the text blocks. The children Python sends are the
@@ -5838,7 +5986,8 @@ UI.blocksView = { blocksViewBuild, blocksViewSlot, blocksViewPark, blocksViewPla
 // ---- src/kinds/blocks/wire.js
 // BlockEditor, the change as it travels. Python holds a copy of the document (`el._base`, the last list it sent or
 // echoed). The page sends the ids in order (`null` when the sequence did not change) and, for each block, all of it when
-// it is new or only the fields that changed. Python merges and validates (`components/blocks/wire.py`); a typed letter is one small
+// it is new or only the fields that changed. `gone` names the blocks the page removed: one that is in neither list is new
+// in the app. Python merges and validates (`components/blocks/wire.py`); a typed letter is one small
 // event, not the whole document. An app with `on_blocks` gets the same event under that name.
 
 const blocksSameField = (key, a, b) =>
@@ -5855,7 +6004,7 @@ function blocksPatch(old, b) {
   return Object.keys(patch).length > 1 ? patch : null;
 }
 
-/** `{ order, blocks }` for `list` against what Python holds (`base`), or `null` when there is nothing to tell. */
+/** `{ order, blocks, gone }` for `list` against what Python holds (`base`), or `null` when there is nothing to tell. */
 function blocksDeltaOf(base, list) {
   const { ids, by } = base;
   const blocks = [];
@@ -5864,7 +6013,15 @@ function blocksDeltaOf(base, list) {
     if (patch) blocks.push(patch);
   }
   const same = list.length === ids.length && list.every((b, i) => b.id === ids[i]);
-  return blocks.length || !same ? { order: same ? null : list.map((b) => b.id), blocks } : null;
+  if (same) return blocks.length ? { order: null, blocks, gone: [] } : null;
+  const order = list.map((b) => b.id);
+  return { order, blocks, gone: blocksGone(ids, order) };
+}
+
+/** The ids of `ids` that are not in `order`. */
+function blocksGone(ids, order) {
+  const here = new Set(order);
+  return ids.filter((id) => !here.has(id));
 }
 
 const BLOCKS_ECHO_FREE_MAX = 8; // same as `ECHO_FREE_MAX` in components/blocks/blocks.py
@@ -5872,10 +6029,20 @@ const BLOCKS_ECHO_FREE_MAX = 8; // same as `ECHO_FREE_MAX` in components/blocks/
 /** Python takes a change of this size without sending the document back (typing in blocks that exist). */
 const blocksEchoFree = (data) => data.order === null && data.blocks.length <= BLOCKS_ECHO_FREE_MAX;
 
-/** The change to tell. Python took the fields in `el._ahead` (id -> their names) without an echo, so `el._base` is behind
- *  on them: they go again, or a text typed back to what the base has would look like no change. */
+/** The change to tell. The fields in `el._ahead` (id -> their names) went to Python and `el._base` is behind on them: they
+ *  go again, or a text typed back to what the base has would look like no change. The same goes for the order. */
 function blocksDeltaNow(el) {
-  const data = blocksDeltaOf(el._base, el._blocks) || { order: null, blocks: [] };
+  const data = blocksDeltaOf(el._base, el._blocks) || { order: null, blocks: [], gone: [] };
+  const orders = el._waiting.map((w) => w.data.order).filter(Boolean);
+  if (orders.length) {
+    const ids = el._blocks.map((b) => b.id);
+    if (data.order || JSON.stringify(ids) !== JSON.stringify(orders.at(-1)))
+      Object.assign(data, { order: ids, gone: blocksGone([...new Set([el._base.ids, ...orders].flat())], ids) });
+    // a block removed and put back by an undo before Python took the removal goes whole
+    const back = new Set(el._waiting.flatMap((w) => w.data.gone));
+    const rest = data.blocks.filter((p) => !back.has(p.id));
+    data.blocks = [...rest, ...el._blocks.filter((b) => back.has(b.id))];
+  }
   const patches = new Map(data.blocks.map((p) => [p.id, p]));
   for (const b of el._ahead.size ? el._blocks : []) {
     if (!el._ahead.has(b.id)) continue;
@@ -5886,24 +6053,49 @@ function blocksDeltaNow(el) {
   return data.order || data.blocks.length ? data : null;
 }
 
+/** Marks the fields of a change as told. */
+function blocksAhead(el, data) {
+  for (const { id, ...patch } of data.blocks) el._ahead.set(id, Object.keys(patch));
+}
+
 /** Sends the change to each handler the node has (`blocks` first: it must see the document as it was), in order.
  *  Returns whether Python will send the document back (the page then recognises the echo: `el._inflight`). */
 function blocksEmit(el) {
   const data = blocksDeltaNow(el);
   const names = ["blocks", "change"].filter((name) => el._node.on?.includes(name));
   if (!data || !names.length) return false;
+  const n = Math.random().toString(36).slice(2);
+  el._waiting.push({ n, data: structuredClone(data) }); // until Python says it took it (`blocksTook`)
+  if (el._waiting.length > BLOCKS_INFLIGHT_MAX) el._waiting.shift();
   const quiet = names.includes("change") && blocksEchoFree(data);
-  if (quiet) for (const { id: at, ...patch } of data.blocks) el._ahead.set(at, Object.keys(patch));
+  blocksAhead(el, data);
   const id = el._node.id;
   const run = async () => {
-    for (const name of names) await UI.emit(id, name, data);
+    for (const name of names) await UI.emitNow(id, name, { n, ...data });
   };
-  el._out = (el._out || Promise.resolve()).then(run).catch(() => {});
+  blocksQueue(el, run);
   return !quiet;
 }
 
+/** Runs `send` after what the editor sent before it. `el._out` is there only while something is on its way. */
+function blocksQueue(el, send) {
+  const out = (el._out || Promise.resolve())
+    .then(send)
+    .catch(() => {})
+    .then(() => {
+      if (el._out === out) el._out = null;
+    });
+  el._out = out;
+}
+
+/** Sends the text that waits for a pause in the typing (`UI.held`). */
+function blocksFlush(el) {
+  if (el._timer) blocksCommit(el, true);
+  return el._out;
+}
+
 // used by other files: Biome looks at one file at a time and would flag them as unused
-UI.blocksWire = { blocksBaseOf, blocksDeltaOf, blocksEmit };
+UI.blocksWire = { blocksBaseOf, blocksDeltaOf, blocksAhead, blocksEmit, blocksQueue, blocksFlush };
 
 // ---- src/kinds/blocks/blocks.js
 // BlockEditor: block text editor. Each block is a `contenteditable`; the text goes to Python and back as
@@ -5939,6 +6131,7 @@ UI.kind("block_editor", {
       _doms: new Map(),
       _hl: node.p.hl,
       _inflight: [],
+      _waiting: node.waiting || [],
       _ahead: new Map(),
       _sent: null,
       _leave: false,
@@ -5971,6 +6164,8 @@ UI.kind("block_editor", {
     if (!node.p.readonly) blocksMediaWire(el);
     blocksPasteWire(el);
     if (!node.p.readonly) blocksUndoWire(el);
+    el._flush = () => blocksFlush(el);
+    UI.held.add(el._flush);
     return el;
   },
   receive(el, name, data) {
@@ -5979,9 +6174,11 @@ UI.kind("block_editor", {
   },
   removed(el) {
     document.removeEventListener("selectionchange", el._onSel);
+    UI.held.delete(el._flush);
     if (el._timer) blocksCommit(el, true); // the last change is not lost when the node leaves
     el._node.p.blocks = el._blocks; // Python sends no echo for typing: a rebuild draws what the page holds
     el._node.undo = el._undo; // and it keeps the history
+    el._node.waiting = el._waiting;
   },
   update(el, prop, value) {
     if (prop === "pages" || prop === "mentions") {
@@ -6007,21 +6204,12 @@ UI.kind("block_editor", {
       for (const b of el._blocks) blocksHighlight(el, el._doms.get(b.id), b);
       return true;
     }
-    if (prop !== "blocks") return false;
-    const incoming = blocksFrom(value);
-    el._base = blocksBaseOf(incoming); // what Python holds now: the next change is told against it
-    const key = blocksKey(incoming);
-    const at = el._inflight.indexOf(key);
-    if (at < 0 || key === el._sent) el._ahead.clear(); // the base is up to date (an older echo leaves later typing out)
-    if (at >= 0)
-      el._inflight.splice(0, at + 1); // the echo of what the page sent: nothing to repaint
-    else if (key !== blocksKey(el._blocks)) {
-      el._inflight = [];
-      el._sent = null;
-      el._blocks = blocksFrom(value);
-      el._undo = blocksUndoNew(el);
-      blocksSync(el);
+    if (prop === "took") {
+      blocksTook(el, value);
+      return true;
     }
+    if (prop !== "blocks") return false;
+    blocksAdopt(el, value);
     return true;
   },
 });
@@ -13617,6 +13805,13 @@ function _formGroup(node, control) {
 
 // ---------------------------------------------------------------- textarea, number, checkbox
 
+/** `auto_grow`: as tall as its text. A field that is not on screen has no height to read and keeps its `rows`. */
+function textareaGrow(ta) {
+  if (!ta.classList.contains("auto-grow")) return; // the user drags the corner of this one
+  ta.style.height = "auto";
+  ta.style.height = ta.scrollHeight ? `${ta.scrollHeight}px` : "";
+}
+
 UI.kind("textarea", {
   leaf: true,
   create(node) {
@@ -13627,19 +13822,14 @@ UI.kind("textarea", {
     ta.placeholder = p.placeholder || "";
     ta.disabled = !!p.disabled;
     const wrap = formBox(node, ta, "ui-textarea-box");
-    const grow = () => {
-      if (!node.p.auto_grow) return;
-      ta.style.height = "auto";
-      ta.style.height = `${ta.scrollHeight}px`;
-    };
     if (p.auto_grow) {
       ta.classList.add("auto-grow");
-      queueMicrotask(grow);
+      queueMicrotask(() => textareaGrow(ta));
     }
     const out = typing(ta, node, (v) => UI.emit(wrap._node.id, "change", v));
     ta._typing = out;
     ta.addEventListener("input", () => {
-      grow();
+      textareaGrow(ta);
       out.schedule();
     });
     return wrap;
@@ -13650,7 +13840,10 @@ UI.kind("textarea", {
       if (ta._typing.pending()) return true; // typing: the patch is of an old value
       const text = value ?? "";
       if (ta._typing.isEcho(text)) return true;
-      if (ta.value !== text && text !== ta._sent) ta.value = text;
+      if (ta.value !== text && text !== ta._sent) {
+        ta.value = text;
+        textareaGrow(ta);
+      }
       ta._sent = undefined;
     } else if (prop === "placeholder") ta.placeholder = value || "";
     else if (prop === "rows") ta.rows = value || 3;
@@ -13659,10 +13852,7 @@ UI.kind("textarea", {
     else if (prop === "auto_grow") {
       ta.classList.toggle("auto-grow", !!value);
       ta.style.height = "";
-      if (value) {
-        ta.style.height = "auto";
-        ta.style.height = `${ta.scrollHeight}px`;
-      }
+      textareaGrow(ta);
     } else if (prop === "error" || prop === "description" || prop === "description_html") UI.fieldHelp(el, node.p);
     else return false;
     return true;
@@ -13859,12 +14049,13 @@ function typing(control, node, send) {
   let timer = null;
   const echoes = [];
   const flush = () => {
-    if (timer === null) return;
+    if (timer === null) return undefined;
     clearTimeout(timer);
     timer = null;
+    UI.held.delete(flush);
     echoes.push(control.value);
     if (echoes.length > ECHO_MAX) echoes.shift();
-    send(control.value);
+    return send(control.value);
   };
   // Python returns each sent value; an echo arriving after the user typed more must not roll the field back
   const isEcho = (value) => {
@@ -13877,6 +14068,7 @@ function typing(control, node, send) {
     clearTimeout(timer);
     control._sent = control.value; // Python only returns the value if it differs: the cursor does not jump
     timer = setTimeout(flush, node.p.debounce || 0);
+    UI.held.add(flush);
   };
   control.addEventListener("blur", flush);
   return { schedule, flush, isEcho, forget: () => echoes.splice(0), pending: () => timer !== null };
@@ -24072,7 +24264,10 @@ function wbKeydown(el, ev) {
   if (k === "]" || k === "[") return UI.wb.arrange(el, k === "]" ? "forward" : "backward");
   if (k === "Delete" || k === "Backspace") return wbDelete(el);
   if (k === "Escape") return el._tool === "select" ? wbSelect(el, new Set()) : wbSetTool(el, "select");
-  if (k === "Enter" && el._sel.size === 1 && !ev.target.closest("button")) return wbEditStart(el, [...el._sel][0]);
+  if (k === "Enter" && el._sel.size === 1 && !ev.target.closest("button")) {
+    ev.preventDefault(); // the same press would write a line break over the text, which opens selected
+    return wbEditStart(el, [...el._sel][0]);
+  }
   if (UI.wb.keys[k.toLowerCase()]) wbSetTool(el, UI.wb.keys[k.toLowerCase()]);
 }
 
@@ -25417,16 +25612,11 @@ UI.kind("whiteboard", {
     ta.maxLength = WB_MAX_TEXT;
     ta.setAttribute("aria-label", UI.t("whiteboard.shape_text"));
     el._ta = ta;
-    el.append(
-      wbSvg(el, p.label),
-      UI.wb.embedLayer(el),
-      wbToolbar(el, icons),
-      wbColors(el, icons),
-      wbZoomBar(el, icons),
-      UI.wb.arrangeBar(el, icons),
-      el._layers,
-      ta,
-    );
+    const foot = UI.h("div", "ui-wb-foot");
+    foot.append(wbZoomBar(el, icons), UI.wb.arrangeBar(el, icons));
+    const bars = UI.h("div", "ui-wb-bars");
+    bars.append(wbToolbar(el, icons), wbColors(el, icons), foot);
+    el.append(wbSvg(el, p.label), UI.wb.embedLayer(el), bars, el._layers, ta);
     wbListen(el);
     el.classList.toggle("ui-wb-readonly", !!p.readonly);
     wbSetTool(el, p.tool || "select");

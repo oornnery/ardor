@@ -77,3 +77,16 @@ def test_a_refused_change_leaves_the_document_and_sends_nothing():
     t = Tester(App(Doc(), view))
     sent(t, {"order": None, "blocks": [{"id": "nope", "text": "x"}]})
     assert t.state.doc[0].text == "line 0"
+
+
+def test_a_document_of_the_app_says_which_change_of_the_page_it_counts():
+    t = Tester(App(Doc(), view))
+    assert not any(
+        p[2] in ("took", "blocks")
+        for p in sent(t, {"n": "c1", "order": None, "blocks": [{"id": "b5", "text": "typed"}]})
+    )
+    t = Tester(App(Doc(upper=True), view))
+    patches = sent(t, {"n": "c2", "order": None, "blocks": [{"id": "b5", "text": "typed more"}]})
+    names = [p[2] for p in patches if p[0] == "set"]
+    assert names.index("took") < names.index("blocks")
+    assert next(p[3] for p in patches if p[2] == "took") == "c2"

@@ -156,3 +156,39 @@ def test_a_paste_in_a_read_only_editor_changes_nothing():
 
 def test_a_spreadsheet_range_fills_the_cells_of_a_table():
     run("paste-cells")
+
+
+def test_an_app_that_changes_the_document_keeps_what_is_being_typed():
+    run("app-change-while-typing")
+
+
+def test_a_change_the_app_did_not_keep_is_not_sent_again():
+    run("app-refuses-typing")
+
+
+def test_a_button_in_the_document_and_a_shortcut_run_after_the_text_typed_before_them():
+    run("typing-before-events")
+
+
+def test_a_block_the_app_removes_stays_out_and_the_text_typed_in_the_others_stays():
+    run("app-removes-while-typing")
+
+
+def test_a_block_the_app_adds_stays_with_the_ones_made_at_that_moment():
+    run("app-adds-while-writing")
+
+
+def test_the_undo_history_survives_a_document_of_the_app():
+    run("undo-after-app-change")
+
+
+def test_text_typed_in_a_synced_copy_stays_when_the_app_changes_the_source():
+    run("source-change-while-typing")
+
+
+def test_a_move_and_a_removal_taken_back_stay_when_the_app_changes_the_document():
+    run("app-changes-while-moving")
+
+
+def test_the_page_and_python_merge_a_change_in_the_same_way():
+    run("merge-agrees")

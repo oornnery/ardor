@@ -7,12 +7,14 @@ Used by tests/blocks/test_native.py (`uv run pytest -m native`). Each scenario r
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import sys
 import time
 import traceback
 from collections.abc import Callable
+from dataclasses import replace
 from typing import Any
 
 from native_driver import Page
@@ -33,6 +35,8 @@ from ardor import (
     block_goto,
     blocks_to_markdown,
 )
+from ardor.components.blocks.model import clean_blocks
+from ardor.components.blocks.wire import merge
 from ardor.transport.native import NativeTransport, run_native
 
 DOC = (
@@ -1073,6 +1077,303 @@ def rebuild_keeps_typed_text(page: Page) -> dict[str, Any]:
     return {}
 
 
+class Race(State):
+    """An app that changes the document on its own while the user types in block `a`."""
+
+    doc: tuple[Block, ...] = (
+        Block("a", "paragraph", "one"),
+        Block("b", "paragraph", "two"),
+        Block("c", "paragraph", "three"),
+        Block("v", "view"),
+    )
+    strict: bool = False
+    log: tuple[str, ...] = ()
+
+    def got(self, blocks: tuple[Block, ...]) -> None:
+        self.log = (*self.log, "change")
+        if not self.strict:
+            self.doc = blocks
+
+    def rule(self) -> None:
+        self.doc = tuple(replace(b, text=b.text + "!") if b.id == "b" else b for b in self.doc)
+
+    def slow(self) -> None:
+        time.sleep(1.2)
+        self.rule()
+
+    def add(self) -> None:
+        time.sleep(1.2)
+        self.doc = (Block("new", "paragraph", "from the app"), *self.doc)
+
+    def drop(self) -> None:
+        time.sleep(1.2)
+        self.doc = tuple(b for b in self.doc if b.id != "b")
+
+    def heading(self) -> None:
+        self.doc = tuple(replace(b, type="h1") if b.id == "a" else b for b in self.doc)
+
+    def lock(self) -> None:
+        self.strict = True
+
+    def seen(self) -> None:
+        self.log = (*self.log, f"seen {self.doc[0].text}")
+
+
+def race_view(s: Race):
+    for name in ("rule", "slow", "add", "drop", "heading", "lock"):
+        yield Button(name, on_click=getattr(Race, name), key=name)
+    yield BlockEditor(s.doc, Button("Act", on_click=Race.seen, key="v"), on_change=Race.got, key="ed")
+    yield Text("|".join(b.text for b in s.doc), key="py")
+    yield Text(",".join(s.log), key="log")
+
+
+def race_app() -> App[Any]:
+    return App(Race(), race_view, keys={"ctrl+s": Race.seen})
+
+
+RACE = """
+window.put = (id, text) => { const t = txt(id); t.focus(); t.textContent = text;
+  getSelection().collapse(t.firstChild, text.length); t.dispatchEvent(new Event('input', {bubbles: true})); };
+window.press = (name) => document.querySelector(`[data-key=${name}]`).click();
+window.py = () => document.querySelector('[data-key=py]').textContent;
+window.enter = (id, text) => { txt(id).focus(); blocksPlace(txt(id), txt(id).textContent.length); key(txt(id), 'Enter');
+  if (text) put(document.activeElement.closest('.ui-block').dataset.id, text); };
+window.back = () => { key(document.activeElement, 'z', {ctrlKey: true}); };
+window.shown = () => [...document.querySelectorAll('.ui-block-text')].map((t) => t.textContent).join('|');
+window.log = () => document.querySelector('[data-key=log]').textContent;
+true
+"""
+
+
+def settles(page: Page, text: str) -> None:
+    """The page and Python come to show the same, and stay so."""
+    with contextlib.suppress(AssertionError):  # the assert below shows both sides
+        page.until(f"py() === {json.dumps(text + '|')} && shown() === {json.dumps(text)}", timeout=6)
+    time.sleep(0.5)  # nothing arrives later that takes it back
+    shown = page.js("[shown(), py()]")
+    assert shown == [text, text + "|"], shown
+
+
+def app_removes_while_typing(page: Page) -> dict[str, Any]:
+    """A block the app removes stays out, and what was typed in the others at that moment stays in."""
+    page.js(HELPERS)
+    page.js(RACE)
+    page.js("put('b', 'bee'); true")
+    settles(page, "one|bee|three")
+    page.js("press('drop'); put('c', 'sea'); true")
+    settles(page, "one|sea")
+    page.js("enter('c', 'new line'); true")
+    settles(page, "one|sea|new line")
+    return {}
+
+
+def app_adds_while_writing(page: Page) -> dict[str, Any]:
+    """A block the app adds stays, with a block made, or made and undone, at that moment."""
+    page.js(HELPERS)
+    page.js(RACE)
+    page.js("press('add'); enter('c', 'next line'); true")
+    settles(page, "from the app|one|two|three|next line")
+    page.js("press('slow'); enter('a', ''); true")  # undone before Python took it
+    time.sleep(0.2)
+    page.js("back(); true")
+    settles(page, "from the app|one|two!|three|next line")
+    page.js("press('drop'); enter('a', 'here'); true")
+    settles(page, "from the app|one|here|three|next line")
+    return {}
+
+
+def app_changes_while_moving(page: Page) -> dict[str, Any]:
+    """A move, and a removal taken back, made while the app is busy stay after its documents and the next edit."""
+    page.js(HELPERS)
+    page.js(RACE)
+    page.js("press('slow'); press('slow'); txt('c').focus(); key(txt('c'), 'ArrowUp', {altKey: true}); true")
+    assert page.js("shown()") == "one|three|two"
+    page.until("shown().includes('two!')")
+    assert page.js("shown()") == "one|three|two!"
+    page.js("put('a', 'ONE'); true")
+    settles(page, "ONE|three|two!!")
+    page.js("press('slow'); pick('c'); key(ed(), 'Delete'); true")
+    time.sleep(0.2)
+    page.js("back(); true")
+    settles(page, "ONE|three|two!!!")
+    return {}
+
+
+# `count` random cases of a document, the change of the user and the document of the app, both made from the same one
+MERGES = """((count) => {
+  let seed = 7;
+  const upTo = (n) => { seed = (seed * 48271) % 2147483647; return seed % (n + 1); };
+  const pick = (list) => list[upTo(list.length - 1)];
+  const types = ['paragraph', 'todo', 'code', 'toggle', 'divider', 'columns'];
+  const block = (id) => blocksFrom([{id, type: 'paragraph', text: `new ${id}`}])[0];
+  const edits = (side) => ({
+    text: (out, b, n) => { b.text = `${side} ${n}`; },
+    type: (out, b) => { b.type = pick(types); },
+    put: (out, b) => { b.parent = pick(out).id; b.col = upTo(1); },
+    remove: (out, b) => { out.splice(out.indexOf(b), 1); },
+    move: (out, b) => { out.splice(out.indexOf(b), 1); out.splice(upTo(out.length), 0, b); },
+    add: (out, b, n) => { out.splice(upTo(out.length), 0, block(`${side}${n}`)); },
+  });
+  const edited = (doc, side, times) => {
+    const out = blocksFrom(doc);
+    for (let n = 0; n < times; n++) {
+      const kind = out.length ? pick(['text', 'type', 'put', 'remove', 'move', 'add']) : 'add';
+      edits(side)[kind](out, pick(out), n);
+    }
+    const boxes = new Map(out.filter((b) => ['toggle', 'columns'].includes(b.type)).map((b) => [b.id, b.type]));
+    for (const b of out) {
+      if (boxes.has(b.id) || !boxes.has(b.parent)) b.parent = '';
+      if (boxes.get(b.parent) !== 'columns') b.col = 0;
+      b.checked = b.type === 'todo';
+      if (['divider', 'columns'].includes(b.type)) b.text = '';
+    }
+    return out;
+  };
+  return Array.from({length: count}, () => {
+    const base = edited(['a', 'b', 'c', 'd', 'e', 'f'].map(block), 'z', upTo(6));
+    const app = edited(base, 'x', upTo(5));
+    const change = blocksDeltaOf(blocksBaseOf(base), edited(base, 'p', 1 + upTo(4)));
+    return change && [app, change, blocksOver(blocksFrom(app), [change])];
+  }).filter(Boolean);
+})(600)"""
+
+
+def merge_agrees(page: Page) -> dict[str, Any]:
+    """The page and Python reach the same document from a change of the user over one of the app."""
+    page.until("typeof blocksOver === 'function'")
+    cases = page.js(MERGES)
+    for app, change, shown in cases:
+        assert merge(clean_blocks(app), change) == clean_blocks(shown), (app, change)
+    assert len(cases) > 500
+    return {"cases": len(cases)}
+
+
+def undo_after_app_change(page: Page) -> dict[str, Any]:
+    """The steps from before a document of the app stay, when it came while the user wrote; not on what it changed."""
+    page.js(HELPERS)
+    page.js(RACE)
+    page.js("put('a', 'typed'); true")
+    settles(page, "typed|two|three")
+    page.js("put('b', 'too'); true")
+    settles(page, "typed|too|three")
+    page.js("enter('a', 'line'); true")
+    settles(page, "typed|line|too|three")
+    page.js("put('c', 'sea'); press('rule'); true")  # still held back
+    settles(page, "typed|line|too!|sea")
+    time.sleep(0.5)  # past the pause that makes two edits one step
+    page.js("press('slow'); put('c', 'seas'); true")  # sent and not taken
+    settles(page, "typed|line|too!!|seas")
+    for step in ("typed|line|too!!|sea", "typed|line|too!!|three", "typed||too!!|three", "typed|too!!|three"):
+        page.js("back(); true")
+        settles(page, step)
+    page.js("back(); true")
+    settles(page, "one|too!!|three")  # the text of `b` is the app's: that step is gone
+    page.js("back(); true")
+    settles(page, "one|too!!|three")
+    page.js("key(document.activeElement, 'y', {ctrlKey: true}); true")
+    settles(page, "typed|too!!|three")
+    return {}
+
+
+def app_change_while_typing(page: Page) -> dict[str, Any]:
+    """The app changes the document: what was typed and not yet sent, or sent and not taken, stays, with the cursor."""
+    page.js(HELPERS)
+    page.js(RACE)
+
+    page.js("put('a', 'typed'); press('rule'); true")  # still held back by the pause in the typing
+    settles(page, "typed|two!|three")
+    assert page.js("document.activeElement === txt('a') && blocksCaret(txt('a'))") == 5
+    page.js("press('slow'); put('a', 'typed more'); true")  # sent while the handler of the app runs
+    time.sleep(0.6)
+    assert page.js("!ed()._timer && ed()._waiting.length === 1 && !shown().includes('!!')")
+    page.js("put('c', 'and here'); true")
+    settles(page, "typed more|two!!|and here")
+    page.js("put('a', 'typed'); true")  # back to what the document of the app had
+    settles(page, "typed|two!!|and here")
+    page.js("press('heading'); put('a', 'title'); true")
+    settles(page, "title|two!!|and here")
+    assert page.js("!!document.querySelector('[data-id=a] .ui-block-text').closest('.ui-block.h1, [data-type=h1]')")
+    page.js(
+        "press('slow'); getSelection().collapse(txt('c').firstChild, 8); key(txt('c'), 'Enter'); true"
+    )  # a new block on its way, and text typed in it
+    page.js("put(document.activeElement.closest('.ui-block').dataset.id, 'next line'); true")
+    settles(page, "title|two!!!|and here|next line")
+    page.js("press('add'); put('b', 'middle'); true")
+    time.sleep(0.6)
+    page.js("put('c', 'the end'); true")
+    settles(page, "from the app|title|middle|the end|next line")
+    return {}
+
+
+class Shared(State):
+    """A document with a copy of a block that lives in another one, which the app changes on its own."""
+
+    doc: tuple[Block, ...] = (Block("a"), Block("b"), Block("c"), Block("s", "synced", ref="far"))
+    far: tuple[Block, ...] = (Block("far", "toggle", "box", open=True), Block("k", "paragraph", "kid", parent="far"))
+
+    def got(self, blocks: tuple[Block, ...]) -> None:
+        self.doc = blocks
+
+    def source(self, source_id: str, changes: list[BlockChange]) -> None:
+        new = {c.id: c.block for c in changes}
+        self.far = tuple(new.get(b.id) or b for b in self.far)
+
+    def rule(self) -> None:
+        self.far = (replace(self.far[0], text=self.far[0].text + "!"), *self.far[1:])
+
+
+def shared_view(s: Shared):
+    yield Button("rule", on_click=Shared.rule, key="rule")
+    yield BlockEditor(s.doc, on_change=Shared.got, sources={"far": s.far}, on_source=Shared.source, key="ed")
+    yield Text("|".join(b.text for b in s.far), key="far")
+
+
+def shared_app() -> App[Any]:
+    return App(Shared(), shared_view)
+
+
+def source_change_while_typing(page: Page) -> dict[str, Any]:
+    """Text typed in a synced copy and not yet sent stays when the app changes another block of its source."""
+    page.js(HELPERS)
+    page.js("""window.kid = () => document.querySelector('.ui-blocks-sub [data-id=k] .ui-block-text');
+      window.far = () => document.querySelector('[data-key=far]').textContent;
+      window.type = (text) => { kid().focus(); kid().textContent = text;
+        kid().dispatchEvent(new Event('input', {bubbles: true})); }; true""")
+    page.until("kid()")
+    page.js("type('typed'); true")
+    time.sleep(0.05)
+    page.js("window.held = !!ed()._timer; document.querySelector('[data-key=rule]').click(); true")
+    assert page.js("held")
+    page.until("far() === 'box!|typed' && kid().textContent === 'typed'")
+    time.sleep(0.5)
+    assert page.js("[far(), kid().textContent]") == ["box!|typed", "typed"]
+    return {}
+
+
+def app_refuses_typing(page: Page) -> dict[str, Any]:
+    """A change Python took and the app did not keep is not sent again by the next document of the app."""
+    page.js(HELPERS)
+    page.js(RACE)
+    page.js("press('lock'); put('a', 'refused'); true")
+    page.until("shown() === 'one|two|three'", timeout=5)
+    page.js("press('rule'); true")
+    page.until("shown() === 'one|two!|three'", timeout=5)
+    time.sleep(1)
+    assert page.js("log()") == "change"
+    return {}
+
+
+def typing_before_events(page: Page) -> dict[str, Any]:
+    """A button inside the document and a shortcut of the app run after the text typed just before them."""
+    page.js(HELPERS)
+    page.js(RACE)
+    page.js("put('a', 'first'); press('v'); true")
+    page.until("log() === 'change,seen first'", timeout=5)
+    page.js("put('a', 'second'); key(txt('a'), 's', {ctrlKey: true}); true")
+    page.until("log() === 'change,seen first,change,seen second'", timeout=5)
+    return {}
+
+
 def app_slash_entry(page: Page) -> dict[str, Any]:
     """The app's own entry sits after the block types in the "/" list; picking it clears the search and tells Python,
     which by then holds the clean text."""
@@ -1120,10 +1421,10 @@ def page_list_hides_ids(page: Page) -> dict[str, Any]:
 def typing_in_a_big_document(page: Page) -> dict[str, Any]:
     """One letter in a 2,000 block document is one small event, and Python has it a moment later."""
     page.js(HELPERS)
-    page.js("""window.__sent = []; const emit = UI.emit;
-      UI.emit = (id, name, data) => {
+    page.js("""window.__sent = []; const event = UI.transport.event;
+      UI.transport.event = (id, name, data) => {
         __sent.push([name, JSON.stringify(data).length]);
-        return emit(id, name, data);
+        return event(id, name, data);
       }; true""")
     page.js("""const t = txt('b1000'); t.focus(); t.textContent = 'line number 1000 with some words!';
       window.__t0 = performance.now(); t.dispatchEvent(new Event('input', {bubbles: true})); true""")
@@ -1396,6 +1697,15 @@ SCENARIOS: dict[str, Callable[[Page], dict[str, Any]]] = {
     "embedded-view": embedded_view,
     "undo": undo_and_redo,
     "undo-view": undo_a_view,
+    "app-change-while-typing": app_change_while_typing,
+    "app-refuses-typing": app_refuses_typing,
+    "app-removes-while-typing": app_removes_while_typing,
+    "app-adds-while-writing": app_adds_while_writing,
+    "undo-after-app-change": undo_after_app_change,
+    "app-changes-while-moving": app_changes_while_moving,
+    "merge-agrees": merge_agrees,
+    "source-change-while-typing": source_change_while_typing,
+    "typing-before-events": typing_before_events,
 }
 
 
@@ -1434,6 +1744,15 @@ def run_scenario(name: str) -> dict[str, Any]:
         "paste-readonly": readonly_app,
         "paste-cells": copies_app,
         "rebuild-keeps-typed-text": embed_app,
+        "app-change-while-typing": race_app,
+        "app-refuses-typing": race_app,
+        "app-removes-while-typing": race_app,
+        "app-adds-while-writing": race_app,
+        "undo-after-app-change": race_app,
+        "app-changes-while-moving": race_app,
+        "merge-agrees": race_app,
+        "source-change-while-typing": shared_app,
+        "typing-before-events": race_app,
     }
     run_native(apps.get(name, app)(), driver=drive, headless=not os.environ.get("ARDOR_SHOW"))
     return result

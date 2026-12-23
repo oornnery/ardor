@@ -229,7 +229,7 @@ function blocksRetype(el, b, type, text = b.text) {
   if (more.length && blocksFull(el, more.length)) return;
   if (BLOCKS_CONTAINERS.includes(b.type) && type !== b.type) blocksPromote(el, b);
   b.type = type;
-  b.text = ["divider", "table", "columns", "file", "pdf", "bookmark"].includes(type) ? "" : text;
+  b.text = BLOCKS_TEXTLESS.includes(type) ? "" : text;
   if (!BLOCK_LISTS.includes(type)) b.indent = 0;
   for (const [field, owner] of Object.entries(BLOCKS_OWN))
     if (!owner.includes(type)) b[field] = structuredClone(BLOCKS_DEFAULT[field]);

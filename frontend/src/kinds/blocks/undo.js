@@ -1,6 +1,7 @@
 // BlockEditor, history. The browser's own undo knows nothing of blocks, so the editor keeps its steps: every change ends
 // in `blocksCommit`, which compares the document with the last one seen and stores the blocks before and after. Typing in
-// one block within a pause is one step; opening a toggle is none. A change that comes from the app empties the history.
+// one block within a pause is one step; opening a toggle is none. A document from the app takes out the steps
+// on what it changed (`blocksUndoOver`).
 // `clip` has the addresses of the last copy or cut: a cut block has left the document but may come back by a paste.
 
 const BLOCKS_UNDO_MAX = 200; // steps kept
@@ -42,6 +43,32 @@ function blocksUndoRecord(el, typed = false) {
   }
   u.past.push(step);
   if (u.past.length > BLOCKS_UNDO_MAX) u.past.shift();
+}
+
+/** The document of the app (`theirs`) with what the user wrote over it (`next`) takes the place of the one on the page. The
+ *  steps on blocks the app left alone stay; so do the ones that add, remove or move blocks, if the app did none of it. */
+function blocksUndoOver(el, theirs, next) {
+  const u = el._undo;
+  const { order, blocks, gone } = blocksDeltaOf(blocksBaseOf(el._blocks), next);
+  const changed = [...blocks.map((b) => b.id), ...gone];
+  const keep = (steps) => {
+    const out = new Set(changed); // a step dropped takes along the older ones of its blocks
+    let moved = !!order;
+    const stays = (step) => {
+      const ids = [...step.pairs.keys()];
+      if (!(step.order && moved) && !ids.some((id) => out.has(id))) return true;
+      for (const id of ids) out.add(id);
+      moved ||= !!step.order;
+      return false;
+    };
+    return steps.reverse().filter(stays).reverse();
+  };
+  u.past = keep(u.past);
+  u.next = keep(u.next);
+  const app = new Map(theirs.map((b) => [b.id, b]));
+  u.seen = blocksBaseOf(blocksFrom(next.map((b) => (changed.includes(b.id) && app.get(b.id)) || b)));
+  el._blocks = next;
+  blocksUndoRecord(el, true);
 }
 
 /** The block the cursor goes to: the first one the step brings back or changes, or the one above what it removes. */
@@ -132,4 +159,4 @@ function blocksUndoWire(el) {
 }
 
 // used by other files: Biome looks at one file at a time and would flag them as unused
-UI.blocksUndo = { blocksUndoNew, blocksUndoRecord, blocksUndoWire };
+UI.blocksUndo = { blocksUndoNew, blocksUndoOver, blocksUndoRecord, blocksUndoWire };

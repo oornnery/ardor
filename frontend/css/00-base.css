@@ -119,6 +119,7 @@
     *::after {
       animation-duration: 0.01ms !important;
       transition-duration: 0.01ms !important;
+      transition-property: none; /* the initial `all` would delay any size read right after it is set */
     }
     ::backdrop {
       animation-duration: 0.01ms !important;

@@ -1,8 +1,7 @@
 @layer components {
   /* Whiteboard: the arrange bar and the layers panel */
   .ui-wb-arrange {
-    right: 0.75rem;
-    bottom: 0.75rem;
+    margin-left: auto;
   }
   .ui-wb-layers {
     position: absolute;

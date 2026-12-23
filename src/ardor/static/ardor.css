@@ -120,6 +120,7 @@
     *::after {
       animation-duration: 0.01ms !important;
       transition-duration: 0.01ms !important;
+      transition-property: none; /* the initial `all` would delay any size read right after it is set */
     }
     ::backdrop {
       animation-duration: 0.01ms !important;
@@ -11287,8 +11288,7 @@
 @layer components {
   /* Whiteboard: the arrange bar and the layers panel */
   .ui-wb-arrange {
-    right: 0.75rem;
-    bottom: 0.75rem;
+    margin-left: auto;
   }
   .ui-wb-layers {
     position: absolute;
@@ -11533,10 +11533,26 @@
     pointer-events: none;
   }
 
-  /* floating bars */
-  .ui-wb-bar {
+  /* floating bars: one column over the board, so they give way to each other; a click between them reaches the board */
+  .ui-wb-bars {
     position: absolute;
+    inset: 0.75rem;
     display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    pointer-events: none;
+  }
+  .ui-wb-foot {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-top: auto;
+  }
+  .ui-wb-bar {
+    display: flex;
+    flex: none;
+    pointer-events: auto;
     align-items: center;
     gap: 2px;
     padding: 4px;
@@ -11547,20 +11563,16 @@
     box-shadow: var(--shadow-md);
   }
   .ui-wb-tools {
-    top: 0.75rem;
-    left: 50%;
-    max-width: calc(100% - 1.5rem);
-    transform: translateX(-50%);
+    align-self: center;
+    max-width: 100%;
     overflow-x: auto;
   }
   .ui-wb-colors {
-    top: 4rem;
-    left: 0.75rem;
+    flex: 0 1 auto;
     flex-direction: column;
-  }
-  .ui-wb-zoom {
-    bottom: 0.75rem;
-    left: 0.75rem;
+    align-self: flex-start;
+    min-height: 0;
+    overflow-y: auto;
   }
   .ui-wb-readonly :is(.ui-wb-tools, .ui-wb-colors, .ui-wb-arrange) {
     display: none;

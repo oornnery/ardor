@@ -80,7 +80,8 @@ UI.dialog = ({
   const footer = UI.h("div", "ui-dialog-footer");
   if (kind !== "alert") {
     const cancel = UI.h("button", "ui-button outline md", no);
-    cancel.value = "no";
+    cancel.type = "button"; // Enter in the field presses the first submit button of the form: that is OK
+    cancel.addEventListener("click", () => dlg.close("no"));
     footer.append(cancel);
   }
   const ok = UI.h("button", `ui-button ${destructive ? "destructive" : "primary"} md`, yes);
