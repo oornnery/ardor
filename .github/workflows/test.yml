@@ -1,0 +1,67 @@
+name: test
+on:
+  push:
+    branches: [master, dev]
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        python: ["3.14", "3.15"]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: ${{ matrix.python }}
+      - run: uv sync --locked
+      - run: uv run task test -q
+
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - name: Qt WebEngine libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb libegl1 libgl1 libxkbcommon0 libxkbcommon-x11-0 libnss3 libxcomposite1 \
+            libxdamage1 libxrandr2 libxtst6 libxkbfile1 libasound2t64 libdbus-1-3 libfontconfig1 libxcb-cursor0
+      - run: uv sync --locked
+      - run: xvfb-run -a uv run task native -q
+
+  # WebView2: reports, does not block.
+  native-windows:
+    runs-on: windows-latest
+    continue-on-error: true
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: uv sync --locked
+      - name: Open the window, wait and close
+        run: uv run python examples/counter.py --smoke 5
+        timeout-minutes: 3
+      - name: Native suite
+        run: uv run task native -q
+        timeout-minutes: 15
+      - name: Screenshot without showing the window
+        run: uv run python examples/dashboard.py --screenshot shot-windows.png --size 1100x720
+        timeout-minutes: 3
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: shot-windows
+          path: shot-windows.png
+          if-no-files-found: warn
