@@ -293,6 +293,12 @@ class App[S: State]:
         session = self._session
         return session.post(handler, value, key) if session is not None else False
 
+    @property
+    def tray_on(self) -> bool:
+        """Is the tray icon there? `False` before `run()` and where nothing can show one (`--web`, macOS, a desktop
+        without a tray): keep the window in reach then."""
+        return self._session is not None and bool(self._session.tray_on)
+
     def run(
         self,
         *,

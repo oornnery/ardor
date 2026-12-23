@@ -100,6 +100,12 @@ class Calls:
                 raise LookupError(
                     f"{getattr(fn, '__qualname__', fn)}: this {type(instance).__name__} is no longer in the state"
                 )
+        elif hasattr(fn, "__func__") and not isinstance(instance, type):
+            name = getattr(fn, "__name__", "method")
+            raise TypeError(
+                f"{type(instance).__name__}.{name}: a handler is a State method or a function of the state, not a "
+                f"method of another object; wrap it: lambda s: obj.{name}()"
+            )
         else:
             owner = _owner(fn)
             if owner is None or isinstance(draft, owner):

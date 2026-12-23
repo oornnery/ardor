@@ -2,6 +2,21 @@
 
 Versions are tagged in git. Up to 0.0.4 the package was called `leve` (a provisional name).
 
+## 0.0.51 (unreleased)
+
+Added:
+
+- `App.tray_on`: whether the tray icon is there.
+
+Fixed:
+
+- Linux: the buttons and the click of a notification reach their handlers. The object that receives them was made in the
+  worker's thread, which delivers no signals.
+- Linux: a notification with `stay=True` leaves the screen when the app quits, and the tick of a `MenuCheck` in the tray
+  follows the state when the handler refuses the change.
+- A method of an object that is not a `State` raises a clear error as a handler, instead of running with the state as its
+  `self`.
+
 ## 0.0.50 (2026-12-23)
 
 Added:
