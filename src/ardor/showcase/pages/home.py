@@ -9,7 +9,7 @@ from ..registry import DOCS, GROUPS, ordered
 from ..state import Showcase
 
 INSTALL = """uv sync --extra qt
-uvx --from "pyardor[qt]" ardor-demo"""
+uvx --from "pyardor[qt]" demo"""
 HELLO = """from ardor import App, Button, Column, State, Text
 
 

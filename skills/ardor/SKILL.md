@@ -6,7 +6,7 @@ description: Build a desktop app in Python with ardor (PyPI `pyardor`), the UI l
 Install `pyardor[qt]` (Linux) or `pyardor`; the import is `ardor`. Python 3.14+.
 Everything comes from `from ardor import ...`. Exact signatures: the docstring
 (`uv run python -c "import ardor; help(ardor.DataView)"`) or the showcase page
-(`uv run ardor-demo`, Code tab). Do not guess a prop: read it.
+(`uv run demo`, Code tab). Do not guess a prop: read it.
 
 ## The model
 

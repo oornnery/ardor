@@ -21,7 +21,7 @@ Every example takes `--web` (browser), `--dev` (reload on save) and `--screensho
 | [admin/](admin/__init__.py)               | Aurora, a store admin: five pages, table, charts, forms and overlays         | `uv run python -m examples.admin`           |
 | [projects/](projects/__init__.py)         | Pillar, a project manager: board, team, review and attachments               | `uv run python -m examples.projects`        |
 
-The showcase (`uv run ardor-demo`) lives in `src/ardor/showcase`.
+The showcase (`uv run demo`) lives in `src/ardor/showcase`.
 
 ## A single file
 

@@ -4,8 +4,15 @@ Versions are tagged in git. Up to 0.0.4 the package was called `leve` (a provisi
 
 ## 0.0.47 (2026-12-23)
 
+Changed:
+
+- The showcase command is now `demo`: `uvx --from "pyardor[qt]" demo`. On upgrade, replace `ardor-demo` with `demo`.
+
 Fixed:
 
+- `Table` and `TreeTable`: a text longer than its column ends in "…" and shows whole when pointed at. With columns
+  wider than the table, the row lines and the hover go as far as the columns do.
+- `TreeTable`: the header follows the columns when scrolled sideways.
 - `AppShell`: with a dock or an inspector after the panel, the menu bar, title bar and status bar reach the edge of
   the window. Without a `Sidebar`, that column stays after the panel.
 
