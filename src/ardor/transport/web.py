@@ -25,7 +25,8 @@ import tempfile
 import threading
 import time
 import webbrowser
-from collections.abc import Callable
+from collections.abc import Callable, Generator
+from contextlib import contextmanager
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -150,7 +151,11 @@ class WebTransport:
             atexit.unregister(self.discard)
 
     def media_url(self, path: Path) -> str:
-        return f"/media?{urlencode({'token': self.token, 'path': str(path)})}"
+        return f"/media?{urlencode({'key': self.media_key(str(path)), 'path': str(path)})}"
+
+    def media_key(self, path: str) -> str:
+        """Opens this one file: an address that leaves the page (a link, a history) does not carry the run token."""
+        return hmac.digest(self.token.encode(), path.encode(), "sha256").hex()
 
     def open_path(self, path: str, *, reveal: bool) -> None:
         """In the browser the server opens nothing on the machine of whoever is viewing the page."""
@@ -293,12 +298,14 @@ def _handler(session: Session, transport: WebTransport, token: str) -> type[Base
                     return  # the tab closed; the next one mounts from scratch with /api/ready
 
         def _media(self) -> None:
-            """A file of `App(media=...)`, for `<audio>`, `<video>` and `<img>`; it needs the token like the API."""
-            if not self._authorized():
-                self._json(HTTPStatus.FORBIDDEN, {"error": "token"})
+            """A file of `App(media=...)`, for `<audio>`, `<video>` and `<img>`; it needs the key of its address."""
+            query = parse_qs(urlparse(self.path).query)
+            path, key = (query.get(name, [""])[0] for name in ("path", "key"))
+            if not (key.isascii() and hmac.compare_digest(key, transport.media_key(path))):
+                self._json(HTTPStatus.FORBIDDEN, {"error": "key"})
                 return
             try:
-                file = media.resolve(parse_qs(urlparse(self.path).query).get("path", [""])[0], session.app.media)
+                file = media.resolve(path, session.app.media)
                 size = file.stat().st_size
                 source = file.open("rb")
             except ValueError, OSError:
@@ -428,33 +435,43 @@ def _stop_on_signals() -> dict[signal.Signals, Any]:
     return previous
 
 
-def run_web(app: App[Any], *, port: int = 0, smoke: float | None = None, headless: bool = False) -> State:
-    # tests, CI and --headless do not open the browser
-    open_browser = not (headless or os.environ.get("ARDOR_NO_BROWSER"))
+@contextmanager
+def serving[T: WebTransport](
+    app: App[Any], transport_type: type[T], *, port: int = 0
+) -> Generator[tuple[Session, T, _Server, str]]:
+    """The session, its transport, its server (bound to 127.0.0.1, not answering yet) and the address with the token."""
     token = secrets.token_urlsafe(24)
-    transport = WebTransport(token)
+    transport = transport_type(token)
     session = Session(app, transport)
     if app.dev:
         reload.watch(session)
     server = _Server(("127.0.0.1", port), _handler(session, transport, token))
     transport.server = server
-    url = f"http://127.0.0.1:{server.server_address[1]}/#token={token}"
-    print(f"ardor: {app.title} at {url}", flush=True)
-    if smoke is not None:
-        threading.Timer(smoke, transport.close).start()
-    elif open_browser:
-        threading.Timer(0.3, webbrowser.open, (url,)).start()
-    previous = _stop_on_signals()
     try:
-        server.serve_forever(poll_interval=0.2)
-    except KeyboardInterrupt:
-        pass
+        yield session, transport, server, f"http://127.0.0.1:{server.server_address[1]}/#token={token}"
     finally:
-        for sig, handler in previous.items():
-            signal.signal(sig, handler)
         server.server_close()
         session.stop()
         transport.uploads.close()
         transport.discard()
         time.sleep(0.05)
+
+
+def run_web(app: App[Any], *, port: int = 0, smoke: float | None = None, headless: bool = False) -> State:
+    # tests, CI and --headless do not open the browser
+    open_browser = not (headless or os.environ.get("ARDOR_NO_BROWSER"))
+    with serving(app, WebTransport, port=port) as (session, transport, server, url):
+        print(f"ardor: {app.title} at {url}", flush=True)
+        if smoke is not None:
+            threading.Timer(smoke, transport.close).start()
+        elif open_browser:
+            threading.Timer(0.3, webbrowser.open, (url,)).start()
+        previous = _stop_on_signals()
+        try:
+            server.serve_forever(poll_interval=0.2)
+        except KeyboardInterrupt:
+            pass
+        finally:
+            for sig, handler in previous.items():
+                signal.signal(sig, handler)
     return session.state

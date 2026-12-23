@@ -7,7 +7,8 @@ requires-python = ">=3.14"  # t-strings (PEP 750)
 license = "MIT"
 license-files = ["LICENSE", "src/ardor/libs/*/LICENSE", "src/ardor/static/LUCIDE-LICENSE.txt"]
 dependencies = [
-    "pywebview>=6.2",
+    # Android shows the page in Toga's web view, which the app asks for (docs/packaging.md).
+    "pywebview>=6.2; sys_platform != 'android'",
     # Linux has no system webview to count on: the window is Qt WebEngine.
     "qtpy>=2.4; sys_platform == 'linux'",
     "PySide6==6.12.0; sys_platform == 'linux'",

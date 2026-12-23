@@ -20,6 +20,8 @@ Every example takes `--web` (browser), `--dev` (reload on save) and `--screensho
 | [logs.py](logs.py)                        | A log reader that follows the file as it grows                               | `uv run python examples/logs.py [app.log]`  |
 | [admin/](admin/__init__.py)               | Aurora, a store admin: five pages, table, charts, forms and overlays         | `uv run python -m examples.admin`           |
 | [projects/](projects/__init__.py)         | Pillar, a project manager: board, team, review and attachments               | `uv run python -m examples.projects`        |
+| [pocket/](pocket/__init__.py)             | Pocket, an expense tracker for a phone: bottom bar, drawer form, undo        | `uv run python -m examples.pocket`          |
+| [android/](android/pyproject.toml)        | Pocket as an Android app: the Briefcase project that makes the APK           | see [Android](../docs/packaging.md#android) |
 
 The showcase (`uv run demo`) lives in `src/ardor/showcase`.
 

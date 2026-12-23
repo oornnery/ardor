@@ -4,12 +4,13 @@ import http.client
 import threading
 import time
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import parse_qs, quote, urlsplit
 
 import pytest
 
 from ardor import App, Button, ChatMessage, NavItem, State, Text, media_url, window
 from ardor.testing import Tester
+from ardor.transport.web import WebTransport
 
 
 class S(State):
@@ -171,15 +172,27 @@ def web_media(tmp_path: Path, monkeypatch):
 
 def fetch(host: str, token: str, path: Path) -> tuple[int, bytes]:
     conn = http.client.HTTPConnection(host, timeout=3)
-    conn.request("GET", f"/media?token={token}&path={quote(str(path))}")
+    conn.request("GET", WebTransport(token).media_url(path))
     response = conn.getresponse()
     return response.status, response.read()
 
 
-def test_web_media_serves_an_allowed_file_only_with_the_token(web_media) -> None:
+def test_web_media_serves_an_allowed_file_only_with_its_key(web_media) -> None:
     host, token, inside, _ = web_media
     assert fetch(host, token, inside / "a.txt") == (200, b"hello")
     assert fetch(host, "wrong", inside / "a.txt")[0] == 403
+
+
+def test_the_address_of_a_media_file_opens_nothing_else(web_media) -> None:
+    host, token, inside, _ = web_media
+    address = WebTransport(token).media_url(inside / "a.txt")
+    assert token not in address
+    key = parse_qs(urlsplit(address).query)["key"][0]
+    (inside / "b.txt").write_text("other")
+    for path in (f"/media?key={key}&path={quote(str(inside / 'b.txt'))}", f"/api/stream?token={key}"):
+        conn = http.client.HTTPConnection(host, timeout=3)
+        conn.request("GET", path)
+        assert conn.getresponse().status == 403
 
 
 def test_web_media_refuses_files_outside_the_folders(web_media) -> None:
@@ -199,7 +212,7 @@ def test_html_takes_a_file_src_only_from_media_url() -> None:
 
 def fetch_range(host: str, token: str, path: Path, value: str) -> tuple[int, bytes, str | None]:
     conn = http.client.HTTPConnection(host, timeout=3)
-    conn.request("GET", f"/media?token={token}&path={quote(str(path))}", headers={"Range": value})
+    conn.request("GET", WebTransport(token).media_url(path), headers={"Range": value})
     response = conn.getresponse()
     return response.status, response.read(), response.getheader("Content-Range")
 

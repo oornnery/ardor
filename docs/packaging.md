@@ -183,6 +183,38 @@ uv run briefcase package windows --adhoc-sign
 
 The installer lands in `dist\Hello-0.0.1.msi`, about 16 MB.
 
+## Android
+
+The same `App(...).run()` works in an Android app. Briefcase makes the APK and its first run downloads a JDK and the
+Android SDK, whose licences it asks you to accept. The app has the server of `--web` inside it, on 127.0.0.1 with a token,
+and Toga's web view shows it.
+
+`examples/android` is a whole project, for the app in `examples/pocket`. The part that Android needs:
+
+```toml
+[tool.briefcase.app.hello.android]
+requires = ["pyardor>=0.0.51", "toga-android==0.6.0"]
+base_theme = "Theme.Material3.DayNight"
+android_abis = ["arm64-v8a", "x86_64"]
+build_gradle_dependencies = ["androidx.appcompat:appcompat:1.7.1", "com.google.android.material:material:1.13.0"]
+```
+
+```sh
+cd examples/android
+uvx --python 3.14 briefcase package android -p debug-apk
+```
+
+The APK lands in `dist/Pocket-0.0.1.debug.apk`, about 48 MB with the two processors above; one of them (`arm64-v8a` is
+that of phones, `x86_64` that of the emulator) makes it smaller. After a change in the code, run
+`briefcase update android` before `package`. An app for the store is an `aab`, signed: see Briefcase's
+[Android page](https://briefcase.readthedocs.io/en/stable/reference/platforms/android/gradle.html).
+
+- `run()` returns at once on Android, which has its own loop. Leave it as the last line.
+- When the system theme or the language changes Android starts the screen again; the state stays.
+- `open_file`, `save_file` and the file fields do not work: Toga's web view has no file picker and no downloads.
+  `notify` shows a toast. `Tray`, `Menu` and `open_window` are those of `--web`.
+- `Terminal` and `LanguageServers` need programs that a phone does not have.
+
 ## Wheel-only installs
 
 pywebview requires `proxy-tools`, which is published as a source archive only. pywebview imports it at startup, so

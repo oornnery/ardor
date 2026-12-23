@@ -68,7 +68,7 @@ if __name__ == "__main__":
 
 | Need                          | Use                                                                                                                                                         |
 | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Frame of the app              | `AppShell` + `SidebarInset`, `Menubar`, `Sidebar(menu=)`, `Header`, `StatusBar`, `TitleBar`                                                                 |
+| Frame of the app              | `AppShell` + `SidebarInset`, `BottomNav` (phone), `Menubar`, `Sidebar(menu=)`, `Header`, `StatusBar`, `TitleBar`                                            |
 | Layout                        | `Row`, `Column`, `Grid`, `Page`, `PageHeader`, `Resizable`, `Tabs`                                                                                          |
 | Text and status               | `Text`, `Heading`, `Card`, `Stat`, `Badge`, `Alert`, `Markdown`, `Code`, `Empty`, `Skeleton`                                                                |
 | Fields                        | `Input`, `TextArea`, `Number`, `Select`, `Combobox`, `Switch`, `Checkbox`, `DatePicker`, `Form`                                                             |
