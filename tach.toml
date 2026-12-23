@@ -1,0 +1,107 @@
+# Which part of the package may import which. `if TYPE_CHECKING` imports do not count.
+source_roots = ["src"]
+exclude = ["**/__pycache__"]
+exact = false
+ignore_type_checking_imports = true
+root_module = "ignore"
+
+[[modules]]
+path = "ardor"
+depends_on = ["ardor.desktop", "ardor.components", "ardor.state", "ardor.html", "ardor.tree", "ardor.labels", "ardor.l10n", "ardor.theme", "ardor.lsp", "ardor.store", "ardor.effects", "ardor.app"]
+
+[[modules]]
+path = "ardor.app"
+depends_on = ["ardor.effects", "ardor.store", "ardor.tree", "ardor.components", "ardor.reload", "ardor.theme", "ardor.transport", "ardor.labels", "ardor.l10n", "ardor.desktop", "ardor.media", "ardor.state"]
+
+[[modules]]
+path = "ardor.components"
+depends_on = ["ardor.effects", "ardor.theme", "ardor.l10n", "ardor.html", "ardor.media", "ardor.transport", "ardor.icons", "ardor.app", "ardor.tree", "ardor.uploads", "ardor.state"]
+
+[[modules]]
+path = "ardor.desktop"
+depends_on = ["ardor.tree", "ardor.icons", "ardor.components", "ardor.effects"]
+
+[[modules]]
+path = "ardor.effects"
+depends_on = ["ardor.media", "ardor.labels", "ardor.app", "ardor.tree", "ardor.l10n"]
+
+[[modules]]
+path = "ardor.html"
+depends_on = ["ardor.tree", "ardor.media"]
+
+[[modules]]
+path = "ardor.icons"
+depends_on = []
+
+[[modules]]
+path = "ardor.l10n"
+depends_on = ["ardor.labels"]
+
+[[modules]]
+path = "ardor.labels"
+depends_on = []
+
+[[modules]]
+path = "ardor.libs"
+depends_on = []
+
+[[modules]]
+path = "ardor.lsp"
+depends_on = ["ardor.components", "ardor.tree", "ardor.effects"]
+
+[[modules]]
+path = "ardor.media"
+depends_on = []
+
+[[modules]]
+path = "ardor.reload"
+depends_on = ["ardor.app", "ardor.state"]
+
+[[modules]]
+path = "ardor.session"
+depends_on = ["ardor.terminals", "ardor.components", "ardor.tree", "ardor.media", "ardor.state", "ardor.labels", "ardor.effects", "ardor.desktop", "ardor.l10n"]
+
+[[modules]]
+path = "ardor.showcase"
+depends_on = ["ardor.l10n", "ardor.tree", "ardor.components", "ardor", "ardor.effects"]
+
+[[modules]]
+path = "ardor.state"
+depends_on = []
+
+[[modules]]
+path = "ardor.static"
+depends_on = []
+
+[[modules]]
+path = "ardor.store"
+depends_on = ["ardor.l10n"]
+
+[[modules]]
+path = "ardor.terminals"
+depends_on = ["ardor.effects"]
+
+[[modules]]
+path = "ardor.testing"
+depends_on = ["ardor.desktop", "ardor.transport", "ardor.effects", "ardor.components", "ardor.session", "ardor.tree", "ardor.app", "ardor.state"]
+
+[[modules]]
+path = "ardor.theme"
+depends_on = []
+
+[[modules]]
+path = "ardor.transport"
+depends_on = ["ardor.app", "ardor.uploads", "ardor.reload", "ardor.components", "ardor.desktop", "ardor.tree", "ardor.session", "ardor.effects", "ardor.vendor", "ardor.icons", "ardor.store", "ardor.media"]
+
+[[modules]]
+path = "ardor.tree"
+depends_on = ["ardor.state"]
+
+[[modules]]
+path = "ardor.uploads"
+depends_on = ["ardor.tree"]
+
+[[modules]]
+path = "ardor.vendor"
+depends_on = []
+

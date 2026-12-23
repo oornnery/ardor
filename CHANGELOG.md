@@ -299,7 +299,6 @@ New:
   and `@` suggestions, `on_create_link` to make a page from the query, and the public `BLOCK_FIELDS`.
   `NoteHeader(inset=, placeholder=)` lines up with the editor.
 - `DescriptionList` takes components as values; `Item(inset=)`.
-
 - `App(icon=)` sets the window and taskbar icon (`.ico` on Windows, `.png` elsewhere).
 - `ChatInput(tools=[ChatToolOption(...)], on_tools=)` shows a menu of tools to tick, and `ChatInput(queue=True)`
   keeps sending while `loading=True` shows Stop.

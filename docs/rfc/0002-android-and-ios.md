@@ -9,12 +9,12 @@
 An ardor app is Python plus a page in the system's web view. Phones have both, but Qt WebEngine does not run there and
 `pywebview`, which opens the window on desktop, covers only one of the two:
 
-| Piece             | Android                                                                       | iOS                                    |
-| ----------------- | ----------------------------------------------------------------------------- | -------------------------------------- |
-| Python 3.14       | Official binaries; Briefcase builds apps with it                              | Officially supported by CPython        |
-| Web view          | `pywebview` 6.2 has a backend, with `js_api` and `evaluate_js`                | None in `pywebview`; Toga has `WebView` |
-| Page to Python    | `addJavascriptInterface`, in that backend                                     | Not offered by `toga.WebView`          |
-| Python to page    | `evaluate_js`                                                                 | `evaluate_javascript`                  |
+| Piece          | Android                                                        | iOS                                     |
+| -------------- | -------------------------------------------------------------- | --------------------------------------- |
+| Python 3.14    | Official binaries; Briefcase builds apps with it               | Officially supported by CPython         |
+| Web view       | `pywebview` 6.2 has a backend, with `js_api` and `evaluate_js` | None in `pywebview`; Toga has `WebView` |
+| Page to Python | `addJavascriptInterface`, in that backend                      | Not offered by `toga.WebView`           |
+| Python to page | `evaluate_js`                                                  | `evaluate_javascript`                   |
 
 The page is ready for a narrow screen and a finger (0.0.51); what is left is listed under "Screen and touch".
 

@@ -25,6 +25,7 @@ showcase/
 
 1. Find the group in `registry.py` (`GROUPS`). A new group: add it there, create `pages/<group>/`, list its modules
    in `pages/__init__.py` and in its own `__init__.py`, and add its sub-state to `Showcase` in `state.py`.
+
 2. Create `pages/<group>/<component>.py` (snake case: `ButtonGroup` is `button_group.py`) with the demos as small
    views. The preview draws them; the Code tab shows their body:
 

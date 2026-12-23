@@ -425,7 +425,7 @@ def _stop_on_signals() -> dict[signal.Signals, Any]:
     if threading.current_thread() is not threading.main_thread():
         return {}
 
-    def stop(signum: int, frame: Any) -> None:
+    def stop(_signum: int, _frame: Any) -> None:
         raise KeyboardInterrupt
 
     previous: dict[signal.Signals, Any] = {}

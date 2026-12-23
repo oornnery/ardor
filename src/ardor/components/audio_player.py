@@ -54,8 +54,8 @@ def _peak(samples: array[int], width: int) -> float:
 
 
 @lru_cache(maxsize=CACHED)
-def _wav_peaks(path: str, mtime_ns: int, size: int) -> list[list[float]] | None:
-    """Peaks (0 to 1) per channel, or `None` when the file is not a PCM WAV. `mtime_ns` and `size` key the cache."""
+def _wav_peaks(path: str, _mtime_ns: int, _size: int) -> list[list[float]] | None:
+    """Peaks (0 to 1) per channel, or `None` when the file is not a PCM WAV. The other two key the cache."""
     try:
         with wave.open(path, "rb") as file:
             channels, width, frames = file.getnchannels(), file.getsampwidth(), file.getnframes()

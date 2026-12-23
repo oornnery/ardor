@@ -16,35 +16,35 @@ appendix B: full catalog.
 
 ## 0. Summary of the proposed decisions
 
-| # | Decision | Why |
-|---|---|---|
-| 1 | V1 transport: `js_api` (JS → Python) and `evaluate_js` (Python → JS), no server and no port | Measured in the spike: click → patch on screen in **8.9 ms p50 / 10.4 ms p95** |
-| 2 | State and logic only in Python, in the **C + B** style (section 2): a frozen `State` class, handlers as methods that write to a draft, a `view` that `yield`s. `State` replaces `reactive` | `if`/`for` in the view work without `refreshable`/`cond`/`foreach`; hidden mutation raises an error; it can be tested without a window |
-| 3 | The whole view runs on every change; Python compares it with the previous one (by key) and sends only the patches | Measured: **0.6 ms** for ~300 nodes, 7 ms for ~3000. `lazy()` cuts subtrees that did not change |
-| 4 | Renderer in **plain JS**, compiled and bundled in the lib. No Preact and no Solid in the core | Python already did the diff: a VDOM or signals in JS would redo the same work. Spike: 14 KB without gzip, against 142 KB gzip for V4 |
-| 5 | Complex components on what the browser already has (`<dialog>`, `popover`) + vanilla Zag.js (accessible behavior) + Floating UI (position) | Radix and Base UI only partly run on `preact/compat`; see section 8 |
-| 6 | Theme = CSS variables with shadcn's names (`--primary`, `--radius`...), generated from `theme=` in Python | Components and user CSS read the same variables |
-| 7 | Own HTML with t-strings (PEP 750), with automatic escaping by context | Prototype passed: text, attribute, `on*=` and URL |
-| 8 | Big tables stay outside the tree: JS asks Python for slices | Measured: 50k rows, slice in **3.1 ms p50**, ~130 nodes in the DOM |
-| 9 | Names as classes: `Button`, `Column`, `Card`. tuitela does not change (it keeps `Col`) | one way to write; same family of names as tuitela |
-| 10 | Effects as plain functions: `toast()`, `confirm()`, `background()`, no `self` and no `return` | they work the same in a `State` method or in a plain function |
-| 11 | Booleans: `not` on a button or shortcut; the received value on a `Switch`/`Checkbox`; `Switch(Dash.dark)` binds by itself | avoids the state ending up opposite to the screen with repeated clicks |
-| 12 | An error in a handler discards the draft: the state stays intact | comes free from the draft (section 6) |
-| 13 | `async def` handlers are accepted | network and database calls without freezing the screen (section 6) |
-| 14 | Modes: native with no port (default), browser over a local WebSocket, phone through WebView + WebSocket inside the app | same JSON protocol; only the transport changes (section 9) |
-| 15 | Desktop: native menu, window control and file dialogs come from pywebview; tray and notification are left for later | pywebview 6.2.1 has the first ones and not the last |
+| #   | Decision                                                                                                                                                                                   | Why                                                                                                                                    |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | V1 transport: `js_api` (JS → Python) and `evaluate_js` (Python → JS), no server and no port                                                                                                | Measured in the spike: click → patch on screen in **8.9 ms p50 / 10.4 ms p95**                                                         |
+| 2   | State and logic only in Python, in the **C + B** style (section 2): a frozen `State` class, handlers as methods that write to a draft, a `view` that `yield`s. `State` replaces `reactive` | `if`/`for` in the view work without `refreshable`/`cond`/`foreach`; hidden mutation raises an error; it can be tested without a window |
+| 3   | The whole view runs on every change; Python compares it with the previous one (by key) and sends only the patches                                                                          | Measured: **0.6 ms** for ~300 nodes, 7 ms for ~3000. `lazy()` cuts subtrees that did not change                                        |
+| 4   | Renderer in **plain JS**, compiled and bundled in the lib. No Preact and no Solid in the core                                                                                              | Python already did the diff: a VDOM or signals in JS would redo the same work. Spike: 14 KB without gzip, against 142 KB gzip for V4   |
+| 5   | Complex components on what the browser already has (`<dialog>`, `popover`) + vanilla Zag.js (accessible behavior) + Floating UI (position)                                                 | Radix and Base UI only partly run on `preact/compat`; see section 8                                                                    |
+| 6   | Theme = CSS variables with shadcn's names (`--primary`, `--radius`...), generated from `theme=` in Python                                                                                  | Components and user CSS read the same variables                                                                                        |
+| 7   | Own HTML with t-strings (PEP 750), with automatic escaping by context                                                                                                                      | Prototype passed: text, attribute, `on*=` and URL                                                                                      |
+| 8   | Big tables stay outside the tree: JS asks Python for slices                                                                                                                                | Measured: 50k rows, slice in **3.1 ms p50**, ~130 nodes in the DOM                                                                     |
+| 9   | Names as classes: `Button`, `Column`, `Card`. tuitela does not change (it keeps `Col`)                                                                                                     | one way to write; same family of names as tuitela                                                                                      |
+| 10  | Effects as plain functions: `toast()`, `confirm()`, `background()`, no `self` and no `return`                                                                                              | they work the same in a `State` method or in a plain function                                                                          |
+| 11  | Booleans: `not` on a button or shortcut; the received value on a `Switch`/`Checkbox`; `Switch(Dash.dark)` binds by itself                                                                  | avoids the state ending up opposite to the screen with repeated clicks                                                                 |
+| 12  | An error in a handler discards the draft: the state stays intact                                                                                                                           | comes free from the draft (section 6)                                                                                                  |
+| 13  | `async def` handlers are accepted                                                                                                                                                          | network and database calls without freezing the screen (section 6)                                                                     |
+| 14  | Modes: native with no port (default), browser over a local WebSocket, phone through WebView + WebSocket inside the app                                                                     | same JSON protocol; only the transport changes (section 9)                                                                             |
+| 15  | Desktop: native menu, window control and file dialogs come from pywebview; tray and notification are left for later                                                                        | pywebview 6.2.1 has the first ones and not the last                                                                                    |
 
 ## 1. What already exists (researched on 2026-12-16)
 
-| | NiceGUI 4.2 | Reflex 0.12 | Flet 1.1 |
-|---|---|---|---|
-| Design | Vue + Quasar | React + Radix, compiled | Flutter |
-| Transport | FastAPI + socket.io; `native=True` uses pywebview, **but keeps a server on port 8000–8999** | FastAPI (8000) + React app (3000), WebSocket | WebSocket to the Flutter client |
-| State | objects + bindings (re-read every 0.1 s) and `@ui.refreshable` | `class State(rx.State)`, only "dirty" vars go to the client | imperative (`page.add`, `update`) or declarative (`@ft.component`, `use_state`) |
-| Reactive `if`/`for` | needs `refreshable` | needs `rx.cond` / `rx.foreach` (the view becomes a JS expression) | declarative mode solves it |
-| Own HTML | `ui.html` (DOMPurify), `ui.element`, `add_head_html`, `add_css` | wrap a React/npm component | none; `WebView` does not work on Windows/Linux |
-| Big table | QTable / AG Grid, virtualization **not documented** | Grid.js, no documented virtualization | `DataTable` virtualizes (fixed-height rows) |
-| Phone | web only | web only | yes |
+|                     | NiceGUI 4.2                                                                                 | Reflex 0.12                                                       | Flet 1.1                                                                        |
+| ------------------- | ------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| Design              | Vue + Quasar                                                                                | React + Radix, compiled                                           | Flutter                                                                         |
+| Transport           | FastAPI + socket.io; `native=True` uses pywebview, **but keeps a server on port 8000–8999** | FastAPI (8000) + React app (3000), WebSocket                      | WebSocket to the Flutter client                                                 |
+| State               | objects + bindings (re-read every 0.1 s) and `@ui.refreshable`                              | `class State(rx.State)`, only "dirty" vars go to the client       | imperative (`page.add`, `update`) or declarative (`@ft.component`, `use_state`) |
+| Reactive `if`/`for` | needs `refreshable`                                                                         | needs `rx.cond` / `rx.foreach` (the view becomes a JS expression) | declarative mode solves it                                                      |
+| Own HTML            | `ui.html` (DOMPurify), `ui.element`, `add_head_html`, `add_css`                             | wrap a React/npm component                                        | none; `WebView` does not work on Windows/Linux                                  |
+| Big table           | QTable / AG Grid, virtualization **not documented**                                         | Grid.js, no documented virtualization                             | `DataTable` virtualizes (fixed-height rows)                                     |
+| Phone               | web only                                                                                    | web only                                                          | yes                                                                             |
 
 Sources: [NiceGUI deploy/native](https://nicegui.io/documentation/section_configuration_deployment),
 [NiceGUI llms.txt](https://nicegui.io/llms.txt), [NiceGUI table](https://nicegui.io/documentation/table),
@@ -58,6 +58,7 @@ Sources: [NiceGUI deploy/native](https://nicegui.io/documentation/section_config
 None of the three combines these four points.
 
 What to take from each:
+
 - **NiceGUI**: `with` for nesting, `ui.html`/`ui.element` as an escape hatch, `js_handler` (a handler that
   runs only in JS, with no trip to Python) for hover and animation.
 - **Reflex**: state in a class with computed properties, and sending only what changed.
@@ -71,11 +72,11 @@ What to take from each:
 We compared three styles with the same dashboard; the full code of each is in
 [appendix A](#appendix-a-the-three-styles-with-the-same-dashboard).
 
-| Style | Inspiration | State | Do `if`/`for` in the view update the screen? | Result |
-|---|---|---|---|---|
-| A. `with` + `reactive()` | NiceGUI | loose values, each one wrapped | no, needs `refreshable` | discarded |
-| B. mutable class + view | Reflex, declarative Flet | one class; the lib watches each assignment | yes (here the view is not compiled to JS) | the ergonomics were kept |
-| C. immutable `Model` + functions | tuitela | a single value, `.set()` | yes | it is the base |
+| Style                            | Inspiration              | State                                      | Do `if`/`for` in the view update the screen? | Result                   |
+| -------------------------------- | ------------------------ | ------------------------------------------ | -------------------------------------------- | ------------------------ |
+| A. `with` + `reactive()`         | NiceGUI                  | loose values, each one wrapped             | no, needs `refreshable`                      | discarded                |
+| B. mutable class + view          | Reflex, declarative Flet | one class; the lib watches each assignment | yes (here the view is not compiled to JS)    | the ergonomics were kept |
+| C. immutable `Model` + functions | tuitela                  | a single value, `.set()`                   | yes                                          | it is the base           |
 
 The base is C because the screen's structure is also reactive with no extra mechanism. The cost was measured in
 `diff_bench.py`: redoing the whole view and comparing takes 0.04 ms (13 nodes),
@@ -130,6 +131,7 @@ App(Dash(hosts=load_hosts()), view, theme="dark").run()
 ```
 
 **How it works underneath:**
+
 1. Each event calls the method on a **draft**: a copy where assignment is allowed. When it finishes, the lib
    freezes the draft as the new state (the idea of Immer, from JS).
 2. Outside a handler, `s.dark = ...` raises an error. The fields are tuples, so `self.hosts.append(...)` fails
@@ -142,12 +144,13 @@ App(Dash(hosts=load_hosts()), view, theme="dark").run()
 
 **Booleans: flip or receive the value?**
 
-| Who triggers | How to write | Why |
-|---|---|---|
-| button, icon or shortcut (`ctrl+d`) | `toggle_dark`, with `self.dark = not self.dark` | the event carries no value, only "it happened" |
-| `Switch`, `Checkbox` | `Switch(Dash.dark, ...)`, or a handler that **receives** the value: `def set_dark(self, dark): self.dark = dark` | the control says the new value. With two fast clicks, each event says "on" or "off" and the state ends equal to the screen. With `not`, a repeated event leaves the state opposite to what the switch shows |
+| Who triggers                        | How to write                                                                                                     | Why                                                                                                                                                                                                         |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| button, icon or shortcut (`ctrl+d`) | `toggle_dark`, with `self.dark = not self.dark`                                                                  | the event carries no value, only "it happened"                                                                                                                                                              |
+| `Switch`, `Checkbox`                | `Switch(Dash.dark, ...)`, or a handler that **receives** the value: `def set_dark(self, dark): self.dark = dark` | the control says the new value. With two fast clicks, each event says "on" or "off" and the state ends equal to the screen. With `not`, a repeated event leaves the state opposite to what the switch shows |
 
 **Binding through the class field** (`Switch(Dash.dark)`):
+
 - tuitela finds a widget's state by object identity (`Input(m.name)` finds the `Field`). With `bool`,
   `int` and `str` this does not work, because every `True` is the same object. That is why, there, `Switch`, `Slider` and
   `Tabs` need `on_change`.
@@ -158,11 +161,13 @@ App(Dash(hosts=load_hosts()), view, theme="dark").run()
   lists.
 
 **Rules inherited from tuitela:**
+
 - No lambdas. The context goes through `value=`, as in `Button(..., on_click=Dash.remove, value=h.id)`, which
   calls `remove(self, h.id)`. For more than one value, `functools.partial` with named arguments.
 - Handlers are named methods; the shortcut shown in the footer uses the first line of the docstring.
 
 **Decided:**
+
 - **Names:** classes, as in tuitela: `Button`, `Card`, `Switch`.
 - **Effects:** plain functions, called from inside any handler: `toast("Saved")`, `confirm(...)`,
   `background(...)`. They work the same in a `State` method or in a plain function, and there is no `self.` or `return`.
@@ -192,6 +197,7 @@ class Dash(State):
 ```
 
 How it works:
+
 - During a handler, the lib keeps the running event in a `contextvars.ContextVar`. `toast()` puts the notice
   in that event's queue, and it goes out in the same batch of patches.
 - Called outside a handler (in a loose thread), it raises an error with a clear message. For background
@@ -220,14 +226,14 @@ def host_card(h: Host, on_remove):
       </div>""")
 ```
 
-| Where the value lands | What happens |
-|---|---|
-| text between tags | `html.escape`: `<script>` becomes text |
-| attribute value | quoted and escaped; `True`/`False`/`None` turn the attribute on or off; a list in `class`, a dict in `style` |
-| `on*=` | accepts **only a Python function**. It becomes `data-on-click="h1"`, and the click arrives as `event(id, "h1")`. Text is refused (it would be injected JS) |
-| `href`/`src` | refuses `javascript:` and `data:` (except image) |
-| t-string inside a t-string, or a list of them | it is trusted structure and goes in without escaping |
-| `raw("...")` | the only way to skip escaping, easy to find in a code review |
+| Where the value lands                         | What happens                                                                                                                                               |
+| --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| text between tags                             | `html.escape`: `<script>` becomes text                                                                                                                     |
+| attribute value                               | quoted and escaped; `True`/`False`/`None` turn the attribute on or off; a list in `class`, a dict in `style`                                               |
+| `on*=`                                        | accepts **only a Python function**. It becomes `data-on-click="h1"`, and the click arrives as `event(id, "h1")`. Text is refused (it would be injected JS) |
+| `href`/`src`                                  | refuses `javascript:` and `data:` (except image)                                                                                                           |
+| t-string inside a t-string, or a list of them | it is trusted structure and goes in without escaping                                                                                                       |
+| `raw("...")`                                  | the only way to skip escaping, easy to find in a code review                                                                                               |
 
 The `Html` node is replaced whole when it changes (through `innerHTML`). It suits small pieces; a big dynamic part
 should become a component.
@@ -250,6 +256,7 @@ App(
 ```
 
 **Per component:**
+
 - `Element("div", classes="...", style={...}, children...)` is the generic escape hatch.
 - `Html(t"...")` is section 3.
 - `JsComponent` is for whoever wants to write JS (a chart, an editor):
@@ -264,6 +271,7 @@ yield Chart(points=s.history, on_pick=Dash.select_point)  # emit("pick", i) call
 ```
 
 **Rules to avoid breaking the theme:**
+
 1. CSS goes in layers: `@layer tokens, base, components, user`. User CSS is last and wins
    without `!important`.
 2. Everything that is color, radius and spacing uses the variables: `color: var(--muted-foreground)`. Changing the theme changes the
@@ -274,6 +282,7 @@ yield Chart(points=s.history, on_pick=Dash.select_point)  # emit("pick", i) call
    handlers validate their input, as in V1.
 
 **The Tailwind problem:**
+
 - The renderer comes compiled, and Tailwind only generates the classes it saw at build. A `classes="mt-7"` written
   by the user would not exist.
 - Proposal:
@@ -307,20 +316,22 @@ JS → Python (js_api)                   Python → JS (evaluate_js)
 
 **Patches** (one list per batch, applied in order):
 
-| Patch | Use |
-|---|---|
-| `["set", id, prop, value]` | change a prop (text, variant, a dialog's `open`) |
-| `["insert", parent, index, node]` / `["remove", id]` / `["move", parent, id, index]` | lists |
-| `["replace", id, node]` | the type changed |
-| `["call", id, method, args]` | imperative actions: `focus`, `scrollTo`, `select` |
-| `["theme", {tokens}]` / `["toast", {...}]` | the theme and notices |
+| Patch                                                                                | Use                                               |
+| ------------------------------------------------------------------------------------ | ------------------------------------------------- |
+| `["set", id, prop, value]`                                                           | change a prop (text, variant, a dialog's `open`)  |
+| `["insert", parent, index, node]` / `["remove", id]` / `["move", parent, id, index]` | lists                                             |
+| `["replace", id, node]`                                                              | the type changed                                  |
+| `["call", id, method, args]`                                                         | imperative actions: `focus`, `scrollTo`, `select` |
+| `["theme", {tokens}]` / `["toast", {...}]`                                           | the theme and notices                             |
 
 **Batches:**
+
 - The handler runs and the App does *one* flush, that is, one `evaluate_js`.
 - What arrives from threads (Pinga's monitor, a long task) becomes a message in the queue. The App gathers everything and
   flushes at most once per frame (16 ms).
 
 **Events:**
+
 - `event` does not wait for a reply: the change comes back as a patch. The complete cycle of an event is in section 6.
 - `seq` guarantees order when the bridge uses several threads. In the spike a lock was needed, because pywebview
   calls the `js_api` from different threads.
@@ -330,6 +341,7 @@ JS → Python (js_api)                   Python → JS (evaluate_js)
   is still to be measured.
 
 **Big tables:**
+
 - `Table(s.visible, columns=..., row_height=40)` does not put the rows in the tree.
 - The tree carries only `count`, `version` and the columns. JS draws the visible rows plus 8 of slack and asks for the
   missing ones with `rows(id, start, end, version)`.
@@ -341,6 +353,7 @@ JS → Python (js_api)                   Python → JS (evaluate_js)
 ## 6. State, errors and async
 
 **The cycle of an event:**
+
 1. The event enters a queue. Events are handled one at a time, in order of arrival (`seq`).
 2. The lib creates a draft of the current state and calls the handler on it.
 3. The handler finishes: the draft is frozen as the new state.
@@ -349,13 +362,13 @@ JS → Python (js_api)                   Python → JS (evaluate_js)
 
 **Errors:**
 
-| Where | What happens |
-|---|---|
-| in the handler | the draft is discarded and the state stays as it was. That event's effects are also discarded (no `toast("Saved")` comes out for something that did not save). In an `async def`, only the part after the last `await` is discarded: what was already frozen before stays |
-| in the view | the previous screen stays; nothing is applied halfway |
-| in `background()` | the error comes back as an event: `background(fn, on_done=..., on_error=Dash.failed)`. Without `on_error`, it falls to the default handling below |
-| default handling, in development (`run(dev=True)`) | red toast with the message, and the full traceback in the terminal with the handler and the line |
-| default handling, in production | `logging` with the traceback, and a generic toast: "Something went wrong" |
+| Where                                              | What happens                                                                                                                                                                                                                                                              |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| in the handler                                     | the draft is discarded and the state stays as it was. That event's effects are also discarded (no `toast("Saved")` comes out for something that did not save). In an `async def`, only the part after the last `await` is discarded: what was already frozen before stays |
+| in the view                                        | the previous screen stays; nothing is applied halfway                                                                                                                                                                                                                     |
+| in `background()`                                  | the error comes back as an event: `background(fn, on_done=..., on_error=Dash.failed)`. Without `on_error`, it falls to the default handling below                                                                                                                         |
+| default handling, in development (`run(dev=True)`) | red toast with the message, and the full traceback in the terminal with the handler and the line                                                                                                                                                                          |
+| default handling, in production                    | `logging` with the traceback, and a generic toast: "Something went wrong"                                                                                                                                                                                                 |
 
 **`async def` handlers:**
 
@@ -408,20 +421,20 @@ ardor/
 
 **MVP: 12 main components**, plus the small pieces and the effects listed after the table.
 
-| Component | Note |
-|---|---|
-| `Row`, `Column`, `Grid` | props `gap`, `pad`, `grow`, `cols`, `align` |
-| `Text` (and `Heading`) | `muted`, `weight`, `size` |
-| `Button` | shadcn variants: `primary`, `secondary`, `outline`, `ghost`, `destructive`; `icon=` |
-| `Input` | binds to a `Field`; `on_submit` |
-| `Select` | list with keyboard and search; the hardest of the MVP |
-| `Switch` | binds to the field (`Switch(Dash.dark)`) or receives the value in `on_change` |
-| `Card` | `title`, `description`, footer |
-| `Badge` | `tone` |
-| `Table` | virtual, sorting in Python, `on_pick` |
-| `Dialog` | native `<dialog>`: trapped focus and `Esc` come from the browser |
-| `Toast` | drawn by the lib; triggered by the `toast()` effect |
-| `Sidebar` | with `Nav` and an active item |
+| Component               | Note                                                                                |
+| ----------------------- | ----------------------------------------------------------------------------------- |
+| `Row`, `Column`, `Grid` | props `gap`, `pad`, `grow`, `cols`, `align`                                         |
+| `Text` (and `Heading`)  | `muted`, `weight`, `size`                                                           |
+| `Button`                | shadcn variants: `primary`, `secondary`, `outline`, `ghost`, `destructive`; `icon=` |
+| `Input`                 | binds to a `Field`; `on_submit`                                                     |
+| `Select`                | list with keyboard and search; the hardest of the MVP                               |
+| `Switch`                | binds to the field (`Switch(Dash.dark)`) or receives the value in `on_change`       |
+| `Card`                  | `title`, `description`, footer                                                      |
+| `Badge`                 | `tone`                                                                              |
+| `Table`                 | virtual, sorting in Python, `on_pick`                                               |
+| `Dialog`                | native `<dialog>`: trapped focus and `Esc` come from the browser                    |
+| `Toast`                 | drawn by the lib; triggered by the `toast()` effect                                 |
+| `Sidebar`               | with `Nav` and an active item                                                       |
 
 **Small pieces, also in the MVP** (each one is little code): `Heading`, `Center`, `Spacer`, `Page`, `Nav`,
 `Separator`, `Stat`, `Icon`, `IconButton`.
@@ -437,13 +450,13 @@ in `shared/icons/`.
 
 The central point: **Python decides what changed.** JS receives "change prop `text` of node 7" and applies it.
 
-| Option | What it gains | What it costs | Verdict |
-|---|---|---|---|
-| **Plain JS** | applies the patch straight to the element (`Map` id → element); the smallest bundle (spike: 14 KB **without** gzip, JS + CSS) | complex components by hand, or with Zag.js | **core** |
-| **Preact 11** | JSX to write components; 5.2 KB gzip (+4.0 KB for `compat`) | a VDOM that redoes in JS the diff Python already did | not in the core |
-| **Solid 2** | fine-grained reactivity, no VDOM | 9.6 KB + 17.5 KB gzip (`solid-js` + `@solidjs/web`); signals in JS duplicate Python's reactivity; shadcn only in community ports (solid-ui, shadcn-solid with Kobalte) | not worth it |
-| **Radix / Base UI via `preact/compat`** | the real shadcn components | **no official support**, with open issues in Preact and Base UI | no |
-| **Vanilla Zag.js** (`@zag-js/vanilla`) | state machines with ARIA and keyboard for select, combobox, menu, popover, no framework | one more dependency per component; size still to be measured | **for the complex ones** |
+| Option                                  | What it gains                                                                                                                 | What it costs                                                                                                                                                          | Verdict                  |
+| --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ |
+| **Plain JS**                            | applies the patch straight to the element (`Map` id → element); the smallest bundle (spike: 14 KB **without** gzip, JS + CSS) | complex components by hand, or with Zag.js                                                                                                                             | **core**                 |
+| **Preact 11**                           | JSX to write components; 5.2 KB gzip (+4.0 KB for `compat`)                                                                   | a VDOM that redoes in JS the diff Python already did                                                                                                                   | not in the core          |
+| **Solid 2**                             | fine-grained reactivity, no VDOM                                                                                              | 9.6 KB + 17.5 KB gzip (`solid-js` + `@solidjs/web`); signals in JS duplicate Python's reactivity; shadcn only in community ports (solid-ui, shadcn-solid with Kobalte) | not worth it             |
+| **Radix / Base UI via `preact/compat`** | the real shadcn components                                                                                                    | **no official support**, with open issues in Preact and Base UI                                                                                                        | no                       |
+| **Vanilla Zag.js** (`@zag-js/vanilla`)  | state machines with ARIA and keyboard for select, combobox, menu, popover, no framework                                       | one more dependency per component; size still to be measured                                                                                                           | **for the complex ones** |
 
 ### 8.1 What the research found
 
@@ -478,6 +491,7 @@ The central point: **Python decides what changed.** JS receives "change prop `te
   ([PEP 750](https://peps.python.org/pep-0750/), [templatelib](https://docs.python.org/3/library/string.templatelib.html))
 
 **Proposal:**
+
 - Core in plain JS.
 - `Dialog` on `<dialog>`; `Toast` and `Popover` on `popover`.
 - `Select`, `Combobox` and `DropdownMenu` with vanilla Zag.js + Floating UI.
@@ -488,27 +502,28 @@ The central point: **Python decides what changed.** JS receives "change prop `te
 
 The lib does not choose the engine: pywebview uses what the system has.
 
-| System | Engine | Version |
-|---|---|---|
-| Linux (as in Pinga) | Qt WebEngine (Chromium), from PySide6 | comes with PySide6: recent |
-| Linux with GTK | WebKitGTK | **the distribution's**: may be old |
-| Windows | WebView2 (Chromium) | updated by the system itself |
-| macOS | WKWebView (the same as Safari) | **the installed macOS's** |
+| System              | Engine                                | Version                            |
+| ------------------- | ------------------------------------- | ---------------------------------- |
+| Linux (as in Pinga) | Qt WebEngine (Chromium), from PySide6 | comes with PySide6: recent         |
+| Linux with GTK      | WebKitGTK                             | **the distribution's**: may be old |
+| Windows             | WebView2 (Chromium)                   | updated by the system itself       |
+| macOS               | WKWebView (the same as Safari)        | **the installed macOS's**          |
 
 The shadcn look uses new CSS and HTML features:
 
-| Feature | What for | Safari (WKWebView) from |
-|---|---|---|
-| `oklch()` | the theme colors | 15.4 |
-| `@layer` | user CSS winning without `!important` (section 4) | 15.4 |
-| `<dialog>` | `Dialog`, `Sheet` | 15.4 |
-| `color-mix()` | hover tones and borders | 16.2 |
-| `popover` | `Popover`, `Tooltip`, `Toast` | 17 |
+| Feature       | What for                                          | Safari (WKWebView) from |
+| ------------- | ------------------------------------------------- | ----------------------- |
+| `oklch()`     | the theme colors                                  | 15.4                    |
+| `@layer`      | user CSS winning without `!important` (section 4) | 15.4                    |
+| `<dialog>`    | `Dialog`, `Sheet`                                 | 15.4                    |
+| `color-mix()` | hover tones and borders                           | 16.2                    |
+| `popover`     | `Popover`, `Tooltip`, `Toast`                     | 17                      |
 
 **ASSUMPTION**: the Safari versions are from memory; check caniuse before fixing them. Recent Chromium has
 all of them.
 
 **Proposal:**
+
 - Minimum version: the engine must have `popover`. That means Safari 17 on macOS, an equivalent WebKitGTK
   on Linux, and any WebView2.
 - On startup, the renderer tests the features (`CSS.supports`, `HTMLElement.prototype.togglePopover`). If any is
@@ -521,11 +536,11 @@ all of them.
 The protocol in section 5 is only JSON. For the renderer, switching mode means swapping two functions: `send` (JS →
 Python) and `apply` (Python → JS). `State`, the view and the components stay the same.
 
-| Mode | Transport | Port | Note |
-|---|---|---|---|
-| **native** (default) | pywebview's `js_api` + `evaluate_js` | no | measured: 9 ms from click to screen |
-| **browser** (`App(...).run(web=True)`) | WebSocket on a local server | yes, 127.0.0.1 | also serves to develop with hot reload; one `State` per tab |
-| **phone** | the same browser mode, inside a Briefcase app with `toga.WebView` pointing at 127.0.0.1 (the V7 path) | yes, only inside the app | `toga.WebView` has no `js_api`; V10's queue took 8 to 53 ms, so the WebSocket should win (**ASSUMPTION**) |
+| Mode                                   | Transport                                                                                             | Port                     | Note                                                                                                      |
+| -------------------------------------- | ----------------------------------------------------------------------------------------------------- | ------------------------ | --------------------------------------------------------------------------------------------------------- |
+| **native** (default)                   | pywebview's `js_api` + `evaluate_js`                                                                  | no                       | measured: 9 ms from click to screen                                                                       |
+| **browser** (`App(...).run(web=True)`) | WebSocket on a local server                                                                           | yes, 127.0.0.1           | also serves to develop with hot reload; one `State` per tab                                               |
+| **phone**                              | the same browser mode, inside a Briefcase app with `toga.WebView` pointing at 127.0.0.1 (the V7 path) | yes, only inside the app | `toga.WebView` has no `js_api`; V10's queue took 8 to 53 ms, so the WebSocket should win (**ASSUMPTION**) |
 
 - Browser mode needs an optional dependency (`pyardor[web]`), because the stdlib has no WebSocket.
   **ASSUMPTION**: Starlette + uvicorn, as in V3/V7.
@@ -538,6 +553,7 @@ platform (it is what Toga does), and the shadcn look would be lost. The same pro
 renderer in the future, but that is another lib.
 
 **Distributing an app made with the lib:**
+
 - Paths: PyInstaller (one executable) or Briefcase (an installer per system and phone). Both bundle
   Python, the lib and the renderer; the web engine is the system's.
 - The weight comes from the engine on Linux: with Qt, PySide6 goes along. V7's package (Briefcase, Qt) came to **238 MB**
@@ -549,6 +565,7 @@ renderer in the future, but that is another lib.
 ## 10. Quality: accessibility, development and theme
 
 **Accessibility** (a rule for every component, not just the select's risk):
+
 - Every interactive component works with the keyboard: `Tab`, `Enter`, `Space`, arrows and `Esc` where it makes sense.
 - Focus always shows (`--ring`), and `Dialog` and `Sheet` return focus on close.
 - Native elements (`<button>`, `<dialog>`, `<input>`) when they exist; in the others, `role` and `aria-*` come from Zag.
@@ -558,6 +575,7 @@ renderer in the future, but that is another lib.
 - Test: the `Tester` navigates by keyboard only; in V12, a manual test with a screen reader.
 
 **Development:**
+
 - `run(dev=True)`: reloads on saving an app file; with `ARDOR_DEVTOOLS=1` it turns on the WebView's DevTools (pywebview's `debug=True`,
   which opens a debug port on localhost); shows errors as in section 6.
 - Browser mode (`run(web=True)`) lets you use the DevTools of the browser you already use.
@@ -566,6 +584,7 @@ renderer in the future, but that is another lib.
 - **ASSUMPTION**: on reload, the state starts from zero; keeping the state across reloads is left for later.
 
 **Theme:**
+
 - `theme="light"`, `"dark"` or **`"system"`**, which follows `prefers-color-scheme` and changes along when the system
   switches.
 - `theme={...}` with own tokens, in shadcn's names (section 8.1).
@@ -592,30 +611,31 @@ renderer in the future, but that is another lib.
 
 Goals proposed by me; adjust after V12.
 
-| Phase | Delivery | To move on | Rethink if |
-|---|---|---|---|
-| **V12** (in Pinga) | all of Pinga, made with the MVP | click → screen < 16 ms p95; view + diff < 2 ms; frontend < 50 KB gzip; lines of Python ≤ V1's 274; dialog and select usable by keyboard alone | the Zag select fails with keyboard or screen reader, or goes over 30 KB gzip → test Preact + Base UI only on the complex components. View + diff > 5 ms in Pinga → evaluate per-component reactivity |
-| **Lib MVP** | installable package, the 12 + small pieces, `Tester`, examples, documentation | a second real app, not Pinga, made without writing JS | more than ~20% of the screen needed `Html` or `JsComponent` → the catalog does not cover real use |
-| **v1** | browser mode, pages, native menu, the catalog's v1 items | app packaged and running on Linux and Windows | the minimum WebView version (8.2) cuts off too many people → CSS plan B |
-| **later** | the rest of the catalog, on demand | — | — |
+| Phase              | Delivery                                                                      | To move on                                                                                                                                    | Rethink if                                                                                                                                                                                           |
+| ------------------ | ----------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **V12** (in Pinga) | all of Pinga, made with the MVP                                               | click → screen < 16 ms p95; view + diff < 2 ms; frontend < 50 KB gzip; lines of Python ≤ V1's 274; dialog and select usable by keyboard alone | the Zag select fails with keyboard or screen reader, or goes over 30 KB gzip → test Preact + Base UI only on the complex components. View + diff > 5 ms in Pinga → evaluate per-component reactivity |
+| **Lib MVP**        | installable package, the 12 + small pieces, `Tester`, examples, documentation | a second real app, not Pinga, made without writing JS                                                                                         | more than ~20% of the screen needed `Html` or `JsComponent` → the catalog does not cover real use                                                                                                    |
+| **v1**             | browser mode, pages, native menu, the catalog's v1 items                      | app packaged and running on Linux and Windows                                                                                                 | the minimum WebView version (8.2) cuts off too many people → CSS plan B                                                                                                                              |
+| **later**          | the rest of the catalog, on demand                                            | —                                                                                                                                             | —                                                                                                                                                                                                    |
 
 ## 13. Risks and what V12 must validate
 
 **Spike numbers** (measured on this PC, Linux with Qt WebEngine, like the other variants):
 
-| | Spike | V1 | V4 |
-|---|---|---|---|
-| Click → patch on screen | **8.9 ms p50 / 10.4 ms p95** | not measured | not measured |
-| Table slice (50k rows) | 3.1 ms p50 | none | none |
-| Memory (all processes) | 552 MB | 695 MB¹ | 832 MB¹ |
-| Open until the screen is mounted | 1.0 s² | 1.4 s | 3.1 s |
-| Frontend | 14 KB without gzip (JS + CSS) | ~800 lines | 443 KB JS (142 KB gzip) + 50 KB CSS |
+|                                  | Spike                         | V1           | V4                                  |
+| -------------------------------- | ----------------------------- | ------------ | ----------------------------------- |
+| Click → patch on screen          | **8.9 ms p50 / 10.4 ms p95**  | not measured | not measured                        |
+| Table slice (50k rows)           | 3.1 ms p50                    | none         | none                                |
+| Memory (all processes)           | 552 MB                        | 695 MB¹      | 832 MB¹                             |
+| Open until the screen is mounted | 1.0 s²                        | 1.4 s        | 3.1 s                               |
+| Frontend                         | 14 KB without gzip (JS + CSS) | ~800 lines   | 443 KB JS (142 KB gzip) + 50 KB CSS |
 
 ¹ From `tools/measure.py` with 500 hosts. The spike does not load Pinga's core (SQLite, monitor), so the
 fair comparison is left for V12.
 ² Measured from inside the script, not by `measure.py`. Not comparable yet.
 
 **Risks:**
+
 1. **Select and combobox accessibility without Radix.** Mitigation: vanilla Zag.js (state machines with ARIA),
    native `<dialog>` and `popover`, and a keyboard and screen reader test in V12.
 2. **Phone.** In `toga.WebView` there is no `js_api`. The plan is browser mode (local WebSocket) inside the
@@ -640,6 +660,7 @@ fair comparison is left for V12.
 11. **Package size on Linux:** 238 MB with Qt (section 9).
 
 **V12 metrics** (the same Pinga app, measured like V1 and V4):
+
 - memory with 500 hosts and open time, by `tools/measure.py`;
 - click → patch p50/p95, and typing 30 fast keys (is the cursor stable?);
 - view + diff per event in the real Pinga (goal: under 2 ms);
@@ -822,6 +843,7 @@ that base and brings in B's ergonomics.
 
 The names follow tuitela, which already has almost all of this for the terminal. The look comes from shadcn, and from NiceGUI and Flet
 whatever they have extra. Phases:
+
 - **MVP**: the 12 in section 7 and the small pieces.
 - **v1**: what a real app asks for right after.
 - **later**: the rest.
@@ -830,136 +852,137 @@ whatever they have extra. Phases:
 In the "base" column, "native" is the browser's HTML element, "Zag" is `@zag-js/vanilla` and "by hand" is the renderer's own
 JS.
 
-**Layout**
+### Layout
 
-| Component | What it does | Phase | Base |
-|---|---|---|---|
-| `Row`, `Column` | side by side / stacked; `gap`, `align`, `justify`, `grow`, `wrap` | MVP | flexbox |
-| `Grid`, `Span` | column grid (`cols=3` or `"240px 1fr"`), `min_cell=` for responsive; `Span(x, cols=2)` | MVP | CSS grid |
-| `Stack` | layers one over another (badge over avatar) | v1 | CSS grid |
-| `Center`, `Spacer` | center; push the rest to the end | MVP | flexbox |
-| `Page` | main area with scrolling and padding | MVP | `<main>` |
-| `Sidebar`, `Nav` | collapsible sidebar, items with icon and active | MVP | by hand |
-| `BottomNav` | the main pages at the bottom of a narrow `AppShell`, as in a phone app | done | `<nav>` |
-| `Split` | two panels with a draggable divider. Left in 0.0.17: `Resizable` covers it | removed | by hand (pointer events) |
-| `Scroll` | area with its own scroll; `follow=` for logs | v1 | `overflow` |
-| `Tabs` | tabs; `body=` the active page | v1 | Zag (`tabs`) |
-| `Accordion`, `Collapsible` | sections that open and close | v1 | native `<details>` |
-| `Separator` | line, with an optional label | MVP | `<hr>` |
-| `Fit` | picks the child by width (`Fit({0: narrow, 900: wide})`) | done | `ResizeObserver` |
+| Component                  | What it does                                                                           | Phase   | Base                     |
+| -------------------------- | -------------------------------------------------------------------------------------- | ------- | ------------------------ |
+| `Row`, `Column`            | side by side / stacked; `gap`, `align`, `justify`, `grow`, `wrap`                      | MVP     | flexbox                  |
+| `Grid`, `Span`             | column grid (`cols=3` or `"240px 1fr"`), `min_cell=` for responsive; `Span(x, cols=2)` | MVP     | CSS grid                 |
+| `Stack`                    | layers one over another (badge over avatar)                                            | v1      | CSS grid                 |
+| `Center`, `Spacer`         | center; push the rest to the end                                                       | MVP     | flexbox                  |
+| `Page`                     | main area with scrolling and padding                                                   | MVP     | `<main>`                 |
+| `Sidebar`, `Nav`           | collapsible sidebar, items with icon and active                                        | MVP     | by hand                  |
+| `BottomNav`                | the main pages at the bottom of a narrow `AppShell`, as in a phone app                 | done    | `<nav>`                  |
+| `Split`                    | two panels with a draggable divider. Left in 0.0.17: `Resizable` covers it             | removed | by hand (pointer events) |
+| `Scroll`                   | area with its own scroll; `follow=` for logs                                           | v1      | `overflow`               |
+| `Tabs`                     | tabs; `body=` the active page                                                          | v1      | Zag (`tabs`)             |
+| `Accordion`, `Collapsible` | sections that open and close                                                           | v1      | native `<details>`       |
+| `Separator`                | line, with an optional label                                                           | MVP     | `<hr>`                   |
+| `Fit`                      | picks the child by width (`Fit({0: narrow, 900: wide})`)                               | done    | `ResizeObserver`         |
 
-**Content**
+### Content
 
-| Component | What it does | Phase | Base |
-|---|---|---|---|
-| `Text`, `Heading` | text with `muted`, `weight`, `size`, `truncate` | MVP | `<p>`, `<h1>`… |
-| `Card` | card with `title`, `description`, actions in the footer | MVP | `<section>` |
-| `Stat` | big number with a label and variation (`+4%`) | MVP | by hand |
-| `Badge` | label with `tone` | MVP | `<span>` |
-| `Icon` | Lucide icon, only the used ones go in the package | MVP | inline SVG |
-| `Avatar` | image or initials | v1 | `<img>` |
-| `Image` | local or `data:` image; `fit=` | v1 | `<img>` |
-| `Link` | external link (opens in the system browser) or internal navigation | v1 | `<a>` + bridge |
-| `Kbd` | key (`ctrl+k`) | v1 | `<kbd>` |
-| `Code` | code block with highlighting | later | **ASSUMPTION**: Shiki or highlight.js, loaded only if used |
-| `Markdown` | markdown text, with escaping | later | parser in Python → `Html` |
-| `Empty` | empty state with icon, text and action | v1 | by hand |
-| `Skeleton` | "loading" block | v1 | CSS |
+| Component         | What it does                                                       | Phase | Base                                                       |
+| ----------------- | ------------------------------------------------------------------ | ----- | ---------------------------------------------------------- |
+| `Text`, `Heading` | text with `muted`, `weight`, `size`, `truncate`                    | MVP   | `<p>`, `<h1>`…                                             |
+| `Card`            | card with `title`, `description`, actions in the footer            | MVP   | `<section>`                                                |
+| `Stat`            | big number with a label and variation (`+4%`)                      | MVP   | by hand                                                    |
+| `Badge`           | label with `tone`                                                  | MVP   | `<span>`                                                   |
+| `Icon`            | Lucide icon, only the used ones go in the package                  | MVP   | inline SVG                                                 |
+| `Avatar`          | image or initials                                                  | v1    | `<img>`                                                    |
+| `Image`           | local or `data:` image; `fit=`                                     | v1    | `<img>`                                                    |
+| `Link`            | external link (opens in the system browser) or internal navigation | v1    | `<a>` + bridge                                             |
+| `Kbd`             | key (`ctrl+k`)                                                     | v1    | `<kbd>`                                                    |
+| `Code`            | code block with highlighting                                       | later | **ASSUMPTION**: Shiki or highlight.js, loaded only if used |
+| `Markdown`        | markdown text, with escaping                                       | later | parser in Python → `Html`                                  |
+| `Empty`           | empty state with icon, text and action                             | v1    | by hand                                                    |
+| `Skeleton`        | "loading" block                                                    | v1    | CSS                                                        |
 
-**Input**
+### Input
 
-| Component | What it does | Phase | Base |
-|---|---|---|---|
-| `Button`, `IconButton` | shadcn variants, `icon=`, `loading=` | MVP | `<button>` |
-| `Input` | binds to a `Field`; `password`, `prefix`, `suffix`, `on_submit` | MVP | `<input>` |
-| `TextArea` | several lines, `auto_grow` | v1 | `<textarea>` |
-| `Number` | number with step, minimum and maximum | v1 | `<input type=number>` |
-| `Switch` | binds to the field (`Switch(Dash.dark)`) or `on_change` | MVP | `<button role=switch>` |
-| `Checkbox` | same as `Switch`, with a mixed state | v1 | `<input type=checkbox>` |
-| `RadioGroup` | one option among a few | v1 | Zag (`radio-group`) |
-| `Slider` | value or range (`(10, 80)`); `step`, `marks` | v1 | Zag (`slider`) |
-| `Select` | one option from a list, with keyboard | MVP | Zag (`select`) + Floating UI |
-| `Combobox` | select with search, `multi=True`, options coming from Python on demand | v1 | Zag (`combobox`) |
-| `Tags` | editable list of labels | later | Zag (`tags-input`) |
-| `DatePicker` | date or range | later | Zag (`date-picker`) |
-| `ColorPicker` | color | later | Zag (`color-picker`) |
-| `FileDrop` | drag files; returns local paths | later | pywebview bridge |
-| `Form` | joins fields with validation and submit; errors per field | v1 | by hand, validation in Python |
+| Component              | What it does                                                           | Phase | Base                          |
+| ---------------------- | ---------------------------------------------------------------------- | ----- | ----------------------------- |
+| `Button`, `IconButton` | shadcn variants, `icon=`, `loading=`                                   | MVP   | `<button>`                    |
+| `Input`                | binds to a `Field`; `password`, `prefix`, `suffix`, `on_submit`        | MVP   | `<input>`                     |
+| `TextArea`             | several lines, `auto_grow`                                             | v1    | `<textarea>`                  |
+| `Number`               | number with step, minimum and maximum                                  | v1    | `<input type=number>`         |
+| `Switch`               | binds to the field (`Switch(Dash.dark)`) or `on_change`                | MVP   | `<button role=switch>`        |
+| `Checkbox`             | same as `Switch`, with a mixed state                                   | v1    | `<input type=checkbox>`       |
+| `RadioGroup`           | one option among a few                                                 | v1    | Zag (`radio-group`)           |
+| `Slider`               | value or range (`(10, 80)`); `step`, `marks`                           | v1    | Zag (`slider`)                |
+| `Select`               | one option from a list, with keyboard                                  | MVP   | Zag (`select`) + Floating UI  |
+| `Combobox`             | select with search, `multi=True`, options coming from Python on demand | v1    | Zag (`combobox`)              |
+| `Tags`                 | editable list of labels                                                | later | Zag (`tags-input`)            |
+| `DatePicker`           | date or range                                                          | later | Zag (`date-picker`)           |
+| `ColorPicker`          | color                                                                  | later | Zag (`color-picker`)          |
+| `FileDrop`             | drag files; returns local paths                                        | later | pywebview bridge              |
+| `Form`                 | joins fields with validation and submit; errors per field              | v1    | by hand, validation in Python |
 
-**Data**
+### Data
 
-| Component | What it does | Phase | Base |
-|---|---|---|---|
-| `Table` | virtual, slices from Python, sorting, selection, `on_pick` | MVP | by hand (section 5) |
-| `List` | virtual list of items with one component per row | v1 | same as `Table` |
-| `Tree` | tree with expand, selection and on-demand loading | later | Zag (`tree-view`) |
-| `Pagination` | pages | v1 | by hand |
-| `Log` | lines that arrive and scroll by themselves | later | same as `List` |
-| `Chart` (`LineChart`, `BarChart`, `Sparkline`) | simple SVG charts | later | SVG generated in Python; a `JsComponent` for the complex ones |
+| Component                                      | What it does                                               | Phase | Base                                                          |
+| ---------------------------------------------- | ---------------------------------------------------------- | ----- | ------------------------------------------------------------- |
+| `Table`                                        | virtual, slices from Python, sorting, selection, `on_pick` | MVP   | by hand (section 5)                                           |
+| `List`                                         | virtual list of items with one component per row           | v1    | same as `Table`                                               |
+| `Tree`                                         | tree with expand, selection and on-demand loading          | later | Zag (`tree-view`)                                             |
+| `Pagination`                                   | pages                                                      | v1    | by hand                                                       |
+| `Log`                                          | lines that arrive and scroll by themselves                 | later | same as `List`                                                |
+| `Chart` (`LineChart`, `BarChart`, `Sparkline`) | simple SVG charts                                          | later | SVG generated in Python; a `JsComponent` for the complex ones |
 
-**Feedback and overlay**
+### Feedback and overlay
 
-| Component | What it does | Phase | Base |
-|---|---|---|---|
-| `Dialog` | modal window; `open` in the state | MVP | native `<dialog>` |
-| `Sheet` | panel that slides from the edge | v1 | `<dialog>` + CSS |
-| `Popover` | box attached to an element | v1 | native `popover` + Floating UI |
-| `Tooltip` | hint on mouse hover | v1 | `popover="hint"` + Floating UI |
-| `DropdownMenu`, `ContextMenu` | menus with shortcuts and submenus | v1 | Zag (`menu`) |
-| `CommandPalette` | `ctrl+k` with fuzzy search | later | Zag (`combobox`) |
-| `Alert` | fixed notice on the page with `tone` | v1 | by hand |
-| `Progress`, `Spinner` | bar (with or without a value) and indicator | v1 | `<progress>` / CSS |
-| `Toast` | temporary notice (effect, below) | MVP | `popover="manual"` |
+| Component                     | What it does                                | Phase | Base                           |
+| ----------------------------- | ------------------------------------------- | ----- | ------------------------------ |
+| `Dialog`                      | modal window; `open` in the state           | MVP   | native `<dialog>`              |
+| `Sheet`                       | panel that slides from the edge             | v1    | `<dialog>` + CSS               |
+| `Popover`                     | box attached to an element                  | v1    | native `popover` + Floating UI |
+| `Tooltip`                     | hint on mouse hover                         | v1    | `popover="hint"` + Floating UI |
+| `DropdownMenu`, `ContextMenu` | menus with shortcuts and submenus           | v1    | Zag (`menu`)                   |
+| `CommandPalette`              | `ctrl+k` with fuzzy search                  | later | Zag (`combobox`)               |
+| `Alert`                       | fixed notice on the page with `tone`        | v1    | by hand                        |
+| `Progress`, `Spinner`         | bar (with or without a value) and indicator | v1    | `<progress>` / CSS             |
+| `Toast`                       | temporary notice (effect, below)            | MVP   | `popover="manual"`             |
 
 **More from shadcn and desktop apps** (what was not above yet)
 
-| Component | What it does | Phase | Base |
-|---|---|---|---|
-| `Header`, `StatusBar` | top bar with title and actions; status bar at the bottom (counters, connection) | v1 | by hand |
-| `Toolbar` | row of `IconButton` with separators and tooltip | v1 | by hand |
-| `Menubar` | "File / Edit" menu drawn on the page (when the window is frameless) | later | Zag (`menu`) |
-| `Breadcrumb` | path of the current page | v1 | `<nav>` |
-| `Toggle`, `ToggleGroup` | button that stays pressed; a "segmented control" style group (list / grid) | v1 | Zag (`toggle-group`) |
-| `HoverCard` | card on hovering over a name | later | `popover="hint"` |
-| `Stepper` | steps of a wizard (1 → 2 → 3) | later | by hand |
-| `Timeline` | events in order (history of checks) | later | by hand |
-| `Calendar` | calendar fixed on the page (`DatePicker` uses it) | later | Zag (`date-picker`) |
-| `InputOTP` | 6-digit code | later | Zag (`pin-input`) |
-| `Rating` | stars | later | Zag (`rating-group`) |
-| `Carousel` | items in sequence with arrows | later | Zag (`carousel`) |
-| `AspectRatio` | box that keeps the proportion (video, image) | later | CSS `aspect-ratio` |
-| `Resizable` | group of several resizable panels (`Split` generalized, like shadcn's) | done | by hand |
+| Component               | What it does                                                                    | Phase | Base                 |
+| ----------------------- | ------------------------------------------------------------------------------- | ----- | -------------------- |
+| `Header`, `StatusBar`   | top bar with title and actions; status bar at the bottom (counters, connection) | v1    | by hand              |
+| `Toolbar`               | row of `IconButton` with separators and tooltip                                 | v1    | by hand              |
+| `Menubar`               | "File / Edit" menu drawn on the page (when the window is frameless)             | later | Zag (`menu`)         |
+| `Breadcrumb`            | path of the current page                                                        | v1    | `<nav>`              |
+| `Toggle`, `ToggleGroup` | button that stays pressed; a "segmented control" style group (list / grid)      | v1    | Zag (`toggle-group`) |
+| `HoverCard`             | card on hovering over a name                                                    | later | `popover="hint"`     |
+| `Stepper`               | steps of a wizard (1 → 2 → 3)                                                   | later | by hand              |
+| `Timeline`              | events in order (history of checks)                                             | later | by hand              |
+| `Calendar`              | calendar fixed on the page (`DatePicker` uses it)                               | later | Zag (`date-picker`)  |
+| `InputOTP`              | 6-digit code                                                                    | later | Zag (`pin-input`)    |
+| `Rating`                | stars                                                                           | later | Zag (`rating-group`) |
+| `Carousel`              | items in sequence with arrows                                                   | later | Zag (`carousel`)     |
+| `AspectRatio`           | box that keeps the proportion (video, image)                                    | later | CSS `aspect-ratio`   |
+| `Resizable`             | group of several resizable panels (`Split` generalized, like shadcn's)          | done  | by hand              |
 
 **Desktop** (comes from pywebview, checked on the installed 6.2.1: `create_window`, `webview.menu`, `Window` methods)
 
-| Feature | How it looks in the lib | Phase | Base |
-|---|---|---|---|
-| Native window menu | `App(..., menu=[Menu("File", [Action("Open", Dash.open, key="ctrl+o"), Separator()])])` | v1 | `webview.menu.Menu`, `MenuAction`, `MenuSeparator` |
-| Several windows | `window(view, state=..., title=...)` as an effect; each window with its own view and the same `State` or its own | later | `create_window` |
-| Frameless window | `App(frameless=True)` + `TitleBar()` with a drag area and minimize, maximize and close buttons | later | `frameless`, `DRAG_REGION_SELECTOR`, `minimize`, `maximize` |
-| Window control | effects `minimize()`, `maximize()`, `fullscreen()`, `on_top()`, `set_title()`, `resize()` | v1 | `Window` methods |
-| Confirm on close | `App(confirm_close=True)` or `on_close=Dash.before_close` | v1 | `confirm_close` |
-| File dialogs | `open_file`, `save_file`, `pick_folder` (already in the effects) | v1 | `create_file_dialog` |
-| Dragging files onto the window | `FileDrop(on_drop=Dash.import_files)` receives paths | later | bridge; **ASSUMPTION**: the file's full path arrives through pywebview |
-| Screens | `screens()` to open the window on the right monitor | later | `webview.screens` |
-| System tray | `Tray(icon, menu=[...])` | later | **pywebview does not have it**; **ASSUMPTION**: Qt's `QSystemTrayIcon`, already installed, or `pystray` |
-| System notification | `notify(title, text)` (different from `toast`, which stays inside the window) | later | **pywebview does not have it**; **ASSUMPTION**: Qt or the WebView's Notification API |
+| Feature                        | How it looks in the lib                                                                                          | Phase | Base                                                                                                    |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------- | ----- | ------------------------------------------------------------------------------------------------------- |
+| Native window menu             | `App(..., menu=[Menu("File", [Action("Open", Dash.open, key="ctrl+o"), Separator()])])`                          | v1    | `webview.menu.Menu`, `MenuAction`, `MenuSeparator`                                                      |
+| Several windows                | `window(view, state=..., title=...)` as an effect; each window with its own view and the same `State` or its own | later | `create_window`                                                                                         |
+| Frameless window               | `App(frameless=True)` + `TitleBar()` with a drag area and minimize, maximize and close buttons                   | later | `frameless`, `DRAG_REGION_SELECTOR`, `minimize`, `maximize`                                             |
+| Window control                 | effects `minimize()`, `maximize()`, `fullscreen()`, `on_top()`, `set_title()`, `resize()`                        | v1    | `Window` methods                                                                                        |
+| Confirm on close               | `App(confirm_close=True)` or `on_close=Dash.before_close`                                                        | v1    | `confirm_close`                                                                                         |
+| File dialogs                   | `open_file`, `save_file`, `pick_folder` (already in the effects)                                                 | v1    | `create_file_dialog`                                                                                    |
+| Dragging files onto the window | `FileDrop(on_drop=Dash.import_files)` receives paths                                                             | later | bridge; **ASSUMPTION**: the file's full path arrives through pywebview                                  |
+| Screens                        | `screens()` to open the window on the right monitor                                                              | later | `webview.screens`                                                                                       |
+| System tray                    | `Tray(icon, menu=[...])`                                                                                         | later | **pywebview does not have it**; **ASSUMPTION**: Qt's `QSystemTrayIcon`, already installed, or `pystray` |
+| System notification            | `notify(title, text)` (different from `toast`, which stays inside the window)                                    | later | **pywebview does not have it**; **ASSUMPTION**: Qt or the WebView's Notification API                    |
 
 **Effects** (functions called from inside a handler; see section 2)
 
-| Function | What it does | Phase |
-|---|---|---|
-| `toast(text, tone=)` | temporary notice | MVP |
-| `confirm`, `prompt`, `choose`, `alert` | ready-made questions; the answer comes back in a method (`on_yes=`, `on_answer=`) | v1 |
-| `background(fn, *args, on_done=, on_progress=)`, `cancel` | work in a thread; result and progress come back as events | MVP |
-| `every(seconds, method)` | timer | v1 |
-| `open_file`, `save_file`, `pick_folder` | native system dialogs (from pywebview) | v1 |
-| `copy(text)` | clipboard | v1 |
-| `focus(id)`, `scroll_to(id)` | imperative actions (the `call` patch) | v1 |
-| `navigate(route)` | switch page (section below) | v1 |
-| `set_theme(mode)` | light, dark or system | MVP |
+| Function                                                  | What it does                                                                      | Phase |
+| --------------------------------------------------------- | --------------------------------------------------------------------------------- | ----- |
+| `toast(text, tone=)`                                      | temporary notice                                                                  | MVP   |
+| `confirm`, `prompt`, `choose`, `alert`                    | ready-made questions; the answer comes back in a method (`on_yes=`, `on_answer=`) | v1    |
+| `background(fn, *args, on_done=, on_progress=)`, `cancel` | work in a thread; result and progress come back as events                         | MVP   |
+| `every(seconds, method)`                                  | timer                                                                             | v1    |
+| `open_file`, `save_file`, `pick_folder`                   | native system dialogs (from pywebview)                                            | v1    |
+| `copy(text)`                                              | clipboard                                                                         | v1    |
+| `focus(id)`, `scroll_to(id)`                              | imperative actions (the `call` patch)                                             | v1    |
+| `navigate(route)`                                         | switch page (section below)                                                       | v1    |
+| `set_theme(mode)`                                         | light, dark or system                                                             | MVP   |
 
-**App and structure**
+### App and structure
+
 - `App(state, view, theme=, css=, js=, title=, size=)`; `App.run(web=False)`.
 - `State`, `Field`; `lazy(fn, *args)` to reuse subtrees; `key=` on any component.
 - Pages (v1): `App(..., pages={"/": dashboard, "/servers": servers})`. The route lives in the `State`
@@ -975,109 +998,109 @@ are independent, and this lib changes nothing there.
 
 Layout
 
-| Component | What it does | Base |
-|---|---|---|
-| `Wrap` | items that wrap lines (labels, small cards) | flexbox `wrap` |
-| `Dock` | fixed edges (top, bottom, sides) around the body, like tuitela's `Dock` | CSS grid |
-| `Container` | centered maximum width (reading pages, forms) | CSS |
-| `Sticky` | something that sticks to the top when scrolling (section header) | `position: sticky` |
-| `Masonry` | grid of different heights (gallery, notes) | CSS grid / by hand |
-| `DockLayout` | panels the user drags, groups into tabs and splits, like in VS Code | by hand (the biggest of all) |
-| `MasterDetail` | list on the left and detail on the right; becomes a single screen when narrow | `Resizable` + `Fit` |
+| Component      | What it does                                                                  | Base                         |
+| -------------- | ----------------------------------------------------------------------------- | ---------------------------- |
+| `Wrap`         | items that wrap lines (labels, small cards)                                   | flexbox `wrap`               |
+| `Dock`         | fixed edges (top, bottom, sides) around the body, like tuitela's `Dock`       | CSS grid                     |
+| `Container`    | centered maximum width (reading pages, forms)                                 | CSS                          |
+| `Sticky`       | something that sticks to the top when scrolling (section header)              | `position: sticky`           |
+| `Masonry`      | grid of different heights (gallery, notes)                                    | CSS grid / by hand           |
+| `DockLayout`   | panels the user drags, groups into tabs and splits, like in VS Code           | by hand (the biggest of all) |
+| `MasterDetail` | list on the left and detail on the right; becomes a single screen when narrow | `Resizable` + `Fit`          |
 
 Content and visualization
 
-| Component | What it does | Base |
-|---|---|---|
-| `RelativeTime` | "3 min ago", updated in JS with no trip to Python | `Intl.RelativeTimeFormat` |
-| `Number`/`Money` (display) | number, currency and percentage in the locale's format | `Intl.NumberFormat` |
-| `Highlight` | marks the searched part inside a text | `<mark>` |
-| `Descriptions` | list of "label: value" (details of a server) | `<dl>` |
-| `PropertyGrid` | editable property inspector, typical of a desktop app | by hand |
-| `JsonView`, `Pretty` | any Python value as an expandable tree | `Tree` |
-| `Traceback` | a formatted exception, with the code of each frame | `Code` |
-| `Diff` | difference between two texts, side by side or inline | diff in Python (`difflib`) |
-| `QRCode` | QR of a text | SVG generated in Python |
-| `Video`, `Audio` | local media | `<video>`, `<audio>` |
-| `Gauge`, `Donut`, `Heatmap` | more charts | SVG generated in Python |
-| `Clock`, `Countdown` | clock and countdown | local JS |
+| Component                   | What it does                                           | Base                       |
+| --------------------------- | ------------------------------------------------------ | -------------------------- |
+| `RelativeTime`              | "3 min ago", updated in JS with no trip to Python      | `Intl.RelativeTimeFormat`  |
+| `Number`/`Money` (display)  | number, currency and percentage in the locale's format | `Intl.NumberFormat`        |
+| `Highlight`                 | marks the searched part inside a text                  | `<mark>`                   |
+| `Descriptions`              | list of "label: value" (details of a server)           | `<dl>`                     |
+| `PropertyGrid`              | editable property inspector, typical of a desktop app  | by hand                    |
+| `JsonView`, `Pretty`        | any Python value as an expandable tree                 | `Tree`                     |
+| `Traceback`                 | a formatted exception, with the code of each frame     | `Code`                     |
+| `Diff`                      | difference between two texts, side by side or inline   | diff in Python (`difflib`) |
+| `QRCode`                    | QR of a text                                           | SVG generated in Python    |
+| `Video`, `Audio`            | local media                                            | `<video>`, `<audio>`       |
+| `Gauge`, `Donut`, `Heatmap` | more charts                                            | SVG generated in Python    |
+| `Clock`, `Countdown`        | clock and countdown                                    | local JS                   |
 
 Input
 
-| Component | What it does | Base |
-|---|---|---|
-| `Search` | search with suggestions coming from Python and a shortcut (`/`) | `Combobox` |
-| `TimePicker`, `DateRangePicker` | time; date range | Zag (`date-picker`) |
-| `MaskedInput` | phone, CPF, card | by hand |
-| `PasswordStrength` | password strength while typing | by hand |
-| `Editable` | text that becomes a field on click (rename) | Zag (`editable`) |
-| `KeyValueEditor` | editable key → value rows (environment variables) | by hand |
-| `TransferList` | move items between two lists | by hand |
-| `Cascader` | choice in levels (country → state → city) | by hand |
-| `FilterBuilder` | build filters ("status is online and latency > 100") | by hand |
-| `ShortcutRecorder` | record a key combination to configure shortcuts | by hand |
-| `CodeEditor` | code editor | `JsComponent` (e.g. CodeMirror) |
-| `RichText` | formatted text | `JsComponent` (e.g. TipTap) |
-| `SignaturePad`, `Drawing` | draw with mouse or pen | `<canvas>` |
-| `ImageCrop` | crop an image | by hand |
+| Component                       | What it does                                                    | Base                            |
+| ------------------------------- | --------------------------------------------------------------- | ------------------------------- |
+| `Search`                        | search with suggestions coming from Python and a shortcut (`/`) | `Combobox`                      |
+| `TimePicker`, `DateRangePicker` | time; date range                                                | Zag (`date-picker`)             |
+| `MaskedInput`                   | phone, CPF, card                                                | by hand                         |
+| `PasswordStrength`              | password strength while typing                                  | by hand                         |
+| `Editable`                      | text that becomes a field on click (rename)                     | Zag (`editable`)                |
+| `KeyValueEditor`                | editable key → value rows (environment variables)               | by hand                         |
+| `TransferList`                  | move items between two lists                                    | by hand                         |
+| `Cascader`                      | choice in levels (country → state → city)                       | by hand                         |
+| `FilterBuilder`                 | build filters ("status is online and latency > 100")            | by hand                         |
+| `ShortcutRecorder`              | record a key combination to configure shortcuts                 | by hand                         |
+| `CodeEditor`                    | code editor                                                     | `JsComponent` (e.g. CodeMirror) |
+| `RichText`                      | formatted text                                                  | `JsComponent` (e.g. TipTap)     |
+| `SignaturePad`, `Drawing`       | draw with mouse or pen                                          | `<canvas>`                      |
+| `ImageCrop`                     | crop an image                                                   | by hand                         |
 
 Data and apps
 
-| Component | What it does | Base |
-|---|---|---|
-| `DataGrid` | table with cell editing, fixed and resizable columns | extends `Table` |
-| `TreeTable` | table with rows that expand | `Table` + `Tree` |
-| `SortableList` | reorder by dragging | by hand (pointer events) |
-| `Sortable` | reorder any children, between containers and nested | by hand (pointer events) |
-| `Kanban` | columns with draggable cards | `SortableList` |
-| `FlowSteps` | a script as an ordered list of steps and blocks | the drag of `Sortable` |
-| `Scheduler` | schedule by day and week with events | by hand |
-| `Gantt` | timeline of tasks | by hand |
-| `Gallery` | grid of images with a viewer | `Grid` + `Dialog` |
-| `FileExplorer` | folder tree + list of local files | `Tree` + `Table` |
-| `Terminal` | a shell inside the window | `JsComponent` (e.g. xterm.js) |
-| `PdfView` | view a PDF | `JsComponent` (e.g. pdf.js) |
-| `NodeEditor`, `Diagram` | nodes joined by wires; diagrams | SVG / by hand |
-| `Inbox` | notification center inside the app | `List` + `Popover` |
+| Component               | What it does                                         | Base                          |
+| ----------------------- | ---------------------------------------------------- | ----------------------------- |
+| `DataGrid`              | table with cell editing, fixed and resizable columns | extends `Table`               |
+| `TreeTable`             | table with rows that expand                          | `Table` + `Tree`              |
+| `SortableList`          | reorder by dragging                                  | by hand (pointer events)      |
+| `Sortable`              | reorder any children, between containers and nested  | by hand (pointer events)      |
+| `Kanban`                | columns with draggable cards                         | `SortableList`                |
+| `FlowSteps`             | a script as an ordered list of steps and blocks      | the drag of `Sortable`        |
+| `Scheduler`             | schedule by day and week with events                 | by hand                       |
+| `Gantt`                 | timeline of tasks                                    | by hand                       |
+| `Gallery`               | grid of images with a viewer                         | `Grid` + `Dialog`             |
+| `FileExplorer`          | folder tree + list of local files                    | `Tree` + `Table`              |
+| `Terminal`              | a shell inside the window                            | `JsComponent` (e.g. xterm.js) |
+| `PdfView`               | view a PDF                                           | `JsComponent` (e.g. pdf.js)   |
+| `NodeEditor`, `Diagram` | nodes joined by wires; diagrams                      | SVG / by hand                 |
+| `Inbox`                 | notification center inside the app                   | `List` + `Popover`            |
 
 Chat and AI
 
-| Component | What it does | Base |
-|---|---|---|
-| `Chat` | list of messages with scrolling that follows the end | `List` |
+| Component       | What it does                                                            | Base                               |
+| --------------- | ----------------------------------------------------------------------- | ---------------------------------- |
+| `Chat`          | list of messages with scrolling that follows the end                    | `List`                             |
 | `StreamingText` | text that arrives bit by bit (a model's reply) without redoing the rest | new `append` patch in the protocol |
-| `ChatInput` | box with attachments, `Enter` sends, `shift+Enter` breaks the line | `TextArea` |
-| `MarkdownLive` | markdown rendered while it arrives | `Markdown` + `StreamingText` |
+| `ChatInput`     | box with attachments, `Enter` sends, `shift+Enter` breaks the line      | `TextArea`                         |
+| `MarkdownLive`  | markdown rendered while it arrives                                      | `Markdown` + `StreamingText`       |
 
 Feedback and help
 
-| Component | What it does | Base |
-|---|---|---|
-| `Banner` | fixed strip at the top (offline mode, update available) | by hand |
-| `LoadingOverlay` | covers an area while it loads | CSS |
-| `UndoToast` | toast with "undo" that goes back to the previous state (easy: the state is immutable) | `toast` + history |
-| `Tour` | step by step pointing at parts of the screen the first time | Zag (`tour`) |
-| `FieldError` | error message attached to the field | by hand |
+| Component        | What it does                                                                          | Base              |
+| ---------------- | ------------------------------------------------------------------------------------- | ----------------- |
+| `Banner`         | fixed strip at the top (offline mode, update available)                               | by hand           |
+| `LoadingOverlay` | covers an area while it loads                                                         | CSS               |
+| `UndoToast`      | toast with "undo" that goes back to the previous state (easy: the state is immutable) | `toast` + history |
+| `Tour`           | step by step pointing at parts of the screen the first time                           | Zag (`tour`)      |
+| `FieldError`     | error message attached to the field                                                   | by hand           |
 
 Desktop and system
 
-| Feature | What it does | Base |
-|---|---|---|
-| `Splash` | opening screen while the app loads | frameless window |
-| `SingleInstance` | opening the app again focuses the already open window | file lock / local socket |
-| `DeepLink` | open the app through a link (`pinga://server/42`) | system registration |
-| `WindowState` | remembers the window's size and position | config file |
-| `RecentFiles` | "recently opened" in the menu | native menu |
-| `Print` | print the screen or a report | `window.print()` |
-| `AutoUpdate` | warns and installs new versions | **ASSUMPTION**: depends on packaging |
-| `GlobalShortcut` | shortcut that works with the window hidden | depends on the system |
-| `i18n` | translated texts, dates and numbers in the locale | `gettext` + `Intl` |
+| Feature          | What it does                                          | Base                                 |
+| ---------------- | ----------------------------------------------------- | ------------------------------------ |
+| `Splash`         | opening screen while the app loads                    | frameless window                     |
+| `SingleInstance` | opening the app again focuses the already open window | file lock / local socket             |
+| `DeepLink`       | open the app through a link (`pinga://server/42`)     | system registration                  |
+| `WindowState`    | remembers the window's size and position              | config file                          |
+| `RecentFiles`    | "recently opened" in the menu                         | native menu                          |
+| `Print`          | print the screen or a report                          | `window.print()`                     |
+| `AutoUpdate`     | warns and installs new versions                       | **ASSUMPTION**: depends on packaging |
+| `GlobalShortcut` | shortcut that works with the window hidden            | depends on the system                |
+| `i18n`           | translated texts, dates and numbers in the locale     | `gettext` + `Intl`                   |
 
 Generators (build screens from a type)
 
-| Feature | What it does | Base |
-|---|---|---|
-| `SettingsPage(MySettings)` | settings screen from a `State` or dataclass: each field's type becomes the right control | field introspection |
-| `Crud(Host)` | table + form + delete dialog from a type | `Table` + `Form` + `Dialog` |
-| `AutoForm(Host)` | form with validation from the annotations | `Form` |
-| `ThemePicker`, `About` | pick a theme; "about" window | ready-made |
+| Feature                    | What it does                                                                             | Base                        |
+| -------------------------- | ---------------------------------------------------------------------------------------- | --------------------------- |
+| `SettingsPage(MySettings)` | settings screen from a `State` or dataclass: each field's type becomes the right control | field introspection         |
+| `Crud(Host)`               | table + form + delete dialog from a type                                                 | `Table` + `Form` + `Dialog` |
+| `AutoForm(Host)`           | form with validation from the annotations                                                | `Form`                      |
+| `ThemePicker`, `About`     | pick a theme; "about" window                                                             | ready-made                  |

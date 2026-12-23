@@ -42,18 +42,18 @@ api.mount("/app", ardor.asgi(make_app, user=current_user, origins=["https://tool
 
 What it needs:
 
-| Part        | Choice                                                                                                                                             |
-| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Transport   | WebSocket, with the same JSON messages. One connection per tab, no SSE thread                                                                      |
-| State       | One `Session` per tab, made by `make_app` after `user=` answers. Nothing is shared between two of them unless the app shares it                    |
-| Login       | Not ardor's. `user=` is a function of the request that returns the user or refuses. It runs before the socket is accepted                          |
-| CSRF        | `origins=` is required and checked on the handshake, because a browser sends cookies to a WebSocket from any site                                  |
-| Reconnect   | The session waits 60 s for its tab after a drop, then closes. A new tab or a restart of the server starts from `make_app`                          |
-| Threads     | One bounded pool for the process instead of a worker and pools per session. The order of the events of one session is kept by a queue per session   |
-| Limits      | Sessions per user, sessions in total, messages per second, bytes per message. Over a limit: refuse and log, never grow                             |
-| Files       | Uploads and downloads belong to a session and go away with it. `App(media=)` is checked per session                                                |
-| Local power | `Terminal`, `LanguageServers`, `open_path`, `Tray` and the file dialogs act on the server's machine: `asgi` refuses them at start unless allowed    |
-| Errors      | The page gets a short message with an id; the traceback stays in the log                                                                           |
+| Part        | Choice                                                                                                                                            |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Transport   | WebSocket, with the same JSON messages. One connection per tab, no SSE thread                                                                     |
+| State       | One `Session` per tab, made by `make_app` after `user=` answers. Nothing is shared between two of them unless the app shares it                   |
+| Login       | Not ardor's. `user=` is a function of the request that returns the user or refuses. It runs before the socket is accepted                         |
+| CSRF        | `origins=` is required and checked on the handshake, because a browser sends cookies to a WebSocket from any site                                 |
+| Reconnect   | The session waits 60 s for its tab after a drop, then closes. A new tab or a restart of the server starts from `make_app`                         |
+| Threads     | One bounded pool for the process instead of a worker and pools per session. The order of the events of one session is kept by a queue per session |
+| Limits      | Sessions per user, sessions in total, messages per second, bytes per message. Over a limit: refuse and log, never grow                            |
+| Files       | Uploads and downloads belong to a session and go away with it. `App(media=)` is checked per session                                               |
+| Local power | `Terminal`, `LanguageServers`, `open_path`, `Tray` and the file dialogs act on the server's machine: `asgi` refuses them at start unless allowed  |
+| Errors      | The page gets a short message with an id; the traceback stays in the log                                                                          |
 
 Module state has to be checked for leaks between users before the first release. The caches of `DataTable` and
 `DataView` are per process: their keys must never let one user's rows answer another's.
