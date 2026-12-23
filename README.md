@@ -7,7 +7,7 @@ Desktop UI in Python with the shadcn look. The window is pywebview's, with no se
 app also opens in the browser with `--web`. You write the state and the view in Python and the lib does the rest:
 events arrive as handlers, the screen changes by diff.
 
-![Ardor component showcase in the dark theme: sidebar with all components, search and the Kanban page with preview and code](docs/img/showcase.png)
+![Ardor component showcase in the dark theme: sidebar with all components, search and the Kanban page with preview and code](assets/images/showcase.png)
 
 The showcase shows each component with preview, variations and code. To open it without cloning the repository:
 
@@ -252,15 +252,15 @@ uv run python examples/todo.py --web
 | `charts.py`                                 | charts-only dashboard: area, line, bars, pie, donut and radial                                                                                                                                                                   |
 | `panel.py`                                  | dense dashboard in compact mode: cards with action, mini stats, status pills, form with ⓘ hints, sidebar with group and footer, search, grouped palette, appearance panel, shortcuts (Ctrl+/), sortable list                     |
 
-|                                                                                                                                     |                                                                                                                        |
-| ----------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| ![Dense dashboard in the dark theme and compact mode, with stats and a server list](docs/img/panel.png) `panel.py`                  | ![Log reader with search, level filter and a table of lines](docs/img/logs.png) `logs.py`                              |
-| ![Layout gallery with tabs, alert, stats, badges and cards](docs/img/gallery_layout.png) `gallery_layout.py`                        | ![Input gallery with fields, select, slider, calendar and pagination](docs/img/gallery_inputs.png) `gallery_inputs.py` |
-| ![Task list with checkbox and an All, Pending and Done filter](docs/img/todo.png) `todo.py`                                         | ![Store dashboard with sidebar, four metric cards, area chart and recent activity](docs/img/admin.png) `admin/`        |
-| ![Orders table with filter, selection, status in Badge and pagination](docs/img/datatable.png) `datatable.py`                       | ![Chart dashboard: area, line, bars, pie, donut and radial](docs/img/charts.png) `charts.py`                           |
-| ![Project manager in the dark theme: four-column Kanban board with cards, assignee and due date](docs/img/projects.png) `projects/` | ![Server dashboard: sidebar, stat cards and cards with a latency chart](docs/img/dashboard.png) `dashboard.py`         |
+|                                                                                                                                          |                                                                                                                             |
+| ---------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| ![Dense dashboard in the dark theme and compact mode, with stats and a server list](assets/images/panel.png) `panel.py`                  | ![Log reader with search, level filter and a table of lines](assets/images/logs.png) `logs.py`                              |
+| ![Layout gallery with tabs, alert, stats, badges and cards](assets/images/gallery_layout.png) `gallery_layout.py`                        | ![Input gallery with fields, select, slider, calendar and pagination](assets/images/gallery_inputs.png) `gallery_inputs.py` |
+| ![Task list with checkbox and an All, Pending and Done filter](assets/images/todo.png) `todo.py`                                         | ![Store dashboard with sidebar, four metric cards, area chart and recent activity](assets/images/admin.png) `admin/`        |
+| ![Orders table with filter, selection, status in Badge and pagination](assets/images/datatable.png) `datatable.py`                       | ![Chart dashboard: area, line, bars, pie, donut and radial](assets/images/charts.png) `charts.py`                           |
+| ![Project manager in the dark theme: four-column Kanban board with cards, assignee and due date](assets/images/projects.png) `projects/` | ![Server dashboard: sidebar, stat cards and cards with a latency chart](assets/images/dashboard.png) `dashboard.py`         |
 
-![Pocket on Android: home, budgets, the form for an expense over the keyboard, and the list in the dark theme](docs/img/pocket_android.png)
+![Pocket on Android: home, budgets, the form for an expense over the keyboard, and the list in the dark theme](assets/images/pocket_android.png)
 
 Command-line flags on any app: `--web`, `--port N`, `--dev` (full errors on screen, page errors in the terminal, and reload on save: watches the project's `.py` files, keeps the state when
 the `State` fields did not change, restarts with a notice when they did, and stays on the previous version if the saved

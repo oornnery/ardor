@@ -1,6 +1,6 @@
-"""Regenerates the PNGs in docs/img with `--screenshot` (headless native window, Linux/Qt only).
+"""Regenerates the PNGs in assets/images with `--screenshot` (headless native window, Linux/Qt only).
 
-uv run python tools/screenshots.py                 # everything, into docs/img
+uv run python tools/screenshots.py                 # everything, into assets/images
 uv run python tools/screenshots.py logs todo       # only some
 uv run python tools/screenshots.py --out /tmp/img  # into another folder
 """
@@ -22,7 +22,7 @@ NAMES = ["admin", "dashboard", "panel", "logs", "datatable", "charts", "gallery_
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("names", nargs="*", choices=NAMES, default=[], metavar="example")
-    parser.add_argument("--out", type=Path, default=ROOT / "docs" / "img")
+    parser.add_argument("--out", type=Path, default=ROOT / "assets" / "images")
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
     failed = []
