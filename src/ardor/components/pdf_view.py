@@ -176,7 +176,7 @@ def _local(path: str) -> str | None:
     return str(media_url(path)) if Path(path).expanduser().is_file() else None
 
 
-def _src(src: Any, trusted: bool) -> str | None:
+def _src(src: Any, trusted: bool, who: str = "PdfView") -> str | None:
     """The address the page loads: an `http(s)` URL (not an internal network without `trusted`), or a local path or
     `file:` URL, which goes through the media route and so must be inside a folder of `App(media=[...])`."""
     if isinstance(src, os.PathLike):
@@ -184,16 +184,16 @@ def _src(src: Any, trusted: bool) -> str | None:
     if isinstance(src, Url):
         return str(src)
     if not isinstance(src, str) or not 0 < len(src.strip()) <= SRC_MAX:
-        raise ValueError(f"PdfView: src must be a path or an http(s) address of up to {SRC_MAX} characters")
+        raise ValueError(f"{who}: src must be a path or an http(s) address of up to {SRC_MAX} characters")
     url = urlsplit(src.strip())
     if url.scheme in ("http", "https"):
         if not url.hostname or (not trusted and _inside_host(url.hostname)):
-            raise ValueError(f"PdfView: src refused: {src!r} (use trusted=True if the address is yours)")
+            raise ValueError(f"{who}: src refused: {src!r} (use trusted=True if the address is yours)")
         return src.strip()
     if url.scheme == "file":
         return _local(url2pathname(url.path))  # `/C:/a.pdf` is `C:\a.pdf` on Windows
     if len(url.scheme) > 1 or src.strip().startswith("//"):  # `C:\...` is a path, `data:` and the rest are not
-        raise ValueError(f"PdfView: src must be a path, a file: or an http(s) address, got {src!r:.60}")
+        raise ValueError(f"{who}: src must be a path, a file: or an http(s) address, got {src!r:.60}")
     return _local(src)
 
 

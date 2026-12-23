@@ -106,7 +106,47 @@ def desktop(page: Any) -> dict[str, Any]:
     _until(lambda: page.transport.notifications)
     assert [(n.title, n.text) for n in page.transport.notifications] == [("Backup done", "12 files")]
     assert host.dbus_sent == 0, "a headless run must not call the notification service"
+    _page_notices(page)
     return {"tray_available": bool(on_gui(host, QSystemTrayIcon.isSystemTrayAvailable)), "dbus_sent": host.dbus_sent}
+
+
+FAKE_NOTIFICATION = """
+window.notices = [];
+window.asked = [];
+window.Notification = class {
+  static permission = "default";
+  static requestPermission() { return new Promise((resolve) => asked.push(resolve)); }
+  constructor(title, options) { this.title = title; this.stay = options.requireInteraction; notices.push(this); }
+  close() { this.closed = true; this.onclose?.(); }
+}; 0
+"""
+
+
+def _page_notices(page: Any) -> None:
+    """The page's own route (`--web`, macOS), against a fake Notification API: it stays, it goes by key, and one
+    dismissed while the user is still being asked for permission never shows."""
+    from ardor.transport import native
+
+    def patch(op: str, arg: Any) -> None:
+        native.NativeTransport.send(page.transport, {"op": "patch", "patches": [[op, arg]]})
+
+    call = {"title": "Ana", "text": "", "key": "call", "stay": True}
+    page.js(FAKE_NOTIFICATION)
+    patch("notify", call)
+    patch("notify", call)  # the same key twice while the user is asked: neither may show
+    page.until("asked.length === 2")
+    patch("dismiss_notification", "call")
+    patch("title", "dismissed")  # patches keep their order: once this one is in, so is the dismissal
+    page.until("document.title === 'dismissed'")
+    page.js("asked.forEach(r => r('granted')); Notification.permission = 'granted'; 0")
+    patch("notify", call)
+    page.until("notices.length === 1")
+    assert page.js("notices[0].stay") is True
+    patch("notify", {**call, "title": "Bia"})  # the same key: this one is the one to take away
+    page.until("notices.length === 2")
+    patch("dismiss_notification", "call")
+    page.until("notices[1].closed === true")
+    assert page.js("notices.length") == 2
 
 
 def _wait_host(qt_desktop: Any) -> Any:

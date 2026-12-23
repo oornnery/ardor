@@ -107,6 +107,7 @@ class NativeTransport:
             False  # pywebview does not report the window state: it comes from the maximized/restored events
         )
         self.notifications: list[desktop.Notice] = []  # headless: what `notify` asked for; nothing is shown
+        self.dismissed: list[str] = []  # headless: the keys `dismiss_notification` asked for
 
     def attach(self, win: webview.Window) -> None:
         self.win = win
@@ -182,6 +183,14 @@ class NativeTransport:
             host.notify(session, note, desktop.click_handler(session, on_click))
         else:  # WKWebView has no tray API from here; the page's Notification API, or a toast
             desktop.page_notice(session, note, on_click)
+
+    def dismiss_notice(self, session: Session, key: str) -> None:
+        if self.headless:
+            self.dismissed.append(key)
+        elif (host := self.desktop_host()) is not None:
+            host.dismiss(key)
+        else:
+            desktop.page_dismiss(session, key)
 
     def set_tray(self, session: Session, tray: desktop.Tray, items: tuple[desktop.TrayEntry, ...]) -> None:
         if (host := self.desktop_host()) is not None:

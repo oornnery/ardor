@@ -1027,7 +1027,9 @@ Data and apps
 | `DataGrid` | table with cell editing, fixed and resizable columns | extends `Table` |
 | `TreeTable` | table with rows that expand | `Table` + `Tree` |
 | `SortableList` | reorder by dragging | by hand (pointer events) |
+| `Sortable` | reorder any children, between containers and nested | by hand (pointer events) |
 | `Kanban` | columns with draggable cards | `SortableList` |
+| `FlowSteps` | a script as an ordered list of steps and blocks | the drag of `Sortable` |
 | `Scheduler` | schedule by day and week with events | by hand |
 | `Gantt` | timeline of tasks | by hand |
 | `Gallery` | grid of images with a viewer | `Grid` + `Dialog` |

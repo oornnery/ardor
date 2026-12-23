@@ -3,6 +3,8 @@
 ```python
 App(Dash(), view, tray=Tray("bell", tooltip="Dash", menu=lambda s: [MenuItem("Pause", Dash.pause)]))
 notify("Backup done", "12 files", on_click=Dash.open_report)     # in a handler
+notify("Ana is calling", key="call", stay=True, actions=[("Answer", Dash.answer), ("Decline", Dash.decline)])
+dismiss_notification("call")                                     # Ana gave up
 ```
 
 Where it really happens: Linux uses the freedesktop notification service and a `QSystemTrayIcon`; Windows uses a
@@ -15,7 +17,7 @@ from __future__ import annotations
 
 import logging
 import os
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
@@ -37,6 +39,7 @@ SHOWN = ("system", "tray", "page", "toast")
 TITLE_MAX = 128  # characters of a notification title
 TEXT_MAX = 1024  # characters of a notification text
 KEY_MAX = 64  # characters of a notification key
+ACTION_MAX = 64  # characters of the label of a notification button
 TOOLTIP_MAX = 128  # characters of the tray tooltip
 IMAGE_SUFFIXES = (".png", ".jpg", ".jpeg", ".svg", ".ico", ".gif", ".bmp", ".webp")
 TRAY_WEB = "Tray is not available with --web (the browser has no tray)"
@@ -53,6 +56,8 @@ class Notice:
     icon: str | None
     key: str | None
     on_result: Handler | None = field(default=None, compare=False)  # told where it was shown (`Shown`)
+    actions: tuple[tuple[str, Handler], ...] = ()  # the buttons: label and handler
+    stay: bool = False
 
 
 def is_file_icon(icon: str) -> bool:
@@ -91,16 +96,24 @@ def notify(
     key: str | None = None,
     on_click: Handler | None = None,
     on_result: Handler | None = None,
+    actions: Sequence[tuple[str, Handler]] = (),
+    stay: bool = False,
 ) -> None:
     """Show a system notification. `on_click` is a handler without arguments, run when the user clicks it.
     `on_result(state, shown)` runs once it is known where the notification went: `"system"` (the notification
     service), `"tray"` (the tray's balloon), `"page"` (the page's Notification API) or `"toast"` (nothing else could
     show it). A headless run shows nothing and reports nothing.
 
-    `icon` is a Lucide name or a local image path. `key` replaces an earlier notification with the same key where the
-    system allows it. Linux/Qt uses the freedesktop notification service (or the tray's balloon); Windows the balloon
-    of a tray icon (shown as a toast); `--web` and macOS use the page's Notification API. If nothing can show it, a
-    `toast` appears in the window instead.
+    `actions=[("Answer", Call.answer), ("Decline", Call.decline)]` adds buttons, each with a handler without arguments.
+    `stay=True` keeps the notification on screen until the user answers it or `dismiss_notification(key)` takes it
+    away. Linux shows the buttons and `stay` (it marks the notification as urgent); the page's Notification API has
+    `stay` and no buttons; Windows has neither. There the notification is a plain one, so give it an `on_click` too.
+
+    `icon` is a Lucide name or a local image path (default on Linux: `App(icon=)`; the name shown there is
+    `App(title=)`). `key` replaces an earlier notification with the same key where the system allows it. Linux/Qt uses
+    the freedesktop notification service (or the tray's balloon); Windows the balloon of a tray icon (shown as a
+    toast); `--web` and macOS use the page's Notification API. If nothing can show it, a `toast` appears in the window
+    instead.
     Headless runs and the `Tester` never show anything: they record it (`Tester.notifications`).
     """
     _text("notify", "title", title, TITLE_MAX, required=True)
@@ -110,8 +123,25 @@ def notify(
     for name, handler in (("on_click", on_click), ("on_result", on_result)):
         if handler is not None and not callable(handler):
             raise ValueError(f"notify: {name} must be a handler, got {handler!r}")
-    note = Notice(title.strip(), text, _icon("notify", icon), key, on_result)
+    note = Notice(title.strip(), text, _icon("notify", icon), key, on_result, _actions(actions), stay)
     _sink("notify").actions.append(lambda session: send_notice(session, note, on_click))
+
+
+def _actions(actions: Any) -> tuple[tuple[str, Handler], ...]:
+    """The buttons, checked."""
+    out = []
+    for item in actions:
+        if not (isinstance(item, tuple) and len(item) == 2 and callable(item[1])):
+            raise ValueError(f'notify: actions is a list of ("label", handler) pairs, got {item!r}')
+        out.append((_text("notify", "the label of an action", item[0], ACTION_MAX, required=True), item[1]))
+    return tuple(out)
+
+
+def dismiss_notification(key: str) -> None:
+    """Take away the notification shown with `notify(key=key)`: the caller gave up, the message was read in the app.
+    One that is already gone is ignored. The in-app `toast` that stands in for a notification leaves by itself."""
+    _text("dismiss_notification", "key", key, KEY_MAX, required=True)
+    _sink("dismiss_notification").actions.append(lambda session: session.screen.transport.dismiss_notice(session, key))
 
 
 def send_notice(session: Session, note: Notice, on_click: Handler | None) -> None:
@@ -121,11 +151,17 @@ def send_notice(session: Session, note: Notice, on_click: Handler | None) -> Non
 def page_notice(session: Session, note: Notice, on_click: Handler | None) -> None:
     """Hand the notification to the page's Notification API; the page shows a toast if the browser refuses.
     The page API takes no `icon`; a click comes back as the one answer of this job."""
-    props = {"title": note.title, "text": note.text, "key": note.key}
+    props = {"title": note.title, "text": note.text, "key": note.key, "stay": note.stay}
     if note.on_result is not None:  # the page says `"page"` or `"toast"` once, as the `done` of a job of its own
         props["result"] = f"notify-{next(session.dialogs)}"
         session.screen.handlers[props["result"]] = {"done": Callback(note.on_result, clean=_page_shown)}
     session.run_in_page("notify", props, None if on_click is None else Callback(on_click))
+
+
+def page_dismiss(session: Session, key: str) -> None:
+    """The page of any window may be the one that showed it."""
+    for screen in session.screens.values():
+        screen.transport.send({"op": "patch", "patches": [["dismiss_notification", key]]})
 
 
 def _page_shown(data: Any) -> str:

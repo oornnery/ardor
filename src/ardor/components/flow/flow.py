@@ -13,8 +13,8 @@ from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal
 
-from ..icons import icon_svg
-from ..tree import Node
+from ...icons import icon_svg
+from ...tree import Node
 
 type Handler = Callable[..., Any]
 type FlowKind = Literal["trigger", "action", "condition", "output"]

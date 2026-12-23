@@ -2,10 +2,12 @@
 
 from . import (
     flow_editor,
+    flow_steps,
     graph,
 )
 
 __all__ = [
     "flow_editor",
+    "flow_steps",
     "graph",
 ]

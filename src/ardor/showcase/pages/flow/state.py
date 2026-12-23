@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 from dataclasses import replace
 
-from ardor import FlowChange, FlowEdge, FlowNode, State, auto_layout, toast
+from ardor import FlowChange, FlowEdge, FlowNode, FlowStep, State, auto_layout, toast
 
 NODES = (
     FlowNode("hook", "Webhook received", 0, 40, "trigger", "globe", "POST /orders"),
@@ -59,6 +59,43 @@ class FlowState(State):
         self._status(node_id, "running")
         await asyncio.sleep(STEP_SECONDS)
         self._status(node_id, "success")
+
+
+RECIPE = (
+    FlowStep("open", "Open the orders page", "open", "globe"),
+    FlowStep(
+        "each",
+        "Repeat for each order",
+        "repeat",
+        steps=(
+            FlowStep("read", "Read the total", "read", "scan-text"),
+            FlowStep(
+                "large",
+                "If the total is over 100",
+                "if",
+                steps=(FlowStep("mail", "Email the sales team", "mail", "mail"),),
+                otherwise=(FlowStep("log", "Write to the log", "log", "database"),),
+            ),
+        ),
+    ),
+    FlowStep("done", "Close the page", "close", "flag"),
+)
+
+
+def outline(steps: tuple[FlowStep, ...], prefix: str = "") -> list[str]:
+    """The flow as numbered lines, the way an app would walk it to run it."""
+    lines = []
+    for n, step in enumerate(steps, 1):
+        lines += [f"{prefix}{n} {step.title}", *outline(step.steps or (), f"{prefix}{n}.")]
+        lines += outline(step.otherwise or (), f"{prefix}{n}.else.")
+    return lines
+
+
+class StepsState(State):
+    steps: tuple[FlowStep, ...] = RECIPE
+
+    def change(self, steps: tuple[FlowStep, ...]) -> None:
+        self.steps = steps
 
 
 class GraphState(State):

@@ -1,24 +1,20 @@
 // SortableList: dragging reorders (by pointer: native drag freezes Qt); on the keyboard, ↑/↓ on the handle move the item.
 
-const SORT_SLOP = 4; // px before it becomes a drag
-
 // The row follows the pointer and the neighbors make room; on release, the item goes where its middle stopped.
 function sortableDrag(el, row, index, ev) {
   if (ev.button !== 0 || el._props.disabled || ev.target.closest(".ui-sortable-remove")) return;
   const rows = [...el._list.children];
   const boxes = rows.map((r) => r.getBoundingClientRect());
   const height = boxes[index].height;
+  const { top } = el._list.getBoundingClientRect();
   let to = index;
-  let moved = false;
+  const start = () => {
+    row.classList.add("dragging");
+    el._list.classList.add("reordering");
+  };
   const move = (e) => {
-    const dy = e.clientY - ev.clientY;
-    if (!moved && Math.abs(dy) < SORT_SLOP) return;
-    if (!moved) {
-      moved = true;
-      row.setPointerCapture(ev.pointerId);
-      row.classList.add("dragging");
-      el._list.classList.add("reordering");
-    }
+    // the page scrolled mid-drag: the boxes were measured at the start, so subtract how far the list moved
+    const dy = e.clientY - ev.clientY - (el._list.getBoundingClientRect().top - top);
     const mid = boxes[index].top + height / 2 + dy;
     to = boxes.filter((b, i) => i !== index && b.top + b.height / 2 < mid).length;
     row.style.transform = `translateY(${dy}px)`;
@@ -28,19 +24,14 @@ function sortableDrag(el, row, index, ev) {
       r.style.transform = shift ? `translateY(${shift}px)` : "";
     });
   };
-  const end = (e) => {
-    row.removeEventListener("pointermove", move);
-    row.removeEventListener("pointerup", end);
-    row.removeEventListener("pointercancel", end);
+  const end = (dropped) => {
     el._list.classList.remove("reordering");
     row.classList.remove("dragging");
     for (const r of rows) r.style.transform = "";
     el._byPointer = true; // the row is under the pointer: giving the focus back must not scroll the page
-    if (moved && e.type === "pointerup") sortableMove(el, index, to);
+    if (dropped) sortableMove(el, index, to);
   };
-  row.addEventListener("pointermove", move);
-  row.addEventListener("pointerup", end);
-  row.addEventListener("pointercancel", end);
+  UI.drag.track(ev, { start, move, end });
 }
 
 function sortableLabel(el, value) {

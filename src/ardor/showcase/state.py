@@ -14,7 +14,7 @@ from .pages.actions.state import ActionsState
 from .pages.blocks.md.state import MarkdownState
 from .pages.blocks.note.state import NoteState
 from .pages.blocks.state import BlocksState
-from .pages.board.state import BoardState, GanttState, WhiteboardState
+from .pages.board.state import BoardState, GanttState, SortState, WhiteboardState
 from .pages.charts.state import ChartsState
 from .pages.chat.state import AssistantState, ChatState, LlmState
 from .pages.choice.state import ChoiceState, TimeState
@@ -25,7 +25,7 @@ from .pages.data.state import DatabaseState, DataState, GridState, TreeTableStat
 from .pages.effects.state import EffectsState, WindowsState
 from .pages.embeds.pdf_state import PdfState
 from .pages.embeds.state import EmbedsState
-from .pages.flow.state import FlowState, GraphState
+from .pages.flow.state import FlowState, GraphState, StepsState
 from .pages.inputs.state import InputsState
 from .pages.layout.state import LayoutState, WorkspaceState
 from .pages.overlay.state import OverlayState
@@ -69,10 +69,12 @@ class Showcase(State):
     markdown: MarkdownState = MarkdownState()
     note: NoteState = NoteState()
     board: BoardState = BoardState()
+    sort: SortState = SortState()
     whiteboard: WhiteboardState = WhiteboardState()
     gantt: GanttState = GanttState()
     workspace: WorkspaceState = WorkspaceState()
     flow: FlowState = FlowState()
+    steps: StepsState = StepsState()
     graph: GraphState = GraphState()
 
     def toggle_sidebar(self) -> None:

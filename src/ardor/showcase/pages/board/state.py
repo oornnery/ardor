@@ -5,17 +5,19 @@ from __future__ import annotations
 import json
 from collections import Counter
 from collections.abc import Callable
-from dataclasses import replace
+from dataclasses import field, replace
 from datetime import date, datetime
 from pathlib import Path
 from typing import NamedTuple
 
 from ardor import (
+    Field,
     GanttTask,
     KanbanCard,
     KanbanColumn,
     KanbanMove,
     Shape,
+    SortMove,
     State,
     canvas_losses,
     canvas_to_shapes,
@@ -29,6 +31,23 @@ from ardor import (
 )
 
 from .samples import CONTENT, DRAWING, FLOWCHART, MIND_MAP, PLAN, SPRINT, WIREFRAME
+
+WIDGETS = {"left": ("sales", "note"), "right": ("team",), "hidden": ()}
+PHASES = {"plan": ("design", "build", "ship"), "build": ("api", "page"), "ship": ()}
+
+
+class SortState(State):
+    widgets: dict[str, tuple[str, ...]] = field(default_factory=lambda: dict(WIDGETS))
+    phases: dict[str, tuple[str, ...]] = field(default_factory=lambda: dict(PHASES))
+    note: Field = Field("Call the supplier")
+    last: str = "Drag a grip, or focus it and press Space."
+
+    def move(self, move: SortMove) -> None:
+        self.widgets = move.apply(self.widgets)
+        self.last = f"{move.key} went {move.place} {move.target}"
+
+    def move_phase(self, move: SortMove) -> None:
+        self.phases = move.apply(self.phases)
 
 
 class BoardState(State):

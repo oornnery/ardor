@@ -1,6 +1,5 @@
 // Boards: Kanban (draggable cards) and Tour (step by step over the page).
 
-const KANBAN_START = 4; // px of drag before the card leaves its place
 const KANBAN_SETTLE = 600; // ms until the board is rebuilt from Python's data, if it did not answer the move
 
 const kanbanFind = (cols, id) => {
@@ -12,14 +11,6 @@ const kanbanFind = (cols, id) => {
 };
 
 const kanbanCopy = (cols) => cols.map((col) => ({ ...col, cards: col.cards.slice() }));
-
-function kanbanSay(el, text) {
-  el._live.textContent = "";
-  // text equal to the previous one is only read again if the node changes
-  requestAnimationFrame(() => {
-    el._live.textContent = text;
-  });
-}
 
 function kanbanCardEl(el, card) {
   const p = el._node.p;
@@ -126,7 +117,7 @@ function kanbanGrabMove(el, key) {
   const [card] = el._cols[ci].cards.splice(ki, 1);
   el._cols[nc].cards.splice(nk, 0, card);
   kanbanRender(el);
-  kanbanSay(el, kanbanHolds(el, card, [nc, nk]));
+  UI.drag.say(el, kanbanHolds(el, card, [nc, nk]));
 }
 
 function kanbanDrop(el, cancel) {
@@ -137,11 +128,11 @@ function kanbanDrop(el, cancel) {
   if (cancel || (ci === g.from[0] && ki === g.from[1])) {
     el._cols = kanbanCopy(el._node.p.columns);
     kanbanRender(el);
-    kanbanSay(el, UI.t(cancel ? "board.move_cancelled" : "board.not_moved", { title: card.title }));
+    UI.drag.say(el, UI.t(cancel ? "board.move_cancelled" : "board.not_moved", { title: card.title }));
     return;
   }
   kanbanRender(el);
-  kanbanSay(el, `${kanbanHolds(el, card, [ci, ki])} Dropped.`);
+  UI.drag.say(el, UI.t("board.dropped", { holds: kanbanHolds(el, card, [ci, ki]) }));
   kanbanEmit(el, g.id, ci, ki);
 }
 
@@ -171,7 +162,7 @@ function kanbanKey(el, card, ev) {
       const at = kanbanFind(el._cols, id);
       el._grab = { id, from: at };
       card.classList.add("grabbed");
-      kanbanSay(el, UI.t("board.picked_up", { holds: kanbanHolds(el, el._cols[at[0]].cards[at[1]], at) }));
+      UI.drag.say(el, UI.t("board.picked_up", { holds: kanbanHolds(el, el._cols[at[0]].cards[at[1]], at) }));
     } else if (arrow) {
       ev.preventDefault();
       kanbanFocusNear(el, card, ev.key);
@@ -201,23 +192,17 @@ function kanbanPointer(el, card, ev) {
   const step = me.height + (Number.parseFloat(getComputedStyle(lists[0]).rowGap) || 0);
   const shifts = new Map();
   let to = from;
-  let moving = false;
   el._dragged = false;
-  let last = ev;
+  const start = () => {
+    el._dragged = true;
+    el.classList.add("reordering");
+    card.classList.add("dragging");
+  };
   const move = (e) => {
-    if (e.type === "scroll") e = last;
-    last = e;
     // the page scrolled mid-drag: boxes were measured at the start, so subtract how far the board moved
     const now = cols[0].getBoundingClientRect();
     const dx = e.clientX - ev.clientX - (now.left - rects[0].left);
     const dy = e.clientY - ev.clientY - (now.top - rects[0].top);
-    if (!moving && Math.hypot(dx, dy) < KANBAN_START) return;
-    if (!moving) {
-      moving = true;
-      el._dragged = true;
-      el.classList.add("reordering");
-      card.classList.add("dragging");
-    }
     card.style.transform = `translate(${dx}px, ${dy}px) rotate(1.5deg)`;
     const cx = me.left + me.width / 2 + dx;
     const cy = me.top + me.height / 2 + dy;
@@ -238,14 +223,9 @@ function kanbanPointer(el, card, ev) {
       });
     });
   };
-  const stop = (e) => {
-    document.removeEventListener("pointermove", move);
-    document.removeEventListener("scroll", move, true);
-    document.removeEventListener("pointerup", stop);
-    document.removeEventListener("pointercancel", stop);
-    if (!moving) return;
+  const end = (dropped) => {
     for (const c of cols) c.classList.remove("over");
-    const changed = e.type === "pointerup" && (to[0] !== from[0] || to[1] !== from[1]);
+    const changed = dropped && (to[0] !== from[0] || to[1] !== from[1]);
     if (!changed) {
       for (const c of items.flat()) c.style.transform = "";
       card.addEventListener("transitionend", () => el.classList.remove("reordering"), { once: true });
@@ -265,10 +245,7 @@ function kanbanPointer(el, card, ev) {
     card.style.transform = `translate(${left - me.left}px, ${top - me.top}px)`;
     kanbanEmit(el, card.dataset.card, to[0], to[1]);
   };
-  document.addEventListener("pointermove", move);
-  document.addEventListener("scroll", move, true);
-  document.addEventListener("pointerup", stop);
-  document.addEventListener("pointercancel", stop);
+  UI.drag.track(ev, { start, move, end });
 }
 
 UI.kind("kanban", {
@@ -278,9 +255,7 @@ UI.kind("kanban", {
     const board = UI.h("div", "ui-kanban-board");
     board.setAttribute("role", "group");
     if (node.p.label) board.setAttribute("aria-label", node.p.label);
-    const live = UI.h("div", "ui-kanban-live");
-    live.setAttribute("aria-live", "assertive");
-    live.setAttribute("aria-atomic", "true");
+    const live = UI.drag.region("assertive");
     el.append(board, live);
     Object.assign(el, { _board: board, _live: live, _cols: kanbanCopy(node.p.columns), _grab: null });
     el._node = node; // the first draw already needs the node (the core restores it later)

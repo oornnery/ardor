@@ -9,13 +9,6 @@ const FLOW_STATUS_ICON = { success: "success", error: "destructive" };
 const flowSnapTo = (n) => Math.round(n / FLOW_SNAP) * FLOW_SNAP;
 const flowSnapshot = (el) => JSON.stringify(el._m);
 
-function flowSay(el, text) {
-  el._live.textContent = "";
-  requestAnimationFrame(() => {
-    el._live.textContent = text;
-  });
-}
-
 /** The pointer point on the editor screen and in the world. */
 function flowPoint(el, ev) {
   const r = el._view.getBoundingClientRect();
@@ -199,7 +192,7 @@ function flowDelete(el) {
 function flowAddEdge(el, source, sp, target, tp) {
   const edge = { id: "", source, target, source_port: sp, target_port: tp, label: "" };
   const why = UI.flow.linkError(el._m, edge);
-  if (why) return flowSay(el, UI.t("flow.refused", { why }));
+  if (why) return UI.drag.say(el, UI.t("flow.refused", { why }));
   const used = new Set(el._m.edges.map((e) => e.id));
   let n = el._m.edges.length + 1;
   while (used.has(`e${n}`)) n++;
@@ -208,7 +201,7 @@ function flowAddEdge(el, source, sp, target, tp) {
   el._m.edges.push(edge);
   flowPaint(el);
   flowCommit(el, before);
-  flowSay(el, UI.t("flow.linked", { from: el._by.get(source).title, to: el._by.get(target).title }));
+  UI.drag.say(el, UI.t("flow.linked", { from: el._by.get(source).title, to: el._by.get(target).title }));
 }
 
 // ---------------------------------------------------------------- pointer
@@ -428,8 +421,7 @@ function flowBuild(el, node) {
   stage.append(svg);
   el._marquee = UI.h("div", "ui-flow-marquee");
   el._marquee.hidden = true;
-  el._live = UI.h("div", "ui-flow-live");
-  el._live.setAttribute("aria-live", "polite");
+  el._live = UI.drag.region("polite");
   view.append(stage, el._marquee);
   Object.assign(el, { _view: view, _stage: stage, _node: node });
   el.append(view, el._live, ...flowChrome(el, node.p.icons));
@@ -508,7 +500,7 @@ UI.flow = Object.assign(UI.flow || {}, {
   restore: flowRestore,
   zoomBy: flowZoomBy,
   fit: flowFit,
-  say: flowSay,
+  say: UI.drag.say,
   applyView: flowApplyView,
   ghost: flowGhost,
   snap: FLOW_SNAP,

@@ -1,0 +1,87 @@
+/* Sortable: a column of items with a grip; a line shows where the held one goes. FlowSteps uses the same parts. */
+@layer components {
+  .ui-sort {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: var(--gap, 0.5rem);
+    min-width: 0;
+  }
+  .ui-sort:not(:has(> .ui-sort-item))::after {
+    content: attr(data-empty);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 3rem;
+    border: 1px dashed var(--border);
+    border-radius: calc(var(--radius) - 2px);
+    color: var(--muted-foreground);
+    font-size: var(--text-sm);
+  }
+  .ui-sort.over::after {
+    border-color: var(--ring);
+    background: var(--accent);
+    color: var(--accent-foreground);
+  }
+  .ui-sort-item {
+    min-width: 0;
+    border-radius: var(--radius);
+  }
+  .ui-sort-row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+    gap: 0.25rem;
+  }
+  .ui-sort-item.dragging {
+    opacity: 0.5;
+  }
+  .ui-sort-item.grabbed {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  .ui-sort-body {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .ui-sort-grip {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 1.25rem;
+    height: 1.75rem;
+    padding: 0;
+    border: 0;
+    border-radius: calc(var(--radius) - 4px);
+    background: transparent;
+    color: var(--muted-foreground);
+    cursor: grab;
+    touch-action: none;
+    transition: background-color var(--duration-fast) var(--ease-out);
+  }
+  .ui-sort-grip:hover {
+    background: var(--accent);
+    color: var(--accent-foreground);
+  }
+  .ui-sort-grip:focus-visible {
+    outline: 2px solid var(--ring);
+  }
+  .ui-sort-line {
+    position: absolute;
+    right: 0;
+    left: 0;
+    z-index: 1;
+    height: 2px;
+    margin-top: -1px;
+    border-radius: 1px;
+    background: var(--primary);
+    pointer-events: none;
+  }
+  .ui-sorting,
+  .ui-sorting * {
+    cursor: grabbing !important;
+    user-select: none;
+  }
+}

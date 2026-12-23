@@ -72,7 +72,12 @@ UI.kind("page", {
   },
 });
 
-UI.kind("app-shell", { create: () => UI.h("div", "ui-shell") });
+UI.kind("app-shell", {
+  create() {
+    UI.syncShells();
+    return UI.h("div", "ui-shell");
+  },
+});
 UI.kind("sidebar-inset", { create: () => UI.h("div", "ui-inset") });
 
 /** The brand of the sidebar as the button of a menu (`menu=`). */
@@ -113,6 +118,8 @@ UI.kind("sidebar", {
     const body = UI.h("nav", "ui-sidebar-body");
     el.append(head, body);
     el._slot = body;
+    UI.sidebarDrawer(el);
+    UI.syncShells();
     return el;
   },
   update(el, prop, value) {
@@ -122,6 +129,7 @@ UI.kind("sidebar", {
     }
     if (prop !== "collapsed") return false;
     el.classList.toggle("collapsed", !!value);
+    UI.syncShells(); // a drawer is never collapsed
     return true;
   },
 });
@@ -141,12 +149,17 @@ UI.kind("sidebar-trigger", {
       const bar = document.querySelector(".ui-sidebar");
       if (bar) el.setAttribute("aria-controls", bar.id);
     });
-    el.addEventListener("click", () => UI.emit(el._node.id, "change", !el._node.p.collapsed));
+    el.addEventListener("click", () => {
+      if (!el.popoverTargetElement) UI.emit(el._node.id, "change", !el._node.p.collapsed); // else it opens the drawer
+    });
+    UI.syncShells();
     return el;
   },
+  removed: () => UI.syncShells(),
   update(el, prop, value) {
     if (prop !== "collapsed") return false;
     el.setAttribute("aria-expanded", String(!value));
+    UI.syncShells();
     return true;
   },
 });

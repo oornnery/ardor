@@ -2,6 +2,28 @@
 
 Versions are tagged in git. Up to 0.0.4 the package was called `leve` (a provisional name).
 
+## 0.0.50 (2026-12-23)
+
+Added:
+
+- `notify(actions=[("Answer", handler), ("Decline", handler)])`: buttons on a notification, each with its handler (Linux).
+- `notify(stay=True)`: the notification stays on screen until it is answered (Linux and the page's Notification API).
+- `dismiss_notification(key)`: takes a notification away.
+- `Tester.click_notification(action=)` presses a button; `Tester.dismissed_notifications` lists the dismissed keys.
+- `AudioPlayer("call.wav", channels=("Agent", "Customer"))`: plays an audio file and draws one waveform per channel, with
+  seek and a mute for each.
+- `Sortable`: a column that reorders any keyed children by drag or keyboard, also between containers of the same `group=`
+  and into nested ones. `on_move` receives a `SortMove`, and `move.apply(lists)` gives the new order.
+- `FlowSteps` and `FlowStep`: a flow as an ordered list, with repeat and if/else blocks, "Add step" menus, renaming in
+  place, undo and redo.
+- Drafts of two plans: web mode for many users and Android and iOS, in `docs/rfc/`.
+
+Changed:
+
+- `AppShell` in a window narrower than 48rem: the `Sidebar` is a drawer that the `SidebarTrigger` opens, the `StatusBar`
+  hides and the `SearchButton` of the header shows only its icon.
+- Notifications on Linux carry the app's name and icon (`App(title=)`, `App(icon=)`) instead of "ardor".
+
 ## 0.0.49 (2026-12-23)
 
 Added:

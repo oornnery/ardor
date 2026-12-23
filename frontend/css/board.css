@@ -139,14 +139,6 @@
     font-size: var(--text-sm);
     overflow-wrap: anywhere;
   }
-  .ui-kanban-live {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
 
   /* ---- Tour: the layer is a manual popover (sits above everything); the cutout darkens the rest with a shadow */
   .ui-tour {

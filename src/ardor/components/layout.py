@@ -150,7 +150,11 @@ class AppShell(Node):
             yield StatusBar(...)
 
     Each child finds its place by what it is, whatever the order: `TitleBar`, `Menubar`, `Sidebar`, `SidebarInset`,
-    `StatusBar`. Anything else (a dock, an inspector) is a column after the panel, up to four."""
+    `StatusBar`. Anything else (a dock, an inspector) is a column after the panel, up to four.
+
+    In a window narrower than 48rem (a phone, a window pulled in) the `Sidebar` becomes a drawer that the
+    `SidebarTrigger` opens, and the `StatusBar` hides. The page does it alone: `collapsed` stays what the wide window
+    shows. Without a `SidebarTrigger` inside the shell nothing changes."""
 
     kind = "app-shell"
 

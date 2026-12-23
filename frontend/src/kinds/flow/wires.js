@@ -1,5 +1,5 @@
 // FlowEditor, part 1: link rule, wire geometry and minimap. Shared by UI.flow (flow.js).
-// The rule is the same as Python's (`link_error` in components/flow.py).
+// The rule is the same as Python's (`link_error` in components/flow/flow.py).
 
 const FLOW_NODE_W = 224; // px of a card (the CSS uses the same width via --flow-w)
 const FLOW_ARROW = 8; // px of arrow length

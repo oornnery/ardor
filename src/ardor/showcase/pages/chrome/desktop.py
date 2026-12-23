@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from ardor import Button, Column, MenuCheck, MenuItem, MenuSeparator, Text, Tray
+from ardor import Button, Column, MenuCheck, MenuItem, MenuSeparator, Row, Text, Tray
 
 from ...components import demo, page
 from ...registry import docs
@@ -17,6 +17,13 @@ def notify_basic(s):
         muted=True,
         size="sm",
     )
+
+
+def notify_call(s):
+    with Row(gap=2):
+        yield Button("Ring", icon="phone", on_click=ChromeState.ring, key="ring")
+        yield Button("Caller gives up", variant="outline", on_click=ChromeState.caller_left, key="caller-left")
+    yield Text(s.chrome.call, muted=True, size="sm")
 
 
 def tray_basic(s):
@@ -54,6 +61,13 @@ def desktop(s):
             width=26,
         ),
         demo(
+            notify_call,
+            "Buttons, and one that stays",
+            "`actions` adds buttons with a handler each, `stay=True` keeps it on screen and "
+            "`dismiss_notification(key)` takes it away. Linux shows the buttons; elsewhere it is a plain notification.",
+            width=26,
+        ),
+        demo(
             tray_basic,
             "Tray",
             "`menu` takes items or a function of the state, run again after each change: the menu is rebuilt only "
@@ -64,11 +78,15 @@ def desktop(s):
         props={
             "notify.title": "The first line. At most 128 characters.",
             "notify.text": "The body. At most 1024 characters.",
-            "notify.icon": "A Lucide name or a local image path. The page API ignores it.",
+            "notify.icon": "A Lucide name or a local image path; on Linux the default is `App(icon=)`. "
+            "The page API ignores it.",
             "notify.key": "A notification with the same key replaces the earlier one.",
             "notify.on_click": "A handler without arguments, run through the event queue when it is clicked.",
             "notify.on_result": 'Handler `(state, shown)` once it is known where it went: `"system"`, `"tray"`, '
             '`"page"` or `"toast"`. A headless run shows nothing and reports nothing.',
+            "notify.actions": 'Buttons: `[("Answer", handler), ("Decline", handler)]`. Linux only.',
+            "notify.stay": "Keeps it on screen until it is answered or dismissed (Linux and the page API).",
+            "dismiss_notification.key": "Takes away the notification with this key.",
             "Tray.icon": "A Lucide name or a local image path.",
             "Tray.tooltip": "Text on hover. At most 128 characters.",
             "Tray.menu": "`MenuItem`, `MenuCheck` (with `on_change`), `MenuLabel`, `MenuSub` and `MenuSeparator`, "
@@ -77,5 +95,5 @@ def desktop(s):
             "App(close_to_tray=)": "The window's X hides it instead of closing, while the tray is up. "
             "`quit_app()` still quits.",
         },
-        also=("Tray", "notify"),
+        also=("Tray", "notify", "dismiss_notification"),
     )

@@ -413,6 +413,7 @@ const ops = {
   toast: (props) => UI.toast(props),
   dialog: (props) => UI.dialog(props),
   notify: (props) => UI.notify(props),
+  dismiss_notification: (key) => UI.notifyDismiss(key),
   png: (job) => UI.svgExport(job),
   open_url: (url) => {
     if (/^https?:\/\//i.test(url)) window.open(url, "_blank", "noopener");

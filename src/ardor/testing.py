@@ -47,6 +47,7 @@ class FakeTransport:
         self.file_answers: list[Any] = []
         self.on_close = on_close  # extra window: tells the session, like pywebview's `closed` event
         self.notifications: list[tuple[desktop.Notice, Callable[..., Any] | None]] = []  # what `notify` asked for
+        self.dismissed: list[str] = []  # the keys `dismiss_notification` asked for
         self.notifications_available = True  # False: the "system" refuses, so `notify` falls back to a toast
         self.tray: desktop.Tray | None = None
         self.tray_items: tuple[desktop.TrayEntry, ...] = ()
@@ -79,6 +80,9 @@ class FakeTransport:
             desktop.report(session, note, "system")
         else:
             desktop.notice_fallback(session, note)
+
+    def dismiss_notice(self, session: Session, key: str) -> None:
+        self.dismissed.append(key)
 
     def set_tray(self, session: Session, tray: desktop.Tray, items: tuple[desktop.TrayEntry, ...]) -> None:
         self.tray, self.tray_items = tray, items
@@ -213,9 +217,20 @@ class Tester[S: State]:
         """What `notify` asked the system for, as `(title, text)`; nothing is really shown."""
         return [(note.title, note.text) for note, _ in self.transport.notifications]
 
-    def click_notification(self, index: int = -1) -> None:
-        """Click a notification (the last one by default): its `on_click` handler runs."""
-        click = desktop.click_handler(self.session, self.transport.notifications[index][1])
+    @property
+    def dismissed_notifications(self) -> list[str]:
+        """The keys `dismiss_notification` was called with."""
+        return list(self.transport.dismissed)
+
+    def click_notification(self, index: int = -1, action: str | None = None) -> None:
+        """Click a notification (the last one by default): its `on_click` handler runs, or that of the button with the
+        label `action`."""
+        note, handler = self.transport.notifications[index]
+        if action is not None:
+            handler = dict(note.actions).get(action)
+            if handler is None:
+                raise LookupError(f"no button {action!r} (has: {[label for label, _ in note.actions]})")
+        click = desktop.click_handler(self.session, handler)
         if click is not None:
             click()
         self.settle(EVENT_TASKS_S)

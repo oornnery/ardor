@@ -165,6 +165,9 @@ class WebTransport:
     def notify(self, session: Session, note: desktop.Notice, on_click: Callable[..., Any] | None) -> None:
         desktop.page_notice(session, note, on_click)  # the browser's Notification API, a toast if it refuses
 
+    def dismiss_notice(self, session: Session, key: str) -> None:
+        desktop.page_dismiss(session, key)
+
     def set_tray(self, session: Session, tray: desktop.Tray, items: tuple[desktop.TrayEntry, ...]) -> None:
         desktop.tray_unavailable(session, desktop.TRAY_WEB)
 
