@@ -25,13 +25,15 @@ function blocksInput(el, t) {
 function blocksPaste(el, t, ev) {
   if (!el._synced && blocksClipPaste(el, t, ev)) return;
   ev.preventDefault();
+  if (!el._synced && blocksPasteRich(el, t, ev)) return;
   const code = t.classList.contains("ui-code");
   const raw = ev.clipboardData.getData("text/plain");
-  const text = code ? raw : raw.replace(/\s*\n\s*/g, " ");
+  const lines = raw.split(/[\r\n]+/);
+  const text = code || lines.length < 2 ? raw : lines.map((line) => line.trim()).join(" ");
   const room =
     el._node.p.max_text - blocksRead(t, code ? "code" : "paragraph").length + getSelection().toString().length;
   if (text.length > room) blocksSay(el, UI.t("blocks.paste_cut", { max: el._node.p.max_text }));
-  document.execCommand("insertText", false, text.slice(0, Math.max(room, 0)));
+  document.execCommand("insertText", false, blocksCut(text, room));
 }
 
 function blocksEnter(el, t, b) {
@@ -92,6 +94,7 @@ function blocksBackspace(el, b) {
   else {
     const at = blocksFocusable(el._doms.get(prev.id)).textContent.length;
     prev.text += b.text;
+    if (!BLOCKS_RAW.includes(prev.type)) prev.text = blocksSafe(prev.text);
     el._blocks.splice(blocksFind(el, b.id), 1);
     return blocksResync(el, prev, at);
   }

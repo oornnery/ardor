@@ -14,8 +14,8 @@ from collections.abc import Iterator
 TONES = ("muted", "destructive", "success", "warning", "info")  # theme tones a text may take
 REF = re.compile(r"[\w.~:/@+-]{1,128}")  # an id: no spaces, brackets or parentheses
 _INLINE = re.compile(
-    r"`(?P<code>[^`]+)`|\*\*(?P<bold>.+?)\*\*|~~(?P<strike>.+?)~~|\*(?P<italic>[^*\s](?:[^*]*[^*\s])?)\*"
-    r"|<u>(?P<under>.+?)</u>|==(?P<mark>[^=\s](?:[^=]*[^=\s])?)=="
+    r"`(?P<code>[^`]+)`|\*\*(?P<bold>\*[^*]+\*|.+?)\*\*|~~(?P<strike>.+?)~~|\*(?P<italic>[^*\s](?:[^*]*[^*\s])?)\*"
+    r"|<u>(?P<under>(?:(?!<u>).)+?)</u>|==(?P<mark>[^=\s](?:[^=]*[^=\s])?)=="
     r"|\[(?P<label>[^\][]{1,500})\]\((?P<url>[^)\s(]{1,2048})\)"
 )
 _WRAPS = {  # the marks that wrap text, with their markdown
@@ -60,6 +60,22 @@ def check_inline(text: str) -> None:
 def inline_links(text: str) -> tuple[str, ...]:
     """The page ids `text` links to, in order."""
     return tuple(value for kind, value, _ in _marks(text) if kind == "page")
+
+
+def inline_span(text: str, start: int, end: int) -> tuple[int, int]:
+    """`start` and `end` in `text`, moved out to the ends of a mark they cut: `text[start:end]` has only whole marks."""
+    for m in _INLINE.finditer(text):
+        a, b = m.span()
+        if b <= start or end <= a or (start <= a and b <= end):
+            continue
+        i, j = m.span("label") if m["label"] else m.span(m.lastgroup or 0)
+        if i <= start and end <= j:
+            if m["code"]:
+                return start, end
+            s, e = inline_span(m.string[i:j], start - i, end - i)
+            return i + s, i + e
+        start, end = min(start, a), max(end, b)
+    return start, end
 
 
 def inline_plain(text: str) -> str:

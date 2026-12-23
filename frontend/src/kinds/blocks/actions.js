@@ -5,7 +5,7 @@
 const BLOCKS_GROUP_BLOCK = "blocks.group.block"; // the menu groups are label keys; the draw reads them
 const BLOCKS_GROUP_TURN = "blocks.group.turn";
 const BLOCKS_GROUP_COLOUR = "blocks.group.colour";
-const BLOCKS_GROUP_APP = "app"; // the app's own entries (`actions=`): after a line, no title
+const BLOCKS_GROUP_APP = "app"; // the app's own entries (`actions=`, `group_actions=`): after a line, no title
 const BLOCKS_ACTION_TONES = [
   ["", "blocks.tone.default"],
   ["muted", "blocks.tone.muted"],
@@ -35,12 +35,22 @@ function blocksActionItems(el) {
   if (list.some((b) => BLOCKS_COLORED.includes(b.type)))
     for (const [tone, name] of BLOCKS_ACTION_TONES)
       items.push([BLOCKS_GROUP_COLOUR, UI.t(name), tone ? "A" : "–", tone, () => blocksSelColor(el, tone)]);
-  if (only && !more.length)
-    for (const a of el._node.p.actions || []) {
-      const run = a.disabled ? null : () => UI.emit(el._node.id, "action", [only.id, a.i]);
-      items.push([BLOCKS_GROUP_APP, a.text, "", a.shortcut || "", run, a]);
-    }
+  const { actions, group_actions } = el._node.p;
+  const [name, entries, target] = more.length
+    ? ["group_action", group_actions, list.map((b) => b.id)]
+    : ["action", only && actions, only?.id];
+  for (const a of entries || []) {
+    const run = a.disabled ? null : () => blocksTell(el, name, [target, a.i]);
+    items.push([BLOCKS_GROUP_APP, a.text, "", a.shortcut || "", run, a]);
+  }
   return items;
+}
+
+/** Tells the app about a pick in one of its entries, after the changes: Python then has the text the user sees. */
+function blocksTell(el, name, data) {
+  blocksCommit(el, true);
+  const tell = () => UI.emit(el._node.id, name, data);
+  el._out = (el._out || Promise.resolve()).then(tell).catch(() => {});
 }
 
 function blocksActionsOpen(el, anchor = null) {
@@ -141,4 +151,4 @@ function blocksActionsKey(el, ev) {
 }
 
 // used by other files: Biome looks at one file at a time and would flag them as unused
-UI.blocksActions = { blocksActionsOpen, blocksActionsClose, blocksActionsKey };
+UI.blocksActions = { blocksTell, blocksActionsOpen, blocksActionsClose, blocksActionsKey };

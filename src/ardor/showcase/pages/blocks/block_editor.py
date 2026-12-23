@@ -98,6 +98,18 @@ def blocks_views(s):
     )
 
 
+def blocks_selection(s):
+    yield BlockEditor(
+        s.blocks.review,
+        on_change=BlocksState.reviewed,
+        group_actions=[MenuItem("Merge the lines", key="merge", icon="combine")],
+        on_group_action=BlocksState.merge,
+        text_actions=[MenuItem("Quote below", key="quote", icon="quote")],
+        on_text_action=BlocksState.quote,
+        key="review",
+    )
+
+
 def blocks_synced(s):
     yield BlockEditor(
         s.blocks.synced,
@@ -131,6 +143,8 @@ def block_editor(s):
         "text and the blocks themselves for another editor), Tab indents, Alt+arrows and the handle move them, and "
         "the handle menu (also Ctrl+/) turns them into another type, colours or removes them. "
         "Ctrl+Z undoes and Ctrl+Shift+Z or Ctrl+Y redoes, over text and blocks alike. "
+        "A pasted web page or document becomes blocks, several lines of text become a paragraph each, and "
+        "Ctrl+Shift+V pastes only the text. "
         "`BLOCK_FIELDS` maps each optional field of `Block` to the types that may set it.",
         demo(
             blocks_basic,
@@ -183,6 +197,15 @@ def block_editor(s):
             width=44,
         ),
         demo(
+            blocks_selection,
+            "Actions on a selection",
+            "`group_actions=` shows in the handle menu when several blocks are selected (Esc, then Shift+Arrow, then "
+            "Ctrl+/) and `text_actions=` in the bar over selected text. The handlers get "
+            "`(state, block_ids, key)` and `(state, block_id, start, end, key)`; `block.text[start:end]` is the "
+            "selected piece.",
+            width=44,
+        ),
+        demo(
             blocks_synced,
             "Synced blocks",
             "A `synced` block shows its source (here the toggle) and what is inside it, in place; type, tick a task or "
@@ -206,6 +229,11 @@ def block_editor(s):
             "on_slash": "Handler `(state, block_id, key)` for a pick in `slash`; the `/search` is already gone.",
             "actions": "Entries of the app for the menu of the handle, shown when one block is selected.",
             "on_action": "Handler `(state, block_id, key)` for a pick in `actions`.",
+            "group_actions": "Entries of the app for the same menu, shown when several blocks are selected.",
+            "on_group_action": "Handler `(state, block_ids, key)`: every selected id, in the order of the document.",
+            "text_actions": "Buttons of the app in the bar over selected text, after the link.",
+            "on_text_action": "Handler `(state, block_id, start, end, key)`: offsets in the `text` of the block, moved "
+            "out to the ends of a mark the selection cuts.",
             "on_change": "Handler `(state, blocks)`; Python validates types, ids, sizes and links.",
             "placeholder": "Text of the empty paragraph block.",
             "readonly": "Display only; no handles, menu or editing. Page links still open.",

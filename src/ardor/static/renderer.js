@@ -1392,7 +1392,7 @@ UI.kind("element", {
 const BLOCKS_GROUP_BLOCK = "blocks.group.block"; // the menu groups are label keys; the draw reads them
 const BLOCKS_GROUP_TURN = "blocks.group.turn";
 const BLOCKS_GROUP_COLOUR = "blocks.group.colour";
-const BLOCKS_GROUP_APP = "app"; // the app's own entries (`actions=`): after a line, no title
+const BLOCKS_GROUP_APP = "app"; // the app's own entries (`actions=`, `group_actions=`): after a line, no title
 const BLOCKS_ACTION_TONES = [
   ["", "blocks.tone.default"],
   ["muted", "blocks.tone.muted"],
@@ -1422,12 +1422,22 @@ function blocksActionItems(el) {
   if (list.some((b) => BLOCKS_COLORED.includes(b.type)))
     for (const [tone, name] of BLOCKS_ACTION_TONES)
       items.push([BLOCKS_GROUP_COLOUR, UI.t(name), tone ? "A" : "–", tone, () => blocksSelColor(el, tone)]);
-  if (only && !more.length)
-    for (const a of el._node.p.actions || []) {
-      const run = a.disabled ? null : () => UI.emit(el._node.id, "action", [only.id, a.i]);
-      items.push([BLOCKS_GROUP_APP, a.text, "", a.shortcut || "", run, a]);
-    }
+  const { actions, group_actions } = el._node.p;
+  const [name, entries, target] = more.length
+    ? ["group_action", group_actions, list.map((b) => b.id)]
+    : ["action", only && actions, only?.id];
+  for (const a of entries || []) {
+    const run = a.disabled ? null : () => blocksTell(el, name, [target, a.i]);
+    items.push([BLOCKS_GROUP_APP, a.text, "", a.shortcut || "", run, a]);
+  }
   return items;
+}
+
+/** Tells the app about a pick in one of its entries, after the changes: Python then has the text the user sees. */
+function blocksTell(el, name, data) {
+  blocksCommit(el, true);
+  const tell = () => UI.emit(el._node.id, name, data);
+  el._out = (el._out || Promise.resolve()).then(tell).catch(() => {});
 }
 
 function blocksActionsOpen(el, anchor = null) {
@@ -1528,7 +1538,7 @@ function blocksActionsKey(el, ev) {
 }
 
 // used by other files: Biome looks at one file at a time and would flag them as unused
-UI.blocksActions = { blocksActionsOpen, blocksActionsClose, blocksActionsKey };
+UI.blocksActions = { blocksTell, blocksActionsOpen, blocksActionsClose, blocksActionsKey };
 
 // ---- src/kinds/blocks/bar.js
 // BlockEditor, the floating format bar: it shows over selected text (bold, italic, underline, strike, highlight, code, colour, link). Mouse
@@ -1581,11 +1591,22 @@ function blocksBarInit(el) {
   input.placeholder = "https://";
   input.setAttribute("aria-label", UI.t("blocks.link_address"));
   input.addEventListener("keydown", (ev) => blocksLinkKey(el, ev));
-  panel.append(...buttons, ...swatches, input);
+  const extra = (el._node.p.text_actions || []).map((a) => {
+    const btn = UI.h("button", "ui-button ghost sm ui-blocks-bar-app");
+    btn.type = "button";
+    btn.disabled = !!a.disabled;
+    if (a.icon) btn.append(UI.icon(a.icon, 16));
+    btn.append(a.text);
+    keep(btn);
+    btn.addEventListener("click", () => blocksBarTell(el, a.i));
+    return btn;
+  });
+  panel.append(...buttons, ...extra, ...swatches, input);
   panel.addEventListener("keydown", (ev) => blocksBarKey(el, ev));
   el._bar = {
     panel,
     buttons,
+    extra,
     swatches,
     input,
     t: null,
@@ -1627,6 +1648,8 @@ function blocksBarSync(el) {
   }
   if (bar.dismissed) return;
   bar.t = t;
+  const held = blocksFind(el, t.closest(".ui-block").dataset.id) >= 0; // not in the copy of another document's block
+  for (const btn of bar.extra) btn.hidden = !held;
   bar.panel.classList.remove("linking");
   bar.panel.classList.toggle("coloring", bar.coloring);
   if (!blocksBarOpen(bar)) bar.panel.showPopover();
@@ -1696,6 +1719,15 @@ function blocksBarAct(el, name) {
     bar.coloring = !bar.coloring;
     blocksBarSync(el);
   } else blocksApply(el, t, key);
+}
+
+/** One of the app's own buttons (`text_actions=`): Python gets the block and the piece of its text. */
+function blocksBarTell(el, key) {
+  const bar = el._bar;
+  if (bar.panel.contains(document.activeElement)) blocksBarBack(el);
+  const b = el._blocks[blocksFind(el, bar.t.closest(".ui-block").dataset.id)];
+  const [start, end] = blocksSpan(bar.t, b.type);
+  if (start < end) blocksTell(el, "text_action", [b.id, start, end, key]);
 }
 
 function blocksBarColor(el, tone) {
@@ -1770,7 +1802,7 @@ const BLOCKS_CLIP_TEXT = ["id", "type", "text", "language", "parent", "src", "na
 const BLOCKS_ADDRESS = /^https?:\/\/\S+$/i;
 const BLOCKS_PREFIX = { h1: "# ", h2: "## ", h3: "### ", bullet: "- ", todo: "- [ ] ", quote: "> " };
 const BLOCKS_MD_MARKS =
-  /`[^`]+`|\*\*(.+?)\*\*|~~(.+?)~~|\*([^*\s](?:[^*]*[^*\s])?)\*|\[([^\][]{1,500})\]\(([^)\s(]{1,2048})\)/g;
+  /`[^`]+`|\*\*(\*[^*]+\*|.+?)\*\*|~~(.+?)~~|\*([^*\s](?:[^*]*[^*\s])?)\*|\[([^\][]{1,500})\]\(([^)\s(]{1,2048})\)/g;
 
 // ---------------------------------------------------------------- Markdown (what blocks_to_markdown writes)
 
@@ -1923,9 +1955,8 @@ function blocksClipRead(el, raw) {
   }));
 }
 
-/** Puts pasted `blocks` after block `at` (which an empty paragraph gives up its place to); they come out selected. */
-function blocksClipInsert(el, blocks, at) {
-  if (blocksFull(el, blocks.length)) return false;
+/** Puts `blocks` after block `at` (which an empty paragraph gives up its place to) and returns the outermost ones. */
+function blocksClipPut(el, blocks, at) {
   const deep = at && blocksDepth(el, at) + blocksForestHeight(blocks) > el._node.p.max_depth;
   const where = at && !deep ? { parent: at.parent, col: at.col } : { parent: "", col: 0 };
   const { made, roots } = blocksClone(el, blocks, where);
@@ -1933,6 +1964,13 @@ function blocksClipInsert(el, blocks, at) {
   const spot = at ? blocksFind(el, at.id) + (blank ? 0 : 1) : el._blocks.length;
   el._blocks.splice(spot, blank ? 1 : 0, ...made);
   blocksSync(el);
+  return roots;
+}
+
+/** Pasted `blocks` after block `at`; they come out selected. */
+function blocksClipInsert(el, blocks, at) {
+  if (blocksFull(el, blocks.length)) return false;
+  const roots = blocksClipPut(el, blocks, at);
   blocksSelSet(
     el,
     roots.map((b) => b.id),
@@ -1943,7 +1981,7 @@ function blocksClipInsert(el, blocks, at) {
 
 /** Paste in a text block: our blocks go after it; anything else is left to the text paste. */
 function blocksClipPaste(el, t, ev) {
-  const blocks = blocksClipRead(el, ev.clipboardData?.getData(BLOCKS_CLIP_MIME));
+  const blocks = el._plain ? null : blocksClipRead(el, ev.clipboardData?.getData(BLOCKS_CLIP_MIME));
   if (!blocks) return false;
   ev.preventDefault();
   blocksClipInsert(el, blocks, el._blocks[blocksFind(el, t.closest(".ui-block").dataset.id)]);
@@ -1955,15 +1993,16 @@ function blocksClipWire(el) {
   el.addEventListener("cut", (ev) => blocksClipCopy(el, ev, true));
   el.addEventListener("paste", (ev) => {
     if (!el._sel.size || ev.target !== el) return;
-    const blocks = blocksClipRead(el, ev.clipboardData?.getData(BLOCKS_CLIP_MIME));
-    if (!blocks) return;
+    const blocks = el._plain ? null : blocksClipRead(el, ev.clipboardData?.getData(BLOCKS_CLIP_MIME));
+    const at = blocksSelList(el).at(-1);
+    if (blocks) blocksClipInsert(el, blocks, at);
+    else if (!blocksPasteAfter(el, ev, at)) return;
     ev.preventDefault();
-    blocksClipInsert(el, blocks, blocksSelList(el).at(-1));
   });
 }
 
 // used by other files: Biome looks at one file at a time and would flag them as unused
-UI.blocksClip = { blocksClipPaste, blocksClipWire, blocksMarkdown };
+UI.blocksClip = { blocksClipPut, blocksClipPaste, blocksClipWire, blocksMarkdown };
 
 // ---- src/kinds/blocks/draw.js
 // BlockEditor: drawing a block and syncing the DOM with the block list.
@@ -2245,13 +2284,15 @@ function blocksInput(el, t) {
 function blocksPaste(el, t, ev) {
   if (!el._synced && blocksClipPaste(el, t, ev)) return;
   ev.preventDefault();
+  if (!el._synced && blocksPasteRich(el, t, ev)) return;
   const code = t.classList.contains("ui-code");
   const raw = ev.clipboardData.getData("text/plain");
-  const text = code ? raw : raw.replace(/\s*\n\s*/g, " ");
+  const lines = raw.split(/[\r\n]+/);
+  const text = code || lines.length < 2 ? raw : lines.map((line) => line.trim()).join(" ");
   const room =
     el._node.p.max_text - blocksRead(t, code ? "code" : "paragraph").length + getSelection().toString().length;
   if (text.length > room) blocksSay(el, UI.t("blocks.paste_cut", { max: el._node.p.max_text }));
-  document.execCommand("insertText", false, text.slice(0, Math.max(room, 0)));
+  document.execCommand("insertText", false, blocksCut(text, room));
 }
 
 function blocksEnter(el, t, b) {
@@ -2312,6 +2353,7 @@ function blocksBackspace(el, b) {
   else {
     const at = blocksFocusable(el._doms.get(prev.id)).textContent.length;
     prev.text += b.text;
+    if (!BLOCKS_RAW.includes(prev.type)) prev.text = blocksSafe(prev.text);
     el._blocks.splice(blocksFind(el, b.id), 1);
     return blocksResync(el, prev, at);
   }
@@ -2794,10 +2836,11 @@ UI.blocksFocus = { blocksShown, blocksCrumbs, blocksSetRoot, blocksRootCheck, bl
 // `append` and `textContent`, never HTML.
 
 const BLOCKS_INLINE =
-  /`([^`]+)`|\*\*(.+?)\*\*|~~(.+?)~~|\*([^*\s](?:[^*]*[^*\s])?)\*|<u>(.+?)<\/u>|==([^=\s](?:[^=]*[^=\s])?)==|\[([^\][]{1,500})\]\(([^)\s(]{1,2048})\)/g;
+  /`([^`]+)`|\*\*(\*[^*]+\*|.+?)\*\*|~~(.+?)~~|\*([^*\s](?:[^*]*[^*\s])?)\*|<u>((?:(?!<u>).)+?)<\/u>|==([^=\s](?:[^=]*[^=\s])?)==|\[([^\][]{1,500})\]\(([^)\s(]{1,2048})\)/g;
 const BLOCKS_SAFE_LINK = /^(?:https?:|mailto:)/i;
 const BLOCKS_REF = /^[\w.~:/@+-]{1,128}$/; // a page or mention id (Python checks the same)
 const BLOCKS_TONES = ["muted", "destructive", "success", "warning", "info"]; // the same as `TONES` in Python
+const BLOCKS_BAD_MARK = /\]\((color|page|mention):((?:[^()\s]|\uFEFF)*)\)/g; // Python reads U+FEFF as a letter
 const BLOCKS_WRAP = {
   B: "**",
   STRONG: "**",
@@ -2831,6 +2874,14 @@ function blocksMark(kind, value) {
   a.setAttribute("role", "link");
   return a;
 }
+
+/** A `[x](color:…)` in the text that names no colour, page or person would be refused by Python: it stays as text. */
+const blocksSafe = (text) =>
+  text.replace(BLOCKS_BAD_MARK, (all, kind, value) => (blocksMark(kind, value) ? all : `] (${kind}:${value})`));
+
+/** The first `max` characters, never half of an emoji. */
+const blocksCut = (text, max) =>
+  text.length > max ? text.slice(0, Math.max(max, 0)).replace(/[\uD800-\uDBFF]$/, "") : text;
 
 function blocksInline(parent, text) {
   let last = 0;
@@ -2886,7 +2937,8 @@ function blocksMd(node) {
 
 // In code the browser adds an extra "\n" at the end, so the last empty line shows up: it is not part of the text.
 const BLOCKS_RAW = ["code", "equation"]; // blocks whose text is kept as typed, not read as marks
-const blocksRead = (t, type) => (BLOCKS_RAW.includes(type) ? t.textContent.replace(/\n$/, "") : blocksMd(t));
+const blocksRead = (t, type) =>
+  BLOCKS_RAW.includes(type) ? t.textContent.replace(/\n$/, "") : blocksSafe(blocksMd(t));
 
 function blocksFill(t, b) {
   t.replaceChildren();
@@ -2995,8 +3047,41 @@ function blocksSplit(t, type) {
   return [read(head), read(tail)];
 }
 
+const BLOCKS_ENDS = ["\uFDD0", "\uFDD1"]; // stand for the ends of the selection: no text has these characters
+
+/** The selection in `t` as `[start, end]` in the markdown of the block, in characters as Python counts them. */
+function blocksSpan(t, type) {
+  const r = getSelection().getRangeAt(0);
+  const twin = t.cloneNode(true);
+  const same = (node) =>
+    node === t ? twin : same(node.parentNode).childNodes[[...node.parentNode.childNodes].indexOf(node)];
+  const ends = [
+    [same(r.startContainer), r.startOffset],
+    [same(r.endContainer), r.endOffset],
+  ];
+  for (const k of [1, 0]) {
+    const at = document.createRange();
+    at.setStart(...ends[k]);
+    at.insertNode(document.createTextNode(BLOCKS_ENDS[k]));
+  }
+  const text = blocksRead(twin, type);
+  const [start, end] = BLOCKS_ENDS.map((c) => text.indexOf(c));
+  return [[...text.slice(0, start)].length, [...text.slice(0, end)].length - 1];
+}
+
 // used by other files: Biome looks at one file at a time and would flag them as unused
-UI.blocksInline = { blocksFill, blocksPlace, blocksSetColor, blocksCaret, blocksRect, blocksSplit, blocksApply };
+UI.blocksInline = {
+  blocksSafe,
+  blocksCut,
+  blocksSpan,
+  blocksFill,
+  blocksPlace,
+  blocksSetColor,
+  blocksCaret,
+  blocksRect,
+  blocksSplit,
+  blocksApply,
+};
 
 // ---- src/kinds/blocks/math.js
 // BlockEditor, the equation block: TeX kept as text (`text`, edited in a plain box) and drawn as MathML by a small
@@ -3334,7 +3419,7 @@ function blocksMediaWire(el) {
   el.addEventListener(
     "paste",
     (ev) => {
-      if (blocksInView(el, ev.target)) return;
+      if (blocksInView(el, ev.target) || blocksPasteHasText(ev.clipboardData)) return;
       if (blocksImages(el, ev.clipboardData?.files || [], ev.target.closest?.(".ui-block"))) {
         ev.preventDefault();
         ev.stopPropagation();
@@ -3556,8 +3641,7 @@ function blocksMenuPick(el, item) {
   blocksMenuClose(el);
   if (item.app === undefined) return blocksRetype(el, b, item.key, tail);
   blocksRetype(el, b, b.type, tail); // the "/search" goes away; the app decides what the block becomes
-  const tell = () => UI.emit(el._node.id, "slash", [b.id, item.app]);
-  el._out = (el._out || Promise.resolve()).then(tell).catch(() => {}); // after the change: Python has the clean text
+  blocksTell(el, "slash", [b.id, item.app]);
 }
 
 function blocksMenuClose(el, searching = false) {
@@ -4014,6 +4098,315 @@ UI.blocksOps = {
   blocksForestHeight,
   blocksMoveGroup,
 };
+
+// ---- src/kinds/blocks/paste.js
+// BlockEditor, paste from elsewhere. `text/html` (a web page, a document) and plain text of several lines become blocks;
+// a short piece of a line stays in the line. The HTML is read in an inert document (`DOMParser`: no script runs, no
+// picture loads) and only text, the inline marks and the tags below come out of it, never a node. Python checks the
+// blocks again like any other change.
+
+const BLOCKS_PASTE_DROP =
+  "script,style,template,noscript,iframe,frame,object,embed,applet,svg,math,canvas,audio,video,head,title,meta,link," +
+  "button,select,textarea,input,datalist,dialog,[hidden],[aria-hidden=true]";
+const BLOCKS_PASTE_LINES =
+  "address,article,aside,blockquote,body,br,center,dd,details,div,dl,dt,fieldset,figcaption,figure,footer,form,h1,h2,h3," +
+  "h4,h5,h6,header,hr,li,main,nav,ol,p,pre,section,summary,table,tbody,td,tfoot,th,thead,tr,ul";
+const BLOCKS_PASTE_BYTES = 800_000; // of one paste: a change has to fit a web request (`MAX_BODY` in transport/web.py)
+const BLOCKS_PASTE_MS = 1500; // to read one paste: what is left after it stays out
+const BLOCKS_PASTE_EACH = 300; // bytes of a block besides its text, at most
+const BLOCKS_PASTE_TYPES = { H1: "h1", H2: "h2", H3: "h3", H4: "h3", H5: "h3", H6: "h3", BLOCKQUOTE: "quote" };
+
+// ---------------------------------------------------------------- inline
+
+const blocksPasteFlat = (text) => text.replace(/\s+/g, " ");
+const blocksPasteSkip = (n) =>
+  n.matches(BLOCKS_PASTE_DROP) || n.style?.display === "none" || n.style?.visibility === "hidden";
+
+/** The address of a link, ready for `[label](address)`; `""` for one that is not http, https or mailto. */
+function blocksPasteHref(n) {
+  const href = (n.getAttribute("href") ?? n.getAttribute("src") ?? "").trim();
+  const safe = href.replace(/[\s()*`]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0")}`);
+  return BLOCKS_SAFE_LINK.test(safe) && safe.length <= 2048 ? safe : "";
+}
+
+/** The marks an element puts on what is inside it: the ones of `BLOCKS_WRAP` (by tag or style) and `{ link }`. */
+function blocksPasteMarks(n) {
+  const { fontWeight = "", fontStyle, textDecorationLine } = n.style || {};
+  const target = blocksTarget(n); // copied from an editor: a page link, a mention or a colour
+  const href = n.tagName === "A" ? blocksPasteHref(n) : "";
+  const marks = new Set();
+  if (href || target) marks.add({ link: href || target });
+  if (BLOCKS_WRAP[n.tagName]) marks.add(BLOCKS_WRAP[n.tagName]);
+  if (/^(?:bold|[6-9]00)/.test(fontWeight) && !/^H\d$/.test(n.tagName)) marks.add("**");
+  else if (fontWeight) marks.delete("**"); // Google Docs wraps everything in a <b> of normal weight
+  if (fontStyle === "italic") marks.add("*");
+  if (textDecorationLine?.includes("line-through")) marks.add("~~");
+  return [...marks];
+}
+
+/** `marks` and those of `n`, each once; of two links, the inner one. */
+function blocksPasteJoin(marks, n) {
+  const own = blocksPasteMarks(n);
+  const isLink = (m) => typeof m === "object";
+  return [...marks.filter((m) => !own.includes(m) && !(isLink(m) && own.some(isLink))), ...own];
+}
+
+/** `text` inside `mark`, the spaces at its ends left out. The syntax has no escape: a mark that would not read back the
+ *  same is dropped and its text stays. */
+function blocksPasteWrap(text, mark) {
+  const inner = text.trim();
+  if (!inner) return text;
+  const at = text.indexOf(inner);
+  let out = inner;
+  if (typeof mark === "object") out = inner.length <= 500 && !/[\][]/.test(inner) ? `[${inner}](${mark.link})` : inner;
+  else if (mark === "<u>") out = inner.includes("</u>") ? inner : `<u>${inner}</u>`;
+  else if (mark === "**") out = /^\*[^*]+\*$|^(?!\*)(?!.*\*\*).*[^*]$/.test(inner) ? `**${inner}**` : inner;
+  else if (!inner.includes(mark[0]) || (mark === "*" && /^\*\*[^*]+\*\*$/.test(inner))) out = mark + inner + mark;
+  return text.slice(0, at) + out + text.slice(at + inner.length);
+}
+
+const blocksPasteWrapAll = (text, marks) => marks.reduceRight(blocksPasteWrap, text);
+
+/** The line markdown of a node with no line break inside; nothing once it is `late()`. */
+function blocksPasteInline(n, late) {
+  if (n.nodeType === Node.TEXT_NODE) return blocksPasteFlat(n.nodeValue);
+  if (n.nodeType !== Node.ELEMENT_NODE || late() || blocksPasteSkip(n)) return "";
+  if (n.tagName === "IMG") {
+    const [alt, href] = [blocksPasteFlat(n.alt).trim(), blocksPasteHref(n)];
+    return alt && href ? blocksPasteWrap(alt, { link: href }) : alt; // a remote picture is a link: nothing loads
+  }
+  if (n.tagName === "CODE") return blocksPasteWrap(blocksPasteFlat(blocksPasteRaw(n)), "`");
+  const inner = [...n.childNodes].map((kid) => blocksPasteInline(kid, late)).join("");
+  return late() ? "" : blocksPasteWrapAll(inner, blocksPasteMarks(n));
+}
+
+// ---------------------------------------------------------------- HTML to blocks
+
+/** The text of a node as it is, `<br>` as a line break. */
+function blocksPasteRaw(n) {
+  if (n.nodeType === Node.TEXT_NODE) return n.nodeValue;
+  if (n.nodeType !== Node.ELEMENT_NODE || blocksPasteSkip(n)) return "";
+  return n.tagName === "BR" ? "\n" : [...n.childNodes].map(blocksPasteRaw).join("");
+}
+
+/** The table block of a `<table>`, or `null` when the table only lays out a page (one column, or tables inside). */
+function blocksPasteTable(n, p, cut) {
+  const all = [...n.rows].filter((r) => r.cells.length && !blocksPasteSkip(r) && !blocksPasteSkip(r.parentNode));
+  const cols = Math.max(0, ...all.map((r) => r.cells.length));
+  if (cols < 2 || n.querySelector("table")) return null;
+  if (all.length > p.max_rows || cols > p.max_cols) cut();
+  const rows = all.slice(0, p.max_rows).map((r) =>
+    Array.from({ length: Math.min(cols, p.max_cols) }, (_, i) => {
+      const text = r.cells[i] ? blocksPasteFlat(blocksPasteRaw(r.cells[i])).trim() : "";
+      if (text.length > p.max_cell) cut();
+      return blocksCut(text, p.max_cell);
+    }),
+  );
+  return { type: "table", rows, header: [...all[0].cells].every((c) => c.tagName === "TH") };
+}
+
+/** What a list item is: a task when it has a checkbox (or is one), else a bullet or a number. */
+function blocksPasteItem(n, list) {
+  const box = n.matches("[role=checkbox]") ? n : n.querySelector("input[type=checkbox]");
+  const own = box && box.closest("li") === n;
+  const checked = !!own && (box.hasAttribute("checked") || box.getAttribute("aria-checked") === "true");
+  return { type: own ? "todo" : list.type, indent: list.indent, checked, once: true };
+}
+
+/** The elements of `doc` that hold a line of their own somewhere inside. */
+function blocksPasteHolders(doc) {
+  const holders = new Set();
+  for (const n of doc.body.querySelectorAll(BLOCKS_PASTE_LINES))
+    for (let up = n.parentNode; up && !holders.has(up); up = up.parentNode) holders.add(up);
+  return holders;
+}
+
+/** A field called `style` or `childNodes` would hide that property of its form. */
+function blocksPasteUnname(doc) {
+  for (const n of doc.body.querySelectorAll("[name],[id]"))
+    for (const name of ["name", "id"]) Element.prototype.removeAttribute.call(n, name);
+}
+
+/** The blocks of an inert document, as fields without an id. `cut()` is called when a limit leaves something out. */
+function blocksPasteHtml(doc, p, cut) {
+  const out = [];
+  let line = "";
+  blocksPasteUnname(doc);
+  const holders = blocksPasteHolders(doc);
+  const end = performance.now() + BLOCKS_PASTE_MS;
+  const late = () => {
+    if (performance.now() < end && out.length <= p.max_blocks) return false;
+    cut();
+    return true;
+  };
+  // `as` is what the next line becomes; a list item gives its type to its first line only
+  const flush = (as) => {
+    const text = blocksPasteFlat(line).trim();
+    line = "";
+    if (!text) return;
+    out.push({ type: as.type, text, indent: as.indent || 0, checked: !!as.checked });
+    if (as.once) Object.assign(as, { type: "paragraph", indent: 0, checked: false, once: false });
+  };
+  const inside = (n, as, list, marks) => {
+    if (n.tagName === "PRE") {
+      const lang = /\blang(?:uage)?-([\w+#.-]{1,32})/.exec(`${n.className} ${n.querySelector("code")?.className}`);
+      const text = blocksPasteRaw(n).replace(/\r\n?/g, "\n").replace(/^\n/, "").trimEnd();
+      if (text) out.push({ type: "code", text, language: lang?.[1] || "" });
+      return;
+    }
+    if (n.tagName === "HR") return out.push({ type: "divider" });
+    const table = n.tagName === "TABLE" && blocksPasteTable(n, p, cut);
+    if (table) return out.push(table);
+    if (n.tagName === "UL" || n.tagName === "OL") {
+      const indent = Math.min(list ? list.indent + 1 : 0, p.max_indent);
+      return walk(n, as, { type: n.tagName === "OL" ? "number" : "bullet", indent }, marks);
+    }
+    const type = BLOCKS_PASTE_TYPES[n.tagName];
+    const next = n.tagName === "LI" && list ? blocksPasteItem(n, list) : type ? { type } : as;
+    walk(n, next, list, marks);
+    flush(next);
+  };
+  const walk = (node, as, list, marks) => {
+    for (const n of node.childNodes) {
+      if (late()) return;
+      const box = n.nodeType === Node.ELEMENT_NODE;
+      if (box && blocksPasteSkip(n)) continue;
+      if (box && n.tagName === "BR") {
+        if (as.once || as.type.startsWith("h")) line += " ";
+        else flush(as);
+      } else if (box && n.matches(BLOCKS_PASTE_LINES)) {
+        flush(as);
+        inside(n, as, list, blocksPasteJoin(marks, n));
+      } else if (box && holders.has(n)) walk(n, as, list, blocksPasteJoin(marks, n));
+      else line += blocksPasteWrapAll(blocksPasteInline(n, late), marks);
+    }
+  };
+  const top = { type: "paragraph" };
+  walk(doc.body, top, null, []);
+  flush(top);
+  return out;
+}
+
+// ---------------------------------------------------------------- the clipboard to blocks
+
+/** The blocks that fit: the characters of a block, the blocks of the document (less `spare`) and the size of one change. */
+function blocksPasteFit(el, list, cut, spare = 0) {
+  const p = el._node.p;
+  const room = Math.max(p.max_blocks - el._blocks.length - spare, 0);
+  const size = new TextEncoder();
+  let bytes = 0;
+  const out = [];
+  for (const b of list) {
+    const raw = b.text || "";
+    if (raw.length > p.max_text) cut();
+    const text = blocksCut(b.type === "code" ? raw : blocksSafe(raw), p.max_text);
+    bytes += BLOCKS_PASTE_EACH + size.encode(JSON.stringify([text, b.rows])).length;
+    if (out.length === room || bytes > BLOCKS_PASTE_BYTES) {
+      cut();
+      break;
+    }
+    out.push(b.type === "table" ? b : { ...b, text });
+  }
+  return out;
+}
+
+/** The blocks of a paste from elsewhere; `[]` when it has none. `el._plain`: Ctrl+Shift+V asks for the text only. */
+function blocksPasteRead(el, data, cut) {
+  const html = el._plain ? "" : data.getData("text/html");
+  let list = [];
+  if (html && html.length <= BLOCKS_CLIP_MAX)
+    list = blocksPasteHtml(new DOMParser().parseFromString(html, "text/html"), el._node.p, cut);
+  if (!list.length)
+    list = data
+      .getData("text/plain")
+      .split(/[\r\n]+/)
+      .map((line) => ({ type: "paragraph", text: blocksPasteFlat(line).trim() }))
+      .filter((b) => b.text);
+  return list;
+}
+
+// ---------------------------------------------------------------- insert
+
+/** One line pasted in the text of `b`: it keeps its marks, in place of the selection. */
+function blocksPasteLine(el, t, b, text) {
+  const [head, tail] = blocksSplit(t, b.type);
+  const max = el._node.p.max_text;
+  const room = Math.max(max - head.length - tail.length, 0);
+  const piece = blocksCut(text, room);
+  const whole = blocksSafe(head + piece + tail);
+  if (piece !== text || whole.length > max) blocksSay(el, UI.t("blocks.paste_cut", { max }));
+  if (whole.length > max) return; // a link cut in two has its address twice
+  const start = { ...b, text: blocksSafe(head + piece) };
+  const measure = UI.h("div");
+  blocksFill(measure, start);
+  b.text = whole;
+  blocksFill(t, b);
+  blocksPlace(t, measure.textContent.length);
+  blocksCommit(el, true);
+}
+
+/** Pasted blocks at the cursor: what was after it goes on in a block of its own, below them. `false` with no room. */
+function blocksPasteBlocks(el, t, b, all, cut) {
+  const [head, tail] = blocksSplit(t, b.type);
+  const keep = BLOCK_LISTS.includes(b.type); // as Enter does: a list goes on, anything else becomes a paragraph
+  const rest = tail.trim() ? [{ type: keep ? b.type : "paragraph", text: tail, indent: keep ? b.indent : 0 }] : [];
+  const list = blocksPasteFit(el, all, cut, rest.length);
+  if (!list.length) return !blocksFull(el, 1 + rest.length);
+  b.text = head.trim() ? head : "";
+  const made = blocksClipPut(el, blocksPasteIds([...list, ...rest]), b);
+  const last = made[list.length - 1];
+  blocksFocus(el, last.id);
+  blocksCommit(el, true);
+  return true;
+}
+
+const blocksPasteIds = (list) => blocksFrom(list.map((b, i) => ({ ...b, id: String(i) })));
+
+/** Paste in a text block. Returns `false` when there is only one plain line, for the browser to type. */
+function blocksPasteRich(el, t, ev) {
+  const b = el._blocks[blocksFind(el, t.closest(".ui-block").dataset.id)];
+  if (BLOCKS_RAW.includes(b.type)) return false;
+  let short = false;
+  const cut = () => {
+    short = true;
+  };
+  const list = blocksPasteRead(el, ev.clipboardData, cut);
+  const [first] = list;
+  const text = first?.text && first.type !== "code";
+  if (list.length === 1 && text && (first.type === "paragraph" || blocksRead(t, b.type).trim())) {
+    if (!el._plain && ev.clipboardData.getData("text/html")) blocksPasteLine(el, t, b, first.text);
+    else return false;
+    return true;
+  }
+  if (list.length && blocksPasteBlocks(el, t, b, list, cut) && short) blocksSay(el, UI.t("blocks.paste_short"));
+  return list.length > 0;
+}
+
+/** Does the clipboard have text? Then a picture beside it is only a view of that text (a spreadsheet adds one). */
+const blocksPasteHasText = (data) => !!data?.getData("text/plain").trim();
+
+function blocksPasteWire(el) {
+  const keys = (ev) => {
+    el._plain = ev.type === "keydown" && ev.shiftKey && (ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "v";
+  };
+  el.addEventListener("keydown", keys, true);
+  el.addEventListener("keyup", keys, true); // a paste from the mouse, later, is an ordinary one
+}
+
+/** Paste with whole blocks selected: what comes from elsewhere goes after the last of them. */
+function blocksPasteAfter(el, ev, at) {
+  let short = false;
+  const cut = () => {
+    short = true;
+  };
+  const fit = blocksPasteFit(el, blocksPasteRead(el, ev.clipboardData, cut), cut);
+  if (fit.length) blocksClipInsert(el, blocksPasteIds(fit), at);
+  if (short) blocksSay(el, UI.t("blocks.paste_short"));
+  return fit.length > 0;
+}
+
+// used by other files: Biome looks at one file at a time and would flag them as unused
+UI.blocksPaste = { blocksPasteRich, blocksPasteAfter, blocksPasteHasText, blocksPasteWire };
 
 // ---- src/kinds/blocks/pdf.js
 // BlockEditor, the pdf block: the card has an Open button that shows the file in a `PdfView` right below it. The viewer is
@@ -5300,7 +5693,7 @@ UI.blocksWire = { blocksBaseOf, blocksDeltaOf, blocksEmit };
 // BlockEditor: block text editor. Each block is a `contenteditable`; the text goes to Python and back as
 // line markdown (bold, italic, strike, code, link, colour, page link, mention), never HTML. Other files: the marks and
 // cursor (inline.js), the lists at the caret (menu.js), the format bar (bar.js), toggle and columns (tree.js),
-// table (table.js), image (media.js), the app's own components (view.js), the block list (model.js), drawing (draw.js)
+// table (table.js), image (media.js), clipboard (clip.js, paste.js), the app's own components (view.js), the block list (model.js), drawing (draw.js)
 // and typing (edit.js).
 
 // ---------------------------------------------------------------- the component
@@ -5333,6 +5726,7 @@ UI.kind("block_editor", {
       _ahead: new Map(),
       _sent: null,
       _leave: false,
+      _plain: false,
       _timer: 0,
       _menu: null,
       _bmenu: null,
@@ -5359,6 +5753,7 @@ UI.kind("block_editor", {
       if (ev.key === "Enter" && ev.target.matches?.("a[data-page]")) blocksOpenPage(el, ev.target);
     });
     if (!node.p.readonly) blocksMediaWire(el);
+    if (!node.p.readonly) blocksPasteWire(el);
     if (!node.p.readonly) blocksUndoWire(el);
     return el;
   },

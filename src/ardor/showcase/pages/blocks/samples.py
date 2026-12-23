@@ -226,3 +226,11 @@ Each release is the next patch.
 
 A repeated title gets its own id.
 """
+
+REVIEW = (
+    Block("h", "h2", "Interview notes"),
+    Block("a", "paragraph", "Setup took **two days**, most of it waiting for access."),
+    Block("b", "paragraph", "The team wants one place for the reports."),
+    Block("c", "bullet", "Search finds the page but not the line"),
+    Block("d", "bullet", "Export to a spreadsheet every Friday"),
+)

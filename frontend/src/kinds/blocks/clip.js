@@ -10,7 +10,7 @@ const BLOCKS_CLIP_TEXT = ["id", "type", "text", "language", "parent", "src", "na
 const BLOCKS_ADDRESS = /^https?:\/\/\S+$/i;
 const BLOCKS_PREFIX = { h1: "# ", h2: "## ", h3: "### ", bullet: "- ", todo: "- [ ] ", quote: "> " };
 const BLOCKS_MD_MARKS =
-  /`[^`]+`|\*\*(.+?)\*\*|~~(.+?)~~|\*([^*\s](?:[^*]*[^*\s])?)\*|\[([^\][]{1,500})\]\(([^)\s(]{1,2048})\)/g;
+  /`[^`]+`|\*\*(\*[^*]+\*|.+?)\*\*|~~(.+?)~~|\*([^*\s](?:[^*]*[^*\s])?)\*|\[([^\][]{1,500})\]\(([^)\s(]{1,2048})\)/g;
 
 // ---------------------------------------------------------------- Markdown (what blocks_to_markdown writes)
 
@@ -163,9 +163,8 @@ function blocksClipRead(el, raw) {
   }));
 }
 
-/** Puts pasted `blocks` after block `at` (which an empty paragraph gives up its place to); they come out selected. */
-function blocksClipInsert(el, blocks, at) {
-  if (blocksFull(el, blocks.length)) return false;
+/** Puts `blocks` after block `at` (which an empty paragraph gives up its place to) and returns the outermost ones. */
+function blocksClipPut(el, blocks, at) {
   const deep = at && blocksDepth(el, at) + blocksForestHeight(blocks) > el._node.p.max_depth;
   const where = at && !deep ? { parent: at.parent, col: at.col } : { parent: "", col: 0 };
   const { made, roots } = blocksClone(el, blocks, where);
@@ -173,6 +172,13 @@ function blocksClipInsert(el, blocks, at) {
   const spot = at ? blocksFind(el, at.id) + (blank ? 0 : 1) : el._blocks.length;
   el._blocks.splice(spot, blank ? 1 : 0, ...made);
   blocksSync(el);
+  return roots;
+}
+
+/** Pasted `blocks` after block `at`; they come out selected. */
+function blocksClipInsert(el, blocks, at) {
+  if (blocksFull(el, blocks.length)) return false;
+  const roots = blocksClipPut(el, blocks, at);
   blocksSelSet(
     el,
     roots.map((b) => b.id),
@@ -183,7 +189,7 @@ function blocksClipInsert(el, blocks, at) {
 
 /** Paste in a text block: our blocks go after it; anything else is left to the text paste. */
 function blocksClipPaste(el, t, ev) {
-  const blocks = blocksClipRead(el, ev.clipboardData?.getData(BLOCKS_CLIP_MIME));
+  const blocks = el._plain ? null : blocksClipRead(el, ev.clipboardData?.getData(BLOCKS_CLIP_MIME));
   if (!blocks) return false;
   ev.preventDefault();
   blocksClipInsert(el, blocks, el._blocks[blocksFind(el, t.closest(".ui-block").dataset.id)]);
@@ -195,12 +201,13 @@ function blocksClipWire(el) {
   el.addEventListener("cut", (ev) => blocksClipCopy(el, ev, true));
   el.addEventListener("paste", (ev) => {
     if (!el._sel.size || ev.target !== el) return;
-    const blocks = blocksClipRead(el, ev.clipboardData?.getData(BLOCKS_CLIP_MIME));
-    if (!blocks) return;
+    const blocks = el._plain ? null : blocksClipRead(el, ev.clipboardData?.getData(BLOCKS_CLIP_MIME));
+    const at = blocksSelList(el).at(-1);
+    if (blocks) blocksClipInsert(el, blocks, at);
+    else if (!blocksPasteAfter(el, ev, at)) return;
     ev.preventDefault();
-    blocksClipInsert(el, blocks, blocksSelList(el).at(-1));
   });
 }
 
 // used by other files: Biome looks at one file at a time and would flag them as unused
-UI.blocksClip = { blocksClipPaste, blocksClipWire, blocksMarkdown };
+UI.blocksClip = { blocksClipPut, blocksClipPaste, blocksClipWire, blocksMarkdown };

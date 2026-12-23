@@ -16,12 +16,13 @@ from typing import Any
 from ...effects.page import send
 from ...icons import icon_svg
 from ...l10n import pick
-from ...tree import Args, Node, bind
+from ...tree import Node, bind
 from ..chat.llm import _entries
 from ..groups import _css_length
 from ..markdown import highlight, render_markdown
-from ..overlay import MenuItem, _clean_query, _menu_data, _tag
+from ..overlay import MenuItem, _clean_query
 from ..pdf_view import _ICONS as PDF_ICONS
+from .actions import AppEntries
 from .inline import REF, TONES
 from .markdown import blocks_to_markdown, markdown_to_blocks
 from .media import (
@@ -160,31 +161,6 @@ def block_goto(key: str | int, block_id: str) -> None:
     send(key, "goto", block_id)
 
 
-def _actions(raw: Iterable[Any] | None, name: str = "actions", handler: Handler | None = None) -> tuple[MenuItem, ...]:
-    """The app's own entries of the block menu or of the "/" menu: `MenuItem`s that only name themselves (the
-    handler gets the block id)."""
-    entries = () if raw is None else tuple(raw)
-    on = "on_action" if name == "actions" else f"on_{name}"
-    for e in entries:
-        if not isinstance(e, MenuItem) or e.on_click is not None or e.to is not None or e.href is not None:
-            raise TypeError(f"BlockEditor {name}: MenuItem with no on_click, to or href; {on} gets (block_id, key)")
-    if entries and handler is None:
-        raise ValueError(f"BlockEditor: {name} needs {on}")
-    return entries
-
-
-def _clean_action(data: object, items: tuple[Block, ...], keys: set[int | str]) -> Args:
-    """`[block id, item key or index]`: a block the document holds and an enabled entry of `actions`."""
-    if not isinstance(data, (list, tuple)) or len(data) != 2:
-        raise ValueError("invalid block action")
-    block_id, tag = data
-    if not isinstance(tag, (int, str)) or isinstance(tag, bool) or tag not in keys:
-        raise ValueError("invalid block action")
-    if not any(b.id == block_id for b in items):
-        raise ValueError("invalid block action")
-    return Args((block_id, tag))
-
-
 def _root(root: object, items: tuple[Block, ...]) -> str | None:
     """The block the editor focuses on: a toggle or columns block of the document; any other id shows everything."""
     if root is not None and not isinstance(root, str):
@@ -255,11 +231,6 @@ def _abilities(
     }
 
 
-def _enabled(entries: tuple[MenuItem, ...]) -> set[int | str]:
-    """The keys (or indexes) of the menu entries the page may pick."""
-    return {_tag(e, n) for n, e in enumerate(entries) if not e.disabled}
-
-
 def _highlighted(items: tuple[Block, ...]) -> dict[str, list[str]]:
     """The code blocks as the page colours them: the text and its HTML, by id."""
     return {b.id: [b.text, highlight(b.text, b.language)] for b in items if b.type == "code"}
@@ -282,6 +253,10 @@ class BlockEditor(Node):
     bold, italic, strike, code, colour and link (Ctrl+B, Ctrl+I, Ctrl+E for code, Ctrl+K for a link). `readonly=True`
     only displays.
 
+    A pasted web page or document becomes blocks: its headings, lists, tasks, quotes, code, tables and paragraphs, with
+    the marks and the http, https and mailto links. Several lines of plain text make a paragraph each. Ctrl+Shift+V
+    pastes only the text. No HTML gets into the document, and a picture comes in as a link.
+
     Blocks of other types: a toggle (Tab puts a block inside the one above, Shift+Tab takes it out), a table (Tab moves
     between cells), an image (paste or drop one; `MAX_IMAGE_BYTES`, about 640 KB so it fits a web request; over it a
     toast and nothing is added) and columns of 2 to 4.
@@ -291,10 +266,11 @@ class BlockEditor(Node):
     `[title](page:id)` or `[@id](mention:id)` mark. `on_page_query(state, text)` and `on_mention_query(state, text)`
     receive what follows `[[` or `@` (after a pause) so the app can search and update the lists, which the page then
     does not filter. `on_open_page(state, page_id)` runs when a page link is clicked, only for an id the document
-    links to. `previews` maps a page id to the Markdown of a short preview (`blocks_to_markdown(doc)` of that page,
-    cut to `MAX_PREVIEW` characters): hovering or focusing a link to that page shows it in a card after a short
-    pause, Esc closes it, and ids the document does not link to are ignored. `block_links(blocks)` and
-    `block_outline(blocks)` read a document for backlinks and an outline.
+    links to; a link may come from pasted text, so look the id up and never use it as a path. `previews` maps a page id
+    to the Markdown of a short preview (`blocks_to_markdown(doc)` of that page, cut to `MAX_PREVIEW` characters):
+    hovering or focusing a link to that page shows it in a card after a short pause, Esc closes it, and ids the document
+    does not link to are ignored. `block_links(blocks)` and `block_outline(blocks)` read a document for backlinks and an
+    outline.
 
     A `synced` block (`Block(id, "synced", ref=source_id)`) shows its source block, and what is inside it, in place,
     with a thin outline and a "Synced" chip on hover; typing, ticking a task or opening a toggle there edits the
@@ -308,6 +284,15 @@ class BlockEditor(Node):
     `actions=[MenuItem("Open as page", key="open"), ...]` adds the app's entries to the block menu, after the built-in
     ones, when one block is selected; `on_action(state, block_id, key)` gets the block id and the item's `key=` (or its
     index), like `Tree(actions=...)`.
+
+    `group_actions=[MenuItem("Merge", key="merge"), ...]` adds entries to the same menu when several blocks are
+    selected; `on_group_action(state, block_ids, key)` gets a tuple with every selected id (what is inside a selected
+    toggle too), in the order of the document.
+
+    `text_actions=[MenuItem("Rewrite", key="rewrite", icon="sparkles"), ...]` adds buttons to the bar over selected
+    text, after the link. `on_text_action(state, block_id, start, end, key)` gets the selection as offsets in the
+    `text` of the block, so `block.text[start:end]` is what was selected, marks included. A selection that cuts a mark
+    (half of a bold word and what follows) is widened to the whole mark: replacing that piece never breaks one.
 
     `slash=[MenuItem("Insert chart", key="chart"), ...]` adds the app's entries to the list `/` opens, after the block
     types. Picking one removes the `/search` from the block and calls `on_slash(state, block_id, key)`; the app then
@@ -346,10 +331,18 @@ class BlockEditor(Node):
         on_action: Handler | None = None,
         slash: Iterable[MenuItem] | None = None,
         on_slash: Handler | None = None,
+        group_actions: Iterable[MenuItem] | None = None,
+        on_group_action: Handler | None = None,
+        text_actions: Iterable[MenuItem] | None = None,
+        on_text_action: Handler | None = None,
         **props: Any,
     ) -> None:
-        entries = _actions(actions, "actions", on_action)
-        commands = _actions(slash, "slash", on_slash)
+        entries = AppEntries(
+            actions=(actions, on_action),
+            slash=(slash, on_slash),
+            group_actions=(group_actions, on_group_action),
+            text_actions=(text_actions, on_text_action),
+        )
         if on_create_link and props.get("key") is None:
             raise ValueError("BlockEditor: on_create_link needs key=, the page uses it to get the new link")
         if gutter is not None:
@@ -386,8 +379,7 @@ class BlockEditor(Node):
             grip_icon=icon_svg("grip-vertical"),
             plus_icon=icon_svg("plus"),
             chevron_icon=icon_svg("chevron-right"),
-            actions=_menu_data(entries) or None,
-            slash=_menu_data(commands) or None,
+            **entries.props(),
             **props,
         )
         self._check_views()
@@ -398,11 +390,8 @@ class BlockEditor(Node):
         self.on("create_link", _created(on_create_link, self.key) if on_create_link else None, clean=_clean_new_page)
         self.on("open", on_open, clean=lambda data: _clean_open(data, items))
         self.on("root", on_root, clean=lambda data: _clean_focus(data, items))
-        keys = _enabled(entries)
-        self.on("action", on_action, clean=lambda data: _clean_action(data, items, keys))
         if not readonly:
-            picks = _enabled(commands)
-            self.on("slash", on_slash, clean=lambda data: _clean_action(data, items, picks))
+            entries.listen(self, items)
             self._on_edits(items, held, on_change or setter, on_blocks, on_source)
 
     def _on_edits(

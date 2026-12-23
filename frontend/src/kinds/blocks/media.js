@@ -128,7 +128,7 @@ function blocksMediaWire(el) {
   el.addEventListener(
     "paste",
     (ev) => {
-      if (blocksInView(el, ev.target)) return;
+      if (blocksInView(el, ev.target) || blocksPasteHasText(ev.clipboardData)) return;
       if (blocksImages(el, ev.clipboardData?.files || [], ev.target.closest?.(".ui-block"))) {
         ev.preventDefault();
         ev.stopPropagation();
