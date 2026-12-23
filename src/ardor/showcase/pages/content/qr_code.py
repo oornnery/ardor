@@ -34,7 +34,7 @@ def qr_levels():
 
 
 def qr_sizes():
-    with Row(gap=4, align="end"):
+    with Row(gap=4, align="end", wrap=True):
         for size in (66, 99, 132, 198):
             yield QRCode("hello", size=size, border=2, label=f"QR code, {size} px")
 

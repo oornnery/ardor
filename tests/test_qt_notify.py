@@ -2,6 +2,7 @@
 
 import os
 import sys
+import threading
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
@@ -144,3 +145,24 @@ def test_dismiss_closes_the_notification_of_the_key_once(monkeypatch):
     host.dismiss("other")
     assert closed == [("CloseNotification", ["7"])]
     assert host.receiver.clicks == {}
+
+
+def test_the_signals_reach_the_gui_thread_when_a_handler_makes_the_host():
+    anchor, made = qt_desktop.QObject(), []
+    worker = threading.Thread(target=lambda: made.append(qt_desktop.QtDesktop(anchor, headless=True)))
+    worker.start()
+    worker.join()
+    assert made[0].receiver.thread() is anchor.thread()
+
+
+def test_quitting_closes_only_the_notifications_that_stay(monkeypatch):
+    closed: list[Any] = []
+    ids = iter((7, 8))
+    monkeypatch.setattr(qt_desktop.shutil, "which", lambda name: "/bin/gdbus")
+    monkeypatch.setattr(qt_desktop, "gdbus_call", lambda program, method, args: closed.append((method, args)) or "")
+    host = host_with(monkeypatch, lambda session, note, clicks: next(ids))
+    session = cast("Any", FakeSession())
+    host.notify(session, desktop.Notice("Ana", "", None, None, stay=True), None)
+    host.notify(session, desktop.Notice("Backup done", "", None, None), None)
+    host._quitting()
+    assert closed == [("CloseNotification", ["7"])]

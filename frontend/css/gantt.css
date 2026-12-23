@@ -178,7 +178,7 @@
   }
   .ui-gantt-bar.editable {
     cursor: grab;
-    touch-action: none;
+    touch-action: manipulation;
   }
   .ui-gantt-bar.dragging {
     z-index: 2;

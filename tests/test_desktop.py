@@ -336,6 +336,26 @@ def test_a_bad_menu_function_shows_the_error_and_keeps_the_old_menu():
     t.close()
 
 
+def test_a_method_of_another_object_is_refused_as_a_handler(caplog):
+    class Core:
+        def pause(self) -> None:
+            raise AssertionError("it would run with the state as its self")
+
+    t = Tester(App(Job(), view, tray=Tray("bell", menu=[MenuItem("Pause", Core().pause)])))
+    t.tray.pick("Pause")
+    assert t.toasts[-1] == "Something went wrong"
+    assert "Core.pause: a handler is a State method" in caplog.text
+    t.close()
+
+
+def test_the_app_tells_whether_the_tray_is_there():
+    app = App(Job(), view, tray=Tray("bell"))
+    assert app.tray_on is False
+    t = Tester(app)
+    assert app.tray_on is True
+    t.close()
+
+
 # ---------------------------------------------------------------- close to tray
 
 

@@ -293,6 +293,12 @@ class App[S: State]:
         session = self._session
         return session.post(handler, value, key) if session is not None else False
 
+    @property
+    def tray_on(self) -> bool:
+        """Is the tray icon there? `False` before `run()` and where nothing can show one (`--web`, macOS, a desktop
+        without a tray): keep the window in reach then."""
+        return self._session is not None and bool(self._session.tray_on)
+
     def run(
         self,
         *,
@@ -302,7 +308,8 @@ class App[S: State]:
         headless: bool | None = None,
         screenshot: str | Path | None = None,
     ) -> S:
-        """Open the app and return the final state.
+        """Open the app and return the final state. (On Android the system keeps the app going: `run` returns at once,
+        with the state of that moment.)
 
         On the command line: `--web`, `--port N`, `--dev`, `--smoke SECONDS` (open, wait and close),
         `--headless` (window not shown; with `--web`, the browser is not opened), `--screenshot FILE.png`
@@ -326,6 +333,10 @@ class App[S: State]:
         screenshot = args.screenshot if screenshot is None else screenshot
         headless = (args.headless if headless is None else headless) or bool(screenshot)
         logging.basicConfig(level=logging.INFO if self.dev else logging.WARNING, format="%(message)s")
+        if sys.platform == "android":
+            from .transport.phone import run_phone
+
+            return cast("S", run_phone(self))
         if web:
             from .transport.web import run_web
 
@@ -350,6 +361,7 @@ def _size(text: str) -> tuple[int, int]:
 
 
 def _parse_args() -> argparse.Namespace:
+    """On Android the arguments come from whoever opened the app, any other app included: they are ignored."""
     parser = argparse.ArgumentParser(add_help=False)
     parser.add_argument("--web", action="store_true")
     parser.add_argument("--port", type=int, default=0)
@@ -360,7 +372,7 @@ def _parse_args() -> argparse.Namespace:
     parser.add_argument("--size", type=_size, default=None, metavar="WxH")
     parser.add_argument("--page", default=None, metavar="NAME")
     parser.add_argument("--theme", default=None, choices=get_args(ThemeMode.__value__), metavar="light|dark|system")
-    args, _ = parser.parse_known_args(sys.argv[1:])
+    args, _ = parser.parse_known_args([] if sys.platform == "android" else sys.argv[1:])
     return args
 
 

@@ -37,6 +37,16 @@
     width: fit-content;
     border-radius: calc(var(--radius) - 2px);
   }
+  @media (max-width: 47.99rem) {
+    .ui-togglegroup {
+      max-width: 100%;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .ui-togglegroup > .ui-toggle {
+      flex: none;
+    }
+  }
   .ui-togglegroup > .ui-toggle {
     border-color: var(--input);
     border-radius: 0;

@@ -20,6 +20,7 @@ from . import (
     inputs,
     layout,
     overlay,
+    templates,
 )
 
 __all__ = [
@@ -39,4 +40,5 @@ __all__ = [
     "inputs",
     "layout",
     "overlay",
+    "templates",
 ]

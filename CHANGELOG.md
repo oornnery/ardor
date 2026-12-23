@@ -2,6 +2,53 @@
 
 Versions are tagged in git. Up to 0.0.4 the package was called `leve` (a provisional name).
 
+## 0.0.51 (2026-12-23)
+
+Added:
+
+- `BottomNav`: the main pages at the bottom of an `AppShell` narrower than 48rem, icon over text, with badges.
+  `SidebarTrigger(text="More", icon="menu")` in it opens the `Sidebar` with the other pages.
+- `Grid(narrow=)`: the columns of the grid below 48rem.
+- Showcase: a Templates group with whole screens to copy (dashboard, mail, settings, three panes, sign in, checkout,
+  feed), each with a Phone tab that draws it as wide as a phone.
+- Android: an app runs on a phone with the same code, in an APK made with Briefcase and Toga's web view. The Back button
+  closes the open layer, then goes back a page, then leaves; the system bars follow the theme; a link opens in the
+  phone's browser. How to build one: `docs/packaging.md`.
+- `examples/pocket`: an expense tracker made for a phone, and `examples/android`, which makes its APK.
+- `aria_label=` on `Input`, `TextArea`, `Number`, `Select`, `Combobox` and `ToggleGroup`: the name of a field with no
+  `label=`.
+- `App.tray_on`: whether the tray icon is there.
+
+Changed:
+
+- `AppShell` rearranges itself by its own width and not by the width of the window.
+- On a phone: a `Dialog` rises from the bottom, controls are at least 44 px tall for a finger, and what showed only on
+  hover is always there.
+- A finger drags a `Kanban` card, a calendar event, a `Gantt` bar, a column header or a workspace tab after resting on
+  it, so that a swipe over them scrolls.
+- With a finger the scrollbars are the system's own, and a tap tints what it touches in the color of the text.
+- `Tester`: the actions of a `Table` row are now one event each, `send(table, "action:0", row)` in place of
+  `send(table, "action", [row, 0])`.
+- `pywebview` is not installed on Android.
+- `--web`: the address of `media_url` carries a key for that one file, no longer the token of the session.
+- A `Table` too wide for its place scrolls sideways instead of crushing its flexible column.
+
+Fixed:
+
+- The handlers of a `Table` (sort, filter, columns, pick, check, row actions) and `on_complete` of an `InputOTP` work when
+  they belong to a sub-state or are `async`.
+- A row action of a `Table` with `key=` on its `MenuItem` runs.
+- `BlockEditor` takes `None` for `slash`, `actions`, `pages` and `mentions`: no entries of the app.
+- Pages that overflowed sideways in a narrow window: `Kanban`, `Table`, `Tabs`, `ToggleGroup`, `Carousel`, breadcrumbs.
+- `DatePicker(width=)` sets the width of the field, the track of a `Progress` has its light tint back, and the labels of
+  a chart no longer shrink so much on a phone.
+- Linux: the buttons and the click of a notification reach their handlers. The object that receives them was made in the
+  worker's thread, which delivers no signals.
+- Linux: a notification with `stay=True` leaves the screen when the app quits, and the tick of a `MenuCheck` in the tray
+  follows the state when the handler refuses the change.
+- A method of an object that is not a `State` raises a clear error as a handler, instead of running with the state as its
+  `self`.
+
 ## 0.0.50 (2026-12-23)
 
 Added:

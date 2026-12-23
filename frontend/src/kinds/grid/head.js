@@ -123,7 +123,7 @@ function gridHeadCell(el, col, c) {
   cell._h = c;
   cell.append(UI.h("span", "ui-grid-head-title", col.title));
   if (col.required) cell.append(UI.h("span", "ui-grid-req", "*"));
-  cell.addEventListener("pointerdown", (ev) => gridReorderStart(el, cell, ev));
+  UI.drag.press(cell, (ev) => gridReorderStart(el, cell, ev));
   const grip = UI.h("span", "ui-grid-resize");
   grip.setAttribute("aria-hidden", "true");
   grip.addEventListener("pointerdown", (ev) => gridResizeStart(el, col, ev));

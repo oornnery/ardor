@@ -111,9 +111,9 @@ MAX_SOURCES = 200  # blocks from other documents a document may show as synced
 MAX_LINK_TITLE = 500  # characters of the text of a link `on_create_link` makes
 
 
-def _picks(items: Iterable[Any], owner: str) -> list[dict[str, Any]] | None:
+def _picks(items: Iterable[Any] | None, owner: str) -> list[dict[str, Any]] | None:
     """The entries of a `[[` or `@` list; an id must be one a mark can hold."""
-    entries = _entries(items, owner, MAX_PICKS, path=True)
+    entries = _entries(() if items is None else items, owner, MAX_PICKS, path=True)
     if bad := next((e["name"] for e in entries if not REF.fullmatch(e["name"])), None):
         raise ValueError(f"{owner}: {bad!r} cannot be linked (letters, digits and . _ - : / @ + ~ only)")
     return entries or None
@@ -160,10 +160,10 @@ def block_goto(key: str | int, block_id: str) -> None:
     send(key, "goto", block_id)
 
 
-def _actions(raw: Iterable[Any], name: str = "actions", handler: Handler | None = None) -> tuple[MenuItem, ...]:
+def _actions(raw: Iterable[Any] | None, name: str = "actions", handler: Handler | None = None) -> tuple[MenuItem, ...]:
     """The app's own entries of the block menu or of the "/" menu: `MenuItem`s that only name themselves (the
     handler gets the block id)."""
-    entries = tuple(raw)
+    entries = () if raw is None else tuple(raw)
     on = "on_action" if name == "actions" else f"on_{name}"
     for e in entries:
         if not isinstance(e, MenuItem) or e.on_click is not None or e.to is not None or e.href is not None:
@@ -297,8 +297,8 @@ class BlockEditor(Node):
         on_change: Handler | None = None,
         placeholder: str | None = None,
         readonly: bool = False,
-        pages: Iterable[Any] = (),
-        mentions: Iterable[Any] = (),
+        pages: Iterable[Any] | None = None,
+        mentions: Iterable[Any] | None = None,
         on_page_query: Handler | None = None,
         on_mention_query: Handler | None = None,
         on_open_page: Handler | None = None,
@@ -311,9 +311,9 @@ class BlockEditor(Node):
         sources: Mapping[str, Iterable[Block]] | None = None,
         on_source: Handler | None = None,
         gutter: float | str | None = None,
-        actions: Iterable[MenuItem] = (),
+        actions: Iterable[MenuItem] | None = None,
         on_action: Handler | None = None,
-        slash: Iterable[MenuItem] = (),
+        slash: Iterable[MenuItem] | None = None,
         on_slash: Handler | None = None,
         **props: Any,
     ) -> None:

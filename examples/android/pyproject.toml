@@ -1,0 +1,20 @@
+# Pocket (../pocket) as an Android app. From this folder: `uvx --python 3.14 briefcase package android -p debug-apk`.
+[tool.briefcase]
+project_name = "Pocket"
+bundle = "io.github.oornnery"
+version = "0.0.1"
+url = "https://github.com/oornnery/ardor"
+license = "MIT"
+authors = [{ name = "The ardor authors", email = "ardor@example.com" }]
+
+[tool.briefcase.app.pocket]
+formal_name = "Pocket"
+description = "An expense tracker for a phone"
+sources = ["../pocket"]
+
+[tool.briefcase.app.pocket.android]
+# to try a change in ardor itself, put the path of a wheel (`uv build --wheel`) in place of pyardor
+requires = ["pyardor>=0.0.51", "toga-android==0.6.0"]
+base_theme = "Theme.Material3.DayNight"
+android_abis = ["arm64-v8a", "x86_64"]
+build_gradle_dependencies = ["androidx.appcompat:appcompat:1.7.1", "com.google.android.material:material:1.13.0"]

@@ -6,7 +6,7 @@ from .page import page
 from .props import fmt_type, props_table
 from .prose import prose
 from .region import CURRENCIES, NOT_SET, REGIONS, WEEKDAYS, ZONES, RegionUi, start_region
-from .style import BOX, FRAME, READING, STAGE
+from .style import BOX, FRAME, PHONE, READING, STAGE
 from .theme import reset_look, set_app_mode
 from .ui_state import DemoUi
 
@@ -15,6 +15,7 @@ __all__ = [
     "CURRENCIES",
     "FRAME",
     "NOT_SET",
+    "PHONE",
     "READING",
     "REGIONS",
     "STAGE",

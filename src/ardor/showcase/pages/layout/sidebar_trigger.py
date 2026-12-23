@@ -38,5 +38,7 @@ def sidebar_trigger_doc(s):
             "collapsed": "The field (or value) that says whether the sidebar is collapsed.",
             "on_change": "Handler that receives the new value; replaces the write to the field.",
             "label": "Accessible name and tooltip of the button.",
+            "text": "The word under the icon in a `BottomNav`.",
+            "icon": "The icon (default `panel-left`).",
         },
     )

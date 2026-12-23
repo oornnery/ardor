@@ -12,10 +12,10 @@ from typing import Any, Literal
 
 from ..icons import icon_svg
 from ..l10n import format_date, format_datetime, format_money, format_number, format_percent, pick
-from ..tree import UNSET, Node, Text, bind, coerce, current_builder
+from ..tree import UNSET, Args, Node, Text, bind, coerce, current_builder
 from .content import Tone
 from .layout import _clean_scroll
-from .overlay import MenuEntry, MenuItem, _menu_data
+from .overlay import MenuEntry, MenuItem, _menu_data, _tag
 
 type Handler = Callable[..., Any]
 type Align = Literal["left", "center", "right"]
@@ -107,74 +107,55 @@ def _sort_prop(value: Any, sortable: set[str]) -> tuple[str, bool] | None:
     return None
 
 
-def _sort_handler(on_sort: Handler | None, setter: Any, sortable: set[str]) -> Handler:
-    def handler(state: Any, data: Any) -> None:
-        if not isinstance(data, (list, tuple)) or len(data) != 2:
-            raise ValueError("invalid sort")
-        col, desc = data
-        if not isinstance(col, str) or col not in sortable or not isinstance(desc, bool):
-            raise ValueError("invalid sort column")
-        if on_sort is not None:
-            on_sort(state, col, desc)
-        else:
-            setter(state, (col, desc))
-
-    return handler
+def _clean_sort(data: Any, sortable: set[str]) -> Args:
+    if not isinstance(data, (list, tuple)) or len(data) != 2:
+        raise ValueError("invalid sort")
+    col, desc = data
+    if not isinstance(col, str) or col not in sortable or not isinstance(desc, bool):
+        raise ValueError("invalid sort column")
+    return Args((col, desc))
 
 
 MAX_FILTER = 200  # characters of a column filter
 
 
-def _column_handler(fn: Handler, names: set[str], shape: str) -> Handler:
-    """Validate what the header sends: `pair` = two columns, `text` = column and text, `name` = just the column."""
-
-    def handler(state: Any, data: Any) -> None:
-        if shape == "name":
-            if data not in names:
-                raise ValueError("invalid column")
-            fn(state, data)
-            return
-        if not isinstance(data, (list, tuple)) or len(data) != 2 or data[0] not in names:
-            raise ValueError("invalid column")
-        if shape == "pair" and data[1] not in names:
-            raise ValueError("invalid column")
-        if shape == "text" and not isinstance(data[1], str):
-            raise ValueError("invalid filter")
-        fn(state, data[0], data[1][:MAX_FILTER] if shape == "text" else data[1])
-
-    return handler
+def _clean_column(data: Any, names: set[str]) -> str:
+    if not isinstance(data, str) or data not in names:
+        raise ValueError("invalid column")
+    return data
 
 
-def _picks_handler(fn: Handler, facets: Mapping[str, Sequence[tuple[str, int]]]) -> Handler:
+def _clean_pair(data: Any, names: set[str]) -> tuple[str, Any]:
+    if not isinstance(data, (list, tuple)) or len(data) != 2:
+        raise ValueError("invalid column")
+    return _clean_column(data[0], names), data[1]
+
+
+def _clean_reorder(data: Any, names: set[str]) -> Args:
+    name, target = _clean_pair(data, names)
+    return Args((name, _clean_column(target, names)))
+
+
+def _clean_filter(data: Any, names: set[str]) -> Args:
+    name, text = _clean_pair(data, names)
+    if not isinstance(text, str):
+        raise ValueError("invalid filter")
+    return Args((name, text[:MAX_FILTER]))
+
+
+def _clean_picks(data: Any, facets: Mapping[str, Sequence[tuple[str, int]]]) -> Args:
     """Values ticked in a column menu: only those the column offers pass."""
-
-    def handler(state: Any, data: Any) -> None:
-        if not isinstance(data, (list, tuple)) or len(data) != 2 or data[0] not in facets:
-            raise ValueError("invalid column")
-        known = {text for text, _ in facets[data[0]]}
-        if not isinstance(data[1], (list, tuple)) or not all(value in known for value in data[1]):
-            raise ValueError("invalid filter option")
-        fn(state, data[0], tuple(dict.fromkeys(data[1])))
-
-    return handler
+    name, values = _clean_pair(data, set(facets))
+    known = {text for text, _ in facets[name]}
+    if not isinstance(values, (list, tuple)) or not all(value in known for value in values):
+        raise ValueError("invalid filter option")
+    return Args((name, tuple(dict.fromkeys(values))))
 
 
-def _check_handler(valid: Callable[[Any], bool], on_check: Handler) -> Handler:
-    def handler(state: Any, data: Any) -> None:
-        if not isinstance(data, (list, tuple)) or len(data) != 2 or not isinstance(data[1], bool) or not valid(data[0]):
-            raise ValueError("invalid row selection")
-        on_check(state, data[0], data[1])
-
-    return handler
-
-
-def _bool_handler(fn: Handler) -> Handler:
-    def handler(state: Any, data: Any) -> None:
-        if not isinstance(data, bool):
-            raise ValueError("invalid selection")
-        fn(state, data)
-
-    return handler
+def _clean_flag(data: Any) -> bool:
+    if not isinstance(data, bool):
+        raise ValueError("invalid selection")
+    return data
 
 
 _MENU_ICONS = {"search": "search", "filter": "list-filter", "hide": "eye-off", "grip": "grip-vertical"}
@@ -271,44 +252,39 @@ class Table(Node):
             picks={k: list(v) for k, v in (picks or {}).items() if k in shown_facets and v} if menu_mode else None,
             **props,
         )
-        if on_picks is not None:
-            self.on("picks", _picks_handler(on_picks, shown_facets))
-        if on_reorder is not None:
-            self.on("reorder", _column_handler(on_reorder, names, "pair"))
-        if on_filter is not None:
-            self.on("filter", _column_handler(on_filter, names, "text"))
-        if on_hide is not None:
-            self.on("hide", _column_handler(on_hide, names, "name"))
+        # `clean=`, never a wrapper: the session finds the handler's own sub-state by looking at the function
+        self.on("picks", on_picks, clean=lambda data: _clean_picks(data, shown_facets))
+        self.on("reorder", on_reorder, clean=lambda data: _clean_reorder(data, names))
+        self.on("filter", on_filter, clean=lambda data: _clean_filter(data, names))
+        self.on("hide", on_hide, clean=lambda data: _clean_column(data, names))
         self.data = data
         self.ids = ids
         self.columns = cols
         self.on("pick", on_pick)
-        if on_sort is not None or setter is not None:
-            self.on("sort", _sort_handler(on_sort, setter, sortable))
-        if on_check is not None:
-            self.on("check", _check_handler(self._known_id, on_check))
-        if on_check_all is not None:
-            self.on("check_all", _bool_handler(on_check_all))
-        calls = {index: item.on_click for index, item in enumerate(menu) if isinstance(item, MenuItem)}
-        if any(calls.values()):
-            self.on("action", self._action_handler(calls))
+        if on_sort is not None:
+            self.on("sort", on_sort, clean=lambda data: _clean_sort(data, sortable))
+        else:
+            self.on("sort", setter, clean=lambda data: tuple(_clean_sort(data, sortable)))
+        self.on("check", on_check, clean=self._clean_check)
+        self.on("check_all", on_check_all, clean=_clean_flag)
+        for index, item in enumerate(menu):
+            if isinstance(item, MenuItem) and not item.disabled:
+                self.on(f"action:{_tag(item, index)}", item.on_click, clean=self._clean_row)
 
     def _known_id(self, row_id: Any) -> bool:
         if isinstance(row_id, bool) or not isinstance(row_id, int):
             return False
         return row_id in self.ids if self.ids is not None else 0 <= row_id < len(self.data)
 
-    def _action_handler(self, calls: dict[int, Handler | None]) -> Handler:
-        def handler(state: Any, data: Any) -> None:
-            if not isinstance(data, (list, tuple)) or len(data) != 2 or not all(type(n) is int for n in data):
-                raise ValueError("invalid row action")
-            row, item = data
-            call = calls.get(item)
-            if not 0 <= row < len(self.data) or call is None:
-                raise ValueError("invalid row action")
-            call(state, self.data[row])
+    def _clean_check(self, data: Any) -> Args:
+        if not isinstance(data, (list, tuple)) or len(data) != 2 or not self._known_id(data[0]):
+            raise ValueError("invalid row selection")
+        return Args((data[0], _clean_flag(data[1])))
 
-        return handler
+    def _clean_row(self, row: Any) -> Any:
+        if type(row) is not int or not 0 <= row < len(self.data):
+            raise ValueError("invalid row action")
+        return self.data[row]
 
     def slice_rows(self, start: int, end: int) -> dict[str, Any]:
         """Slice `[start, end)` as dicts per column (`_id` carries the id, if there is `ids`); the JS asks while

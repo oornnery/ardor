@@ -1,6 +1,6 @@
 # 0002: Android and iOS
 
-- Status: draft
+- Status: Android accepted (0.0.51), iOS draft
 - Date: 2026-12-23
 - Issue: [#24](https://github.com/oornnery/ardor/issues/24)
 
@@ -16,8 +16,7 @@ An ardor app is Python plus a page in the system's web view. Phones have both, b
 | Page to Python    | `addJavascriptInterface`, in that backend                                     | Not offered by `toga.WebView`          |
 | Python to page    | `evaluate_js`                                                                 | `evaluate_javascript`                  |
 
-The page itself needs work. The `AppShell` folds in a narrow window; most other components were
-drawn for a desktop and a mouse: hover opens the tooltips, and a drag starts at once.
+The page is ready for a narrow screen and a finger (0.0.51); what is left is listed under "Screen and touch".
 
 ## Proposal
 
@@ -28,9 +27,7 @@ it, and the token of the run goes in the address. It exists, it is tested, and i
 view: open an address and run JavaScript. `toga.WebView` does both on Android and iOS, so there is one shell and not
 two. Another app on the phone can reach the port but not the token.
 
-```bash
-ardor phone android   # writes a Briefcase project around the app and builds it
-```
+The app's own `pyproject.toml` describes the build, as in `examples/android`; ardor adds no command for it.
 
 The API does not change. What a phone does not have answers in one way each:
 
@@ -41,20 +38,20 @@ The API does not change. What a phone does not have answers in one way each:
 | `open_window`                  | Raises, as with `--web`. A page or a `Drawer` takes its place                    |
 | `App(size=)`                   | Ignored: the app has the whole screen                                            |
 | `keys=` and shortcuts          | Work with a physical keyboard. Nothing may depend on them alone                  |
-| `save_file`                    | The system's share sheet                                                         |
-| `open_file`                    | The page's file input, which opens the system's picker                           |
-| `notify`                       | The system's notifications, with permission; a toast without it                  |
+| `save_file`                    | Raises. Toga's web view has no downloads; the share sheet would take its place   |
+| `open_file`                    | Raises. Toga's web view has no file picker                                       |
+| `notify`                       | A toast. The system's notifications need the bridge below                        |
 | `store`                        | The app's private folder                                                         |
 | `Terminal`, `LanguageServers`  | Raise: a phone app cannot start programs                                         |
-| Back button (Android)          | Closes the open layer (dialog, sheet, menu), then goes back a page               |
+| Back button (Android)          | Closes the open layer (dialog, sheet, menu), then goes back a page, then leaves  |
 
 Screen and touch, which also help a small window on desktop:
 
-- Below 48 rem the `Sidebar` of an `AppShell` is already a drawer and the `StatusBar` hides (0.0.50). Next: `Dialog` and
-  `Popover` as a `Drawer` from the bottom, and `Table` scrolling sideways.
-- Targets of 44 px with a coarse pointer. A tooltip opens on a long press.
-- A drag starts after a long press, so that a finger still scrolls the page.
-- Safe areas (notch, home bar) outside the `AppShell`, and the on-screen keyboard, which must not cover the field in use.
+- Done in 0.0.50 and 0.0.51: below 48 rem the `Sidebar` is a drawer, a `BottomNav` holds the main pages, a `Dialog` rises
+  from the bottom and a `Table` scrolls sideways; targets have 44 px with a coarse pointer; a drag starts after the finger
+  rests, so that a swipe scrolls.
+- Next: a tooltip on a long press; safe areas (notch, home bar) outside the `AppShell`; the on-screen keyboard, which
+  must not cover the field in use.
 
 What an app needs and the desktop never asked for, behind one small native bridge per system:
 
@@ -62,8 +59,8 @@ What an app needs and the desktop never asked for, behind one small native bridg
 - `is_phone()`: for an app that draws another page there.
 - A secret store: Keystore on Android, Keychain on iOS. What to keep in it, and when to ask, is the app's business.
 
-Life of the app: the system may stop it in the background at any time. The state is written with `store` when it leaves
-the screen and read when it returns; a session that lost its page draws it again, as `--web` does today.
+Life of the app: a new theme or language makes Android start the screen again, and the session of the process goes on in
+it. The system may also end the process in the background: what must survive that goes to `store` as it changes.
 
 How to test:
 
@@ -74,10 +71,23 @@ How to test:
 Steps, each one useful alone:
 
 1. Small screens and touch in the components. Worth it even if phones never come.
-2. A spike: the counter and the showcase in a Briefcase app on Android, with start time, click-to-patch time and the size
-   of the package measured. It decides whether the rest goes on: over 3 s to open or 50 ms per click, stop.
-3. The same spike on iOS.
-4. `ardor phone`, the table above, and a page in the docs.
+2. Done in 0.0.51: `examples/pocket` in a Briefcase app on Android, measured below.
+3. The same on iOS.
+4. The native bridge: files, notifications, permissions.
+
+## Measured on Android
+
+Pocket, debug APK, on the emulator (Android 16, x86_64, four cores, web view 133) of a computer busy with other work:
+
+| What                                       | Result                                    |
+| ------------------------------------------ | ----------------------------------------- |
+| Cold start until the screen shows          | 2.9 to 3.5 s                              |
+| Click until the page changes               | 20 ms median, 145 ms the slowest of 24    |
+| Click until the next frame                 | 39 ms median                              |
+| APK with two processors                    | 48 MB                                     |
+
+The median click is inside the 50 ms this plan set as its limit. The start is at the 3 s limit: about 1 s is Android
+opening the process, 0.5 s is Python and 1.1 s the imports and the app.
 
 ## Alternatives
 

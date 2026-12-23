@@ -95,7 +95,7 @@
   }
   .ui-dl-row {
     display: grid;
-    grid-template-columns: minmax(6rem, 12rem) 1fr;
+    grid-template-columns: minmax(6rem, min(12rem, 40%)) 1fr;
     gap: 1rem;
     padding: 0.625rem 0;
     border-bottom: 1px solid var(--border);

@@ -24,7 +24,7 @@ TOUR_SIDES = (
 
 
 def tour_basic(s):
-    with Row(gap=3):
+    with Row(gap=3, wrap=True):
         yield Button("New card", icon="plus", key="tour-new")
         yield Badge("3 open", tone="secondary", key="tour-badge")
         yield Button("Filter", variant="outline", key="tour-filter")

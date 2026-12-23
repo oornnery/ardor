@@ -88,6 +88,7 @@ class Receiver(QObject):
     def __init__(self) -> None:
         super().__init__()
         self.clicks: dict[int, Clicks] = {}
+        self.staying: set[int] = set()  # the ones with `stay=True` still on screen
 
     @Slot("uint", str)
     def action_invoked(self, nid: int, action: str) -> None:
@@ -98,6 +99,7 @@ class Receiver(QObject):
     @Slot("uint", "uint")
     def closed(self, nid: int, reason: int) -> None:
         self.clicks.pop(nid, None)
+        self.staying.discard(nid)
 
 
 class QtDesktop:
@@ -109,6 +111,7 @@ class QtDesktop:
         self.tray: QSystemTrayIcon | None = None
         self.menu: QMenu | None = None
         self.receiver = Receiver()
+        self.receiver.moveToThread(anchor.thread())  # made in the worker, whose thread has no loop to deliver signals
         self.ids: dict[str, int] = {}  # notification key → the service's id, to replace it
         self.dbus_sent = 0  # notifications sent to the service (a headless run must keep it at zero)
         self.balloon_click: Callable[[], None] | None = None
@@ -135,18 +138,28 @@ class QtDesktop:
 
     def dismiss(self, key: str) -> None:
         def close() -> None:
-            nid, program = self.ids.pop(key, 0), shutil.which("gdbus")
-            self.receiver.clicks.pop(nid, None)
-            if nid and program:
-                gdbus_call(program, "CloseNotification", [str(nid)])
+            if nid := self.ids.pop(key, 0):
+                self._take_away(nid)
 
         self.run(close)
+
+    def _take_away(self, nid: int) -> None:
+        self.receiver.closed(nid, 0)
+        if program := shutil.which("gdbus"):
+            gdbus_call(program, "CloseNotification", [str(nid)])
+
+    def _quitting(self) -> None:
+        """A notification that stays would outlive the app, with buttons that answer nothing."""
+        for nid in tuple(self.receiver.staying):
+            self._take_away(nid)
 
     def _listen(self, bus: QDBusConnection) -> None:
         if not self.listening:
             self.listening = True
             bus.connect(SERVICE, PATH, SERVICE, "ActionInvoked", self.receiver, slot("action_invoked(uint,QString)"))
             bus.connect(SERVICE, PATH, SERVICE, "NotificationClosed", self.receiver, slot("closed(uint,uint)"))
+            if app := QApplication.instance():
+                app.aboutToQuit.connect(self._quitting)
 
     def _dbus(self, session: Session, note: desktop.Notice, clicks: Clicks) -> bool:
         """Send `note` to the notification service. Any failure is logged once and answers False (the next route)."""
@@ -163,7 +176,10 @@ class QtDesktop:
         self.dbus_sent += 1
         if note.key:
             self.ids[note.key] = nid
-        self.receiver.clicks[nid] = clicks  # a replaced notification no longer has the old ones
+        self.receiver.closed(nid, 0)  # a replaced notification no longer has the old buttons
+        self.receiver.clicks[nid] = clicks
+        if note.stay:
+            self.receiver.staying.add(nid)
         self._listen(QDBusConnection.sessionBus())
         return True
 
@@ -307,7 +323,12 @@ def _fill(menu: QMenu, items: tuple[Any, ...], picked: Callable[[Any, bool], Non
                 if isinstance(entry, MenuCheck):
                     action.setCheckable(True)
                     action.setChecked(entry.checked)
-                action.triggered.connect(lambda checked=False, e=entry: picked(e, checked))
+                    # Qt flips the tick by itself; it goes back, and the new menu brings what the handler decided
+                    action.triggered.connect(
+                        lambda checked, e=entry, a=action: a.setChecked(e.checked) or picked(e, checked)
+                    )
+                else:
+                    action.triggered.connect(lambda checked=False, e=entry: picked(e, checked))
 
 
 _host: QtDesktop | None = None

@@ -28,10 +28,12 @@ from ardor.components.layout import (
     Accordion,
     AppShell,
     AspectRatio,
+    BottomNav,
     Breadcrumb,
     Center,
     Collapsible,
     Fit,
+    Grid,
     Header,
     NavItem,
     Page,
@@ -451,3 +453,17 @@ def test_popover_and_dropdown_placement_is_validated():
         Popover(trigger_text="x", align="middle")
     with pytest.raises(ValueError, match="side"):
         DropdownMenu("x", side="up")
+
+
+def test_bottom_nav_has_a_name_and_the_trigger_takes_its_text_as_name() -> None:
+    nav = BottomNav(NavItem("Home", icon="house"), SidebarTrigger(False, text="More", icon="menu"))
+    trigger = nav.children[1]
+    assert nav.props["label"] == "Main pages"
+    assert (trigger.props["text"], trigger.props["label"]) == ("More", "More")
+    assert trigger.props["icon"] != SidebarTrigger(False).props["icon"]
+    assert SidebarTrigger(False).props["label"] == "Collapse sidebar"
+
+
+def test_grid_sends_its_narrow_columns() -> None:
+    assert Grid(cols=4, narrow=2).props["narrow"] == 2
+    assert Grid(cols=4).props.get("narrow") is None

@@ -471,7 +471,12 @@ function reportErrors() {
   reporting = true;
   const send = (text) => UI.transport.event(0, "js_error", String(text).slice(0, 4000));
   const full = (err) => err?.stack || err?.message || String(err);
-  window.addEventListener("error", (ev) => send(`${full(ev.error || ev.message)}\n  at ${ev.filename}:${ev.lineno}`));
+  // a resize that causes another one waits for the next frame: the browser reports it, nothing failed
+  const looped = (ev) => String(ev.message).startsWith("ResizeObserver loop");
+  window.addEventListener(
+    "error",
+    (ev) => looped(ev) || send(`${full(ev.error || ev.message)}\n  at ${ev.filename}:${ev.lineno}`),
+  );
   window.addEventListener("unhandledrejection", (ev) => send(`unhandled rejection: ${full(ev.reason)}`));
   const error = console.error;
   console.error = (...args) => {
@@ -5470,7 +5475,7 @@ function kanbanCardEl(el, card) {
   if (card.badge) box.append(UI.h("span", `ui-badge ${card.tone || "secondary"}`, card.badge));
   if (p.movable) {
     box.setAttribute("aria-roledescription", UI.t("board.draggable"));
-    box.addEventListener("pointerdown", (ev) => kanbanPointer(el, box, ev));
+    UI.drag.press(box, (ev) => kanbanPointer(el, box, ev));
   }
   if (p.openable) {
     box.classList.add("openable");
@@ -6352,6 +6357,8 @@ UI.viewport = {
 // The tooltip is the chart's only JS: reads `data-tip` = [title, [[name, value, color 1..5], ...]] from the target
 // under the mouse or with focus and builds the box with textContent. With `on_pick` the marks carry `data-pick` =
 // [series, index]: click or Enter sends it to Python, which looks the mark up (label and value never come from here).
+const CHART_TEXT_MAX = 1.2;
+
 UI.kind("chart", {
   leaf: true,
   create(node) {
@@ -6359,10 +6366,11 @@ UI.kind("chart", {
     el.innerHTML = node.p.svg || "";
     UI.chartTips(el);
     UI.chartPicks(el);
-    // the SVG scales with the width: above the viewBox width the text shrinks in the same proportion and keeps its usual size
+    // the SVG scales with the width, and its text the other way round, so that it keeps its usual size: whole when the
+    // chart is wide, up to CHART_TEXT_MAX on a phone (more than that and the labels run into each other)
     new ResizeObserver(() => {
       const box = el.querySelector("svg")?.viewBox.baseVal.width;
-      if (box && el.clientWidth) el.style.setProperty("--chart-zoom", Math.min(1, box / el.clientWidth));
+      if (box && el.clientWidth) el.style.setProperty("--chart-zoom", Math.min(CHART_TEXT_MAX, box / el.clientWidth));
     }).observe(el);
     setTimeout(() => el.classList.remove("enter"), 600);
     return el;
@@ -8657,6 +8665,7 @@ UI.kind("stepper", {
 // Virtual table: the header. Sort, column menu, drag to reorder, resize.
 
 const DATA_MIN_COL = 56; // minimum width (px) when dragging a column's edge
+const DATA_FLEX_COL = "minmax(6rem, 1fr)"; // without width=: takes the space left, and past this the table scrolls
 
 // Grid columns: [checkbox] + columns + [actions menu]. `widths` comes from dragging the edge.
 function dataCols(p, widths) {
@@ -8664,7 +8673,7 @@ function dataCols(p, widths) {
   const parts = columns.map((col, i) => {
     const w = widths?.[i];
     if (w != null) return i === columns.length - 1 ? `minmax(${w}px, 1fr)` : `${w}px`;
-    if (col.width == null) return "1fr";
+    if (col.width == null) return DATA_FLEX_COL;
     return typeof col.width === "number" ? `${col.width}px` : String(col.width);
   });
   if (p.checked != null) parts.unshift("2.5rem");
@@ -8870,7 +8879,7 @@ function dataHeadDrag(el, cell, col) {
   grip.setAttribute("aria-hidden", "true");
   grip.append(UI.icon(el._node.p.menu_icons.grip, 14));
   cell.prepend(grip);
-  cell.addEventListener("pointerdown", (ev) => {
+  UI.drag.press(cell, (ev) => {
     if (ev.button !== 0 || ev.target.closest(".ui-table-resize")) return;
     const cells = [...t.head.querySelectorAll("[data-col]")];
     const boxes = cells.map((c) => c.getBoundingClientRect());
@@ -9114,7 +9123,7 @@ function dataActionsMenu(el, items) {
     btn.addEventListener("click", () => {
       panel.hidePopover();
       panel._trigger?.focus();
-      UI.emit(el._node.id, "action", [panel._row, item.i]);
+      UI.emit(el._node.id, `action:${item.i}`, panel._row);
     });
     panel.append(btn);
     panel._items.push(btn);
@@ -10293,6 +10302,7 @@ UI.kind("separator", {
 // ---- src/kinds/drag.js
 // What every reordering component shares: following a press until it is a drag, and saying what happened.
 
+const DRAG_HOLD = 300; // ms a finger rests before it drags; shorter than the browser's own long press
 const DRAG_SLOP = 4; // px before a press becomes a drag; below it, it stays a click
 
 /**
@@ -10324,6 +10334,37 @@ function dragTrack(ev, { start, move, end }) {
   document.addEventListener("pointercancel", stop);
 }
 
+/**
+ * `begin(ev)` on each press of `el`: at once for a mouse, and for a finger or pen only once it is held still, so that a
+ * swipe that starts on `el` scrolls. From then on `begin` follows the pointer as usual and the page stays put.
+ */
+function dragPress(el, begin) {
+  let held = false;
+  const keep = (ev) => held && ev.cancelable && ev.preventDefault();
+  el.addEventListener("touchmove", keep, { passive: false }); // the scroll the browser would start
+  el.addEventListener("contextmenu", (ev) => held && ev.preventDefault()); // what a long press opens on Android
+  el.addEventListener("pointerdown", (ev) => {
+    if (ev.pointerType !== "touch" && ev.pointerType !== "pen") return begin(ev);
+    const timer = setTimeout(() => {
+      if (!el.isConnected) return stop(); // a patch took it away while the finger rested
+      held = true;
+      el.classList.add("held");
+      begin(ev);
+    }, DRAG_HOLD);
+    const moved = (e) => !held && Math.hypot(e.clientX - ev.clientX, e.clientY - ev.clientY) >= DRAG_SLOP * 2 && stop();
+    const stop = () => {
+      clearTimeout(timer);
+      held = false;
+      el.classList.remove("held");
+      for (const type of ["pointerup", "pointercancel"]) document.removeEventListener(type, stop);
+      document.removeEventListener("pointermove", moved);
+    };
+    document.addEventListener("pointermove", moved);
+    document.addEventListener("pointerup", stop);
+    document.addEventListener("pointercancel", stop);
+  });
+}
+
 /** A region only screen readers get; `mode` is `polite` or `assertive`. */
 function liveRegion(mode) {
   const live = UI.h("div", "ui-live");
@@ -10340,7 +10381,7 @@ function liveSay(el, text) {
   });
 }
 
-UI.drag = { track: dragTrack, region: liveRegion, say: liveSay };
+UI.drag = { track: dragTrack, press: dragPress, region: liveRegion, say: liveSay };
 
 // ---- src/kinds/dv-form.js
 // DataView form view (components/dataview/form.py): the fields keep what is typed and Submit sends it all at once.
@@ -10824,7 +10865,7 @@ function evcChip(el, ev, iso, plain = false) {
   chip.setAttribute("aria-label", `${ev.title}, ${EVC_LONG(calParse(iso))}${time ? `, ${time}` : ""}`);
   if (p.movable && !plain) {
     chip.setAttribute("aria-roledescription", UI.t("calendar.draggable"));
-    chip.addEventListener("pointerdown", (down) => UI.evcPointer(el, chip, down));
+    UI.drag.press(chip, (down) => UI.evcPointer(el, chip, down));
   }
   chip.addEventListener("click", (e) => {
     e.stopPropagation(); // the day under it does not count a click
@@ -12869,7 +12910,7 @@ UI.kind("togglegroup", {
     if (p.label) wrap.append(UI.label(p));
     const group = UI.h("div", "ui-togglegroup");
     group.setAttribute("role", "group");
-    if (p.label) group.setAttribute("aria-label", p.label);
+    if (p.label || p.aria_label) group.setAttribute("aria-label", p.label || p.aria_label);
     const multi = !!p.multi;
     const st = { value: p.value };
     const buttons = [];
@@ -13173,7 +13214,7 @@ UI.field = (node, control) => {
     const label = UI.label(node.p, "label");
     label.htmlFor = id;
     wrap.append(label);
-  }
+  } else if (node.p.aria_label) control.setAttribute("aria-label", node.p.aria_label);
   wrap.append(control);
   const help = UI.h("p", "ui-field-help");
   help.id = `ui-help-${++helpSeq}`;
@@ -13584,7 +13625,7 @@ function ganttKey(el, bar, task, ev) {
 
 /** Connects a bar: pointer drag, keys, click and the roving tab stop. */
 function ganttWire(el, bar, task) {
-  bar.addEventListener("pointerdown", (ev) => ganttPointer(el, bar, task, ev));
+  UI.drag.press(bar, (ev) => ganttPointer(el, bar, task, ev));
   bar.addEventListener("keydown", (ev) => ev.target === bar && ganttKey(el, bar, task, ev));
   bar.addEventListener("click", () => el._node.p.openable && !el._dragged && UI.emit(el._node.id, "open", task.id));
   bar.addEventListener("focus", () => {
@@ -14941,7 +14982,7 @@ function gridHeadCell(el, col, c) {
   cell._h = c;
   cell.append(UI.h("span", "ui-grid-head-title", col.title));
   if (col.required) cell.append(UI.h("span", "ui-grid-req", "*"));
-  cell.addEventListener("pointerdown", (ev) => gridReorderStart(el, cell, ev));
+  UI.drag.press(cell, (ev) => gridReorderStart(el, cell, ev));
   const grip = UI.h("span", "ui-grid-resize");
   grip.setAttribute("aria-hidden", "true");
   grip.addEventListener("pointerdown", (ev) => gridResizeStart(el, col, ev));
@@ -16250,6 +16291,9 @@ function gridColumns(el, p) {
   else if (typeof p.cols === "number") cols = `repeat(${p.cols}, minmax(0, 1fr))`;
   else if (p.cols) cols = p.cols;
   el.style.gridTemplateColumns = cols;
+  el.classList.toggle("has-narrow", p.narrow != null);
+  const narrow = typeof p.narrow === "number" ? `repeat(${p.narrow}, minmax(0, 1fr))` : p.narrow;
+  el.style.setProperty("--grid-narrow", narrow ?? "");
 }
 
 UI.kind("grid", {
@@ -16259,7 +16303,7 @@ UI.kind("grid", {
     return el;
   },
   update(el, prop, _value, node) {
-    if (prop !== "cols" && prop !== "min_cell") return false;
+    if (!["cols", "min_cell", "narrow"].includes(prop)) return false;
     gridColumns(el, node.p);
     return true;
   },
@@ -16303,8 +16347,9 @@ UI.kind("page", {
 
 UI.kind("app-shell", {
   create() {
-    UI.syncShells();
-    return UI.h("div", "ui-shell");
+    const el = UI.h("div", "ui-shell");
+    UI.watchShell(el);
+    return el;
   },
 });
 UI.kind("sidebar-inset", { create: () => UI.h("div", "ui-inset") });
@@ -16373,6 +16418,7 @@ UI.kind("sidebar-trigger", {
     el.setAttribute("aria-label", p.label);
     el.title = p.label;
     el.append(UI.icon(p.icon, 16));
+    if (p.text) el.append(UI.h("span", "ui-nav-label", p.text));
     el.setAttribute("aria-expanded", String(!p.collapsed));
     requestAnimationFrame(() => {
       const bar = document.querySelector(".ui-sidebar");
@@ -16405,6 +16451,16 @@ UI.kind("sidebar-group", {
     }
     return el;
   },
+});
+
+UI.kind("bottom-nav", {
+  create(node) {
+    const el = UI.h("nav", "ui-bottom-nav");
+    el.setAttribute("aria-label", node.p.label);
+    UI.syncShells();
+    return el;
+  },
+  removed: () => UI.syncShells(),
 });
 
 UI.kind("nav-row", { create: () => UI.h("div", "ui-nav-row") });
@@ -20753,7 +20809,7 @@ UI.kind("select", {
     trigger.setAttribute("aria-haspopup", "listbox");
     trigger.setAttribute("aria-expanded", "false");
     trigger.setAttribute("aria-controls", `${id}-list`);
-    trigger.setAttribute("aria-label", p.label || p.placeholder || UI.t("select.label"));
+    trigger.setAttribute("aria-label", p.label || p.aria_label || p.placeholder || UI.t("select.label"));
     trigger.disabled = !!p.disabled;
     const labelSpan = UI.h("span", "ui-select-label");
     const caret = UI.glyph("span", "ui-select-caret", "down");
@@ -21029,7 +21085,7 @@ UI.kind("combobox", {
     input.setAttribute("aria-expanded", "false");
     input.setAttribute("aria-autocomplete", "list");
     input.setAttribute("aria-controls", `${id}-list`);
-    input.setAttribute("aria-label", p.label || p.placeholder || UI.t("select.search"));
+    input.setAttribute("aria-label", p.label || p.aria_label || p.placeholder || UI.t("select.search"));
     input.placeholder = p.placeholder || "";
     input.disabled = !!p.disabled;
     const caret = UI.glyph("span", "ui-select-caret", "updown");
@@ -21070,11 +21126,11 @@ UI.kind("combobox", {
 });
 
 // ---- src/kinds/sidebar-drawer.js
-// AppShell in a narrow window (a phone, a window pulled in): the Sidebar leaves the row and becomes a drawer that the
+// AppShell narrower than 48rem (a phone, a window pulled in): the Sidebar leaves the row and becomes a drawer that the
 // SidebarTrigger opens. It is a native popover, so Escape and a click outside close it and focus returns to the
 // trigger. The page decides this alone: `collapsed` in Python stays what the wide window shows.
 
-const SHELL_NARROW = matchMedia("(max-width: 47.99rem)");
+const SHELL_NARROW = 48; // rem, of the shell and not of the window: a preview of a phone is narrow in a wide window
 let shellSyncing = false;
 
 /** After the nodes of this turn are in the page: the bar and its trigger arrive in any order. */
@@ -21087,21 +21143,29 @@ UI.syncShells = () => {
   });
 };
 
-const shellTriggers = (shell) => [...shell.querySelectorAll(".ui-sidebar-trigger")];
+/** Those of a shell inside this one (a preview) are its own. */
+const shellTriggers = (shell) =>
+  [...shell.querySelectorAll(".ui-sidebar-trigger")].filter((t) => t.closest(".ui-shell") === shell);
 
 function shellSync(shell) {
   const bar = shell.querySelector(":scope > .ui-sidebar");
   const triggers = shellTriggers(shell);
   const opener = triggers.some((t) => !bar?.contains(t));
-  // a bar that nothing can open stays where it is
-  const narrow = SHELL_NARROW.matches && (!bar || opener);
+  // a bar that nothing can open stays where it is, unless the app has a BottomNav
+  const nav = shell.querySelector(":scope > .ui-bottom-nav");
+  const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+  const narrow = shell.clientWidth < SHELL_NARROW * rem && (!bar || opener || !!nav);
   shell.classList.toggle("narrow", narrow);
   if (!bar) return;
   const drawer = narrow && opener;
   bar.classList.toggle("collapsed", !drawer && !!bar._node.p.collapsed);
   if (drawer !== bar.hasAttribute("popover")) {
-    if (drawer) bar.setAttribute("popover", "auto");
-    else bar.removeAttribute("popover"); // an open one closes
+    if (drawer) {
+      bar.style.transition = "none"; // becoming a drawer is no closing: it must not slide out over the page
+      bar.setAttribute("popover", "auto");
+      bar.getBoundingClientRect(); // the shut state applies before the transition is back
+      bar.style.transition = "";
+    } else bar.removeAttribute("popover"); // an open one closes
   }
   for (const trigger of triggers) {
     trigger.popoverTargetElement = drawer ? bar : null; // the browser opens and closes it
@@ -21126,7 +21190,8 @@ UI.sidebarDrawer = (bar) => {
   });
 };
 
-SHELL_NARROW.addEventListener("change", UI.syncShells);
+/** The observer also runs before the first paint, so the shell never shows in the wrong shape. */
+UI.watchShell = (shell) => new ResizeObserver(() => shell.isConnected && shellSync(shell)).observe(shell);
 
 // ---- src/kinds/sortable/drag.js
 // Moving an item between containers, nested ones included, by pointer and keyboard: used by Sortable and FlowSteps.
@@ -24968,7 +25033,7 @@ function wsMenu(pane, tabEl, tab, ev) {
 }
 
 function wsWire(pane, tabEl, tab) {
-  tabEl.addEventListener("pointerdown", (ev) => wsPointer(pane, tabEl, tab, ev));
+  UI.drag.press(tabEl, (ev) => wsPointer(pane, tabEl, tab, ev));
   tabEl.addEventListener("contextmenu", (ev) => wsMenu(pane, tabEl, tab, ev));
   // the wheel scrolls the strip sideways
   tabEl.addEventListener("wheel", (ev) => {

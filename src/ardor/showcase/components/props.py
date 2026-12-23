@@ -45,6 +45,9 @@ def fmt_default(p: inspect.Parameter) -> str:
     return _NO_DEFAULT  # internal value (UNSET...) or object: nothing useful to show
 
 
+BREAK = {"overflow-wrap": "anywhere"}  # a long name or type stays in its cell
+
+
 @cache
 def _parameters(name: str) -> Mapping[str, inspect.Parameter]:
     try:
@@ -66,16 +69,17 @@ def props_rows(name: str, props: Mapping[str, str]) -> list[tuple[str, str, str,
 
 def props_table(name: str, props: Mapping[str, str]):
     columns = "9rem 1.3fr 6rem 2fr"
+    narrow = "minmax(0, 1fr) minmax(0, 1.6fr)"  # name and type, then default and text
     with Column(gap=3, key="props"):
         yield Heading("Props", level=2)
         with Column(gap=0, css={"border": "1px solid var(--border)", "border-radius": "var(--radius)"}):
-            with Grid(cols=columns, gap=4, pad=3, css={"border-bottom": "1px solid var(--border)"}):
+            with Grid(cols=columns, narrow=narrow, gap=4, pad=3, css={"border-bottom": "1px solid var(--border)"}):
                 for head in ("Name", "Type", "Default", "What it does"):
                     yield Text(head, size="xs", weight="medium", muted=True, key=f"h-{head}")
             for i, (pname, ptype, default, text) in enumerate(props_rows(name, props)):
                 border = {} if i == len(props) - 1 else {"border-bottom": "1px solid var(--border)"}
-                with Grid(cols=columns, gap=4, pad=3, css=border, key=f"p-{pname}"):
-                    yield Text(pname, mono=True, size="sm", weight="medium")
-                    yield Text(ptype, mono=True, size="xs", muted=True)
-                    yield Text(default, mono=True, size="xs", muted=True)
+                with Grid(cols=columns, narrow=narrow, gap=4, pad=3, css=border, key=f"p-{pname}"):
+                    yield Text(pname, mono=True, size="sm", weight="medium", css=BREAK)
+                    yield Text(ptype, mono=True, size="xs", muted=True, css=BREAK)
+                    yield Text(default, mono=True, size="xs", muted=True, css=BREAK)
                     yield prose(text, muted=False)

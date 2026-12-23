@@ -128,7 +128,7 @@ sequenceDiagram
 | Session | `session/` | event queue, handlers (sync and `async`), timers, `background()` |
 | Effects | `effects/` | `toast`, `confirm`, `open_file`... found through the current event in a `ContextVar` |
 | App | `app.py` | `App`, `Menu`, `JsComponent`, `run()` and the flags `--web`, `--dev`, `--smoke`, `--headless`, `--screenshot` |
-| Transports | `transport/` | `native.py` (pywebview, no port) and `web.py` (stdlib, SSE + POST) |
+| Transports | `transport/` | `native.py` (pywebview, no port), `web.py` (stdlib, SSE + POST) and `phone.py` (`web.py` inside an Android app) |
 | Components | `components/` | one Python file per group, a folder when a group has several; each component has a pair in `frontend/src/kinds/` and `frontend/css/` |
 | Renderer | `frontend/` → `static/` | JS and CSS without a framework; `tools/build.py` joins the files, no Node |
 | Tests | `testing.py` | `Tester`: the whole app without a window, with a fake transport |
@@ -151,7 +151,7 @@ All of them come from `from ardor import ...` (348 names).
 
 | Group | Components |
 |---|---|
-| Layout | `AppShell` + `SidebarInset` (the frame: menu bar, sidebar and status bar around a rounded content panel; in a narrow window the sidebar is a drawer), `Row`, `Column`, `Grid`, `Span`, `Stack`, `Center`, `Spacer`, `Page`, `PageHeader` (title, description, actions and "‹ back"), `Sidebar` (`icon=`, `subtitle=`; `menu=` turns the brand into a menu; collapsed shows only the logo) + `SidebarGroup`/`SidebarFooter` (pinned to the bottom), `SidebarTrigger` (the collapse button, in the header), `NavItem`, `Fit` (`Fit({0: narrow, 720: wide})` switches the arrangement by container width), `Scroll`, `Tabs`, `Accordion`, `Collapsible`, `Separator`, `Header`, `StatusBar`, `Toolbar`, `Breadcrumb`, `AspectRatio`, `Carousel`, `NavigationMenu` + `NavGroup`/`NavLink` |
+| Layout | `AppShell` + `SidebarInset` (the frame: menu bar, sidebar and status bar around a rounded content panel; in a narrow window the sidebar is a drawer), `BottomNav` (the main pages at the bottom of a narrow `AppShell`, as in a phone app), `Row`, `Column`, `Grid` (`narrow=` is its columns on a phone), `Span`, `Stack`, `Center`, `Spacer`, `Page`, `PageHeader` (title, description, actions and "‹ back"), `Sidebar` (`icon=`, `subtitle=`; `menu=` turns the brand into a menu; collapsed shows only the logo) + `SidebarGroup`/`SidebarFooter` (pinned to the bottom), `SidebarTrigger` (the collapse button, in the header), `NavItem`, `Fit` (`Fit({0: narrow, 720: wide})` switches the arrangement by container width), `Scroll`, `Tabs`, `Accordion`, `Collapsible`, `Separator`, `Header`, `StatusBar`, `Toolbar`, `Breadcrumb`, `AspectRatio`, `Carousel`, `NavigationMenu` + `NavGroup`/`NavLink` |
 | Content | `Text` (`mono=`), `Heading`, `Card` (`icon=`, `meta=`) + `CardAction`/`CardFooter`, `Stat` (`size="sm"`, `dot=`), `Badge` (`dot=`), `Icon` (1951 Lucide icons), `Avatar`, `Image`, `Link`, `Kbd`, `Code` (`lang=` highlights python, js, json and bash; copy button), `Markdown` (safe subset, done in Python), `Empty`, `Skeleton`, `Alert`, `Progress`, `Spinner`, `Timeline`, `Stepper` |
 | Input | `Button`, `Input`, `TextArea`, `Number`, `Switch`, `Checkbox`, `RadioGroup`, `Slider` (value or range), `Toggle`, `ToggleGroup`, `Form` |
 | Choice | `Select`, `Combobox` (with search, `multi=`), `Tags`, `Calendar`, `DatePicker` (popover with the calendar), `ColorPicker`, `InputOTP`, `Rating`, `SortableList` (drag or ↑/↓ to sort; "+" adds what was left out) |
@@ -236,6 +236,7 @@ uv run python examples/todo.py --web
 | `ardor.showcase` (in `src/ardor/showcase/`) | the lib showcase, in the style of the shadcn site: one page per component, demos with Preview and Code tabs, properties table, search with Ctrl+K, live theme customization, Themes, Shortcuts and Settings pages. `uv run demo` |
 | `admin/` (`python -m examples.admin`) | Aurora, a complete store dashboard to use as a starting point: overview with metrics and charts, orders in a `DataTable`, customers with a validated form, Markdown report with a diagram, appearance settings, Ctrl+K |
 | `projects/` (`python -m examples.projects`) | Pillar, a project manager: `Kanban` board with filter and new task in a `Drawer`, team with `TransferList` and masked fields, code review with `Diff`, attachments with `FileUpload` and a welcome `Tour` |
+| `pocket/` (`python -m examples.pocket`) | Pocket, an expense tracker made for a phone: bottom bar, form in a `Drawer`, filters, budgets, undo. `examples/android` makes its APK |
 | `dashboard.py` | Pinger: collapsible sidebar, cards, charts, table, dialog, native menu, Ctrl+K, periodic check |
 | `windows.py` | frameless window with `TitleBar` and a second window (inspector) on the same state |
 | `logs.py` | log reader: opens a file, filters by level and text, follows the growing file, Ctrl+K (no JS or Html) |
@@ -257,6 +258,8 @@ uv run python examples/todo.py --web
 | ![Task list with checkbox and an All, Pending and Done filter](docs/img/todo.png) `todo.py` | ![Store dashboard with sidebar, four metric cards, area chart and recent activity](docs/img/admin.png) `admin/` |
 | ![Orders table with filter, selection, status in Badge and pagination](docs/img/datatable.png) `datatable.py` | ![Chart dashboard: area, line, bars, pie, donut and radial](docs/img/charts.png) `charts.py` |
 | ![Project manager in the dark theme: four-column Kanban board with cards, assignee and due date](docs/img/projects.png) `projects/` | ![Server dashboard: sidebar, stat cards and cards with a latency chart](docs/img/dashboard.png) `dashboard.py` |
+
+![Pocket on Android: home, budgets, the form for an expense over the keyboard, and the list in the dark theme](docs/img/pocket_android.png)
 
 Command-line flags on any app: `--web`, `--port N`, `--dev` (full errors on screen, page errors in the terminal, and reload on save: watches the project's `.py` files, keeps the state when
 the `State` fields did not change, restarts with a notice when they did, and stays on the previous version if the saved
@@ -367,13 +370,13 @@ The full design, with the heavy alternatives and the prototype measurements, is 
 
 ## Project status
 
-Version 0.0.50. On PyPI the package is called `pyardor` (`pip install pyardor`); the import is `ardor`. History by version in [`CHANGELOG.md`](CHANGELOG.md).
+Version 0.0.51. On PyPI the package is called `pyardor` (`pip install pyardor`); the import is `ardor`. History by version in [`CHANGELOG.md`](CHANGELOG.md).
 
 ### What exists
 
 - **Core**: `State` with draft, view with `yield`/`with`, diff by key, `lazy()`, sync and
   `async` handlers, `background()`, `every()` and the effects listed in [How it works](#how-it-works).
-- **348 public names**: all the components of the design's MVP and v1 phases and much of the "later" phase
+- **349 public names**: all the components of the design's MVP and v1 phases and much of the "later" phase
   (Calendar, DatePicker, Drawer, HoverCard, Menubar, Carousel, Tree, Log, charts), plus pieces the
   design left for the future, such as `SortableList`.
 - **Notes and databases**: a block editor and a Markdown editor, outline, backlinks and a link graph, page header with
@@ -382,6 +385,7 @@ Version 0.0.50. On PyPI the package is called `pyardor` (`pip install pyardor`);
 - **Language and formats**: `App(locale="pt-BR", labels={...})` with `Locale`, `format_number`, `format_money`,
   `format_date` and `parse_number`; every text of the library comes from one catalogue (English and pt-BR ship).
 - **Two modes**: native window (pywebview, no port) and browser (`--web`), with the same app code.
+- **Android**: an APK made with Briefcase from the same app code. See [Android](docs/packaging.md#android).
 - **Desktop**: several windows on the same state (`App(windows=...)`, `open_window`), frameless window
   (`App(frameless=True)` + `TitleBar`), native menu with shortcuts, file dialogs, window control (`window()`), confirm on close, app
   keyboard shortcuts (`keys=`).
@@ -391,18 +395,19 @@ Version 0.0.50. On PyPI the package is called `pyardor` (`pip install pyardor`);
 - **Theme**: light, dark and system; own tokens; live `Appearance`; compact mode; Geist.
 - **Escape hatches**: `Html`, `Element`, `JsComponent`, `css=`/`js=` with the user CSS in
   `@layer user`.
-- **Tests**: `Tester` without a window, 2886 tests in the default run and 117 in the native window (headless by default), which also measure fast typing
+- **Tests**: `Tester` without a window, 2945 tests in the default run and 118 in the native window (headless by default), which also measure fast typing
   (30 keys in a row, correct text and cursor, no late echo), memory (2000 clicks: +94 KB in Python,
   stable DOM) and
   latency.
-- **Packaging** recipes for PyInstaller, AppImage and Briefcase, and 15 examples, five of them real apps (`showcase/`, `admin/`, `projects/`, `dashboard.py` and
-  `logs.py`).
+- **Packaging** recipes for PyInstaller, AppImage and Briefcase, and 16 examples, six of them real apps (`showcase/`, `admin/`, `projects/`, `pocket/`,
+  `dashboard.py` and `logs.py`).
 
 ### Limits
 
 - The window is Qt WebEngine on Linux, WebView2 on Windows and WKWebView on macOS.
 - `Tray` and system notifications run on Linux (Qt) and Windows; on macOS `notify` shows a toast.
   Buttons of a notification show on Linux only.
+- On Android there is no file dialog, no tray and no second window, and `notify` shows a toast.
 - `export_page` writes PNG, in native mode.
 - `shapes_to_pdf` draws with Qt, so it needs native mode on Linux; `export_png` works everywhere.
 - Web mode serves one user per process, on 127.0.0.1, with no login.
@@ -411,7 +416,7 @@ Version 0.0.50. On PyPI the package is called `pyardor` (`pip install pyardor`);
   until the app closes, 500 MB at most per run.
 - The `MarkdownEditor` live mode and the `BlockEditor` lose their undo when the text changes from Python; `Terminal` keeps Tab.
 
-Open work is tracked in the [issues](https://github.com/oornnery/ardor/issues). Two plans are written as drafts:
+Open work is tracked in the [issues](https://github.com/oornnery/ardor/issues). Two plans are written down:
 [web mode for many users](docs/rfc/0001-web-mode-for-many-users.md) and [Android and iOS](docs/rfc/0002-android-and-ios.md).
 
 The long list of ideas for later (code editor, terminal, PDF view, form generators...)

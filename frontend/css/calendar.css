@@ -134,6 +134,9 @@
   .ui-datepicker.range {
     width: 18.5rem;
   }
+  .ui-field[style*="width"] > .ui-datepicker {
+    width: 100%; /* `width=` sets the field */
+  }
   .ui-datepicker-input {
     font-size: var(--text-base);
     font-variant-numeric: tabular-nums;

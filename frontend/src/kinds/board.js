@@ -31,7 +31,7 @@ function kanbanCardEl(el, card) {
   if (card.badge) box.append(UI.h("span", `ui-badge ${card.tone || "secondary"}`, card.badge));
   if (p.movable) {
     box.setAttribute("aria-roledescription", UI.t("board.draggable"));
-    box.addEventListener("pointerdown", (ev) => kanbanPointer(el, box, ev));
+    UI.drag.press(box, (ev) => kanbanPointer(el, box, ev));
   }
   if (p.openable) {
     box.classList.add("openable");

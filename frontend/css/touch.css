@@ -1,0 +1,53 @@
+@layer components {
+  /* A finger: controls at least 2.75rem (44px) tall, and 1rem text in fields, which also stops iOS from zooming in */
+  @media (pointer: coarse) {
+    .ui-button:is(.md, .lg),
+    .ui-input:not(.sm, .ui-textarea-box),
+    .ui-select-trigger:not(.sm),
+    .ui-toggle:not(.ui-tag-list > *, .ui-chat-controls *),
+    .ui-tablist:not(.ui-tabs.vertical > *),
+    .ui-pagination > .ui-pagination-item {
+      height: 2.75rem;
+    }
+    .ui-button.icon-only:is(.md, .lg),
+    .ui-pagination > .ui-pagination-item {
+      min-width: 2.75rem;
+    }
+    .ui-menu-item,
+    .ui-option,
+    .ui-nav-item,
+    .ui-switch-row,
+    .ui-checkbox-row,
+    .ui-radio-row,
+    .ui-tabs.vertical .ui-tab {
+      min-height: 2.75rem;
+    }
+    :is(.ui-input-control, .ui-combobox-input) {
+      font-size: 1rem;
+    }
+    /* small ones keep their look and take the touch around them; `:where` lets those already placed stay there */
+    :where(.ui-button.sm, .ui-modal-close, .ui-toast-close, .ui-banner-close, .ui-sidebar-trigger) {
+      position: relative;
+    }
+    :is(.ui-button.sm, .ui-modal-close, .ui-toast-close, .ui-banner-close, .ui-sidebar-trigger)::after {
+      content: "";
+      position: absolute;
+      inset: 50% auto auto 50%;
+      width: max(100%, 2.75rem);
+      height: 2.75rem;
+      translate: -50% -50%;
+    }
+  }
+  /* what only a mouse can hover to find */
+  @media (hover: none) {
+    :is(.ui-nav-row > :not(.ui-nav-item), .ui-tree-action, .ui-note-cover-actions, .ui-diff-add-comment) {
+      opacity: 1 !important;
+    }
+  }
+  /* held by a finger, ready to follow it (UI.drag.press) */
+  .held {
+    box-shadow:
+      0 0 0 2px var(--ring),
+      var(--shadow-md);
+  }
+}

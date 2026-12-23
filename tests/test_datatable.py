@@ -1,6 +1,6 @@
 import pytest
 
-from ardor import App, DataTable, MenuItem, State, TableColumn, TableState
+from ardor import App, DataTable, MenuItem, State, Table, TableColumn, TableState
 from ardor.testing import Tester
 
 COLUMNS = (
@@ -73,7 +73,7 @@ def test_pagination():
 
 def test_row_action_gets_the_row():
     t = Tester(App(Dash(), view))
-    t.send("dt-table", "action", [2, 0])
+    t.send("dt-table", "action:0", 2)
     assert t.state.last == "Caio"
 
 
@@ -134,3 +134,109 @@ def test_column_menu_lists_values_and_picking_some_keeps_only_those_rows():
     t.send("dt-table", "picks", ["name", []])
     assert t.state.table.picks == ()
     assert len(names(t, "dt")) == 4
+
+
+class Orders(State):
+    rows: tuple[dict, ...] = ({"name": "Bia", "total": 1}, {"name": "Caio", "total": 2})
+    log: tuple = ()
+
+    def sort(self, column: str, descending: bool) -> None:
+        self.log = (*self.log, ("sort", column, descending))
+
+    def move(self, column: str, target: str) -> None:
+        self.log = (*self.log, ("move", column, target))
+
+    def filter(self, column: str, text: str) -> None:
+        self.log = (*self.log, ("filter", column, text))
+
+    def hide(self, column: str) -> None:
+        self.log = (*self.log, ("hide", column))
+
+    def check(self, row: int, on: bool) -> None:
+        self.log = (*self.log, ("check", row, on))
+
+    def check_all(self, on: bool) -> None:
+        self.log = (*self.log, ("all", on))
+
+    async def send(self, row: dict) -> None:
+        self.log = (*self.log, ("send", row["name"]))
+
+
+class Shop(State):
+    orders: Orders = Orders()
+
+
+def shop_view(s: Shop):
+    yield Table(
+        s.orders.rows,
+        COLUMNS[:2],
+        key="t",
+        filters={},
+        checked=(),
+        actions=[MenuItem("Send", Orders.send)],
+        on_sort=Orders.sort,
+        on_reorder=Orders.move,
+        on_filter=Orders.filter,
+        on_hide=Orders.hide,
+        on_check=Orders.check,
+        on_check_all=Orders.check_all,
+    )
+
+
+def test_table_handlers_run_on_the_sub_state_they_belong_to():
+    t = Tester(App(Shop(), shop_view))
+    sent = [
+        ("sort", ["name", True], ("sort", "name", True)),
+        ("reorder", ["total", "name"], ("move", "total", "name")),
+        ("filter", ["name", "bi"], ("filter", "name", "bi")),
+        ("hide", "total", ("hide", "total")),
+        ("check", [1, True], ("check", 1, True)),
+        ("check_all", True, ("all", True)),
+        ("action:0", 1, ("send", "Caio")),
+    ]
+    for event, data, _ in sent:
+        t.send("t", event, data)
+    t.settle()
+    assert t.state.orders.log == tuple(logged for _, _, logged in sent)
+
+
+@pytest.mark.parametrize("row", [-1, 2, True, "0", None, [0, 0]])
+def test_a_row_action_on_an_unknown_row_is_refused(row):
+    t = Tester(App(Shop(), shop_view))
+    t.send("t", "action:0", row)
+    t.settle()
+    assert t.state.orders.log == ()
+
+
+class Rows(State):
+    last: tuple = ()
+
+    def sort(self, col: str, desc: bool = False) -> None:
+        self.last = (col, desc)
+
+    def edit(self, row) -> None:
+        self.last = ("edit", row[0])
+
+
+def rows_view(_s: Rows):
+    actions = [MenuItem("Edit", Rows.edit, key="edit"), MenuItem("Delete", Rows.edit, disabled=True)]
+    yield Table(
+        [("Ana",), ("Bia",)],
+        columns=[TableColumn("name", "Name", sortable=True)],
+        on_sort=Rows.sort,
+        actions=actions,
+        key="t",
+    )
+
+
+def test_a_default_in_the_handler_still_gets_the_value_of_the_event():
+    t = Tester(App(Rows(), rows_view))
+    t.send("t", "sort", ["name", True])
+    assert t.state.last == ("name", True)
+
+
+def test_a_row_action_answers_by_its_key_and_a_disabled_one_never():
+    t = Tester(App(Rows(), rows_view))
+    t.send("t", "action:edit", 1)
+    assert t.state.last == ("edit", "Bia")
+    assert "action:1" not in t.find("t").events

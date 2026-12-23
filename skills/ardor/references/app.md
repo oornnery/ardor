@@ -90,6 +90,25 @@ def shell(s: Shop):
     yield from panels(s)  # palette, dialogs, sheets: outside the frame
 ```
 
+### The same app on a phone
+
+Below 48rem `AppShell` rearranges itself. Add a `BottomNav` as its last child: the wide window never shows it.
+
+```python
+with BottomNav():  # two to five
+    yield NavItem("Home", icon="house", to="home")
+    yield NavItem("Orders", icon="package", to="orders", badge=s.pending or None)
+    yield SidebarTrigger(Shop.collapsed, text="More", icon="menu")  # the sidebar, as a drawer
+```
+
+- `Grid(cols=4, narrow=2)`: the columns on a phone. `Fit({0: one_pane, 720: two_panes})`: another arrangement by width,
+  for a list with its detail.
+- A `Dialog` rises from the bottom; a `Table` and the tabs scroll sideways; a drag starts after the finger rests on it.
+- The main action of a page is a `Fab`, which stays above the bar. Nothing may depend on hover or on a shortcut alone.
+- On Android the same `App(...).run()` goes into an APK: `docs/packaging.md#android` and `examples/android` in the
+  repository. There, no file dialog, tray or second window.
+- See it with `--screenshot FILE.png --size 390x844`, and copy a whole screen from the Templates pages of the showcase.
+
 What goes where:
 
 | Place         | Holds                                                                                          |

@@ -469,7 +469,12 @@ function reportErrors() {
   reporting = true;
   const send = (text) => UI.transport.event(0, "js_error", String(text).slice(0, 4000));
   const full = (err) => err?.stack || err?.message || String(err);
-  window.addEventListener("error", (ev) => send(`${full(ev.error || ev.message)}\n  at ${ev.filename}:${ev.lineno}`));
+  // a resize that causes another one waits for the next frame: the browser reports it, nothing failed
+  const looped = (ev) => String(ev.message).startsWith("ResizeObserver loop");
+  window.addEventListener(
+    "error",
+    (ev) => looped(ev) || send(`${full(ev.error || ev.message)}\n  at ${ev.filename}:${ev.lineno}`),
+  );
   window.addEventListener("unhandledrejection", (ev) => send(`unhandled rejection: ${full(ev.reason)}`));
   const error = console.error;
   console.error = (...args) => {

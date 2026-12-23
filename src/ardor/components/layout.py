@@ -67,7 +67,10 @@ class Column(Node):
 
 
 class Grid(Node):
-    """Grid. `cols=3` (equal columns), `cols="240px 1fr"` (CSS) or `min_cell=60` (as many as fit)."""
+    """Grid. `cols=3` (equal columns), `cols="240px 1fr"` (CSS) or `min_cell=60` (as many as fit).
+
+    `narrow=1` (or CSS, as in `cols`) is what the columns become below 48rem, of the window or of the
+    `AppShell` around it."""
 
     kind = "grid"
 
@@ -76,10 +79,11 @@ class Grid(Node):
         *children: Any,
         cols: int | str | None = None,
         min_cell: int | str | None = None,
+        narrow: int | str | None = None,
         gap: int | str | None = 4,
         **props: Any,
     ) -> None:
-        super().__init__(*children, cols=cols, min_cell=min_cell, gap=gap, **props)
+        super().__init__(*children, cols=cols, min_cell=min_cell, narrow=narrow, gap=gap, **props)
 
 
 class Span(Node):
@@ -206,7 +210,7 @@ class SidebarTrigger(Node):
 
     `SidebarTrigger(S.collapsed)` binds to the same field as `Sidebar(collapsed=s.collapsed)`; it also accepts
     `SidebarTrigger(s.collapsed, on_change=S.set_collapsed)`, which receives the new value. The keyboard shortcut is
-    the app's (`App(keys={"ctrl+b": S.toggle_sidebar})`).
+    the app's (`App(keys={"ctrl+b": S.toggle_sidebar})`). In a `BottomNav`, `text=` is the word under the icon.
     """
 
     kind = "sidebar-trigger"
@@ -217,11 +221,17 @@ class SidebarTrigger(Node):
         *,
         on_change: Handler | None = None,
         label: str | None = None,
+        text: str | None = None,
+        icon: str = "panel-left",
         **props: Any,
     ) -> None:
         current, setter = bind(collapsed, kind="SidebarTrigger")
         super().__init__(
-            collapsed=bool(current), label=pick(label, "layout.collapse"), icon=icon_svg("panel-left"), **props
+            collapsed=bool(current),
+            label=label or text or pick(None, "layout.collapse"),
+            text=text,
+            icon=icon_svg(icon),
+            **props,
         )
         self.on("change", on_change or setter)
 
@@ -292,6 +302,21 @@ class NavAction(Node):
     def __init__(self, item: NavItem, action: Node, **props: Any) -> None:
         item.props["grow"] = True
         super().__init__(item, action, **props)
+
+
+class BottomNav(Node):
+    """The main pages at the bottom of an `AppShell`, icon over text, shown only while the shell is narrower than 48rem.
+
+    `BottomNav(NavItem("Home", icon="house", to="home"), ..., SidebarTrigger(S.collapsed, text="More", icon="menu"))`
+
+    From two to five children: `NavItem` (its `badge=` sits on the icon) and one `SidebarTrigger`, which opens the
+    `Sidebar` with the other pages and takes the place of the one in the `Header`. While it shows, the `Menubar` and
+    the `StatusBar` hide, and so does a `Sidebar` that no `SidebarTrigger` opens. Toasts and the `Fab` stay above it."""
+
+    kind = "bottom-nav"
+
+    def __init__(self, *children: Any, label: str | None = None, **props: Any) -> None:
+        super().__init__(*children, label=pick(label, "layout.bottom_nav"), **props)
 
 
 @dataclass(frozen=True, slots=True)

@@ -40,6 +40,12 @@ def grid_span():
         yield Span(Card(Text("Updated 3 min ago", muted=True), title="Summary"), cols=2)
 
 
+def grid_narrow():
+    with Grid(cols=4, narrow=2, gap=3):
+        for label, value in (("Revenue", "$48.2k"), ("Orders", "1,284"), ("Returns", "37"), ("Visitors", "9,120")):
+            yield Stat(label, value)
+
+
 @docs("layout", "Grid")
 def grid_page(s):
     yield page(
@@ -59,9 +65,16 @@ def grid_page(s):
             width=44,
         ),
         demo(grid_span, "Larger cell", "`Span(child, cols=2)` takes two columns.", width=44),
+        demo(
+            grid_narrow,
+            "Columns on a phone",
+            "`narrow=2` is what the columns become below 48rem: four in a row here, two by two on a phone.",
+            width=44,
+        ),
         props={
             "cols": 'Number of equal columns, or a CSS template (`"240px 1fr"`).',
             "min_cell": "Minimum width of each cell; creates as many columns as fit.",
+            "narrow": "Number of columns, or a CSS template, below 48rem.",
             "gap": "Space between cells (default 4 = 1rem).",
             "align": "Vertical alignment of the cells.",
         },

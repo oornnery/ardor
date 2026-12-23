@@ -34,6 +34,9 @@ class Desk(State):
     def set_loud(self, on: bool) -> None:
         self.loud = on
 
+    def refuse(self, on: bool) -> None:
+        self.opened += 0
+
     def tray_clicked(self) -> None:
         self.clicked += 1
 
@@ -46,6 +49,7 @@ def desk_view(s: Desk):
 def tray_menu(s: Desk):
     yield MenuItem("Resume" if s.paused else "Pause", Desk.resume if s.paused else Desk.pause)
     yield MenuCheck("Loud", s.loud, on_change=Desk.set_loud)
+    yield MenuCheck("Locked", False, on_change=Desk.refuse)
     yield MenuSeparator()
     yield MenuItem("Off", Desk.pause, disabled=True)
 
@@ -90,7 +94,7 @@ def desktop(page: Any) -> dict[str, Any]:
     host = _wait_host(qt_desktop)
     assert host.headless
     assert on_gui(host, lambda: QGuiApplication.platformName()) == "offscreen"
-    assert labels(host) == ["Pause", "Loud", "-", "Off"]
+    assert labels(host) == ["Pause", "Loud", "Locked", "-", "Off"]
     assert on_gui(host, lambda: host.tray.toolTip()) == "Desk"
     assert not on_gui(host, lambda: host.tray.isVisible()), "a headless tray is never shown"
     trigger(host, "Pause")
@@ -98,6 +102,9 @@ def desktop(page: Any) -> dict[str, Any]:
     _until(lambda: labels(host)[0] == "Resume")  # rebuilt from the new state
     trigger(host, "Loud")
     page.until("document.querySelector('[data-key=status]').textContent.includes('loud=True')")
+    trigger(host, "Locked")
+    ticked = on_gui(host, lambda: [a.isChecked() for a in host.menu.actions() if a.isCheckable()])
+    assert ticked == [True, False], "the tick follows the state, not the click"
     disabled = on_gui(host, lambda: [a.isEnabled() for a in host.menu.actions() if a.text() == "Off"])
     assert disabled == [False]
     on_gui(host, lambda: host._activated(QSystemTrayIcon.ActivationReason.Trigger))

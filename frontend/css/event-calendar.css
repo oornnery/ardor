@@ -151,7 +151,7 @@
     box-shadow: var(--ring-shadow);
   }
   .ui-evcal-event[aria-roledescription] {
-    touch-action: none;
+    touch-action: manipulation;
     user-select: none;
   }
   .ui-evcal-event.dragging {

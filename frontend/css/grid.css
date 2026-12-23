@@ -103,7 +103,7 @@
   }
   .ui-grid-head-cell {
     cursor: grab;
-    touch-action: none;
+    touch-action: manipulation;
   }
   .ui-grid-head-cell:focus-visible,
   .ui-grid-checkcell:focus-visible {

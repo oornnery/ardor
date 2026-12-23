@@ -15,6 +15,7 @@ from ardor import App, PdfHighlight, PdfSelection, PdfView, State, pdf_find, pdf
 from ardor.components.pdf_view import COLORS, HIGHLIGHTS_MAX, ID_MAX, PAGES_MAX, RECTS_MAX, SELECTED_MAX
 from ardor.showcase.data.pdf import make_pdf, sample_pages
 from ardor.testing import Tester
+from ardor.transport.web import WebTransport
 
 RECT = (10.0, 20.0, 30.0, 5.0)
 
@@ -416,7 +417,7 @@ def test_web_serves_a_pdf_by_byte_range(web_base, folder):
     base, token = web_base
     file = folder / "a.pdf"
     size = file.stat().st_size
-    path = f"/media?token={token}&path={file}"
+    path = WebTransport(token).media_url(file)
     status, headers, body = get(base, path, {"Range": "bytes=0-99"})
     assert (status, len(body)) == (206, 100)
     assert headers["content-range"] == f"bytes 0-99/{size}"
@@ -425,4 +426,4 @@ def test_web_serves_a_pdf_by_byte_range(web_base, folder):
     status, _, body = get(base, path, {"Range": f"bytes={size - 20}-"})
     assert (status, body) == (206, file.read_bytes()[-20:])
     assert get(base, path)[0] == 200
-    assert get(base, f"/media?token=wrong&path={file}")[0] == 403
+    assert get(base, WebTransport("wrong").media_url(file))[0] == 403

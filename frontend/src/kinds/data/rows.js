@@ -82,7 +82,7 @@ function dataActionsMenu(el, items) {
     btn.addEventListener("click", () => {
       panel.hidePopover();
       panel._trigger?.focus();
-      UI.emit(el._node.id, "action", [panel._row, item.i]);
+      UI.emit(el._node.id, `action:${item.i}`, panel._row);
     });
     panel.append(btn);
     panel._items.push(btn);

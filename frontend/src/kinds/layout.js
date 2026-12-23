@@ -21,6 +21,9 @@ function gridColumns(el, p) {
   else if (typeof p.cols === "number") cols = `repeat(${p.cols}, minmax(0, 1fr))`;
   else if (p.cols) cols = p.cols;
   el.style.gridTemplateColumns = cols;
+  el.classList.toggle("has-narrow", p.narrow != null);
+  const narrow = typeof p.narrow === "number" ? `repeat(${p.narrow}, minmax(0, 1fr))` : p.narrow;
+  el.style.setProperty("--grid-narrow", narrow ?? "");
 }
 
 UI.kind("grid", {
@@ -30,7 +33,7 @@ UI.kind("grid", {
     return el;
   },
   update(el, prop, _value, node) {
-    if (prop !== "cols" && prop !== "min_cell") return false;
+    if (!["cols", "min_cell", "narrow"].includes(prop)) return false;
     gridColumns(el, node.p);
     return true;
   },
@@ -74,8 +77,9 @@ UI.kind("page", {
 
 UI.kind("app-shell", {
   create() {
-    UI.syncShells();
-    return UI.h("div", "ui-shell");
+    const el = UI.h("div", "ui-shell");
+    UI.watchShell(el);
+    return el;
   },
 });
 UI.kind("sidebar-inset", { create: () => UI.h("div", "ui-inset") });
@@ -144,6 +148,7 @@ UI.kind("sidebar-trigger", {
     el.setAttribute("aria-label", p.label);
     el.title = p.label;
     el.append(UI.icon(p.icon, 16));
+    if (p.text) el.append(UI.h("span", "ui-nav-label", p.text));
     el.setAttribute("aria-expanded", String(!p.collapsed));
     requestAnimationFrame(() => {
       const bar = document.querySelector(".ui-sidebar");
@@ -176,6 +181,16 @@ UI.kind("sidebar-group", {
     }
     return el;
   },
+});
+
+UI.kind("bottom-nav", {
+  create(node) {
+    const el = UI.h("nav", "ui-bottom-nav");
+    el.setAttribute("aria-label", node.p.label);
+    UI.syncShells();
+    return el;
+  },
+  removed: () => UI.syncShells(),
 });
 
 UI.kind("nav-row", { create: () => UI.h("div", "ui-nav-row") });

@@ -53,7 +53,7 @@ function evcChip(el, ev, iso, plain = false) {
   chip.setAttribute("aria-label", `${ev.title}, ${EVC_LONG(calParse(iso))}${time ? `, ${time}` : ""}`);
   if (p.movable && !plain) {
     chip.setAttribute("aria-roledescription", UI.t("calendar.draggable"));
-    chip.addEventListener("pointerdown", (down) => UI.evcPointer(el, chip, down));
+    UI.drag.press(chip, (down) => UI.evcPointer(el, chip, down));
   }
   chip.addEventListener("click", (e) => {
     e.stopPropagation(); // the day under it does not count a click
