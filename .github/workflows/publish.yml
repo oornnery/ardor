@@ -22,6 +22,11 @@ jobs:
         if: github.event_name == 'push'
         run: test "v$(uv version --short)" = "$GITHUB_REF_NAME"
       - run: uv run python tools/build.py --check  # the packaged renderer is up to date with frontend/
+      - name: pictures and links of the README work on PyPI, which has no other file of the repository
+        run: |
+          sed -Ei README.md \
+            -e "s#\]\((assets/images/[^)]+)\)#](https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_REF_NAME/\1)#g" \
+            -e "s@\]\(([^):#][^):]*)\)@](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/\1)@g"
       - run: uv build
       - uses: actions/upload-artifact@v7
         with:
