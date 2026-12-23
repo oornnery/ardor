@@ -37,6 +37,10 @@ class Board(State):
     def leave(self) -> None:
         close_window()
 
+    def reopen(self) -> None:
+        close_window("inspector")
+        open_window("inspector", title="Again")
+
 
 def main(s: Board):
     with Column():
@@ -46,6 +50,7 @@ def main(s: Board):
         yield Button("Inspetor", on_click=Board.inspect)
         yield Button("Fantasma", on_click=Board.ghost)
         yield Button("Quit", on_click=Board.leave)
+        yield Button("Reopen", on_click=Board.reopen)
 
 
 def inspector(s: Board):
@@ -171,6 +176,13 @@ def test_extra_window_can_be_frameless_and_uses_its_title():
     assert bar.props["controls"] is True
     w.send("bar", "window", "close")
     assert t.windows == ["main"]
+
+
+def test_a_window_closed_and_opened_again_in_one_handler_stays():
+    t, _ = opened()
+    t.click("Reopen")
+    assert t.windows == ["main", "inspector"]
+    assert t.window("inspector").find("count").props["text"] == "0"
 
 
 def test_web_has_no_frameless_and_no_extra_windows():

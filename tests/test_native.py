@@ -21,9 +21,9 @@ LINUX = sys.platform == "linux"
 pytestmark = [pytest.mark.native, pytest.mark.skipif(not HAS_DISPLAY, reason="needs a display")]
 
 
-def run(scenario: str) -> dict:
+def run(scenario: str, driver: Path = DRIVER) -> dict:
     done = subprocess.run(  # noqa: S603  runs the project's own driver
-        [sys.executable, str(DRIVER), scenario], capture_output=True, text=True, timeout=120, check=False
+        [sys.executable, str(driver), scenario], capture_output=True, text=True, timeout=120, check=False
     )
     lines = [line for line in done.stdout.splitlines() if line.startswith("{")]
     assert lines, f"the driver did not answer:\n{done.stdout[-2000:]}\n{done.stderr[-2000:]}"
@@ -135,9 +135,14 @@ def test_export_page_writes_a_png_of_the_window_with_the_page_size_and_not_blank
     run("export-page")
 
 
-@pytest.mark.parametrize("scenario", ["close-hides", "close-quit"])
+@pytest.mark.parametrize("scenario", ["close-hides", "close-quit", "close-asks"])
 def test_on_close_and_quit_app_never_freeze_the_window(scenario):
     run(scenario)
+
+
+@pytest.mark.parametrize("app", ["keep", "tray", "wave"])
+def test_a_smoke_run_ends_with_an_app_that_does_not_just_close(app):
+    run(app, DRIVER.with_name("native_close.py"))
 
 
 def test_open_popover_follows_its_trigger_when_the_layout_moves_it_and_stops_looping_when_closed():

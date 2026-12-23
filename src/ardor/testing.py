@@ -92,7 +92,9 @@ class FakeTransport:
         """Another fake window; its "page" is ready at once, as a native window's would be."""
         self.messages.append({"op": "open_window", "name": name, **options})
         session.ready(name)
-        return FakeTransport(on_close=lambda: session.window_closed(name))
+        transport = FakeTransport()
+        transport.on_close = lambda: session.window_closed(name, transport)
+        return transport
 
     def close(self) -> None:
         self.closed = True

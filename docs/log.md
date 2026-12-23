@@ -28,4 +28,12 @@ One entry per work session, newest first. What changed for users of the library 
   outbox, as the messages do → `close-hides` and `close-quit` in `tests/native_driver.py`.
 - Bug: a paste with thousands of formatting tags left open held the page for seconds or minutes in the browser's own
   parser → the HTML is read in pieces: over 1.5 s, or over 20,000 formatting tags, it comes in as text → `paste-limits` in `tests/native_blocks.py`.
+- Bug: `--smoke` closed the window like its X does, which an app may answer by hiding it → a run that ends by itself ends
+  through `quit()` → `test_a_smoke_run_ends_with_an_app_that_does_not_just_close` in `tests/test_native.py`.
+- Bug: on Windows, `open_window()` inside `on_close` froze the app: creating a window waits for the GUI thread too → windows are created by the
+  outbox too → `close-asks` in `tests/native_driver.py`.
+- Bug: a window opened again in the handler that closed it was forgotten when the old one closed → compare the window,
+  not its name → `test_a_window_closed_and_opened_again_in_one_handler_stays` in `tests/test_windows.py`.
+- Did: released 0.0.53.
+- Did: `publish.yml` makes the README's relative addresses absolute before the build. Why: PyPI has only the README.
 - Left: issue 59.

@@ -9,7 +9,7 @@ from .. import media
 from ..components.content import Alert
 from ..effects.effects import BACK, FORWARD, MAIN, Effects, Frame, _frame, _route
 from ..tree import Node, build, diff, iter_nodes
-from .screen import Screen
+from .screen import Screen, Transport
 
 if TYPE_CHECKING:
     from .session import Session
@@ -139,7 +139,7 @@ class Render:
         screen = self.screens.get(name)
         if screen is not None:
             screen.transport.close()
-            self._forget_window(name)
+            self._forget_window(name, screen.transport)
 
     def close_windows(self: Session) -> None:
         """Close the extra windows (the main one closed). Called by the transport, from any thread."""
@@ -149,6 +149,7 @@ class Render:
         for name in [n for n in self.screens if n != MAIN]:
             self.close_window(name)
 
-    def _forget_window(self: Session, name: str) -> None:
-        if name != MAIN and self.screens.pop(name, None) is not None:
+    def _forget_window(self: Session, name: str, transport: Transport) -> None:
+        if name != MAIN and name in self.screens and self.screens[name].transport is transport:
+            del self.screens[name]
             self._refresh()

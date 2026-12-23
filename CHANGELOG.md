@@ -2,6 +2,22 @@
 
 Versions are tagged in git. Up to 0.0.4 the package was called `leve` (a provisional name).
 
+## 0.0.53 (2026-12-23)
+
+Changed:
+
+- `open_window()` returns before the window exists. An error while creating it goes to the log and `window_open(name)`
+  turns false, instead of an exception in the handler.
+
+Fixed:
+
+- `--smoke` and `--screenshot` end the run with an app that keeps its window: `close_to_tray=True`, or an `on_close` that
+  calls `keep_open()`. Before, the process never ended.
+- `close_window()` and `open_window()` of the same window in one handler open it again. Before, the app lost track of the
+  new window and did not end with it open.
+- Windows: `open_window()` called inside `on_close` no longer freezes the app.
+- The pictures and links of the README work on the PyPI page.
+
 ## 0.0.52 (2026-12-23)
 
 Added:
