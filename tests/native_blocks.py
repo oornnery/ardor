@@ -602,9 +602,13 @@ def app_slash_entry(page: Page) -> dict[str, Any]:
     """The app's own entry sits after the block types in the "/" list; picking it clears the search and tells Python,
     which by then holds the clean text."""
     page.js(HELPERS)
-    page.js("""const t = txt('a'); t.focus(); t.textContent = '/chart';
+    page.js("""const t = txt('a'); t.focus(); t.textContent = '/';
+      getSelection().collapse(t.firstChild, 1); t.dispatchEvent(new Event('input', {bubbles: true})); true""")
+    page.until("document.querySelectorAll('.ui-blocks-menu:popover-open .ui-menu-item').length > 10", timeout=5)
+    assert page.js("document.querySelector('.ui-blocks-menu').offsetHeight") == 18 * 16  # its own cap, not the menus'
+    page.js("""const t = txt('a'); t.textContent = '/chart';
       getSelection().collapse(t.firstChild, 6); t.dispatchEvent(new Event('input', {bubbles: true})); true""")
-    page.until("document.querySelector('.ui-blocks-menu:popover-open .ui-menu-item')", timeout=5)
+    page.until("document.querySelectorAll('.ui-blocks-menu:popover-open .ui-menu-item').length === 1", timeout=5)
     labels = page.js("[...document.querySelectorAll('.ui-blocks-menu .ui-menu-text')].map((e) => e.textContent)")
     assert labels == ["Insert chart"], labels
     page.js("document.querySelector('.ui-blocks-menu .ui-menu-item').click(); true")

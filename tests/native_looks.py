@@ -140,6 +140,10 @@ def look_blocks(page: Any) -> dict[str, Any]:
     page.until("document.querySelector('[data-key=text]').textContent === '<u>hello world</u>'")
     page.js(f"{txt}.focus(); getSelection().selectAllChildren({txt}); 1")
     page.until("document.querySelector('.ui-blocks-bar:popover-open')")
+    bar = page.js(
+        "(() => { const b = document.querySelector('.ui-blocks-bar'); return [b.scrollWidth, b.clientWidth]; })()"
+    )
+    assert bar[0] <= bar[1], bar  # every button inside the bar
     page.js("document.querySelector('.ui-blocks-bar-highlight').click()")
     page.until("document.querySelector('[data-key=text]').textContent === '==<u>hello world</u>=='")
     page.js(
@@ -166,4 +170,15 @@ def path_row(page: Any) -> dict[str, Any]:
     )
     page.until("document.querySelector('.ui-blocks-menu .ui-blocks-path')")
     assert page.js("document.querySelector('.ui-blocks-path').textContent") == "Team/Projects/Deep/Folder"
+    cut, gap = page.js("""(() => {
+      const path = document.querySelector('.ui-blocks-path'), title = path.parentElement.querySelector('.ui-menu-text');
+      const width = () => title.getBoundingClientRect().width;
+      title.textContent = 'A page title of a usual size';
+      const row = path.parentElement, edge = row.getBoundingClientRect().right - path.getBoundingClientRect().right;
+      const now = width(), gap = edge - parseFloat(getComputedStyle(row).paddingRight);
+      title.style.flexShrink = 0;
+      return [width() - now, gap];
+    })()""")
+    assert cut == 0, cut  # a fraction of a pixel is enough for an ellipsis: the path takes only what the title leaves
+    assert abs(gap) < 1, gap  # and stays at the right edge (the enter zoom takes a fraction)
     return {}

@@ -28,6 +28,8 @@ from ardor import (
     Item,
     KeyCapture,
     MenuItem,
+    MenuSeparator,
+    MenuSub,
     NavAction,
     NavItem,
     Number,
@@ -310,6 +312,58 @@ def item_flush(page: Page) -> dict[str, Any]:
     return {}
 
 
+def long_menu_view(s: Rail):
+    rows = [MenuItem(f"Row {i}", Rail.read) for i in range(60)]
+    wide = "Export the whole quarterly report as a spreadsheet file"
+    top = [MenuSub("More", rows), MenuItem(wide, Rail.read, shortcut="ctrl+e"), MenuSeparator()]
+    yield DropdownMenu("Open", items=[*top, *rows], key="menu")
+    yield Text(s.done, key="done")
+
+
+# The open panel at `index` stays in the window; its last item is reached by scrolling it, not cut by it.
+PANEL = """(() => {
+  const panel = document.querySelectorAll('.ui-menu:popover-open')[%d];
+  const box = panel.getBoundingClientRect(), item = [...panel.querySelectorAll(':scope > .ui-menu-item')].at(-1);
+  const heights = [...panel.querySelectorAll(':scope > .ui-menu-item')].map((e) => e.offsetHeight);
+  panel.scrollTop = 1e6;
+  const at = item.getBoundingClientRect();
+  const hit = document.elementFromPoint(at.left + at.width / 2, at.top + at.height / 2);
+  const result = {top: box.top, bottom: box.bottom, window: innerHeight, scrolls: panel.scrollTop > 0,
+                  hit: item.contains(hit), low: Math.min(...heights), text: item.textContent};
+  panel.scrollTop = 0;
+  return result;
+})()"""
+
+
+def long_menu(page: Page) -> dict[str, Any]:
+    """A menu and a submenu longer than the window stay inside it and scroll to their last item."""
+    page.until("document.querySelector('[data-key=menu] button')")
+    page.js("document.querySelector('[data-key=menu] button').click(); true")
+    page.until("document.querySelector('.ui-menu:popover-open')", timeout=3)
+    page.js("document.querySelector('.ui-menu:popover-open .ui-menu-item').click(); true")
+    page.until("document.querySelectorAll('.ui-menu:popover-open').length === 2", timeout=3)
+    time.sleep(0.4)  # the enter zoom changes the measures
+    ends = page.js("""(() => {
+      const panel = document.querySelector('.ui-menu:popover-open');
+      const text = panel.querySelectorAll(':scope > * > .ui-menu-text')[1];
+      const right = (el) => el.getBoundingClientRect().right;
+      return [right(panel.querySelector('.ui-menu-shortcut')), right(panel), text.scrollWidth > text.clientWidth,
+              panel.scrollWidth - panel.clientWidth];
+    })()""")
+    assert ends[0] <= ends[1], ends  # a long label is cut, its shortcut is not
+    assert ends[2], ends
+    assert ends[3] == 0, ends
+    for index in (1, 0):
+        panel = page.js(PANEL % index)
+        assert panel["top"] >= 0, panel
+        assert panel["bottom"] <= panel["window"], panel
+        assert panel["scrolls"], panel
+        assert panel["hit"], panel
+        assert panel["low"] >= 24, panel  # the items keep their height
+        assert panel["text"] == "Row 59", panel
+    return {}
+
+
 APPS: dict[str, Callable[[], App[Any]]] = {
     "event-calendar": lambda: _showcase("event-calendar"),
     "rail": lambda: App(Rail(), rail_view),
@@ -317,6 +371,7 @@ APPS: dict[str, Callable[[], App[Any]]] = {
     "level": lambda: App(Level(), level_view),
     "caps": lambda: App(Caps(), caps_view, keys={"ctrl+k": Caps.hit}),
     "flush": lambda: App(Rail(), flush_view),
+    "long-menu": lambda: App(Rail(), long_menu_view),
     "cells": lambda: App(Cells(), grid_view),
     **{slug: (lambda slug=slug: _showcase(slug)) for slug in KINDS},
 }
@@ -330,6 +385,7 @@ SCENARIOS: dict[str, tuple[str, Callable[[Page], dict[str, Any]]]] = {
     "key-capture": ("caps", key_capture),
     "grid-text-color": ("cells", grid_text_color),
     "item-flush": ("flush", item_flush),
+    "long-menu": ("long-menu", long_menu),
     **{f"select-{slug}": (slug, lambda page, slug=slug: select_kinds(page, slug)) for slug in KINDS},
 }
 
