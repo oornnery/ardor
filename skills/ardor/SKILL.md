@@ -66,31 +66,31 @@ if __name__ == "__main__":
 
 ## Picking a component
 
-| Need                          | Use                                                                                            |
-| ----------------------------- | ---------------------------------------------------------------------------------------------- |
-| Frame of the app              | `AppShell` + `SidebarInset`, `Menubar`, `Sidebar(menu=)`, `Header`, `StatusBar`, `TitleBar`      |
-| Layout                        | `Row`, `Column`, `Grid`, `Page`, `PageHeader`, `Resizable`, `Tabs` |
-| Text and status               | `Text`, `Heading`, `Card`, `Stat`, `Badge`, `Alert`, `Markdown`, `Code`, `Empty`, `Skeleton`    |
-| Fields                        | `Input`, `TextArea`, `Number`, `Select`, `Combobox`, `Switch`, `Checkbox`, `DatePicker`, `Form` |
-| A table of records            | `DataTable` (ready-made: filter, sort, paging), `Table` (virtual), `DataGrid` (editable cells)  |
-| One dataset, several views    | `DataView` + `DataField` + `ViewSpec` (8 view kinds); relations, rollups, formulas (`formula_error`)           |
-| Dates and plans               | `Calendar`, `EventCalendar`, `Gantt`, `Timeline`                                                |
-| Boards and canvases           | `Kanban`, `Whiteboard`, `FlowEditor`, `Graph`                                                   |
-| Code, terminal, QR            | `CodeEditor` (`code_goto`), `Terminal` (`terminal_write`), `QRCode`                             |
-| Push from a thread, streaming | `App.post(handler, value)`, `send(key, name, data)`, `chat_append(key, delta)`                  |
-| Writing                       | `BlockEditor`, `MarkdownEditor`, `Outline`, `Backlinks`, `NoteHeader`, `Properties`             |
-| Documents side by side        | `Workspace` + `WorkspaceTab` + `WorkspaceLayout`                                                |
-| Overlays                      | `Dialog`, `Sheet`, `Drawer`, `Popover`, `DropdownMenu`, `ContextMenu`, `CommandPalette`         |
-| Chat and LLM                  | `Chat`, `ChatMessage`, `ChatInput`, `ChatTool`, `ChatUsage`, `ChatSources`                      |
-| Charts                        | `LineChart`, `AreaChart`, `BarChart`, `PieChart`, `RadialChart`, `Sparkline`                    |
-| A PDF with selection, marks   | `PdfView`, `PdfHighlight`, `pdf_goto`, `pdf_find`                                               |
-| Language, money, dates        | `App(locale=, labels=)`, `Locale`, `format_money`, `format_date`, `set_locale`                  |
-| Kept between runs             | `App(store="name" or Path)`, `app.prefs` (small), `app.data` (16 MiB); theme and locale saved   |
-| App parts in a `BlockEditor`  | `Block(id, "view")` + child with `key=id`; `slash=`/`on_slash=`, `actions=`/`on_action=`        |
-| Record a shortcut             | `KeyCapture(s.key)`, then `set_keys({s.key.value: handler})`                                    |
-| Language server               | `LanguageServer([cmd, ...])`, `CodeEditor(..., **server.hooks(path, text, Doc.problems))`       |
-| Notification and tray icon    | `notify(title, text)`, `App(tray=Tray(...))`                                                    |
-| Something the lib lacks       | `Html` (t-string), `Element`, `JsComponent`, `App(css=, js=)`                                   |
+| Need                          | Use                                                                                                                                                         |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Frame of the app              | `AppShell` + `SidebarInset`, `Menubar`, `Sidebar(menu=)`, `Header`, `StatusBar`, `TitleBar`                                                                 |
+| Layout                        | `Row`, `Column`, `Grid`, `Page`, `PageHeader`, `Resizable`, `Tabs`                                                                                          |
+| Text and status               | `Text`, `Heading`, `Card`, `Stat`, `Badge`, `Alert`, `Markdown`, `Code`, `Empty`, `Skeleton`                                                                |
+| Fields                        | `Input`, `TextArea`, `Number`, `Select`, `Combobox`, `Switch`, `Checkbox`, `DatePicker`, `Form`                                                             |
+| A table of records            | `DataTable` (ready-made: filter, sort, paging), `Table` (virtual), `DataGrid` (editable cells)                                                              |
+| One dataset, several views    | `DataView` + `DataField` + `ViewSpec` (8 view kinds); relations, rollups, formulas (`formula_error`)                                                        |
+| Dates and plans               | `Calendar`, `EventCalendar`, `Gantt`, `Timeline`                                                                                                            |
+| Boards and canvases           | `Kanban`, `Whiteboard`, `FlowEditor`, `Graph`                                                                                                               |
+| Code, terminal, QR            | `CodeEditor` (`code_goto`), `Terminal` (`terminal_write`), `QRCode`                                                                                         |
+| Push from a thread, streaming | `App.post(handler, value)`, `send(key, name, data)`, `chat_append(key, delta)`                                                                              |
+| Writing                       | `BlockEditor`, `MarkdownEditor`, `Outline`, `Backlinks`, `NoteHeader`, `Properties`                                                                         |
+| Documents side by side        | `Workspace` + `WorkspaceTab` + `WorkspaceLayout`                                                                                                            |
+| Overlays                      | `Dialog`, `Sheet`, `Drawer`, `Popover`, `DropdownMenu`, `ContextMenu`, `CommandPalette`                                                                     |
+| Chat and LLM                  | `Chat`, `ChatMessage`, `ChatInput`, `ChatTool`, `ChatUsage`, `ChatSources`                                                                                  |
+| Charts                        | `LineChart`, `AreaChart`, `BarChart`, `PieChart`, `RadialChart`, `Sparkline`                                                                                |
+| A PDF with selection, marks   | `PdfView`, `PdfHighlight`, `pdf_goto`, `pdf_find`                                                                                                           |
+| Language, money, dates        | `App(locale=, labels=)`, `Locale`, `format_money`, `format_date`, `set_locale`                                                                              |
+| Kept between runs             | `App(store="name" or Path)`, `app.prefs` (small), `app.data` (16 MiB); theme and locale saved                                                               |
+| App parts in a `BlockEditor`  | `Block(id, "view")` + child with `key=id`; `slash=`/`on_slash=`, `actions=`/`on_action=`                                                                    |
+| Record a shortcut             | `KeyCapture(s.key)`, then `set_keys({s.key.value: handler})`                                                                                                |
+| Language servers              | `LanguageServers()` runs the installed ones: `CodeEditor(..., **servers.hooks(path, text, Doc.problems))`; `LanguageServer([cmd, ...])` for one of your own |
+| Notification and tray icon    | `notify(title, text)`, `App(tray=Tray(...))`                                                                                                                |
+| Something the lib lacks       | `Html` (t-string), `Element`, `JsComponent`, `App(css=, js=)`                                                                                               |
 
 A component the lib has beats one built from `Html`. The full list with one
 line each is the Components table in the lib's README.
