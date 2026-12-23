@@ -2,6 +2,13 @@
 
 Versions are tagged in git. Up to 0.0.4 the package was called `leve` (a provisional name).
 
+## 0.0.47 (2026-12-23)
+
+Fixed:
+
+- `AppShell`: with a dock or an inspector after the panel, the menu bar, title bar and status bar reach the edge of
+  the window. Without a `Sidebar`, that column stays after the panel.
+
 ## 0.0.46 (2026-12-23)
 
 New:

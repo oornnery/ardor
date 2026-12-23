@@ -61,6 +61,20 @@ def frame(page: Any) -> dict[str, Any]:
     page.until(f"{BRAND}.getAttribute('aria-expanded') === 'false'")
     page.js("document.querySelector('.ui-shell .ui-header [data-key=back]').click()")
     page.until("document.querySelector('.ui-page h1, .ui-page h2').textContent === 'ardor'")
+    # two columns after the panel, with the sidebar and without it: the bars still span the window
+    page.js("for (const w of [90, 60]) { const d = document.createElement('div'); d.className = 'probe';"
+            "d.style.width = w + 'px'; document.querySelector('.ui-shell').append(d); }; 1")  # fmt: skip
+    for hide in ("", "document.querySelector('.ui-shell > .ui-sidebar').remove();"):
+        panel, first, second, bar, shell_right = page.js(
+            f"(() => {{ {hide} const x = (e) => {{ const r = e.getBoundingClientRect(); return [r.left, r.right]; }};"
+            "const shell = document.querySelector('.ui-shell'), extra = shell.querySelectorAll(':scope > .probe');"
+            "return [x(shell.querySelector(':scope > .ui-inset')), x(extra[0]), x(extra[1]),"
+            "x(shell.querySelector(':scope > .ui-statusbar')), x(shell)[1]]; })()"
+        )
+        assert panel[1] <= first[0] + 1, (panel, first)
+        assert first[1] <= second[0] + 1, (first, second)
+        assert abs(bar[1] - second[1]) <= 1, (bar, second)
+        assert shell_right - bar[1] <= 9, (bar, shell_right)
     return {"panel": inset}
 
 
