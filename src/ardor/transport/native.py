@@ -65,29 +65,31 @@ def bridge(session: Session, window: str = MAIN) -> tuple[FunctionType, ...]:
     return ready, event, rows
 
 
-# Messages reach the page from their own thread: `run_js` waits for the GUI thread, and the GUI thread waits for
-# the session's worker while the window closes (`on_close`). Sent from the worker, the two would wait forever.
-_outbox: queue.SimpleQueue[tuple[webview.Window, str]] = queue.SimpleQueue()
+# What the session asks of a window (messages, `window()` actions, closing) runs in a thread of its own, in order:
+# pywebview's calls wait for the GUI thread, and the GUI thread waits for the session's worker while the window
+# closes (`on_close`). Called from the worker, the two would wait forever.
+_outbox: queue.SimpleQueue[tuple[webview.Window, Callable[[], object]]] = queue.SimpleQueue()
 
 
 def _deliver() -> None:
     while True:
-        win, script = _outbox.get()
+        win, call = _outbox.get()
         try:
-            win.run_js(script)
-        except Exception:  # a window that closed meanwhile; the next message must still go
-            log.debug("message to a closed window dropped", exc_info=True)
+            call()
+        except Exception:  # the next call must still go; one to a window that closed meanwhile is no error
+            level = logging.DEBUG if win.events.closed.is_set() else logging.ERROR
+            log.log(level, "a call to the window failed", exc_info=True)
 
 
 _sender = threading.Thread(target=_deliver, name="ardor-outbox", daemon=True)
 _sender_lock = threading.Lock()
 
 
-def _post(win: webview.Window, script: str) -> None:
+def _post(win: webview.Window, call: Callable[[], object]) -> None:
     with _sender_lock:
         if not _sender.is_alive():
             _sender.start()
-    _outbox.put((win, script))
+    _outbox.put((win, call))
 
 
 log = logging.getLogger("ardor")
@@ -120,12 +122,13 @@ class NativeTransport:
         if self.win is not None:
             # run_js, not evaluate_js: pywebview 6.2's evaluate_js keeps one item in `window._callbacks` per call
             # and never deletes it (~0.3 KB per message); the result does not matter here
-            _post(self.win, f"window.UI && window.UI.receive({json.dumps(message)})")
+            _post(self.win, partial(self.win.run_js, f"window.UI && window.UI.receive({json.dumps(message)})"))
 
     def window(self, action: str, arg: Any) -> None:
-        w = self.win
-        if w is None:
-            return
+        if self.win is not None:
+            _post(self.win, partial(self._act, self.win, action, arg))
+
+    def _act(self, w: webview.Window, action: str, arg: Any) -> None:
         match action:
             case "set_title":
                 w.set_title(str(arg))
@@ -239,7 +242,7 @@ class NativeTransport:
 
     def close(self) -> None:
         if self.win is not None:
-            self.win.destroy()
+            _post(self.win, self.win.destroy)
 
 
 def _open_path(path: Path, *, reveal: bool) -> None:
@@ -585,14 +588,16 @@ def _grab_winforms(win: Any, path: Path) -> bool:
     tasks: list[Any] = []
 
     def start() -> None:
-        tasks.append(form.webview.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, stream))
+        if stream.CanWrite:  # closed: the wait below gave up
+            web = form.webview.CoreWebView2
+            tasks.append(web.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, stream))
 
     try:
-        form.Invoke(Action(start))
+        form.BeginInvoke(Action(start))  # not Invoke: in `on_close` the window's thread is waiting for this one
         deadline = time.monotonic() + GRAB_TIMEOUT
-        while not tasks[0].IsCompleted and time.monotonic() < deadline:
+        while not (tasks and tasks[0].IsCompleted) and time.monotonic() < deadline:
             time.sleep(0.05)
-        return bool(tasks[0].IsCompleted and not tasks[0].IsFaulted)
+        return bool(tasks and tasks[0].IsCompleted and not tasks[0].IsFaulted)
     finally:
         stream.Close()
 

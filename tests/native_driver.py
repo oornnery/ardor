@@ -23,6 +23,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from native_close import close_app, close_hides, close_quit
 from native_code_editor import code_editor, code_editor_app, code_toml, code_toml_app
 from native_code_options import code_options, code_options_app
 from native_desktop import desktop, desktop_app
@@ -206,6 +207,7 @@ def showcase_app() -> App[Any]:
 
 
 LOCAL_APPS: dict[str, Callable[[], App[Any]]] = {
+    "close": close_app,
     "showcase": showcase_app,
     "typing": lambda: App(Typing(), typing_view),
     "rotor": lambda: App(Rotor(), rotor_view),
@@ -693,6 +695,8 @@ SCENARIOS: dict[str, tuple[str, Callable[[Page], dict[str, Any]]]] = {
     "bottom-nav": ("phone", bottom_nav),
     "export-page": ("export", export),
     "popover-follow": ("popover-follow", popover_follow),
+    "close-hides": ("close", close_hides),
+    "close-quit": ("close", close_quit),
     "showcase-stepper": ("showcase", stepper),
     "showcase-table": ("showcase", table_click),
     "showcase-frame": ("showcase", frame),

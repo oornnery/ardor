@@ -135,6 +135,11 @@ def test_export_page_writes_a_png_of_the_window_with_the_page_size_and_not_blank
     run("export-page")
 
 
+@pytest.mark.parametrize("scenario", ["close-hides", "close-quit"])
+def test_on_close_and_quit_app_never_freeze_the_window(scenario):
+    run(scenario)
+
+
 def test_open_popover_follows_its_trigger_when_the_layout_moves_it_and_stops_looping_when_closed():
     run("popover-follow")
 
