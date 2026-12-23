@@ -38,6 +38,7 @@ Fixed:
 - The handlers of a `Table` (sort, filter, columns, pick, check, row actions) and `on_complete` of an `InputOTP` work when
   they belong to a sub-state or are `async`.
 - A row action of a `Table` with `key=` on its `MenuItem` runs.
+- `BlockEditor` takes `None` for `slash`, `actions`, `pages` and `mentions`: no entries of the app.
 - Pages that overflowed sideways in a narrow window: `Kanban`, `Table`, `Tabs`, `ToggleGroup`, `Carousel`, breadcrumbs.
 - `DatePicker(width=)` sets the width of the field, the track of a `Progress` has its light tint back, and the labels of
   a chart no longer shrink so much on a phone.

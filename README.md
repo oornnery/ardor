@@ -395,7 +395,7 @@ Version 0.0.50. On PyPI the package is called `pyardor` (`pip install pyardor`);
 - **Theme**: light, dark and system; own tokens; live `Appearance`; compact mode; Geist.
 - **Escape hatches**: `Html`, `Element`, `JsComponent`, `css=`/`js=` with the user CSS in
   `@layer user`.
-- **Tests**: `Tester` without a window, 2944 tests in the default run and 118 in the native window (headless by default), which also measure fast typing
+- **Tests**: `Tester` without a window, 2945 tests in the default run and 118 in the native window (headless by default), which also measure fast typing
   (30 keys in a row, correct text and cursor, no late echo), memory (2000 clicks: +94 KB in Python,
   stable DOM) and
   latency.

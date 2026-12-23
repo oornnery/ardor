@@ -59,3 +59,8 @@ def test_actions_take_only_menu_items_that_name_themselves_and_need_on_action():
         BlockEditor(DOC, actions=[MenuItem("Go", on_click=Notes.act)], on_action=Notes.act)
     with pytest.raises(ValueError, match="needs on_action"):
         BlockEditor(DOC, actions=[MenuItem("Go")])
+
+
+def test_none_means_no_entries_of_the_app():
+    props = BlockEditor(DOC, slash=None, actions=None, pages=None, mentions=None).props
+    assert [props.get(name) for name in ("slash", "actions", "pages", "mentions")] == [None] * 4
