@@ -64,6 +64,9 @@ class LayoutState(State):
     menu_pick: str = ""
     email: Field = Field()
 
+    def toggle_collapsed(self) -> None:
+        self.collapsed = not self.collapsed
+
     def pick_nav(self, value: str) -> None:
         self.nav = value
 

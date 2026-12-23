@@ -8,6 +8,7 @@ one with the lowest penalty; write the format and version information.
 
 from __future__ import annotations
 
+from functools import lru_cache
 from itertools import groupby, pairwise
 
 from .tables import BLOCKS, ECC_PER_BLOCK, FORMAT_BITS, LEVELS, MAX_VERSION, MIN_VERSION
@@ -306,6 +307,7 @@ def penalty(cells: Grid) -> int:
     return score + abs(dark * 20 - size * size * 10) // (size * size) * PENALTY_BALANCE
 
 
+@lru_cache(maxsize=32)  # a view is built on every event, and the best mask takes tens of ms to find
 def qr_matrix(text: str, *, level: str = "M") -> Matrix:
     """The QR symbol for `text` as rows of booleans (`True` = dark), without quiet zone.
 

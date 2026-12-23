@@ -6,6 +6,7 @@ import inspect
 import types
 import typing
 from collections.abc import Mapping
+from functools import cache
 
 import ardor
 from ardor import Column, Grid, Heading, Text
@@ -44,6 +45,7 @@ def fmt_default(p: inspect.Parameter) -> str:
     return _NO_DEFAULT  # internal value (UNSET...) or object: nothing useful to show
 
 
+@cache
 def _parameters(name: str) -> Mapping[str, inspect.Parameter]:
     try:
         return inspect.signature(getattr(ardor, name), eval_str=True).parameters

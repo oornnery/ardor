@@ -40,6 +40,7 @@ class InputsState(State):
     submitted: str = ""
     bio: Field = Field()
     notes: Field = Field()
+    record_key: str = "ctrl+shift+r"
     qty: int = 1
     price: float = 9.5
     site: Field = Field("ardor.dev")

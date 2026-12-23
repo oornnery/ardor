@@ -2,6 +2,35 @@
 
 Versions are tagged in git. Up to 0.0.4 the package was called `leve` (a provisional name).
 
+## 0.0.46 (2026-12-23)
+
+New:
+
+- `AppShell` and `SidebarInset`: the frame of a desktop app. Menu bar, sidebar and status bar share one background and
+  the content sits in a rounded panel; each child finds its place by what it is.
+- `Sidebar(menu=[MenuItem(...)])` turns the brand at the top into a button that opens a menu.
+- Showcase and the admin example use the new frame. The showcase has back and forward buttons, and one table of
+  commands feeds its menus, palette, shortcuts dialog and keys.
+- Showcase: a page for `KeyCapture`.
+- Skill: `references/app.md` shows how to organise a whole app, from the files to the frame, the commands, the pages
+  and what keeps it fluid.
+
+Changed:
+
+- Page change: the content rises a little as it fades in, and the renderer no longer lays out the old page first.
+- `DataView` keeps its rows between renders when the data and the query are the same, on pages with many views too.
+  `QRCode` keeps the last 32 codes.
+- `SearchButton` is wider (18rem) and shrinks in a narrow header. A vertical `Separator` with a `height` is centred in
+  its row.
+
+Fixed:
+
+- `Terminal`: leaving the page right after it opened no longer raises an error in the renderer.
+
+- `CodeEditor`: `on_complete`, `on_hover` and `on_definition` run with the text on screen. A question asked before
+  `debounce` ended reached the handler with the older text. With one of these hooks, `on_change` can run before
+  `debounce` ends.
+
 ## 0.0.45 (2026-12-22)
 
 New:

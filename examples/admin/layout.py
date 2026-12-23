@@ -3,17 +3,17 @@
 from __future__ import annotations
 
 from ardor import (
+    AppShell,
     Badge,
     Breadcrumb,
     Button,
-    Column,
     Header,
     Outlet,
     Page,
     PageHeader,
-    Row,
     SearchButton,
     Separator,
+    SidebarInset,
     SidebarTrigger,
     Spacer,
     StatusBar,
@@ -33,17 +33,18 @@ from .state import Admin
 def shell(s: Admin):
     page = current_page()
     screen = SCREENS[page]
-    with Column(gap=0, grow=True):
-        with Row(gap=0, grow=True, align="stretch"):
-            yield sidebar(s)
+    with AppShell():
+        yield sidebar(s)
+        with SidebarInset():
+            with Header():
+                yield SidebarTrigger(Admin.collapsed)
+                yield Separator(orientation="vertical", height=4)
+                yield Breadcrumb([("Aurora", "overview"), (screen.title, page)], to=True)
+                yield Spacer()
+                yield SearchButton("Search...")
+                yield Spacer()
+                yield ThemeToggle(Admin.dark)
             with Page(gap=5):
-                with Header():
-                    yield SidebarTrigger(Admin.collapsed)
-                    yield Separator(orientation="vertical", height=4)
-                    yield Breadcrumb([("Aurora", "overview"), (screen.title, page)], to=True)
-                    yield Spacer()
-                    yield SearchButton("Search...")
-                    yield ThemeToggle(Admin.dark)
                 with PageHeader(screen.title, description=screen.description, key=f"head-{page}"):
                     if page == "customers":
                         yield Button("New customer", icon="user-plus", variant="primary", on_click=Admin.open_new)

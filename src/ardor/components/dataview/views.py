@@ -47,6 +47,7 @@ class Ctx:
     on_views: Handler | None = None
     query: Any = None  # the `DataQuery` shown, and `write` takes a new one: the chart view filters through them
     write: Handler | None = None
+    table_rows: Callable[[tuple[str, ...], Callable[[], Any]], Any] = lambda _names, make: make()  # kept by the cache
 
     def text(self, rec: Record, name: str) -> str:
         return self.fields[name].show(rec.values.get(name))
@@ -126,7 +127,10 @@ def ask_delete(handler: Handler) -> Handler:
 def table_view(ctx: Ctx) -> Node:
     shown = table_fields(ctx)
     widths = ctx.spec.width_of
-    rows = [{**{f.name: f.grid_value(r.values.get(f.name)) for f in shown}, "id": r.key} for r in ctx.recs]
+    rows = ctx.table_rows(
+        tuple(f.name for f in shown),
+        lambda: tuple({**{f.name: f.grid_value(r.values.get(f.name)) for f in shown}, "id": r.key} for r in ctx.recs),
+    )
     columns = [f.grid_column([r.values.get(f.name) for r in ctx.recs]) for f in shown]
     columns = [dataclasses.replace(c, width=widths[c.key]) if c.key in widths else c for c in columns]
     grid = DataGrid(

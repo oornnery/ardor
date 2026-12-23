@@ -144,6 +144,10 @@ def test_showcase_table_row_click_patches_only_the_text_that_changed():
     print(f"\ntable click: {result['messages']} message(s), {result['bytes']} bytes")
 
 
+def test_showcase_frame_menu_and_history():
+    run("showcase-frame")
+
+
 @pytest.mark.skipif(sys.platform == "win32", reason="the showcase shell is POSIX only")
 def test_showcase_terminal_runs_a_real_shell():
     run("showcase-shell")

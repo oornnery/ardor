@@ -168,7 +168,12 @@ class DataView(Column):
         write = on_query or set_query
         kept = read(rows, fields, row_key)
         every = kept.records
-        recs = shown(every, by_name, q, week_start=week_start, texts=kept.texts(by_name) if q.search else None)
+        view_key = (q, week_start)
+        recs = kept.last(
+            "shown",
+            view_key,
+            lambda: shown(every, by_name, q, week_start=week_start, texts=kept.texts(by_name) if q.search else None),
+        )
         ctx = Ctx(
             by_name,
             recs,
@@ -184,6 +189,7 @@ class DataView(Column):
             on_views=on_views,
             query=q,
             write=write,
+            table_rows=lambda names, make: kept.last("table", (view_key, names), make),
         )
         parts: list[Node] = []
         if len(views) > 1 and (set_view or on_view):

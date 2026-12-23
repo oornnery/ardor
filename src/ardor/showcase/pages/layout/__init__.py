@@ -2,6 +2,7 @@
 
 from . import (
     accordion,
+    app_shell,
     aspect_ratio,
     breadcrumb,
     carousel,
@@ -32,6 +33,7 @@ from . import (
 
 __all__ = [
     "accordion",
+    "app_shell",
     "aspect_ratio",
     "breadcrumb",
     "carousel",

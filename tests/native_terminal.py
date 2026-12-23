@@ -67,6 +67,22 @@ KEYS_PROBE = """(() => {
 })()"""
 
 
+# a terminal that leaves the page right after it opened and got its size, before the timer xterm.js set in `open`
+LEAVE_EARLY = """(() => {
+  window.__late = [];
+  addEventListener('error', (e) => window.__late.push(e.message));
+  const el = UI.build({ ...document.querySelector('[data-key=t]')._node, id: 'early', k: 'early' });
+  document.body.append(el);
+  UI.load('xterm').then(() => {
+    el._x.term.resize(30, 6);
+    el._spec.removed(el);
+    el.remove();
+    window.__left = true;
+  });
+  return 1;
+})()"""
+
+
 def terminal(page: Any) -> dict[str, Any]:
     """Output reaches xterm with colours and UTF-8; keys, a paste and a resize reach Python; the output comes back after
     the terminal is rebuilt; the shell's keys do not reach the app; Ctrl+F6 and Ctrl+Shift+F6 leave the terminal by
@@ -115,4 +131,8 @@ def terminal(page: Any) -> dict[str, Any]:
     rows = f"[...Array({buf}.length).keys()].map(i => {buf}.getLine(i).translateToString(true))"
     page.until(f"{rows}.includes('END')", timeout=FLOOD_LIMIT_S)
     flood_s = round(time.monotonic() - start, 2)
+    page.js(LEAVE_EARLY)
+    page.until("window.__left")
+    time.sleep(0.5)
+    assert page.js("window.__late") == [], "xterm.js ran on a terminal that was already disposed"
     return {"size": page.js("document.querySelector('[data-key=size]').textContent"), "flood_s": flood_s}

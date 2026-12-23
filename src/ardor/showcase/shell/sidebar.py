@@ -4,19 +4,26 @@ from __future__ import annotations
 
 from importlib.metadata import PackageNotFoundError, version
 
-from ardor import NavItem, Sidebar, SidebarFooter, SidebarGroup, current_page
+from ardor import MenuSeparator, NavItem, Sidebar, SidebarFooter, SidebarGroup, current_page
 
+from ..commands import COMMANDS, item
 from ..registry import DOCS, FIXED, GROUPS, ordered
 from ..state import Showcase
 
 try:
-    VERSION = version("ardor")
+    VERSION = version("pyardor")
 except PackageNotFoundError:  # running from source, not installed
     VERSION = "dev"
 
 
 def sidebar(s: Showcase):
-    with Sidebar(title="ardor", subtitle=f"showcase · v{VERSION}", icon="flame", collapsed=s.collapsed):
+    with Sidebar(
+        title="ardor",
+        subtitle=f"showcase · v{VERSION}",
+        icon="flame",
+        collapsed=s.collapsed,
+        menu=[item("settings"), item("shortcuts"), MenuSeparator(), item("github"), item("about")],
+    ):
         with SidebarGroup("General", key="fixed"):
             slug, (title, icon) = next(iter(FIXED.items()))
             yield NavItem(title, icon=icon, to=slug, key=slug)
@@ -34,5 +41,6 @@ def sidebar(s: Showcase):
                 for d in docs:
                     yield NavItem(d.name, to=d.slug, key=d.slug)
         with SidebarFooter():  # secondary navigation, pinned to the end (as in shadcn)
-            yield NavItem("Shortcuts", icon="keyboard", on_click=Showcase.open_shortcuts, key="shortcuts")
+            shortcuts = COMMANDS["shortcuts"]
+            yield NavItem("Shortcuts", icon=shortcuts.icon, on_click=shortcuts.handler, key="shortcuts")
             yield NavItem(FIXED["settings"][0], icon=FIXED["settings"][1], to="settings", key="settings")

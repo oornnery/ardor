@@ -58,7 +58,7 @@ class CodeDoc(State):
         return f"at {pos.line}:{pos.column}"
 
     def complete(self, pos: CodePosition, prefix: str) -> list[CodeCompletion]:
-        self.asked = prefix
+        self.asked = f"{prefix}|{self.text.split('\n')[pos.line - 1]}"
         words = ("print", "property", "pow")
         return [CodeCompletion(w, detail="builtin", kind="function") for w in words if w.startswith(prefix)]
 
@@ -91,7 +91,6 @@ def code_view(s: CodeDoc):
         on_complete=CodeDoc.complete,
         on_definition=CodeDoc.define,
         height="14rem",
-        debounce=100,
     )
 
 
@@ -219,10 +218,10 @@ def code_editor(page: Any) -> dict[str, Any]:
         "'mousemove', {clientX: c.left + 2, clientY: (c.top + c.bottom) / 2, bubbles: true})); })()"
     )
     page.until("document.querySelector('.cm-tooltip-hover .ui-code-hover')?.textContent.startsWith('at 1:')")
-    # completion: typing "pr" asks Python for suggestions
+    # completion: typing "pr" asks Python for suggestions, before the debounce ends; the handler sees the typed text
     page.js(type_js("p", at="doc.length"))
     page.js(type_js("r", at="doc.length"))
-    page.until("document.querySelector('[data-key=asked]').textContent === 'pr'")
+    page.until("document.querySelector('[data-key=asked]').textContent === 'pr|pr'")
     page.until("document.querySelectorAll('.cm-tooltip-autocomplete li').length === 2")
     labels = page.js(
         "[...document.querySelectorAll('.cm-tooltip-autocomplete li .cm-completionLabel')].map(e => e.textContent)"

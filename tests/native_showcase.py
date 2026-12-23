@@ -1,5 +1,5 @@
-"""Native scenarios on showcase pages: the Stepper finishes, a Table row click patches only what changed and the
-Terminal page runs a real shell (see native_driver)."""
+"""Native scenarios on showcase pages: the frame and its menus, the Stepper finishes, a Table row click
+patches only what changed and the Terminal page runs a real shell (see native_driver)."""
 
 from __future__ import annotations
 
@@ -33,6 +33,35 @@ def stepper(page: Any) -> dict[str, Any]:
     page.click_text("button", "Start over")
     page.until(f"{STEPS}[0].classList.contains('current')")
     return {"steps": page.js(f"{STEPS}.length")}
+
+
+RECT = "document.querySelector('{}').getBoundingClientRect()"
+BRAND = "document.querySelector('.ui-shell > .ui-sidebar .ui-sidebar-brand')"
+
+
+def frame(page: Any) -> dict[str, Any]:
+    """The menu bar spans the top, the panel sits under it beside the sidebar, the brand opens its menu and the back
+    button goes to the page before."""
+    menubar, side, inset, status = (
+        page.js(
+            f"(() => {{ const r = {RECT.format(f'.ui-shell > {css}')}; return [r.left, r.top, r.right, r.bottom]; }})()"
+        )
+        for css in (".ui-menubar", ".ui-sidebar", ".ui-inset", ".ui-statusbar")
+    )
+    assert menubar[1] < 8, menubar
+    assert menubar[3] <= min(side[1], inset[1]) + 1, (menubar, side, inset)
+    assert side[2] <= inset[0] + 1, (side, inset)
+    assert inset[3] <= status[1] + 1, (inset, status)
+    assert page.js("document.documentElement.scrollHeight <= innerHeight"), "the frame is taller than the window"
+    page.js(f"{BRAND}.click()")
+    page.until(f"{BRAND}.getAttribute('aria-expanded') === 'true'")
+    page.js("[...document.querySelectorAll('.ui-sidebar .ui-menu:popover-open .ui-menu-item')]"
+            ".find(e => e.textContent.includes('Settings')).click(); 1")  # fmt: skip
+    page.until("document.querySelector('.ui-page h1, .ui-page h2').textContent === 'Settings'")
+    page.until(f"{BRAND}.getAttribute('aria-expanded') === 'false'")
+    page.js("document.querySelector('.ui-shell .ui-header [data-key=back]').click()")
+    page.until("document.querySelector('.ui-page h1, .ui-page h2').textContent === 'ardor'")
+    return {"panel": inset}
 
 
 def table_click(page: Any) -> dict[str, Any]:

@@ -128,6 +128,7 @@ from .components.groups import (
 )
 from .components.layout import (
     Accordion,
+    AppShell,
     AspectRatio,
     Breadcrumb,
     Carousel,
@@ -151,6 +152,7 @@ from .components.layout import (
     Sidebar,
     SidebarFooter,
     SidebarGroup,
+    SidebarInset,
     SidebarTrigger,
     Spacer,
     Span,
@@ -287,6 +289,7 @@ __all__ = [
     "Alert",
     "AlertTone",
     "App",
+    "AppShell",
     "Appearance",
     "AreaChart",
     "AspectRatio",
@@ -466,6 +469,7 @@ __all__ = [
     "Sidebar",
     "SidebarFooter",
     "SidebarGroup",
+    "SidebarInset",
     "SidebarTrigger",
     "Skeleton",
     "Slider",

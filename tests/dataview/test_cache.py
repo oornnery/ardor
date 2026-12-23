@@ -6,6 +6,7 @@ import pytest
 
 from ardor import DataField, DataQuery, DataView, State
 from ardor.components.dataview import cache
+from ardor.components.grid import WINDOW_ROWS
 from ardor.tree import build, iter_nodes
 
 FIELDS = (DataField("title"), DataField("hours", type="number"), DataField("cost", type="formula", formula="hours * 2"))
@@ -83,12 +84,42 @@ def test_a_list_is_read_again_because_it_may_change_in_place(reads: list[Any]) -
     assert len(reads) == 2
 
 
-def test_cache_keeps_a_few_entries_only(reads: list[Any]) -> None:
-    for n in range(cache.CACHE_SIZE + 3):
+def test_many_views_on_a_page_all_stay_cached(reads: list[Any]) -> None:
+    pages = [tuple({"id": i, "title": f"T{n}", "hours": 1} for i in range(3)) for n in range(12)]
+    for rows in (*pages, *pages):
+        render(rows)
+    assert len(reads) == len(pages)
+
+
+def test_cache_keeps_a_bounded_number_of_rows(reads: list[Any], monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(cache, "CACHE_ROWS", 10)
+    for n in range(6):
         render(tuple({"id": i, "title": f"T{n}", "hours": 1} for i in range(3)))
-    assert len(cache._cache) == cache.CACHE_SIZE
+    assert sum(len(c.records) for c in cache._cache.values()) == 9
+    render(tuple({"id": i, "title": "Big", "hours": 1} for i in range(20)))  # over the limit alone: still kept
+    assert [len(c.records) for c in cache._cache.values()] == [20]
+
+
+def test_the_table_rows_are_drawn_again_only_when_the_query_changes() -> None:
+    many = tuple({"id": i, "title": f"T{i}", "hours": i % 7} for i in range(WINDOW_ROWS + 1))
+
+    def grid(query: DataQuery | None = None) -> Any:
+        return next(n for n in iter_nodes(render(many, query)) if n.kind == "datagrid")
+
+    first = grid().data
+    assert first is not None
+    assert grid().data is first
+    assert grid(DataQuery(search="T59")).ids == [n for n in range(len(many)) if str(n).startswith("59")]
+    assert len(grid().ids) == len(many)
 
 
 def table_rows(view: DataView) -> dict[Any, dict[str, Any]]:
     grid = next(n for n in iter_nodes(view) if n.kind == "datagrid")
     return {r["id"]: r["v"] for r in grid.props["rows"]}
+
+
+def test_a_formula_made_in_the_view_does_not_grow_the_cache_forever(reads: list[Any]) -> None:
+    for _ in range(cache.CACHE_TABLES + 10):
+        render((), fields=(DataField("title"), DataField("cost", type="formula", formula=lambda r: 1)))
+    assert len(reads) == cache.CACHE_TABLES + 10
+    assert len(cache._cache) <= cache.CACHE_TABLES

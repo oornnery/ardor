@@ -20,7 +20,7 @@ from ..tree import UNSET, Node, bind
 from ._validate import _clean_choice, _clean_number
 from .groups import _css_length
 from .markdown import inline_html
-from .overlay import _bind_items, _menu_data
+from .overlay import MenuEntry, _bind_items, _menu_data
 
 type Handler = Callable[..., Any]
 
@@ -134,6 +134,33 @@ class Page(Node):
         super().__init__(*children, pad=pad, route=route, **props)
 
 
+class AppShell(Node):
+    """The frame of a desktop app: the menu bar on top, the sidebar and the status bar drawn on one background, and
+    the content in a rounded panel inside it (the shadcn `variant="inset"` sidebar).
+
+        with AppShell():
+            yield Menubar(...)                 # optional, like the bars below
+            with Sidebar(title="Orders", icon="box", collapsed=s.collapsed):
+                yield NavItem("Home", icon="house", to="home")
+            with SidebarInset():
+                with Header():
+                    yield SidebarTrigger(S.collapsed)
+                with Page():
+                    yield Outlet()
+            yield StatusBar(...)
+
+    Each child finds its place by what it is, whatever the order: `TitleBar`, `Menubar`, `Sidebar`, `SidebarInset`,
+    `StatusBar`. Anything else (a dock, an inspector) is a column after the panel."""
+
+    kind = "app-shell"
+
+
+class SidebarInset(Node):
+    """The rounded panel of an `AppShell`: put the `Header` and the `Page` in it."""
+
+    kind = "sidebar-inset"
+
+
 class Sidebar(Node):
     """Collapsible sidebar (`collapsed=`), like the shadcn `collapsible="icon"`.
 
@@ -141,7 +168,8 @@ class Sidebar(Node):
     Collapsed, it shows only the `icon=` (the logo) at the top and the items become icons with a tooltip.
     `icon=` puts the logo in a square of the primary color and `subtitle=` a line below the title (the version, the
     plan). Group the items with `SidebarGroup("Platform", ...)`; `SidebarFooter(...)` pins the secondary navigation
-    (Settings, Help) or a status card at the bottom.
+    (Settings, Help) or a status card at the bottom. `menu=[MenuItem(...), ...]` turns the brand at the top into a
+    button that opens those items (switch workspace, settings, about), as in the shadcn team switcher.
     """
 
     kind = "sidebar"
@@ -153,6 +181,7 @@ class Sidebar(Node):
         subtitle: str | None = None,
         icon: str | None = None,
         collapsed: bool = False,
+        menu: Sequence[MenuEntry] = (),
         **props: Any,
     ) -> None:
         super().__init__(
@@ -161,8 +190,11 @@ class Sidebar(Node):
             subtitle=subtitle,
             icon=icon_svg(icon) if icon else None,
             collapsed=bool(collapsed),
+            menu=_menu_data(menu) or None,
+            more_icon=icon_svg("chevrons-up-down") if menu else None,
             **props,
         )
+        _bind_items(self, menu)
 
 
 class SidebarTrigger(Node):

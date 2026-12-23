@@ -83,6 +83,7 @@ GROUPS: dict[str, Group] = {
                 "Spacer",
                 "Page",
                 "PageHeader",
+                "AppShell",
                 "Sidebar",
                 "SidebarTrigger",
                 "NavItem",
@@ -281,7 +282,7 @@ GROUPS: dict[str, Group] = {
 
 # Parts that live on another component's page (the parent page shows them all).
 COVERED: dict[str, str] = {
-    "Span": "Grid", "CardAction": "Card", "CardFooter": "Card", "SidebarGroup": "Sidebar",
+    "Span": "Grid", "CardAction": "Card", "CardFooter": "Card", "SidebarGroup": "Sidebar", "SidebarInset": "AppShell",
     "SidebarFooter": "Sidebar", "InputGroupAddon": "InputGroup", "ItemGroup": "Item",
     "MenuItem": "DropdownMenu", "MenuLabel": "DropdownMenu", "MenuSeparator": "DropdownMenu",
     "MenuSub": "DropdownMenu", "MenuCheck": "DropdownMenu", "MenuRadio": "DropdownMenu",

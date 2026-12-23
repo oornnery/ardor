@@ -7,10 +7,10 @@ showcase/
   __main__.py        entry point only
   app.py             build_app(): state, shell, pages, windows and shortcuts
   state.py           root State: the frame, plus one sub-state per group
-  bindings.py        the app shortcuts (feeds App(keys=...) and the shortcuts dialog)
+  commands.py        COMMANDS: one table for the menubar, brand menu, palette, shortcuts dialog and App(keys=...)
   registry.py        GROUPS, COVERED, @docs: the list of what exists and what is left to write
   components/        the showcase's own reusable pieces: demo, page, props table, intro, prose, theme handlers
-  shell/             the app frame: sidebar, header, themes and shortcuts panels, status bar
+  shell/             the app frame: AppShell with menubar, sidebar, header and status bar; the floating panels
   data/              sample data with no UI, shared by pages: media, repeatable random numbers
   pages/
     home.py, settings.py      the fixed pages

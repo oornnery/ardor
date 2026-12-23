@@ -327,6 +327,8 @@ class CodeEditor(Node):
     - `on_definition(state, CodePosition) -> CodeLocation | None`: Ctrl/Cmd+click or F12; the caret goes to the
       place returned (this document only). To open another file, navigate in the handler and return `None`.
 
+    A pending change goes to Python before the question, without waiting for `debounce`, so a hook reads the text
+    its position is about.
     A hook runs in the app's handler queue and its answer goes back through `send`; the page waits 1.5 seconds
     and then gives up on a slow one, so typing never waits, and an answer that arrives late is dropped. A hook
     must be a plain function (not async) and must not raise: an error is reported like any handler error. A bound
