@@ -29,36 +29,47 @@ BASE_USED = 4_200
 WINDOW = 200_000
 
 
+def _status(turn: Turn, a: AssistantState) -> str | bool:
+    if turn.phase != "run":
+        return False
+    return "Searching the web…" if "search" in a.tools else "Reading 3 files…"
+
+
+def _tool_call(turn: Turn, a: AssistantState):
+    waiting = turn.phase == "approve"
+    return ChatTool(
+        "web_search" if "search" in a.tools else "read_files",
+        status="waiting" if waiting else "running" if turn.phase == "run" else "done",
+        input={"query": "ardor chat features", "max_results": 3},
+        output={"results": len(SOURCES)} if turn.phase in ("write", "done") and turn.allowed else None,
+        on_approve=AssistantState.allow if waiting else None,
+        on_deny=AssistantState.deny if waiting else None,
+    )
+
+
 def _message(i: int, turn: Turn, last: bool, a: AssistantState):
     text = turn.texts[turn.shown - 1]
     done = turn.phase == "done"
-    status = ("Searching the web…" if "search" in a.tools else "Reading 3 files…") if turn.phase == "run" else False
+    latest = last and done
+    versioned = latest and len(turn.texts) > 1
     with ChatMessage(
         text,
         name=BOT,
         avatar=True,
-        pending=status,
+        pending=_status(turn, a),
         streaming=turn.phase == "write",
         meta=turn.meta if done else (),
-        version=(turn.shown, len(turn.texts)) if last and done and len(turn.texts) > 1 else None,
-        on_version=AssistantState.switch if last and done and len(turn.texts) > 1 else None,
+        version=(turn.shown, len(turn.texts)) if versioned else None,
+        on_version=AssistantState.switch if versioned else None,
         on_copy=bool(text) and done,
-        on_retry=AssistantState.retry if last and done else None,
-        on_feedback=AssistantState.rate if last and done else None,
+        on_retry=AssistantState.retry if latest else None,
+        on_feedback=AssistantState.rate if latest else None,
         feedback=turn.rating,
         key=i,
     ):
         yield ChatThinking(turn.thought, pending=turn.phase == "think", duration=None if turn.phase == "think" else 2)
         if turn.phase != "think":
-            waiting = turn.phase == "approve"
-            yield ChatTool(
-                "web_search" if "search" in a.tools else "read_files",
-                status="waiting" if waiting else "running" if turn.phase == "run" else "done",
-                input={"query": "ardor chat features", "max_results": 3},
-                output={"results": len(SOURCES)} if turn.phase in ("write", "done") and turn.allowed else None,
-                on_approve=AssistantState.allow if waiting else None,
-                on_deny=AssistantState.deny if waiting else None,
-            )
+            yield _tool_call(turn, a)
         if done and turn.allowed:
             yield ChatSources(*SOURCES)
 

@@ -132,6 +132,33 @@ def _check(known: dict[str, Block], blocks: list[Block], sources: Collection[str
     _check_total(out)
 
 
+def _envelope(data: Any) -> tuple[list[Any] | None, list[Any]]:
+    """`order` and `blocks` of a delta, with their shape and size checked."""
+    if not isinstance(data, dict) or set(data) != {"order", "blocks"}:
+        raise ValueError("invalid change")
+    order, raw_blocks = data["order"], data["blocks"]
+    if not isinstance(raw_blocks, list) or len(raw_blocks) > MAX_BLOCKS:
+        raise ValueError("invalid change")
+    if order is not None and (not isinstance(order, list) or len(order) > MAX_BLOCKS):
+        raise ValueError("invalid change")
+    return order, raw_blocks
+
+
+def _new_ids(
+    items: tuple[Block, ...], held: dict[str, Block], sent: dict[str, Block], order: list[Any] | None
+) -> list[str]:
+    """The ids of the new document in order; each block held or sent, and each sent one placed."""
+    if order is None:
+        if unknown := [i for i in sent if i not in held]:
+            raise ValueError(f"block id {unknown[0]!r:.40} is not in the document: send `order` with it")
+        return [b.id for b in items]
+    if not all(isinstance(i, str) for i in order) or len(set(order)) != len(order):
+        raise ValueError("`order` must list each block id once")
+    if unknown := [i for i in order if i not in held and i not in sent] or [i for i in sent if i not in set(order)]:
+        raise ValueError(f"block id {unknown[0]!r:.40} is not in the document or not in `order`")
+    return order
+
+
 def merge(
     items: tuple[Block, ...], data: Any, sources: Collection[str] = (), removed: Removed | None = None
 ) -> tuple[Block, ...]:
@@ -144,24 +171,9 @@ def merge(
         whole = clean_blocks(data)
         _check(known, list(whole), sources, whole)
         return whole
-    if not isinstance(data, dict) or set(data) != {"order", "blocks"}:
-        raise ValueError("invalid change")
-    order, raw_blocks = data["order"], data["blocks"]
-    if not isinstance(raw_blocks, list) or len(raw_blocks) > MAX_BLOCKS:
-        raise ValueError("invalid change")
-    if order is not None and (not isinstance(order, list) or len(order) > MAX_BLOCKS):
-        raise ValueError("invalid change")
+    order, raw_blocks = _envelope(data)
     sent = _delta(held, raw_blocks)
-    if order is None:
-        ids = [b.id for b in items]
-        if unknown := [i for i in sent if i not in held]:
-            raise ValueError(f"block id {unknown[0]!r:.40} is not in the document: send `order` with it")
-    else:
-        if not all(isinstance(i, str) for i in order) or len(set(order)) != len(order):
-            raise ValueError("`order` must list each block id once")
-        ids = order
-        if unknown := [i for i in ids if i not in held and i not in sent] or [i for i in sent if i not in set(ids)]:
-            raise ValueError(f"block id {unknown[0]!r:.40} is not in the document or not in `order`")
+    ids = _new_ids(items, held, sent, order)
     out = tuple(sent[i] if i in sent else held[i] for i in ids)
     check_tree({b.id: b for b in out})
     _check(known, list(sent.values()), sources, out)

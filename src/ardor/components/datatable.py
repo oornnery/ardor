@@ -64,12 +64,18 @@ def _order_key(value: Any) -> tuple[int, Any, str]:
     return (0, 0, str(value).casefold())
 
 
-def _order(rows: tuple[Any, ...], cols: tuple[TableColumn, ...], state: TableState) -> list[int]:
+def _searched(rows: tuple[Any, ...], cols: tuple[TableColumn, ...], query: str) -> list[int]:
+    """Positions of the rows whose searchable columns (none marked = all) contain `query`."""
     order = list(range(len(rows)))
-    if state.query:
-        needle = state.query.casefold()
-        fields = [(i, c) for i, c in enumerate(cols) if c.searchable] or list(enumerate(cols))
-        order = [n for n in order if any(needle in c.text(c.raw(rows[n], i)).casefold() for i, c in fields)]
+    if not query:
+        return order
+    needle = query.casefold()
+    fields = [(i, c) for i, c in enumerate(cols) if c.searchable] or list(enumerate(cols))
+    return [n for n in order if any(needle in c.text(c.raw(rows[n], i)).casefold() for i, c in fields)]
+
+
+def _order(rows: tuple[Any, ...], cols: tuple[TableColumn, ...], state: TableState) -> list[int]:
+    order = _searched(rows, cols, state.query)
     by_name = {col.name: (i, col) for i, col in enumerate(cols)}
     for name, text in state.filters:
         if name in by_name and text:

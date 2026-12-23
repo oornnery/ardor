@@ -98,16 +98,26 @@ class DataField:
             raise ValueError(f"unknown type {self.type!r}; use {', '.join(FIELD_TYPES)}")
         object.__setattr__(self, "options", tuple(self.options))
         if self.type in ("select", "multiselect"):
-            texts = all(isinstance(o, str) and o for o in self.options)
-            if not self.options or not texts or len(set(self.options)) != len(self.options):
-                raise ValueError(f"field {self.name!r} needs unique non-empty text options")
+            self._check_options()
         if self.type == "relation":
             self._set_relation()
         if self.type == "rollup":
-            if bool(self.relation) == bool(self.reverse) or self.fn not in ROLLUPS:
-                raise ValueError(f"rollup {self.name!r}: use one of relation= or reverse=, and fn in {ROLLUPS}")
-            if self.fn != "count" and not self.field:
-                raise ValueError(f"rollup {self.name!r} needs field=")
+            self._check_rollup()
+        self._check_computed()
+
+    def _check_options(self) -> None:
+        texts = all(isinstance(o, str) and o for o in self.options)
+        if not self.options or not texts or len(set(self.options)) != len(self.options):
+            raise ValueError(f"field {self.name!r} needs unique non-empty text options")
+
+    def _check_rollup(self) -> None:
+        if bool(self.relation) == bool(self.reverse) or self.fn not in ROLLUPS:
+            raise ValueError(f"rollup {self.name!r}: use one of relation= or reverse=, and fn in {ROLLUPS}")
+        if self.fn != "count" and not self.field:
+            raise ValueError(f"rollup {self.name!r} needs field=")
+
+    def _check_computed(self) -> None:
+        """The settings only rollups and formulas take; a computed field is read-only."""
         valid = isinstance(self.formula, str) or callable(self.formula)
         if (self.type == "formula") != (self.formula is not None) or (self.formula is not None and not valid):
             raise ValueError(f"field {self.name!r}: a formula field needs formula= (a text or a function), others none")

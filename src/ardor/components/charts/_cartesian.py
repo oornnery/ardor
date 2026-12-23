@@ -297,6 +297,51 @@ def _bar_category(
     return "".join(parts)
 
 
+def _bar_layout(cats: Sequence[str], names: Sequence[str], *, horizontal: bool, aspect: float) -> tuple[_Box, float]:
+    """Plot box and total height; horizontal bars grow with the categories and leave room for their names."""
+    legend = _legend_h(names, _WIDTH)
+    if not horizontal:
+        return _layout(plot=_plot(aspect), legend=legend)
+    margin = min(16 + _CHAR * max((len(c) for c in cats), default=0), 150.0)
+    return _layout(plot=max(120.0, len(cats) * 40.0), left=margin, bottom=12.0, legend=legend)
+
+
+def _category_labels(cats: Sequence[str], centers: Sequence[float], box: _Box, *, horizontal: bool) -> str:
+    if not horizontal:
+        return _x_labels(cats, centers, box.bottom + 18, box.w)
+    return "".join(
+        f'<text class="tick" x="{_fmt(box.left - 10)}" y="{_fmt(c)}" text-anchor="end" '
+        f'dominant-baseline="central">{_escape(name[:24])}</text>'
+        for name, c in zip(cats, centers, strict=True)
+    )
+
+
+def _bar_axis(series: list[tuple[str, list[float | None]]], count: int, *, stacked: bool) -> Any:
+    uppers, _ = _stack(series, count, stacked)
+    return _axis([v for up in uppers for v in up] + [v for _, values in series for v in values if v is not None])
+
+
+def _bar_column(
+    series: Sequence[tuple[str, Sequence[float | None]]],
+    i: int,
+    title: str,
+    box: _Box,
+    start: float,
+    slot: float,
+    *,
+    horizontal: bool,
+    focus: bool,
+) -> str:
+    """Opening of one category's group: its tooltip and the invisible band that catches the pointer."""
+    x, y, w, h = (box.left, start, box.w, slot) if horizontal else (start, box.top, slot, box.h)
+    rows = [(name, v, k) for k, (name, values) in enumerate(series) if (v := _sample(values, i)) is not None]
+    return (
+        f'<g class="col" {_tip(title, rows, focus=focus)}>'
+        f'<rect class="band" x="{_fmt(x)}" y="{_fmt(y)}" '
+        f'width="{_fmt(w)}" height="{_fmt(h)}" rx="4" fill="none" pointer-events="all"/>'
+    )
+
+
 def _bars(
     data: Mapping[str, Sequence[Any]],
     labels: Sequence[Any],
@@ -315,15 +360,10 @@ def _bars(
     count = max((len(values) for _, values in series), default=0)
     cats = [str(labels[i]) if i < len(labels) else "" for i in range(count)]
     names = _legend_names(series) if legend else []
-    margin = min(16 + _CHAR * max((len(c) for c in cats), default=0), 150.0)
-    if horizontal:
-        box, height = _layout(plot=max(120.0, count * 40.0), left=margin, bottom=12.0, legend=_legend_h(names, _WIDTH))
-    else:
-        box, height = _layout(plot=_plot(aspect), legend=_legend_h(names, _WIDTH))
+    box, height = _bar_layout(cats, names, horizontal=horizontal, aspect=aspect)
     if count == 0:
         return _svg(_WIDTH, height, label, "")
-    uppers, _ = _stack(series, count, stacked)
-    axis = _axis([v for up in uppers for v in up] + [v for _, values in series for v in values if v is not None])
+    axis = _bar_axis(series, count, stacked=stacked)
     labelled = y_axis and not horizontal
     if labelled:
         box = box._replace(left=_y_room(axis))
@@ -337,12 +377,8 @@ def _bars(
     parts = [_grid(box, axis, vertical=horizontal), _y_labels(box, axis) if labelled else ""]
     for i, title in enumerate(cats):
         center = origin + slot * (i + 0.5)
-        band = (box.left, origin + slot * i, box.w, slot) if horizontal else (origin + slot * i, box.top, slot, box.h)
-        rows = [(name, v, k) for k, (name, values) in enumerate(series) if (v := _sample(values, i)) is not None]
         parts.append(
-            f'<g class="col" {_tip(title, rows, focus=not pick.on)}>'
-            f'<rect class="band" x="{_fmt(band[0])}" y="{_fmt(band[1])}" '
-            f'width="{_fmt(band[2])}" height="{_fmt(band[3])}" rx="4" fill="none" pointer-events="all"/>'
+            _bar_column(series, i, title, box, origin + slot * i, slot, horizontal=horizontal, focus=not pick.on)
             + _bar_category(
                 i,
                 series,
@@ -359,13 +395,6 @@ def _bars(
             + "</g>"
         )
     centers = [origin + slot * (i + 0.5) for i in range(count)]
-    if horizontal:
-        parts += [
-            f'<text class="tick" x="{_fmt(box.left - 10)}" y="{_fmt(c)}" text-anchor="end" '
-            f'dominant-baseline="central">{_escape(name[:24])}</text>'
-            for name, c in zip(cats, centers, strict=True)
-        ]
-    else:
-        parts.append(_x_labels(cats, centers, box.bottom + 18, box.w))
+    parts.append(_category_labels(cats, centers, box, horizontal=horizontal))
     parts.append(_legend(names, _WIDTH, height, faded) if names else "")
     return _svg(_WIDTH, height, _summary(label, series), "".join(parts), picked=pick.selected is not None)

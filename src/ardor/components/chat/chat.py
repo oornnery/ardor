@@ -145,6 +145,49 @@ def _plain(text: str) -> str:
     return "<p>" + "<br>".join(escape(line) for line in text.splitlines()) + "</p>" if text else ""
 
 
+def _check_message(
+    *,
+    role: str,
+    markdown: bool,
+    on_edit: Handler | None,
+    feedback: str | None,
+    pending: bool | str,
+    streaming: bool,
+    actions_visible: str,
+) -> None:
+    if actions_visible not in ("hover", "always"):
+        raise ValueError(f"ChatMessage: actions_visible must be 'hover' or 'always', got {actions_visible!r}")
+    if role not in _ROLES:
+        raise ValueError(f"ChatMessage: role must be 'user', 'assistant' or 'system', got {role!r}")
+    if not isinstance(markdown, bool):
+        raise ValueError(f"ChatMessage: markdown must be True or False, got {markdown!r}")
+    if on_edit and role != "user":
+        raise ValueError("ChatMessage: on_edit only applies to role='user'")
+    if feedback is not None and feedback not in _FEEDBACK:
+        raise ValueError(f"ChatMessage: feedback must be 'up' or 'down', got {feedback!r}")
+    if not isinstance(pending, (bool, str)):
+        raise ValueError(f"ChatMessage: pending must be True, False or a status text, got {pending!r}")
+    if not isinstance(streaming, bool):
+        raise ValueError(f"ChatMessage: streaming must be True or False, got {streaming!r}")
+
+
+def _action_flags(
+    on_version: Handler | None,
+    on_copy: bool,
+    on_retry: Handler | None,
+    on_edit: Handler | None,
+    on_feedback: Handler | None,
+) -> dict[str, Any]:
+    """Which ready-made actions the page draws."""
+    return {
+        "switch": bool(on_version) or None,
+        "copy": on_copy or None,
+        "retry": bool(on_retry) or None,
+        "edit": bool(on_edit) or None,
+        "rate": bool(on_feedback) or None,
+    }
+
+
 class ChatMessage(Node):
     """A message. `text` is Markdown (code with a copy button); `markdown=False` shows it as plain text
     (escaped, line breaks kept). The user sits on the right, in a bubble;
@@ -191,20 +234,15 @@ class ChatMessage(Node):
         actions_visible: Literal["hover", "always"] = "hover",
         **props: Any,
     ) -> None:
-        if actions_visible not in ("hover", "always"):
-            raise ValueError(f"ChatMessage: actions_visible must be 'hover' or 'always', got {actions_visible!r}")
-        if role not in _ROLES:
-            raise ValueError(f"ChatMessage: role must be 'user', 'assistant' or 'system', got {role!r}")
-        if not isinstance(markdown, bool):
-            raise ValueError(f"ChatMessage: markdown must be True or False, got {markdown!r}")
-        if on_edit and role != "user":
-            raise ValueError("ChatMessage: on_edit only applies to role='user'")
-        if feedback is not None and feedback not in _FEEDBACK:
-            raise ValueError(f"ChatMessage: feedback must be 'up' or 'down', got {feedback!r}")
-        if not isinstance(pending, (bool, str)):
-            raise ValueError(f"ChatMessage: pending must be True, False or a status text, got {pending!r}")
-        if not isinstance(streaming, bool):
-            raise ValueError(f"ChatMessage: streaming must be True or False, got {streaming!r}")
+        _check_message(
+            role=role,
+            markdown=markdown,
+            on_edit=on_edit,
+            feedback=feedback,
+            pending=pending,
+            streaming=streaming,
+            actions_visible=actions_visible,
+        )
         steps = _version(version)
         key = props.get("key")
         if on_version and not steps:
@@ -223,21 +261,27 @@ class ChatMessage(Node):
             meta=_meta(meta) or None,
             attachments=_chips(tuple(attachments), "ChatMessage") or None,
             version=steps,
-            switch=bool(on_version) or None,
-            copy=on_copy or None,
-            retry=bool(on_retry) or None,
-            edit=bool(on_edit) or None,
-            rate=bool(on_feedback) or None,
+            **_action_flags(on_version, on_copy, on_retry, on_edit, on_feedback),
             feedback=feedback,
             actions_visible=actions_visible if actions_visible != "hover" else None,
             **props,
         )
         if key is not None and streaming:  # a rebuilt streaming message asks for the text `chat_append` added
             self.on("ready", lambda state: _stream_replay(key))
+        self._bind_actions(on_retry, on_edit, on_feedback, on_version, steps[1] if steps else 0)
+
+    def _bind_actions(
+        self,
+        on_retry: Handler | None,
+        on_edit: Handler | None,
+        on_feedback: Handler | None,
+        on_version: Handler | None,
+        total: int,
+    ) -> None:
         self.on("retry", on_retry)
         self.on("edit", on_edit, clean=_clean_message)
         self.on("feedback", on_feedback, clean=lambda data: _clean_choice(data, _FEEDBACK))
-        self.on("version", on_version, clean=lambda data: _clean_version(data, steps[1] if steps else 0))
+        self.on("version", on_version, clean=lambda data: _clean_version(data, total))
 
 
 class ChatInput(Node):

@@ -215,43 +215,73 @@ def _file(s: Any, pal: dict[str, str], color: str, text: str) -> str:
     return _card(s, pal, pal["background"], color) + icon + name
 
 
+def _line(s: Any, color: str) -> str:
+    """A line, with its tip when it is an arrow."""
+    d = f'<line x1="{_num(s.x)}" y1="{_num(s.y)}" x2="{_num(s.x + s.w)}" y2="{_num(s.y + s.h)}" {_stroke(color)}/>'
+    return d + (f'<path d="{_arrow_head(s)}" fill="none" {_stroke(color)}/>' if s.type == "arrow" else "")
+
+
+def _pen(s: Any, color: str) -> str:
+    d = " ".join(f"{'L' if i else 'M'}{_num(s.x + px)} {_num(s.y + py)}" for i, (px, py) in enumerate(s.points))
+    return f'<path d="{d}" fill="none" {_stroke(color)}/>' if s.points else ""
+
+
+def _label(s: Any, pal: dict[str, str], text: str) -> str:
+    """The centred text inside a shape."""
+    return _text(s, text, pal["foreground"]) if text else ""
+
+
+def _embed(s: Any, pal: dict[str, str], text: str) -> str:
+    """The component is not drawn: a dashed card with its key."""
+    label = _text(s, field(s, "embed") or text or s.id, pal["muted"])
+    return _card(s, pal, pal["background"], pal["border"], dashed=True) + label
+
+
+def _frame(s: Any, pal: dict[str, str], color: str, text: str) -> str:
+    out = _outline(s, _mix(color, pal["background"], 0.06), _mix(color, pal["background"], 0.55), 1.5)
+    x, y = box(s)[:2]
+    # the board puts the title in a 24 unit strip above the frame, 3 above its bottom
+    at = f'x="{_num(x + 2)}" y="{_num(y - 8)}" fill="{pal["muted"]}" font-weight="500"'
+    title = f"<text {at} {FONT}>{escape(text)}</text>"
+    return out + (title if text else "")
+
+
+def _note(s: Any, pal: dict[str, str], color: str, text: str) -> str:
+    color = pal["warning"] if s.color == "default" else color
+    fill, stroke = _mix(color, pal["background"], 0.28), _mix(color, pal["background"], 0.55)
+    return _outline(s, fill, stroke, 1) + _label(s, pal, text)
+
+
+def _markdown(s: Any, pal: dict[str, str], color: str, text: str) -> str:
+    """A card with the source of the Markdown as plain text."""
+    body = _card(s, pal, pal["background"], color)
+    return body + (_text(s, text, pal["foreground"], centered=False, inset=PAD_X, pad=(PAD_X, PAD_Y)) if text else "")
+
+
 def _shape(s: Any, pal: dict[str, str]) -> str:
     color = pal[s.color] if s.color in pal else pal["default"]
     text = s.text if isinstance(s.text, str) else ""
-    kind = s.type
-    if kind in ("line", "arrow"):
-        d = f'<line x1="{_num(s.x)}" y1="{_num(s.y)}" x2="{_num(s.x + s.w)}" y2="{_num(s.y + s.h)}" {_stroke(color)}/>'
-        return d + (f'<path d="{_arrow_head(s)}" fill="none" {_stroke(color)}/>' if kind == "arrow" else "")
-    if kind == "pen":
-        d = " ".join(f"{'L' if i else 'M'}{_num(s.x + px)} {_num(s.y + py)}" for i, (px, py) in enumerate(s.points))
-        return f'<path d="{d}" fill="none" {_stroke(color)}/>' if s.points else ""
-    if kind == "text":
-        return _text(s, text, pal["foreground"], centered=False, inset=0) if text else ""
-    if kind == "image":
-        return _image(s)
-    if kind == "embed":
-        label = _text(s, field(s, "embed") or text or s.id, pal["muted"])
-        return _card(s, pal, pal["background"], pal["border"], dashed=True) + label
-    if kind == "file":
-        return _file(s, pal, color, text)
-    if kind == "frame":
-        out = _outline(s, _mix(color, pal["background"], 0.06), _mix(color, pal["background"], 0.55), 1.5)
-        x, y = box(s)[:2]
-        # the board puts the title in a 24 unit strip above the frame, 3 above its bottom
-        at = f'x="{_num(x + 2)}" y="{_num(y - 8)}" fill="{pal["muted"]}" font-weight="500"'
-        title = f"<text {at} {FONT}>{escape(text)}</text>"
-        return out + (title if text else "")
-    if kind == "note":
-        color = pal["warning"] if s.color == "default" else color
-        fill, stroke = _mix(color, pal["background"], 0.28), _mix(color, pal["background"], 0.55)
-        return _outline(s, fill, stroke, 1) + (_text(s, text, pal["foreground"]) if text else "")
+    match s.type:
+        case "line" | "arrow":
+            return _line(s, color)
+        case "pen":
+            return _pen(s, color)
+        case "text":
+            return _text(s, text, pal["foreground"], centered=False, inset=0) if text else ""
+        case "image":
+            return _image(s)
+        case "embed":
+            return _embed(s, pal, text)
+        case "file":
+            return _file(s, pal, color, text)
+        case "frame":
+            return _frame(s, pal, color, text)
+        case "note":
+            return _note(s, pal, color, text)
+        case "markdown":
+            return _markdown(s, pal, color, text)
     fill = _mix(color, pal["background"], 0.16) if s.fill else "none"
-    if kind == "markdown":
-        body = _card(s, pal, pal["background"], color)
-        return body + (
-            _text(s, text, pal["foreground"], centered=False, inset=PAD_X, pad=(PAD_X, PAD_Y)) if text else ""
-        )
-    return _outline(s, fill, color) + (_text(s, text, pal["foreground"]) if text else "")
+    return _outline(s, fill, color) + _label(s, pal, text)
 
 
 def shapes_to_svg(shapes: Iterable[Any], *, padding: float = 16, theme: str = "light", background: bool = True) -> str:

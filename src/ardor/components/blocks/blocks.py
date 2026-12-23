@@ -238,6 +238,37 @@ def _sources(sources: Mapping[str, Iterable[Block]] | None, items: tuple[Block, 
     return out
 
 
+def _abilities(
+    on_page_query: Handler | None,
+    on_mention_query: Handler | None,
+    on_open_page: Handler | None,
+    on_create_link: Handler | None,
+    on_open: Handler | None,
+) -> dict[str, bool | None]:
+    """The props that tell the page what the app listens to."""
+    return {
+        "search_pages": bool(on_page_query) or None,
+        "search_mentions": bool(on_mention_query) or None,
+        "opens_pages": bool(on_open_page) or None,
+        "creates_pages": bool(on_create_link) or None,
+        "opens_files": bool(on_open) or None,
+    }
+
+
+def _enabled(entries: tuple[MenuItem, ...]) -> set[int | str]:
+    """The keys (or indexes) of the menu entries the page may pick."""
+    return {_tag(e, n) for n, e in enumerate(entries) if not e.disabled}
+
+
+def _highlighted(items: tuple[Block, ...]) -> dict[str, list[str]]:
+    """The code blocks as the page colours them: the text and its HTML, by id."""
+    return {b.id: [b.text, highlight(b.text, b.language)] for b in items if b.type == "code"}
+
+
+def _sources_json(held: dict[str, tuple[Block, ...]]) -> dict[str, list[dict[str, Any]]] | None:
+    return {k: [block_json(b) for b in v] for k, v in held.items()} or None
+
+
 class BlockEditor(Node):
     """Block-based text editor: each paragraph is a block (heading, list, task, quote, code, callout, divider, toggle,
     table, image or columns).
@@ -327,27 +358,22 @@ class BlockEditor(Node):
         items = clean_blocks(current)
         held = _sources(sources, items)
         links = block_links(items)
-        hl = {b.id: [b.text, highlight(b.text, b.language)] for b in items if b.type == "code"}
         super().__init__(
             *views,
             blocks=[block_json(b) for b in items],
-            hl=hl,
+            hl=_highlighted(items),
             placeholder=pick(placeholder, "blocks.placeholder"),
             readonly=readonly or None,
             pages=_picks(pages, "BlockEditor pages"),
             mentions=_picks(mentions, "BlockEditor mentions"),
-            search_pages=bool(on_page_query) or None,
-            search_mentions=bool(on_mention_query) or None,
-            opens_pages=bool(on_open_page) or None,
-            creates_pages=bool(on_create_link) or None,
-            opens_files=bool(on_open) or None,
+            **_abilities(on_page_query, on_mention_query, on_open_page, on_create_link, on_open),
             root=_root(root, items),
             icons={name: icon_svg(name) for name in FILE_ICONS},
             pdf_icons={name: icon_svg(icon) for name, icon in PDF_ICONS.items()},
             media=media_urls(items) or None,
             max_src=MAX_MEDIA_SRC,
             previews=_previews(previews, links),
-            sources={k: [block_json(b) for b in v] for k, v in held.items()} or None,
+            sources=_sources_json(held),
             max_indent=MAX_INDENT,
             max_blocks=MAX_BLOCKS,
             max_text=MAX_TEXT,
@@ -372,15 +398,26 @@ class BlockEditor(Node):
         self.on("create_link", _created(on_create_link, self.key) if on_create_link else None, clean=_clean_new_page)
         self.on("open", on_open, clean=lambda data: _clean_open(data, items))
         self.on("root", on_root, clean=lambda data: _clean_focus(data, items))
-        keys = {_tag(e, n) for n, e in enumerate(entries) if not e.disabled}
+        keys = _enabled(entries)
         self.on("action", on_action, clean=lambda data: _clean_action(data, items, keys))
-        picks = {_tag(e, n) for n, e in enumerate(commands) if not e.disabled}
         if not readonly:
+            picks = _enabled(commands)
             self.on("slash", on_slash, clean=lambda data: _clean_action(data, items, picks))
-            clean = page_cleaner(items, held.keys(), self._removed)
-            self.on("change", on_change or setter, clean=self._page_holds(clean))
-            self.on("blocks", on_blocks, clean=changes_cleaner(items, held.keys(), self._removed))
-            self.on("source", on_source, clean=source_cleaner(held))
+            self._on_edits(items, held, on_change or setter, on_blocks, on_source)
+
+    def _on_edits(
+        self,
+        items: tuple[Block, ...],
+        held: dict[str, tuple[Block, ...]],
+        on_change: Handler | None,
+        on_blocks: Handler | None,
+        on_source: Handler | None,
+    ) -> None:
+        """The events that change a document: this one or a source."""
+        clean = page_cleaner(items, held.keys(), self._removed)
+        self.on("change", on_change, clean=self._page_holds(clean))
+        self.on("blocks", on_blocks, clean=changes_cleaner(items, held.keys(), self._removed))
+        self.on("source", on_source, clean=source_cleaner(held))
 
     def follow(self, old: Node) -> None:
         if isinstance(old, BlockEditor):
