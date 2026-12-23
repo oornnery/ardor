@@ -18,6 +18,8 @@ Fixed:
 - `Whiteboard`: Enter on a selected shape opens its text. Before, it also replaced the text with a line break.
 - `Whiteboard`: the bars no longer cover each other on a small board. They wrap or scroll, from 320 px wide.
 - `TextArea(auto_grow=True)` also grows and shrinks with a text the app sets.
+- With the animations of the system off, a size takes effect at once. Before, an element without a transition got one of
+  0.01 ms, and a size read right after a change was the old one.
 
 ## 0.0.53 (2026-12-23)
 

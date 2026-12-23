@@ -54,5 +54,8 @@ One entry per work session, newest first. What changed for users of the library 
 - Bug: a move, or a removal taken back, was lost when a document of the app arrived first: page and Python merged by
   different rules → two sides that merge the same change are compared on random cases → `merge-agrees` and
   `app-changes-while-moving`.
+- Bug: with the animations of the system off, `*` got a 0.01 ms transition on every property and a size read at once was
+  the old one; CI on Windows Server saw it → no property without a declared transition moves →
+  `test_a_text_area_grows_at_once_with_the_animations_of_the_system_off`.
 - Bug: a document of the app emptied the undo history → only the steps on what the app changed go →
   `undo-after-app-change`.

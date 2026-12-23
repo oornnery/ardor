@@ -208,5 +208,11 @@ def test_a_text_the_app_sets_makes_the_text_area_grow():
     run("text-area-grows")
 
 
+def test_a_text_area_grows_at_once_with_the_animations_of_the_system_off(monkeypatch: pytest.MonkeyPatch):
+    flags = os.environ.get("QTWEBENGINE_CHROMIUM_FLAGS", "")
+    monkeypatch.setenv("QTWEBENGINE_CHROMIUM_FLAGS", f"{flags} --force-prefers-reduced-motion")
+    run("text-area-grows")
+
+
 def test_a_click_right_after_typing_in_a_debounced_field_runs_with_the_text():
     run("debounce-click")
