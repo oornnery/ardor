@@ -5,6 +5,7 @@ import pytest
 import ardor
 from ardor.showcase import registry
 from ardor.showcase.app import build_app
+from ardor.showcase.commands import COMMANDS, app_keys
 from ardor.showcase.components import fmt_type
 from ardor.testing import Tester
 
@@ -64,6 +65,17 @@ def test_themes_and_shortcuts_are_floating_not_pages():
     assert t.state.themes_open is True
     t.press("ctrl+/")
     assert t.state.shortcuts_open is True
+    t.close()
+
+
+def test_a_command_has_the_same_name_and_key_everywhere():
+    t = Tester(build_app())
+    menubar = next(n for n in _walk(t.tree) if n.kind == "menubar")
+    palette = next(n for n in _walk(t.tree) if n.kind == "command-palette")
+    shown = str(menubar.props) + str(palette.props)
+    for c in COMMANDS.values():
+        assert shown.count(repr(c.title)) >= 1, c.title
+    assert set(app_keys()) >= {"Ctrl+B", "Ctrl+D", "Ctrl+,", "Ctrl+/", "Alt+arrowleft", "Alt+arrowright"}
     t.close()
 
 

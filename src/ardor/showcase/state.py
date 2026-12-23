@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 
-from ardor import Look, State, copy, quit_app, toast
+from ardor import Look, State, copy, navigate, quit_app, toast
 
 from .components import DemoUi, RegionUi, reset_look, set_app_mode
 from .pages.actions.state import ActionsState
@@ -77,6 +77,12 @@ class Showcase(State):
 
     def toggle_sidebar(self) -> None:
         self.collapsed = not self.collapsed
+
+    def go_back(self) -> None:
+        navigate(-1)
+
+    def go_forward(self) -> None:
+        navigate(1)
 
     def toggle_theme(self) -> None:
         set_app_mode(self, "light" if self.look.mode == "dark" else "dark")

@@ -9,7 +9,7 @@ from typing import Any, Literal, cast
 
 from ardor import App, Locale, Look
 
-from .bindings import app_keys
+from .commands import app_keys
 from .components import DemoUi, RegionUi, start_region
 from .data.media import sample_folder
 from .pages.chat.ticker import bind

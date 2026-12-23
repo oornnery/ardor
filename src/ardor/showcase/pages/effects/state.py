@@ -188,13 +188,13 @@ class EffectsState(State):
 
     # ---- set_keys
     def bind_key(self) -> None:
-        from ...bindings import app_keys  # here: the bindings import the pages
+        from ...commands import app_keys  # here: the commands import the pages
 
         set_keys({**app_keys(), "alt+j": EffectsState.ping})
         self.bound = True
 
     def unbind_key(self) -> None:
-        from ...bindings import app_keys  # here: the bindings import the pages
+        from ...commands import app_keys  # here: the commands import the pages
 
         set_keys(app_keys())
         self.bound = False
