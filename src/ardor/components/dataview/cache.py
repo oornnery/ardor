@@ -1,5 +1,6 @@
-"""What a `DataView` keeps between renders: the `Record`s built from the rows and, once a search needs them, the
-text of every record. A filter or a search keystroke sends the same rows again, so rebuilding them would be the cost.
+"""What a `DataView` keeps between renders: the `Record`s built from the rows, the ones the last query left, the table
+rows drawn from them and, once a search needs it, the text of every record. Most renders send the same rows again
+(any event of the app draws the page), so rebuilding them would be the cost.
 
 Rows are cached only when they are a `tuple`, which is what a `State` holds: a list can change in place under the
 same `id`, and a cache keyed on it would serve stale rows, so a list is read again on every render. (A dict inside
@@ -8,7 +9,7 @@ the tuple can still be mutated in place; the lib never does, and the `State` rul
 
 from __future__ import annotations
 
-from collections.abc import Hashable, Sequence
+from collections.abc import Callable, Hashable, Sequence
 from datetime import date
 from typing import Any
 
@@ -16,7 +17,8 @@ from ...l10n.active import current
 from .fields import DataField
 from .records import Record, records
 
-CACHE_SIZE = 4  # entries kept: the oldest goes first, so a DataView that is gone stops holding its rows
+CACHE_ROWS = 50_000  # rows kept over all entries: the oldest entry goes first, so a DataView that is gone lets go
+CACHE_TABLES = 64  # and in at most this many: a formula written as a lambda in the view makes a new entry per render
 
 
 class Cached:
@@ -26,6 +28,15 @@ class Cached:
         self.records = recs
         self.keep = keep  # the rows, so their `id()` is not reused by another object while the entry lives
         self._texts: list[tuple[str, ...]] | None = None
+        self._last: dict[str, tuple[Any, Any]] = {}
+
+    def last[T](self, name: str, key: Any, make: Callable[[], T]) -> T:
+        """`make()`, or what it gave last time under this `name` when the `key` is equal. It must depend only on the
+        records and the key."""
+        kept = self._last.get(name)
+        if kept is None or kept[0] != key:
+            kept = self._last[name] = (key, make())
+        return kept[1]
 
     def texts(self, by_name: dict[str, DataField]) -> list[tuple[str, ...]]:
         if self._texts is None:
@@ -73,7 +84,8 @@ def read(rows: Any, fields: Sequence[DataField], key: str) -> Cached:
     hit = _cache.pop(ident, None)  # popped and put back last: the least recently used goes first
     if hit is None:
         hit = Cached(records(rows, fields, key), (rows, current(), *related))
-        if len(_cache) >= CACHE_SIZE:
+        room = CACHE_ROWS - len(rows)
+        while _cache and (len(_cache) >= CACHE_TABLES or sum(len(c.records) for c in _cache.values()) > room):
             del _cache[next(iter(_cache))]
     _cache[ident] = hit
     return hit
