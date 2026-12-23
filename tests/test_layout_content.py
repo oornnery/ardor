@@ -26,6 +26,7 @@ from ardor.components.content import (
 )
 from ardor.components.layout import (
     Accordion,
+    AppShell,
     AspectRatio,
     Breadcrumb,
     Center,
@@ -37,6 +38,7 @@ from ardor.components.layout import (
     Scroll,
     Separator,
     Sidebar,
+    SidebarInset,
     SidebarTrigger,
     Spacer,
     Stack,
@@ -371,6 +373,20 @@ def test_layout_components_render_and_sidebar_toggle():
     assert t.state.sidebar_collapsed is True
     t.send("trigger", "change", False)
     assert t.state.sidebar_collapsed is False
+
+
+def test_the_sidebar_brand_opens_a_menu():
+    def view(s: Demo):
+        with AppShell(key="shell"):
+            yield Sidebar(title="Menu", menu=[MenuItem("Settings", Demo.go, value="settings")], key="side")
+            yield Sidebar(title="Plain", key="plain")
+            yield SidebarInset(Text("content"), key="panel")
+
+    t = Tester(App(Demo(), view))
+    assert "Settings" in str(t.find("side").props["menu"])
+    assert t.find("plain").props.get("menu") is None
+    t.send("side", "item:0")
+    assert t.state.route == "settings"
 
 
 def test_page_carries_the_current_route_so_the_renderer_scrolls_to_top():

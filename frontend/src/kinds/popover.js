@@ -340,6 +340,25 @@ function menuUpdate(el, prop, value) {
   return true;
 }
 
+/** Wires a button to the menu panel it opens: ARIA, position (`place()` gives the side and align), focus and keys. */
+function menuPanel(panel, trigger, place) {
+  panel.setAttribute("popover", "auto");
+  panel.setAttribute("role", "menu");
+  panel._trigger = trigger;
+  trigger.setAttribute("aria-haspopup", "menu");
+  trigger.setAttribute("aria-expanded", "false");
+  trigger.setAttribute("aria-controls", panel.id);
+  trigger.setAttribute("popovertarget", panel.id);
+  panel.addEventListener("toggle", (ev) => {
+    const isOpen = ev.newState === "open";
+    trigger.setAttribute("aria-expanded", String(isOpen));
+    if (!isOpen) return menuClosed(panel);
+    positionPanel(panel, trigger, place());
+    focusFirstItem(panel);
+  });
+  panel.addEventListener("keydown", (ev) => menuKeydown(panel, ev));
+}
+
 UI.kind("dropdown-menu", {
   leaf: true,
   create(node) {
@@ -353,27 +372,13 @@ UI.kind("dropdown-menu", {
     if (p.trigger_icon) trigger.append(UI.icon(p.trigger_icon, 16));
     if (p.trigger) trigger.append(UI.h("span", "", p.trigger));
     else trigger.setAttribute("aria-label", p.tooltip || UI.t("menu.label"));
-    trigger.setAttribute("aria-haspopup", "menu");
-    trigger.setAttribute("aria-expanded", "false");
     const panel = UI.h("div", "ui-menu");
     panel.id = `ui-menu-${node.id}`;
-    panel.setAttribute("popover", "auto");
-    panel.setAttribute("role", "menu");
-    trigger.setAttribute("aria-controls", panel.id);
-    trigger.setAttribute("popovertarget", panel.id);
+    menuPanel(panel, trigger, () => ({ side: el._node?.p.side, align: el._node?.p.align }));
     el.append(trigger, panel);
     el._trigger = trigger;
-    panel._trigger = trigger;
     el._panel = panel;
     renderMenu(panel, el, node);
-    panel.addEventListener("toggle", (ev) => {
-      const isOpen = ev.newState === "open";
-      trigger.setAttribute("aria-expanded", String(isOpen));
-      if (!isOpen) return menuClosed(panel);
-      positionPanel(panel, trigger, { side: el._node?.p.side, align: el._node?.p.align });
-      focusFirstItem(panel);
-    });
-    panel.addEventListener("keydown", (ev) => menuKeydown(panel, ev));
     return el;
   },
   update(el, prop, value, node) {

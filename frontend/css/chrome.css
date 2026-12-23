@@ -14,7 +14,9 @@
     display: inline-flex;
     align-items: center;
     gap: 0.5rem;
-    width: 14rem;
+    width: 18rem;
+    min-width: 0;
+    flex-shrink: 1000; /* in a tight header the search gives way before the breadcrumb */
     height: 2rem;
     padding: 0 0.375rem 0 0.625rem;
     border: 1px solid var(--input);
@@ -23,6 +25,9 @@
     color: var(--muted-foreground);
     font-size: var(--text-sm);
     cursor: pointer;
+  }
+  .ui-search-button:not([style*="width"]) {
+    min-width: 7rem;
   }
   .ui-search-button:hover {
     background: var(--accent);

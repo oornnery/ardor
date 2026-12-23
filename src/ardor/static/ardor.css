@@ -2889,7 +2889,9 @@
     display: inline-flex;
     align-items: center;
     gap: 0.5rem;
-    width: 14rem;
+    width: 18rem;
+    min-width: 0;
+    flex-shrink: 1000; /* in a tight header the search gives way before the breadcrumb */
     height: 2rem;
     padding: 0 0.375rem 0 0.625rem;
     border: 1px solid var(--input);
@@ -2898,6 +2900,9 @@
     color: var(--muted-foreground);
     font-size: var(--text-sm);
     cursor: pointer;
+  }
+  .ui-search-button:not([style*="width"]) {
+    min-width: 7rem;
   }
   .ui-search-button:hover {
     background: var(--accent);
@@ -7912,7 +7917,6 @@
     min-height: 0;
   }
   .ui-page {
-    animation: ui-fade-in var(--duration-fast) var(--ease-out);
     display: flex;
     flex-direction: column;
     gap: var(--gap, 1rem);
@@ -7920,6 +7924,13 @@
     min-width: 0;
     min-height: 0;
     overflow: auto;
+  }
+  /* a page enters: the content rises a little, the header and the Fab stay still. `:where`: a child's own animation wins */
+  :where(.ui-page[data-turn="a"] > :not(.ui-header, .ui-fab)) {
+    animation: ui-page-in-a var(--duration-fast) var(--ease-out);
+  }
+  :where(.ui-page[data-turn="b"] > :not(.ui-header, .ui-fab)) {
+    animation: ui-page-in-b var(--duration-fast) var(--ease-out);
   }
   .ui-page > * {
     flex-shrink: 0;
@@ -7956,6 +7967,32 @@
     align-items: center;
     gap: 0.5rem;
     min-width: 0;
+  }
+  button.ui-sidebar-brand {
+    width: 100%;
+    margin: -0.25rem;
+    padding: 0.25rem;
+    border: 0;
+    border-radius: var(--radius);
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition: background-color var(--duration-fast);
+  }
+  button.ui-sidebar-brand:is(:hover, [aria-expanded="true"]) {
+    background: var(--sidebar-accent);
+    color: var(--sidebar-accent-foreground);
+  }
+  button.ui-sidebar-brand:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: -2px;
+  }
+  .ui-sidebar-more {
+    display: inline-flex;
+    margin-left: auto;
+    color: var(--muted-foreground);
   }
   .ui-sidebar-logo {
     display: inline-flex;
@@ -8081,7 +8118,7 @@
   .ui-nav-badge {
     margin-left: auto;
   }
-  .ui-sidebar.collapsed :is(.ui-sidebar-names, .ui-nav-label, .ui-nav-badge, .ui-sidebar-group-label),
+  .ui-sidebar.collapsed :is(.ui-sidebar-names, .ui-sidebar-more, .ui-nav-label, .ui-nav-badge, .ui-sidebar-group-label),
   .ui-sidebar.collapsed .ui-sidebar-footer > :not(.ui-nav-item) {
     display: none;
   }
@@ -8090,6 +8127,9 @@
     align-items: center;
     padding: 0.5rem 0 0;
     overflow: visible;
+  }
+  .ui-sidebar.collapsed .ui-sidebar-group + .ui-sidebar-group {
+    margin-top: 0; /* no labels to set apart: one even column of icons */
   }
   .ui-sidebar.collapsed .ui-nav-item {
     position: relative;
@@ -8123,6 +8163,66 @@
     font-weight: 400;
     white-space: nowrap;
     pointer-events: none;
+  }
+
+  /* AppShell: bars and sidebar on one background, the content in a rounded panel. Each child has its place */
+  .ui-shell {
+    display: grid;
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-auto-columns: auto;
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 0;
+    padding: 0.5rem 0.5rem 0.5rem 0;
+    background: var(--sidebar);
+    color: var(--sidebar-foreground);
+  }
+  .ui-shell:has(> :is(.ui-titlebar, .ui-menubar)) {
+    padding-top: 0;
+  }
+  .ui-shell:has(> .ui-statusbar) {
+    padding-bottom: 0;
+  }
+  .ui-shell:not(:has(> .ui-sidebar)) {
+    padding-left: 0.5rem;
+  }
+  .ui-shell > * {
+    grid-row: 3;
+    min-height: 0;
+  }
+  .ui-shell > :is(.ui-titlebar, .ui-menubar, .ui-statusbar) {
+    grid-column: 1 / -1;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+  .ui-shell > .ui-titlebar {
+    grid-row: 1;
+  }
+  .ui-shell > .ui-menubar {
+    grid-row: 2;
+    justify-self: start;
+    padding-left: 0.5rem;
+  }
+  .ui-shell > .ui-statusbar {
+    grid-row: 4;
+  }
+  .ui-shell > .ui-sidebar {
+    grid-column: 1;
+    border-right: 0;
+    background: transparent;
+  }
+  .ui-inset {
+    grid-column: 2;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: calc(var(--radius) + 4px);
+    background: var(--background);
+    color: var(--foreground);
   }
 
   /* Fit */
@@ -8504,6 +8604,19 @@
       transform: translateY(var(--ui-slide, -0.25rem));
     }
   }
+  /* two names for one animation: changing the name restarts it without forcing a layout */
+  @keyframes ui-page-in-a {
+    from {
+      opacity: 0;
+      transform: translateY(0.375rem);
+    }
+  }
+  @keyframes ui-page-in-b {
+    from {
+      opacity: 0;
+      transform: translateY(0.375rem);
+    }
+  }
   @keyframes ui-slide-out {
     to {
       opacity: 0;
@@ -8840,6 +8953,9 @@
     height: auto;
     min-height: 1rem;
   }
+  hr.ui-separator.vertical[style*="height"] {
+    align-self: center; /* stretch only fills a line that sets no height: a given one goes in the middle */
+  }
   .ui-separator.with-label {
     display: flex;
     align-items: center;
@@ -8982,6 +9098,7 @@
   }
   .ui-breadcrumb-item + .ui-breadcrumb-item::before {
     content: "";
+    flex: none;
     width: 0.875rem;
     height: 0.875rem;
     background: currentColor;
@@ -9002,6 +9119,18 @@
   }
   .ui-breadcrumb-current {
     color: var(--foreground);
+  }
+  /* one line in the header: a long page name is cut, never drawn over the rest */
+  .ui-header .ui-breadcrumb-list {
+    flex-wrap: nowrap;
+    white-space: nowrap;
+  }
+  .ui-header .ui-breadcrumb-item:last-child {
+    min-width: 0;
+  }
+  .ui-header .ui-breadcrumb-current {
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .ui-breadcrumb-menu {
     display: inline-flex;

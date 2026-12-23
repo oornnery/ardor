@@ -252,6 +252,12 @@ function termStart(el) {
   termFlush(el);
 }
 
+/** Disposes once the writes, the timer and the frame xterm.js has pending ran: it does not cancel them, and each one
+ *  throws ("reading 'dimensions'") on a disposed terminal. */
+function termDispose(term) {
+  term.write("", () => requestAnimationFrame(() => setTimeout(() => term.dispose())));
+}
+
 const termSetTheme = UI.setTheme;
 UI.setTheme = (mode) => {
   termSetTheme(mode);
@@ -287,7 +293,7 @@ UI.kind("terminal", {
     clearTimeout(el._timer);
     clearTimeout(el._fitTimer);
     el._watch?.disconnect();
-    el._x?.term.dispose();
+    if (el._x) termDispose(el._x.term);
     el._x = null;
     if (terminals.get(el._node.k) === el) terminals.delete(el._node.k);
   },

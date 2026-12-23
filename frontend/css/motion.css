@@ -19,6 +19,19 @@
       transform: translateY(var(--ui-slide, -0.25rem));
     }
   }
+  /* two names for one animation: changing the name restarts it without forcing a layout */
+  @keyframes ui-page-in-a {
+    from {
+      opacity: 0;
+      transform: translateY(0.375rem);
+    }
+  }
+  @keyframes ui-page-in-b {
+    from {
+      opacity: 0;
+      transform: translateY(0.375rem);
+    }
+  }
   @keyframes ui-slide-out {
     to {
       opacity: 0;

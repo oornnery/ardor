@@ -15566,14 +15566,44 @@ UI.kind("stack", { create: () => UI.h("div", "ui-stack") });
 UI.kind("center", { create: () => UI.h("div", "ui-center") });
 UI.kind("spacer", { leaf: true, create: () => UI.h("div", "ui-spacer") });
 UI.kind("page", {
-  create: () => UI.h("main", "ui-page"),
+  create() {
+    const el = UI.h("main", "ui-page");
+    el.dataset.turn = "a";
+    // done: a child that arrives or is rebuilt later must not play the page's entrance
+    el.addEventListener("animationend", (ev) => {
+      if (ev.target.parentElement === el && ev.animationName.startsWith("ui-page-in")) delete el.dataset.turn;
+    });
+    return el;
+  },
   update(el, prop) {
     if (prop !== "route") return false;
-    el.scrollTop = 0; // a new page starts at the top
-    UI.replay(el); // and enters with the fade, as if it were another node
+    // `route` comes before the patches that swap the content: waiting for them spares the browser a layout of the
+    // page being left. The new page starts at the top, and the other of two equal animations restarts the entrance.
+    queueMicrotask(() => {
+      el.scrollTop = 0;
+      el.dataset.turn = el.dataset.turn === "a" ? "b" : "a";
+    });
     return true;
   },
 });
+
+UI.kind("app-shell", { create: () => UI.h("div", "ui-shell") });
+UI.kind("sidebar-inset", { create: () => UI.h("div", "ui-inset") });
+
+/** The brand of the sidebar as the button of a menu (`menu=`). */
+function sidebarMenu(el, head, brand, node) {
+  const more = UI.h("span", "ui-sidebar-more");
+  more.append(UI.icon(node.p.more_icon, 14));
+  brand.append(more);
+  brand.type = "button";
+  brand.title = node.p.title || UI.t("menu.label");
+  const panel = UI.h("div", "ui-menu");
+  panel.id = `ui-sidebar-menu-${node.id}`;
+  menuPanel(panel, brand, () => ({ side: "bottom", align: "start" }));
+  renderMenu(panel, el, { p: { items: node.p.menu } });
+  head.append(panel);
+  el._panel = panel;
+}
 
 UI.kind("sidebar", {
   create(node) {
@@ -15583,7 +15613,7 @@ UI.kind("sidebar", {
     el.id = `ui-sidebar-${node.id}`;
     el.classList.toggle("collapsed", !!p.collapsed);
     const head = UI.h("div", "ui-sidebar-header");
-    const brand = UI.h("div", "ui-sidebar-brand");
+    const brand = UI.h(p.menu ? "button" : "div", "ui-sidebar-brand");
     if (p.icon) {
       const logo = UI.h("span", "ui-sidebar-logo");
       logo.append(UI.icon(p.icon, 16));
@@ -15594,12 +15624,17 @@ UI.kind("sidebar", {
     if (p.subtitle) names.append(UI.h("span", "ui-sidebar-subtitle", p.subtitle));
     brand.append(names);
     head.append(brand);
+    if (p.menu) sidebarMenu(el, head, brand, node);
     const body = UI.h("nav", "ui-sidebar-body");
     el.append(head, body);
     el._slot = body;
     return el;
   },
   update(el, prop, value) {
+    if (prop === "menu" && value && el._panel) {
+      syncMenu(el._panel, el, value);
+      return true;
+    }
     if (prop !== "collapsed") return false;
     el.classList.toggle("collapsed", !!value);
     return true;
@@ -19420,6 +19455,25 @@ function menuUpdate(el, prop, value) {
   return true;
 }
 
+/** Wires a button to the menu panel it opens: ARIA, position (`place()` gives the side and align), focus and keys. */
+function menuPanel(panel, trigger, place) {
+  panel.setAttribute("popover", "auto");
+  panel.setAttribute("role", "menu");
+  panel._trigger = trigger;
+  trigger.setAttribute("aria-haspopup", "menu");
+  trigger.setAttribute("aria-expanded", "false");
+  trigger.setAttribute("aria-controls", panel.id);
+  trigger.setAttribute("popovertarget", panel.id);
+  panel.addEventListener("toggle", (ev) => {
+    const isOpen = ev.newState === "open";
+    trigger.setAttribute("aria-expanded", String(isOpen));
+    if (!isOpen) return menuClosed(panel);
+    positionPanel(panel, trigger, place());
+    focusFirstItem(panel);
+  });
+  panel.addEventListener("keydown", (ev) => menuKeydown(panel, ev));
+}
+
 UI.kind("dropdown-menu", {
   leaf: true,
   create(node) {
@@ -19433,27 +19487,13 @@ UI.kind("dropdown-menu", {
     if (p.trigger_icon) trigger.append(UI.icon(p.trigger_icon, 16));
     if (p.trigger) trigger.append(UI.h("span", "", p.trigger));
     else trigger.setAttribute("aria-label", p.tooltip || UI.t("menu.label"));
-    trigger.setAttribute("aria-haspopup", "menu");
-    trigger.setAttribute("aria-expanded", "false");
     const panel = UI.h("div", "ui-menu");
     panel.id = `ui-menu-${node.id}`;
-    panel.setAttribute("popover", "auto");
-    panel.setAttribute("role", "menu");
-    trigger.setAttribute("aria-controls", panel.id);
-    trigger.setAttribute("popovertarget", panel.id);
+    menuPanel(panel, trigger, () => ({ side: el._node?.p.side, align: el._node?.p.align }));
     el.append(trigger, panel);
     el._trigger = trigger;
-    panel._trigger = trigger;
     el._panel = panel;
     renderMenu(panel, el, node);
-    panel.addEventListener("toggle", (ev) => {
-      const isOpen = ev.newState === "open";
-      trigger.setAttribute("aria-expanded", String(isOpen));
-      if (!isOpen) return menuClosed(panel);
-      positionPanel(panel, trigger, { side: el._node?.p.side, align: el._node?.p.align });
-      focusFirstItem(panel);
-    });
-    panel.addEventListener("keydown", (ev) => menuKeydown(panel, ev));
     return el;
   },
   update(el, prop, value, node) {
@@ -20750,6 +20790,12 @@ function termStart(el) {
   termFlush(el);
 }
 
+/** Disposes once the writes, the timer and the frame xterm.js has pending ran: it does not cancel them, and each one
+ *  throws ("reading 'dimensions'") on a disposed terminal. */
+function termDispose(term) {
+  term.write("", () => requestAnimationFrame(() => setTimeout(() => term.dispose())));
+}
+
 const termSetTheme = UI.setTheme;
 UI.setTheme = (mode) => {
   termSetTheme(mode);
@@ -20785,7 +20831,7 @@ UI.kind("terminal", {
     clearTimeout(el._timer);
     clearTimeout(el._fitTimer);
     el._watch?.disconnect();
-    el._x?.term.dispose();
+    if (el._x) termDispose(el._x.term);
     el._x = null;
     if (terminals.get(el._node.k) === el) terminals.delete(el._node.k);
   },
