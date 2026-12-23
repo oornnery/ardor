@@ -120,9 +120,10 @@ class Session(Calls, Async, Render, Tasks):
         """Files dropped on an area (only the native transport knows the path; the page never sends `drop`)."""
         self.submit(self._drop, node_id, paths, window)
 
-    def window_closed(self, name: str) -> None:
-        """The window `name` closed (frame X or `close_window`): it leaves the list and the views run again."""
-        self.submit(self._forget_window, name)
+    def window_closed(self, name: str, transport: Transport) -> None:
+        """The window `name` closed (frame X or `close_window`): it leaves the list and the views run again. With
+        `transport`, one that was opened again under the same name stays."""
+        self.submit(self._forget_window, name, transport)
 
     def rows(self, node_id: int, start: int, end: int) -> dict[str, Any]:
         with self.lock, using(self.l10n):  # ids never repeat across windows: finding the node in any one is enough

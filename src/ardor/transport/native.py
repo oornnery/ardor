@@ -65,19 +65,21 @@ def bridge(session: Session, window: str = MAIN) -> tuple[FunctionType, ...]:
     return ready, event, rows
 
 
-# What the session asks of a window (messages, `window()` actions, closing) runs in a thread of its own, in order:
+# What the session asks of a window (messages, `window()` actions, opening, closing) runs in a thread of its own, in
+# order:
 # pywebview's calls wait for the GUI thread, and the GUI thread waits for the session's worker while the window
 # closes (`on_close`). Called from the worker, the two would wait forever.
-_outbox: queue.SimpleQueue[tuple[webview.Window, Callable[[], object]]] = queue.SimpleQueue()
+_outbox: queue.SimpleQueue[tuple[NativeTransport, Callable[[], object]]] = queue.SimpleQueue()
 
 
 def _deliver() -> None:
     while True:
-        win, call = _outbox.get()
+        transport, call = _outbox.get()
         try:
             call()
         except Exception:  # the next call must still go; one to a window that closed meanwhile is no error
-            level = logging.DEBUG if win.events.closed.is_set() else logging.ERROR
+            win = transport.win
+            level = logging.DEBUG if win is not None and win.events.closed.is_set() else logging.ERROR
             log.log(level, "a call to the window failed", exc_info=True)
 
 
@@ -85,11 +87,11 @@ _sender = threading.Thread(target=_deliver, name="ardor-outbox", daemon=True)
 _sender_lock = threading.Lock()
 
 
-def _post(win: webview.Window, call: Callable[[], object]) -> None:
+def _post(transport: NativeTransport, call: Callable[[], object]) -> None:
     with _sender_lock:
         if not _sender.is_alive():
             _sender.start()
-    _outbox.put((win, call))
+    _outbox.put((transport, call))
 
 
 log = logging.getLogger("ardor")
@@ -119,16 +121,21 @@ class NativeTransport:
     def send(self, message: dict[str, Any]) -> None:
         if message.get("op") == "mount":  # the page is file://: the extras' libs go by file URL
             message = {**message, "vendor": vendor.urls(lambda _, folder: folder.as_uri())}
+        _post(self, partial(self._run_js, f"window.UI && window.UI.receive({json.dumps(message)})"))
+
+    def _run_js(self, code: str) -> None:
+        # run_js, not evaluate_js: pywebview 6.2's evaluate_js keeps one item in `window._callbacks` per call
+        # and never deletes it (~0.3 KB per message); the result does not matter here
         if self.win is not None:
-            # run_js, not evaluate_js: pywebview 6.2's evaluate_js keeps one item in `window._callbacks` per call
-            # and never deletes it (~0.3 KB per message); the result does not matter here
-            _post(self.win, partial(self.win.run_js, f"window.UI && window.UI.receive({json.dumps(message)})"))
+            self.win.run_js(code)
 
     def window(self, action: str, arg: Any) -> None:
-        if self.win is not None:
-            _post(self.win, partial(self._act, self.win, action, arg))
+        _post(self, partial(self._act, action, arg))
 
-    def _act(self, w: webview.Window, action: str, arg: Any) -> None:
+    def _act(self, action: str, arg: Any) -> None:
+        w = self.win
+        if w is None:
+            return
         match action:
             case "set_title":
                 w.set_title(str(arg))
@@ -216,9 +223,28 @@ class NativeTransport:
 
     def open_window(self, session: Session, name: str, options: dict[str, Any]) -> NativeTransport:
         """Another window in the same process; created out of sight when the app is headless (Qt applies to all)."""
-        width, height = options["size"]
         transport = NativeTransport()
         transport.headless = self.headless
+        _post(transport, partial(transport._open, session, name, options))
+        return transport
+
+    def _open(self, session: Session, name: str, options: dict[str, Any]) -> None:
+        if not webview.windows:  # asked for in `on_close`, and the app closed: pywebview would start another app
+            return
+        try:
+            win = self._create(options)
+        except Exception:
+            session.window_closed(name, self)
+            raise
+        win.expose(*bridge(session, name))
+        self.attach(win)
+        _listen_drops(win, session, name)
+        _ghost(win, self.headless)
+        _allow_remote(win)
+        win.events.closed += lambda: session.window_closed(name, self)
+
+    def _create(self, options: dict[str, Any]) -> webview.Window:
+        width, height = options["size"]
         win = webview.create_window(
             options["title"],
             STATIC.joinpath("index.html").as_uri(),
@@ -231,18 +257,15 @@ class NativeTransport:
             background_color="#0a0a0a" if options["theme"] == "dark" else "#ffffff",
         )
         if win is None:
-            raise RuntimeError(f"open_window({name!r}): pywebview did not create the window")
-        win.expose(*bridge(session, name))
-        transport.attach(win)
-        _listen_drops(win, session, name)
-        _ghost(win, transport.headless)
-        _allow_remote(win)
-        win.events.closed += lambda: session.window_closed(name)
-        return transport
+            raise RuntimeError(f"open_window: pywebview did not create {options['title']!r}")
+        return win
 
     def close(self) -> None:
+        _post(self, self._close)
+
+    def _close(self) -> None:
         if self.win is not None:
-            _post(self.win, self.win.destroy)
+            self.win.destroy()
 
 
 def _open_path(path: Path, *, reveal: bool) -> None:
@@ -512,9 +535,9 @@ def run_native(
         win.events.closed += session.close_windows  # closing the main one closes the others
     gui = "qt" if sys.platform.startswith("linux") else None
     if smoke is not None:
-        driver = partial(_smoke, seconds=smoke)
+        driver = partial(_smoke, seconds=smoke, end=session.quit)
     if screenshot is not None:
-        driver = partial(_screenshot, path=Path(screenshot))
+        driver = partial(_screenshot, path=Path(screenshot), end=session.quit)
     if driver is None:
         # DevTools opens a remote debugging port on localhost: only on explicit request, not with every --dev
         webview.start(gui=gui, debug=app.dev and os.environ.get("ARDOR_DEVTOOLS") == "1", icon=app.icon)
@@ -524,16 +547,17 @@ def run_native(
     return session.state
 
 
-def _smoke(transport: NativeTransport, seconds: float) -> None:
-    """Open, wait, check the page mounted and close. Prints the result (for smoke tests)."""
+def _smoke(transport: NativeTransport, seconds: float, end: Callable[[], None]) -> None:
+    """Open, wait, check the page mounted and `end` the app: a plain close may only hide the window. Prints the result
+    (for smoke tests)."""
     time.sleep(seconds)
     mounted = transport.win.evaluate_js("document.querySelectorAll('[data-id]').length") if transport.win else 0
     print(json.dumps({"mode": "native", "mounted_nodes": mounted, "ok": bool(mounted)}))
-    transport.close()
+    end()
 
 
-def _screenshot(transport: NativeTransport, path: Path, timeout: float = 15.0) -> None:
-    """Wait for the page to mount, save a PNG of the view and close. Prints the result as JSON."""
+def _screenshot(transport: NativeTransport, path: Path, end: Callable[[], None], timeout: float = 15.0) -> None:
+    """Wait for the page to mount, save a PNG of the view and `end` the app. Prints the result as JSON."""
     win: Any = transport.win
     deadline = time.monotonic() + timeout
     mounted = False
@@ -548,7 +572,7 @@ def _screenshot(transport: NativeTransport, path: Path, timeout: float = 15.0) -
         print(f"ardor: screenshot failed: {exc!r}", file=sys.stderr)
         ok = False
     print(json.dumps({"mode": "native", "screenshot": str(path), "ok": ok}))
-    transport.close()
+    end()
 
 
 GRAB_TIMEOUT = 10  # seconds waiting for the GUI to deliver the image
