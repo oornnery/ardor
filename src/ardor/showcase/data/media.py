@@ -71,14 +71,38 @@ def tone_wav(seconds: float = 1.0) -> bytes:
     return out.getvalue()
 
 
+CALL_SECONDS = 24
+CALL_TURNS = ((0.5, 5.0), (8.0, 12.5), (16.0, 19.0)), ((5.5, 7.5), (13.0, 15.5), (19.5, 23.5))  # who talks when
+
+
+def call_wav() -> bytes:
+    """A stereo "call": each side is one speaker, as syllable-like bursts of a tone, in turns."""
+    frames = bytearray()
+    for n in range(TONE_RATE * CALL_SECONDS):
+        at = n / TONE_RATE
+        for side, turns in enumerate(CALL_TURNS):
+            talking = any(start <= at < end for start, end in turns)
+            syllable = abs(math.sin(math.pi * at * 3.1)) * (0.55 + 0.45 * math.sin(at * 1.7 + side))
+            loud = syllable if talking else 0.02
+            frames += struct.pack("<h", int(32767 * 0.5 * loud * math.sin(2 * math.pi * (220 + 110 * side) * at)))
+    out = io.BytesIO()
+    with wave.open(out, "wb") as file:
+        file.setnchannels(2)
+        file.setsampwidth(2)
+        file.setframerate(TONE_RATE)
+        file.writeframes(bytes(frames))
+    return out.getvalue()
+
+
 @cache
 def sample_folder() -> Path:
-    """A temporary folder with `photo.svg`, `sample.pdf`, `tone.wav` and `clip.webm`: what `App(media=[...])` allows."""
+    """A temporary folder with `photo.svg`, `sample.pdf`, the `.wav`s and `clip.webm`: what `App(media=)` allows."""
     folder = Path(tempfile.mkdtemp(prefix="ardor-showcase-"))
     atexit.register(shutil.rmtree, folder, ignore_errors=True)
     svg = unquote(PHOTO.removeprefix("data:image/svg+xml,"))
     (folder / "photo.svg").write_text(svg, encoding="utf-8")
     (folder / "sample.pdf").write_bytes(make_pdf(sample_pages()))
     (folder / "tone.wav").write_bytes(tone_wav())
+    (folder / "call.wav").write_bytes(call_wav())
     shutil.copy(Path(__file__).with_name("clip.webm"), folder / "clip.webm")  # a 2-second test pattern, 30 KB
     return folder

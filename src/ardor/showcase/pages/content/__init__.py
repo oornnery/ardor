@@ -2,6 +2,7 @@
 
 from . import (
     alert,
+    audio_player,
     avatar,
     badge,
     banner,
@@ -29,6 +30,7 @@ from . import (
 
 __all__ = [
     "alert",
+    "audio_player",
     "avatar",
     "badge",
     "banner",
