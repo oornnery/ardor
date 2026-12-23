@@ -11,6 +11,6 @@ One entry per work session, newest first. What changed for users of the library 
   C, and issue 59 takes it to B.
 - Did: the contributor guide is in English.
 - Bug: two native tests failed on Windows, where the size of a window includes its frame → compare with the size of the
-  page, not of the window → `shell-narrow` and `bottom-nav` in `tests/native_driver.py`.
+  page, with a pixel of tolerance → `shell-narrow` and `bottom-nav` in `tests/native_driver.py`.
 - Checked: `task lint`, `type`, `code` and `sec` pass; 2941 tests in the default run and 118 in the native window (Linux).
 - Left: issue 59.
