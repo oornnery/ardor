@@ -24,7 +24,7 @@ from urllib.parse import urlsplit
 from ..l10n import Locale, pick
 from ..labels.labels import Label
 from ..media import Url
-from ..tree import UNSET, Callback, current_builder
+from ..tree import UNSET, Callback, Node, current_builder
 
 if TYPE_CHECKING:
     from ..session import Session
@@ -48,6 +48,7 @@ class Effects:
     windows: frozenset[str] = frozenset({MAIN})  # the windows open at the start of the handler, for `window_open()`
     media: MediaUrl | None = None  # `Session.media_url`, for `media_url()`
     uploads: Uploads | None = None  # the files `--web` received (`read=True`), for `release_upload()`
+    tree: Node | None = None  # what that window shows, for a component that checks an event against others on screen
 
 
 @dataclass(frozen=True)
@@ -170,6 +171,12 @@ def go(state: Any, page: str | int) -> None:
 def go_url(state: Any, url: str) -> None:
     """Internal handler for the `href=` of menu items."""
     open_url(url)
+
+
+def screen_tree() -> Node | None:
+    """In a handler or a `clean`: the tree the window of the event shows."""
+    sink = _current.get(None)
+    return sink.tree if sink else None
 
 
 def current_page() -> str:

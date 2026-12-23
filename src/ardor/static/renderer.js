@@ -415,6 +415,7 @@ const ops = {
   toast: (props) => UI.toast(props),
   dialog: (props) => UI.dialog(props),
   notify: (props) => UI.notify(props),
+  dismiss_notification: (key) => UI.notifyDismiss(key),
   png: (job) => UI.svgExport(job),
   open_url: (url) => {
     if (/^https?:\/\//i.test(url)) window.open(url, "_blank", "noopener");
@@ -927,6 +928,347 @@ UI.dialog = ({
   dlg.showModal();
   (input || (kind === "choose" ? form.querySelector("button") : ok)).focus();
 };
+
+// ---- src/kinds/audio/player.js
+// AudioPlayer: an <audio> element as the clock, one track per channel (audio/wave.js draws and seeks it).
+// Muting routes the sound through Web Audio (a splitter and a gain per channel), only when the page may read the
+// file: a source it may not read plays silent in the graph.
+
+const AUDIO_MAX_BYTES = 32 * 1024 * 1024; // the page decodes no more than this
+const AUDIO_MAX_SECONDS = 1200; // nor longer: the decoded samples stay in memory while it works
+const AUDIO_RATE = 8000; // decode rate: plenty for a drawing
+const AUDIO_BUCKETS = 1000;
+const AUDIO_MAX_CHANNELS = 8;
+
+function audioName(st, i) {
+  const given = st.node.p.channels?.[i];
+  if (given != null) return given;
+  if (st.count === 2) return UI.t(i ? "audio.right" : "audio.left");
+  return st.count === 1 ? UI.t("audio.mono") : UI.t("audio.channel", { n: i + 1 });
+}
+
+/** The first bytes prove the page may read the file; `whole` then reads it, up to the limit. */
+async function audioRead(st, url, whole) {
+  const stop = new AbortController();
+  st.ac.signal.addEventListener("abort", () => stop.abort(), { once: true });
+  try {
+    const res = await fetch(url, { signal: stop.signal });
+    if (!res.ok) return { readable: false };
+    const chunks = [];
+    let size = 0;
+    const reader = res.body.getReader();
+    while (whole && size <= AUDIO_MAX_BYTES) {
+      const { done, value } = await reader.read();
+      if (done) return { readable: true, bytes: await new Blob(chunks).arrayBuffer() };
+      chunks.push(value);
+      size += value.length;
+    }
+    stop.abort();
+    return { readable: true };
+  } catch {
+    return { readable: false };
+  }
+}
+
+async function audioDecode(bytes) {
+  const buffer = await new OfflineAudioContext(1, 1, AUDIO_RATE).decodeAudioData(bytes);
+  const count = Math.min(AUDIO_BUCKETS, buffer.length);
+  return Array.from({ length: Math.min(buffer.numberOfChannels, AUDIO_MAX_CHANNELS) }, (_, c) => {
+    const data = buffer.getChannelData(c);
+    return Array.from({ length: count }, (_, i) => {
+      let peak = 0;
+      const end = Math.floor(((i + 1) * data.length) / count);
+      for (let k = Math.floor((i * data.length) / count); k < end; k++) peak = Math.max(peak, Math.abs(data[k]));
+      return Math.min(1, peak);
+    });
+  });
+}
+
+/** Sets the source, then finds the peaks Python did not send. Muting waits for it: it fixes the channel count. */
+async function audioLoad(el, url) {
+  const st = el._audio;
+  const { readable } = await audioRead(st, url, false);
+  if (st.ac.signal.aborted) return;
+  st.readable = readable;
+  const remote = new URL(url, location.href);
+  // without this, the graph gets silence from another origin; a server that refused the read would refuse to play
+  if (readable && remote.protocol.startsWith("http") && remote.origin !== location.origin)
+    st.audio.crossOrigin = "anonymous";
+  st.audio.src = url;
+  if (!st.peaks && readable) await audioDecodeFile(el, url);
+  st.counted = true;
+  if (!st.ac.signal.aborted) audioSyncMutes(st);
+}
+
+/** Peaks of a file Python does not read, within the limits; without them the tracks stay flat. */
+async function audioDecodeFile(el, url) {
+  const st = el._audio;
+  await new Promise((done) => st.audio.addEventListener("loadedmetadata", done, { once: true }));
+  if (!(st.audio.duration <= AUDIO_MAX_SECONDS)) return;
+  const { bytes } = await audioRead(st, url, true);
+  if (!bytes || st.ac.signal.aborted) return;
+  try {
+    st.peaks = await audioDecode(bytes);
+  } catch {
+    return; // a format the page cannot decode: flat tracks
+  }
+  if (!st.ac.signal.aborted) audioTracks(el);
+}
+
+/**
+ * Built on the first mute: <audio> -> splitter -> one gain per channel -> speakers. One or two channels keep their
+ * side; more are mixed, since the browser drops the channels past the speakers.
+ */
+function audioGraph(st) {
+  if (st.ctx) return;
+  st.ctx = new AudioContext();
+  const split = st.ctx.createChannelSplitter(st.count);
+  const mixed = st.count > 2;
+  const out = mixed ? st.ctx.createGain() : st.ctx.createChannelMerger(st.count);
+  if (mixed) out.gain.value = 1 / Math.sqrt(st.count);
+  st.ctx.createMediaElementSource(st.audio).connect(split);
+  st.split = split;
+  st.gains = Array.from({ length: st.count }, (_, i) => {
+    const gain = st.ctx.createGain();
+    split.connect(gain, i);
+    gain.connect(out, 0, mixed ? 0 : i);
+    return gain;
+  });
+  out.connect(st.ctx.destination);
+  st.out = out;
+}
+
+function audioSyncMutes(st) {
+  const known = st.readable && (st.peaks || (st.counted && st.node.p.channels));
+  st.tracks.forEach(({ mute, track }, i) => {
+    const off = st.muted.has(i);
+    mute.disabled = !known;
+    mute.setAttribute("aria-pressed", String(off));
+    mute.replaceChildren(UI.icon(st.node.p.icons[off ? "off" : "on"], 14));
+    track.classList.toggle("muted", off);
+  });
+}
+
+function audioMute(st, i) {
+  audioGraph(st);
+  if (!st.muted.delete(i)) st.muted.add(i);
+  st.gains[i].gain.value = st.muted.has(i) ? 0 : 1;
+  st.ctx.resume();
+  audioSyncMutes(st);
+  UI.audioWave.paint(st);
+}
+
+function audioTrack(el, i) {
+  const st = el._audio;
+  const name = audioName(st, i);
+  const row = UI.h("div", "ui-audio-channel");
+  const head = UI.h("div", "ui-audio-head");
+  const mute = UI.h("button", "ui-button ghost sm icon-only");
+  mute.type = "button";
+  mute.setAttribute("aria-label", UI.t("audio.mute", { name }));
+  mute.title = mute.getAttribute("aria-label");
+  mute.addEventListener("click", () => audioMute(st, i));
+  head.append(mute, UI.h("span", "ui-audio-name", name));
+  const track = UI.h("div", "ui-audio-track");
+  track.tabIndex = 0;
+  track.setAttribute("role", "slider");
+  track.setAttribute("aria-label", UI.t("audio.position", { name }));
+  track.setAttribute("aria-valuemin", "0");
+  const canvas = UI.h("canvas");
+  track.append(canvas);
+  UI.audioWave.seeking(st, track);
+  row.append(head, track);
+  return { row, mute, track, canvas };
+}
+
+/** One row per channel: as many as the peaks, else the names given, else one. */
+function audioTracks(el) {
+  const st = el._audio;
+  st.count = st.peaks?.length || st.node.p.channels?.length || 1;
+  for (const { canvas } of st.tracks) st.resize.unobserve(canvas);
+  st.tracks = Array.from({ length: st.count }, (_, i) => audioTrack(el, i));
+  st.list.replaceChildren(...st.tracks.map((t) => t.row));
+  for (const { canvas } of st.tracks) st.resize.observe(canvas);
+  st.loudest = Math.max(0.05, ...(st.peaks || []).flat());
+  audioSyncMutes(st);
+  UI.audioWave.show(st);
+}
+
+function audioFail(st) {
+  st.play.disabled = true;
+  st.error.hidden = false;
+}
+
+function audioToggle(st) {
+  if (!st.audio.paused) return st.audio.pause();
+  st.ctx?.resume();
+  st.audio.play().catch(() => {}); // a refusal or a bad file: the button stays on "play"
+}
+
+function audioListen(st) {
+  const on = (name, run) => st.audio.addEventListener(name, run, { signal: st.ac.signal });
+  const button = () => {
+    const playing = !st.audio.paused;
+    st.play.replaceChildren(UI.icon(st.node.p.icons[playing ? "pause" : "play"], 16));
+    st.play.setAttribute("aria-label", UI.t(playing ? "audio.pause" : "audio.play"));
+    st.play.title = st.play.getAttribute("aria-label");
+  };
+  const frame = () => {
+    UI.audioWave.paint(st);
+    st.frame = st.audio.paused ? 0 : requestAnimationFrame(frame);
+  };
+  on("play", () => {
+    button();
+    cancelAnimationFrame(st.frame);
+    frame();
+  });
+  on("pause", button);
+  for (const name of ["timeupdate", "seeked", "durationchange", "pause"]) on(name, () => UI.audioWave.show(st));
+  on("loadedmetadata", () => {
+    st.play.disabled = false;
+  });
+  on("error", () => audioFail(st));
+  button();
+}
+
+function audioBuild(el, node) {
+  const st = { node, audio: new Audio(), ac: new AbortController(), muted: new Set(), tracks: [], frame: 0 };
+  el._audio = st;
+  st.audio.preload = "metadata";
+  st.peaks = node.p.peaks || null;
+  st.play = UI.h("button", "ui-button outline sm icon-only");
+  st.play.type = "button";
+  st.play.disabled = true;
+  st.play.addEventListener("click", () => audioToggle(st));
+  st.time = UI.h("span", "ui-audio-time", "0:00 / 0:00");
+  st.error = UI.h("span", "ui-audio-error", UI.t("audio.error"));
+  st.error.hidden = true;
+  const bar = UI.h("div", "ui-audio-bar");
+  bar.append(st.play, st.time, st.error);
+  st.list = UI.h("div", "ui-audio-tracks");
+  el.append(bar, st.list);
+  st.resize = new ResizeObserver(() => UI.audioWave.paint(st));
+  st.theme = new MutationObserver(() => UI.audioWave.paint(st));
+  st.theme.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "style"] });
+  window.addEventListener("resize", () => UI.audioWave.paint(st), { signal: st.ac.signal }); // a new pixel ratio
+}
+
+UI.kind("audio-player", {
+  leaf: true,
+  create(node) {
+    const el = UI.h("div", "ui-audio");
+    el.setAttribute("role", "group");
+    el.setAttribute("aria-label", node.p.label);
+    audioBuild(el, node);
+    audioListen(el._audio);
+    audioTracks(el);
+    if (node.p.src) audioLoad(el, node.p.src);
+    else audioFail(el._audio);
+    return el;
+  },
+  removed(el) {
+    const st = el._audio;
+    st.ac.abort(); // first: dropping the source below must not report an error
+    cancelAnimationFrame(st.frame);
+    st.resize.disconnect();
+    st.theme.disconnect();
+    st.audio.pause();
+    st.audio.removeAttribute("src");
+    st.audio.load();
+    st.ctx?.close();
+  },
+});
+
+// ---- src/kinds/audio/wave.js
+// AudioPlayer: a track's canvas (the peaks as bars, the played part in the primary color) and seeking on it.
+
+const AUDIO_BAR = 2; // CSS px of a bar
+const AUDIO_STEP = 3; // bar and gap
+const AUDIO_SEEK = { ArrowLeft: -5, ArrowDown: -5, ArrowRight: 5, ArrowUp: 5, PageDown: -30, PageUp: 30 }; // seconds
+
+function audioClock(seconds) {
+  const s = Math.floor(Number.isFinite(seconds) ? seconds : 0);
+  const two = (n) => String(n).padStart(2, "0");
+  const hours = Math.floor(s / 3600);
+  const minutes = Math.floor(s / 60) % 60;
+  return hours ? `${hours}:${two(minutes)}:${two(s % 60)}` : `${minutes}:${two(s % 60)}`;
+}
+
+function audioDraw(st, canvas, i) {
+  const { clientWidth: width, clientHeight: height } = canvas;
+  if (!width || !height) return;
+  const ratio = window.devicePixelRatio || 1;
+  const [w, h] = [Math.round(width * ratio), Math.round(height * ratio)];
+  if (canvas.width !== w || canvas.height !== h) Object.assign(canvas, { width: w, height: h });
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+  ctx.clearRect(0, 0, width, height);
+  const style = getComputedStyle(canvas);
+  const color = (name) => style.getPropertyValue(name);
+  const peaks = st.peaks?.[i] || [];
+  const at = st.audio.duration > 0 ? (st.audio.currentTime / st.audio.duration) * width : 0;
+  const bars = Math.floor(width / AUDIO_STEP);
+  for (let bar = 0; bar < bars; bar++) {
+    const from = Math.floor((bar * peaks.length) / bars);
+    let peak = 0;
+    for (let k = from; k < Math.max(from + 1, ((bar + 1) * peaks.length) / bars); k++)
+      peak = Math.max(peak, peaks[k] || 0);
+    const tall = Math.max(1, (peak / st.loudest) * (height - 4));
+    const x = bar * AUDIO_STEP;
+    ctx.fillStyle = color(x < at && !st.muted.has(i) ? "--primary" : "--muted-foreground");
+    ctx.fillRect(x, (height - tall) / 2, AUDIO_BAR, tall);
+  }
+  ctx.fillStyle = color("--foreground");
+  if (at) ctx.fillRect(Math.min(at, width - 1), 0, 1, height);
+}
+
+function audioPaint(st) {
+  st.tracks.forEach(({ canvas }, i) => {
+    audioDraw(st, canvas, i);
+  });
+}
+
+/** The clock, the sliders' values and the drawing. */
+function audioShow(st) {
+  const { currentTime, duration } = st.audio;
+  const time = audioClock(currentTime);
+  const total = audioClock(duration);
+  st.time.textContent = `${time} / ${total}`;
+  for (const { track } of st.tracks) {
+    track.setAttribute("aria-valuemax", String(Math.floor(duration || 0)));
+    track.setAttribute("aria-valuenow", String(Math.floor(currentTime)));
+    track.setAttribute("aria-valuetext", UI.t("audio.time", { time, total }));
+  }
+  audioPaint(st);
+}
+
+function audioGo(st, seconds) {
+  const { duration } = st.audio;
+  if (duration > 0 && Number.isFinite(duration)) st.audio.currentTime = Math.min(Math.max(seconds, 0), duration);
+}
+
+function audioSeeking(st, track) {
+  const point = (ev) => {
+    const box = track.getBoundingClientRect();
+    audioGo(st, ((ev.clientX - box.left) / box.width) * st.audio.duration);
+  };
+  track.addEventListener("pointerdown", (ev) => {
+    if (ev.button !== 0) return;
+    track.setPointerCapture(ev.pointerId);
+    point(ev);
+  });
+  track.addEventListener("pointermove", (ev) => track.hasPointerCapture(ev.pointerId) && point(ev));
+  track.addEventListener("keydown", (ev) => {
+    if (ev.key in AUDIO_SEEK) audioGo(st, st.audio.currentTime + AUDIO_SEEK[ev.key]);
+    else if (ev.key === "Home") audioGo(st, 0);
+    else if (ev.key === "End") audioGo(st, st.audio.duration);
+    else return;
+    ev.preventDefault();
+    ev.stopPropagation(); // not a shortcut of the app
+  });
+}
+
+UI.audioWave = { paint: audioPaint, show: audioShow, seeking: audioSeeking };
 
 // ---- src/kinds/backlinks.js
 // Backlinks: the pages that link to the current one, each with the snippet around the link. Text only: the snippet
@@ -5097,7 +5439,6 @@ function blocksFocusOut(el, ev) {
 // ---- src/kinds/board.js
 // Boards: Kanban (draggable cards) and Tour (step by step over the page).
 
-const KANBAN_START = 4; // px of drag before the card leaves its place
 const KANBAN_SETTLE = 600; // ms until the board is rebuilt from Python's data, if it did not answer the move
 
 const kanbanFind = (cols, id) => {
@@ -5109,14 +5450,6 @@ const kanbanFind = (cols, id) => {
 };
 
 const kanbanCopy = (cols) => cols.map((col) => ({ ...col, cards: col.cards.slice() }));
-
-function kanbanSay(el, text) {
-  el._live.textContent = "";
-  // text equal to the previous one is only read again if the node changes
-  requestAnimationFrame(() => {
-    el._live.textContent = text;
-  });
-}
 
 function kanbanCardEl(el, card) {
   const p = el._node.p;
@@ -5223,7 +5556,7 @@ function kanbanGrabMove(el, key) {
   const [card] = el._cols[ci].cards.splice(ki, 1);
   el._cols[nc].cards.splice(nk, 0, card);
   kanbanRender(el);
-  kanbanSay(el, kanbanHolds(el, card, [nc, nk]));
+  UI.drag.say(el, kanbanHolds(el, card, [nc, nk]));
 }
 
 function kanbanDrop(el, cancel) {
@@ -5234,11 +5567,11 @@ function kanbanDrop(el, cancel) {
   if (cancel || (ci === g.from[0] && ki === g.from[1])) {
     el._cols = kanbanCopy(el._node.p.columns);
     kanbanRender(el);
-    kanbanSay(el, UI.t(cancel ? "board.move_cancelled" : "board.not_moved", { title: card.title }));
+    UI.drag.say(el, UI.t(cancel ? "board.move_cancelled" : "board.not_moved", { title: card.title }));
     return;
   }
   kanbanRender(el);
-  kanbanSay(el, `${kanbanHolds(el, card, [ci, ki])} Dropped.`);
+  UI.drag.say(el, UI.t("board.dropped", { holds: kanbanHolds(el, card, [ci, ki]) }));
   kanbanEmit(el, g.id, ci, ki);
 }
 
@@ -5268,7 +5601,7 @@ function kanbanKey(el, card, ev) {
       const at = kanbanFind(el._cols, id);
       el._grab = { id, from: at };
       card.classList.add("grabbed");
-      kanbanSay(el, UI.t("board.picked_up", { holds: kanbanHolds(el, el._cols[at[0]].cards[at[1]], at) }));
+      UI.drag.say(el, UI.t("board.picked_up", { holds: kanbanHolds(el, el._cols[at[0]].cards[at[1]], at) }));
     } else if (arrow) {
       ev.preventDefault();
       kanbanFocusNear(el, card, ev.key);
@@ -5298,23 +5631,17 @@ function kanbanPointer(el, card, ev) {
   const step = me.height + (Number.parseFloat(getComputedStyle(lists[0]).rowGap) || 0);
   const shifts = new Map();
   let to = from;
-  let moving = false;
   el._dragged = false;
-  let last = ev;
+  const start = () => {
+    el._dragged = true;
+    el.classList.add("reordering");
+    card.classList.add("dragging");
+  };
   const move = (e) => {
-    if (e.type === "scroll") e = last;
-    last = e;
     // the page scrolled mid-drag: boxes were measured at the start, so subtract how far the board moved
     const now = cols[0].getBoundingClientRect();
     const dx = e.clientX - ev.clientX - (now.left - rects[0].left);
     const dy = e.clientY - ev.clientY - (now.top - rects[0].top);
-    if (!moving && Math.hypot(dx, dy) < KANBAN_START) return;
-    if (!moving) {
-      moving = true;
-      el._dragged = true;
-      el.classList.add("reordering");
-      card.classList.add("dragging");
-    }
     card.style.transform = `translate(${dx}px, ${dy}px) rotate(1.5deg)`;
     const cx = me.left + me.width / 2 + dx;
     const cy = me.top + me.height / 2 + dy;
@@ -5335,14 +5662,9 @@ function kanbanPointer(el, card, ev) {
       });
     });
   };
-  const stop = (e) => {
-    document.removeEventListener("pointermove", move);
-    document.removeEventListener("scroll", move, true);
-    document.removeEventListener("pointerup", stop);
-    document.removeEventListener("pointercancel", stop);
-    if (!moving) return;
+  const end = (dropped) => {
     for (const c of cols) c.classList.remove("over");
-    const changed = e.type === "pointerup" && (to[0] !== from[0] || to[1] !== from[1]);
+    const changed = dropped && (to[0] !== from[0] || to[1] !== from[1]);
     if (!changed) {
       for (const c of items.flat()) c.style.transform = "";
       card.addEventListener("transitionend", () => el.classList.remove("reordering"), { once: true });
@@ -5362,10 +5684,7 @@ function kanbanPointer(el, card, ev) {
     card.style.transform = `translate(${left - me.left}px, ${top - me.top}px)`;
     kanbanEmit(el, card.dataset.card, to[0], to[1]);
   };
-  document.addEventListener("pointermove", move);
-  document.addEventListener("scroll", move, true);
-  document.addEventListener("pointerup", stop);
-  document.addEventListener("pointercancel", stop);
+  UI.drag.track(ev, { start, move, end });
 }
 
 UI.kind("kanban", {
@@ -5375,9 +5694,7 @@ UI.kind("kanban", {
     const board = UI.h("div", "ui-kanban-board");
     board.setAttribute("role", "group");
     if (node.p.label) board.setAttribute("aria-label", node.p.label);
-    const live = UI.h("div", "ui-kanban-live");
-    live.setAttribute("aria-live", "assertive");
-    live.setAttribute("aria-atomic", "true");
+    const live = UI.drag.region("assertive");
     el.append(board, live);
     Object.assign(el, { _board: board, _live: live, _cols: kanbanCopy(node.p.columns), _grab: null });
     el._node = node; // the first draw already needs the node (the core restores it later)
@@ -9973,6 +10290,58 @@ UI.kind("separator", {
   },
 });
 
+// ---- src/kinds/drag.js
+// What every reordering component shares: following a press until it is a drag, and saying what happened.
+
+const DRAG_SLOP = 4; // px before a press becomes a drag; below it, it stays a click
+
+/**
+ * Follows the press `ev`. `start()` runs once it is a drag, `move(e)` with the last pointer event, also when the page
+ * scrolls under a still pointer, and `end(dropped)` at the release, only if it was a drag. No native drag: it freezes Qt.
+ */
+function dragTrack(ev, { start, move, end }) {
+  let last = ev;
+  let moving = false;
+  const onMove = (e) => {
+    if (e.type !== "scroll") last = e;
+    if (!moving) {
+      if (Math.hypot(last.clientX - ev.clientX, last.clientY - ev.clientY) < DRAG_SLOP) return;
+      moving = true;
+      start();
+    }
+    move(last);
+  };
+  const stop = (e) => {
+    document.removeEventListener("pointermove", onMove);
+    document.removeEventListener("scroll", onMove, true);
+    document.removeEventListener("pointerup", stop);
+    document.removeEventListener("pointercancel", stop);
+    if (moving) end(e.type === "pointerup");
+  };
+  document.addEventListener("pointermove", onMove);
+  document.addEventListener("scroll", onMove, true);
+  document.addEventListener("pointerup", stop);
+  document.addEventListener("pointercancel", stop);
+}
+
+/** A region only screen readers get; `mode` is `polite` or `assertive`. */
+function liveRegion(mode) {
+  const live = UI.h("div", "ui-live");
+  live.setAttribute("aria-live", mode);
+  live.setAttribute("aria-atomic", "true");
+  return live;
+}
+
+function liveSay(el, text) {
+  el._live.textContent = "";
+  // text equal to the previous one is only read again if the node changes
+  requestAnimationFrame(() => {
+    el._live.textContent = text;
+  });
+}
+
+UI.drag = { track: dragTrack, region: liveRegion, say: liveSay };
+
 // ---- src/kinds/dv-form.js
 // DataView form view (components/dataview/form.py): the fields keep what is typed and Submit sends it all at once.
 
@@ -10925,7 +11294,7 @@ UI.kind("file-drop", {
 // has when it refuses the change. The rest of the editor is in flow.js.
 
 const FLOW_SETTLE = 600; // ms until the flow is rebuilt from Python's data, if it did not confirm the change
-const FLOW_MAX_TEXT = 200; // characters of title and label; Python refuses more (MAX_TEXT in components/flow.py)
+const FLOW_MAX_TEXT = 200; // characters of title and label; Python refuses more (MAX_TEXT in components/flow/flow.py)
 const FLOW_NEW_H = 64; // px of height assumed to center the new node before it is measured
 
 /** The JSON with keys in a fixed order: a node created by the page and the same node coming from Python compare equal. */
@@ -10957,7 +11326,7 @@ function flowSettle(el) {
     el._selN = new Set([...el._selN].filter((id) => el._m.nodes.some((n) => n.id === id)));
     el._selE = new Set([...el._selE].filter((id) => el._m.edges.some((e) => e.id === id)));
     flowRender(el);
-    flowSay(el, UI.t("flow.change_refused"));
+    UI.drag.say(el, UI.t("flow.change_refused"));
   }, FLOW_SETTLE);
 }
 
@@ -10982,7 +11351,7 @@ function flowAddNode(el, model, at) {
   flowCommit(el, before);
   flowSelect(el, [id]);
   el._cards.get(id)?.focus({ preventScroll: true });
-  flowSay(el, UI.t("flow.node_added", { title }));
+  UI.drag.say(el, UI.t("flow.node_added", { title }));
 }
 
 /** The center of the view, in the world, minus half a card: where the node of the "Add" button is born. */
@@ -10998,19 +11367,25 @@ function flowCenterAt(el) {
 function flowAddMenu(el, at, point) {
   const models = el._node.p.palette;
   if (!models?.length || !el._node.p.editable) return;
+  const pick = (model) => flowAddNode(el, model, at || flowCenterAt(el));
+  flowModelMenu(el, el._addBtn, UI.t("flow.add_node"), pick, point && { point });
+}
+
+/** Menu of the palette models of `el`, under `trigger` (or where `place` says); `pick(model)` gets the chosen one. */
+function flowModelMenu(el, trigger, label, pick, place) {
   const panel = UI.h("div", "ui-menu ui-flow-menu");
   panel.setAttribute("popover", "auto");
   panel.setAttribute("role", "menu");
-  panel.setAttribute("aria-label", UI.t("flow.add_node"));
-  panel._trigger = el._addBtn;
-  panel._items = models.map((model) => {
+  panel.setAttribute("aria-label", label);
+  panel._trigger = trigger;
+  panel._items = el._node.p.palette.map((model) => {
     const item = UI.h("button", "ui-menu-item");
     item.type = "button";
     item.setAttribute("role", "menuitem");
     item.append(UI.icon(model.icon, 14), UI.h("span", "ui-menu-text", model.title));
     item.addEventListener("click", () => {
       panel.hidePopover();
-      flowAddNode(el, model, at || flowCenterAt(el));
+      pick(model);
     });
     return item;
   });
@@ -11019,7 +11394,7 @@ function flowAddMenu(el, at, point) {
   panel.addEventListener("toggle", (ev) => ev.newState === "closed" && panel.remove());
   el.append(panel);
   panel.showPopover();
-  positionPanel(panel, el._addBtn, point ? { point } : { side: "bottom", align: "start" });
+  positionPanel(panel, trigger, place || { side: "bottom", align: "start" });
   focusFirstItem(panel);
 }
 
@@ -11057,7 +11432,7 @@ function flowRename(el, id) {
     const before = flowSnapshot(el);
     if (value) node.title = value;
     flowRender(el);
-    if (value && flowCommit(el, before)) flowSay(el, UI.t("flow.node_renamed", { title: value }));
+    if (value && flowCommit(el, before)) UI.drag.say(el, UI.t("flow.node_renamed", { title: value }));
     if (keys) el._cards.get(id)?.focus({ preventScroll: true });
   });
   title.replaceWith(input);
@@ -11076,7 +11451,7 @@ function flowEditLabel(el, edgeId) {
     if (value !== null) edge.label = value;
     flowPaint(el, keys && edgeId);
     if (value !== null && flowCommit(el, before))
-      flowSay(el, value ? UI.t("flow.wire_labelled", { label: value }) : UI.t("flow.label_removed"));
+      UI.drag.say(el, value ? UI.t("flow.wire_labelled", { label: value }) : UI.t("flow.label_removed"));
   });
   input.classList.add("ui-flow-label-input");
   input.style.left = `${mid.x}px`;
@@ -11224,9 +11599,271 @@ function flowKey(el, ev) {
 
 UI.flow = Object.assign(UI.flow || {}, { key: flowKey });
 
+// ---- src/kinds/flow/steps.js
+// FlowSteps: an ordered list of steps, with blocks that hold other lists. The model (`el._m`) is the nested array Python
+// sent; each change is drawn at once, enters the undo history and goes to Python whole. Moving is sortable/drag.js.
+
+const stepsCopy = (steps) => JSON.parse(JSON.stringify(steps));
+const stepsBranches = (step) => [step.steps, step.otherwise].filter(Boolean);
+
+/** The array step `id` is in and its position there. */
+function stepsFind(steps, id) {
+  const at = steps.findIndex((s) => s.id === id);
+  if (at >= 0) return [steps, at];
+  for (const branch of steps.flatMap(stepsBranches)) {
+    const found = stepsFind(branch, id);
+    if (found) return found;
+  }
+  return null;
+}
+
+const stepsIds = (steps) => steps.flatMap((s) => [s.id, ...stepsBranches(s).flatMap(stepsIds)]);
+
+// ---------------------------------------------------------------- history
+
+/** Tells Python; if it does not confirm, goes back to what it has, history included. */
+function stepsSend(el, history) {
+  el._kept ??= history;
+  const wire = ({ id, title, kind, icon_name, steps, otherwise }) => ({
+    id,
+    title,
+    kind,
+    icon_name,
+    steps: steps?.map(wire) ?? null,
+    otherwise: otherwise?.map(wire) ?? null,
+  });
+  UI.emit(el._node.id, "change", el._m.map(wire));
+  clearTimeout(el._settle);
+  el._settle = setTimeout(() => {
+    const kept = el._kept;
+    el._kept = null;
+    if (!el.isConnected || flowCanon(el._m) === flowCanon(el._node.p.steps)) return;
+    el._m = stepsCopy(el._node.p.steps);
+    Object.assign(el, kept);
+    stepsRender(el);
+    UI.drag.say(el, UI.t("flow.change_refused"));
+  }, FLOW_SETTLE);
+}
+
+const stepsHistory = (el) => ({ _undo: el._undo.slice(), _redo: el._redo.slice() });
+
+/** Runs `edit` on the model; if it changed something, draws, records it to be undone and tells Python. */
+function stepsChange(el, edit) {
+  const before = JSON.stringify(el._m);
+  const history = stepsHistory(el);
+  edit();
+  if (JSON.stringify(el._m) === before) return false;
+  el._undo.push(before);
+  if (el._undo.length > FLOW_HISTORY) el._undo.shift();
+  el._redo = [];
+  stepsRender(el);
+  stepsSend(el, history);
+  return true;
+}
+
+function stepsRestore(el, redo) {
+  const [from, to] = redo ? [el._redo, el._undo] : [el._undo, el._redo];
+  if (!from.length) return;
+  const history = stepsHistory(el);
+  to.push(JSON.stringify(el._m));
+  el._m = JSON.parse(from.pop());
+  stepsRender(el);
+  stepsSend(el, history);
+  UI.drag.say(el, UI.t(redo ? "blocks.redone" : "blocks.undone"));
+}
+
+// ---------------------------------------------------------------- edits
+
+/** `find` gives the list now: the steps may have changed while the menu was open. */
+function stepsAdd(el, find, model) {
+  const list = find();
+  if (!list) return;
+  const used = new Set([...stepsIds(el._m), ...stepsIds(el._node.p.steps)]);
+  let n = 1;
+  const fresh = (step) => {
+    while (used.has(`s${n}`)) n++;
+    used.add(`s${n}`);
+    const branch = (steps) => steps?.map(fresh) ?? null;
+    return { ...step, id: `s${n}`, steps: branch(step.steps), otherwise: branch(step.otherwise) };
+  };
+  const step = fresh(model);
+  stepsChange(el, () => list.push(step));
+  stepsFocus(el, step.id, "ui-steps-title");
+  UI.drag.say(el, UI.t("flow.steps.added", { title: step.title }));
+}
+
+function stepsRemove(el, id) {
+  const [list, at] = stepsFind(el._m, id);
+  const { title } = list[at];
+  stepsChange(el, () => list.splice(at, 1));
+  const next = list[at] || list[at - 1];
+  if (next) stepsFocus(el, next.id, "ui-steps-title");
+  UI.drag.say(el, UI.t("flow.steps.removed", { title }));
+}
+
+function stepsRename(el, id, button) {
+  const { title } = stepsStep(el, id);
+  const input = flowField(UI.t("flow.steps.edit", { title }), title, (value, keys) => {
+    const step = stepsStep(el, id);
+    if (value && step && stepsChange(el, () => (step.title = value)))
+      UI.drag.say(el, UI.t("flow.steps.renamed", { title: value }));
+    else if (input.isConnected) input.replaceWith(button);
+    if (keys) stepsFocus(el, id, "ui-steps-title");
+  });
+  button.replaceWith(input);
+  input.focus();
+  input.select();
+}
+
+function stepsStep(el, id) {
+  const found = stepsFind(el._m, id);
+  return found?.[0][found[1]];
+}
+
+/** A step dropped `before` or `after` the step `target`, or `into` the empty `list`. */
+function stepsDrop(el, list, id, target, place) {
+  stepsChange(el, () => {
+    const [from, at] = stepsFind(el._m, id);
+    const [step] = from.splice(at, 1);
+    const beside = list.findIndex((s) => s.id === target);
+    list.splice(place === "into" ? 0 : beside + (place === "after" ? 1 : 0), 0, step);
+  });
+}
+
+// ---------------------------------------------------------------- drawing
+
+function stepsHead(el, item, step) {
+  const { editable, icons } = el._node.p;
+  const head = UI.h("div", "ui-steps-head");
+  const icon = UI.h("span", "ui-steps-icon");
+  icon.append(UI.icon(step.icon, 14));
+  const title = UI.h(editable ? "button" : "span", "ui-steps-title", step.title);
+  head.append(icon, title);
+  if (!editable) return head;
+  title.type = "button";
+  title.setAttribute("aria-label", UI.t("flow.steps.edit", { title: step.title }));
+  title.addEventListener("click", () => stepsRename(el, step.id, title));
+  const remove = flowButton(UI.t("common.remove_item", { label: step.title }), UI.icon(icons.x, 14), () =>
+    stepsRemove(el, step.id),
+  );
+  head.prepend(UI.sort.grip(item, icons.grip));
+  head.append(remove);
+  return head;
+}
+
+function stepsItem(el, step) {
+  const item = UI.h("div", "ui-sort-item ui-steps-item");
+  item.setAttribute("role", "listitem");
+  item.dataset.item = step.id;
+  item._title = step.title;
+  item.append(stepsHead(el, item, step));
+  for (const name of ["steps", "otherwise"]) {
+    if (!step[name]) continue;
+    const branch = UI.h("div", "ui-steps-branch");
+    const said = step.otherwise && UI.t(name === "steps" ? "flow.steps.then" : "flow.steps.else");
+    if (said) branch.append(UI.h("span", "ui-steps-name", said));
+    const label = said ? UI.t("flow.steps.branch", { title: step.title, branch: said }) : step.title;
+    branch.append(stepsList(el, () => stepsStep(el, step.id)?.[name], label));
+    item.append(branch);
+  }
+  return item;
+}
+
+/** One list, which `find` gives from the model: its steps and, with a palette, the button that adds one at the end. */
+function stepsList(el, find, label) {
+  const steps = find();
+  const { palette, editable, icons } = el._node.p;
+  const box = UI.h("div", "ui-steps-list");
+  const list = UI.h("div", "ui-sort");
+  list.setAttribute("role", "list");
+  list.setAttribute("aria-label", label);
+  list.dataset.empty = editable ? UI.t("sortable.empty") : "";
+  list._sort = {
+    group: el,
+    label,
+    say: (text) => UI.drag.say(el, text),
+    drop: (id, target, place) => stepsDrop(el, steps, id, target, place),
+  };
+  list.append(...steps.map((step) => stepsItem(el, step)));
+  box.append(list);
+  if (!editable || !palette) return box;
+  const add = UI.h("button", "ui-steps-add");
+  add.type = "button";
+  add.setAttribute("aria-haspopup", "menu");
+  add.append(UI.icon(icons.plus, 14), UI.h("span", "", UI.t("flow.steps.add")));
+  add.addEventListener("click", () => flowModelMenu(el, add, UI.t("flow.steps.add"), (m) => stepsAdd(el, find, m)));
+  box.append(add);
+  return box;
+}
+
+function stepsFocus(el, id, cls) {
+  el.querySelector(`[data-item="${CSS.escape(id)}"] .${cls}`)?.focus({ preventScroll: true });
+}
+
+/** Draws the model again; the focus stays on the same control of the same step, or at least in the component. */
+function stepsRender(el) {
+  const had = document.activeElement;
+  const inside = el._body.contains(had);
+  const id = had?.closest(".ui-steps-item")?.dataset.item;
+  const label = el._node.p.label || UI.t("flow.steps.label");
+  el._body.replaceChildren(stepsList(el, () => el._m, label));
+  el._bar.hidden = !el._node.p.editable;
+  el._buttons[0].setAttribute("aria-disabled", String(!el._undo.length));
+  el._buttons[1].setAttribute("aria-disabled", String(!el._redo.length));
+  if (!inside) return;
+  if (id) stepsFocus(el, id, had.classList.contains("ui-sort-grip") ? "ui-sort-grip" : "ui-steps-title");
+  if (!el.contains(document.activeElement)) el.focus({ preventScroll: true });
+}
+
+function stepsKey(el, ev) {
+  if (!el._node.p.editable || UI.sort.holding()) return;
+  const key = ev.key.toLowerCase();
+  const control = ev.target.closest(".ui-steps-title, .ui-sort-grip");
+  if ((ev.ctrlKey || ev.metaKey) && (key === "z" || key === "y")) stepsRestore(el, key === "y" || ev.shiftKey);
+  else if (key === "delete" && control) stepsRemove(el, control.closest(".ui-steps-item").dataset.item);
+  else return;
+  ev.preventDefault();
+}
+
+UI.kind("flow-steps", {
+  leaf: true,
+  create(node) {
+    const el = UI.h("div", "ui-steps");
+    const { icons } = node.p;
+    el.tabIndex = -1; // takes the focus when the control that had it is gone, so Ctrl+Z still works
+    el.setAttribute("role", "group");
+    el.setAttribute("aria-label", node.p.label || UI.t("flow.steps.label"));
+    el._node = node; // the first draw already needs the node (the core restores it later)
+    el._live = UI.drag.region("assertive");
+    el._bar = UI.h("div", "ui-steps-bar");
+    el._buttons = [
+      flowButton(UI.t("whiteboard.undo"), UI.icon(icons.undo, 14), () => stepsRestore(el, false)),
+      flowButton(UI.t("whiteboard.redo"), UI.icon(icons.redo, 14), () => stepsRestore(el, true)),
+    ];
+    el._bar.append(...el._buttons);
+    el._body = UI.h("div", "ui-steps-body");
+    el.append(el._bar, el._body, el._live);
+    Object.assign(el, { _m: stepsCopy(node.p.steps), _undo: [], _redo: [], _kept: null });
+    stepsRender(el);
+    el.addEventListener("keydown", (ev) => stepsKey(el, ev));
+    return el;
+  },
+  update(el, prop) {
+    if (!["steps", "editable", "palette"].includes(prop)) return false;
+    const same = flowCanon(el._m) === flowCanon(el._node.p.steps);
+    if (prop === "steps" && same) {
+      el._kept = null; // confirmed: a later refusal goes back to here
+      return true;
+    }
+    el._m = stepsCopy(el._node.p.steps);
+    stepsRender(el);
+    return true;
+  },
+});
+
 // ---- src/kinds/flow/wires.js
 // FlowEditor, part 1: link rule, wire geometry and minimap. Shared by UI.flow (flow.js).
-// The rule is the same as Python's (`link_error` in components/flow.py).
+// The rule is the same as Python's (`link_error` in components/flow/flow.py).
 
 const FLOW_NODE_W = 224; // px of a card (the CSS uses the same width via --flow-w)
 const FLOW_ARROW = 8; // px of arrow length
@@ -11389,13 +12026,6 @@ const FLOW_ZOOM_STEP = 1.2;
 const FLOW_STATUS_ICON = { success: "success", error: "destructive" };
 const flowSnapTo = (n) => Math.round(n / FLOW_SNAP) * FLOW_SNAP;
 const flowSnapshot = (el) => JSON.stringify(el._m);
-
-function flowSay(el, text) {
-  el._live.textContent = "";
-  requestAnimationFrame(() => {
-    el._live.textContent = text;
-  });
-}
 
 /** The pointer point on the editor screen and in the world. */
 function flowPoint(el, ev) {
@@ -11580,7 +12210,7 @@ function flowDelete(el) {
 function flowAddEdge(el, source, sp, target, tp) {
   const edge = { id: "", source, target, source_port: sp, target_port: tp, label: "" };
   const why = UI.flow.linkError(el._m, edge);
-  if (why) return flowSay(el, UI.t("flow.refused", { why }));
+  if (why) return UI.drag.say(el, UI.t("flow.refused", { why }));
   const used = new Set(el._m.edges.map((e) => e.id));
   let n = el._m.edges.length + 1;
   while (used.has(`e${n}`)) n++;
@@ -11589,7 +12219,7 @@ function flowAddEdge(el, source, sp, target, tp) {
   el._m.edges.push(edge);
   flowPaint(el);
   flowCommit(el, before);
-  flowSay(el, UI.t("flow.linked", { from: el._by.get(source).title, to: el._by.get(target).title }));
+  UI.drag.say(el, UI.t("flow.linked", { from: el._by.get(source).title, to: el._by.get(target).title }));
 }
 
 // ---------------------------------------------------------------- pointer
@@ -11809,8 +12439,7 @@ function flowBuild(el, node) {
   stage.append(svg);
   el._marquee = UI.h("div", "ui-flow-marquee");
   el._marquee.hidden = true;
-  el._live = UI.h("div", "ui-flow-live");
-  el._live.setAttribute("aria-live", "polite");
+  el._live = UI.drag.region("polite");
   view.append(stage, el._marquee);
   Object.assign(el, { _view: view, _stage: stage, _node: node });
   el.append(view, el._live, ...flowChrome(el, node.p.icons));
@@ -11889,7 +12518,7 @@ UI.flow = Object.assign(UI.flow || {}, {
   restore: flowRestore,
   zoomBy: flowZoomBy,
   fit: flowFit,
-  say: flowSay,
+  say: UI.drag.say,
   applyView: flowApplyView,
   ghost: flowGhost,
   snap: FLOW_SNAP,
@@ -15672,7 +16301,12 @@ UI.kind("page", {
   },
 });
 
-UI.kind("app-shell", { create: () => UI.h("div", "ui-shell") });
+UI.kind("app-shell", {
+  create() {
+    UI.syncShells();
+    return UI.h("div", "ui-shell");
+  },
+});
 UI.kind("sidebar-inset", { create: () => UI.h("div", "ui-inset") });
 
 /** The brand of the sidebar as the button of a menu (`menu=`). */
@@ -15713,6 +16347,8 @@ UI.kind("sidebar", {
     const body = UI.h("nav", "ui-sidebar-body");
     el.append(head, body);
     el._slot = body;
+    UI.sidebarDrawer(el);
+    UI.syncShells();
     return el;
   },
   update(el, prop, value) {
@@ -15722,6 +16358,7 @@ UI.kind("sidebar", {
     }
     if (prop !== "collapsed") return false;
     el.classList.toggle("collapsed", !!value);
+    UI.syncShells(); // a drawer is never collapsed
     return true;
   },
 });
@@ -15741,12 +16378,17 @@ UI.kind("sidebar-trigger", {
       const bar = document.querySelector(".ui-sidebar");
       if (bar) el.setAttribute("aria-controls", bar.id);
     });
-    el.addEventListener("click", () => UI.emit(el._node.id, "change", !el._node.p.collapsed));
+    el.addEventListener("click", () => {
+      if (!el.popoverTargetElement) UI.emit(el._node.id, "change", !el._node.p.collapsed); // else it opens the drawer
+    });
+    UI.syncShells();
     return el;
   },
+  removed: () => UI.syncShells(),
   update(el, prop, value) {
     if (prop !== "collapsed") return false;
     el.setAttribute("aria-expanded", String(!value));
+    UI.syncShells();
     return true;
   },
 });
@@ -17524,14 +18166,24 @@ function carouselGo(el, target, emit) {
 
 const NOTIFY_TOAST_S = 6; // how long the fallback toast stays
 
-UI.notify = ({ title, text, key, id, result }) => {
+const NOTIFY_KEYED = new Map(); // key -> {note, gone} of the notification that has it, also while permission is asked
+
+UI.notify = ({ title, text, key, stay, id, result }) => {
+  const slot = { note: null, gone: false };
+  const before = NOTIFY_KEYED.get(key);
+  if (before && !before.note) before.gone = true; // still waiting for the permission: only the newest one shows
+  if (key) NOTIFY_KEYED.set(key, slot);
   const said = (shown) => result && UI.transport.event(result, "done", shown); // where it went, if Python asked
   const fallback = () => {
+    if (slot.gone) return;
     UI.toast({ text: title, description: text || undefined, duration: NOTIFY_TOAST_S });
     said("toast");
   };
   const show = () => {
-    const note = new Notification(title, { body: text, tag: key || undefined });
+    if (slot.gone) return; // dismissed before the user allowed it
+    const note = new Notification(title, { body: text, tag: key || undefined, requireInteraction: !!stay });
+    slot.note = note;
+    note.onclose = () => NOTIFY_KEYED.get(key) === slot && NOTIFY_KEYED.delete(key);
     said("page");
     note.onclick = () => {
       window.focus();
@@ -17543,6 +18195,14 @@ UI.notify = ({ title, text, key, id, result }) => {
   Notification.requestPermission()
     .then((answer) => (answer === "granted" ? show() : fallback()))
     .catch(fallback);
+};
+
+UI.notifyDismiss = (key) => {
+  const slot = NOTIFY_KEYED.get(key);
+  if (!slot) return;
+  slot.gone = true;
+  NOTIFY_KEYED.delete(key);
+  slot.note?.close();
 };
 
 // ---- src/kinds/outline.js
@@ -20409,10 +21069,277 @@ UI.kind("combobox", {
   },
 });
 
-// ---- src/kinds/sortable.js
-// SortableList: dragging reorders (by pointer: native drag freezes Qt); on the keyboard, ↑/↓ on the handle move the item.
+// ---- src/kinds/sidebar-drawer.js
+// AppShell in a narrow window (a phone, a window pulled in): the Sidebar leaves the row and becomes a drawer that the
+// SidebarTrigger opens. It is a native popover, so Escape and a click outside close it and focus returns to the
+// trigger. The page decides this alone: `collapsed` in Python stays what the wide window shows.
 
-const SORT_SLOP = 4; // px before it becomes a drag
+const SHELL_NARROW = matchMedia("(max-width: 47.99rem)");
+let shellSyncing = false;
+
+/** After the nodes of this turn are in the page: the bar and its trigger arrive in any order. */
+UI.syncShells = () => {
+  if (shellSyncing) return;
+  shellSyncing = true;
+  queueMicrotask(() => {
+    shellSyncing = false;
+    for (const shell of document.querySelectorAll(".ui-shell")) shellSync(shell);
+  });
+};
+
+const shellTriggers = (shell) => [...shell.querySelectorAll(".ui-sidebar-trigger")];
+
+function shellSync(shell) {
+  const bar = shell.querySelector(":scope > .ui-sidebar");
+  const triggers = shellTriggers(shell);
+  const opener = triggers.some((t) => !bar?.contains(t));
+  // a bar that nothing can open stays where it is
+  const narrow = SHELL_NARROW.matches && (!bar || opener);
+  shell.classList.toggle("narrow", narrow);
+  if (!bar) return;
+  const drawer = narrow && opener;
+  bar.classList.toggle("collapsed", !drawer && !!bar._node.p.collapsed);
+  if (drawer !== bar.hasAttribute("popover")) {
+    if (drawer) bar.setAttribute("popover", "auto");
+    else bar.removeAttribute("popover"); // an open one closes
+  }
+  for (const trigger of triggers) {
+    trigger.popoverTargetElement = drawer ? bar : null; // the browser opens and closes it
+    sidebarExpanded(trigger, bar);
+  }
+}
+
+function sidebarExpanded(trigger, bar) {
+  const open = bar.hasAttribute("popover") ? bar.matches(":popover-open") : !trigger._node.p.collapsed;
+  trigger.setAttribute("aria-expanded", String(open));
+}
+
+UI.sidebarDrawer = (bar) => {
+  bar.addEventListener("click", (ev) => {
+    if (bar.hasAttribute("popover") && ev.target.closest(".ui-nav-item")) bar.hidePopover(); // the page was chosen
+  });
+  bar.addEventListener("toggle", (ev) => {
+    if (ev.target !== bar) return;
+    const shell = bar.closest(".ui-shell");
+    if (shell) for (const trigger of shellTriggers(shell)) sidebarExpanded(trigger, bar);
+    if (ev.newState === "open") bar.querySelector(".ui-nav-item.active, .ui-nav-item")?.focus();
+  });
+};
+
+SHELL_NARROW.addEventListener("change", UI.syncShells);
+
+// ---- src/kinds/sortable/drag.js
+// Moving an item between containers, nested ones included, by pointer and keyboard: used by Sortable and FlowSteps.
+//
+// A container is a `.ui-sort` with `_sort = { group, label, say(text), drop(id, target, place) }`; its items are its
+// `.ui-sort-item` children, each with `data-item` and a grip from `sortGrip`. While something is held nothing changes
+// place: a line shows where it would go. `drop` tells the owner, and the item moves when the new order arrives.
+
+const SORT_SETTLE = 600; // ms to wait for the new order before saying that nothing moved
+const SORT_ARROWS = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"];
+const sortLine = UI.h("div", "ui-sort-line");
+let sortHeld = null; // picked up by keyboard: { item, spot }
+
+const sortHome = (item) => item.parentElement.closest(".ui-sort");
+const sortItems = (list) => [...list.children].filter((c) => c.classList.contains("ui-sort-item"));
+
+/** What to call an item: what its owner says, or the first text in it. */
+function sortTitle(item) {
+  if (item._title) return item._title;
+  const texts = document.createTreeWalker(item, NodeFilter.SHOW_TEXT);
+  while (texts.nextNode()) if (texts.currentNode.data.trim()) return texts.currentNode.data.trim().slice(0, 80);
+  return item.dataset.item;
+}
+
+/** The containers that exchange items with `list`, in page order. */
+function sortLists(list) {
+  const { group } = list._sort;
+  if (group == null) return [list];
+  return [...document.querySelectorAll(".ui-sort")].filter((l) => l._sort.group === group && l.offsetParent);
+}
+
+/** A place: position `index` in `list`, among `items`, the ones there besides `item`. */
+const sortSpot = (item, list, index) => ({ list, index, items: sortItems(list).filter((i) => i !== item) });
+
+function sortOwn(item) {
+  const list = sortHome(item);
+  return sortSpot(item, list, sortItems(list).indexOf(item));
+}
+
+const sortSame = (a, b) => a.list === b.list && a.index === b.index;
+
+/** Every place `item` may go, in reading order: before an item, inside it if it holds containers, then after it. */
+function sortSpots(item) {
+  const lists = sortLists(sortHome(item)).filter((l) => !item.contains(l));
+  const spots = [];
+  const visit = (within) => {
+    const inside = lists.filter((l) => l !== within && within.contains(l));
+    for (const list of inside.filter((l) => !inside.some((m) => m !== l && m.contains(l)))) {
+      const { items } = sortSpot(item, list, 0);
+      items.forEach((other, index) => {
+        spots.push({ list, items, index });
+        visit(other);
+      });
+      spots.push({ list, items, index: items.length });
+    }
+  };
+  visit(document.body);
+  return spots;
+}
+
+function sortShow(spot) {
+  sortLine.remove();
+  document.querySelector(".ui-sort.over")?.classList.remove("over");
+  if (!spot) return;
+  const { list, items, index } = spot;
+  if (!items.length) return list.classList.add("over"); // an empty container lights up whole
+  const half = (Number.parseFloat(getComputedStyle(list).rowGap) || 0) / 2;
+  const next = items[index]?.getBoundingClientRect();
+  const y = next ? next.top - half : items[index - 1].getBoundingClientRect().bottom + half;
+  sortLine.style.top = `${y - list.getBoundingClientRect().top}px`;
+  list.append(sortLine);
+}
+
+// ---------------------------------------------------------------- drop
+
+function sortHolds(item, { list, items, index }) {
+  const said = { title: sortTitle(item), at: index + 1, total: items.length + 1, list: list._sort.label };
+  return UI.t(said.list ? "sortable.holds_in" : "sortable.holds", said);
+}
+
+/** Where item `id` is now, among the containers of `list`: the item and a text to compare. */
+function sortFind(list, id) {
+  const lists = sortLists(list);
+  for (const [at, l] of lists.entries()) {
+    const index = sortItems(l).findIndex((i) => i.dataset.item === id);
+    if (index >= 0) return { item: sortItems(l)[index], where: `${at}:${index}` };
+  }
+  return {};
+}
+
+function sortDrop(item, { list, items, index }, byKey) {
+  const id = item.dataset.item;
+  const title = sortTitle(item);
+  const { where } = sortFind(list, id);
+  const until = performance.now() + SORT_SETTLE;
+  // the item comes back as another element: the grip gets the focus again and the place it really has is said
+  const settle = () => {
+    const now = sortFind(list, id);
+    const moved = now.item && now.where !== where;
+    if (!moved && performance.now() < until) return requestAnimationFrame(settle);
+    if (document.activeElement === document.body)
+      now.item?.querySelector(".ui-sort-grip").focus({ preventScroll: !byKey });
+    const text = moved ? UI.t("board.dropped", { holds: sortHolds(now.item, sortOwn(now.item)) }) : null;
+    (now.item ? sortHome(now.item) : list)._sort.say(text ?? UI.t("board.not_moved", { title }));
+  };
+  const beside = items[index] || items[index - 1];
+  list._sort.drop(id, beside?.dataset.item ?? null, beside ? (items[index] ? "before" : "after") : "into");
+  settle();
+}
+
+// ---------------------------------------------------------------- pointer
+
+/** The place under the pointer: the innermost container that takes the item, by the middle of each item in it. */
+function sortAt(item, e) {
+  const lists = sortLists(sortHome(item)).filter((l) => !item.contains(l));
+  let list = document.elementFromPoint(e.clientX, e.clientY)?.closest(".ui-sort");
+  while (list && !lists.includes(list)) list = list.parentElement.closest(".ui-sort");
+  if (!list) return null;
+  const { items } = sortSpot(item, list, 0);
+  const above = (i) => {
+    const r = i.getBoundingClientRect();
+    return e.clientY > r.top + r.height / 2;
+  };
+  return { list, items, index: items.filter(above).length };
+}
+
+function sortPointer(item, ev) {
+  if (ev.button !== 0) return;
+  let spot = null;
+  UI.drag.track(ev, {
+    start() {
+      item.classList.add("dragging");
+      document.body.classList.add("ui-sorting");
+    },
+    move(e) {
+      spot = item.isConnected ? sortAt(item, e) : null;
+      if (spot && sortSame(spot, sortOwn(item))) spot = null;
+      sortShow(spot);
+    },
+    end(dropped) {
+      item.classList.remove("dragging");
+      document.body.classList.remove("ui-sorting");
+      sortShow(null);
+      if (dropped && spot?.list.isConnected && item.isConnected) sortDrop(item, spot, false);
+    },
+  });
+}
+
+// ---------------------------------------------------------------- keyboard: Space picks up and drops, arrows, Esc
+
+function sortRelease(drop) {
+  const { item, spot } = sortHeld;
+  sortHeld = null;
+  item.classList.remove("grabbed");
+  sortShow(null);
+  if (!item.isConnected) return;
+  if (drop && !sortSame(spot, sortOwn(item))) return sortDrop(item, spot, true);
+  sortHome(item)._sort.say(UI.t(drop ? "board.not_moved" : "board.move_cancelled", { title: sortTitle(item) }));
+}
+
+function sortStep(key) {
+  const { item, spot } = sortHeld;
+  const spots = sortSpots(item);
+  // the app may have redrawn since the last key: a place that is gone starts again from the item
+  const find = (place) => spots.findIndex((s) => sortSame(s, place));
+  const from = find(spot) < 0 ? find(sortOwn(item)) : find(spot);
+  let next = spots[from + (key === "ArrowUp" ? -1 : 1)];
+  if (key === "ArrowLeft" || key === "ArrowRight") {
+    const lists = [...new Set(spots.map((s) => s.list))];
+    const list = lists[lists.indexOf(spots[from].list) + (key === "ArrowLeft" ? -1 : 1)];
+    const there = spots.filter((s) => s.list === list);
+    next = there[Math.min(spots[from].index, there.length - 1)];
+  }
+  if (!next) return;
+  sortHeld.spot = next;
+  sortShow(sortSame(next, sortOwn(item)) ? null : next);
+  (sortLine.isConnected ? sortLine : next.items.length ? item : next.list).scrollIntoView({ block: "nearest" });
+  sortHome(item)._sort.say(sortHolds(item, next));
+}
+
+function sortKey(item, ev) {
+  const pick = ev.key === " " || ev.key === "Enter";
+  if (sortHeld?.item !== item) {
+    if (!pick) return;
+    sortHeld = { item, spot: sortOwn(item) };
+    item.classList.add("grabbed");
+    sortHome(item)._sort.say(UI.t("board.picked_up", { holds: sortHolds(item, sortHeld.spot) }));
+  } else if (SORT_ARROWS.includes(ev.key)) sortStep(ev.key);
+  else if (pick) sortRelease(true);
+  else if (ev.key === "Escape") sortRelease(false);
+  else return;
+  ev.preventDefault();
+  ev.stopPropagation(); // Esc does not close the surrounding dialog
+}
+
+/** The handle that moves `item`: the rest of the item stays free for clicks, typing and text selection. */
+function sortGrip(item, icon) {
+  const grip = UI.h("button", "ui-sort-grip");
+  grip.type = "button";
+  grip.append(UI.icon(icon, 14));
+  const name = () => grip.setAttribute("aria-label", UI.t("sortable.move", { title: sortTitle(item) }));
+  grip.addEventListener("pointerdown", (ev) => sortPointer(item, ev));
+  grip.addEventListener("keydown", (ev) => sortKey(item, ev));
+  grip.addEventListener("focus", name);
+  grip.addEventListener("blur", () => sortHeld?.item === item && sortRelease(false));
+  requestAnimationFrame(name); // the text it is named after is only there once the item is in the page
+  return grip;
+}
+
+UI.sort = { grip: sortGrip, holding: () => sortHeld != null };
+
+// ---- src/kinds/sortable/list.js
+// SortableList: dragging reorders (by pointer: native drag freezes Qt); on the keyboard, ↑/↓ on the handle move the item.
 
 // The row follows the pointer and the neighbors make room; on release, the item goes where its middle stopped.
 function sortableDrag(el, row, index, ev) {
@@ -20420,17 +21347,15 @@ function sortableDrag(el, row, index, ev) {
   const rows = [...el._list.children];
   const boxes = rows.map((r) => r.getBoundingClientRect());
   const height = boxes[index].height;
+  const { top } = el._list.getBoundingClientRect();
   let to = index;
-  let moved = false;
+  const start = () => {
+    row.classList.add("dragging");
+    el._list.classList.add("reordering");
+  };
   const move = (e) => {
-    const dy = e.clientY - ev.clientY;
-    if (!moved && Math.abs(dy) < SORT_SLOP) return;
-    if (!moved) {
-      moved = true;
-      row.setPointerCapture(ev.pointerId);
-      row.classList.add("dragging");
-      el._list.classList.add("reordering");
-    }
+    // the page scrolled mid-drag: the boxes were measured at the start, so subtract how far the list moved
+    const dy = e.clientY - ev.clientY - (el._list.getBoundingClientRect().top - top);
     const mid = boxes[index].top + height / 2 + dy;
     to = boxes.filter((b, i) => i !== index && b.top + b.height / 2 < mid).length;
     row.style.transform = `translateY(${dy}px)`;
@@ -20440,19 +21365,14 @@ function sortableDrag(el, row, index, ev) {
       r.style.transform = shift ? `translateY(${shift}px)` : "";
     });
   };
-  const end = (e) => {
-    row.removeEventListener("pointermove", move);
-    row.removeEventListener("pointerup", end);
-    row.removeEventListener("pointercancel", end);
+  const end = (dropped) => {
     el._list.classList.remove("reordering");
     row.classList.remove("dragging");
     for (const r of rows) r.style.transform = "";
     el._byPointer = true; // the row is under the pointer: giving the focus back must not scroll the page
-    if (moved && e.type === "pointerup") sortableMove(el, index, to);
+    if (dropped) sortableMove(el, index, to);
   };
-  row.addEventListener("pointermove", move);
-  row.addEventListener("pointerup", end);
-  row.addEventListener("pointercancel", end);
+  UI.drag.track(ev, { start, move, end });
 }
 
 function sortableLabel(el, value) {
@@ -20550,6 +21470,44 @@ UI.kind("sortable-list", {
     el._value = (node.p.value || []).slice();
     sortableRender(el);
     return true;
+  },
+});
+
+// ---- src/kinds/sortable/sortable.js
+// Sortable: a column of any children, each in an item with its grip. The moving itself is in drag.js.
+
+/** The region of the outermost container: it stays in the page when an item with a container inside moves. */
+function sortableSay(el, text) {
+  for (let up = el; up; up = up.parentElement.closest(".ui-sort")) if (up._live) el = up;
+  UI.drag.say(el, text);
+}
+
+UI.kind("sortable", {
+  create(node) {
+    const el = UI.h("div", "ui-sort");
+    el.setAttribute("role", "list");
+    el._live = UI.drag.region("assertive");
+    el.append(el._live);
+    el.dataset.empty = UI.t("sortable.empty");
+    if (node.p.label) el.setAttribute("aria-label", node.p.label);
+    el._sort = {
+      group: node.p.group,
+      label: node.p.label,
+      say: (text) => sortableSay(el, text),
+      drop: (id, target, place) => UI.emit(el._node.id, "move", [id, target, place]),
+    };
+    return el;
+  },
+});
+
+UI.kind("sortable-item", {
+  create(node) {
+    const el = UI.h("div", "ui-sort-item ui-sort-row");
+    el.setAttribute("role", "listitem");
+    el.dataset.item = node.p.item;
+    el._slot = UI.h("div", "ui-sort-body");
+    el.append(UI.sort.grip(el, node.p.grip_icon), el._slot);
+    return el;
   },
 });
 

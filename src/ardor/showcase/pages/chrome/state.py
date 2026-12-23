@@ -5,7 +5,7 @@ from __future__ import annotations
 from contextlib import suppress
 from pathlib import Path
 
-from ardor import State, notify, quit_app, release_upload, toast
+from ardor import State, dismiss_notification, notify, quit_app, release_upload, toast
 
 MAX_LISTED = 5  # files kept in the upload list
 
@@ -22,6 +22,7 @@ class ChromeState(State):
     notices: int = 0  # system notifications asked for
     notice_clicks: int = 0  # times one was clicked
     notice_where: str = "nothing yet"  # where the last one was shown
+    call: str = "No call yet."  # the notification with buttons
     paused: bool = False  # the tray example's menu
 
     def search(self) -> None:
@@ -72,6 +73,27 @@ class ChromeState(State):
             on_click=ChromeState.notice_clicked,
             on_result=ChromeState.notice_shown,
         )
+
+    def ring(self) -> None:
+        self.call = "Ana is calling..."
+        notify(
+            "Ana is calling",
+            "Mobile",
+            icon="phone",
+            key="showcase-call",
+            stay=True,
+            actions=[("Answer", ChromeState.answer), ("Decline", ChromeState.decline)],
+        )
+
+    def answer(self) -> None:
+        self.call = "Answered."
+
+    def decline(self) -> None:
+        self.call = "Declined."
+
+    def caller_left(self) -> None:
+        dismiss_notification("showcase-call")
+        self.call = "The caller gave up."
 
     def notice_shown(self, shown: str) -> None:
         self.notice_where = shown

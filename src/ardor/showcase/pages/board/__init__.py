@@ -3,6 +3,7 @@
 from . import (
     gantt,
     kanban,
+    sortable,
     tour,
     whiteboard,
 )
@@ -10,6 +11,7 @@ from . import (
 __all__ = [
     "gantt",
     "kanban",
+    "sortable",
     "tour",
     "whiteboard",
 ]

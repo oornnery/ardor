@@ -5,6 +5,7 @@
 
 from .app import App, Density, JsComponent, Menu, ThemeMode, ToastPosition
 from .components._validate import Handler
+from .components.audio_player import AudioPlayer
 from .components.blocks.blocks import (
     BLOCK_FIELDS,
     Block,
@@ -98,7 +99,8 @@ from .components.embeds import Map, Marker, Mermaid
 from .components.emoji.emoji import EmojiPicker
 from .components.event_calendar import CalendarEvent, EventCalendar, EventMove
 from .components.extras import Banner, DescriptionList, Fieldset, FileDrop, RelativeTime
-from .components.flow import FlowChange, FlowEdge, FlowEditor, FlowNode, auto_layout
+from .components.flow.flow import FlowChange, FlowEdge, FlowEditor, FlowNode, auto_layout
+from .components.flow.steps import FlowStep, FlowSteps
 from .components.form import (
     Button,
     ButtonVariant,
@@ -201,6 +203,7 @@ from .components.pickers import (
 from .components.properties import Properties, Property
 from .components.qr.qr import QRCode, qr_matrix, qr_svg, wifi_qr
 from .components.search import SearchResults
+from .components.sortable import Sortable, SortMove
 from .components.taglist import TagList, count_tags
 from .components.terminal import Terminal
 from .components.timepicker import TimePicker
@@ -216,7 +219,7 @@ from .components.whiteboard.whiteboard import Shape, Whiteboard
 from .components.window import TitleBar
 from .components.workspace.tree import WorkspaceLayout, WorkspacePane, WorkspaceSplit, close_doc, open_doc, split
 from .components.workspace.workspace import Workspace, WorkspaceTab
-from .desktop import Tray, TrayEntry, notify
+from .desktop import Tray, TrayEntry, dismiss_notification, notify
 from .effects.effects import (
     Outlet,
     alert,
@@ -293,6 +296,7 @@ __all__ = [
     "Appearance",
     "AreaChart",
     "AspectRatio",
+    "AudioPlayer",
     "Avatar",
     "AvatarGroup",
     "AvatarSize",
@@ -373,6 +377,8 @@ __all__ = [
     "FlowEdge",
     "FlowEditor",
     "FlowNode",
+    "FlowStep",
+    "FlowSteps",
     "Form",
     "FrozenStateError",
     "Gantt",
@@ -475,6 +481,8 @@ __all__ = [
     "SidebarTrigger",
     "Skeleton",
     "Slider",
+    "SortMove",
+    "Sortable",
     "SortableList",
     "Spacer",
     "Span",
@@ -552,6 +560,7 @@ __all__ = [
     "count_tags",
     "csv_to_records",
     "current_page",
+    "dismiss_notification",
     "evaluate_formula",
     "every",
     "export_chart",

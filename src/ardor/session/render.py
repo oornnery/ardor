@@ -20,6 +20,7 @@ class Render:
 
     def _effects(self: Session, window: str | None = None) -> Effects:
         window = window or self.origin
+        screen = self.screens.get(window)
         return Effects(
             pages=tuple(self.app.pages),
             page=self.page,
@@ -27,6 +28,7 @@ class Render:
             windows=frozenset(self.screens),
             media=self.media_url,
             uploads=getattr(self.transport, "uploads", None),
+            tree=screen.tree if screen else None,
         )
 
     def media_url(self: Session, path: str | os.PathLike[str]) -> str:
