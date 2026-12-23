@@ -19,4 +19,8 @@ One entry per work session, newest first. What changed for users of the library 
   mark → `test_a_long_run_of_open_marks_is_read_soon`.
 - Bug: a mark split between the block and the paste was refused by Python, with every change after it → check the
   joined text, not the piece → `paste-hostile` in `tests/native_blocks.py`.
+- Did: a paste in a synced copy makes blocks under it, a spreadsheet range fills the cells of a table, and a pasted link
+  to a page or a person must be one the document or the app knows. Why: any web page can write such a link.
+- Bug: a synced block pasted in a document without its source was refused by Python, with every change after it → what
+  the page inserts must pass the same rules as Python → `paste-links` in `tests/native_blocks.py`.
 - Left: issue 59.

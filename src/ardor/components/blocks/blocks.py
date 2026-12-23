@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping
 from functools import wraps
+from secrets import token_hex
 from typing import Any
 
 from ...effects.page import send
@@ -110,6 +111,7 @@ MAX_PREVIEW = 1_000  # characters of the Markdown of a page preview
 ECHO_FREE_MAX = 8  # blocks of a change the page sent that Python does not send back (see `_page_holds`)
 MAX_SOURCES = 200  # blocks from other documents a document may show as synced
 MAX_LINK_TITLE = 500  # characters of the text of a link `on_create_link` makes
+CLIP_TOKEN = token_hex(8)  # marks the blocks copied in this app: a web page can write the same clipboard type
 
 
 def _picks(items: Iterable[Any] | None, owner: str) -> list[dict[str, Any]] | None:
@@ -255,7 +257,9 @@ class BlockEditor(Node):
 
     A pasted web page or document becomes blocks: its headings, lists, tasks, quotes, code, tables and paragraphs, with
     the marks and the http, https and mailto links. Several lines of plain text make a paragraph each. Ctrl+Shift+V
-    pastes only the text. No HTML gets into the document, and a picture comes in as a link.
+    pastes only the text. No HTML gets into the document, and a picture comes in as a link. A pasted link to a page or a
+    person stays only when the document, `pages=` or `mentions=` has it, or it was copied from an editor in this window.
+    A range of a spreadsheet pasted in a table cell fills the cells from there on.
 
     Blocks of other types: a toggle (Tab puts a block inside the one above, Shift+Tab takes it out), a table (Tab moves
     between cells), an image (paste or drop one; `MAX_IMAGE_BYTES`, about 640 KB so it fits a web request; over it a
@@ -266,8 +270,8 @@ class BlockEditor(Node):
     `[title](page:id)` or `[@id](mention:id)` mark. `on_page_query(state, text)` and `on_mention_query(state, text)`
     receive what follows `[[` or `@` (after a pause) so the app can search and update the lists, which the page then
     does not filter. `on_open_page(state, page_id)` runs when a page link is clicked, only for an id the document
-    links to; a link may come from pasted text, so look the id up and never use it as a path. `previews` maps a page id
-    to the Markdown of a short preview (`blocks_to_markdown(doc)` of that page, cut to `MAX_PREVIEW` characters):
+    links to; the id comes from the page, so look it up and never use it as a path. `previews` maps a page id to the
+    Markdown of a short preview (`blocks_to_markdown(doc)` of that page, cut to `MAX_PREVIEW` characters):
     hovering or focusing a link to that page shows it in a card after a short pause, Esc closes it, and ids the document
     does not link to are ignored. `block_links(blocks)` and `block_outline(blocks)` read a document for backlinks and an
     outline.
@@ -275,11 +279,11 @@ class BlockEditor(Node):
     A `synced` block (`Block(id, "synced", ref=source_id)`) shows its source block, and what is inside it, in place,
     with a thin outline and a "Synced" chip on hover; typing, ticking a task or opening a toggle there edits the
     source (the page sends the change on the source id, so `on_blocks` reports the source). Blocks are added, removed
-    or moved at the source only. The page makes one only from the block menu ("Copy and sync"). When its source is
-    gone it shows "Source removed". `sources={block_id: [Block, ...]}` supplies sources from other documents (the top
-    block, then what is inside it); edits to them go to `on_source(state, source_id, changes)` (a list of
-    `BlockChange`) and never change this document. The app keeps the source and passes it again. A copy leaves out the
-    view blocks of its source.
+    or moved at the source only; blocks pasted in a copy go under it. The page makes one only from the block menu
+    ("Copy and sync"). When its source is gone it shows "Source removed". `sources={block_id: [Block, ...]}` supplies
+    sources from other documents (the top block, then what is inside it); edits to them go to `on_source(state,
+    source_id, changes)` (a list of `BlockChange`) and never change this document. The app keeps the source and passes
+    it again. A copy leaves out the view blocks of its source.
 
     `actions=[MenuItem("Open as page", key="open"), ...]` adds the app's entries to the block menu, after the built-in
     ones, when one block is selected; `on_action(state, block_id, key)` gets the block id and the item's `key=` (or its
@@ -367,6 +371,7 @@ class BlockEditor(Node):
             max_src=MAX_MEDIA_SRC,
             previews=_previews(previews, links),
             sources=_sources_json(held),
+            clip=CLIP_TOKEN,
             max_indent=MAX_INDENT,
             max_blocks=MAX_BLOCKS,
             max_text=MAX_TEXT,

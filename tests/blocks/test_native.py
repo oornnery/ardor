@@ -136,3 +136,23 @@ def test_nothing_of_a_hostile_page_runs_loads_or_stays_but_its_text():
 
 def test_a_paste_past_the_limits_is_cut_with_a_notice():
     run("paste-limits")
+
+
+def test_lines_pasted_in_a_synced_copy_become_blocks_under_it():
+    run("paste-synced")
+
+
+def test_a_paste_or_a_duplicate_never_makes_a_document_python_refuses():
+    run("paste-synced-edges")
+
+
+def test_a_pasted_link_to_an_unknown_page_or_person_stays_as_text():
+    run("paste-links")
+
+
+def test_a_paste_in_a_read_only_editor_changes_nothing():
+    run("paste-readonly")
+
+
+def test_a_spreadsheet_range_fills_the_cells_of_a_table():
+    run("paste-cells")

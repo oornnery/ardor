@@ -61,7 +61,7 @@ UI.kind("block_editor", {
       if (ev.key === "Enter" && ev.target.matches?.("a[data-page]")) blocksOpenPage(el, ev.target);
     });
     if (!node.p.readonly) blocksMediaWire(el);
-    if (!node.p.readonly) blocksPasteWire(el);
+    blocksPasteWire(el);
     if (!node.p.readonly) blocksUndoWire(el);
     return el;
   },

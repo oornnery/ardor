@@ -23,13 +23,13 @@ function blocksInput(el, t) {
 }
 
 function blocksPaste(el, t, ev) {
-  if (!el._synced && blocksClipPaste(el, t, ev)) return;
+  if (t.contentEditable === "false") return ev.preventDefault(); // the paste event comes in read-only text too
+  if (blocksClipPaste(el, t, ev)) return;
   ev.preventDefault();
-  if (!el._synced && blocksPasteRich(el, t, ev)) return;
+  if (blocksPasteRich(el, t, ev)) return;
   const code = t.classList.contains("ui-code");
   const raw = ev.clipboardData.getData("text/plain");
-  const lines = raw.split(/[\r\n]+/);
-  const text = code || lines.length < 2 ? raw : lines.map((line) => line.trim()).join(" ");
+  const text = code ? raw : blocksSafe(blocksPasteOneLine(raw), blocksPasteKnown(el));
   const room =
     el._node.p.max_text - blocksRead(t, code ? "code" : "paragraph").length + getSelection().toString().length;
   if (text.length > room) blocksSay(el, UI.t("blocks.paste_cut", { max: el._node.p.max_text }));

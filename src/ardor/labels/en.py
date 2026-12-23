@@ -103,6 +103,7 @@ LABELS = {
     "blocks.row_limit": "Limit of {max} rows reached.",
     "blocks.source_removed": "Source removed",
     "blocks.synced_added": "Synced copy added.",
+    "blocks.synced_nested": "A block that has a synced copy cannot hold a synced block.",
     "blocks.synced_chip": "Synced",
     "blocks.synced_label": "Synced block (Delete removes the copy; edit blocks at the source)",
     "blocks.table_cell": "Row {row}, column {col}",

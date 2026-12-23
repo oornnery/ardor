@@ -97,9 +97,12 @@ def test_the_page_cannot_point_a_synced_block_at_something_python_does_not_hold(
     new = {"order": [*(b.id for b in DOC), "m"], "blocks": [{"id": "m", "type": "synced", "ref": "nope"}]}
     with pytest.raises(ValueError, match="not a block this document holds"):
         merge(DOC, new)
+
+
+def test_the_page_may_add_a_source_and_its_copy_together():
     both = [{"id": "n", "type": "paragraph", "text": "new"}, {"id": "m", "type": "synced", "ref": "n"}]
-    with pytest.raises(ValueError, match="not a block this document holds"):
-        merge(DOC, {"order": [*(b.id for b in DOC), "n", "m"], "blocks": both})
+    new = merge(DOC, {"order": [*(b.id for b in DOC), "n", "m"], "blocks": both})
+    assert new[-1] == Block("m", "synced", ref="n")
 
 
 def test_the_page_may_point_a_synced_block_at_a_source_of_another_document():

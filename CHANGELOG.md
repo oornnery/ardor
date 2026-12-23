@@ -13,10 +13,15 @@ Added:
   The handler gets every selected id.
 - `BlockEditor(text_actions=, on_text_action=)`: buttons of the app in the bar over selected text. The handler gets the
   block id and the start and end of the selection in its `text`.
+- `BlockEditor`: a range of a spreadsheet pasted in a table cell fills the cells from there on, and the table grows up to
+  its limits.
 
 Changed:
 
-- `BlockEditor`: a paste of several lines inside a paragraph no longer joins them in one line.
+- `BlockEditor`: a paste of several lines inside a paragraph no longer joins them in one line. In a synced copy they
+  become blocks under the copy.
+- `BlockEditor`: a pasted link to a page or a person stays a link only when the document, `pages=` or `mentions=` has
+  it, or it was copied from an editor in the same window. Any other one stays as text.
 
 Fixed:
 
@@ -27,6 +32,11 @@ Fixed:
   with a long run of spaces no longer freezes the page when pasted.
 - `BlockEditor`: `[text](color:x)` typed or joined in a block, with a colour that does not exist, stays as text; before,
   Python refused every change after it.
+- `BlockEditor`: a source and its synced copy pasted together stay in sync. A copy pasted where its source is not is left
+  out with a notice, and Tab, a drag or "Copy and sync" no longer puts a synced block inside a block that has a copy;
+  before, Python refused every change after it.
+- `BlockEditor(readonly=True)`: a paste changes nothing on the page, and the text of a synced copy is read-only too.
+- `BlockEditor`: text cut to fit a table cell is told, and never ends in half an emoji.
 
 ## 0.0.51 (2026-12-23)
 

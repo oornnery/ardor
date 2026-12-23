@@ -107,6 +107,7 @@ PT: dict[str, Label] = {
     "blocks.row_limit": "Limite de {max} linhas atingido.",
     "blocks.source_removed": "Origem removida",
     "blocks.synced_added": "Cópia sincronizada adicionada.",
+    "blocks.synced_nested": "Um bloco com cópia sincronizada não pode conter um bloco sincronizado.",
     "blocks.synced_chip": "Sincronizado",
     "blocks.synced_label": "Bloco sincronizado (Delete remove a cópia; edite os blocos na origem)",
     "blocks.table_cell": "Linha {row}, coluna {col}",

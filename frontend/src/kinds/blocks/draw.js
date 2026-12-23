@@ -12,7 +12,7 @@ function blocksMarker(el, b) {
   box.setAttribute("role", "checkbox");
   box.setAttribute("aria-label", UI.t("blocks.done"));
   box.append(UI.icon(UI.ICONS.check, 12));
-  box.disabled = !!el._node.p.readonly && !el._synced;
+  box.disabled = !!el._node.p.readonly && !el._edits;
   box.addEventListener("click", () => {
     const cur = el._blocks[blocksFind(el, box.closest(".ui-block").dataset.id)];
     cur.checked = !cur.checked;
@@ -25,7 +25,7 @@ function blocksMarker(el, b) {
 function blocksTextEl(el, b) {
   const p = el._node.p;
   const t = UI.h("div", `ui-block-text${b.type === "code" ? " ui-code" : ""}`);
-  const ro = p.readonly && !el._synced; // a synced copy is `readonly` for the structure, not for the text
+  const ro = p.readonly && !el._edits; // a synced copy is `readonly` for the structure, not for the text
   t.contentEditable = ro ? "false" : BLOCKS_RAW.includes(b.type) ? "plaintext-only" : "true";
   t.setAttribute("role", "textbox");
   t.setAttribute("aria-label", BLOCK_LABELS[b.type]);

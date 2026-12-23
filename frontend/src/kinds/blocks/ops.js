@@ -26,6 +26,7 @@ function blocksClone(el, list, where) {
       id: fresh.get(b.id),
       parent: inside ? fresh.get(b.parent) : spot.parent,
       col: spot.col,
+      ref: fresh.get(b.ref) || b.ref, // a copy that comes with its source follows the new one
     };
   });
   return { made, roots: made.filter((_, i) => !fresh.has(list[i].parent)) };
@@ -60,14 +61,17 @@ function blocksSelDuplicate(el) {
   if (!list.length) return blocksSay(el, UI.t("blocks.view_no_copy"));
   if (blocksFull(el, list.length)) return;
   const { made, roots } = blocksClone(el, list, null);
+  const held = blocksClipHeld(el, made); // a copy whose source is gone has nothing to show
+  if (!held.size) return blocksSay(el, UI.t("blocks.source_removed"));
   const last = Math.max(...all.map((b) => blocksFind(el, b.id)));
-  el._blocks.splice(last + 1, 0, ...made);
+  el._blocks.splice(last + 1, 0, ...held);
   blocksSync(el);
   blocksSelSet(
     el,
-    roots.map((b) => b.id),
+    roots.filter((b) => held.has(b)).map((b) => b.id),
   );
   blocksCommit(el, true);
+  if (held.size < made.length) blocksSay(el, UI.t("blocks.source_removed"));
 }
 
 // ---------------------------------------------------------------- indent and move
@@ -92,6 +96,7 @@ function blocksMoveGroup(el, roots, targetId, after) {
   const target = el._blocks[blocksFind(el, targetId)];
   if (roots.some((r) => blocksDepth(el, target) + blocksHeight(el, r) > el._node.p.max_depth))
     return blocksSay(el, UI.t("blocks.nest_limit"));
+  if (!blocksSyncedMayGo(el, roots, target.parent)) return;
   el._blocks = el._blocks.filter((b) => !roots.includes(b));
   for (const r of roots) [r.parent, r.col] = [target.parent, target.col];
   el._blocks.splice(blocksFind(el, targetId) + (after ? 1 : 0), 0, ...roots);

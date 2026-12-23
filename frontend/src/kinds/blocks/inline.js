@@ -42,9 +42,12 @@ function blocksMark(kind, value) {
   return a;
 }
 
-/** A `[x](color:…)` in the text that names no colour, page or person would be refused by Python: it stays as text. */
-const blocksSafe = (text) =>
-  text.replace(BLOCKS_BAD_MARK, (all, kind, value) => (blocksMark(kind, value) ? all : `] (${kind}:${value})`));
+/** A `[x](color:…)` in the text that names no colour, page or person would be refused by Python: it stays as text. So
+ *  does a page or a person that is not `known` (`page:id`, `mention:id`). */
+const blocksSafe = (text, known = () => true) =>
+  text.replace(BLOCKS_BAD_MARK, (all, kind, value) =>
+    blocksMark(kind, value) && (kind === "color" || known(`${kind}:${value}`)) ? all : `] (${kind}:${value})`,
+  );
 
 /** The first `max` characters, never half of an emoji. */
 const blocksCut = (text, max) =>

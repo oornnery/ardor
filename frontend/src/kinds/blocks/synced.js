@@ -1,8 +1,9 @@
 // BlockEditor, synced blocks: a `synced` block shows its source block (and what is inside it) in place. The copy is a
 // small editor of its own (`sub`) over the SAME block objects as the source, so a letter typed there is a change of the
 // source: it goes out through the main editor on the source id (`on_blocks`). The copy only edits text, tasks and
-// toggles; adding, removing and moving blocks happens at the source. A source from another document (`sources`) is
-// held here and its edits go to the `source` event. Python checks everything again (`components/blocks/wire.py`).
+// toggles; adding, removing and moving blocks happens at the source, and blocks pasted in a copy go under it. A source from
+// another document (`sources`) is held here and its edits go to the `source` event. Python checks everything again
+// (`components/blocks/wire.py`).
 
 /** The source blocks of `ref` (the top block, then what is inside it), or `null` when the source is gone. A view block
  * holds one component, at the source: the copy leaves it out. */
@@ -30,6 +31,7 @@ function blocksSyncedContext(el) {
   Object.assign(sub, {
     _main: el,
     _synced: true,
+    _edits: el._edits ?? !el._node.p.readonly, // its text; in a copy inside a copy, the outer one says
     _node: { ...el._node, p: Object.assign(Object.create(el._node.p), { readonly: true }) }, // p follows the main one
     _list: sub,
     _root: "",
@@ -41,8 +43,19 @@ function blocksSyncedContext(el) {
     _menu: null,
     _bmenu: null,
   });
-  Object.defineProperty(sub, "_hl", { get: () => el._hl });
+  for (const key of ["_hl", "_plain", "_sources"]) Object.defineProperty(sub, key, { get: () => el[key] });
   return sub;
+}
+
+/** The editor of the document, from a synced copy (or a copy inside it). */
+const blocksSyncedMain = (el) => (el._main ? blocksSyncedMain(el._main) : el);
+
+/** The editor of the document and its own block that holds `node`: from inside a synced copy, the synced block. */
+function blocksSyncedOuter(el, node) {
+  const main = blocksSyncedMain(el);
+  let dom = node.closest(".ui-block");
+  while (main._doms.get(dom.dataset.id) !== dom) dom = dom.parentNode.closest(".ui-block");
+  return [main, main._blocks[blocksFind(main, dom.dataset.id)]];
 }
 
 function blocksSyncedBuild(el, root, body) {
@@ -96,12 +109,28 @@ function blocksSyncedKey(ev, t) {
     ev.preventDefault();
 }
 
+/** Is there a synced block inside a block that a copy shows (the copy itself, or another)? Python takes no such document. */
+function blocksSyncedNested(list) {
+  const by = new Map(list.map((b) => [b.id, b]));
+  const synced = list.filter((b) => b.type === "synced");
+  const shown = new Set(synced.map((b) => b.ref));
+  const inside = (b) => !!b?.parent && (shown.has(b.parent) || inside(by.get(b.parent)));
+  return synced.some(inside);
+}
+
+/** May `list` go inside block `parent`? Says why when a synced block among them (or inside them) may not. */
+function blocksSyncedMayGo(el, list, parent) {
+  const bad = blocksSyncedNested(el._blocks.map((b) => (list.includes(b) ? { ...b, parent } : b)));
+  if (bad) blocksSay(el, UI.t("blocks.synced_nested"));
+  return !bad;
+}
+
 /** The block menu action: a synced copy of `src` goes right after it (and what is inside it). */
 function blocksSyncedMake(el, src) {
   if (blocksFull(el)) return;
-  blocksCommit(el, true); // Python must hold the source before a block points at it
   const nb = blocksNew(el, "synced", "", 0, src);
   nb.ref = src.id;
+  if (blocksSyncedNested([...el._blocks, nb])) return blocksSay(el, UI.t("blocks.synced_nested"));
   const last = Math.max(...[src.id, ...blocksSubtree(el, src.id)].map((id) => blocksFind(el, id)));
   el._blocks.splice(last + 1, 0, nb);
   blocksSync(el);
@@ -132,6 +161,10 @@ function blocksSyncedUpdate(el, data) {
 UI.blocksSynced = {
   blocksSyncedSources,
   blocksSyncedBuild,
+  blocksSyncedMain,
+  blocksSyncedOuter,
+  blocksSyncedNested,
+  blocksSyncedMayGo,
   blocksSyncedDraw,
   blocksSyncedRefresh,
   blocksSyncedKey,

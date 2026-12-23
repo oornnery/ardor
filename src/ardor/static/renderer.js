@@ -1905,7 +1905,7 @@ function blocksClipCopy(el, ev, cut) {
   const blocks = list.map((b) => (roots.has(b) ? { ...b, parent: "", col: 0 } : b));
   ev.preventDefault();
   ev.clipboardData.setData("text/plain", blocksMarkdown(list));
-  ev.clipboardData.setData(BLOCKS_CLIP_MIME, JSON.stringify({ v: BLOCKS_CLIP_VERSION, blocks }));
+  ev.clipboardData.setData(BLOCKS_CLIP_MIME, JSON.stringify({ v: BLOCKS_CLIP_VERSION, app: el._node.p.clip, blocks }));
   blocksSay(el, UI.t(cut ? "blocks.count_cut" : "blocks.count_copied", { count: roots.size }));
   if (cut) blocksSelDelete(el);
 }
@@ -1919,7 +1919,7 @@ function blocksClipAddress(el, b, value) {
   return b.type === "image" && /^data:image\/(png|jpe?g|gif|webp);base64,[\w+/=]+$/i.test(value) ? value : "";
 }
 
-/** The blocks in a pasted JSON, or `null` if it is not ours or not valid (no new ids yet). */
+/** `{ blocks, short }` of a pasted JSON (`short`: a text was cut), or `null` if it is not ours or not valid (no new ids yet). */
 function blocksClipRead(el, raw) {
   if (!raw || raw.length > BLOCKS_CLIP_MAX) return null;
   let data;
@@ -1948,43 +1948,79 @@ function blocksClipRead(el, raw) {
     if (!ok) return null;
     seen.add(b.id);
   }
-  return blocksFrom(list).map((b) => ({
+  const known = data.app === p.clip ? undefined : blocksPasteKnown(el);
+  let short = false;
+  const fit = (b) => {
+    const text = blocksSafe(b.text, known); // a link that becomes text takes one more character
+    short ||= text.length > p.max_text;
+    return blocksCut(text, p.max_text);
+  };
+  const blocks = blocksFrom(list).map((b) => ({
     ...b,
+    text: BLOCKS_RAW.includes(b.type) ? b.text : fit(b),
     src: blocksClipAddress(el, b, b.src),
     image: blocksClipAddress(el, b, b.image),
   }));
+  return { blocks, short };
 }
 
-/** Puts `blocks` after block `at` (which an empty paragraph gives up its place to) and returns the outermost ones. */
+/** The blocks of `made` Python takes: a synced one needs its source in the document, in `sources` or among them. */
+function blocksClipHeld(el, made) {
+  const all = new Map([...el._blocks, ...made].map((b) => [b.id, b]));
+  const kept = [...el._blocks, ...made.filter((b) => b.type !== "synced")];
+  const out = new Set();
+  for (const b of made) {
+    if (b.type === "synced") {
+      const source = all.get(b.ref);
+      const found = source ? !["synced", "view"].includes(source.type) : el._sources.has(b.ref);
+      if (!found || blocksSyncedNested([...kept, b])) continue;
+      kept.push(b);
+    }
+    out.add(b);
+  }
+  return out;
+}
+
+/** Puts `blocks` after block `at` (which an empty paragraph gives up its place to) and returns the outermost ones that
+ *  went in (a synced copy with no source stays out). */
 function blocksClipPut(el, blocks, at) {
   const deep = at && blocksDepth(el, at) + blocksForestHeight(blocks) > el._node.p.max_depth;
   const where = at && !deep ? { parent: at.parent, col: at.col } : { parent: "", col: 0 };
   const { made, roots } = blocksClone(el, blocks, where);
-  const blank = at && at.type === "paragraph" && !at.text && !blocksKids(el, at.id).length;
+  const held = blocksClipHeld(el, made);
+  if (!held.size) return [];
+  const blank = blocksBlank(el, at) && !made.some((b) => b.ref === at.id);
   const spot = at ? blocksFind(el, at.id) + (blank ? 0 : 1) : el._blocks.length;
-  el._blocks.splice(spot, blank ? 1 : 0, ...made);
+  el._blocks.splice(spot, blank ? 1 : 0, ...held);
   blocksSync(el);
-  return roots;
+  return roots.filter((b) => held.has(b));
 }
 
 /** Pasted `blocks` after block `at`; they come out selected. */
-function blocksClipInsert(el, blocks, at) {
-  if (blocksFull(el, blocks.length)) return false;
+function blocksClipInsert(el, { blocks, short }, at) {
+  if (blocksFull(el, blocks.length)) return;
+  const copies = () => el._blocks.filter((b) => b.type === "synced").length;
+  const due = copies() + blocks.filter((b) => b.type === "synced").length;
   const roots = blocksClipPut(el, blocks, at);
-  blocksSelSet(
-    el,
-    roots.map((b) => b.id),
-  );
-  blocksCommit(el, true);
-  return true;
+  if (roots.length) {
+    blocksSelSet(
+      el,
+      roots.map((b) => b.id),
+    );
+    blocksCommit(el, true);
+  }
+  if (short) blocksSay(el, UI.t("blocks.paste_short"));
+  if (copies() < due) blocksSay(el, UI.t("blocks.source_removed")); // after what the selection says
 }
 
-/** Paste in a text block: our blocks go after it; anything else is left to the text paste. */
-function blocksClipPaste(el, t, ev) {
-  const blocks = el._plain ? null : blocksClipRead(el, ev.clipboardData?.getData(BLOCKS_CLIP_MIME));
-  if (!blocks) return false;
+/** Paste in a text block: our blocks go after it (after the copy, in a synced one); anything else is left to the text
+ *  paste. */
+function blocksClipPaste(sub, t, ev) {
+  const [el, at] = blocksSyncedOuter(sub, t);
+  const read = el._plain ? null : blocksClipRead(el, ev.clipboardData?.getData(BLOCKS_CLIP_MIME));
+  if (!read) return false;
   ev.preventDefault();
-  blocksClipInsert(el, blocks, el._blocks[blocksFind(el, t.closest(".ui-block").dataset.id)]);
+  blocksClipInsert(el, read, at);
   return true;
 }
 
@@ -1993,16 +2029,16 @@ function blocksClipWire(el) {
   el.addEventListener("cut", (ev) => blocksClipCopy(el, ev, true));
   el.addEventListener("paste", (ev) => {
     if (!el._sel.size || ev.target !== el) return;
-    const blocks = el._plain ? null : blocksClipRead(el, ev.clipboardData?.getData(BLOCKS_CLIP_MIME));
+    const read = el._plain ? null : blocksClipRead(el, ev.clipboardData?.getData(BLOCKS_CLIP_MIME));
     const at = blocksSelList(el).at(-1);
-    if (blocks) blocksClipInsert(el, blocks, at);
-    else if (!blocksPasteAfter(el, ev, at)) return;
+    if (read) blocksClipInsert(el, read, at);
+    else if (!blocksPasteAfter(el, at, ev)) return;
     ev.preventDefault();
   });
 }
 
 // used by other files: Biome looks at one file at a time and would flag them as unused
-UI.blocksClip = { blocksClipPut, blocksClipPaste, blocksClipWire, blocksMarkdown };
+UI.blocksClip = { blocksClipHeld, blocksClipPut, blocksClipPaste, blocksClipWire, blocksMarkdown };
 
 // ---- src/kinds/blocks/draw.js
 // BlockEditor: drawing a block and syncing the DOM with the block list.
@@ -2019,7 +2055,7 @@ function blocksMarker(el, b) {
   box.setAttribute("role", "checkbox");
   box.setAttribute("aria-label", UI.t("blocks.done"));
   box.append(UI.icon(UI.ICONS.check, 12));
-  box.disabled = !!el._node.p.readonly && !el._synced;
+  box.disabled = !!el._node.p.readonly && !el._edits;
   box.addEventListener("click", () => {
     const cur = el._blocks[blocksFind(el, box.closest(".ui-block").dataset.id)];
     cur.checked = !cur.checked;
@@ -2032,7 +2068,7 @@ function blocksMarker(el, b) {
 function blocksTextEl(el, b) {
   const p = el._node.p;
   const t = UI.h("div", `ui-block-text${b.type === "code" ? " ui-code" : ""}`);
-  const ro = p.readonly && !el._synced; // a synced copy is `readonly` for the structure, not for the text
+  const ro = p.readonly && !el._edits; // a synced copy is `readonly` for the structure, not for the text
   t.contentEditable = ro ? "false" : BLOCKS_RAW.includes(b.type) ? "plaintext-only" : "true";
   t.setAttribute("role", "textbox");
   t.setAttribute("aria-label", BLOCK_LABELS[b.type]);
@@ -2282,13 +2318,13 @@ function blocksInput(el, t) {
 }
 
 function blocksPaste(el, t, ev) {
-  if (!el._synced && blocksClipPaste(el, t, ev)) return;
+  if (t.contentEditable === "false") return ev.preventDefault(); // the paste event comes in read-only text too
+  if (blocksClipPaste(el, t, ev)) return;
   ev.preventDefault();
-  if (!el._synced && blocksPasteRich(el, t, ev)) return;
+  if (blocksPasteRich(el, t, ev)) return;
   const code = t.classList.contains("ui-code");
   const raw = ev.clipboardData.getData("text/plain");
-  const lines = raw.split(/[\r\n]+/);
-  const text = code || lines.length < 2 ? raw : lines.map((line) => line.trim()).join(" ");
+  const text = code ? raw : blocksSafe(blocksPasteOneLine(raw), blocksPasteKnown(el));
   const room =
     el._node.p.max_text - blocksRead(t, code ? "code" : "paragraph").length + getSelection().toString().length;
   if (text.length > room) blocksSay(el, UI.t("blocks.paste_cut", { max: el._node.p.max_text }));
@@ -2875,9 +2911,12 @@ function blocksMark(kind, value) {
   return a;
 }
 
-/** A `[x](color:…)` in the text that names no colour, page or person would be refused by Python: it stays as text. */
-const blocksSafe = (text) =>
-  text.replace(BLOCKS_BAD_MARK, (all, kind, value) => (blocksMark(kind, value) ? all : `] (${kind}:${value})`));
+/** A `[x](color:…)` in the text that names no colour, page or person would be refused by Python: it stays as text. So
+ *  does a page or a person that is not `known` (`page:id`, `mention:id`). */
+const blocksSafe = (text, known = () => true) =>
+  text.replace(BLOCKS_BAD_MARK, (all, kind, value) =>
+    blocksMark(kind, value) && (kind === "color" || known(`${kind}:${value}`)) ? all : `] (${kind}:${value})`,
+  );
 
 /** The first `max` characters, never half of an emoji. */
 const blocksCut = (text, max) =>
@@ -3394,7 +3433,7 @@ function blocksImageAdd(el, file, after) {
     if (typeof reader.result !== "string" || blocksFull(el)) return;
     const nb = { ...blocksNew(el, "image", "", 0, after), src: reader.result };
     const spot = after ? blocksFind(el, after.id) : el._blocks.length - 1;
-    const blank = after && after.type === "paragraph" && !after.text && !blocksKids(el, after.id).length;
+    const blank = blocksBlank(el, after);
     el._blocks.splice(spot + (blank ? 0 : 1), blank ? 1 : 0, nb); // an empty paragraph makes room for the image
     blocksSync(el);
     blocksFocus(el, nb.id);
@@ -3407,7 +3446,7 @@ function blocksImageAdd(el, file, after) {
 /** The images among `files`: adds them and returns `true` when there was at least one image file. */
 function blocksImages(el, files, from) {
   const list = [...files].filter((f) => f.type.startsWith("image/"));
-  const at = from ? el._blocks[blocksFind(el, from.dataset.id)] : el._blocks.at(-1);
+  const at = from ? blocksSyncedOuter(el, from)[1] : el._blocks.at(-1);
   for (const f of list) {
     if (BLOCKS_IMAGE_TYPE.test(f.type)) blocksImageAdd(el, f, at);
     else UI.toast({ text: UI.t("image.type_unsupported"), description: UI.t("blocks.image_types"), tone: "warning" });
@@ -3928,6 +3967,7 @@ function blocksClone(el, list, where) {
       id: fresh.get(b.id),
       parent: inside ? fresh.get(b.parent) : spot.parent,
       col: spot.col,
+      ref: fresh.get(b.ref) || b.ref, // a copy that comes with its source follows the new one
     };
   });
   return { made, roots: made.filter((_, i) => !fresh.has(list[i].parent)) };
@@ -3962,14 +4002,17 @@ function blocksSelDuplicate(el) {
   if (!list.length) return blocksSay(el, UI.t("blocks.view_no_copy"));
   if (blocksFull(el, list.length)) return;
   const { made, roots } = blocksClone(el, list, null);
+  const held = blocksClipHeld(el, made); // a copy whose source is gone has nothing to show
+  if (!held.size) return blocksSay(el, UI.t("blocks.source_removed"));
   const last = Math.max(...all.map((b) => blocksFind(el, b.id)));
-  el._blocks.splice(last + 1, 0, ...made);
+  el._blocks.splice(last + 1, 0, ...held);
   blocksSync(el);
   blocksSelSet(
     el,
-    roots.map((b) => b.id),
+    roots.filter((b) => held.has(b)).map((b) => b.id),
   );
   blocksCommit(el, true);
+  if (held.size < made.length) blocksSay(el, UI.t("blocks.source_removed"));
 }
 
 // ---------------------------------------------------------------- indent and move
@@ -3994,6 +4037,7 @@ function blocksMoveGroup(el, roots, targetId, after) {
   const target = el._blocks[blocksFind(el, targetId)];
   if (roots.some((r) => blocksDepth(el, target) + blocksHeight(el, r) > el._node.p.max_depth))
     return blocksSay(el, UI.t("blocks.nest_limit"));
+  if (!blocksSyncedMayGo(el, roots, target.parent)) return;
   el._blocks = el._blocks.filter((b) => !roots.includes(b));
   for (const r of roots) [r.parent, r.col] = [target.parent, target.col];
   el._blocks.splice(blocksFind(el, targetId) + (after ? 1 : 0), 0, ...roots);
@@ -4189,11 +4233,12 @@ function blocksPasteRaw(n) {
   return n.tagName === "BR" ? "\n" : [...n.childNodes].map(blocksPasteRaw).join("");
 }
 
-/** The table block of a `<table>`, or `null` when the table only lays out a page (one column, or tables inside). */
-function blocksPasteTable(n, p, cut) {
+/** The table block of a `<table>`, or `null` when the table only lays out a page (under `least`
+ *  columns, or tables inside). */
+function blocksPasteTable(n, p, cut, least = 2) {
   const all = [...n.rows].filter((r) => r.cells.length && !blocksPasteSkip(r) && !blocksPasteSkip(r.parentNode));
   const cols = Math.max(0, ...all.map((r) => r.cells.length));
-  if (cols < 2 || n.querySelector("table")) return null;
+  if (cols < least || n.querySelector("table")) return null;
   if (all.length > p.max_rows || cols > p.max_cols) cut();
   const rows = all.slice(0, p.max_rows).map((r) =>
     Array.from({ length: Math.min(cols, p.max_cols) }, (_, i) => {
@@ -4231,7 +4276,6 @@ function blocksPasteUnname(doc) {
 function blocksPasteHtml(doc, p, cut) {
   const out = [];
   let line = "";
-  blocksPasteUnname(doc);
   const holders = blocksPasteHolders(doc);
   const end = performance.now() + BLOCKS_PASTE_MS;
   const late = () => {
@@ -4294,12 +4338,13 @@ function blocksPasteFit(el, list, cut, spare = 0) {
   const p = el._node.p;
   const room = Math.max(p.max_blocks - el._blocks.length - spare, 0);
   const size = new TextEncoder();
+  const known = blocksPasteKnown(el);
   let bytes = 0;
   const out = [];
   for (const b of list) {
     const raw = b.text || "";
     if (raw.length > p.max_text) cut();
-    const text = blocksCut(b.type === "code" ? raw : blocksSafe(raw), p.max_text);
+    const text = blocksCut(b.type === "code" ? raw : blocksSafe(raw, known), p.max_text);
     bytes += BLOCKS_PASTE_EACH + size.encode(JSON.stringify([text, b.rows])).length;
     if (out.length === room || bytes > BLOCKS_PASTE_BYTES) {
       cut();
@@ -4310,12 +4355,79 @@ function blocksPasteFit(el, list, cut, spare = 0) {
   return out;
 }
 
+const BLOCKS_REF_MARK = /\]\(((?:page|mention):[^)\s(]+)\)/g;
+const BLOCKS_COPIED = new Set(); // the pages and people in the editors a copy was made from, in this window
+
+/** The pages and people `el` links to (`page:id`, `mention:id`), in its blocks and in its `sources`. */
+const blocksPasteRefs = (el) =>
+  [...el._blocks, ...[...el._sources.values()].flatMap((s) => s.blocks)].flatMap((b) =>
+    [...b.text.matchAll(BLOCKS_REF_MARK)].map((m) => m[1]),
+  );
+
+/** Tells the pages and people a paste may link to: those of the document, of `pages=` and `mentions=`, and of an editor
+ *  of this window it was copied from. Any other page can write a link to an id it makes up. */
+function blocksPasteKnown(sub) {
+  const el = blocksSyncedMain(sub);
+  const p = el._node.p;
+  const refs = new Set([
+    ...BLOCKS_COPIED,
+    ...blocksPasteRefs(el),
+    ...(p.pages || []).map((i) => `page:${i.name}`),
+    ...(p.mentions || []).map((i) => `mention:${i.name}`),
+  ]);
+  return (ref) => refs.has(ref);
+}
+
+/** The inert document of a pasted HTML. The links to pages and people not known here lose their target. */
+function blocksPasteDoc(el, html) {
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  blocksPasteUnname(doc);
+  const known = blocksPasteKnown(el);
+  for (const kind of ["page", "mention"])
+    for (const n of doc.querySelectorAll(`[data-${kind}]`))
+      if (!known(`${kind}:${n.getAttribute(`data-${kind}`)}`)) n.removeAttribute(`data-${kind}`);
+  return doc;
+}
+
+/** Several lines as one. */
+const blocksPasteOneLine = (raw) => {
+  const lines = raw.split(/[\r\n]+/);
+  return lines.length < 2
+    ? raw
+    : lines
+        .map((line) => line.trim())
+        .filter(Boolean)
+        .join(" ");
+};
+
+/** The cells of a paste that is a table and nothing else (a range of a spreadsheet), or `null`. */
+function blocksPasteGrid(el, data, cut) {
+  const p = el._node.p;
+  const html = el._plain ? "" : data.getData("text/html");
+  if (html && html.length <= BLOCKS_CLIP_MAX) {
+    const doc = blocksPasteDoc(el, html);
+    const table = doc.querySelector("table");
+    if (table && blocksPasteRaw(doc.body).trim() === blocksPasteRaw(table).trim())
+      return blocksPasteTable(table, p, cut, 1)?.rows || null;
+  }
+  const raw = data.getData("text/plain");
+  if (!raw.includes("\t")) return null;
+  const lines = raw.replace(/\r\n?/g, "\n").replace(/\n$/, "").split("\n");
+  if (lines.length > p.max_rows) cut();
+  return lines.slice(0, p.max_rows).map((line) =>
+    line.split("\t", p.max_cols + 1).map((part) => {
+      const text = blocksPasteFlat(part).trim();
+      if (text.length > p.max_cell) cut();
+      return blocksCut(text, p.max_cell);
+    }),
+  );
+}
+
 /** The blocks of a paste from elsewhere; `[]` when it has none. `el._plain`: Ctrl+Shift+V asks for the text only. */
 function blocksPasteRead(el, data, cut) {
   const html = el._plain ? "" : data.getData("text/html");
   let list = [];
-  if (html && html.length <= BLOCKS_CLIP_MAX)
-    list = blocksPasteHtml(new DOMParser().parseFromString(html, "text/html"), el._node.p, cut);
+  if (html && html.length <= BLOCKS_CLIP_MAX) list = blocksPasteHtml(blocksPasteDoc(el, html), el._node.p, cut);
   if (!list.length)
     list = data
       .getData("text/plain")
@@ -4332,9 +4444,10 @@ function blocksPasteLine(el, t, b, text) {
   const [head, tail] = blocksSplit(t, b.type);
   const max = el._node.p.max_text;
   const room = Math.max(max - head.length - tail.length, 0);
-  const piece = blocksCut(text, room);
+  const safe = blocksSafe(text, blocksPasteKnown(el));
+  const piece = blocksCut(safe, room);
   const whole = blocksSafe(head + piece + tail);
-  if (piece !== text || whole.length > max) blocksSay(el, UI.t("blocks.paste_cut", { max }));
+  if (piece !== safe || whole.length > max) blocksSay(el, UI.t("blocks.paste_cut", { max }));
   if (whole.length > max) return; // a link cut in two has its address twice
   const start = { ...b, text: blocksSafe(head + piece) };
   const measure = UI.h("div");
@@ -4378,6 +4491,7 @@ function blocksPasteRich(el, t, ev) {
     else return false;
     return true;
   }
+  if (list.length && el._synced) return blocksPasteAfter(...blocksSyncedOuter(el, t), ev); // a copy takes no blocks
   if (list.length && blocksPasteBlocks(el, t, b, list, cut) && short) blocksSay(el, UI.t("blocks.paste_short"));
   return list.length > 0;
 }
@@ -4389,24 +4503,37 @@ function blocksPasteWire(el) {
   const keys = (ev) => {
     el._plain = ev.type === "keydown" && ev.shiftKey && (ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "v";
   };
+  const copied = () => {
+    for (const ref of blocksPasteRefs(el)) BLOCKS_COPIED.add(ref);
+  };
+  el.addEventListener("copy", copied);
+  el.addEventListener("cut", copied, true); // before the text goes
   el.addEventListener("keydown", keys, true);
   el.addEventListener("keyup", keys, true); // a paste from the mouse, later, is an ordinary one
 }
 
-/** Paste with whole blocks selected: what comes from elsewhere goes after the last of them. */
-function blocksPasteAfter(el, ev, at) {
+/** What comes from elsewhere goes after block `at` (the last one selected, or a synced copy). */
+function blocksPasteAfter(el, at, ev) {
   let short = false;
   const cut = () => {
     short = true;
   };
   const fit = blocksPasteFit(el, blocksPasteRead(el, ev.clipboardData, cut), cut);
-  if (fit.length) blocksClipInsert(el, blocksPasteIds(fit), at);
+  if (fit.length) blocksClipInsert(el, { blocks: blocksPasteIds(fit) }, at);
   if (short) blocksSay(el, UI.t("blocks.paste_short"));
   return fit.length > 0;
 }
 
 // used by other files: Biome looks at one file at a time and would flag them as unused
-UI.blocksPaste = { blocksPasteRich, blocksPasteAfter, blocksPasteHasText, blocksPasteWire };
+UI.blocksPaste = {
+  blocksPasteRich,
+  blocksPasteAfter,
+  blocksPasteHasText,
+  blocksPasteWire,
+  blocksPasteKnown,
+  blocksPasteOneLine,
+  blocksPasteGrid,
+};
 
 // ---- src/kinds/blocks/pdf.js
 // BlockEditor, the pdf block: the card has an Open button that shows the file in a `PdfView` right below it. The viewer is
@@ -4840,8 +4967,9 @@ UI.blocksSelect = {
 // BlockEditor, synced blocks: a `synced` block shows its source block (and what is inside it) in place. The copy is a
 // small editor of its own (`sub`) over the SAME block objects as the source, so a letter typed there is a change of the
 // source: it goes out through the main editor on the source id (`on_blocks`). The copy only edits text, tasks and
-// toggles; adding, removing and moving blocks happens at the source. A source from another document (`sources`) is
-// held here and its edits go to the `source` event. Python checks everything again (`components/blocks/wire.py`).
+// toggles; adding, removing and moving blocks happens at the source, and blocks pasted in a copy go under it. A source from
+// another document (`sources`) is held here and its edits go to the `source` event. Python checks everything again
+// (`components/blocks/wire.py`).
 
 /** The source blocks of `ref` (the top block, then what is inside it), or `null` when the source is gone. A view block
  * holds one component, at the source: the copy leaves it out. */
@@ -4869,6 +4997,7 @@ function blocksSyncedContext(el) {
   Object.assign(sub, {
     _main: el,
     _synced: true,
+    _edits: el._edits ?? !el._node.p.readonly, // its text; in a copy inside a copy, the outer one says
     _node: { ...el._node, p: Object.assign(Object.create(el._node.p), { readonly: true }) }, // p follows the main one
     _list: sub,
     _root: "",
@@ -4880,8 +5009,19 @@ function blocksSyncedContext(el) {
     _menu: null,
     _bmenu: null,
   });
-  Object.defineProperty(sub, "_hl", { get: () => el._hl });
+  for (const key of ["_hl", "_plain", "_sources"]) Object.defineProperty(sub, key, { get: () => el[key] });
   return sub;
+}
+
+/** The editor of the document, from a synced copy (or a copy inside it). */
+const blocksSyncedMain = (el) => (el._main ? blocksSyncedMain(el._main) : el);
+
+/** The editor of the document and its own block that holds `node`: from inside a synced copy, the synced block. */
+function blocksSyncedOuter(el, node) {
+  const main = blocksSyncedMain(el);
+  let dom = node.closest(".ui-block");
+  while (main._doms.get(dom.dataset.id) !== dom) dom = dom.parentNode.closest(".ui-block");
+  return [main, main._blocks[blocksFind(main, dom.dataset.id)]];
 }
 
 function blocksSyncedBuild(el, root, body) {
@@ -4935,12 +5075,28 @@ function blocksSyncedKey(ev, t) {
     ev.preventDefault();
 }
 
+/** Is there a synced block inside a block that a copy shows (the copy itself, or another)? Python takes no such document. */
+function blocksSyncedNested(list) {
+  const by = new Map(list.map((b) => [b.id, b]));
+  const synced = list.filter((b) => b.type === "synced");
+  const shown = new Set(synced.map((b) => b.ref));
+  const inside = (b) => !!b?.parent && (shown.has(b.parent) || inside(by.get(b.parent)));
+  return synced.some(inside);
+}
+
+/** May `list` go inside block `parent`? Says why when a synced block among them (or inside them) may not. */
+function blocksSyncedMayGo(el, list, parent) {
+  const bad = blocksSyncedNested(el._blocks.map((b) => (list.includes(b) ? { ...b, parent } : b)));
+  if (bad) blocksSay(el, UI.t("blocks.synced_nested"));
+  return !bad;
+}
+
 /** The block menu action: a synced copy of `src` goes right after it (and what is inside it). */
 function blocksSyncedMake(el, src) {
   if (blocksFull(el)) return;
-  blocksCommit(el, true); // Python must hold the source before a block points at it
   const nb = blocksNew(el, "synced", "", 0, src);
   nb.ref = src.id;
+  if (blocksSyncedNested([...el._blocks, nb])) return blocksSay(el, UI.t("blocks.synced_nested"));
   const last = Math.max(...[src.id, ...blocksSubtree(el, src.id)].map((id) => blocksFind(el, id)));
   el._blocks.splice(last + 1, 0, nb);
   blocksSync(el);
@@ -4971,6 +5127,10 @@ function blocksSyncedUpdate(el, data) {
 UI.blocksSynced = {
   blocksSyncedSources,
   blocksSyncedBuild,
+  blocksSyncedMain,
+  blocksSyncedOuter,
+  blocksSyncedNested,
+  blocksSyncedMayGo,
   blocksSyncedDraw,
   blocksSyncedRefresh,
   blocksSyncedKey,
@@ -5037,7 +5197,7 @@ function blocksTableDraw(el, root, b) {
         cell.dataset.c = c;
         cell.addEventListener("input", () => blocksCellInput(el, root, cell));
         cell.addEventListener("keydown", (ev) => blocksCellKey(el, root, cell, ev));
-        cell.addEventListener("paste", (ev) => blocksCellPaste(el, cell, ev));
+        cell.addEventListener("paste", (ev) => blocksCellPaste(el, root, cell, ev));
         cell.addEventListener("focus", () => {
           root._at = [r, c];
           blocksTableTools(el, root, b);
@@ -5094,9 +5254,9 @@ function blocksTableAct(el, root, name) {
 function blocksCellInput(el, root, cell) {
   const b = el._blocks[blocksFind(el, root.dataset.id)];
   const max = el._node.p.max_cell;
-  let text = cell.textContent.replace(/\s*\n\s*/g, " ");
+  let text = blocksPasteOneLine(cell.textContent);
   if (text.length > max) {
-    text = text.slice(0, max);
+    text = blocksCut(text, max);
     cell.textContent = text;
     getSelection().selectAllChildren(cell);
     getSelection().collapseToEnd();
@@ -5107,11 +5267,41 @@ function blocksCellInput(el, root, cell) {
   blocksCommit(el);
 }
 
-function blocksCellPaste(el, cell, ev) {
+/** Fills the table from `cell` on with `grid`, which adds the rows and columns it needs, up to the limits. */
+function blocksCellFill(el, root, cell, grid, cut) {
+  const p = el._node.p;
+  const b = el._blocks[blocksFind(el, root.dataset.id)];
+  const [r, c] = [Number(cell.dataset.r), Number(cell.dataset.c)];
+  const wide = Math.max(...grid.map((row) => row.length));
+  const rows = Math.min(p.max_rows, Math.max(b.rows.length, r + grid.length));
+  const cols = Math.min(p.max_cols, Math.max(b.rows[0].length, c + wide));
+  if (r + grid.length > rows || c + wide > cols) cut();
+  b.rows = Array.from({ length: rows }, (_, i) =>
+    Array.from({ length: cols }, (_, j) => grid[i - r]?.[j - c] ?? b.rows[i]?.[j] ?? ""),
+  );
+  blocksTableDraw(el, root, b);
+  blocksCellAt(root, Math.min(r + grid.length, rows) - 1, Math.min(c + wide, cols) - 1).focus();
+  blocksCommit(el, true);
+}
+
+/** A range of a spreadsheet fills the cells; any other text goes in this one, in one line. */
+function blocksCellPaste(el, root, cell, ev) {
   ev.preventDefault();
+  if (cell.contentEditable === "false") return;
+  let short = false;
+  const cut = () => {
+    short = true;
+  };
+  const grid = blocksPasteGrid(el, ev.clipboardData, cut);
+  if (grid && (grid.length > 1 || grid[0].length > 1)) {
+    blocksCellFill(el, root, cell, grid, cut);
+    if (short) blocksSay(el, UI.t("blocks.paste_short"));
+    return;
+  }
   const room = el._node.p.max_cell - cell.textContent.length + getSelection().toString().length;
-  const text = ev.clipboardData.getData("text/plain").replace(/\s*\n\s*/g, " ");
-  document.execCommand("insertText", false, text.slice(0, Math.max(room, 0)));
+  const text = blocksPasteOneLine(ev.clipboardData.getData("text/plain"));
+  if (text.length > room) blocksSay(el, UI.t("blocks.cell_limit", { max: el._node.p.max_cell }));
+  document.execCommand("insertText", false, blocksCut(text, room));
 }
 
 function blocksCellKey(el, root, cell, ev) {
@@ -5315,11 +5505,16 @@ function blocksPlaceAll(el, doms) {
 
 // ---------------------------------------------------------------- nesting and removing
 
+/** An empty paragraph gives its place to what is pasted in it, unless a synced copy shows it. */
+const blocksBlank = (el, b) =>
+  b?.type === "paragraph" && !b.text && !blocksKids(el, b.id).length && !el._blocks.some((x) => x.ref === b.id);
+
 /** Tab in a block: goes inside the toggle just above it. `false` if there is none, or it would nest too deep. */
 function blocksNest(el, b) {
   const sibs = blocksSiblings(el, b);
   const prev = sibs[sibs.indexOf(b) - 1];
   if (prev?.type !== "toggle" || blocksDepth(el, prev) + 1 + blocksHeight(el, b) > el._node.p.max_depth) return false;
+  if (!blocksSyncedMayGo(el, [b], prev.id)) return false;
   b.parent = prev.id;
   b.col = 0;
   prev.open = true;
@@ -5422,6 +5617,7 @@ UI.blocksTree = {
   blocksColumnsBuild,
   blocksContainerRefresh,
   blocksPlaceAll,
+  blocksBlank,
   blocksNest,
   blocksUnnest,
   blocksPromote,
@@ -5753,7 +5949,7 @@ UI.kind("block_editor", {
       if (ev.key === "Enter" && ev.target.matches?.("a[data-page]")) blocksOpenPage(el, ev.target);
     });
     if (!node.p.readonly) blocksMediaWire(el);
-    if (!node.p.readonly) blocksPasteWire(el);
+    blocksPasteWire(el);
     if (!node.p.readonly) blocksUndoWire(el);
     return el;
   },

@@ -87,11 +87,12 @@ function blocksPasteRaw(n) {
   return n.tagName === "BR" ? "\n" : [...n.childNodes].map(blocksPasteRaw).join("");
 }
 
-/** The table block of a `<table>`, or `null` when the table only lays out a page (one column, or tables inside). */
-function blocksPasteTable(n, p, cut) {
+/** The table block of a `<table>`, or `null` when the table only lays out a page (under `least`
+ *  columns, or tables inside). */
+function blocksPasteTable(n, p, cut, least = 2) {
   const all = [...n.rows].filter((r) => r.cells.length && !blocksPasteSkip(r) && !blocksPasteSkip(r.parentNode));
   const cols = Math.max(0, ...all.map((r) => r.cells.length));
-  if (cols < 2 || n.querySelector("table")) return null;
+  if (cols < least || n.querySelector("table")) return null;
   if (all.length > p.max_rows || cols > p.max_cols) cut();
   const rows = all.slice(0, p.max_rows).map((r) =>
     Array.from({ length: Math.min(cols, p.max_cols) }, (_, i) => {
@@ -129,7 +130,6 @@ function blocksPasteUnname(doc) {
 function blocksPasteHtml(doc, p, cut) {
   const out = [];
   let line = "";
-  blocksPasteUnname(doc);
   const holders = blocksPasteHolders(doc);
   const end = performance.now() + BLOCKS_PASTE_MS;
   const late = () => {
@@ -192,12 +192,13 @@ function blocksPasteFit(el, list, cut, spare = 0) {
   const p = el._node.p;
   const room = Math.max(p.max_blocks - el._blocks.length - spare, 0);
   const size = new TextEncoder();
+  const known = blocksPasteKnown(el);
   let bytes = 0;
   const out = [];
   for (const b of list) {
     const raw = b.text || "";
     if (raw.length > p.max_text) cut();
-    const text = blocksCut(b.type === "code" ? raw : blocksSafe(raw), p.max_text);
+    const text = blocksCut(b.type === "code" ? raw : blocksSafe(raw, known), p.max_text);
     bytes += BLOCKS_PASTE_EACH + size.encode(JSON.stringify([text, b.rows])).length;
     if (out.length === room || bytes > BLOCKS_PASTE_BYTES) {
       cut();
@@ -208,12 +209,79 @@ function blocksPasteFit(el, list, cut, spare = 0) {
   return out;
 }
 
+const BLOCKS_REF_MARK = /\]\(((?:page|mention):[^)\s(]+)\)/g;
+const BLOCKS_COPIED = new Set(); // the pages and people in the editors a copy was made from, in this window
+
+/** The pages and people `el` links to (`page:id`, `mention:id`), in its blocks and in its `sources`. */
+const blocksPasteRefs = (el) =>
+  [...el._blocks, ...[...el._sources.values()].flatMap((s) => s.blocks)].flatMap((b) =>
+    [...b.text.matchAll(BLOCKS_REF_MARK)].map((m) => m[1]),
+  );
+
+/** Tells the pages and people a paste may link to: those of the document, of `pages=` and `mentions=`, and of an editor
+ *  of this window it was copied from. Any other page can write a link to an id it makes up. */
+function blocksPasteKnown(sub) {
+  const el = blocksSyncedMain(sub);
+  const p = el._node.p;
+  const refs = new Set([
+    ...BLOCKS_COPIED,
+    ...blocksPasteRefs(el),
+    ...(p.pages || []).map((i) => `page:${i.name}`),
+    ...(p.mentions || []).map((i) => `mention:${i.name}`),
+  ]);
+  return (ref) => refs.has(ref);
+}
+
+/** The inert document of a pasted HTML. The links to pages and people not known here lose their target. */
+function blocksPasteDoc(el, html) {
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  blocksPasteUnname(doc);
+  const known = blocksPasteKnown(el);
+  for (const kind of ["page", "mention"])
+    for (const n of doc.querySelectorAll(`[data-${kind}]`))
+      if (!known(`${kind}:${n.getAttribute(`data-${kind}`)}`)) n.removeAttribute(`data-${kind}`);
+  return doc;
+}
+
+/** Several lines as one. */
+const blocksPasteOneLine = (raw) => {
+  const lines = raw.split(/[\r\n]+/);
+  return lines.length < 2
+    ? raw
+    : lines
+        .map((line) => line.trim())
+        .filter(Boolean)
+        .join(" ");
+};
+
+/** The cells of a paste that is a table and nothing else (a range of a spreadsheet), or `null`. */
+function blocksPasteGrid(el, data, cut) {
+  const p = el._node.p;
+  const html = el._plain ? "" : data.getData("text/html");
+  if (html && html.length <= BLOCKS_CLIP_MAX) {
+    const doc = blocksPasteDoc(el, html);
+    const table = doc.querySelector("table");
+    if (table && blocksPasteRaw(doc.body).trim() === blocksPasteRaw(table).trim())
+      return blocksPasteTable(table, p, cut, 1)?.rows || null;
+  }
+  const raw = data.getData("text/plain");
+  if (!raw.includes("\t")) return null;
+  const lines = raw.replace(/\r\n?/g, "\n").replace(/\n$/, "").split("\n");
+  if (lines.length > p.max_rows) cut();
+  return lines.slice(0, p.max_rows).map((line) =>
+    line.split("\t", p.max_cols + 1).map((part) => {
+      const text = blocksPasteFlat(part).trim();
+      if (text.length > p.max_cell) cut();
+      return blocksCut(text, p.max_cell);
+    }),
+  );
+}
+
 /** The blocks of a paste from elsewhere; `[]` when it has none. `el._plain`: Ctrl+Shift+V asks for the text only. */
 function blocksPasteRead(el, data, cut) {
   const html = el._plain ? "" : data.getData("text/html");
   let list = [];
-  if (html && html.length <= BLOCKS_CLIP_MAX)
-    list = blocksPasteHtml(new DOMParser().parseFromString(html, "text/html"), el._node.p, cut);
+  if (html && html.length <= BLOCKS_CLIP_MAX) list = blocksPasteHtml(blocksPasteDoc(el, html), el._node.p, cut);
   if (!list.length)
     list = data
       .getData("text/plain")
@@ -230,9 +298,10 @@ function blocksPasteLine(el, t, b, text) {
   const [head, tail] = blocksSplit(t, b.type);
   const max = el._node.p.max_text;
   const room = Math.max(max - head.length - tail.length, 0);
-  const piece = blocksCut(text, room);
+  const safe = blocksSafe(text, blocksPasteKnown(el));
+  const piece = blocksCut(safe, room);
   const whole = blocksSafe(head + piece + tail);
-  if (piece !== text || whole.length > max) blocksSay(el, UI.t("blocks.paste_cut", { max }));
+  if (piece !== safe || whole.length > max) blocksSay(el, UI.t("blocks.paste_cut", { max }));
   if (whole.length > max) return; // a link cut in two has its address twice
   const start = { ...b, text: blocksSafe(head + piece) };
   const measure = UI.h("div");
@@ -276,6 +345,7 @@ function blocksPasteRich(el, t, ev) {
     else return false;
     return true;
   }
+  if (list.length && el._synced) return blocksPasteAfter(...blocksSyncedOuter(el, t), ev); // a copy takes no blocks
   if (list.length && blocksPasteBlocks(el, t, b, list, cut) && short) blocksSay(el, UI.t("blocks.paste_short"));
   return list.length > 0;
 }
@@ -287,21 +357,34 @@ function blocksPasteWire(el) {
   const keys = (ev) => {
     el._plain = ev.type === "keydown" && ev.shiftKey && (ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "v";
   };
+  const copied = () => {
+    for (const ref of blocksPasteRefs(el)) BLOCKS_COPIED.add(ref);
+  };
+  el.addEventListener("copy", copied);
+  el.addEventListener("cut", copied, true); // before the text goes
   el.addEventListener("keydown", keys, true);
   el.addEventListener("keyup", keys, true); // a paste from the mouse, later, is an ordinary one
 }
 
-/** Paste with whole blocks selected: what comes from elsewhere goes after the last of them. */
-function blocksPasteAfter(el, ev, at) {
+/** What comes from elsewhere goes after block `at` (the last one selected, or a synced copy). */
+function blocksPasteAfter(el, at, ev) {
   let short = false;
   const cut = () => {
     short = true;
   };
   const fit = blocksPasteFit(el, blocksPasteRead(el, ev.clipboardData, cut), cut);
-  if (fit.length) blocksClipInsert(el, blocksPasteIds(fit), at);
+  if (fit.length) blocksClipInsert(el, { blocks: blocksPasteIds(fit) }, at);
   if (short) blocksSay(el, UI.t("blocks.paste_short"));
   return fit.length > 0;
 }
 
 // used by other files: Biome looks at one file at a time and would flag them as unused
-UI.blocksPaste = { blocksPasteRich, blocksPasteAfter, blocksPasteHasText, blocksPasteWire };
+UI.blocksPaste = {
+  blocksPasteRich,
+  blocksPasteAfter,
+  blocksPasteHasText,
+  blocksPasteWire,
+  blocksPasteKnown,
+  blocksPasteOneLine,
+  blocksPasteGrid,
+};

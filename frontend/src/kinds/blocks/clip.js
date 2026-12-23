@@ -113,7 +113,7 @@ function blocksClipCopy(el, ev, cut) {
   const blocks = list.map((b) => (roots.has(b) ? { ...b, parent: "", col: 0 } : b));
   ev.preventDefault();
   ev.clipboardData.setData("text/plain", blocksMarkdown(list));
-  ev.clipboardData.setData(BLOCKS_CLIP_MIME, JSON.stringify({ v: BLOCKS_CLIP_VERSION, blocks }));
+  ev.clipboardData.setData(BLOCKS_CLIP_MIME, JSON.stringify({ v: BLOCKS_CLIP_VERSION, app: el._node.p.clip, blocks }));
   blocksSay(el, UI.t(cut ? "blocks.count_cut" : "blocks.count_copied", { count: roots.size }));
   if (cut) blocksSelDelete(el);
 }
@@ -127,7 +127,7 @@ function blocksClipAddress(el, b, value) {
   return b.type === "image" && /^data:image\/(png|jpe?g|gif|webp);base64,[\w+/=]+$/i.test(value) ? value : "";
 }
 
-/** The blocks in a pasted JSON, or `null` if it is not ours or not valid (no new ids yet). */
+/** `{ blocks, short }` of a pasted JSON (`short`: a text was cut), or `null` if it is not ours or not valid (no new ids yet). */
 function blocksClipRead(el, raw) {
   if (!raw || raw.length > BLOCKS_CLIP_MAX) return null;
   let data;
@@ -156,43 +156,79 @@ function blocksClipRead(el, raw) {
     if (!ok) return null;
     seen.add(b.id);
   }
-  return blocksFrom(list).map((b) => ({
+  const known = data.app === p.clip ? undefined : blocksPasteKnown(el);
+  let short = false;
+  const fit = (b) => {
+    const text = blocksSafe(b.text, known); // a link that becomes text takes one more character
+    short ||= text.length > p.max_text;
+    return blocksCut(text, p.max_text);
+  };
+  const blocks = blocksFrom(list).map((b) => ({
     ...b,
+    text: BLOCKS_RAW.includes(b.type) ? b.text : fit(b),
     src: blocksClipAddress(el, b, b.src),
     image: blocksClipAddress(el, b, b.image),
   }));
+  return { blocks, short };
 }
 
-/** Puts `blocks` after block `at` (which an empty paragraph gives up its place to) and returns the outermost ones. */
+/** The blocks of `made` Python takes: a synced one needs its source in the document, in `sources` or among them. */
+function blocksClipHeld(el, made) {
+  const all = new Map([...el._blocks, ...made].map((b) => [b.id, b]));
+  const kept = [...el._blocks, ...made.filter((b) => b.type !== "synced")];
+  const out = new Set();
+  for (const b of made) {
+    if (b.type === "synced") {
+      const source = all.get(b.ref);
+      const found = source ? !["synced", "view"].includes(source.type) : el._sources.has(b.ref);
+      if (!found || blocksSyncedNested([...kept, b])) continue;
+      kept.push(b);
+    }
+    out.add(b);
+  }
+  return out;
+}
+
+/** Puts `blocks` after block `at` (which an empty paragraph gives up its place to) and returns the outermost ones that
+ *  went in (a synced copy with no source stays out). */
 function blocksClipPut(el, blocks, at) {
   const deep = at && blocksDepth(el, at) + blocksForestHeight(blocks) > el._node.p.max_depth;
   const where = at && !deep ? { parent: at.parent, col: at.col } : { parent: "", col: 0 };
   const { made, roots } = blocksClone(el, blocks, where);
-  const blank = at && at.type === "paragraph" && !at.text && !blocksKids(el, at.id).length;
+  const held = blocksClipHeld(el, made);
+  if (!held.size) return [];
+  const blank = blocksBlank(el, at) && !made.some((b) => b.ref === at.id);
   const spot = at ? blocksFind(el, at.id) + (blank ? 0 : 1) : el._blocks.length;
-  el._blocks.splice(spot, blank ? 1 : 0, ...made);
+  el._blocks.splice(spot, blank ? 1 : 0, ...held);
   blocksSync(el);
-  return roots;
+  return roots.filter((b) => held.has(b));
 }
 
 /** Pasted `blocks` after block `at`; they come out selected. */
-function blocksClipInsert(el, blocks, at) {
-  if (blocksFull(el, blocks.length)) return false;
+function blocksClipInsert(el, { blocks, short }, at) {
+  if (blocksFull(el, blocks.length)) return;
+  const copies = () => el._blocks.filter((b) => b.type === "synced").length;
+  const due = copies() + blocks.filter((b) => b.type === "synced").length;
   const roots = blocksClipPut(el, blocks, at);
-  blocksSelSet(
-    el,
-    roots.map((b) => b.id),
-  );
-  blocksCommit(el, true);
-  return true;
+  if (roots.length) {
+    blocksSelSet(
+      el,
+      roots.map((b) => b.id),
+    );
+    blocksCommit(el, true);
+  }
+  if (short) blocksSay(el, UI.t("blocks.paste_short"));
+  if (copies() < due) blocksSay(el, UI.t("blocks.source_removed")); // after what the selection says
 }
 
-/** Paste in a text block: our blocks go after it; anything else is left to the text paste. */
-function blocksClipPaste(el, t, ev) {
-  const blocks = el._plain ? null : blocksClipRead(el, ev.clipboardData?.getData(BLOCKS_CLIP_MIME));
-  if (!blocks) return false;
+/** Paste in a text block: our blocks go after it (after the copy, in a synced one); anything else is left to the text
+ *  paste. */
+function blocksClipPaste(sub, t, ev) {
+  const [el, at] = blocksSyncedOuter(sub, t);
+  const read = el._plain ? null : blocksClipRead(el, ev.clipboardData?.getData(BLOCKS_CLIP_MIME));
+  if (!read) return false;
   ev.preventDefault();
-  blocksClipInsert(el, blocks, el._blocks[blocksFind(el, t.closest(".ui-block").dataset.id)]);
+  blocksClipInsert(el, read, at);
   return true;
 }
 
@@ -201,13 +237,13 @@ function blocksClipWire(el) {
   el.addEventListener("cut", (ev) => blocksClipCopy(el, ev, true));
   el.addEventListener("paste", (ev) => {
     if (!el._sel.size || ev.target !== el) return;
-    const blocks = el._plain ? null : blocksClipRead(el, ev.clipboardData?.getData(BLOCKS_CLIP_MIME));
+    const read = el._plain ? null : blocksClipRead(el, ev.clipboardData?.getData(BLOCKS_CLIP_MIME));
     const at = blocksSelList(el).at(-1);
-    if (blocks) blocksClipInsert(el, blocks, at);
-    else if (!blocksPasteAfter(el, ev, at)) return;
+    if (read) blocksClipInsert(el, read, at);
+    else if (!blocksPasteAfter(el, at, ev)) return;
     ev.preventDefault();
   });
 }
 
 // used by other files: Biome looks at one file at a time and would flag them as unused
-UI.blocksClip = { blocksClipPut, blocksClipPaste, blocksClipWire, blocksMarkdown };
+UI.blocksClip = { blocksClipHeld, blocksClipPut, blocksClipPaste, blocksClipWire, blocksMarkdown };

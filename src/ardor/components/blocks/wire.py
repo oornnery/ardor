@@ -60,12 +60,12 @@ def _check_origin(held: dict[str, Block], blocks: list[Block]) -> None:
                 )
 
 
-def _check_refs(held: dict[str, Block], blocks: list[Block], sources: Collection[str]) -> None:
-    """A synced block the page makes (or whose `ref` it changes) names a block Python already holds, in the document or
-    in `sources`: the page makes one only from "Copy and sync" on a block that exists."""
+def _check_refs(held: dict[str, Block], blocks: list[Block], sources: Collection[str], ids: set[str]) -> None:
+    """A synced block the page makes (or whose `ref` it changes) names a block of the document as it will be (`ids`: a
+    source and its copy may be pasted together) or one of `sources`."""
     for b in blocks:
         before = held.get(b.id)
-        if b.type == "synced" and not (before and before.ref == b.ref) and b.ref not in held and b.ref not in sources:
+        if b.type == "synced" and not (before and before.ref == b.ref) and b.ref not in ids and b.ref not in sources:
             raise ValueError(f"ref {b.ref!r:.40} is not a block this document holds")
 
 
@@ -127,7 +127,7 @@ def _delta(held: dict[str, Block], raw_blocks: Any) -> dict[str, Block]:
 
 def _check(known: dict[str, Block], blocks: list[Block], sources: Collection[str], out: tuple[Block, ...]) -> None:
     _check_origin(known, blocks)
-    _check_refs(known, blocks, sources)
+    _check_refs(known, blocks, sources, {b.id for b in out})
     _check_views(known, blocks)
     _check_total(out)
 
