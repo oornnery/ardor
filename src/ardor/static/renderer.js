@@ -8658,8 +8658,16 @@ function dataTableCell(col, value) {
   const cell = UI.h("div", `ui-table-cell align-${col.align || "left"}`);
   cell.setAttribute("role", "gridcell");
   if (value && typeof value === "object") cell.append(UI.h("span", `ui-badge ${value.tone || "default"}`, value.t));
-  else cell.textContent = value ?? "";
+  else cell.append(UI.h("span", "ui-table-text", value ?? ""));
   return cell;
+}
+
+// A cut text shows whole as `title`: measured when pointed at, so that rows cost nothing while scrolling.
+function dataTableTips(el) {
+  el.addEventListener("pointerover", (ev) => {
+    const text = ev.target.closest(".ui-table-text");
+    if (text) UI.cutTip(text);
+  });
 }
 
 function dataTableRow(el, index, cells) {
@@ -8871,6 +8879,7 @@ UI.dataRows = {
   fill: dataTableFill,
   select: dataTableSelect,
   key: dataTableKey,
+  tips: dataTableTips,
 };
 
 // ---- src/kinds/data/data.js
@@ -8960,6 +8969,7 @@ UI.kind("table", {
     if (el._table.menu) el.append(el._table.menu);
     if (el._table.colmenu) el.append(el._table.colmenu);
     dataTableListen(el);
+    UI.dataRows.tips(el);
     el._fill = () => UI.dataRows.fill(el);
     return el;
   },
@@ -21866,6 +21876,11 @@ UI.kind("treetable", {
       else ttSelect(el, row.id);
     });
     el.addEventListener("keydown", (ev) => ttKey(el, ev));
+    UI.dataRows.tips(el);
+    body.addEventListener("scroll", () => {
+      head.scrollLeft = body.scrollLeft;
+    });
+    new ResizeObserver(() => UI.dataRows.gutter({ head, body })).observe(body);
     ttRender(el);
     return el;
   },

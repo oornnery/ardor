@@ -150,7 +150,7 @@ class AppShell(Node):
             yield StatusBar(...)
 
     Each child finds its place by what it is, whatever the order: `TitleBar`, `Menubar`, `Sidebar`, `SidebarInset`,
-    `StatusBar`. Anything else (a dock, an inspector) is a column after the panel."""
+    `StatusBar`. Anything else (a dock, an inspector) is a column after the panel, up to four."""
 
     kind = "app-shell"
 

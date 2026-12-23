@@ -5,10 +5,10 @@ App(Dash(), view, tray=Tray("bell", tooltip="Dash", menu=lambda s: [MenuItem("Pa
 notify("Backup done", "12 files", on_click=Dash.open_report)     # in a handler
 ```
 
-Where it really happens: Linux with the Qt backend (`pyardor[qt]`) uses the freedesktop notification service and a
-`QSystemTrayIcon`; Windows uses a WinForms `NotifyIcon` and its balloon (a toast on Windows 10 and 11); `--web` and
-macOS hand `notify` to the page's Notification API (the browser asks for permission) and have no tray. Anything that
-cannot be shown falls back to an in-app `toast`.
+Where it really happens: Linux uses the freedesktop notification service and a `QSystemTrayIcon`; Windows uses a
+WinForms `NotifyIcon` and its balloon (a toast on Windows 10 and 11); `--web` and macOS hand `notify` to the page's
+Notification API (the browser asks for permission) and have no tray. Anything that cannot be shown falls back to an
+in-app `toast`.
 """
 
 from __future__ import annotations

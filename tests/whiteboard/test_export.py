@@ -53,8 +53,8 @@ def test_png_rejects_a_scale_outside_the_limits():
 @pytest.fixture(scope="module")
 def qt_app():
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-    gui = pytest.importorskip("qtpy.QtGui")
-    pytest.importorskip("qtpy.QtSvg")
+    gui = pytest.importorskip("qtpy.QtGui", exc_type=ImportError)
+    pytest.importorskip("qtpy.QtSvg", exc_type=ImportError)
     return gui.QGuiApplication.instance() or gui.QGuiApplication([])
 
 

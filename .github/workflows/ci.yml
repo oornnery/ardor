@@ -24,7 +24,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: uv sync --extra qt  # ty needs to see qtpy
+      - run: uv sync
       - run: uv run ruff format --check
       - run: uv run ruff check
       - run: uv run ty check
@@ -61,7 +61,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y xvfb libegl1 libgl1 libxkbcommon0 libxkbcommon-x11-0 libnss3 libxcomposite1 \
             libxdamage1 libxrandr2 libxtst6 libxkbfile1 libasound2t64 libdbus-1-3 libfontconfig1 libxcb-cursor0
-      - run: uv sync --extra qt
+      - run: uv sync
       - run: xvfb-run -a uv run pytest -m native -q
 
   # Windows (WebView2): runs without blocking CI.

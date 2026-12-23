@@ -297,8 +297,8 @@
   .ui-shell {
     display: grid;
     grid-template-rows: auto auto minmax(0, 1fr) auto;
-    grid-template-columns: auto minmax(0, 1fr);
-    grid-auto-columns: auto;
+    /* sidebar, panel and up to four columns after it: declared, so that `1 / -1` on the bars reaches the last one */
+    grid-template-columns: auto minmax(0, 1fr) repeat(4, auto);
     flex: 1 1 0;
     min-width: 0;
     min-height: 0;
@@ -351,6 +351,10 @@
     border-radius: calc(var(--radius) + 4px);
     background: var(--background);
     color: var(--foreground);
+  }
+  /* no sidebar: the panel holds its column too, so that a dock does not land there */
+  .ui-shell:not(:has(> .ui-sidebar)) > .ui-inset {
+    grid-column: 1 / 3;
   }
 
   /* Fit */

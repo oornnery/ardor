@@ -51,7 +51,7 @@ description = "Sample ardor app."
 requires-python = ">=3.14"
 license = "MIT"
 license-files = ["LICENSE"]  # Briefcase reads the PEP 639 fields
-dependencies = ["pyardor[qt]; sys_platform == 'linux'", "pyardor; sys_platform != 'linux'"]
+dependencies = ["pyardor"]
 
 [project.scripts]
 hello = "hello.__main__:main"
@@ -73,9 +73,6 @@ formal_name = "Hello"
 description = "Sample ardor app."
 sources = ["src/hello"]
 requires = ["pyardor"]
-
-[tool.briefcase.app.hello.linux]
-requires = ["pyardor[qt]"]  # Linux uses Qt WebEngine
 
 [tool.briefcase.app.hello.windows]
 requirement_installer_args = ["--no-binary", "proxy-tools"]  # see "Wheel-only installs"

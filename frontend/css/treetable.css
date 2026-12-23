@@ -2,6 +2,7 @@
   .ui-tt-row {
     display: grid;
     grid-template-columns: var(--tcols);
+    min-width: min-content;
     align-items: center;
     min-height: var(--rowh, 40px);
     border-bottom: 1px solid var(--border);

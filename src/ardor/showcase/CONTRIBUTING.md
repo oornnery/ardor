@@ -72,7 +72,7 @@ Headless, never opens a window:
 
 ```bash
 SHOWCASE_PAGE=button SHOWCASE_THEME=dark SHOWCASE_TAB=code \
-  uv run ardor-demo --screenshot /tmp/button.png --size 1280x900
+  uv run demo --screenshot /tmp/button.png --size 1280x900
 ```
 
 `SHOWCASE_PAGE` is the slug (`button-group`, `text-area`), `SHOWCASE_TAB` is `preview` or `code`,

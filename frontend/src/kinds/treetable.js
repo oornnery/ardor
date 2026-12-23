@@ -179,6 +179,11 @@ UI.kind("treetable", {
       else ttSelect(el, row.id);
     });
     el.addEventListener("keydown", (ev) => ttKey(el, ev));
+    UI.dataRows.tips(el);
+    body.addEventListener("scroll", () => {
+      head.scrollLeft = body.scrollLeft;
+    });
+    new ResizeObserver(() => UI.dataRows.gutter({ head, body })).observe(body);
     ttRender(el);
     return el;
   },
