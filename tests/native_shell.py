@@ -71,8 +71,9 @@ def shell_app() -> App[Any]:
 def shell_narrow(page: Any) -> dict[str, Any]:
     width = "document.querySelector('.ui-inset').getBoundingClientRect().width"
     status = "document.querySelector('[data-key=status]').textContent"
-    assert page.js("innerWidth") == 390
-    assert page.js(width) == 390, "the panel takes the whole window"
+    # on Windows `size` includes the frame, so the page is a little narrower than 390
+    assert 320 <= page.js("innerWidth") <= 390
+    assert page.js(f"{width} === innerWidth"), "the panel takes the whole window"
     assert page.js("document.querySelector('.ui-statusbar').offsetHeight") == 0
     assert page.js(f"{BAR}.offsetWidth") == 0
     assert page.js(f"{TRIGGER}.getAttribute('aria-expanded')") == "false"
@@ -102,7 +103,7 @@ def shell_narrow(page: Any) -> dict[str, Any]:
     page.until(f"!{BAR}.hasAttribute('popover')")
     page.win.resize(390, 844)
     page.until(f"{BAR}.hasAttribute('popover')")
-    page.until(f"{BAR}.offsetWidth === 0 && {width} === 390")  # it slides out first
+    page.until(f"{BAR}.offsetWidth === 0 && {width} === innerWidth")  # it slides out first
     page.click("[data-key=drop]")  # only the trigger inside the bar is left: the bar goes back to the row
     page.until(f"!{BAR}.hasAttribute('popover') && {BAR}.offsetWidth > 0")
     return {}
@@ -167,7 +168,7 @@ def bottom_nav(page: Any) -> dict[str, Any]:
     box = "getBoundingClientRect()"
     inner = "document.querySelector('[data-key=inner]')"
     page.until(f"{nav}?.offsetHeight >= 64")
-    assert page.js(f"Math.round({nav}.{box}.bottom)") == 844
+    assert page.js(f"Math.round({nav}.{box}.bottom) === innerHeight")
     assert page.js(f"[{nav}.tagName, {nav}.getAttribute('aria-label')].join()") == "NAV,Main pages"
     assert page.js(f"{TRIGGER}.offsetWidth") == 0, "the trigger of the bar takes the place of the one in the header"
     assert page.js(f"{nav}.querySelector('[aria-current=page]').dataset.key") == "home"
@@ -188,8 +189,8 @@ def bottom_nav(page: Any) -> dict[str, Any]:
     page.js("void (window.swipe = touch(400), 0)")
     page.until(f"window.swipe === 'done' && {status} === 'place=archive moved=one to b'")
     page.click(".ui-fab")
-    page.until(f"Math.round(document.querySelector('dialog[open]')?.{box}.bottom) === 844")  # rises from the bottom
-    assert page.js(f"document.querySelector('dialog[open]').{box}.width") == 390
+    page.until(f"Math.round(document.querySelector('dialog[open]')?.{box}.bottom) === innerHeight")
+    assert page.js(f"document.querySelector('dialog[open]').{box}.width === innerWidth")
     page.until(f"document.querySelector('.ui-toast')?.{box}.bottom < {top}")
     page.win.resize(1200, 800)
     page.until(f"innerWidth === 1200 && {nav}.offsetHeight === 0 && {TRIGGER}.offsetWidth > 0")
