@@ -37,3 +37,22 @@ One entry per work session, newest first. What changed for users of the library 
 - Did: released 0.0.53.
 - Did: `publish.yml` makes the README's relative addresses absolute before the build. Why: PyPI has only the README.
 - Left: issue 59.
+- Bug: Enter in a `prompt()` pressed Cancel, the first submit button of the form → a button that cancels is
+  `type="button"`, and a key is tested with a real press → `prompt-enter` in `tests/native_driver.py`.
+- Bug: Enter on a shape of the `Whiteboard` erased its text: the same press went into the field it opened → a key that
+  moves the focus calls `preventDefault()` → `board-keys` in `tests/native_driver.py`.
+- Bug: the bars of a small `Whiteboard` covered each other, each placed on its own → bars that share an area share one
+  layout → `board-keys`.
+- Bug: a `TextArea` did not grow with a text from the app: only typing measured it → one function sets the height, and
+  every path that writes the text calls it → `text-area-grows` in `tests/native_driver.py`.
+- Bug: the `BlockEditor` lost text when the app changed the document: the page replaced all it had, with what Python had
+  not seen → a document names the last change it counts (`took`), and the later ones go over it →
+  `app-change-while-typing`, `app-refuses-typing` and `typing-before-events` in `tests/native_blocks.py`.
+- Bug: a change made before the page saw the document of the app was refused whole, or removed the block the app had just
+  added → a change names what it removes (`gone`), and Python reads it over the document it holds → `tests/blocks/test_late.py`,
+  `app-removes-while-typing` and `app-adds-while-writing`.
+- Bug: a move, or a removal taken back, was lost when a document of the app arrived first: page and Python merged by
+  different rules → two sides that merge the same change are compared on random cases → `merge-agrees` and
+  `app-changes-while-moving`.
+- Bug: a document of the app emptied the undo history → only the steps on what the app changed go →
+  `undo-after-app-change`.

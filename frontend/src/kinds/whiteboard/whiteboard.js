@@ -281,16 +281,11 @@ UI.kind("whiteboard", {
     ta.maxLength = WB_MAX_TEXT;
     ta.setAttribute("aria-label", UI.t("whiteboard.shape_text"));
     el._ta = ta;
-    el.append(
-      wbSvg(el, p.label),
-      UI.wb.embedLayer(el),
-      wbToolbar(el, icons),
-      wbColors(el, icons),
-      wbZoomBar(el, icons),
-      UI.wb.arrangeBar(el, icons),
-      el._layers,
-      ta,
-    );
+    const foot = UI.h("div", "ui-wb-foot");
+    foot.append(wbZoomBar(el, icons), UI.wb.arrangeBar(el, icons));
+    const bars = UI.h("div", "ui-wb-bars");
+    bars.append(wbToolbar(el, icons), wbColors(el, icons), foot);
+    el.append(wbSvg(el, p.label), UI.wb.embedLayer(el), bars, el._layers, ta);
     wbListen(el);
     el.classList.toggle("ui-wb-readonly", !!p.readonly);
     wbSetTool(el, p.tool || "select");

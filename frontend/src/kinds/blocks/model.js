@@ -87,6 +87,8 @@ const BLOCKS_OWN = {
   image: ["bookmark"],
   ref: ["synced"],
 };
+// blocks with no text of their own
+const BLOCKS_TEXTLESS = ["divider", "table", "columns", "file", "pdf", "bookmark", "synced", "view"];
 // blocks the cursor cannot type in
 const BLOCKS_ATOMS = ["image", "file", "pdf", "audio", "video", "bookmark", "synced", "view"];
 const BLOCKS_DEFAULT = {
@@ -183,6 +185,7 @@ UI.blocksModel = {
   blocksFocusable,
   BLOCKS_OWN,
   BLOCKS_ATOMS,
+  BLOCKS_TEXTLESS,
   BLOCKS_DEFAULT,
   blocksSig,
   blocksNew,

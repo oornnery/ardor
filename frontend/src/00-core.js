@@ -22,13 +22,28 @@ UI.kind = (name, spec) => {
   UI.kinds[name] = spec;
 };
 
-/** Sends an event to Python, if the node has a handler for it (what nobody listens to does not cross the bridge).
- *  Returns what the transport returns: a promise that settles when the event arrived. */
-UI.emit = (id, name, data = null) => {
+/** Is there a handler for the event? What nobody listens to does not cross the bridge. */
+const hasHandler = (id, name) => {
   const el = UI.els.get(id);
-  if (el && !(el._node.on || []).includes(name)) return undefined;
-  return UI.transport.event(id, name, data);
+  return !el || (el._node.on || []).includes(name);
 };
+
+/** What typing holds back for a moment: functions that send it now. Each returns a promise while it is on its way. */
+UI.held = new Set();
+
+/** Runs `send` once the text the user already typed has left: the handler of a click or a shortcut must see it. */
+UI.after = (send) => {
+  const going = [...UI.held].map((flush) => flush()).filter(Boolean);
+  return going.length ? Promise.all(going).then(send) : send();
+};
+
+/** Sends an event to Python, if the node has a handler for it, after what typing holds back.
+ *  Returns what the transport returns: a promise that settles when the event arrived. */
+UI.emit = (id, name, data = null) =>
+  hasHandler(id, name) ? UI.after(() => UI.transport.event(id, name, data)) : undefined;
+
+/** `UI.emit` for what is itself held back: it goes now. */
+UI.emitNow = (id, name, data = null) => (hasHandler(id, name) ? UI.transport.event(id, name, data) : undefined);
 
 const SCROLL_THROTTLE_MS = 100; // `on_scroll`: the interval between events while scrolling
 const SCROLL_EDGE_PX = 8; // how far from the edge still counts as "at the start" / "at the end"
@@ -551,7 +566,7 @@ document.addEventListener("submit", (ev) => ev.target.getAttribute("action") && 
 document.addEventListener("mouseup", (ev) => {
   if (ev.button !== 3 && ev.button !== 4) return;
   ev.preventDefault();
-  UI.transport.event("app", "nav", ev.button === 3 ? -1 : 1);
+  UI.after(() => UI.transport.event("app", "nav", ev.button === 3 ? -1 : 1));
 });
 
 const MODS = ["ctrl", "alt", "shift", "meta"];
@@ -577,6 +592,6 @@ document.addEventListener("keydown", (ev) => {
   if (ev.defaultPrevented || (plain && local)) return;
   if (UI.keys.has(combo)) {
     ev.preventDefault();
-    UI.transport.event("app", "key", combo);
+    UI.after(() => UI.transport.event("app", "key", combo));
   }
 });

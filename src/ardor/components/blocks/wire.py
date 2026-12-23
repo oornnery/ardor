@@ -3,8 +3,9 @@
 `change` carries `{"order": [id, ...] | None, "blocks": [...]}`: the ids of the new document in order (`None` when
 the sequence did not change) and a dict for each block that is new (all fields) or changed (`id` plus the fields
 that changed). Every id of `order` must be a block the document holds or one of `blocks`: the page cannot name what
-neither side has. A plain list of blocks (the whole document) is still accepted. `on_blocks` gets the same event as a
-list of `BlockChange`.
+neither side has. With `gone`, the ids the page removed, the change may be older than the document the app holds now,
+and it is read over that one (`_late`). A plain list of blocks (the whole document) is still accepted. `on_blocks` gets
+the same event as a list of `BlockChange`.
 """
 
 from __future__ import annotations
@@ -16,9 +17,10 @@ from typing import Any, Literal
 
 from ...tree import Args
 from .media import MAX_SRC
-from .model import MAX_BLOCKS, Block, block_json, check_tree, clean_blocks
+from .model import BLOCK_FIELDS, CONTAINERS, MAX_BLOCKS, NO_TEXT, Block, block_json, check_tree, clean_blocks
 
 FIELDS = frozenset(f.name for f in fields(Block))
+OWNED = tuple((name, types, Block.__dataclass_fields__[name].default) for name, types in BLOCK_FIELDS.items())
 REMOTE = ("http://", "https://")  # the address a page may bring; anything else is a local file
 MAX_TOTAL_SRC = 25_000_000  # characters of picture data and addresses in a whole document
 
@@ -132,16 +134,90 @@ def _check(known: dict[str, Block], blocks: list[Block], sources: Collection[str
     _check_total(out)
 
 
-def _envelope(data: Any) -> tuple[list[Any] | None, list[Any]]:
-    """`order` and `blocks` of a delta, with their shape and size checked."""
-    if not isinstance(data, dict) or set(data) != {"order", "blocks"}:
+def _envelope(data: Any) -> tuple[list[Any] | None, list[Any], list[Any] | None]:
+    """`order`, `blocks` and `gone` of a delta, with their shape and size checked."""
+    if not isinstance(data, dict) or set(data) - {"gone"} != {"order", "blocks"}:
         raise ValueError("invalid change")
-    order, raw_blocks = data["order"], data["blocks"]
+    order, raw_blocks, gone = data["order"], data["blocks"], data.get("gone")
+    if gone is not None and not (isinstance(gone, list) and all(isinstance(i, str) for i in gone)):
+        raise ValueError("invalid change")
     if not isinstance(raw_blocks, list) or len(raw_blocks) > MAX_BLOCKS:
         raise ValueError("invalid change")
     if order is not None and (not isinstance(order, list) or len(order) > MAX_BLOCKS):
         raise ValueError("invalid change")
-    return order, raw_blocks
+    return order, raw_blocks, gone
+
+
+def _fit(before: Block, raw: dict[str, Any]) -> dict[str, Any]:
+    """The patch `raw` without what the type of the block does not take: the app may have changed it since."""
+    was = block_json(before)
+    now = was | raw
+    for name, types, default in OWNED:
+        if name in now and now["type"] not in types:
+            now[name] = default
+    if now["type"] in (*NO_TEXT, "divider"):
+        now["text"] = ""
+    elif now["type"] != "code" and isinstance(now.get("text"), str):
+        now["text"] = now["text"].replace("\n", " ")
+    return {k: v for k, v in now.items() if k in raw or v != was.get(k, getattr(before, k))}
+
+
+def _late_order(items: tuple[Block, ...], order: list[Any], new: Collection[str], gone: list[Any]) -> list[str]:
+    """`order` less what the app removed, with what it added in the place it gave it: above the same block."""
+    held = {b.id for b in items}
+    ids = [i for i in order if isinstance(i, str) and (i in held or i in new)]
+    here, out = set(ids), set(gone)
+    above: dict[str, list[str]] = {}  # id -> the added ones right above it, from the bottom up ("" is the end)
+    under = ""
+    for b in reversed(items):
+        if b.id in here:
+            under = b.id
+        elif b.id not in out:
+            above.setdefault(under, []).append(b.id)
+    return [x for i in (*ids, "") for x in (*reversed(above.get(i, [])), i) if x]
+
+
+def _late(
+    items: tuple[Block, ...], order: list[Any] | None, raw_blocks: list[Any], gone: list[Any]
+) -> tuple[list[str] | None, list[Any]]:
+    """A change the page made before it saw this document of the app, in the terms of this document: what the app
+    removed stays out and what it added stays in. A patch of a block the app removed has only some of the fields. The
+    page does the same (blocks/merge.js)."""
+    held = {b.id: b for b in items}
+    patches: dict[str, dict[str, Any]] = {}
+    for raw in raw_blocks:
+        if not isinstance(raw, dict) or not set(raw) <= FIELDS or not isinstance(raw.get("id"), str):
+            raise ValueError("invalid block")
+        if raw["id"] in patches:
+            raise ValueError("duplicate block ids")
+        if before := held.get(raw["id"]):
+            patches[before.id] = _fit(before, raw)
+        elif order is not None and set(raw) == FIELDS:
+            patches[raw["id"]] = raw
+    ids = None if order is None else _late_order(items, order, patches, gone)
+    _late_parents(held, patches, list(held) if ids is None else ids)
+    return ids, list(patches.values())
+
+
+def _late_parents(held: dict[str, Block], patches: dict[str, dict[str, Any]], ids: list[str]) -> None:
+    """A block whose toggle or column is gone goes to the top level."""
+    there = set(ids)
+
+    def value(i: str, name: str) -> Any:
+        patch = patches.get(i, {})
+        return patch[name] if name in patch else getattr(held.get(i), name, None)
+
+    for i in ids:
+        parent, col = value(i, "parent"), value(i, "col")
+        if not parent or not isinstance(parent, str) or not isinstance(col, int):
+            continue
+        kind = value(parent, "type") if parent in there else ""
+        cols = value(parent, "cols") if kind == "columns" else 1
+        last = cols - 1 if isinstance(cols, int) else col  # `Block` refuses the rest
+        if kind not in CONTAINERS:
+            patches.setdefault(i, {"id": i}).update(parent="", col=0)
+        elif col > last:
+            patches.setdefault(i, {"id": i}).update(col=last)
 
 
 def _new_ids(
@@ -171,7 +247,9 @@ def merge(
         whole = clean_blocks(data)
         _check(known, list(whole), sources, whole)
         return whole
-    order, raw_blocks = _envelope(data)
+    order, raw_blocks, gone = _envelope(data)
+    if gone is not None:
+        order, raw_blocks = _late(items, order, raw_blocks, gone)
     sent = _delta(held, raw_blocks)
     ids = _new_ids(items, held, sent, order)
     out = tuple(sent[i] if i in sent else held[i] for i in ids)
@@ -244,12 +322,12 @@ def source_cleaner(sources: dict[str, tuple[Block, ...]]) -> Callable[[Any], Arg
     nothing there, and no synced block."""
 
     def clean(data: Any) -> Args:
-        if not isinstance(data, dict) or set(data) != {"id", "order", "blocks"} or data["order"] is not None:
+        if not isinstance(data, dict) or set(data) - {"gone"} != {"id", "order", "blocks"} or data["order"] is not None:
             raise ValueError("invalid source change")
         held = sources.get(data["id"]) if isinstance(data["id"], str) else None
         if held is None:
             raise ValueError("not a source this editor holds")
-        new = merge(held, {"order": None, "blocks": data["blocks"]})
+        new = merge(held, {k: v for k, v in data.items() if k != "id"})
         if any(b.type == "synced" for b in new):
             raise ValueError("a source holds no synced block")
         return Args((data["id"], block_changes(held, new)))

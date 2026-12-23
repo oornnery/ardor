@@ -80,12 +80,13 @@ function typing(control, node, send) {
   let timer = null;
   const echoes = [];
   const flush = () => {
-    if (timer === null) return;
+    if (timer === null) return undefined;
     clearTimeout(timer);
     timer = null;
+    UI.held.delete(flush);
     echoes.push(control.value);
     if (echoes.length > ECHO_MAX) echoes.shift();
-    send(control.value);
+    return send(control.value);
   };
   // Python returns each sent value; an echo arriving after the user typed more must not roll the field back
   const isEcho = (value) => {
@@ -98,6 +99,7 @@ function typing(control, node, send) {
     clearTimeout(timer);
     control._sent = control.value; // Python only returns the value if it differs: the cursor does not jump
     timer = setTimeout(flush, node.p.debounce || 0);
+    UI.held.add(flush);
   };
   control.addEventListener("blur", flush);
   return { schedule, flush, isEcho, forget: () => echoes.splice(0), pending: () => timer !== null };

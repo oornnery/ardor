@@ -34,6 +34,13 @@ function _formGroup(node, control) {
 
 // ---------------------------------------------------------------- textarea, number, checkbox
 
+/** `auto_grow`: as tall as its text. A field that is not on screen has no height to read and keeps its `rows`. */
+function textareaGrow(ta) {
+  if (!ta.classList.contains("auto-grow")) return; // the user drags the corner of this one
+  ta.style.height = "auto";
+  ta.style.height = ta.scrollHeight ? `${ta.scrollHeight}px` : "";
+}
+
 UI.kind("textarea", {
   leaf: true,
   create(node) {
@@ -44,19 +51,14 @@ UI.kind("textarea", {
     ta.placeholder = p.placeholder || "";
     ta.disabled = !!p.disabled;
     const wrap = formBox(node, ta, "ui-textarea-box");
-    const grow = () => {
-      if (!node.p.auto_grow) return;
-      ta.style.height = "auto";
-      ta.style.height = `${ta.scrollHeight}px`;
-    };
     if (p.auto_grow) {
       ta.classList.add("auto-grow");
-      queueMicrotask(grow);
+      queueMicrotask(() => textareaGrow(ta));
     }
     const out = typing(ta, node, (v) => UI.emit(wrap._node.id, "change", v));
     ta._typing = out;
     ta.addEventListener("input", () => {
-      grow();
+      textareaGrow(ta);
       out.schedule();
     });
     return wrap;
@@ -67,7 +69,10 @@ UI.kind("textarea", {
       if (ta._typing.pending()) return true; // typing: the patch is of an old value
       const text = value ?? "";
       if (ta._typing.isEcho(text)) return true;
-      if (ta.value !== text && text !== ta._sent) ta.value = text;
+      if (ta.value !== text && text !== ta._sent) {
+        ta.value = text;
+        textareaGrow(ta);
+      }
       ta._sent = undefined;
     } else if (prop === "placeholder") ta.placeholder = value || "";
     else if (prop === "rows") ta.rows = value || 3;
@@ -76,10 +81,7 @@ UI.kind("textarea", {
     else if (prop === "auto_grow") {
       ta.classList.toggle("auto-grow", !!value);
       ta.style.height = "";
-      if (value) {
-        ta.style.height = "auto";
-        ta.style.height = `${ta.scrollHeight}px`;
-      }
+      textareaGrow(ta);
     } else if (prop === "error" || prop === "description" || prop === "description_html") UI.fieldHelp(el, node.p);
     else return false;
     return true;

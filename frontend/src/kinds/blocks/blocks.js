@@ -31,6 +31,7 @@ UI.kind("block_editor", {
       _doms: new Map(),
       _hl: node.p.hl,
       _inflight: [],
+      _waiting: node.waiting || [],
       _ahead: new Map(),
       _sent: null,
       _leave: false,
@@ -63,6 +64,8 @@ UI.kind("block_editor", {
     if (!node.p.readonly) blocksMediaWire(el);
     blocksPasteWire(el);
     if (!node.p.readonly) blocksUndoWire(el);
+    el._flush = () => blocksFlush(el);
+    UI.held.add(el._flush);
     return el;
   },
   receive(el, name, data) {
@@ -71,9 +74,11 @@ UI.kind("block_editor", {
   },
   removed(el) {
     document.removeEventListener("selectionchange", el._onSel);
+    UI.held.delete(el._flush);
     if (el._timer) blocksCommit(el, true); // the last change is not lost when the node leaves
     el._node.p.blocks = el._blocks; // Python sends no echo for typing: a rebuild draws what the page holds
     el._node.undo = el._undo; // and it keeps the history
+    el._node.waiting = el._waiting;
   },
   update(el, prop, value) {
     if (prop === "pages" || prop === "mentions") {
@@ -99,21 +104,12 @@ UI.kind("block_editor", {
       for (const b of el._blocks) blocksHighlight(el, el._doms.get(b.id), b);
       return true;
     }
-    if (prop !== "blocks") return false;
-    const incoming = blocksFrom(value);
-    el._base = blocksBaseOf(incoming); // what Python holds now: the next change is told against it
-    const key = blocksKey(incoming);
-    const at = el._inflight.indexOf(key);
-    if (at < 0 || key === el._sent) el._ahead.clear(); // the base is up to date (an older echo leaves later typing out)
-    if (at >= 0)
-      el._inflight.splice(0, at + 1); // the echo of what the page sent: nothing to repaint
-    else if (key !== blocksKey(el._blocks)) {
-      el._inflight = [];
-      el._sent = null;
-      el._blocks = blocksFrom(value);
-      el._undo = blocksUndoNew(el);
-      blocksSync(el);
+    if (prop === "took") {
+      blocksTook(el, value);
+      return true;
     }
+    if (prop !== "blocks") return false;
+    blocksAdopt(el, value);
     return true;
   },
 });

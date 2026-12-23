@@ -2,6 +2,23 @@
 
 Versions are tagged in git. Up to 0.0.4 the package was called `leve` (a provisional name).
 
+## 0.0.54 (2026-12-23)
+
+Changed:
+
+- Text held back for a moment, by `debounce=` or by the `BlockEditor`, reaches Python before any click, shortcut or other
+  event that follows it. A handler no longer reads the text from before the last words.
+
+Fixed:
+
+- `BlockEditor`: a document the app changes while the user writes no longer takes back what was typed and had not reached
+  the app, nor the undo steps. The new text goes over the app's document, with the cursor in place. A block the app adds
+  or removes at that moment stays added or removed.
+- `prompt()`: Enter answers with the text. Before, it pressed Cancel.
+- `Whiteboard`: Enter on a selected shape opens its text. Before, it also replaced the text with a line break.
+- `Whiteboard`: the bars no longer cover each other on a small board. They wrap or scroll, from 320 px wide.
+- `TextArea(auto_grow=True)` also grows and shrinks with a text the app sets.
+
 ## 0.0.53 (2026-12-23)
 
 Changed:

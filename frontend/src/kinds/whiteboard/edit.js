@@ -196,7 +196,10 @@ function wbKeydown(el, ev) {
   if (k === "]" || k === "[") return UI.wb.arrange(el, k === "]" ? "forward" : "backward");
   if (k === "Delete" || k === "Backspace") return wbDelete(el);
   if (k === "Escape") return el._tool === "select" ? wbSelect(el, new Set()) : wbSetTool(el, "select");
-  if (k === "Enter" && el._sel.size === 1 && !ev.target.closest("button")) return wbEditStart(el, [...el._sel][0]);
+  if (k === "Enter" && el._sel.size === 1 && !ev.target.closest("button")) {
+    ev.preventDefault(); // the same press would write a line break over the text, which opens selected
+    return wbEditStart(el, [...el._sel][0]);
+  }
   if (UI.wb.keys[k.toLowerCase()]) wbSetTool(el, UI.wb.keys[k.toLowerCase()]);
 }
 
