@@ -162,7 +162,7 @@ def _fit(before: Block, raw: dict[str, Any]) -> dict[str, Any]:
     return {k: v for k, v in now.items() if k in raw or v != was.get(k, getattr(before, k))}
 
 
-def _late_order(items: tuple[Block, ...], order: list[Any], new: Collection[str], gone: list[Any]) -> list[str]:
+def late_order(items: tuple[Any, ...], order: list[Any], new: Collection[str], gone: list[Any]) -> list[str]:
     """`order` less what the app removed, with what it added in the place it gave it: above the same block."""
     held = {b.id for b in items}
     ids = [i for i in order if isinstance(i, str) and (i in held or i in new)]
@@ -194,7 +194,7 @@ def _late(
             patches[before.id] = _fit(before, raw)
         elif order is not None and set(raw) == FIELDS:
             patches[raw["id"]] = raw
-    ids = None if order is None else _late_order(items, order, patches, gone)
+    ids = None if order is None else late_order(items, order, patches, gone)
     _late_parents(held, patches, list(held) if ids is None else ids)
     return ids, list(patches.values())
 

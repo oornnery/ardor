@@ -3855,7 +3855,7 @@ function blocksAdopt(el, value) {
 }
 
 // used by other files: Biome looks at one file at a time and would flag them as unused
-UI.blocksMerge = { blocksTook, blocksOver, blocksAdopt };
+UI.blocksMerge = { blocksTook, blocksLateOrder, blocksOver, blocksAdopt };
 
 // ---- src/kinds/blocks/model.js
 // BlockEditor: the block list and its constants, a new block, sending the document to Python.
@@ -24211,7 +24211,7 @@ function wbEditEnd(el) {
     : el._shapes.filter((s) => s.id !== edit.id);
   wbRender(el);
   UI.wb.record(el, edit.before);
-  wbSettle(el);
+  UI.wb.sync(el);
 }
 
 function wbEditInput(el) {
@@ -24830,11 +24830,16 @@ const wbSame = (a, b) => a === b || (a.length === b.length && a.every((s, i) => 
 const wbShapes = (list) => (list || []).map(wbWire);
 const wbBaseOf = (list) => new Map(list.map((s) => [s.id, s]));
 
+/** The changes sent that Python had not taken when it made the last board. */
+const wbGoing = (el) => el._waiting.map((w) => w.data);
+
 function wbFlush(el) {
+  if (el._held) return; // a board of Python waits for the end of the edit: this change goes then, over it (`wbSettle`)
   clearTimeout(el._timer);
   el._timer = 0;
-  if (!el._node || el._held) return; // a Python value is waiting to be adopted: do not cover it with the old list
-  UI.wb.send(el, UI.wb.plan(el._base, el._shapes.map(wbWire), el._p.limits));
+  if (!el._node) return;
+  el._told = el._shapes.map(wbWire);
+  UI.wb.send(el, UI.wb.plan(el._base, el._told, el._p.limits, wbGoing(el)));
 }
 
 /** End of gesture, of edit or loss of focus: adopts the Python value that was waiting, or sends what is pending. */
@@ -24866,34 +24871,31 @@ function wbStep(el, from, to) {
   wbChanged(el);
 }
 
-/**
- * Python returned `shapes`: the echo of what the page sent neither repaints nor loses the selection. A different value is
- * Python's and wins over the local edit; if a gesture or edit is in progress, waits for the end (`wbSettle`).
- */
+/** Python sent `shapes`. The echo of what the page sent neither repaints nor loses the selection. */
 function wbAdopt(el, value) {
-  const incoming = wbShapes(value);
-  el._base = wbBaseOf(incoming); // what Python holds now: the next change is told against it
-  const at = el._sent.findIndex((list) => UI.wb.sameList(list, incoming));
-  if (at >= 0) el._sent.splice(0, at + 1);
-  else {
-    el._held = incoming;
-    wbSettle(el);
-  }
+  el._held = wbShapes(value);
+  el._base = wbBaseOf(el._held); // what Python holds now: the next change is told against it
+  wbSettle(el);
   return true;
 }
 
+/** The board of Python replaces the one on the page, except for what Python had not seen when it made it: the changes on
+ *  their way and the one not sent yet go over it. During a gesture or an edit it waits for the end. */
 function wbSettle(el) {
-  if (!el._held || el._busy || el._edit) return;
-  const incoming = el._held;
+  if (!el._held) return;
+  const now = el._shapes.map(wbWire);
+  const typed = UI.wb.delta(wbBaseOf(el._told), now);
+  const next = UI.wb.follow(UI.wb.over(el._held, typed ? [...wbGoing(el), typed] : wbGoing(el))).map(wbWire);
+  const same = UI.wb.sameList(next, now);
+  if (!same && (el._busy || el._edit)) return;
   el._held = null;
-  clearTimeout(el._timer); // the pending local change loses to Python's value
-  el._timer = 0;
-  el._sent = [incoming];
-  if (UI.wb.sameList(incoming, el._shapes.map(wbWire))) return;
+  if (same) return;
   el._undo.push(el._shapes);
   el._redo = [];
-  el._shapes = incoming;
+  el._shapes = next;
   wbRender(el);
+  if (typed) wbFlush(el);
+  else el._told = next;
 }
 
 UI.wb = Object.assign(UI.wb ?? {}, {
@@ -24901,9 +24903,12 @@ UI.wb = Object.assign(UI.wb ?? {}, {
   record: wbRecord,
   step: wbStep,
   adopt: wbAdopt,
+  took: (el, n) => UI.blocksMerge.blocksTook(el, n),
   start: (el) => {
-    el._sent = [el._shapes.map(wbWire)];
-    el._base = wbBaseOf(el._sent[0]);
+    el._waiting = [];
+    el._base = wbBaseOf(el._shapes.map(wbWire));
+    // the board as last told to Python, or got from it, drawn: the page moving a connector to its shapes is no edit
+    el._told = UI.wb.follow(el._shapes).map(wbWire);
   },
 });
 
@@ -25246,13 +25251,15 @@ function wbDown(el, ev) {
 Object.assign(UI.wb, { down: wbDown, id: wbId, maxShapes: WB_MAX_SHAPES, maxCoord: WB_MAX_COORD });
 
 // ---- src/kinds/whiteboard/wire.js
-// Whiteboard: the change as it travels. Python holds a copy of the board (`el._base`, the last list it sent or
-// returned). The page sends the ids in order, the shapes that are new and, for the others, only the fields that
-// changed. A change that does not fit one request (`limits.body`) goes in several, each a valid board. Called by
+// Whiteboard: the change as it travels. Python holds a copy of the board (`el._base`, the last list it sent). The page
+// sends `order` (the ids; null when nothing was added, removed or moved), `shapes` (whole when new, only the fields that
+// changed for the others), `gone` (the ids it removed) and `again` (the new ones a change on its way already has: told
+// again in case that one fails, and left out when the app took it and did not keep the shape). A change that does not fit one request (`limits.body`) goes in
+// several, each a valid board. Each waits in `el._waiting` under a name `n` until Python says it took it. Called by
 // sync.js.
 
 const WB_ENVELOPE = 200; // bytes of an event around its data
-const WB_SENT_MAX = 8; // sent lists still waiting for Python's echo
+const WB_WAITING_MAX = 20; // changes kept while Python has not taken them
 const WB_FIELDS = [
   "type",
   "x",
@@ -25287,23 +25294,46 @@ function wbSameField(key, a, b) {
 const wbSameShape = (a, b) => a === b || (a.id === b.id && WB_FIELDS.every((key) => wbSameField(key, a, b)));
 const wbSameList = (a, b) => a.length === b.length && a.every((s, i) => wbSameShape(s, b[i]));
 
-/** What Python needs to know about `s`: all of it when new, the fields that changed otherwise, `null` when none. */
-function wbPatch(old, s) {
+/** What Python needs to know about `s`: all of it when new, else the fields that differ from `old` or from a change on
+ *  its way (`told`, patches of `s`); `null` when none. */
+function wbPatch(old, s, told = []) {
   if (!old) return s;
   const patch = { id: s.id };
-  for (const key of WB_FIELDS) if (!wbSameField(key, old, s)) patch[key] = s[key];
+  for (const key of WB_FIELDS) {
+    const same = wbSameField(key, old, s) && told.every((p) => !(key in p) || wbSameField(key, p, s));
+    if (!same) patch[key] = s[key];
+  }
   return Object.keys(patch).length > 1 ? patch : null;
 }
 
-/** The sends for the board `wire`, told against `base`: `{data, after}` each, `after` being the list Python holds then. */
-function wbPlan(base, wire, limits) {
-  const order = wire.map((s) => s.id);
-  const patches = wire.map((s) => wbPatch(base.get(s.id), s)).filter(Boolean);
-  if (!patches.length && order.join() === [...base.keys()].join()) return [];
-  const room = limits.body - WB_ENVELOPE - wbBytes(order);
+const wbWhole = (patch) => Object.keys(patch).length > WB_FIELDS.length;
+
+/** The change from `base` (what Python holds) and the changes `waiting` to reach it, to the board `wire`; `null` when
+ *  there is none. */
+function wbDelta(base, wire, waiting = []) {
+  const now = new Set(wire.map((s) => s.id));
+  const told = new Map(); // id -> its patches on the way
+  for (const p of waiting.flatMap((w) => w.shapes)) told.set(p.id, [...(told.get(p.id) || []), p]);
+  const dropped = new Set(waiting.flatMap((w) => w.gone));
+  const shapes = wire.map((s) => wbPatch(dropped.has(s.id) ? null : base.get(s.id), s, told.get(s.id))).filter(Boolean);
+  const added = [...told].filter(([, patches]) => patches.some(wbWhole)).map(([id]) => id);
+  const gone = [...new Set([...base.keys(), ...added])].filter((id) => !now.has(id));
+  const again = added.filter((id) => now.has(id) && !base.has(id) && !dropped.has(id));
+  const orders = [[...base.keys()], ...waiting.map((w) => w.order).filter(Boolean)];
+  const order = [...now];
+  const moved = orders.some((ids) => ids.join() !== order.join());
+  return shapes.length || moved ? { order: moved ? order : null, shapes, gone, again } : null;
+}
+
+/** The changes to send for the board `wire`: none, one, or several when one request cannot hold it. */
+function wbPlan(base, wire, limits, waiting) {
+  const change = wbDelta(base, wire, waiting);
+  if (!change) return [];
+  const { order, gone, again } = change;
+  const room = limits.body - WB_ENVELOPE - wbBytes(order) - wbBytes(gone) - wbBytes(again);
   const parts = [[]];
   let used = 0;
-  for (const patch of patches) {
+  for (const patch of change.shapes) {
     const size = wbBytes(patch) + 1; // and the comma
     if (used && used + size > room) {
       parts.push([]);
@@ -25312,24 +25342,38 @@ function wbPlan(base, wire, limits) {
     parts.at(-1).push(patch);
     used += size;
   }
-  const now = new Map(wire.map((s) => [s.id, s]));
-  const held = new Map(base);
+  const held = new Set(base.keys());
   return parts.map((shapes, i) => {
-    for (const { id } of shapes) held.set(id, now.get(id));
-    const ids = i === parts.length - 1 ? order : order.filter((id) => held.has(id)); // the last one is the whole board
-    return { data: { order: ids, shapes }, after: ids.map((id) => held.get(id)) };
+    for (const { id } of shapes) held.add(id);
+    const last = i === parts.length - 1; // the last one is the whole board
+    return { order: order && (last ? order : order.filter((id) => held.has(id))), shapes, gone, again };
   });
 }
 
-/** Sends the parts one after the other (the next goes when the last arrived) and notes what each should echo. */
-function wbSend(el, parts) {
+/** `list` with `changes` over it, in order. What the app removed stays out and what it added stays in: same rules as
+ *  `_late` in components/whiteboard/whiteboard.py, so both sides reach the same board. */
+function wbOver(list, changes) {
+  return changes.reduce((held, change) => {
+    const by = new Map(held.map((s) => [s.id, s]));
+    for (const patch of change.shapes) {
+      const s = by.get(patch.id);
+      if (s) by.set(patch.id, { ...s, ...patch });
+      else if (change.order && wbWhole(patch) && !change.again.includes(patch.id)) by.set(patch.id, patch);
+    }
+    return change.order ? UI.blocksMerge.blocksLateOrder(held, by, change) : [...by.values()];
+  }, list);
+}
+
+/** Sends the changes one after the other: the next goes when the last arrived. */
+function wbSend(el, changes) {
   const id = el._node.id;
-  el._sent.push(...parts.map((part) => part.after));
-  el._sent.splice(0, Math.max(0, el._sent.length - WB_SENT_MAX));
+  const named = changes.map((data) => ({ n: Math.random().toString(36).slice(2), data }));
+  el._waiting.push(...named);
+  el._waiting.splice(0, Math.max(0, el._waiting.length - WB_WAITING_MAX));
   const run = async () => {
-    for (const { data } of parts) await UI.emit(id, "change", data);
+    for (const { n, data } of named) await UI.emit(id, "change", { n, ...data });
   };
-  el._out = el._out ? el._out.then(run) : run();
+  el._out = el._out ? el._out.then(run, run) : run();
   const last = el._out;
   last.then(
     () => el._out === last && (el._out = null),
@@ -25337,7 +25381,7 @@ function wbSend(el, parts) {
   );
 }
 
-UI.wb = Object.assign(UI.wb ?? {}, { plan: wbPlan, send: wbSend, sameList: wbSameList });
+UI.wb = Object.assign(UI.wb ?? {}, { delta: wbDelta, plan: wbPlan, over: wbOver, send: wbSend, sameList: wbSameList });
 
 // ---- src/kinds/whiteboard/whiteboard.js
 // Whiteboard: infinite whiteboard. Mount, toolbar, view (pan and zoom) and drawing. The data and history live in
@@ -25642,6 +25686,10 @@ UI.kind("whiteboard", {
   update(el, prop, value, node) {
     el._p = node.p;
     if (prop === "shapes") return UI.wb.adopt(el, value);
+    if (prop === "took") {
+      UI.wb.took(el, value); // comes before `shapes`
+      return true;
+    }
     if (prop === "html") {
       el._html = value || {};
       wbRender(el);

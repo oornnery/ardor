@@ -130,6 +130,11 @@ def test_the_bound_field_and_on_change_get_the_same_whole_list():
         {"order": [1], "shapes": []},
         {"order": [["a"]], "shapes": []},
         {"order": "a", "shapes": []},
+        {"order": None, "shapes": []},  # only with `gone`
+        {"order": ["a"], "shapes": [], "gone": [1]},
+        {"order": ["a", "a"], "shapes": [], "gone": []},
+        {"order": ["a"], "shapes": [], "gone": [], "again": [["a"]]},
+        {"order": ["a"], "shapes": [], "gone": [], "again": None},
         {"order": ["a"]},
         {"order": ["a"], "shapes": [], "more": 1},
         {"order": [f"s{i}" for i in range(MAX_SHAPES + 1)], "shapes": []},
@@ -141,6 +146,55 @@ def test_a_change_that_names_what_nobody_has_is_refused(bad):
     t = make()
     t.send("wb", "change", bad)
     assert t.state.shapes == START
+
+
+def test_a_change_made_before_a_board_of_the_app_goes_over_it():
+    held = (Shape("x", "rect"), *(replace(s, y=9) for s in START if s.id not in ("b", "l")))
+    t = Tester(App(Board(shapes=held), view))
+    order = ["a", "b", "l", "big", "mine", "n"]  # "pen" removed, "n" new; the page never saw "x", nor that "b" went
+    new = Shape("n", "note", text="hi")
+    changed = [{"id": "a", "x": 5}, {"id": "b", "x": 1}, new.to_json()]
+    t.send("wb", "change", {"n": "c1", "order": order, "shapes": changed, "gone": ["pen"]})
+    assert [s.id for s in t.state.shapes] == ["x", "a", "big", "mine", "n"]
+    assert (by_id(t)["a"].x, by_id(t)["a"].y) == (5, 9)
+
+
+def test_a_new_shape_told_again_stays_out_only_when_the_app_got_it_and_did_not_keep_it():
+    def told(again: list[str], x: int) -> dict[str, Any]:
+        order = [*(s.id for s in START), "n"]
+        return {"order": order, "shapes": [new.to_json(), {"id": "a", "x": x}], "gone": [], "again": again}
+
+    class Renames(Board):
+        def draw(self, shapes: tuple[Shape, ...]) -> None:
+            self.shapes = tuple(replace(s, id="srv") if s.id == "n" else s for s in shapes)
+
+    def renamed(s: Renames):
+        yield Whiteboard(s.shapes, on_change=Renames.draw, key="wb")
+
+    new = Shape("n", "note", text="hi")
+    t = make()
+    t.send("manual", "change", told(["n"], 1))  # the first change with it never arrived
+    assert t.state.got[-1] == new
+    t.send("manual", "change", told(["n"], 2))  # nor does this app put the list back in the state
+    assert t.state.got == (replace(START[0], x=2), *START[1:], new)
+
+    t = Tester(App(Renames(), renamed))
+    t.send("wb", "change", told([], 1))
+    t.send("wb", "change", told(["n"], 2))
+    assert [s.id for s in t.state.shapes] == [*(s.id for s in START), "srv"]
+    assert t.state.shapes[0].x == 2
+    t.send("wb", "change", told([], 3) | {"order": [*(s.id for s in START), "srv", "n"]})  # brought back by the user
+    assert len(t.state.shapes) == len(START) + 2
+
+
+def test_a_board_says_which_change_of_the_page_it_counts_refused_or_not():
+    t = make()
+    t.send("wb", "change", {"n": "c1", "order": None, "shapes": [{"id": "a", "x": "bad"}], "gone": []})
+    assert t.state.shapes == START
+    t.send("wb", "change", {"n": "c2", "order": None, "shapes": [{"id": "a", "x": 3}], "gone": []})
+    names = [p[2:] for p in t.patches if p[0] == "set" and p[2] in ("took", "shapes")]
+    assert [name for name, *_ in names][:2] == ["took", "shapes"]
+    assert names[0][1] == "c2"
 
 
 def test_a_text_over_the_limit_in_a_changed_field_is_refused():

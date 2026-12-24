@@ -54,6 +54,9 @@ One entry per work session, newest first. What changed for users of the library 
 - Bug: a move, or a removal taken back, was lost when a document of the app arrived first: page and Python merged by
   different rules → two sides that merge the same change are compared on random cases → `merge-agrees` and
   `app-changes-while-moving`.
+- Bug: a board of the app replaced the local edit, and `order` told what to keep without telling what was removed → the
+  page names each change, says `gone`, and lays what Python has not taken over the new board → `board-app-changes`,
+  `board-merge-agrees`.
 - Bug: a change waiting to leave held the live blocks, so it went with later text and the next one repeated it → what goes
   out is a copy made at the change → `change-as-it-was`.
 - Bug: sources from the app covered text sent from a synced copy and not yet taken → a source follows the same `took` as

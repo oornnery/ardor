@@ -216,3 +216,19 @@ def test_a_text_area_grows_at_once_with_the_animations_of_the_system_off(monkeyp
 
 def test_a_click_right_after_typing_in_a_debounced_field_runs_with_the_text():
     run("debounce-click")
+
+
+def test_what_the_user_does_on_a_board_stays_when_the_app_changes_the_shapes():
+    run("board-app-changes")
+
+
+def test_a_change_of_a_board_gives_the_same_shapes_on_the_page_and_in_python():
+    run("board-merge-agrees")
+
+
+def test_a_connector_the_page_draws_is_no_edit_and_a_shape_the_app_renames_comes_once():
+    run("board-app-values")
+
+
+def test_a_shape_whose_send_fails_goes_with_the_next_change():
+    run("board-send-fails")

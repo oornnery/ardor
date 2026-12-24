@@ -2,6 +2,14 @@
 
 Versions are tagged in git. Up to 0.0.4 the package was called `leve` (a provisional name).
 
+## 0.0.56 (2026-12-24)
+
+Fixed:
+
+- `Whiteboard`: a text being written, a gesture, or a change on its way to Python is kept when the app changes the shapes
+  at that moment, and so is what the app changed. Before, the board of the app replaced the edit, and a change that
+  reached Python after it removed the shapes the app had added.
+
 ## 0.0.55 (2026-12-23)
 
 Fixed:

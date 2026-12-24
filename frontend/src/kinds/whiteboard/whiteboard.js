@@ -300,6 +300,10 @@ UI.kind("whiteboard", {
   update(el, prop, value, node) {
     el._p = node.p;
     if (prop === "shapes") return UI.wb.adopt(el, value);
+    if (prop === "took") {
+      UI.wb.took(el, value); // comes before `shapes`
+      return true;
+    }
     if (prop === "html") {
       el._html = value || {};
       wbRender(el);
