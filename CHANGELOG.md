@@ -2,6 +2,15 @@
 
 Versions are tagged in git. Up to 0.0.4 the package was called `leve` (a provisional name).
 
+## 0.0.55 (2026-12-23)
+
+Fixed:
+
+- `BlockEditor`: text typed in a synced copy and sent while the app was busy stays on the page when the app changes the
+  source first. Before, it disappeared until the app took it, and typing at that moment wrote over it.
+- `BlockEditor`: each `on_change` gets the document as it was at that change. Before, a change that had to wait went with
+  the text typed after it, and the next one repeated it.
+
 ## 0.0.54 (2026-12-23)
 
 Changed:

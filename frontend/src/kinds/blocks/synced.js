@@ -146,19 +146,22 @@ function blocksSyncedSend(el) {
     const data = blocksDeltaOf(src.base, src.blocks);
     if (!data) continue;
     src.base = blocksBaseOf(structuredClone(src.blocks));
-    blocksQueue(el, () => UI.emitNow(el._node.id, "source", { id, ...data }));
+    const change = { id, ...blocksGoing(el, data, id) };
+    blocksQueue(el, () => UI.emitNow(el._node.id, "source", change));
   }
 }
 
-/** Python sent the sources again: they replace the local ones, except for text still to be sent, and the copies draw
- * them. */
+/** Python sent the sources again: they replace the local ones, except for the text it had not taken (sent or still to be
+ * sent), and the copies draw them. */
 function blocksSyncedUpdate(el, data) {
   const old = el._sources;
   el._sources = blocksSyncedSources(data);
-  for (const [id, src] of el._timer ? old : []) {
-    const typed = blocksDeltaOf(src.base, src.blocks);
-    const now = el._sources.get(id);
-    if (typed && now) now.blocks = blocksOver(now.blocks, [typed]);
+  for (const [id, now] of el._sources) {
+    const src = old.get(id);
+    const typed = el._timer && src ? blocksDeltaOf(src.base, src.blocks) : null;
+    const going = el._waiting.filter((w) => w.source === id).map((w) => w.data);
+    now.base = blocksBaseOf(blocksOver([...now.base.by.values()], going));
+    now.blocks = blocksOver(now.blocks, typed ? [...going, typed] : going);
   }
   blocksSyncedRefresh(el);
 }

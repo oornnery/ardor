@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from ardor import App, Block, BlockEditor, State
+from ardor import App, Block, BlockChange, BlockEditor, State
 from ardor.components.blocks.blocks import ECHO_FREE_MAX
 from ardor.testing import Tester
 
@@ -77,6 +77,27 @@ def test_a_refused_change_leaves_the_document_and_sends_nothing():
     t = Tester(App(Doc(), view))
     sent(t, {"order": None, "blocks": [{"id": "nope", "text": "x"}]})
     assert t.state.doc[0].text == "line 0"
+
+
+def test_a_source_says_which_change_of_the_page_it_counts_refused_or_not():
+    class Far(State):
+        far: tuple[Block, ...] = (Block("far", "paragraph", "one"),)
+
+        def got(self, _: str, changes: list[BlockChange]) -> None:
+            self.far = tuple(c.block for c in changes if c.block)
+
+    def far_view(s: Far):
+        synced = (Block("s", "synced", ref="far"),)
+        yield BlockEditor(synced, on_change=lambda s, b: None, sources={"far": s.far}, on_source=Far.got, key="ed")
+
+    t = Tester(App(Far(), far_view))
+    t.send("ed", "source", {"n": "s1", "id": "far", "order": None, "blocks": [{"id": "nope", "text": "x"}]})
+    assert t.state.far[0].text == "one"
+    t.send("ed", "source", {"n": "s2", "id": "far", "order": None, "blocks": [{"id": "far", "text": "two"}]})
+    assert t.state.far[0].text == "two"
+    names = [p[2:] for p in t.patches if p[0] == "set" and p[2] in ("took", "sources")]
+    assert [name for name, *_ in names] == ["took", "sources"]
+    assert names[0][1] == "s2"
 
 
 def test_a_document_of_the_app_says_which_change_of_the_page_it_counts():

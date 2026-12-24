@@ -72,20 +72,28 @@ function blocksAhead(el, data) {
   for (const { id, ...patch } of data.blocks) el._ahead.set(id, Object.keys(patch));
 }
 
+/** The change `data` as it goes out, a copy under a name of its own: it leaves later, and the blocks go on changing. It
+ *  waits in `el._waiting` until Python says it took it (`blocksTook`); `source` is the id when it is of a source. */
+function blocksGoing(el, data, source) {
+  const n = Math.random().toString(36).slice(2);
+  const copy = structuredClone(data);
+  el._waiting.push({ n, data: copy, source });
+  if (el._waiting.length > BLOCKS_INFLIGHT_MAX) el._waiting.shift();
+  return { n, ...copy };
+}
+
 /** Sends the change to each handler the node has (`blocks` first: it must see the document as it was), in order.
  *  Returns whether Python will send the document back (the page then recognises the echo: `el._inflight`). */
 function blocksEmit(el) {
   const data = blocksDeltaNow(el);
   const names = ["blocks", "change"].filter((name) => el._node.on?.includes(name));
   if (!data || !names.length) return false;
-  const n = Math.random().toString(36).slice(2);
-  el._waiting.push({ n, data: structuredClone(data) }); // until Python says it took it (`blocksTook`)
-  if (el._waiting.length > BLOCKS_INFLIGHT_MAX) el._waiting.shift();
+  const change = blocksGoing(el, data);
   const quiet = names.includes("change") && blocksEchoFree(data);
   blocksAhead(el, data);
   const id = el._node.id;
   const run = async () => {
-    for (const name of names) await UI.emitNow(id, name, { n, ...data });
+    for (const name of names) await UI.emitNow(id, name, change);
   };
   blocksQueue(el, run);
   return !quiet;
@@ -109,4 +117,4 @@ function blocksFlush(el) {
 }
 
 // used by other files: Biome looks at one file at a time and would flag them as unused
-UI.blocksWire = { blocksBaseOf, blocksDeltaOf, blocksAhead, blocksEmit, blocksQueue, blocksFlush };
+UI.blocksWire = { blocksBaseOf, blocksDeltaOf, blocksAhead, blocksGoing, blocksEmit, blocksQueue, blocksFlush };

@@ -79,7 +79,7 @@ function blocksAdopt(el, value) {
     el._inflight.splice(0, at + 1); // the echo of what the page sent: nothing to repaint
     return;
   }
-  const going = el._waiting.map((w) => w.data);
+  const going = el._waiting.filter((w) => !w.source).map((w) => w.data);
   for (const data of going) blocksAhead(el, data);
   const next = blocksOver(blocksFrom(value), typed ? [...going, typed] : going);
   if (blocksKey(next) !== blocksKey(el._blocks)) {
