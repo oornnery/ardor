@@ -54,6 +54,10 @@ One entry per work session, newest first. What changed for users of the library 
 - Bug: a move, or a removal taken back, was lost when a document of the app arrived first: page and Python merged by
   different rules → two sides that merge the same change are compared on random cases → `merge-agrees` and
   `app-changes-while-moving`.
+- Bug: a change waiting to leave held the live blocks, so it went with later text and the next one repeated it → what goes
+  out is a copy made at the change → `change-as-it-was`.
+- Bug: sources from the app covered text sent from a synced copy and not yet taken → a source follows the same `took` as
+  the document → `source-change-after-sending`.
 - Bug: with the animations of the system off, `*` got a 0.01 ms transition on every property and a size read at once was
   the old one; CI on Windows Server saw it → no property without a declared transition moves →
   `test_a_text_area_grows_at_once_with_the_animations_of_the_system_off`.

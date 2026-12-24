@@ -1248,6 +1248,19 @@ def merge_agrees(page: Page) -> dict[str, Any]:
     return {"cases": len(cases)}
 
 
+def change_as_it_was(page: Page) -> dict[str, Any]:
+    """Each change says what the document was when it was made, not what was typed before it left."""
+    page.js(HELPERS)
+    page.js(RACE)
+    page.js("""window.told = []; const event = UI.transport.event;
+      UI.transport.event = (...a) => { if (a[1] === 'change') told.push(a[2].blocks.map((b) => b.text));
+        return event.apply(UI.transport, a); }; true""")
+    page.js("enter('a', 'new'); true")
+    settles(page, "one|new|two|three")
+    assert page.js("told") == [[""], ["new"]]
+    return {}
+
+
 def undo_after_app_change(page: Page) -> dict[str, Any]:
     """The steps from before a document of the app stay, when it came while the user wrote; not on what it changed."""
     page.js(HELPERS)
@@ -1318,12 +1331,17 @@ class Shared(State):
         new = {c.id: c.block for c in changes}
         self.far = tuple(new.get(b.id) or b for b in self.far)
 
+    def slow(self) -> None:
+        time.sleep(1)
+        self.rule()
+
     def rule(self) -> None:
         self.far = (replace(self.far[0], text=self.far[0].text + "!"), *self.far[1:])
 
 
 def shared_view(s: Shared):
     yield Button("rule", on_click=Shared.rule, key="rule")
+    yield Button("slow", on_click=Shared.slow, key="slow")
     yield BlockEditor(s.doc, on_change=Shared.got, sources={"far": s.far}, on_source=Shared.source, key="ed")
     yield Text("|".join(b.text for b in s.far), key="far")
 
@@ -1332,13 +1350,36 @@ def shared_app() -> App[Any]:
     return App(Shared(), shared_view)
 
 
+SHARED = """window.kid = () => document.querySelector('.ui-blocks-sub [data-id=k] .ui-block-text');
+      window.far = () => document.querySelector('[data-key=far]').textContent;
+      window.type = (text) => { kid().focus(); kid().textContent = text;
+        kid().dispatchEvent(new Event('input', {bubbles: true})); }; true"""
+
+
+def source_change_after_sending(page: Page) -> dict[str, Any]:
+    """Text typed in a synced copy and sent while the app was busy is never taken off the page, nor written over."""
+    page.js(HELPERS)
+    page.js(SHARED)
+    page.until("kid()")
+    page.js("""window.texts = []; new MutationObserver(() => texts.push(kid().textContent))
+      .observe(ed(), {subtree: true, childList: true, characterData: true}); true""")
+    page.js("for (const _ of 'ab') document.querySelector('[data-key=slow]').click(); type('typed'); true")
+    time.sleep(0.5)  # sent, and Python is still in the first handler
+    assert not page.js("ed()._timer")
+    page.until("far().startsWith('box!|')")
+    assert page.js("[far(), kid().textContent]") == ["box!|kid", "typed"]
+    page.js("type(`${kid().textContent} more`); true")
+    page.until("far() === 'box!!|typed more'")
+    time.sleep(0.5)
+    assert page.js("[far(), kid().textContent]") == ["box!!|typed more", "typed more"]
+    assert set(page.js("texts")) == {"typed", "typed more"}
+    return {}
+
+
 def source_change_while_typing(page: Page) -> dict[str, Any]:
     """Text typed in a synced copy and not yet sent stays when the app changes another block of its source."""
     page.js(HELPERS)
-    page.js("""window.kid = () => document.querySelector('.ui-blocks-sub [data-id=k] .ui-block-text');
-      window.far = () => document.querySelector('[data-key=far]').textContent;
-      window.type = (text) => { kid().focus(); kid().textContent = text;
-        kid().dispatchEvent(new Event('input', {bubbles: true})); }; true""")
+    page.js(SHARED)
     page.until("kid()")
     page.js("type('typed'); true")
     time.sleep(0.05)
@@ -1705,6 +1746,8 @@ SCENARIOS: dict[str, Callable[[Page], dict[str, Any]]] = {
     "app-changes-while-moving": app_changes_while_moving,
     "merge-agrees": merge_agrees,
     "source-change-while-typing": source_change_while_typing,
+    "source-change-after-sending": source_change_after_sending,
+    "change-as-it-was": change_as_it_was,
     "typing-before-events": typing_before_events,
 }
 
@@ -1752,6 +1795,8 @@ def run_scenario(name: str) -> dict[str, Any]:
         "app-changes-while-moving": race_app,
         "merge-agrees": race_app,
         "source-change-while-typing": shared_app,
+        "source-change-after-sending": shared_app,
+        "change-as-it-was": race_app,
         "typing-before-events": race_app,
     }
     run_native(apps.get(name, app)(), driver=drive, headless=not os.environ.get("ARDOR_SHOW"))

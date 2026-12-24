@@ -418,14 +418,16 @@ class BlockEditor(Node):
         self.on("change", on_change, clean=self._page_holds(clean))
         changes = changes_cleaner(items, held.keys(), self._removed)
         self.on("blocks", on_blocks, clean=lambda data: changes(self._take(data) if on_change is None else _bare(data)))
-        self.on("source", on_source, clean=source_cleaner(held))
+        source = source_cleaner(held)
+        self.on("source", on_source, clean=lambda data: source(self._take(data)))
 
     def follow(self, old: Node) -> None:
         if isinstance(old, BlockEditor):
             self._removed.follow(old._removed)
             self._took = old._took
-            # Only a new document says what it already counts (before `blocks`): typing still sends nothing back.
-            took = self._took if self.props["blocks"] != old.props["blocks"] else old.props.get("took")
+            # Only a new document or source says what it already counts (before it): typing still sends nothing back.
+            new = any(self.props.get(name) != old.props.get(name) for name in ("blocks", "sources"))
+            took = self._took if new else old.props.get("took")
             if took is not None:
                 self.props = {"took": took, **self.props}
 

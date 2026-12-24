@@ -192,3 +192,11 @@ def test_a_move_and_a_removal_taken_back_stay_when_the_app_changes_the_document(
 
 def test_the_page_and_python_merge_a_change_in_the_same_way():
     run("merge-agrees")
+
+
+def test_text_sent_from_a_synced_copy_stays_when_the_app_changes_the_source_first():
+    run("source-change-after-sending")
+
+
+def test_each_change_carries_the_document_as_it_was():
+    run("change-as-it-was")
