@@ -27,7 +27,7 @@ The `Shape` model, for readers of the board data (export and the like):
 from __future__ import annotations
 
 import math
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Collection, Iterable
 from dataclasses import dataclass, fields, replace
 from typing import Any, Literal, get_args
 
@@ -36,6 +36,7 @@ from ...l10n import pick
 from ...transport.web import MAX_BODY
 from ...tree import UNSET, Node, bind
 from .._validate import _clean_handler
+from ..blocks.wire import late_order
 from ..content import _image_src
 from ..markdown import render_markdown
 
@@ -240,12 +241,17 @@ def _check_all(shapes: Iterable[Any]) -> tuple[Shape, ...]:
     return _unlink(items)
 
 
-def _merge(items: tuple[Shape, ...], data: Any) -> list[Shape]:
+def _merge(items: tuple[Shape, ...], data: Any, dropped: Collection[str] = ()) -> list[Shape]:
     """The list the page means. `data` is `{"order": [id, ...], "shapes": [...]}`: the ids of the new list in order,
     and a dict for each shape that is new (all fields) or changed (`id` plus the fields that changed). Every id of
-    `order` must be a shape the board holds or one of `shapes`; the page cannot name what neither side has."""
-    order, delta = _envelope(data)
+    `order` must be a shape the board holds or one of `shapes`; the page cannot name what neither side has.
+
+    With `gone` (the ids the page removed) the page may have made the change before it saw this board: `_late`.
+    `dropped` are the new shapes of the page that the app got and did not keep: told `again`, they stay out."""
+    order, delta, gone, again = _envelope(data)
     now = {s.id: s for s in items}
+    if gone is not None:
+        order, delta = _late(items, order, delta, gone, set(again) & set(dropped))
     sent = _sent(now, delta)
     if not all(isinstance(i, str) for i in order) or len(set(order)) != len(order):
         raise ValueError("`order` must list each shape id once")
@@ -254,14 +260,34 @@ def _merge(items: tuple[Shape, ...], data: Any) -> list[Shape]:
     return [sent[i] if i in sent else now[i] for i in order]
 
 
-def _envelope(data: Any) -> tuple[list[Any], list[Any]]:
-    """`order` and `shapes` of a change, with their shape and size checked."""
-    if not isinstance(data, dict) or set(data) != {"order", "shapes"}:
+def _envelope(data: Any) -> tuple[Any, list[Any], list[Any] | None, list[Any]]:
+    """`order`, `shapes`, `gone` and `again` of a change, with their shape and size checked."""
+    if not isinstance(data, dict) or set(data) - {"gone", "again"} != {"order", "shapes"}:
         raise ValueError("invalid change")
-    order, delta = data["order"], data["shapes"]
-    if not isinstance(order, list) or not isinstance(delta, list) or max(len(order), len(delta)) > MAX_SHAPES:
+    order, delta, gone, again = data["order"], data["shapes"], data.get("gone"), data.get("again", [])
+    lists = [part for part in (order, delta, gone) if part is not None] + [again]
+    if delta is None or (order is None and gone is None) or any(not isinstance(p, list) for p in lists):
         raise ValueError("invalid change")
-    return order, delta
+    if max(len(part) for part in lists) > MAX_SHAPES or not all(isinstance(i, str) for i in (*(gone or ()), *again)):
+        raise ValueError("invalid change")
+    return order, delta, gone, again
+
+
+def _late(
+    items: tuple[Shape, ...], order: Any, delta: list[Any], gone: list[str], dropped: set[str]
+) -> tuple[list[str], list[Any]]:
+    """A change in the terms of the board the app has now: what the app removed stays out (a patch of it has only some
+    of the fields) and what it added stays in. `order` None keeps the order. The page does the same (wire.js)."""
+    held = {s.id for s in items}
+    kept = []
+    for raw in delta:
+        if not isinstance(raw, dict) or not isinstance(raw.get("id"), str):
+            raise ValueError("invalid shape")
+        if raw["id"] in held or (order is not None and set(raw) == FIELDS and raw["id"] not in dropped):
+            kept.append(raw)
+    if order is None:
+        return [s.id for s in items], kept
+    return late_order(items, order, {raw["id"] for raw in kept}, gone), kept
 
 
 def _sent(now: dict[str, Shape], delta: list[Any]) -> dict[str, Shape]:
@@ -285,13 +311,13 @@ def _sent(now: dict[str, Shape], delta: list[Any]) -> dict[str, Shape]:
     return sent
 
 
-def _page_cleaner(items: tuple[Shape, ...]) -> Callable[[Any], tuple[Shape, ...]]:
+def _page_cleaner(items: tuple[Shape, ...]) -> Callable[..., tuple[Shape, ...]]:
     """Validates what the page sends on `change`. A local picture (`file:` or a path) is only accepted when the
     board already holds that same `src`: the page can keep what the app put there, never name a new file."""
     known = {s.src for s in items if s.src}
 
-    def clean(data: Any) -> tuple[Shape, ...]:
-        shapes = _check_all(_merge(items, data))
+    def clean(data: Any, dropped: Collection[str] = ()) -> tuple[Shape, ...]:
+        shapes = _check_all(_merge(items, data, dropped))
         for s in shapes:
             if s.src and s.src not in known and not s.src.strip().lower().startswith(REMOTE_SRC):
                 raise ValueError(f"src {s.src!r:.60} is a local file the board does not hold; only the app can add one")
@@ -366,6 +392,42 @@ class Whiteboard(Node):
         )
         if any(c.key is None for c in self.children):
             raise ValueError("Whiteboard children need a `key`, the one an `embed` shape names")
-        clean = _page_cleaner(items)
+        self._took: str | None = None  # the last change of the page that arrived
+        self._added: set[str] = set()  # ids the page added since the app last changed the board
+        # those the app did not keep, while the page may tell them again
+        # shortcut: one the user brings back in a send that fails is left out of the next change too, name the change
+        # each came in when a transport starts losing sends
+        self._dropped: set[str] = set()
+        merged = _page_cleaner(items)
+        held = {s.id for s in items}
+
+        def clean(data: Any) -> tuple[Shape, ...]:
+            data = self._take(data)
+            shapes = merged(data, self._dropped)
+            if not data.get("again"):
+                self._dropped = set()
+            self._added = {s.id for s in shapes} - held
+            return shapes
+
         self.on("change", on_change or _clean_handler(clean, setter), value, clean=clean if on_change else None)
         self.on("open", on_open, clean=_file_opener(items))
+
+    def follow(self, old: Node) -> None:
+        if isinstance(old, Whiteboard):
+            self._took = old._took
+            # Only a new board says which change it already counts (before it), so the page puts the later ones over it.
+            new = self.props["shapes"] != old.props["shapes"]
+            took = self._took if new else old.props.get("took")
+            added = old._added - {s["id"] for s in self.props["shapes"]}
+            self._added = set() if new else old._added
+            self._dropped = old._dropped | added if new else old._dropped
+            if took is not None:
+                self.props = {"took": took, **self.props}
+
+    def _take(self, data: Any) -> Any:
+        """Notes which change of the page this is (`n`), refused or not, and gives the change without it."""
+        if not isinstance(data, dict) or "n" not in data:
+            return data
+        if isinstance(n := data["n"], str) and len(n) <= MAX_ID:
+            self._took = n
+        return {k: v for k, v in data.items() if k != "n"}

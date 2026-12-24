@@ -35,11 +35,16 @@ const wbSame = (a, b) => a === b || (a.length === b.length && a.every((s, i) => 
 const wbShapes = (list) => (list || []).map(wbWire);
 const wbBaseOf = (list) => new Map(list.map((s) => [s.id, s]));
 
+/** The changes sent that Python had not taken when it made the last board. */
+const wbGoing = (el) => el._waiting.map((w) => w.data);
+
 function wbFlush(el) {
+  if (el._held) return; // a board of Python waits for the end of the edit: this change goes then, over it (`wbSettle`)
   clearTimeout(el._timer);
   el._timer = 0;
-  if (!el._node || el._held) return; // a Python value is waiting to be adopted: do not cover it with the old list
-  UI.wb.send(el, UI.wb.plan(el._base, el._shapes.map(wbWire), el._p.limits));
+  if (!el._node) return;
+  el._told = el._shapes.map(wbWire);
+  UI.wb.send(el, UI.wb.plan(el._base, el._told, el._p.limits, wbGoing(el)));
 }
 
 /** End of gesture, of edit or loss of focus: adopts the Python value that was waiting, or sends what is pending. */
@@ -71,34 +76,31 @@ function wbStep(el, from, to) {
   wbChanged(el);
 }
 
-/**
- * Python returned `shapes`: the echo of what the page sent neither repaints nor loses the selection. A different value is
- * Python's and wins over the local edit; if a gesture or edit is in progress, waits for the end (`wbSettle`).
- */
+/** Python sent `shapes`. The echo of what the page sent neither repaints nor loses the selection. */
 function wbAdopt(el, value) {
-  const incoming = wbShapes(value);
-  el._base = wbBaseOf(incoming); // what Python holds now: the next change is told against it
-  const at = el._sent.findIndex((list) => UI.wb.sameList(list, incoming));
-  if (at >= 0) el._sent.splice(0, at + 1);
-  else {
-    el._held = incoming;
-    wbSettle(el);
-  }
+  el._held = wbShapes(value);
+  el._base = wbBaseOf(el._held); // what Python holds now: the next change is told against it
+  wbSettle(el);
   return true;
 }
 
+/** The board of Python replaces the one on the page, except for what Python had not seen when it made it: the changes on
+ *  their way and the one not sent yet go over it. During a gesture or an edit it waits for the end. */
 function wbSettle(el) {
-  if (!el._held || el._busy || el._edit) return;
-  const incoming = el._held;
+  if (!el._held) return;
+  const now = el._shapes.map(wbWire);
+  const typed = UI.wb.delta(wbBaseOf(el._told), now);
+  const next = UI.wb.follow(UI.wb.over(el._held, typed ? [...wbGoing(el), typed] : wbGoing(el))).map(wbWire);
+  const same = UI.wb.sameList(next, now);
+  if (!same && (el._busy || el._edit)) return;
   el._held = null;
-  clearTimeout(el._timer); // the pending local change loses to Python's value
-  el._timer = 0;
-  el._sent = [incoming];
-  if (UI.wb.sameList(incoming, el._shapes.map(wbWire))) return;
+  if (same) return;
   el._undo.push(el._shapes);
   el._redo = [];
-  el._shapes = incoming;
+  el._shapes = next;
   wbRender(el);
+  if (typed) wbFlush(el);
+  else el._told = next;
 }
 
 UI.wb = Object.assign(UI.wb ?? {}, {
@@ -106,8 +108,11 @@ UI.wb = Object.assign(UI.wb ?? {}, {
   record: wbRecord,
   step: wbStep,
   adopt: wbAdopt,
+  took: (el, n) => UI.blocksMerge.blocksTook(el, n),
   start: (el) => {
-    el._sent = [el._shapes.map(wbWire)];
-    el._base = wbBaseOf(el._sent[0]);
+    el._waiting = [];
+    el._base = wbBaseOf(el._shapes.map(wbWire));
+    // the board as last told to Python, or got from it, drawn: the page moving a connector to its shapes is no edit
+    el._told = UI.wb.follow(el._shapes).map(wbWire);
   },
 });

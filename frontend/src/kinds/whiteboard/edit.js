@@ -132,7 +132,7 @@ function wbEditEnd(el) {
     : el._shapes.filter((s) => s.id !== edit.id);
   wbRender(el);
   UI.wb.record(el, edit.before);
-  wbSettle(el);
+  UI.wb.sync(el);
 }
 
 function wbEditInput(el) {

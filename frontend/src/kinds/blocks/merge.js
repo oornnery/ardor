@@ -92,4 +92,4 @@ function blocksAdopt(el, value) {
 }
 
 // used by other files: Biome looks at one file at a time and would flag them as unused
-UI.blocksMerge = { blocksTook, blocksOver, blocksAdopt };
+UI.blocksMerge = { blocksTook, blocksLateOrder, blocksOver, blocksAdopt };

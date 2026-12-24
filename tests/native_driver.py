@@ -23,6 +23,14 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from native_board import (
+    board_app_changes_while_editing,
+    board_keeps_what_the_app_sets,
+    board_merge_agrees,
+    board_send_fails,
+    linked_app,
+    raced_app,
+)
 from native_close import ask_app, close_app, close_asks, close_hides, close_quit
 from native_code_editor import code_editor, code_editor_app, code_toml, code_toml_app
 from native_code_options import code_options, code_options_app
@@ -234,6 +242,8 @@ LOCAL_APPS: dict[str, Callable[[], App[Any]]] = {
     "look-notes": notes_app,
     "asked": asked_app,
     "board": board_app,
+    "raced-board": raced_app,
+    "linked-board": linked_app,
     "grow": grow_app,
 }
 
@@ -560,8 +570,8 @@ PLAN_PROBE = """(() => {
   const moved = UI.wb.plan(base, [shape('a', { x: 5 }), { ...p }], { body: 1000000 });
   const two = [shape('a'), p, shape('q', { type: 'image', src: pic }), shape('r', { type: 'image', src: pic })];
   const added = UI.wb.plan(base, two, { body: 1000000 });
-  return { moved: moved.map((m) => m.data), added: added.map((m) => [m.data.order, m.data.shapes.map((s) => s.id)]),
-    sizes: added.map((m) => JSON.stringify(m.data).length), same: UI.wb.plan(base, [a, p], { body: 1000000 }) };
+  return { moved, added: added.map((m) => [m.order, m.shapes.map((s) => s.id)]),
+    sizes: added.map((m) => JSON.stringify(m).length), same: UI.wb.plan(base, [a, p], { body: 1000000 }) };
 })()"""
 
 
@@ -571,7 +581,7 @@ def whiteboard(page: Page) -> dict[str, Any]:
     page.click_text(".ui-nav-item", "Whiteboard")
     page.until("document.querySelector('[data-key=wb-export]')")
     seen = page.js(PLAN_PROBE)
-    assert seen["moved"] == [{"order": ["a", "p"], "shapes": [{"id": "a", "x": 5}]}], seen["moved"]
+    assert seen["moved"] == [{"order": None, "shapes": [{"id": "a", "x": 5}], "gone": [], "again": []}], seen["moved"]
     assert seen["same"] == [], "a board equal to what Python holds sends nothing"
     assert seen["added"] == [[["a", "p", "q"], ["q"]], [["a", "p", "q", "r"], ["r"]]], seen["added"]
     assert max(seen["sizes"]) < 1_000_000, seen["sizes"]
@@ -712,6 +722,10 @@ SCENARIOS: dict[str, tuple[str, Callable[[Page], dict[str, Any]]]] = {
     "look-path": ("look-notes", path_row),
     "prompt-enter": ("asked", prompt_enter),
     "board-keys": ("board", board_keys),
+    "board-app-changes": ("raced-board", board_app_changes_while_editing),
+    "board-app-values": ("linked-board", board_keeps_what_the_app_sets),
+    "board-send-fails": ("raced-board", board_send_fails),
+    "board-merge-agrees": ("raced-board", board_merge_agrees),
     "text-area-grows": ("grow", text_area_grows),
     "debounce-click": ("grow", debounce_click),
 }
