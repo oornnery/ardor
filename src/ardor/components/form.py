@@ -6,6 +6,10 @@ Controls with a value accept three forms (see `bind` in tree.py):
 - a plain value + `on_change=` (`Switch(True, on_change=Dash.set_dark)`).
 `on_change=` also works together with the automatic binding: then the handler does the writing. The data that arrives
 from the JS is validated before being written to the state draft.
+
+The control shows what the app holds: when the handler ends (an `async def` too) and the value is not the one that was
+picked, the control goes back to it. A text or number field does so when the person leaves it, and an empty text in the
+state does not erase what was typed.
 """
 
 from __future__ import annotations
@@ -213,7 +217,7 @@ class Input(Node):
             size=_field_size(size),
             **props,
         )
-        self.on("change", on_change or setter, value, clean=clean, echo=on_change is None)
+        self.on("change", on_change or setter, value, clean=clean, echo=on_change is None or "leave")
         self.on("submit", on_submit, value)
 
 
@@ -254,7 +258,7 @@ class TextArea(Node):
             disabled=disabled,
             **props,
         )
-        self.on("change", on_change or setter, value, clean=_clean_text, echo=on_change is None)
+        self.on("change", on_change or setter, value, clean=_clean_text, echo=on_change is None or "leave")
 
 
 class Number(Node):
@@ -308,7 +312,7 @@ class Number(Node):
             size=_field_size(size),
             **props,
         )
-        self.on("change", on_change or setter, value, clean=clean, echo=on_change is None)
+        self.on("change", on_change or setter, value, clean=clean, echo=on_change is None or "leave")
 
 
 class Switch(Node):
@@ -318,6 +322,7 @@ class Switch(Node):
     """
 
     kind = "switch"
+    held = "checked"
 
     def __init__(
         self,
@@ -343,7 +348,7 @@ class Switch(Node):
             disabled=disabled,
             **props,
         )
-        self.on("change", on_change or setter, value, clean=_clean_bool)
+        self.on("change", on_change or setter, value, clean=_clean_bool, echo=on_change is not None)
 
 
 class Checkbox(Node):
@@ -353,6 +358,7 @@ class Checkbox(Node):
     """
 
     kind = "checkbox"
+    held = "checked"
 
     def __init__(
         self,
@@ -381,7 +387,7 @@ class Checkbox(Node):
             aria_label=aria_label,
             **props,
         )
-        self.on("change", on_change or setter, value, clean=_clean_bool)
+        self.on("change", on_change or setter, value, clean=_clean_bool, echo=on_change is not None)
 
 
 # ---------------------------------------------------------------- choosing options
@@ -428,13 +434,14 @@ class RadioGroup(Node):
             disabled=disabled,
             **props,
         )
-        self.on("change", on_change or setter, value, clean=clean)
+        self.on("change", on_change or setter, value, clean=clean, echo=on_change is not None)
 
 
 class Toggle(Node):
     """Button that stays pressed (`aria-pressed`). `Toggle(Dash.bold, icon="bold")`."""
 
     kind = "toggle"
+    held = "pressed"
 
     def __init__(
         self,
@@ -455,7 +462,7 @@ class Toggle(Node):
             disabled=disabled,
             **props,
         )
-        self.on("change", on_change or setter, value, clean=_clean_bool)
+        self.on("change", on_change or setter, value, clean=_clean_bool, echo=on_change is not None)
 
 
 class ToggleGroup(Node):
@@ -500,7 +507,7 @@ class ToggleGroup(Node):
             disabled=disabled,
             **props,
         )
-        self.on("change", on_change or setter, value, clean=clean_fn)
+        self.on("change", on_change or setter, value, clean=clean_fn, echo=on_change is not None)
 
 
 # ---------------------------------------------------------------- continuous value and structured text
@@ -566,7 +573,7 @@ class Slider(Node):
             disabled=disabled,
             **props,
         )
-        self.on("input", on_change or setter, value, clean=clean, echo=on_change is None)
+        self.on("input", on_change or setter, value, clean=clean, echo=True)
 
 
 class Form(Node):

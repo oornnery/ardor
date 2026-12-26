@@ -66,6 +66,7 @@ def _group_control(q: DataQuery, by_name: dict[str, DataField], spec: ViewSpec, 
         "change",
         write,
         clean=lambda v: q.replace(group=_name(v, names) or ("" if spec.kind != "board" else spec.group_by)),
+        echo=True,
     )
     return pick
 
@@ -80,7 +81,7 @@ def _search(q: DataQuery, write: Handler) -> Node:
         width="13rem",
         key="dv-search",
     )
-    box.on("change", write, clean=lambda t: q.replace(search=_text(t)))
+    box.on("change", write, clean=lambda t: q.replace(search=_text(t)), echo="leave")
     return box
 
 
@@ -119,7 +120,7 @@ def _toolbar(
     if len(views) > 1 and switch:
         opts = [(v.kind, v.title, VIEW_ICONS[v.kind]) for v in views]
         tabs = ToggleGroup(spec.kind, opts, required=True, tooltip=t("calendar.view"), key="dv-views")
-        parts.append(tabs.on("change", switch, clean=lambda raw: _kind(raw, specs)))
+        parts.append(tabs.on("change", switch, clean=lambda raw: _kind(raw, specs), echo=True))
     if write:
         kinds = {n: effective_kind(f, (r.values.get(n) for r in records)) for n, f in by_name.items()}
         parts += [_search(q, write), filter_popover(q, by_name, kinds, write), sort_popover(q, by_name, write)]

@@ -13,11 +13,14 @@ from contextlib import suppress
 from contextvars import ContextVar
 from dataclasses import dataclass
 from itertools import count
-from typing import Any, ClassVar, Self
+from typing import Any, ClassVar, Literal, Self
 
 from .state import Field, FieldRef, State, find_path, read_path, write_path
 
 UNSET: Any = type("Unset", (), {"__repr__": lambda self: "UNSET"})()
+
+
+type Echo = Literal[False, True, "leave"]  # see `Node.on`
 
 
 @dataclass(frozen=True, slots=True)
@@ -27,7 +30,7 @@ class Callback:
     fn: Callable[..., Any]
     value: Any = UNSET
     clean: Callable[[Any], Any] | None = None  # validates the page data before the user's handler sees it
-    echo: bool = False  # the page is told what ended up stored, even when the state did not change
+    echo: Echo = False  # the page is told what ended up stored, even when the state did not change
 
 
 class Args(tuple[Any, ...]):
@@ -38,6 +41,7 @@ class Node:
     """A tree node. Subclasses define `kind` (the component name in the renderer)."""
 
     kind: ClassVar[str] = "box"
+    held: ClassVar[str] = "value"  # the prop with the value of a control, which `echo` sends back
 
     __slots__ = ("_entered", "children", "data", "events", "id", "key", "props")
 
@@ -57,12 +61,13 @@ class Node:
         value: Any = UNSET,
         *,
         clean: Callable[[Any], Any] | None = None,
-        echo: bool = False,
+        echo: Echo = False,
     ) -> Self:
         """Bind an event to a handler. `fn=None` binds nothing (makes passing optional arguments easy).
         `clean` validates the data coming from the page; the handler receives what it returns.
-        `echo`: after the handler, the page shows the node's `value` again if it differs from what the page sent
-        (a clamp, or a state that kept the old value, still reaches the field)."""
+        `echo`: when the handler ends, the page shows the node's value again if it differs from what the page sent
+        (a clamp, or a state that kept the old value, still reaches the field). `"leave"`: only once the person leaves
+        the field, for one that sends at each key; an empty text is then not sent back."""
         if fn is not None:
             self.events[name] = Callback(fn, value, clean, echo)
         return self

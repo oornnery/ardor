@@ -82,7 +82,7 @@ class TagList(Row):
         else:
             nodes = [
                 Toggle(tag in chosen, f"{tag} {n}", key=f"tag-{tag}").on(
-                    "change", on_select, clean=_toggled(tag, chosen)
+                    "change", on_select, clean=_toggled(tag, chosen), echo=True
                 )
                 for tag, n in rows
             ]

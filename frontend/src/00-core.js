@@ -360,6 +360,18 @@ function missing(op, id) {
 
 const sendWarned = new Set(); // keys already warned about (in dev), so a stream to a hidden component warns once
 
+/** Runs `show` when the focus leaves the control (the window losing it does not count); only the last one runs. */
+function holdBack(control, show) {
+  if (control._back === undefined)
+    control.addEventListener("blur", () => {
+      const back = control._back;
+      if (!back || document.activeElement === control) return;
+      control._back = null;
+      back();
+    });
+  control._back = show;
+}
+
 const ops = {
   set(id, prop, value) {
     const el = UI.els.get(id);
@@ -369,15 +381,18 @@ const ops = {
       node.on = value;
       return;
     }
+    if (el._control?._back && prop === "value") el._control._back = null; // a newer value takes its place
     if (value == null) delete node.p[prop];
     else node.p[prop] = value;
     if (el._spec.update?.(el, prop, value, node) === true) return;
     if (applyCommon(el, prop, value, node)) return;
     rebuild(el); // the component cannot update this prop: rebuild the element, keeping the children
   },
-  /** Python's answer to an edit: what it holds, shown even if it equals what the field last got (a clamp). */
-  echo(id, prop, value) {
+  /** Python's answer to an edit: what it holds, shown even if it equals what the field last got (a clamp, a refusal).
+   *  `late`: a field being typed in shows it when the person leaves, or "80" could never be erased to type "443". */
+  echo(id, prop, value, late) {
     const control = UI.els.get(id)?._control;
+    if (late && control === document.activeElement) return holdBack(control, () => ops.echo(id, prop, value));
     if (control) control._sent = undefined;
     control?._typing?.forget();
     ops.set(id, prop, value);

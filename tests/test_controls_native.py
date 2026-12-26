@@ -70,3 +70,11 @@ def test_a_flush_item_has_no_side_padding():
 
 def test_a_menu_longer_than_the_window_stays_inside_and_scrolls_to_its_last_item():
     run("long-menu")
+
+
+def test_a_control_goes_back_to_the_value_of_an_app_that_refuses_the_change():
+    run("refused")
+
+
+def test_line_tabs_scroll_a_search_has_one_clear_button_and_a_read_only_document_has_no_empty_line():
+    run("pieces")

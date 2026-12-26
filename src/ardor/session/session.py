@@ -27,7 +27,7 @@ from ..effects.effects import BACK, FORWARD, MAIN, Effects, _current
 from ..l10n import activate, using
 from ..state import State
 from ..terminals import Streams, Terminals
-from ..tree import UNSET, Callback, Node
+from ..tree import UNSET, Callback, Echo, Node
 from .call import Calls, _ItemLink
 from .render import Render
 from .screen import RowSource, Screen, Transport
@@ -302,17 +302,32 @@ class Session(Calls, Async, Render, Tasks):
         if isinstance(node_id, str):
             screen.handlers.pop(node_id, None)  # dialogs answer only once
         if callback.fn is not None:
-            self._apply(callback, data)
-        if callback.echo:
-            self._echo(screen, node_id, data)
+            self._apply(callback, data, self._echo_after(screen, node_id, data, callback.echo))
 
-    def _echo(self, screen: Screen, node_id: int | str, sent: Any) -> None:
-        """Tell the page what Python holds when it differs from what the page sent. The diff cannot: a clamp that
-        lands on the previous state changes nothing there."""
-        node = screen.echo_nodes.get(node_id) if isinstance(node_id, int) else None
-        shown = node.props.get("value") if node is not None else None
-        if shown is not None and (list(shown) if isinstance(shown, tuple) else shown) != sent:
-            screen.transport.send({"op": "patch", "patches": [["echo", node_id, "value", shown]]})
+    def _echo_after(self, screen: Screen, node_id: int | str, sent: Any, when: Echo) -> Callable[[bool], None] | None:
+        """What runs when the handler ends. An `async def` that ends after a newer event of the field stays quiet."""
+        if not when or not isinstance(node_id, int):
+            return None
+        turn = screen.turns[node_id] = object()
+
+        def ended(_ok: bool) -> None:
+            if screen.turns.get(node_id) is turn:
+                del screen.turns[node_id]
+                self._echo(screen, node_id, sent, when)
+
+        return ended
+
+    def _echo(self, screen: Screen, node_id: int, sent: Any, when: Echo) -> None:
+        """Tell the page what Python holds when it differs from what the page sent. The diff cannot: a clamp or a
+        refusal that lands on the previous state changes nothing there."""
+        node = screen.echo_nodes.get(node_id)
+        if node is None:
+            return  # it left the screen
+        shown = node.props.get(node.held)
+        if (list(shown) if isinstance(shown, tuple) else shown) == sent or (when == "leave" and shown == ""):
+            return  # a text field with nothing in the state (a search that keeps no text) is not emptied
+        patch = ["echo", node_id, node.held, shown, *([True] if when == "leave" else [])]
+        screen.transport.send({"op": "patch", "patches": [patch]})
 
     # ------------------------------------------------------------ running a handler
 

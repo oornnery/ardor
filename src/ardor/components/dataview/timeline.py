@@ -71,7 +71,7 @@ def timeline_change(
 def _scale_control(ctx: Ctx, scale: str) -> Node:
     options = [(s, t(SCALE_LABELS[s])) for s in SCALES]
     group = ToggleGroup(scale, options, required=True, tooltip=t("dataview.scale"), key="dv-scale")
-    return group.on("change", ctx.on_views, clean=lambda raw: ctx.spec.replace(scale=_scale_of(raw)))
+    return group.on("change", ctx.on_views, clean=lambda raw: ctx.spec.replace(scale=_scale_of(raw)), echo=True)
 
 
 def _scale_of(raw: Any) -> str:

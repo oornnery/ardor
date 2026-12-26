@@ -362,6 +362,18 @@ function missing(op, id) {
 
 const sendWarned = new Set(); // keys already warned about (in dev), so a stream to a hidden component warns once
 
+/** Runs `show` when the focus leaves the control (the window losing it does not count); only the last one runs. */
+function holdBack(control, show) {
+  if (control._back === undefined)
+    control.addEventListener("blur", () => {
+      const back = control._back;
+      if (!back || document.activeElement === control) return;
+      control._back = null;
+      back();
+    });
+  control._back = show;
+}
+
 const ops = {
   set(id, prop, value) {
     const el = UI.els.get(id);
@@ -371,15 +383,18 @@ const ops = {
       node.on = value;
       return;
     }
+    if (el._control?._back && prop === "value") el._control._back = null; // a newer value takes its place
     if (value == null) delete node.p[prop];
     else node.p[prop] = value;
     if (el._spec.update?.(el, prop, value, node) === true) return;
     if (applyCommon(el, prop, value, node)) return;
     rebuild(el); // the component cannot update this prop: rebuild the element, keeping the children
   },
-  /** Python's answer to an edit: what it holds, shown even if it equals what the field last got (a clamp). */
-  echo(id, prop, value) {
+  /** Python's answer to an edit: what it holds, shown even if it equals what the field last got (a clamp, a refusal).
+   *  `late`: a field being typed in shows it when the person leaves, or "80" could never be erased to type "443". */
+  echo(id, prop, value, late) {
     const control = UI.els.get(id)?._control;
+    if (late && control === document.activeElement) return holdBack(control, () => ops.echo(id, prop, value));
     if (control) control._sent = undefined;
     control?._typing?.forget();
     ops.set(id, prop, value);
@@ -7000,6 +7015,7 @@ function datepickerSync(dp, p) {
 
 function datepickerCommit(wrap) {
   const dp = wrap._dp;
+  dp.typed = false;
   const p = wrap._node.p;
   const text = dp.input.value.trim();
   const empty = p.mode === "range" ? ["", ""] : "";
@@ -7057,6 +7073,7 @@ UI.kind("datepicker", {
     wrap._dp = { input, trigger, cal, box };
     datepickerSync(wrap._dp, p);
     input.addEventListener("input", () => {
+      wrap._dp.typed = true;
       input.value = calMask(input.value, wrap._node.p.mode === "range");
       input.removeAttribute("aria-invalid");
     });
@@ -7087,7 +7104,8 @@ UI.kind("datepicker", {
   update(el, prop, _value, node) {
     const p = node.p;
     const dp = el._dp;
-    if (["value", "placeholder", "mode"].includes(prop)) datepickerSync(dp, p);
+    const typing = prop === "value" && dp.typed && document.activeElement === dp.input; // a date half typed stays
+    if (["value", "placeholder", "mode"].includes(prop) && !typing) datepickerSync(dp, p);
     if (prop === "mode") dp.box.classList.toggle("range", p.mode === "range");
     if (["min", "max", "mode", "first_day", "today"].includes(prop)) dp.cal._cal.setOptions({ ...p, disabled: false });
     else if (prop === "disabled") dp.input.disabled = dp.trigger.disabled = !!p.disabled;
@@ -13942,6 +13960,12 @@ UI.kind("number", {
   },
 });
 
+function checkboxMixed(input, mixed) {
+  input.indeterminate = !!mixed;
+  if (mixed) input.setAttribute("aria-checked", "mixed");
+  else input.removeAttribute("aria-checked");
+}
+
 UI.kind("checkbox", {
   leaf: true,
   create(node) {
@@ -13952,8 +13976,7 @@ UI.kind("checkbox", {
     input.type = "checkbox";
     input.id = `ui-control-${node.id}`;
     input.checked = !!p.checked;
-    input.indeterminate = !!p.indeterminate;
-    if (p.indeterminate) input.setAttribute("aria-checked", "mixed");
+    checkboxMixed(input, p.indeterminate);
     input.disabled = !!p.disabled;
     if (p.aria_label) input.setAttribute("aria-label", p.aria_label);
     const text = UI.h("span", "ui-checkbox-label", p.label || "");
@@ -13967,8 +13990,7 @@ UI.kind("checkbox", {
     wrap._label = text;
     if (p.description || p.error) UI.fieldHelp(wrap, p);
     input.addEventListener("change", () => {
-      input.indeterminate = false;
-      input.removeAttribute("aria-checked");
+      checkboxMixed(input, false);
       UI.emit(wrap._node.id, "change", input.checked);
     });
     return wrap;
@@ -13977,10 +13999,7 @@ UI.kind("checkbox", {
     const input = el._control;
     if (prop === "checked") {
       input.checked = !!value;
-      if (value) {
-        input.indeterminate = false;
-        input.removeAttribute("aria-checked");
-      }
+      checkboxMixed(input, node.p.indeterminate); // a refused click: mixed again
     } else if (prop === "indeterminate") {
       input.indeterminate = !!value;
       if (value) input.setAttribute("aria-checked", "mixed");

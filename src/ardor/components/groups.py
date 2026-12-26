@@ -116,7 +116,7 @@ class InputGroup(Node):
             disabled=disabled,
             **props,
         )
-        self.on("change", on_change or setter, value, clean=_clean_text)
+        self.on("change", on_change or setter, value, clean=_clean_text, echo="leave" if on_change else False)
         self.on("submit", on_submit, value)
 
 

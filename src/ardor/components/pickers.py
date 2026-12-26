@@ -166,13 +166,13 @@ class Select(Node):
             disabled=disabled,
             **props,
         )
-        self.on("change", on_change or setter, value, clean=clean)
+        self.on("change", on_change or setter, value, clean=clean, echo=on_change is not None)
 
 
 class Combobox(Node):
     """Select with a search field. `multi=True` → the value is a tuple.
 
-    Same options, groups and disabled option as `Select`. `allow_create=True` offers "Create «text»" when nothing
+    Same options, groups and disabled option as `Select`. `allow_create=True` offers "Create “text”" when nothing
     matches and delivers the new text (up to 100 characters); `loading=True` shows a spinner in the list while
     options arrive.
     """
@@ -216,7 +216,7 @@ class Combobox(Node):
             disabled=disabled,
             **props,
         )
-        self.on("change", on_change or setter, value, clean=clean)
+        self.on("change", on_change or setter, value, clean=clean, echo=on_change is not None)
 
 
 class SortableList(Node):
@@ -287,7 +287,7 @@ class Tags(Node):
             disabled=disabled,
             **props,
         )
-        self.on("change", on_change or setter, value, clean=_clean_tags)
+        self.on("change", on_change or setter, value, clean=_clean_tags, echo=on_change is not None)
 
 
 class Calendar(Node):
@@ -328,7 +328,7 @@ class Calendar(Node):
             disabled=disabled,
             **props,
         )
-        self.on("change", on_change or setter, value, clean=clean)
+        self.on("change", on_change or setter, value, clean=clean, echo=on_change is not None)
 
 
 class DatePicker(Node):
@@ -376,7 +376,7 @@ class DatePicker(Node):
             disabled=disabled,
             **props,
         )
-        self.on("change", on_change or setter, value, clean=clean)
+        self.on("change", on_change or setter, value, clean=clean, echo=on_change is not None)
 
 
 class ColorPicker(Node):
@@ -406,7 +406,7 @@ class ColorPicker(Node):
             disabled=disabled,
             **props,
         )
-        self.on("change", on_change or setter, value, clean=_clean_color)
+        self.on("change", on_change or setter, value, clean=_clean_color, echo=on_change is not None)
 
 
 class InputOTP(Node):
@@ -476,4 +476,4 @@ class Rating(Node):
             disabled=disabled,
             **props,
         )
-        self.on("change", on_change or setter, value, clean=clean, echo=on_change is None)
+        self.on("change", on_change or setter, value, clean=clean, echo=True)

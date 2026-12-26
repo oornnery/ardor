@@ -127,7 +127,7 @@ def _setting(spec: ViewSpec, ctx: Ctx, name: str, label: str, options: list[tupl
         return spec.replace(**{name: raw})
 
     pick = Select(getattr(spec, name), options, label=label, key=f"dv-chart-{name}")
-    return pick.on("change", ctx.on_views, clean=change)
+    return pick.on("change", ctx.on_views, clean=change, echo=True)
 
 
 def settings_popover(ctx: Ctx) -> Node:

@@ -51,6 +51,7 @@ class Screen:
     handlers: dict[int | str, dict[str, Callback]] = field(default_factory=dict)
     data_nodes: dict[int, Node] = field(default_factory=dict)
     echo_nodes: dict[int, Node] = field(default_factory=dict)  # nodes with an `echo` event, by id
+    turns: dict[int, object] = field(default_factory=dict)  # the last event of each of them still running
     lazy_cache: dict[Any, Node] = field(default_factory=dict)
     tables: dict[int, tuple[Any, int]] = field(default_factory=dict)  # tree.TableRows by id
     rows_kept: list[Any] = field(default_factory=list)

@@ -323,6 +323,7 @@ function datepickerSync(dp, p) {
 
 function datepickerCommit(wrap) {
   const dp = wrap._dp;
+  dp.typed = false;
   const p = wrap._node.p;
   const text = dp.input.value.trim();
   const empty = p.mode === "range" ? ["", ""] : "";
@@ -380,6 +381,7 @@ UI.kind("datepicker", {
     wrap._dp = { input, trigger, cal, box };
     datepickerSync(wrap._dp, p);
     input.addEventListener("input", () => {
+      wrap._dp.typed = true;
       input.value = calMask(input.value, wrap._node.p.mode === "range");
       input.removeAttribute("aria-invalid");
     });
@@ -410,7 +412,8 @@ UI.kind("datepicker", {
   update(el, prop, _value, node) {
     const p = node.p;
     const dp = el._dp;
-    if (["value", "placeholder", "mode"].includes(prop)) datepickerSync(dp, p);
+    const typing = prop === "value" && dp.typed && document.activeElement === dp.input; // a date half typed stays
+    if (["value", "placeholder", "mode"].includes(prop) && !typing) datepickerSync(dp, p);
     if (prop === "mode") dp.box.classList.toggle("range", p.mode === "range");
     if (["min", "max", "mode", "first_day", "today"].includes(prop)) dp.cal._cal.setOptions({ ...p, disabled: false });
     else if (prop === "disabled") dp.input.disabled = dp.trigger.disabled = !!p.disabled;

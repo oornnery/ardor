@@ -19,12 +19,19 @@ from native_driver import Page
 
 from ardor import (
     App,
+    Block,
+    BlockEditor,
+    Button,
     ChatInput,
+    Checkbox,
     Column,
+    Combobox,
     DataGrid,
+    DatePicker,
     DropdownMenu,
     Field,
     GridColumn,
+    Input,
     Item,
     KeyCapture,
     MenuItem,
@@ -33,8 +40,12 @@ from ardor import (
     NavAction,
     NavItem,
     Number,
+    Select,
     Sidebar,
+    Slider,
     State,
+    Switch,
+    Tabs,
     Text,
 )
 from ardor.transport.native import NativeTransport, run_native
@@ -364,7 +375,142 @@ def long_menu(page: Page) -> dict[str, Any]:
     return {}
 
 
+class Refusing(State):
+    """An app that says no to every change."""
+
+    calls: int = 0
+    docs: int = 12
+
+    def open_doc(self) -> None:
+        self.docs += 12
+
+    def refuse(self, value: Any) -> None:
+        self.calls += 1
+
+
+def refusing_view(s: Refusing):
+    no = Refusing.refuse
+    yield Select("a", [("a", "Alpha"), ("b", "Beta")], on_change=no, key="select")
+    yield Combobox("a", [("a", "Alpha"), ("b", "Beta")], on_change=no, allow_create=True, key="combobox")
+    yield DatePicker("2026-12-01", on_change=no, key="date")
+    yield Checkbox(False, "Mixed", indeterminate=True, on_change=no, key="checkbox")
+    yield Checkbox(True, "Some", indeterminate=True, on_change=no, key="some")
+    yield Switch(True, on_change=no, key="switch")
+    yield Slider(5, on_change=no, key="slider")
+    yield Input("80", on_change=no, key="input")
+    yield Number(80, on_change=no, key="number")
+    yield Input("", on_change=no, key="search", type="search", clearable=True)
+    yield Tabs(value="t0", tabs=[(f"t{i}", f"Tab {i}") for i in range(3)], on_change=no, key="tabs")
+    yield Text(str(s.calls), key="calls")
+
+
+def _calls(page: Page, count: int) -> None:
+    page.until(f"document.querySelector('[data-key=calls]').textContent === '{count}'", timeout=5)
+
+
+def refused(page: Page) -> dict[str, Any]:
+    """Every control goes back to the value of the app; a field being typed in waits until the person leaves it."""
+    for n, key in enumerate(("select", "combobox"), 1):
+        page.js(f"document.querySelector('[data-key={key}] [role=combobox]').click(); true")
+        page.until("[...document.querySelectorAll('[role=option]')].some((o) => o.textContent.trim() === 'Beta')")
+        page.js(
+            "[...document.querySelectorAll('[role=option]')].filter((o) => o.textContent.trim() === 'Beta').at(-1)"
+            ".dispatchEvent(new MouseEvent('click', {bubbles: true})); true"
+        )
+        _calls(page, n)
+        shown = f"(() => {{ const e = document.querySelector('[data-key={key}] [role=combobox]');"
+        page.until(f"{shown} return (e.value || e.textContent).includes('Alpha'); }})()")
+    page.js("document.querySelector('[data-key=checkbox] input').click(); true")
+    page.until("document.querySelector('[data-key=checkbox] input').indeterminate")
+    page.js("document.querySelector('[data-key=some] input').click(); true")
+    page.until(
+        "(() => { const i = document.querySelector('[data-key=some] input'); return i.indeterminate && i.checked; })()"
+    )
+    page.js("document.querySelector('[data-key=switch] [role=switch]').click(); true")
+    _calls(page, 5)
+    page.until("document.querySelector('[data-key=switch] [role=switch]').getAttribute('aria-checked') !== 'false'")
+    page.type("[data-key=slider] input", "9")
+    page.until("document.querySelector('[data-key=slider] input').value === '5'")
+    for key, before in (("input", 6), ("number", 7)):
+        page.js(f"document.querySelector('[data-key={key}] input').focus(); true")
+        page.type(f"[data-key={key}] input", "4")
+        _calls(page, before + 1)
+        time.sleep(0.2)
+        assert page.js(f"document.querySelector('[data-key={key}] input').value") == "4"  # still typing
+        page.js(f"document.querySelector('[data-key={key}] input').blur(); true")
+        page.until(f"document.querySelector('[data-key={key}] input').value === '80'")
+    page.type("[data-key=search] input", "abc")
+    _calls(page, 9)
+    page.js("document.querySelector('[data-key=search] input').blur(); true")
+    page.js("document.querySelectorAll('[data-key=tabs] [role=tab]')[1].click(); true")
+    _calls(page, 10)
+    assert page.js("document.querySelector('[data-key=search] input').value") == "abc"  # the app keeps no text
+    assert page.js("document.querySelector('[data-key=tabs] [aria-selected=true]').textContent") == "Tab 0"
+    return {}
+
+
+def pieces_view(s: Refusing):
+    many = [(f"t{i}", f"A longer tab {i}") for i in range(s.docs)]
+    yield Tabs(
+        value=f"t{s.docs - 1}",
+        variant="line",
+        tabs=many,
+        on_change=no_op,
+        key="tabs",
+    )
+    yield Tabs(value="t0", variant="line", tabs=[("t0", "One"), ("t1", "Two")], on_change=no_op, key="few")
+    yield Button("New", on_click=Refusing.open_doc, key="new")
+    yield Input("text", type="search", clearable=True, on_change=no_op, key="search")
+    yield BlockEditor((Block("a", "paragraph", "one"),), readonly=True, key="read")
+    yield BlockEditor((Block("b", "paragraph", "one"),), on_change=no_op, key="write")
+
+
+def no_op(s: Refusing, value: Any) -> None:
+    pass
+
+
+def pieces(page: Page) -> dict[str, Any]:
+    """Line tabs scroll inside their width with the underline whole; one × in a search; no empty line to read."""
+    page.until("document.querySelector('[data-key=tabs] .ui-tablist').scrollLeft > 0")  # the active tab is in view
+    got = page.js("""(() => {
+      const box = (el) => el.getBoundingClientRect();
+      // the browser's own × : no script can read its style, so the rule that hides it must match this field
+      const button = '::-webkit-search-cancel-button';
+      const walk = (rules) => rules.some((r) => r.cssRules?.length ? walk([...r.cssRules])
+        : r.selectorText?.endsWith(button) && r.style.display === 'none'
+          && search.matches(r.selectorText.replace(button, '')));
+      const search = document.querySelector('[data-key=search] input');
+      const list = document.querySelector('[data-key=tabs] .ui-tablist');
+      const tab = list.querySelector('[aria-selected=true]');
+      const few = document.querySelector('[data-key=few] .ui-tablist');
+      const tail = (key) => document.querySelector(`[data-key=${key}] .ui-blocks-tail`).offsetHeight;
+      return {right: box(list).right, window: innerWidth, tab: box(tab).right,
+              line: box(tab).bottom - 1 + 5 <= box(list).bottom + 1, wide: document.documentElement.scrollWidth,
+              up: few.scrollHeight - few.clientHeight,
+              native: walk([...document.styleSheets].flatMap((sheet) => [...sheet.cssRules])),
+              read: tail('read'), write: tail('write')};
+    })()""")
+    assert got["right"] <= got["window"], got
+    assert got["wide"] <= got["window"], got
+    assert got["tab"] <= got["right"] + 1, got
+    assert got["line"], got
+    assert got["up"] == 0, got
+    assert got["native"], got
+    assert got["read"] == 0, got
+    assert got["write"] > 0, got
+    page.js("document.querySelector('[data-key=new] button, button[data-key=new]').click(); true")
+    page.until("""(() => {  // a tab added and chosen by one handler comes into view
+      const list = document.querySelector('[data-key=tabs] .ui-tablist');
+      const tab = list.querySelector('[aria-selected=true]');
+      const [box, at] = [list.getBoundingClientRect(), tab.getBoundingClientRect()];
+      return tab.textContent === 'A longer tab 23' && at.right <= box.right + 1 && at.left >= box.left;
+    })()""")
+    return {}
+
+
 APPS: dict[str, Callable[[], App[Any]]] = {
+    "refusing": lambda: App(Refusing(), refusing_view),
+    "pieces": lambda: App(Refusing(), pieces_view),
     "event-calendar": lambda: _showcase("event-calendar"),
     "rail": lambda: App(Rail(), rail_view),
     "queue": lambda: App(Queue(), queue_view),
@@ -382,6 +528,8 @@ SCENARIOS: dict[str, tuple[str, Callable[[Page], dict[str, Any]]]] = {
     "row-action-width": ("rail", row_action_width),
     "queue-send": ("queue", queue_send),
     "number-clamp": ("level", number_clamp),
+    "refused": ("refusing", refused),
+    "pieces": ("pieces", pieces),
     "key-capture": ("caps", key_capture),
     "grid-text-color": ("cells", grid_text_color),
     "item-flush": ("flush", item_flush),

@@ -44,7 +44,7 @@ def _row(q: DataQuery, at: int, names: list[str], by_name: dict[str, DataField],
         return put([*keys[:at], (raw, direction), *keys[at + 1 :]])
 
     options = [(n, by_name[n].title) for n in names if n == name or n not in used]
-    which = Select(name, options, width="10rem", key=f"{key}-field").on("change", write, clean=pick)
+    which = Select(name, options, width="10rem", key=f"{key}-field").on("change", write, clean=pick, echo=True)
     flip = Button(
         "",
         icon="arrow-up" if direction == ASC else "arrow-down",

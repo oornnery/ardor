@@ -224,7 +224,8 @@ class Properties(Column):
         )
         label.props["width"] = "9rem"
         if on_change and prop.editable:
-            node = _editor(prop, value).on("change", on_change, prop.name, clean=prop.clean)
+            node = _editor(prop, value)
+            node.on("change", on_change, prop.name, clean=prop.clean, echo="leave" if isinstance(node, Input) else True)
             node.key = f"prop-{prop.name}"
             if prop.type != "checkbox":
                 node.props["width"] = VALUE_WIDTH
