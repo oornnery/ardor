@@ -49,6 +49,7 @@ def radial_chart(s):
             "data": "A number, or a map of name to value (up to five).",
             "maximum": "The value of the full ring.",
             "center": "Middle text.",
+            "format": "How the value is written, as in `LineChart`. With it the middle shows the value, not the share.",
             "legend": "Shows the legend.",
             "on_pick": "`handler(state, ChartPick)` on a click or Enter on a ring: index, name, value.",
             "selected": '`("", index)` of the ring to draw highlighted.',

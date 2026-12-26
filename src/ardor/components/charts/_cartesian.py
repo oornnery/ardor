@@ -189,7 +189,7 @@ def _columns(
             for k, name, v in found
         )
         parts.append(
-            f'<g class="col" {_tip(title, rows, focus=not pick.on)}>'
+            f'<g class="col" {_tip(title, rows, pick)}>'
             f'<rect class="hit" x="{_fmt(left)}" y="{_fmt(box.top)}" width="{_fmt(right - left)}" '
             f'height="{_fmt(box.h)}" fill="none" pointer-events="all"/>'
             f'<line class="cursor" x1="{_fmt(x)}" y1="{_fmt(box.top)}" x2="{_fmt(x)}" y2="{_fmt(box.bottom)}"/>'
@@ -222,7 +222,7 @@ def _line_area(
     uppers, lowers = _stack(series, length, stacked)
     axis = _axis([v for up in uppers for v in up])
     if y_axis:
-        box = box._replace(left=_y_room(axis))
+        box = box._replace(left=_y_room(axis, pick.text))
 
     def x_at(index: int) -> float:
         return box.left + (box.w / 2 if length == 1 else box.w * index / (length - 1))
@@ -233,7 +233,7 @@ def _line_area(
     cats = [str(labels[i]) if i < len(labels) else "" for i in range(length)]
     body = (
         _grid(box, axis)
-        + (_y_labels(box, axis) if y_axis else "")
+        + (_y_labels(box, axis, pick.text) if y_axis else "")
         + _line_shapes(
             series,
             uppers,
@@ -248,7 +248,7 @@ def _line_area(
         + _columns(cats, series, uppers, box, x_at, y_at, pick)
         + (_legend(names, _WIDTH, height, faded) if names else "")
     )
-    return _svg(_WIDTH, height, _summary(label, series), body, picked=pick.selected is not None)
+    return _svg(_WIDTH, height, _summary(label, series, pick.text), body, picked=pick.selected is not None)
 
 
 # ---------------------------------------------------------------- barras
@@ -330,13 +330,13 @@ def _bar_column(
     slot: float,
     *,
     horizontal: bool,
-    focus: bool,
+    pick: _Picker,
 ) -> str:
     """Opening of one category's group: its tooltip and the invisible band that catches the pointer."""
     x, y, w, h = (box.left, start, box.w, slot) if horizontal else (start, box.top, slot, box.h)
     rows = [(name, v, k) for k, (name, values) in enumerate(series) if (v := _sample(values, i)) is not None]
     return (
-        f'<g class="col" {_tip(title, rows, focus=focus)}>'
+        f'<g class="col" {_tip(title, rows, pick)}>'
         f'<rect class="band" x="{_fmt(x)}" y="{_fmt(y)}" '
         f'width="{_fmt(w)}" height="{_fmt(h)}" rx="4" fill="none" pointer-events="all"/>'
     )
@@ -366,7 +366,7 @@ def _bars(
     axis = _bar_axis(series, count, stacked=stacked)
     labelled = y_axis and not horizontal
     if labelled:
-        box = box._replace(left=_y_room(axis))
+        box = box._replace(left=_y_room(axis, pick.text))
 
     def pos(value: float) -> float:
         return box.left + axis.ratio(value) * box.w if horizontal else box.bottom - axis.ratio(value) * box.h
@@ -374,11 +374,11 @@ def _bars(
     slot = (box.h if horizontal else box.w) / count
     origin = box.top if horizontal else box.left
     thick = min(slot * 0.7, 56.0)
-    parts = [_grid(box, axis, vertical=horizontal), _y_labels(box, axis) if labelled else ""]
+    parts = [_grid(box, axis, vertical=horizontal), _y_labels(box, axis, pick.text) if labelled else ""]
     for i, title in enumerate(cats):
         center = origin + slot * (i + 0.5)
         parts.append(
-            _bar_column(series, i, title, box, origin + slot * i, slot, horizontal=horizontal, focus=not pick.on)
+            _bar_column(series, i, title, box, origin + slot * i, slot, horizontal=horizontal, pick=pick)
             + _bar_category(
                 i,
                 series,
@@ -397,4 +397,4 @@ def _bars(
     centers = [origin + slot * (i + 0.5) for i in range(count)]
     parts.append(_category_labels(cats, centers, box, horizontal=horizontal))
     parts.append(_legend(names, _WIDTH, height, faded) if names else "")
-    return _svg(_WIDTH, height, _summary(label, series), "".join(parts), picked=pick.selected is not None)
+    return _svg(_WIDTH, height, _summary(label, series, pick.text), "".join(parts), picked=pick.selected is not None)

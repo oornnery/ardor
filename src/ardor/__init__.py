@@ -214,6 +214,7 @@ from .components.tree.tree import Tree, TreeItem
 from .components.treetable import TreeRow, TreeTable
 from .components.whiteboard.canvas import canvas_losses, canvas_to_shapes, shapes_to_canvas
 from .components.whiteboard.connect import snap_connectors
+from .components.whiteboard.events import BoardView, whiteboard_goto
 from .components.whiteboard.raster import export_png, shapes_to_pdf, shapes_to_png
 from .components.whiteboard.svg import shapes_to_svg
 from .components.whiteboard.whiteboard import Shape, Whiteboard
@@ -308,6 +309,7 @@ __all__ = [
     "Block",
     "BlockChange",
     "BlockEditor",
+    "BoardView",
     "BottomNav",
     "Breadcrumb",
     "Button",
@@ -633,6 +635,7 @@ __all__ = [
     "text_stats",
     "toast",
     "unmask",
+    "whiteboard_goto",
     "wifi_qr",
     "window",
     "window_open",

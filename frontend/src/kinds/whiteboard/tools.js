@@ -54,6 +54,7 @@ function wbGesture(el, ev, move, up) {
     // synthetic pointer: without capture, events keep reaching the board
   }
   el._busy = true;
+  UI.wb.tell(el);
   const end = (e) => {
     svg.removeEventListener("pointermove", move);
     svg.removeEventListener("pointerup", end);
@@ -61,6 +62,7 @@ function wbGesture(el, ev, move, up) {
     el._busy = false;
     up(e, e.type === "pointercancel");
     UI.wb.sync(el); // sends on release, without waiting for the pause, and adopts what Python stored during the gesture
+    UI.wb.tell(el);
   };
   svg.addEventListener("pointermove", move);
   svg.addEventListener("pointerup", end);

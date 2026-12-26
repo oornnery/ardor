@@ -105,6 +105,7 @@ def timeline_view(ctx: Ctx) -> Node:
     chart = Gantt(
         tasks,
         scale="day" if spec.scale == "day" else "month" if spec.scale == "month" else "week",
+        first_day=ctx.first_day,
         on_change=movable,
         on_open=ctx.on_open,
         label=ctx.label,

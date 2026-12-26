@@ -148,7 +148,7 @@ function wbDouble(el, sid) {
   const s = el._shapes.find((x) => x.id === sid);
   if (s?.type !== "file" || !el._node.on?.includes("open")) return wbEditStart(el, sid);
   UI.wb.sync(el); // the app sees the card before it is asked to open it
-  UI.emit(el._node.id, "open", sid);
+  UI.wb.emit(el, "open", sid);
 }
 
 // ---------------------------------------------------------------- keyboard

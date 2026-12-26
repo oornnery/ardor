@@ -39,6 +39,7 @@ from .._validate import _clean_handler
 from ..blocks.wire import late_order
 from ..content import _image_src
 from ..markdown import render_markdown
+from .events import MAX_ID, BoardView, check_view, clean_edit, selection_cleaner
 
 type Handler = Callable[..., Any]
 type ShapeType = Literal[
@@ -69,7 +70,6 @@ MAX_SHAPES = 2000  # shapes on the board
 MAX_POINTS = 2000  # points of a freehand stroke
 MAX_TOTAL_POINTS = 200_000  # points of all strokes on the board together
 MAX_TEXT = 2000  # characters of a shape text
-MAX_ID = 64  # characters of the id, of a group and of the id a connector end points at
 MAX_EMBED = 64  # characters of an embed key
 BODY_SPARE = 8_000  # bytes of a change besides its id list and its shapes: the event envelope and the other fields
 # One `src` must fit in a web request (`MAX_BODY`) next to the longest id list the board can have.
@@ -352,6 +352,12 @@ class Whiteboard(Node):
     box and stays interactive. `on_open(state, shape)` runs when a `file` card is double-clicked (the page has no
     file access: opening is the app's job). A `markdown` shape is rendered here, with `render_markdown`.
 
+    `on_select(state, ids)` gets the ids of the selected shapes in the order of the board, when a click or a drag ends.
+    `on_view(state, view)` gets a `BoardView(x, y, zoom)` when a pan or a zoom ends, and `view` is the one the board
+    starts with. `on_edit(state, editing)` gets `True` when the user opens a text or presses the pointer on the board
+    and `False` when it ends, after `on_change`; a pan is no edit. `whiteboard_goto(key, id)` selects a shape and
+    centers the board on it.
+
     Shortcuts: V select, H hand, R, O, D, L, A, P, T, N, F frame, M markdown, E eraser; Delete erases, Ctrl+D
     duplicates, Ctrl+A all, Ctrl+G groups, Ctrl+Shift+G ungroups, ] and [ move a layer, Ctrl+] and Ctrl+[ go to the
     front or the back, arrows move, Ctrl+Z undoes, Ctrl+Shift+Z or Ctrl+Y redoes, Esc goes back to select.
@@ -365,6 +371,10 @@ class Whiteboard(Node):
         *children: Any,
         on_change: Handler | None = None,
         on_open: Handler | None = None,
+        on_select: Handler | None = None,
+        on_view: Handler | None = None,
+        on_edit: Handler | None = None,
+        view: BoardView | None = None,
         tool: Tool = "select",
         readonly: bool = False,
         grid: bool = True,
@@ -381,6 +391,7 @@ class Whiteboard(Node):
             *children,
             shapes=[s.to_json() for s in items],
             html={s.id: render_markdown(s.text) for s in items if s.type == "markdown"} or None,
+            view=None if view is None else list(check_view(view)),
             tool=tool,
             readonly=True if readonly else None,
             grid=grid,
@@ -411,6 +422,9 @@ class Whiteboard(Node):
 
         self.on("change", on_change or _clean_handler(clean, setter), value, clean=clean if on_change else None)
         self.on("open", on_open, clean=_file_opener(items))
+        self.on("select", on_select, clean=selection_cleaner([s.id for s in items]))
+        self.on("view", on_view, clean=check_view)
+        self.on("edit", on_edit, clean=clean_edit)
 
     def follow(self, old: Node) -> None:
         if isinstance(old, Whiteboard):

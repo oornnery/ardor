@@ -27,6 +27,10 @@ def line_wide(s):
     yield LineChart({"Revenue": SALES["Revenue"]}, MONTHS, aspect=4, label="Monthly revenue")
 
 
+def line_format(s):
+    yield LineChart({"Revenue": (18000, 22500, 19800, 27400, 31000, 29200)}, HALF_YEAR, format="money", label="Revenue")
+
+
 def line_single(s):
     yield LineChart({"Visits": (320, 410, 380, 520, 480, 610)}, HALF_YEAR, smooth=True, label="Visits")
 
@@ -59,6 +63,12 @@ def line_chart(s):
         demo(line_wide, "Shorter", "`aspect=4` (width:height) suits a full-width card.", width=WIDE),
         demo(line_single, "One smooth series", width=WIDE),
         demo(
+            line_format,
+            "Money",
+            '`format="money"` writes the axis and the tooltip as money, in the currency and the locale of the app.',
+            width=WIDE,
+        ),
+        demo(
             line_compare,
             "Compare and pick",
             "`dashed` draws a previous period light, as one more series. Click a point to pick it.",
@@ -70,6 +80,8 @@ def line_chart(s):
             "legend": "Shows the legend below.",
             "smooth": "Smooth curves that never overshoot the values.",
             "y_axis": "Value labels at the left, in the app's number format. `False` hides them.",
+            "format": "How the axis, the tooltip and the text for screen readers write a value: `number` (default), "
+            "`money`, `percent`, in the app's locale, or a function from the number to its text.",
             "aspect": "Width:height ratio. Larger, shorter.",
             "dashed": "Names of the series drawn dashed and dimmed, like a previous period.",
             "on_pick": "`handler(state, ChartPick)` on a click or Enter on a point: series, index, label, value.",

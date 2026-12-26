@@ -339,7 +339,7 @@ COVERED: dict[str, str] = {
     "Property": "Properties", "count_tags": "TagList",
     "search_documents": "SearchResults", "search_snippets": "SearchResults", "text_stats": "StatusBar",
     "KanbanCard": "Kanban", "KanbanColumn": "Kanban", "KanbanMove": "Kanban", "TourStep": "Tour",
-    "Shape": "Whiteboard", "snap_connectors": "Whiteboard",
+    "Shape": "Whiteboard", "BoardView": "Whiteboard", "whiteboard_goto": "Whiteboard", "snap_connectors": "Whiteboard",
     "GanttTask": "Gantt", "WorkspaceTab": "Workspace", "WorkspaceLayout": "Workspace", "WorkspacePane": "Workspace",
     "WorkspaceSplit": "Workspace",
     "open_doc": "Workspace", "close_doc": "Workspace", "split": "Workspace",

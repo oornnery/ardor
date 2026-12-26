@@ -47,6 +47,7 @@ class Ctx:
     on_views: Handler | None = None
     query: Any = None  # the `DataQuery` shown, and `write` takes a new one: the chart view filters through them
     write: Handler | None = None
+    week_start: int | None = None  # as given to the `DataView`: `None` follows the locale
     table_rows: Callable[[tuple[str, ...], Callable[[], Any]], Any] = lambda _names, make: make()  # kept by the cache
 
     def text(self, rec: Record, name: str) -> str:
@@ -60,6 +61,11 @@ class Ctx:
 
     def lines(self, rec: Record) -> list[tuple[str, str]]:
         return [(self.fields[n].title, self.text(rec, n)) for n in self.shown_fields() if self.text(rec, n)]
+
+    @property
+    def first_day(self) -> int | None:
+        """The week start as the calendar and the timeline count it (0 Sunday ... 6 Saturday)."""
+        return None if self.week_start is None else (self.week_start + 1) % 7
 
     def ids(self) -> dict[str, Any]:
         """The row key by the text the board, gallery and calendar use as an id."""
@@ -295,6 +301,7 @@ def calendar_view(ctx: Ctx) -> Node:
         on_move=movable,
         on_open=ctx.on_open,
         on_create=ctx.on_create or ctx.on_add,
+        first_day=ctx.first_day,
         label=ctx.label,
         key="dv-calendar",
     )

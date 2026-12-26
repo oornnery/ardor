@@ -248,7 +248,8 @@ def data_view(s):
             "more than one row asks first.",
             "on_views": "Handler `(state, spec)` with the `ViewSpec` the user changed (columns resized, moved, "
             "shown or hidden, the timeline scale, the chart settings). With it the toolbar gets a Properties menu.",
-            "week_start": "The weekday the relative date filters start the week on, 0 Monday to 6 Sunday.",
+            "week_start": "The weekday a week starts on, 0 Monday to 6 Sunday, in the date filters, the charts, the "
+            "timeline and the calendar. By default, the one of the app's locale.",
             "label": "Name for screen readers.",
         },
         also=(

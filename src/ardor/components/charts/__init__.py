@@ -13,7 +13,7 @@ from typing import Any
 from ...l10n import pick as _label
 from ...tree import Node
 from ._cartesian import _bars, _line_area, _sparkline
-from ._core import Center, ChartPick, _marks, _marks_cartesian, _pick_event, _picker
+from ._core import Center, ChartPick, ValueFormat, _marks, _marks_cartesian, _pick_event, _picker
 from ._export import chart_svg, export_chart
 from ._round import _pairs, _pie, _radial, _ring_pairs
 
@@ -25,6 +25,7 @@ __all__ = [
     "PieChart",
     "RadialChart",
     "Sparkline",
+    "ValueFormat",
     "chart_svg",
     "export_chart",
 ]
@@ -48,7 +49,9 @@ class LineChart(Node):
     `legend=True` shows the legend; `smooth=True` smooths the curves; `aspect=4` makes the chart shorter
     (width:height, default 2), for full-width cards. `dashed=("Previous",)` draws those series dashed and dimmed:
     a comparison with the previous period is one more series, with its own legend entry and tooltip line.
-    `y_axis=False` hides the value labels at the left (shown by default, in the app's number format).
+    `y_axis=False` hides the value labels at the left (shown by default). `format` writes the values in the axis, the
+    tooltip and the text for screen readers: `"number"` (the default), `"money"` or `"percent"` (12.5 is 12.5%), all
+    in the app's locale, or a function from the number to its text. The same on every chart.
     `None` is a missing sample: the line breaks there (no point, no tooltip line). `on_pick` and `selected`:
     see `BarChart`.
     """
@@ -65,13 +68,14 @@ class LineChart(Node):
         aspect: float = 2.0,
         dashed: Collection[str] = (),
         y_axis: bool = True,
+        format: ValueFormat | None = None,
         on_pick: Callable[..., Any] | None = None,
         selected: tuple[str, int] | None = None,
         label: str | None = None,
         **props: Any,
     ) -> None:
         marks = _marks_cartesian(series, labels)
-        pick = _picker(marks, on_pick, selected)
+        pick = _picker(marks, on_pick, selected, format)
         svg = _line_area(
             series,
             labels,
@@ -110,13 +114,14 @@ class AreaChart(Node):
         aspect: float = 2.0,
         dashed: Collection[str] = (),
         y_axis: bool = True,
+        format: ValueFormat | None = None,
         on_pick: Callable[..., Any] | None = None,
         selected: tuple[str, int] | None = None,
         label: str | None = None,
         **props: Any,
     ) -> None:
         marks = _marks_cartesian(series, labels)
-        pick = _picker(marks, on_pick, selected)
+        pick = _picker(marks, on_pick, selected, format)
         svg = _line_area(
             series,
             labels,
@@ -137,8 +142,8 @@ class AreaChart(Node):
 class BarChart(Node):
     """Bars. One series: `BarChart([("Jan", 4), ("Feb", 7)])`. Several: `BarChart({"A": (1, 2), "B": (3, 4)},
     labels=("Jan", "Feb"))`. `horizontal=True` lays the bars down; `stacked=True` stacks the series;
-    `aspect=`, `dashed=` and `y_axis=` as in `LineChart` (upright bars; a dashed series is a light bar with a dashed
-    edge; horizontal bars have no value labels). A `None` value is no bar.
+    `aspect=`, `dashed=`, `format=` and `y_axis=` as in `LineChart` (upright bars; a dashed series is a light bar with
+    a dashed edge; horizontal bars have no value labels). A `None` value is no bar.
 
     Click or Enter on a bar calls `on_pick(state, ChartPick(series, index, label, value))`, looked up in the
     chart's own data (`series` is "" for a one-series chart; the page never sends label or value). The arrow keys
@@ -159,6 +164,7 @@ class BarChart(Node):
         aspect: float = 2.0,
         dashed: Collection[str] = (),
         y_axis: bool = True,
+        format: ValueFormat | None = None,
         on_pick: Callable[..., Any] | None = None,
         selected: tuple[str, int] | None = None,
         label: str | None = None,
@@ -167,7 +173,7 @@ class BarChart(Node):
         if not isinstance(data, Mapping):
             labels, data = [name for name, _ in data], {"": [value for _, value in data]}
         marks = _marks_cartesian(data, labels)
-        pick = _picker(marks, on_pick, selected)
+        pick = _picker(marks, on_pick, selected, format)
         svg = _bars(
             data,
             labels,
@@ -198,13 +204,14 @@ class PieChart(Node):
         donut: bool = False,
         center: Center = None,
         legend: bool = False,
+        format: ValueFormat | None = None,
         on_pick: Callable[..., Any] | None = None,
         selected: tuple[str, int] | None = None,
         label: str | None = None,
         **props: Any,
     ) -> None:
         marks = _marks((("", i, name, value) for i, (name, value) in enumerate(_pairs(data, "slice"))))
-        pick = _picker(marks, on_pick, selected)
+        pick = _picker(marks, on_pick, selected, format)
         svg = _pie(data, label=_label(label, "chart.pie"), donut=donut, center=center, legend=legend, pick=pick)
         super().__init__(svg=svg, chart="pie", **props)
         self.on("pick", on_pick, clean=_pick_event(marks))
@@ -212,7 +219,8 @@ class PieChart(Node):
 
 class RadialChart(Node):
     """Radial progress: `RadialChart(72)` (single ring, shows "72%") or `RadialChart({"A": 60, "B": 30})`
-    (up to 5 concentric rings). `maximum` is the value of the full ring. `on_pick` and `selected` as in `BarChart`:
+    (up to 5 concentric rings). `maximum` is the value of the full ring. With `format` (see
+    `LineChart`) the centre shows the value and not the share. `on_pick` and `selected` as in `BarChart`:
     a ring is `ChartPick("", index, name, value)`."""
 
     kind = "chart"
@@ -224,6 +232,7 @@ class RadialChart(Node):
         maximum: float = 100,
         center: Center = None,
         legend: bool = False,
+        format: ValueFormat | None = None,
         on_pick: Callable[..., Any] | None = None,
         selected: tuple[str, int] | None = None,
         label: str | None = None,
@@ -232,9 +241,15 @@ class RadialChart(Node):
         if not maximum > 0:
             raise ValueError(f"RadialChart: maximum must be positive, got {maximum!r}")
         marks = _marks((("", i, name, value) for i, (name, value) in enumerate(_ring_pairs(data))))
-        pick = _picker(marks, on_pick, selected)
+        pick = _picker(marks, on_pick, selected, format)
         svg = _radial(
-            data, maximum=float(maximum), label=_label(label, "chart.radial"), center=center, legend=legend, pick=pick
+            data,
+            maximum=float(maximum),
+            label=_label(label, "chart.radial"),
+            center=center,
+            legend=legend,
+            pick=pick,
+            share=format is None,
         )
         super().__init__(svg=svg, chart="radial", **props)
         self.on("pick", on_pick, clean=_pick_event(marks))

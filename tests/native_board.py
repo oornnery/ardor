@@ -6,12 +6,14 @@ import time
 from dataclasses import replace
 from typing import Any
 
-from ardor import App, Button, Shape, State, Text, Whiteboard
+from ardor import App, BoardView, Button, Shape, State, Text, Whiteboard, whiteboard_goto
 from ardor.components.whiteboard.whiteboard import _check_all, _merge
+
+THREE = tuple(Shape(i, "rect", 20 + 140 * n, 60, 100, 60) for n, i in enumerate("abc"))
 
 
 class Board(State):
-    shapes: tuple[Shape, ...] = tuple(Shape(i, "rect", 20 + 140 * n, 60, 100, 60) for n, i in enumerate("abc"))
+    shapes: tuple[Shape, ...] = THREE
 
     def add(self) -> None:
         self.shapes = (*self.shapes, Shape(f"n{len(self.shapes)}", "rect", 40, 200, 60, 40))
@@ -177,6 +179,134 @@ def board_send_fails(page: Any) -> dict[str, Any]:
     time.sleep(0.4)
     page.js("key('b', 'ArrowRight'); true")  # queued behind the one that fails
     page.until("py().split(' ').length === 5 && shown() === py()")
+    return {}
+
+
+class Told(State):
+    shapes: tuple[Shape, ...] = (*THREE, Shape("far", "rect", 5000, 4000, 2000, 100))
+    log: tuple[str, ...] = ()
+    shown: bool = True
+
+    def change(self, shapes: tuple[Shape, ...]) -> None:
+        self.shapes = shapes
+        self.log = (*self.log, f"change {len(shapes)}")
+
+    def select(self, ids: tuple[str, ...]) -> None:
+        self.log = (*self.log, f"select {','.join(ids)}")
+
+    def view(self, view: BoardView) -> None:
+        self.log = (*self.log, f"view {view.x:.0f} {view.y:.0f} {view.zoom:g}")
+
+    def edit(self, editing: bool) -> None:
+        self.log = (*self.log, f"edit {editing}")
+
+    def go(self) -> None:
+        whiteboard_goto("wb", "far")
+
+    def drop(self) -> None:
+        self.shapes = tuple(s for s in self.shapes if s.id != "far")
+
+    def leave(self) -> None:
+        self.shown = False
+
+
+def told_view(s: Told):
+    if s.shown:
+        yield Whiteboard(
+            s.shapes,
+            on_change=Told.change,
+            on_select=Told.select,
+            on_view=Told.view,
+            on_edit=Told.edit,
+            view=BoardView(-10, -20, 0.5),
+            height="24rem",
+            key="wb",
+        )
+    yield Button("go", on_click=Told.go, key="go")
+    yield Button("drop", on_click=Told.drop, key="drop")
+    yield Button("leave", on_click=Told.leave, key="leave")
+    yield Text(" | ".join(s.log), key="py")
+
+
+def told_app() -> App[Any]:
+    return App(Told(), told_view)
+
+
+def board_tells(page: Any) -> dict[str, Any]:
+    """The selection, the view and an open edit reach Python once each, after the change that goes with them."""
+    page.until("document.querySelector('.ui-whiteboard')")
+    page.js(HELPERS)
+    seen = 0
+
+    def said_next(*lines: str) -> None:
+        nonlocal seen
+        seen += len(lines)
+        page.until(f"py() !== '' && py().split(' | ').length >= {seen}")
+        time.sleep(0.6)  # longer than every pause of the page: nothing else comes
+        assert page.js(f"py().split(' | ').slice({seen - len(lines)})") == list(lines)
+
+    assert page.js("[wb._view.x, wb._view.y, wb._view.z, py()]") == [5, 10, 0.5, ""]
+    page.js("""window.move = (type, on, dx = 0) => { const r = at('b').getBoundingClientRect();
+      window.from ??= [r.left + r.width / 2, r.top + r.height / 2];
+      on.dispatchEvent(new PointerEvent(type, {pointerId: 1, button: 0, buttons: 1, clientX: from[0] + dx,
+        clientY: from[1], bubbles: true})); };
+      move('pointerdown', at('b').firstElementChild); true""")
+    said_next("edit True")
+    page.js("move('pointermove', wb._svg, 20); move('pointermove', wb._svg, 50); move('pointerup', wb._svg, 50); true")
+    said_next("change 4", "edit False", "select b")
+    page.js("at('b').focus(); key('b', 'a', {ctrlKey: true}); true")
+    said_next("select a,b,c,far")
+    page.js("key('a', 'Escape'); true")
+    said_next("select ")
+    page.js("write('c', 'hi'); true")
+    said_next("edit True")
+    page.js("wb._ta.blur(); true")
+    said_next("change 4", "edit False", "select c")
+    page.js("press('go'); true")
+    page.until("wb._sel.has('far') && wb._sel.size === 1")
+    middle = page.js("""(() => { const [r, w] = [at('far'), wb._svg].map((e) => e.getBoundingClientRect());
+      return [r.left + r.width / 2 - w.left - w.width / 2, r.top + r.height / 2 - w.top - w.height / 2,
+        r.width / w.width];
+      })()""")
+    assert abs(middle[0]) < 2, middle
+    assert abs(middle[1]) < 2, middle
+    assert middle[2] < 1, middle
+    view = page.js("[-wb._view.x / wb._view.z, -wb._view.y / wb._view.z, wb._view.z]")
+    page.until("py().includes('view ')")
+    time.sleep(0.6)
+    lines = page.js(f"py().split(' | ').slice({seen})")
+    assert lines == ["select far", f"view {view[0]:.0f} {view[1]:.0f} {view[2]:g}"], lines
+    seen += 2
+    page.js("press('drop'); true")  # the app removes what is selected
+    said_next("select ")
+
+    page.js("wb.style.display = 'none'; UI.wb.goto(wb, 'b'); true")  # as in a document tab that is not in front
+    said_next("select b")
+    page.js("wb.style.display = ''; true")
+    page.until("""(() => { const [r, w] = [at('b'), wb._svg].map((e) => e.getBoundingClientRect());
+      return Math.abs(r.left + r.width / 2 - w.left - w.width / 2) < 2; })()""")
+    assert page.js("wb._view.z") == view[2]
+    page.until("py().split(' | ').at(-1).startsWith('view')")
+    seen += 1
+
+    page.js("key('b', 'Escape'); true")
+    said_next("select ")
+    page.js("""wb._svg.dispatchEvent(new WheelEvent('wheel', {deltaY: 8, bubbles: true, cancelable: true}));
+      delete window.from; move('pointerdown', at('b').firstElementChild); true""")
+    time.sleep(0.08)
+    page.js("move('pointerup', wb._svg); true")  # a click right after a pan: each event waits for the view
+    page.until(f"py().split(' | ').length >= {seen + 4}")
+    lines = page.js(f"py().split(' | ').slice({seen})")
+    assert [line for line in lines if not line.startswith("view")] == ["edit True", "edit False", "select b"], lines
+    assert len(lines) == 4, lines
+    seen += 4
+    page.js("""wb.dispatchEvent(new WheelEvent('wheel', {deltaY: 40, bubbles: true, cancelable: true}));
+      wb._svg.dispatchEvent(new WheelEvent('wheel', {deltaY: 40, bubbles: true, cancelable: true}));
+      press('leave'); true""")  # the pan of just before is told first
+    page.until("!document.querySelector('.ui-whiteboard')")
+    last = page.js(f"py().split(' | ').slice({seen})")
+    assert len(last) == 1, last
+    assert last[0].startswith("view"), last
     return {}
 
 

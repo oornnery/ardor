@@ -11,9 +11,9 @@ import html
 import json
 import math
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
-from typing import Any, NamedTuple
+from typing import Any, Literal, NamedTuple
 
-from ...l10n import format_number, t
+from ...l10n import format_money, format_number, format_percent, t
 
 _COLORS = 5
 _WIDTH, _HEIGHT, _PLOT = 480, 240, 200  # viewBox; the SVG scales with the container width
@@ -21,6 +21,8 @@ _CHAR = 6.4  # average character width at 12px: Python does not measure text
 _PIE = 240.0
 
 Center = str | tuple[str, str] | None
+type ValueFormat = Literal["number", "money", "percent"] | Callable[[float], str]
+DIGITS = (0, 2)  # a number or a share shows up to two decimals, none when whole
 DASH = "6 4"  # a dashed series (the comparison one): stroke dash in screen pixels
 
 
@@ -34,18 +36,40 @@ class ChartPick(NamedTuple):
     value: float
 
 
+def _text(number: float) -> str:
+    """Value for tooltip and screen reader, in the app's locale: `1,234.5` or `1.234,5`."""
+    return format_number(number, digits=DIGITS)
+
+
+def _percent(number: float) -> str:
+    return format_percent(number, digits=DIGITS)
+
+
+FORMATS: dict[str, Callable[[float], str]] = {"number": _text, "money": format_money, "percent": _percent}
+
+
+def _writer(format: ValueFormat | None) -> Callable[[float], str]:
+    """What writes the values of a chart (`format=`)."""
+    if callable(format):
+        return lambda value: str(format(value))
+    if format is not None and format not in FORMATS:
+        raise ValueError(f"chart: format is one of {', '.join(FORMATS)} or a function, got {format!r}")
+    return FORMATS[format or "number"]
+
+
 class _Picker(NamedTuple):
-    """Whether the marks can be picked (`on_pick` given) and which one is drawn selected."""
+    """Whether the marks can be picked (`on_pick` given), which one is drawn selected, and how a value is written."""
 
     on: bool = False
     selected: tuple[str, int] | None = None
+    text: Callable[[float], str] = _text
 
     def attrs(self, series: str, index: int, label: str, value: float) -> str:
         chosen = self.selected == (series, index)
         if not self.on:
             return 'data-sel="true"' if chosen else ""
         who = ", ".join(part for part in (label, series) if part)
-        spoken = f"{who}: {_text(value)}" if who else _text(value)
+        spoken = f"{who}: {self.text(value)}" if who else self.text(value)
         mark = ' data-sel="true" aria-pressed="true"' if chosen else ""
         return (
             f'tabindex="0" role="button" aria-label="{_escape(spoken)}" '
@@ -73,11 +97,6 @@ def _escape(text: Any) -> str:
     return html.escape(str(text))
 
 
-def _text(number: float) -> str:
-    """Value for tooltip and screen reader, in the app's locale: `1,234.5` or `1.234,5`."""
-    return format_number(number, digits=(0, 2))
-
-
 def _color(index: int) -> str:
     return f"var(--chart-{index % _COLORS + 1})"
 
@@ -99,13 +118,15 @@ def _marks_cartesian(data: Mapping[str, Sequence[Any]], labels: Sequence[Any]) -
     )
 
 
-def _picker(marks: Mapping[tuple[str, int], ChartPick], on_pick: Any, selected: Any) -> _Picker:
+def _picker(
+    marks: Mapping[tuple[str, int], ChartPick], on_pick: Any, selected: Any, format: ValueFormat | None
+) -> _Picker:
     """`selected=(series, index)` must be a mark of the chart."""
     if selected is not None:
         selected = tuple(selected)
         if selected not in marks:
             raise ValueError(f"chart: selected {selected!r} is not a mark of the chart")
-    return _Picker(on_pick is not None, selected)
+    return _Picker(on_pick is not None, selected, _writer(format))
 
 
 def _pick_event(marks: Mapping[tuple[str, int], ChartPick]) -> Callable[[Any], ChartPick]:
@@ -146,24 +167,24 @@ def _sample(values: Sequence[float | None], index: int) -> float | None:
     return values[index] if index < len(values) else None
 
 
-def _summary(label: str, series: list[tuple[str, list[float | None]]]) -> str:
+def _summary(label: str, series: list[tuple[str, list[float | None]]], text: Callable[[float], str]) -> str:
     """Text for screen readers: range of each series (the first five)."""
     parts = [
-        t("chart.range", name=name or t("chart.values"), low=_text(min(v)), high=_text(max(v)))
+        t("chart.range", name=name or t("chart.values"), low=text(min(v)), high=text(max(v)))
         for name, v in ((name, [x for x in values if x is not None]) for name, values in series[:5])
         if v
     ]
     return f"{label}. " + "; ".join(parts) if parts else label
 
 
-def _tip(title: str, rows: Sequence[tuple[str, float, int]], *, focus: bool = True) -> str:
-    """Attributes of a tooltip target: keyboard focus, accessible name and the data for the JS. Without `focus`
-    (its marks are the ones to focus) only the data."""
-    payload = [title, [[name, _text(value), index % _COLORS + 1] for name, value, index in rows]]
+def _tip(title: str, rows: Sequence[tuple[str, float, int]], pick: _Picker) -> str:
+    """Attributes of a tooltip target: keyboard focus, accessible name and the data for the JS. When its marks can be
+    picked they are the ones to focus: only the data."""
+    payload = [title, [[name, pick.text(value), index % _COLORS + 1] for name, value, index in rows]]
     data = f'data-tip="{_escape(json.dumps(payload))}"'
-    if not focus:
+    if pick.on:
         return data
-    spoken = ", ".join(f"{name} {_text(value)}".strip() for name, value, _ in rows)
+    spoken = ", ".join(f"{name} {pick.text(value)}".strip() for name, value, _ in rows)
     aria = f"{title}: {spoken}" if title else spoken
     return f'tabindex="0" role="img" {data} aria-label="{_escape(aria)}"'
 
@@ -236,16 +257,16 @@ def _grid(box: _Box, axis: _Axis, *, vertical: bool = False) -> str:
     return "".join(lines)
 
 
-def _y_room(axis: _Axis) -> float:
+def _y_room(axis: _Axis, text: Callable[[float], str]) -> float:
     """Left margin that fits the widest value label of the axis."""
-    return 12.0 + _CHAR * max(len(_text(tick)) for tick in axis.ticks()) + 6
+    return 12.0 + _CHAR * max(len(text(tick)) for tick in axis.ticks()) + 6
 
 
-def _y_labels(box: _Box, axis: _Axis) -> str:
+def _y_labels(box: _Box, axis: _Axis, text: Callable[[float], str]) -> str:
     """Value labels at the left of each grid line (Recharts style: muted, no axis line)."""
     return "".join(
         f'<text class="tick" x="{_fmt(box.left - 8)}" y="{_fmt(box.bottom - axis.ratio(tick) * box.h)}" '
-        f'text-anchor="end" dominant-baseline="central">{_text(tick)}</text>'
+        f'text-anchor="end" dominant-baseline="central">{_escape(text(tick))}</text>'
         for tick in axis.ticks()
     )
 

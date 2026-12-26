@@ -17,6 +17,7 @@ from .cache import read
 from .chart import chart_view
 from .columns import properties_popover
 from .conditions import effective_kind
+from .dates import first_weekday
 from .fields import DataField, check_fields
 from .filters import filter_popover
 from .form import form_view
@@ -168,8 +169,9 @@ class DataView(Column):
     rows, or the row menu); with more than one row the table first asks to confirm.
 
     `on_views(state, spec)` receives the `ViewSpec` the user changed (columns resized, moved, shown or hidden), for
-    the app to keep in its `views`; with it the toolbar has a "Properties" menu. `week_start` is the weekday the
-    relative date filters begin the week on (0 Monday ... 6 Sunday).
+    the app to keep in its `views`; with it the toolbar has a "Properties" menu. `week_start` is the weekday a week
+    begins on (0 Monday ... 6 Sunday) in the date filters, the charts, the timeline and the calendar; left out, it is
+    the one of the app's locale (one that says nothing: Monday, and Sunday in the calendar).
     """
 
     def __init__(
@@ -190,7 +192,7 @@ class DataView(Column):
         on_view: Handler | None = None,
         on_views: Handler | None = None,
         on_query: Handler | None = None,
-        week_start: int = 0,
+        week_start: int | None = None,
         label: str | None = None,
         **props: Any,
     ) -> None:
@@ -207,11 +209,12 @@ class DataView(Column):
         write = on_query or set_query
         kept = read(rows, fields, row_key)
         every = kept.records
-        view_key = (q, week_start)
+        week = first_weekday(week_start)
+        view_key = (q, week)
         recs = kept.last(
             "shown",
             view_key,
-            lambda: shown(every, by_name, q, week_start=week_start, texts=kept.texts(by_name) if q.search else None),
+            lambda: shown(every, by_name, q, week_start=week, texts=kept.texts(by_name) if q.search else None),
         )
         ctx = Ctx(
             by_name,
@@ -228,6 +231,7 @@ class DataView(Column):
             on_views=on_views,
             query=q,
             write=write,
+            week_start=week_start,
             table_rows=lambda names, make: kept.last("table", (view_key, names), make),
         )
         parts = _toolbar(ctx, views, specs, every, switch=on_view or set_view)

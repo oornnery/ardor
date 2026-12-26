@@ -1,5 +1,6 @@
-"""Re-exports the public names of `whiteboard.py`."""
+"""Re-exports the public names of `whiteboard.py` and `events.py`."""
 
+from .events import BoardView, whiteboard_goto
 from .whiteboard import (
     BODY_SPARE,
     COLORS,
@@ -51,9 +52,11 @@ __all__ = [
     "SHAPE_TYPES",
     "TOOLS",
     "UNANCHORED",
+    "BoardView",
     "Handler",
     "Shape",
     "ShapeType",
     "Tool",
     "Whiteboard",
+    "whiteboard_goto",
 ]

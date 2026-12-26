@@ -2,6 +2,26 @@
 
 Versions are tagged in git. Up to 0.0.4 the package was called `leve` (a provisional name).
 
+## 0.0.59 (2026-12-26)
+
+Added:
+
+- `Whiteboard` tells the app more: `on_select` gets the ids of the selected shapes, `on_view` a `BoardView(x, y, zoom)`
+  when a pan or a zoom ends, and `on_edit` says when a text or a gesture opens and ends. `view=` sets the view the board
+  starts with, and `whiteboard_goto(key, shape_id)` selects a shape and centers the board on it.
+- `format=` on `LineChart`, `AreaChart`, `BarChart`, `PieChart` and `RadialChart`: `"number"`, `"money"`, `"percent"` or
+  a function writes the values of the axis, the tooltip, the text for screen readers and `chart_svg`. The chart of a
+  `DataView` writes a money field as money.
+- `Gantt(first_day=)`: the day the weeks of the week scale begin on.
+
+Changed:
+
+- `DataView(week_start=)` applies to the charts by week, the timeline and the calendar too, and not only to the date
+  filters. Left out, it follows the locale of the app: with `en-US` or `pt-BR` the weeks now begin on Sunday. Pass
+  `week_start=0` to keep Monday. The week scale of `Gantt` follows the locale in the same way.
+- On Linux, `notify` without the `gdbus` program writes one warning in the log, with the name of the program and of its
+  package. Before, the notification lost its buttons with no message.
+
 ## 0.0.58 (2026-12-26)
 
 Fixed:

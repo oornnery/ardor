@@ -8,7 +8,7 @@ from datetime import date, datetime, timedelta
 from functools import wraps
 from typing import Any, Literal
 
-from ..l10n import pick
+from ..l10n import current, pick
 from ..tree import Node
 from ._validate import _DATE_RE, _clean_color, _today
 
@@ -19,6 +19,7 @@ MIN_DATE = date(1970, 1, 1)  # sane range for any date
 MAX_DATE = date(2200, 12, 31)
 MAX_SPAN_DAYS = 3660  # the chart (and so any task) covers at most about ten years
 SCALES = ("day", "week", "month")
+MONDAY = 1  # as `first_day` counts
 PAD_BEFORE = timedelta(days=2)  # room around the tasks when `start` and `end` are not given
 PAD_AFTER = timedelta(days=7)
 
@@ -129,13 +130,23 @@ def _spread(handler: Handler) -> Handler:
     return run
 
 
+def _first_day(first_day: int | None) -> int:
+    locale = current().locale
+    if first_day is None:
+        return MONDAY if locale.week_start is None else locale.first_day
+    if isinstance(first_day, bool) or first_day not in range(7):
+        raise ValueError("Gantt: first_day is a weekday from 0 (Sunday) to 6 (Saturday)")
+    return first_day
+
+
 class Gantt(Node):
     """Bars over a time axis: a title column on the left (collapsible groups), the axis and one bar per task.
 
     `Gantt(s.tasks, scale="week", on_change=Plan.change, on_open=Plan.open)`. `scale` is `"day"` (weekends shaded),
-    `"week"` or `"month"`. `start` and `end` set the shown range (it always covers every task). `today=True`
-    draws a line on today; a `date` draws it on that day. Dependencies draw as elbow arrows from the end of one bar to
-    the start of the next.
+    `"week"` or `"month"`; the weeks begin on `first_day` (0 Sunday, 1 Monday ... 6 Saturday), by default the week
+    start of the app's locale (Monday when it has none). `start` and `end` set the shown range (it always covers every
+    task). `today=True` draws a line on today; a `date` draws it on that day. Dependencies draw as elbow arrows from
+    the end of one bar to the start of the next.
     With `on_change(state, task_id, start, end)` bars drag (move, or edges for start and end, snapped to days) and
     the handler receives real dates already checked against the tasks and the limits; without it the chart is
     read-only. Click or Enter on a bar runs `on_open(state, task_id)`. Keyboard: Up and Down move between tasks;
@@ -154,6 +165,7 @@ class Gantt(Node):
         on_change: Handler | None = None,
         on_open: Handler | None = None,
         today: bool | date = True,
+        first_day: int | None = None,
         height: float | str | None = None,
         label: str | None = None,
         **props: Any,
@@ -170,6 +182,7 @@ class Gantt(Node):
             end=last.isoformat(),
             scale=scale,
             today=_today(shown),
+            first_day=_first_day(first_day),
             editable=True if on_change else None,
             openable=True if on_open else None,
             height=height,

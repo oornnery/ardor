@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from ardor import (
+    BoardView,
     Field,
     GanttTask,
     KanbanCard,
@@ -28,6 +29,7 @@ from ardor import (
     shapes_to_pdf,
     shapes_to_svg,
     toast,
+    whiteboard_goto,
 )
 
 from .samples import CONTENT, DRAWING, FLOWCHART, MIND_MAP, PLAN, SPRINT, WIREFRAME
@@ -117,6 +119,22 @@ class WhiteboardState(State):
     sketch: tuple[Shape, ...] = DRAWING
     export_board: tuple[Shape, ...] = DRAWING
     versions: tuple[Version, ...] = ()
+    mapped: tuple[Shape, ...] = MIND_MAP
+    chosen: tuple[str, ...] = ()
+    zoom: float = 0.8
+    editing: bool = False
+
+    def select(self, ids: tuple[str, ...]) -> None:
+        self.chosen = ids
+
+    def look(self, view: BoardView) -> None:
+        self.zoom = view.zoom
+
+    def edit(self, editing: bool) -> None:
+        self.editing = editing
+
+    def go(self, shape_id: str) -> None:
+        whiteboard_goto("wb-events", shape_id)
 
     def clear(self) -> None:
         self.shapes = ()

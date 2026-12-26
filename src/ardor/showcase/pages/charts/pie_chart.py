@@ -56,6 +56,7 @@ def pie_chart(s):
             "data": "Map of name to value, or list of `(name, value)`.",
             "donut": "Opens the middle.",
             "center": 'Middle text: `"1,125"` or `("1,125", "Visitors")`.',
+            "format": "How the values are written: `number`, `money`, `percent` or a function (as in `LineChart`).",
             "legend": "Shows the legend.",
             "on_pick": "`handler(state, ChartPick)` on a click or Enter on a slice: index, name, value.",
             "selected": '`("", index)` of the slice to draw highlighted.',
