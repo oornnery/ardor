@@ -1859,6 +1859,13 @@ function blocksMdTable(rows, header) {
   return [lines[0], `|${" --- |".repeat(cols)}`, ...lines.slice(1)].join("\n");
 }
 
+/** `code` between fences longer than any fence in it. */
+function blocksMdCode(code, language) {
+  const runs = [...code.matchAll(/^[ \t]*(`{3,})/gm)].map((m) => m[1].length + 1);
+  const fence = "`".repeat(Math.max(3, ...runs));
+  return { fence, text: `${fence}${language}\n${code}\n${fence}` };
+}
+
 /** The Markdown of one block (`runs` counts the numbered list it is in). */
 function blocksMdBlock(b, runs) {
   const text = b.type === "code" ? b.text : blocksMdText(b.text);
@@ -1870,7 +1877,7 @@ function blocksMdBlock(b, runs) {
   }
   const link = (label) => (b.src ? `[${label.replace(/[\][]/g, "")}](${b.src})` : label);
   const simple = {
-    code: `\`\`\`${b.language}\n${text}\n\`\`\``,
+    code: blocksMdCode(b.text, b.language).text,
     divider: "---",
     callout: `> [!NOTE] ${text}`,
     table: b.rows.length ? blocksMdTable(b.rows, b.header) : "",
@@ -17508,7 +17515,9 @@ function mdPrefix(m, kind) {
 function mdFence(m) {
   const [from, to] = mdLines(m);
   const body = m.value.slice(from, to);
-  m.edit(from, to, `\`\`\`\n${body}\n\`\`\``, from + 4, from + 4 + body.length);
+  const { fence, text } = blocksMdCode(body, "");
+  const at = from + fence.length + 1;
+  m.edit(from, to, text, at, at + body.length);
 }
 
 function mdAct(m, name) {
@@ -18134,12 +18143,15 @@ function mdlBlock(line) {
   return mdlBody("", 0, [], line);
 }
 
-/** Draws `line` in `el`; `fence` tells whether the line starts inside a code fence. Returns the kind of the line. */
+/** Draws `line` in `el`; `fence` is the code fence the line starts inside ("" for none). Returns the kind of the line.
+ *  The element keeps the fence before (`_in`) and after (`_out`) the line. */
 function mdlDraw(el, line, fence) {
   const act = el.classList.contains("act") ? " act" : "";
   let kind = MDL_NONE;
   let block = { cls: "", depth: 0, kids: [] };
-  if (MD_FENCE.test(line)) {
+  el._in = fence;
+  el._out = mdFenceAfter(line, fence);
+  if (el._out !== fence) {
     kind = fence ? MDL_CLOSE : MDL_OPEN;
     block = { cls: ` md-fence ${fence ? "md-close" : "md-open"}`, depth: 0, kids: [mdlMark(line)] };
   } else if (fence) {
@@ -18302,7 +18314,7 @@ function mdlFenceEdge(L, i, dir) {
   const last = L.lines.length - 1;
   if (dir < 0 && (L.kinds[i] === MDL_BODY || L.kinds[i] === MDL_CLOSE)) {
     while (i > 0 && L.kinds[i] !== MDL_OPEN) i--;
-  } else if (dir > 0 && mdlInside(L.kinds[i])) {
+  } else if (dir > 0 && (L.kinds[i] === MDL_OPEN || L.kinds[i] === MDL_BODY)) {
     while (i < last && L.kinds[i] !== MDL_CLOSE) i++;
   }
   return i;
@@ -18377,16 +18389,14 @@ function mdlArr(arr, at, del, items) {
   return gone;
 }
 
-/** A line is inside a code fence when the line before it opens the fence or is inside it. */
-const mdlInside = (kind) => kind === MDL_OPEN || kind === MDL_BODY;
-const mdlIn = (L, i) => i > 0 && mdlInside(L.kinds[i - 1]);
+/** The code fence line `i` starts inside: the one open after the line before it ("" for none). */
+const mdlIn = (L, i) => (i > 0 ? L.els[i - 1]._out : "");
 
 /** Draws `count` lines from `from`, then the lines after them whose place in a code fence changed. */
 function mdlDrawFrom(L, from, count) {
   let i = from;
   for (; i < from + count; i++) L.kinds[i] = mdlDraw(L.els[i], L.lines[i], mdlIn(L, i));
-  const wasIn = (k) => k === MDL_BODY || k === MDL_CLOSE;
-  while (i < L.lines.length && wasIn(L.kinds[i]) !== mdlIn(L, i)) {
+  while (i < L.lines.length && L.els[i]._in !== mdlIn(L, i)) {
     L.kinds[i] = mdlDraw(L.els[i], L.lines[i], mdlIn(L, i));
     i++;
   }
@@ -18564,13 +18574,16 @@ UI.md.textareaModel = mdTextareaModel;
 // MarkdownEditor, the mirror: the text of the textarea drawn again behind it, one `.md-line` per line, with the
 // Markdown syntax in classes. The mirror holds exactly the same characters as the textarea (the markers are only
 // dimmed, never hidden), so a line wraps in the same place and the caret sits under the text. Only text nodes enter
-// the DOM. The inline marks are those of the BlockEditor (`BLOCKS_INLINE`); the live view draws them with `mdInline` too.
+// the DOM. The inline marks are those Python draws, and strike; the live view uses `mdInline` too.
 
 const MD_HEAD = /^#{1,6}[ \t]+/;
 const MD_QUOTE = /^[ \t]*(?:>[ \t]?)+/;
 const MD_ITEM = /^[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+(?:\[[ xX]\][ \t]+)?/;
 const MD_RULE = /^[ \t]*(?:-{3,}|\*{3,}|_{3,})[ \t]*$/;
-const MD_FENCE = /^```/;
+const MD_FENCE = /^(?:`{3,}(?=[^`]*$)|~{3,}(?=[^~]*$))/;
+// the marks, and before them a backslash that makes the punctuation after it literal
+const MD_INLINE =
+  /\\[!-/:-@[-`{-~]|`([^`]+)`|\*\*(\*(?:\\.|[^*\\])+\*|(?:\\.|[^\\])+?)\*\*|~~(.+?)~~|\*(?!\s)((?:\\.|[^*\\])*(?:\\\S|[^*\\\s]))\*|\[((?:\\.|[^\][\\]){1,500})\]\(([^)\s(]{1,2048})\)/g;
 const MD_END = "​"; // keeps a last empty line (after a final newline) as tall as in the textarea
 
 function mdMark(parent, text) {
@@ -18584,12 +18597,13 @@ function mdText(parent, text) {
 /** `text` with its inline marks (code, bold, strike, italic, link) inside `parent`; the markers get `md-mk`. */
 function mdInline(parent, text) {
   let last = 0;
-  for (const m of text.matchAll(BLOCKS_INLINE)) {
+  for (const m of text.matchAll(MD_INLINE)) {
     mdText(parent, text.slice(last, m.index));
-    const [all, code, bold, strike, italic, under, mark, label, url] = m;
-    // the BlockEditor's underline and highlight: plain text here
-    if (under || mark) mdText(parent, all);
-    else if (code) {
+    const [all, code, bold, strike, italic, label, url] = m;
+    if (all[0] === "\\") {
+      mdMark(parent, "\\");
+      mdText(parent, all[1]);
+    } else if (code) {
       const span = UI.h("span", "md-c");
       span.spellcheck = false;
       mdMark(span, "`");
@@ -18621,17 +18635,26 @@ function mdInline(parent, text) {
   mdText(parent, text.slice(last));
 }
 
-/** Fills the `.md-line` span of one line; returns whether the next line is inside a code fence. */
+/** The code fence open after `line` ("" for none), given the one open before it. It ends at a fence of the same
+ *  character, at least as long, with nothing after it (Python's `closes_fence`). */
+function mdFenceAfter(line, open) {
+  if (!open) return MD_FENCE.exec(line)?.[0] ?? "";
+  const end = line.trim();
+  return end.startsWith(open) && end === open[0].repeat(end.length) ? "" : open;
+}
+
+/** Fills the `.md-line` span of one line that starts inside `fence`; returns the fence open after it. */
 function mdLine(span, line, fence) {
-  if (MD_FENCE.test(line)) {
+  const after = mdFenceAfter(line, fence);
+  if (after !== fence) {
     span.classList.add("md-fence");
     mdMark(span, line);
-    return !fence;
+    return after;
   }
   if (fence) {
     span.classList.add("md-code");
     mdText(span, line);
-    return true;
+    return fence;
   }
   const marker = MD_RULE.test(line) ? line : (MD_HEAD.exec(line) || MD_QUOTE.exec(line) || MD_ITEM.exec(line))?.[0];
   mdMark(span, marker);
@@ -18640,13 +18663,13 @@ function mdLine(span, line, fence) {
   const body = kind || /\[[xX]\]/.test(marker || "") ? UI.h("span", kind || "md-done") : span;
   mdInline(body, rest);
   if (body !== span) span.append(body);
-  return false;
+  return "";
 }
 
 /** Draws `text` in `pre`; returns the line spans (the caret line gets `cur`). */
 function mdMirror(pre, text) {
   const lines = text.split("\n");
-  let fence = false;
+  let fence = "";
   const spans = lines.map((line) => {
     const span = UI.h("span", "md-line");
     fence = mdLine(span, line, fence);

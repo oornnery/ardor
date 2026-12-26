@@ -37,6 +37,13 @@ function blocksMdTable(rows, header) {
   return [lines[0], `|${" --- |".repeat(cols)}`, ...lines.slice(1)].join("\n");
 }
 
+/** `code` between fences longer than any fence in it. */
+function blocksMdCode(code, language) {
+  const runs = [...code.matchAll(/^[ \t]*(`{3,})/gm)].map((m) => m[1].length + 1);
+  const fence = "`".repeat(Math.max(3, ...runs));
+  return { fence, text: `${fence}${language}\n${code}\n${fence}` };
+}
+
 /** The Markdown of one block (`runs` counts the numbered list it is in). */
 function blocksMdBlock(b, runs) {
   const text = b.type === "code" ? b.text : blocksMdText(b.text);
@@ -48,7 +55,7 @@ function blocksMdBlock(b, runs) {
   }
   const link = (label) => (b.src ? `[${label.replace(/[\][]/g, "")}](${b.src})` : label);
   const simple = {
-    code: `\`\`\`${b.language}\n${text}\n\`\`\``,
+    code: blocksMdCode(b.text, b.language).text,
     divider: "---",
     callout: `> [!NOTE] ${text}`,
     table: b.rows.length ? blocksMdTable(b.rows, b.header) : "",

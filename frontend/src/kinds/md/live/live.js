@@ -83,7 +83,7 @@ function mdlFenceEdge(L, i, dir) {
   const last = L.lines.length - 1;
   if (dir < 0 && (L.kinds[i] === MDL_BODY || L.kinds[i] === MDL_CLOSE)) {
     while (i > 0 && L.kinds[i] !== MDL_OPEN) i--;
-  } else if (dir > 0 && mdlInside(L.kinds[i])) {
+  } else if (dir > 0 && (L.kinds[i] === MDL_OPEN || L.kinds[i] === MDL_BODY)) {
     while (i < last && L.kinds[i] !== MDL_CLOSE) i++;
   }
   return i;
@@ -158,16 +158,14 @@ function mdlArr(arr, at, del, items) {
   return gone;
 }
 
-/** A line is inside a code fence when the line before it opens the fence or is inside it. */
-const mdlInside = (kind) => kind === MDL_OPEN || kind === MDL_BODY;
-const mdlIn = (L, i) => i > 0 && mdlInside(L.kinds[i - 1]);
+/** The code fence line `i` starts inside: the one open after the line before it ("" for none). */
+const mdlIn = (L, i) => (i > 0 ? L.els[i - 1]._out : "");
 
 /** Draws `count` lines from `from`, then the lines after them whose place in a code fence changed. */
 function mdlDrawFrom(L, from, count) {
   let i = from;
   for (; i < from + count; i++) L.kinds[i] = mdlDraw(L.els[i], L.lines[i], mdlIn(L, i));
-  const wasIn = (k) => k === MDL_BODY || k === MDL_CLOSE;
-  while (i < L.lines.length && wasIn(L.kinds[i]) !== mdlIn(L, i)) {
+  while (i < L.lines.length && L.els[i]._in !== mdlIn(L, i)) {
     L.kinds[i] = mdlDraw(L.els[i], L.lines[i], mdlIn(L, i));
     i++;
   }

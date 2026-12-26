@@ -48,12 +48,15 @@ function mdlBlock(line) {
   return mdlBody("", 0, [], line);
 }
 
-/** Draws `line` in `el`; `fence` tells whether the line starts inside a code fence. Returns the kind of the line. */
+/** Draws `line` in `el`; `fence` is the code fence the line starts inside ("" for none). Returns the kind of the line.
+ *  The element keeps the fence before (`_in`) and after (`_out`) the line. */
 function mdlDraw(el, line, fence) {
   const act = el.classList.contains("act") ? " act" : "";
   let kind = MDL_NONE;
   let block = { cls: "", depth: 0, kids: [] };
-  if (MD_FENCE.test(line)) {
+  el._in = fence;
+  el._out = mdFenceAfter(line, fence);
+  if (el._out !== fence) {
     kind = fence ? MDL_CLOSE : MDL_OPEN;
     block = { cls: ` md-fence ${fence ? "md-close" : "md-open"}`, depth: 0, kids: [mdlMark(line)] };
   } else if (fence) {

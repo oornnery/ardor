@@ -4,6 +4,12 @@ One entry per work session, newest first. What changed for users of the library 
 
 ## 2026-12-26
 
+- Bug: a code block ended at any three backticks (issue 90), in four places that each read or wrote fences → one rule,
+  the one of CommonMark: same character, at least as long, alone → `tests/test_markdown_code.py`,
+  `tests/blocks/test_blocks.py`, and `md-live` in `tests/native_driver.py`.
+- Bug: `paste-limits` failed at random (2016 ms of 2000): its clock counted the parser of the browser, 1.3 to 1.9 s by
+  itself → a time limit covers only the code it is about → the scenario takes the parser out and allows 1000 ms.
+- Did: backslash escapes in Markdown (issue 90). Why: an app could not show text it did not write free of links.
 - Did: `Whiteboard` tells its selection, view and open edits (issues 69 and 75), charts take `format=` (issue 84), and
   one week start rules the filters, charts, timeline and calendar of a `DataView` (issue 83). Why: an app had to guess
   each of these from outside.

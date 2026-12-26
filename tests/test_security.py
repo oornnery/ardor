@@ -20,7 +20,15 @@ def test_bridge_exposes_three_plain_functions_and_no_object_to_walk():
         assert not hasattr(function, "__self__")
 
 
-@pytest.mark.parametrize("text", ["# a" + " " * 5000 + "x", "# a" + "\t" * 5000 + "x", "[a](" * 20000])
+HOSTILE_ESCAPES = [
+    piece * 20_000
+    for piece in ("\\", "\\*", "*\\*", "**\\**", "* \\", "[\\]", "`", "`a", "~", "** \\**", "*a\\", "**a\\*")
+]
+
+
+@pytest.mark.parametrize(
+    "text", ["# a" + " " * 5000 + "x", "# a" + "\t" * 5000 + "x", "[a](" * 20000, *HOSTILE_ESCAPES]
+)
 def test_markdown_does_not_backtrack_on_hostile_text(text):
     start = time.perf_counter()
     render_markdown(text)

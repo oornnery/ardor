@@ -222,26 +222,30 @@ def code_block(text: str, lang: str = "", body: str | None = None) -> str:
     )
 
 
-_INLINE = re.compile(
-    r"`(?P<code>[^`]+)`|\*\*(?P<b>.+?)\*\*|\*(?P<i>[^*\s](?:[^*]*[^*\s])?)\*|\[(?P<t>[^\]\[]{1,500})\]\((?P<u>[^)\s(]{1,2048})\)"
+_INLINE = re.compile(  # a backslash makes the ASCII punctuation after it literal, inside the marks too
+    r"\\(?P<esc>[!-/:-@\[-`{-~])|`(?P<code>[^`]+)`|\*\*(?P<b>(?:\\.|[^\\\n])+?)\*\*"
+    r"|\*(?!\s)(?P<i>(?:\\.|[^*\\])+)(?<!\s)\*"
+    r"|\[(?P<t>(?:\\.|[^\]\[\\]){1,500})\]\((?P<u>[^)\s(]{1,2048})\)"
 )
 _SAFE_LINK = re.compile(r"^(?:https?:|mailto:)", re.IGNORECASE)
 
 
 def _link(m: re.Match[str]) -> str:
     if not _SAFE_LINK.match(m["u"]):
-        return html.escape(m.group())  # scheme not allowed: becomes text
+        return f"[{inline(m['t'])}]({html.escape(m['u'])})"  # scheme not allowed: becomes text
     url = html.escape(m["u"], quote=True)
     return f'<a href="{url}" target="_blank" rel="noopener noreferrer">{inline(m["t"])}</a>'
 
 
 def inline(text: str) -> str:
-    """Bold, italic, code and link inside a line."""
+    """Bold, italic, code, link and backslash escapes inside a line."""
     out: list[str] = []
     last = 0
     for m in _INLINE.finditer(text):
         out.append(html.escape(text[last : m.start()]))
-        if m["code"]:
+        if m["esc"]:
+            out.append(html.escape(m["esc"]))
+        elif m["code"]:
             out.append(f"<code>{html.escape(m['code'])}</code>")
         elif m["b"]:
             out.append(f"<strong>{inline(m['b'])}</strong>")
@@ -266,14 +270,21 @@ _HEADING = re.compile(r"^(#{1,4})[ \t]+(.*)$")  # the closing `#` goes out with 
 _BULLET = re.compile(r"^\s*[-*]\s+(.*)")
 _ORDERED = re.compile(r"^\s*\d+[.)]\s+(.*)")
 _RULE = re.compile(r"^\s*(?:-{3,}|\*{3,}|_{3,})\s*$")
-_FENCE = re.compile(r"^(\s*)```\s*(\w*)")  # indented: a fence inside a list item
+# indented: a fence inside a list item; the fence character again in the line makes it text (```a```), not a block
+FENCE = re.compile(r"^(?P<indent>\s*)(?P<mark>`{3,}(?=[^`]*$)|~{3,}(?=[^~]*$))\s*(?P<lang>\w*)")
 _START = re.compile(r"\s*(\d{1,9})")
+
+
+def closes_fence(mark: str, line: str) -> bool:
+    """Whether `line` ends the block that the fence `mark` opened: the same character, at least as long, alone."""
+    line = line.strip()
+    return line.startswith(mark) and not line.strip(mark[0])
 
 
 def _is_block_start(line: str) -> bool:
     return bool(
         _HEADING.match(line)
-        or _FENCE.match(line)
+        or FENCE.match(line)
         or _RULE.match(line)
         or _BULLET.match(line)
         or _ORDERED.match(line)
@@ -312,8 +323,8 @@ def _list(lines: list[str], i: int, pattern: re.Pattern[str], tag: str) -> tuple
         text, out = [m[1]], ""
         i += 1
         while i < len(lines) and lines[i].strip():
-            if lines[i][0].isspace() and _FENCE.match(lines[i]):
-                code, i = _fence(lines, i)
+            if lines[i][0].isspace() and (fence := FENCE.match(lines[i])):
+                code, i = _fence(lines, i, fence)
                 out += inline(" ".join(text)) + code
                 text = []
             elif _is_block_start(lines[i]):
@@ -328,12 +339,11 @@ def _list(lines: list[str], i: int, pattern: re.Pattern[str], tag: str) -> tuple
     return f"<{tag}{start}>{''.join(items)}</{tag}>", i
 
 
-def _fence(lines: list[str], i: int) -> tuple[str, int]:
-    m = _FENCE.match(lines[i])
-    indent, lang = (len(m[1]), m[2]) if m else (0, "")
+def _fence(lines: list[str], i: int, m: re.Match[str]) -> tuple[str, int]:
+    indent, lang = len(m["indent"]), m["lang"]
     body: list[str] = []
     i += 1
-    while i < len(lines) and not lines[i].lstrip().startswith("```"):
+    while i < len(lines) and not closes_fence(m["mark"], lines[i]):
         body.append(lines[i][min(indent, len(lines[i]) - len(lines[i].lstrip())) :])  # the indent of the fence goes out
         i += 1
     code = "\n".join(body)
@@ -348,7 +358,9 @@ MAX_SLUG = 48  # characters of a heading id after `md-`
 
 def _heading(level: int, text: str, seen: dict[str, int] | None) -> str:
     """`<hN>`; with `seen` it gets a stable id `md-<slug>` (`-2`, `-3`... for a repeated title)."""
-    body = inline(text.rstrip().rstrip("#").rstrip())
+    text = text.rstrip()
+    bare = text.rstrip("#")
+    body = inline(bare.rstrip() if not bare or bare[-1].isspace() else text)  # `## Title ##`, but not `# C#`
     if seen is None:
         return f"<h{level}>{body}</h{level}>"
     plain = html.unescape(_TAGS.sub("", body)).lower()
@@ -359,8 +371,8 @@ def _heading(level: int, text: str, seen: dict[str, int] | None) -> str:
 
 def _block(lines: list[str], i: int, seen: dict[str, int] | None = None) -> tuple[str, int]:
     line = lines[i]
-    if _FENCE.match(line):
-        return _fence(lines, i)
+    if m := FENCE.match(line):
+        return _fence(lines, i, m)
     if m := _HEADING.match(line):
         return _heading(len(m[1]), m[2], seen), i + 1
     if _RULE.match(line):
