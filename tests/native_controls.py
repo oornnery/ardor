@@ -543,8 +543,9 @@ def graph_hubs(page: Page) -> dict[str, Any]:
           return far;
         }})()""")
     assert all(px is not None and px < 1000 for px in far.values()), far
-    page.until(
-        "[...document.querySelectorAll('.ui-graph, .ui-graph *')].some((e) => e._sim && e._hot === false)", timeout=20
+    page.until(  # the heat, not a flag of the frames: with reduced motion it settles before the first one
+        "[...document.querySelectorAll('.ui-graph, .ui-graph *')].some((e) => e._sim?.alpha <= UI.graph.min)",
+        timeout=20,
     )
     return {"far": far}
 
