@@ -483,6 +483,7 @@ PT: dict[str, Label] = {
     "search.empty": "Nenhum resultado.",
     "search.label": "Resultados da busca",
     # ---- select
+    "select.create": "Criar “{query}”",
     "select.label": "Selecionar",
     "select.loading": "Carregando...",
     "select.search": "Buscar opções",

@@ -16,6 +16,7 @@ UI.kind("block_editor", {
     crumbs.setAttribute("aria-label", UI.t("blocks.focused"));
     crumbs.hidden = true;
     const tail = UI.h("div", "ui-blocks-tail");
+    tail.hidden = !!node.p.readonly;
     const live = UI.h("div", "ui-blocks-live");
     live.setAttribute("aria-live", "polite");
     const park = UI.h("div");

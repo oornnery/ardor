@@ -109,6 +109,10 @@
   .ui-input-action[hidden] {
     display: none;
   }
+  /* clearable: the × of the component takes the place of the browser's */
+  .ui-input-control[type="search"]:has(~ .ui-input-action)::-webkit-search-cancel-button {
+    display: none;
+  }
   .ui-input:has([aria-invalid="true"]):focus-within {
     box-shadow: 0 0 0 3px color-mix(in oklab, var(--destructive) 20%, transparent);
   }

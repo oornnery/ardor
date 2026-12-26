@@ -94,7 +94,7 @@ def combobox(s):
             "Changing `options` updates the list.",
             width=22,
         ),
-        demo(combobox_create, "Create what does not exist", '`allow_create=True` offers "Create «text»".', width=22),
+        demo(combobox_create, "Create what does not exist", '`allow_create=True` offers "Create “text”".', width=22),
         demo(combobox_loading, "Loading", "`loading=True` puts a spinner in the list.", width=22),
         demo(combobox_disabled, "Disabled", width=22),
         props={
@@ -102,7 +102,7 @@ def combobox(s):
             "options": "List of `(value, label)`, with an optional Lucide icon or `dot:<tone>`; "
             '`{"disabled": True}` in the last item and `("Group", [options])`, as in `Select`.',
             "multi": "Allows several choices; the value becomes a tuple.",
-            "allow_create": 'With no match, offers "Create «text»" and returns the new text (up to 100 characters).',
+            "allow_create": 'With no match, offers "Create “text”" and returns the new text (up to 100 characters).',
             "loading": "Shows a spinner in the list.",
             "placeholder": "Text when nothing is chosen.",
             "label": "Label above the field.",

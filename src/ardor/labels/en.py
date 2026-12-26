@@ -479,6 +479,7 @@ LABELS = {
     "search.empty": "No results.",
     "search.label": "Search results",
     # ---- select
+    "select.create": "Create “{query}”",
     "select.label": "Select",
     "select.loading": "Loading...",
     "select.search": "Search options",

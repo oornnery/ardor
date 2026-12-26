@@ -6127,6 +6127,7 @@ UI.kind("block_editor", {
     crumbs.setAttribute("aria-label", UI.t("blocks.focused"));
     crumbs.hidden = true;
     const tail = UI.h("div", "ui-blocks-tail");
+    tail.hidden = !!node.p.readonly;
     const live = UI.h("div", "ui-blocks-live");
     live.setAttribute("aria-live", "polite");
     const park = UI.h("div");
@@ -10933,6 +10934,18 @@ function renderTabButtons(el, node) {
   syncTabs(el, node);
 }
 
+/** Scrolls the list alone (`scrollIntoView` would move the page too) until the tab is whole in it. */
+function tabsReveal(el) {
+  requestAnimationFrame(() => {
+    const list = el._tablist;
+    const btn = list.querySelector('[aria-selected="true"]'); // now: a patch may have drawn the buttons again
+    if (!btn) return;
+    const [box, tab] = [list.getBoundingClientRect(), btn.getBoundingClientRect()];
+    if (tab.left < box.left) list.scrollLeft -= box.left - tab.left;
+    else if (tab.right > box.right) list.scrollLeft += tab.right - box.right;
+  });
+}
+
 function syncTabs(el, node) {
   const value = String(node.p.value ?? "");
   if (el._value !== undefined && el._value !== value) UI.replay(el._panel); // tab switch: the content fades in
@@ -10945,6 +10958,11 @@ function syncTabs(el, node) {
     btn.tabIndex = selected ? 0 : -1;
     if (selected) active = btn;
   });
+  // a new badge leaves the scroll where the person put it; a value may come before the tab it names
+  if (active && el._revealed !== value) {
+    el._revealed = value;
+    tabsReveal(el);
+  }
   const first = buttons.find((b) => !b.disabled);
   if (!active && first) {
     first.tabIndex = 0;
@@ -21709,7 +21727,7 @@ function formComboboxController(wrap, input, popup, chips, p) {
   const refresh = () => {
     const q = st.query.trim();
     st.visible = q ? st.options.filter((opt) => opt.label.toLowerCase().includes(q.toLowerCase())) : st.options.slice();
-    if (creatable(q)) st.visible.push({ value: q, label: `Create "${q}"`, create: true });
+    if (creatable(q)) st.visible.push({ value: q, label: UI.t("select.create", { query: q }), create: true });
     st.active = st.visible.length ? formStep(st.visible, Math.min(st.active, st.visible.length) - 1, 1) : -1;
     paint();
   };
