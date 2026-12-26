@@ -10959,7 +10959,7 @@ function renderTabButtons(el, node) {
   syncTabs(el, node);
 }
 
-const TABS_RING = 3; // px around a tab for its focus ring, the side padding of the list in CSS
+const TABS_RING = 4; // px beside a tab: 3 for its focus ring and 1 because the scroll stops at whole pixels
 
 /** Scrolls the list alone (`scrollIntoView` would move the page too) until the tab is whole in it. */
 function tabsReveal(el) {
