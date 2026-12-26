@@ -2,6 +2,28 @@
 
 Versions are tagged in git. Up to 0.0.4 the package was called `leve` (a provisional name).
 
+## Unreleased
+
+Changed:
+
+- A control with `on_change=` goes back to the value of the app when the handler, `async def` included, ends without
+  storing the change: `Select`, `Combobox`, `DatePicker`, `Calendar`, `RadioGroup`, `Toggle`, `ToggleGroup`, `Switch`,
+  `Checkbox`, `Slider`, `Tags`, `ColorPicker` and `Rating`. `Input`, `TextArea`, `InputGroup` and `Number` do so when the
+  person leaves the field; an empty text in the state does not erase what was typed. Before, the page kept showing the
+  choice that the app had refused. The controls inside `Properties`, `TagList` and `DataView` do the same. While a
+  `confirm()` waits for the answer, the control shows the old value.
+- A handler whose value parameter has a default (`def pick(self, value="none")`), or that asks for more values than the
+  event has, raises a `TypeError` with the names of the handler and of the parameter when it is given to `on_change=`,
+  or to `on_click=` with `value=`. Before, the default was used and the value was lost with no error.
+
+Fixed:
+
+- `Input(type="search", clearable=True)` shows one × and not two.
+- `Tabs(variant="line")` with more tabs than fit scrolls inside its width in a window of any size, with the active tab in
+  view. Before, it went past the side of the window.
+- `Combobox(allow_create=True)`: the entry that creates follows the language of the app, with the key `select.create`.
+- `BlockEditor(readonly=True)` has no empty space for a new line at the end.
+
 ## 0.0.56 (2026-12-24)
 
 Fixed:

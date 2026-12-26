@@ -2,6 +2,20 @@
 
 One entry per work session, newest first. What changed for users of the library is in [`CHANGELOG.md`](../CHANGELOG.md).
 
+## 2026-12-26
+
+- Bug: a `Select` or a `DatePicker` kept showing a choice that the app had refused (issue 78): nothing changed in the
+  state, so the diff had nothing to send → a control that changes by itself needs an answer to each event → the answer
+  that `Slider` had for a clamp now covers all of them, after an `async def` too → `tests/test_echo.py` and `refused` in
+  `tests/native_controls.py`.
+- Did: a field that sends at each key gets that answer when the person leaves it. Why: at once, "80" could not be erased
+  to type "443".
+- Bug: a handler with a default in its value parameter lost the value with no error (issue 79) → check the signature
+  when the handler is bound → `tests/test_handler_values.py`.
+- Bug: the underline of line tabs hangs under the list, so the list could not scroll and went past the window (issue 81)
+  → what hangs out needs padding inside the box that scrolls → `pieces` in `tests/native_controls.py`, which also covers
+  the second × of a search (issue 80) and the empty line of a read-only document (issue 85).
+
 ## 2026-12-23
 
 - Did: released 0.0.51 (layouts for a phone, Templates, apps on Android).

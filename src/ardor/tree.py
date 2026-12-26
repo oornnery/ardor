@@ -12,7 +12,9 @@ from collections.abc import Callable, Iterable, Iterator
 from contextlib import suppress
 from contextvars import ContextVar
 from dataclasses import dataclass
+from functools import cache
 from itertools import count
+from types import FunctionType
 from typing import Any, ClassVar, Literal, Self
 
 from .state import Field, FieldRef, State, find_path, read_path, write_path
@@ -31,6 +33,39 @@ class Callback:
     value: Any = UNSET
     clean: Callable[[Any], Any] | None = None  # validates the page data before the user's handler sees it
     echo: Echo = False  # the page is told what ended up stored, even when the state did not change
+
+
+_CARRY = frozenset({"change", "input"})  # events that always bring one value
+
+
+def _after_state(fn: FunctionType, *, wrapped: bool) -> list[inspect.Parameter]:
+    """The parameters that take the values of the event; none to judge when there is an `*args`."""
+    params = list(inspect.signature(fn, follow_wrapped=wrapped).parameters.values())
+    if any(p.kind is p.VAR_POSITIONAL for p in params):
+        return []
+    return [p for p in params if p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD)][1:]
+
+
+@cache
+def _check_takes(fn: FunctionType, given: int, most: int, where: str) -> None:
+    """`TypeError` when `fn` would lose one of the `given` values, or asks for more than the `most` there can be."""
+    needed = [p.name for p in _after_state(fn, wrapped=False) if p.default is p.empty]
+    if len(needed) > most:
+        raise TypeError(f"{where} passes {most} value(s): {fn.__qualname__} also asks for {needed[most]!r}")
+    after = _after_state(fn, wrapped=True)  # the session counts the parameters under a decorator with `wraps`
+    filled = sum(p.default is p.empty for p in after)
+    if filled < min(given, len(after)):
+        name = after[filled].name
+        raise TypeError(
+            f"{where}: {fn.__qualname__} would never get the value, because {name!r} has a default; "
+            f"write {name!r} without one"
+        )
+
+
+def _named(fn: Any) -> bool:
+    """A function of a module or a method: `lambda s, i=i: ...` and a `def` inside a view bind values by default."""
+    path = fn.__qualname__.split(".") if inspect.isfunction(fn) else ["<lambda>"]
+    return path[-1] != "<lambda>" and path[-2:-1] != ["<locals>"]
 
 
 class Args(tuple[Any, ...]):
@@ -62,13 +97,19 @@ class Node:
         *,
         clean: Callable[[Any], Any] | None = None,
         echo: Echo = False,
+        carries: bool = False,
     ) -> Self:
         """Bind an event to a handler. `fn=None` binds nothing (makes passing optional arguments easy).
         `clean` validates the data coming from the page; the handler receives what it returns.
         `echo`: when the handler ends, the page shows the node's value again if it differs from what the page sent
         (a clamp, or a state that kept the old value, still reaches the field). `"leave"`: only once the person leaves
-        the field, for one that sends at each key; an empty text is then not sent back."""
+        the field, for one that sends at each key; an empty text is then not sent back.
+        `carries`: the event always brings one value (`change` and `input` do by their name)."""
         if fn is not None:
+            has_value, carries = value is not UNSET, carries or name in _CARRY
+            if (has_value or carries or name == "click") and _named(plain := getattr(fn, "__func__", fn)):
+                given = has_value + carries
+                _check_takes(plain, given, 1 + has_value, f"{type(self).__name__} on_{name}")
             self.events[name] = Callback(fn, value, clean, echo)
         return self
 

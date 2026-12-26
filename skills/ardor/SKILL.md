@@ -52,10 +52,12 @@ if __name__ == "__main__":
   `focus()` or a test refers to.
 - **Handlers**: a method of the class (`on_click=Todo.add`), with `value=item`
   for a list item, or the item's own method (`on_change=task.toggle`). Never a
-  lambda that closes over the state. `async def` works; heavy work goes to
-  `background(fn, *args, on_done=...)`.
+  lambda that closes over the state. The value of the event comes in a parameter
+  without a default (`def pick(self, value)`). `async def` works; heavy work goes
+  to `background(fn, *args, on_done=...)`.
 - **Bound controls**: `Switch(Todo.dark)` (class field), `Input(s.entry)`
-  (`Field`), or a plain value plus `on_change=`.
+  (`Field`), or a plain value plus `on_change=`. A handler that stores nothing
+  refuses the change: the control goes back to the value of the app.
 - **Effects**, only inside a handler: `toast`, `confirm`, `prompt`, `alert`,
   `background`, `every`, `copy`, `focus`, `scroll_to`, `navigate`, `open_file`,
   `save_file`, `pick_folder`, `open_url`, `export_page`, `set_keys`, `block_goto`, `set_theme`, `open_window`,

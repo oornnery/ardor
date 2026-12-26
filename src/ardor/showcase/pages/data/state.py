@@ -226,10 +226,10 @@ class DatabaseState(State):
     def open_plan(self, key: int) -> None:
         self.plan_opened = key
 
-    def add_plan(self, values: dict | None = None) -> None:
+    def add_plan(self, values: dict) -> None:
         """A new plan row: the table's New button, or the form view's Submit with its typed values."""
         row = {"title": "New step", "status": "To do", "start": None, "end": None, "tags": (), "done": False}
-        self.plan = (*self.plan, {**row, **(values or {}), "id": max(r["id"] for r in self.plan) + 1})
+        self.plan = (*self.plan, {**row, **values, "id": max(r["id"] for r in self.plan) + 1})
 
     def set_plan_spec(self, spec: ViewSpec) -> None:
         self.plan_views = tuple(spec if v.kind == spec.kind else v for v in self.plan_views)

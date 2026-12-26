@@ -58,8 +58,11 @@ on Windows, WKWebView on macOS and Qt WebEngine on Linux, where Qt is installed 
 - **Handlers**: `on_click=Dash.save` (a method of the class). For list items, `on_click=Dash.remove, value=item`
   or the item's own method, `on_change=item.toggle`. An `async def` handler writes the state at each `await`; with
   `cancellable(key)` on its first line, `cancel(key)` stops it.
+  The handler gets the value of the event in a parameter without a default: `def pick(self, value)`. One with a default
+  (`value="none"`) would never be filled, so `on_change=` raises a `TypeError` that names it.
 - **Controls with a value**: `Switch(Dash.dark)` binds to a class field, `Input(s.name)` to a `Field`, or
-  `Slider(50, on_change=Dash.set_volume)`.
+  `Slider(50, on_change=Dash.set_volume)`. A handler that stores nothing refuses the change: the control goes back to
+  the value of the app (a text or number field when the person leaves it).
 - **Effects** (inside handlers): `toast`, `confirm`, `prompt`, `choose`, `alert`, `background`, `cancel`, `every`, `stop_every`,
   `set_theme`, `copy`, `focus`, `scroll_to`, `open_file`, `save_file`, `pick_folder`, `set_title`, `window`, `open_window`, `close_window`, `window_open`,
   `quit_app`, `send`, `chat_append`, `chat_append_end`, `terminal_write`, `terminal_clear`, `terminal_focus`, `code_goto`,

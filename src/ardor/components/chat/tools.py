@@ -37,7 +37,7 @@ def tools_menu(tools: Iterable[ChatToolOption], on_tools: Callable[..., Any]) ->
     on = sum(o.checked for o in options)
     menu = DropdownMenu(
         f"{t('chat.tools')} · {on}" if on else t("chat.tools"),
-        items=[MenuCheck(o.label, o.checked, on_change=on_tools, icon=o.icon) for o in options],
+        items=[MenuCheck(o.label, o.checked, icon=o.icon) for o in options],
         trigger_icon="wrench",
         variant="ghost",
         size="sm",

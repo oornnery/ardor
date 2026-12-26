@@ -7,7 +7,7 @@ from dataclasses import dataclass, replace
 from typing import Any, NamedTuple
 
 from ..icons import icon_svg
-from ..tree import Node, bind
+from ..tree import UNSET, Node, bind
 from .content import Tone
 from .overlay import _placement
 
@@ -214,4 +214,4 @@ class Tour(Node):
         data = [{"target": s.target, "title": s.title, "text": s.text, "side": s.side} for s in items]
         super().__init__(steps=data, step=current, **props)
         self.on("step", on_step or setter, clean=lambda data: _index_of(data, len(items), "step"))
-        self.on("close", on_close or setter, None)  # closes: writes `None`, whatever comes from the page
+        self.on("close", on_close or setter, UNSET if on_close else None)  # the setter writes `None`: closed
