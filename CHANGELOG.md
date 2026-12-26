@@ -2,6 +2,14 @@
 
 Versions are tagged in git. Up to 0.0.4 the package was called `leve` (a provisional name).
 
+## Unreleased
+
+Fixed:
+
+- The focus ring of a tab in `Tabs(variant="line")` is whole. It was cut at the top and at the outer sides.
+- The active tab of `Tabs` shows the focus ring, in both variants. In the line variant and in the dark theme it showed
+  nothing.
+
 ## 0.0.60 (2026-12-26)
 
 Added:

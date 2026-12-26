@@ -461,6 +461,7 @@ def pieces_view(s: Refusing):
         key="tabs",
     )
     yield Tabs(value="t0", variant="line", tabs=[("t0", "One"), ("t1", "Two")], on_change=no_op, key="few")
+    yield Tabs(value="t0", tabs=[("t0", "One"), ("t1", "Two")], on_change=no_op, key="pill")
     yield Button("New", on_click=Refusing.open_doc, key="new")
     yield Input("text", type="search", clearable=True, on_change=no_op, key="search")
     yield BlockEditor((Block("a", "paragraph", "one"),), readonly=True, key="read")
@@ -497,6 +498,37 @@ def pieces(page: Page) -> dict[str, Any]:
     assert got["tab"] <= got["right"] + 1, got
     assert got["line"], got
     assert got["up"] == 0, got
+    for key, at in (("few", 0), ("few", 1), ("tabs", -1)):  # the focus ring, 3px around the tab, fits in the list
+        room = page.js(f"""(() => {{
+          const list = document.querySelector('[data-key={key}] .ui-tablist');
+          const tab = [...list.querySelectorAll('[role=tab]')].at({at});
+          tab.focus();
+          const [box, own] = [list.getBoundingClientRect(), tab.getBoundingClientRect()];
+          const root = list.parentElement.getBoundingClientRect();
+          return {{ring: [own.top - box.top, own.left - box.left, box.right - own.right, box.bottom - own.bottom],
+                  place: [own.top - root.top, root.right - box.right]}};
+        }})()""")
+        assert min(room["ring"]) >= 3, (key, at, room)
+        assert room["place"][0] == 0, (key, at, room)  # the tabs stay at the top of their place
+        assert room["place"][1] >= 0, (key, at, room)  # and the list ends inside it
+    was_dark = page.js("document.documentElement.classList.contains('dark')")
+    for dark in ("false", "true"):  # the active tab, where the focus enters the list, shows the same ring as the others
+        page.js(f"document.documentElement.classList.toggle('dark', {dark}); true")
+        for key in ("few", "pill"):
+            looks = [
+                f"""(() => {{
+              const tab = document.querySelectorAll('[data-key={key}] [role=tab]')[{at}];
+              if (document.activeElement !== tab) tab.focus();
+              tab.getAnimations().forEach((a) => a.finish());
+              const look = getComputedStyle(tab);
+              return [look.boxShadow, look.borderTopColor];
+            }})()"""
+                for at in (1, 0)
+            ]
+            other, active = page.js(looks[0]), page.js(looks[1])
+            assert "3px" in other[0], (key, dark, other)
+            assert active == other, (key, dark, active, other)
+    page.js(f"document.documentElement.classList.toggle('dark', {json.dumps(was_dark)}); true")
     assert got["native"], got
     assert got["read"] == 0, got
     assert got["write"] > 0, got
