@@ -230,5 +230,9 @@ def test_a_connector_the_page_draws_is_no_edit_and_a_shape_the_app_renames_comes
     run("board-app-values")
 
 
+def test_a_board_tells_the_app_its_selection_its_view_and_an_open_edit():
+    run("board-tells")
+
+
 def test_a_shape_whose_send_fails_goes_with_the_next_change():
     run("board-send-fails")

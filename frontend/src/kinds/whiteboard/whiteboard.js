@@ -81,6 +81,7 @@ function wbSelBox(el) {
   }
   const m = el._marquee;
   if (m) el._ui.append(UI.wb.el("rect", { class: "ui-wb-marquee", x: m.x, y: m.y, width: m.w, height: m.h }));
+  UI.wb.tell(el);
 }
 
 function wbView(el) {
@@ -263,7 +264,6 @@ UI.kind("whiteboard", {
       _p: p,
       _shapes: wbShapes(p.shapes),
       _sel: new Set(),
-      _view: { x: 0, y: 0, z: 1 },
       _undo: [],
       _redo: [],
       _color: "default",
@@ -276,6 +276,7 @@ UI.kind("whiteboard", {
       _snap: "", // id of the shape a connector end is about to attach to
     });
     UI.wb.start(el);
+    UI.wb.tellStart(el);
     const ta = UI.h("textarea", "ui-wb-ta");
     ta.hidden = true;
     ta.maxLength = WB_MAX_TEXT;
@@ -296,6 +297,10 @@ UI.kind("whiteboard", {
   removed(el) {
     UI.wb.editEnd(el);
     UI.wb.sync(el); // the last change goes out before the node
+    UI.wb.tellStop(el);
+  },
+  receive(el, name, data) {
+    if (name === "goto") UI.wb.goto(el, data);
   },
   update(el, prop, value, node) {
     el._p = node.p;
@@ -312,7 +317,7 @@ UI.kind("whiteboard", {
     if (prop === "tool") wbSetTool(el, value || "select");
     else if (prop === "readonly") el.classList.toggle("ui-wb-readonly", !!value);
     else if (prop === "label") el._svg.setAttribute("aria-label", value ?? "");
-    else if (prop !== "grid" && prop !== "icons" && prop !== "limits") return false;
+    else if (prop !== "grid" && prop !== "icons" && prop !== "limits" && prop !== "view") return false;
     wbView(el);
     return true;
   },

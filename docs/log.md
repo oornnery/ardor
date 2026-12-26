@@ -4,6 +4,10 @@ One entry per work session, newest first. What changed for users of the library 
 
 ## 2026-12-26
 
+- Did: `Whiteboard` tells its selection, view and open edits (issues 69 and 75), charts take `format=` (issue 84), and
+  one week start rules the filters, charts, timeline and calendar of a `DataView` (issue 83). Why: an app had to guess
+  each of these from outside.
+- Did: a missing `gdbus` is one warning in the log (issue 72). Why: the notification fell back with no reason given.
 - Bug: `Graph` ran away around a node with about 110 edges (issue 87): each edge added its full pull, so one step moved
   the node further than the damping takes back, until the loop over the grid could not count up → a simulation needs a
   maximum step → `graph-hubs` in `tests/native_controls.py`.

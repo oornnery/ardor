@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from ardor import Button, Card, Column, LineChart, Row, Text, Whiteboard
+from ardor import BoardView, Button, Card, Column, LineChart, Row, Text, Whiteboard
 
 from ...components import demo, page
 from ...registry import docs
@@ -48,6 +48,27 @@ def board_content(s):
         key="wb-content",
     )
     yield Text(s.whiteboard.opened, muted=True, size="sm")
+
+
+def board_events(s):
+    board = s.whiteboard
+    yield Whiteboard(
+        WhiteboardState.mapped,
+        on_select=WhiteboardState.select,
+        on_view=WhiteboardState.look,
+        on_edit=WhiteboardState.edit,
+        view=BoardView(-40, -40, 0.8),
+        height="22rem",
+        label="Board that tells the app",
+        key="wb-events",
+    )
+    with Row(gap=2, wrap=True):
+        for shape in board.mapped[:4]:
+            name = shape.text or shape.type
+            yield Button(name, variant="outline", size="sm", on_click=WhiteboardState.go, value=shape.id, key=shape.id)
+    state = "Editing" if board.editing else "Idle"
+    chosen = ", ".join(board.chosen) or "nothing"
+    yield Text(f"{state}. Selected: {chosen}. Zoom {board.zoom:.0%}.", muted=True, size="sm")
 
 
 def board_versions(s):
@@ -115,6 +136,14 @@ def whiteboard(s):
             width=BOARD,
         ),
         demo(
+            board_events,
+            "Events",
+            "`on_select` gets the ids of the selected shapes, `on_view` the `BoardView` when a pan or a zoom ends and "
+            "`on_edit` tells when an edit opens and ends. The buttons call `whiteboard_goto`, which selects a shape "
+            "and centers the board on it.",
+            width=BOARD,
+        ),
+        demo(
             board_versions,
             "Versions",
             "The shapes are plain state, so history is yours: save the tuple to a list and restore one from it.",
@@ -143,6 +172,12 @@ def whiteboard(s):
             "on_change": "Handler `(state, shapes)` with the whole validated list, on pointer release (the page sends "
             "only what changed).",
             "on_open": "Handler `(state, shape)` for a double-clicked `file` card.",
+            "on_select": "Handler `(state, ids)` with the selected ids in board order, when a click or a drag ends.",
+            "on_view": "Handler `(state, view)` with a `BoardView(x, y, zoom)`, when a pan or a zoom ends.",
+            "on_edit": "Handler `(state, editing)`: `True` when a text opens or the pointer goes down on the board, "
+            "`False` when it ends. A pan is no edit.",
+            "view": "The `BoardView` the board starts with: the point at the top left corner and the zoom.",
+            "whiteboard_goto": "`whiteboard_goto(key, shape_id)`, in a handler, selects a shape and centers on it.",
             "tool": "Initial tool: select, hand, rect, ellipse, diamond, line, arrow, pen, text, note, frame, "
             "markdown, eraser.",
             "readonly": "`True` allows only pan and zoom.",
@@ -154,6 +189,8 @@ def whiteboard(s):
         },
         also=(
             "Shape",
+            "BoardView",
+            "whiteboard_goto",
             "snap_connectors",
             "shapes_to_svg",
             "export_png",

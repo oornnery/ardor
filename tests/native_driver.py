@@ -28,8 +28,10 @@ from native_board import (
     board_keeps_what_the_app_sets,
     board_merge_agrees,
     board_send_fails,
+    board_tells,
     linked_app,
     raced_app,
+    told_app,
 )
 from native_close import ask_app, close_app, close_asks, close_hides, close_quit
 from native_code_editor import code_editor, code_editor_app, code_toml, code_toml_app
@@ -244,6 +246,7 @@ LOCAL_APPS: dict[str, Callable[[], App[Any]]] = {
     "board": board_app,
     "raced-board": raced_app,
     "linked-board": linked_app,
+    "told-board": told_app,
     "grow": grow_app,
 }
 
@@ -724,6 +727,7 @@ SCENARIOS: dict[str, tuple[str, Callable[[Page], dict[str, Any]]]] = {
     "board-keys": ("board", board_keys),
     "board-app-changes": ("raced-board", board_app_changes_while_editing),
     "board-app-values": ("linked-board", board_keeps_what_the_app_sets),
+    "board-tells": ("told-board", board_tells),
     "board-send-fails": ("raced-board", board_send_fails),
     "board-merge-agrees": ("raced-board", board_merge_agrees),
     "text-area-grows": ("grow", text_area_grows),
