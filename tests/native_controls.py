@@ -30,6 +30,8 @@ from ardor import (
     DatePicker,
     DropdownMenu,
     Field,
+    Graph,
+    GraphNode,
     GridColumn,
     Input,
     Item,
@@ -508,9 +510,50 @@ def pieces(page: Page) -> dict[str, Any]:
     return {}
 
 
+def _hubs(hubs: int, leaves: int) -> list[tuple[int, int]]:
+    """`hubs` nodes, each linked to all of the `leaves`, which come after them."""
+    return [(hub, hubs + leaf) for hub in range(hubs) for leaf in range(leaves)]
+
+
+# name: number of nodes and edges
+LAYOUTS = {
+    "hub": (151, _hubs(1, 150)),
+    "two hubs": (152, _hubs(2, 150)),
+    "dense": (100, _hubs(50, 50)),
+    "chain": (500, [(n, n + 1) for n in range(499)]),
+}
+
+
+def hubs_view(s: Rail):
+    nodes = [GraphNode(str(n), f"Page {n}") for n in range(152)]
+    yield Graph(nodes, [(str(a), str(b)) for a, b in _hubs(2, 150)], key="graph")
+
+
+def graph_hubs(page: Page) -> dict[str, Any]:
+    """The layout settles near the center when a node has many edges, and the window keeps drawing."""
+    far = {}
+    for name, (nodes, edges) in LAYOUTS.items():
+        far[name] = page.js(f"""(() => {{
+          const sim = UI.graph.create({nodes}, {json.dumps(edges)});
+          let far = 0;
+          for (let hot = true; hot && far < 1000;) {{
+            hot = UI.graph.step(sim);
+            far = Math.max(far, ...sim.x.map(Math.abs), ...sim.y.map(Math.abs));
+          }}
+          return far;
+        }})()""")
+    assert all(px is not None and px < 1000 for px in far.values()), far
+    page.until(  # the heat, not a flag of the frames: with reduced motion it settles before the first one
+        "[...document.querySelectorAll('.ui-graph, .ui-graph *')].some((e) => e._sim?.alpha <= UI.graph.min)",
+        timeout=20,
+    )
+    return {"far": far}
+
+
 APPS: dict[str, Callable[[], App[Any]]] = {
     "refusing": lambda: App(Refusing(), refusing_view),
     "pieces": lambda: App(Refusing(), pieces_view),
+    "hubs": lambda: App(Rail(), hubs_view),
     "event-calendar": lambda: _showcase("event-calendar"),
     "rail": lambda: App(Rail(), rail_view),
     "queue": lambda: App(Queue(), queue_view),
@@ -530,6 +573,7 @@ SCENARIOS: dict[str, tuple[str, Callable[[Page], dict[str, Any]]]] = {
     "number-clamp": ("level", number_clamp),
     "refused": ("refusing", refused),
     "pieces": ("pieces", pieces),
+    "graph-hubs": ("hubs", graph_hubs),
     "key-capture": ("caps", key_capture),
     "grid-text-color": ("cells", grid_text_color),
     "item-flush": ("flush", item_flush),

@@ -78,3 +78,7 @@ def test_a_control_goes_back_to_the_value_of_an_app_that_refuses_the_change():
 
 def test_line_tabs_scroll_a_search_has_one_clear_button_and_a_read_only_document_has_no_empty_line():
     run("pieces")
+
+
+def test_a_graph_settles_around_a_node_with_many_edges():
+    run("graph-hubs")
