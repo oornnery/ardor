@@ -2,14 +2,13 @@
 
 Versions are tagged in git. Up to 0.0.4 the package was called `leve` (a provisional name).
 
-## Unreleased
+## 0.0.58 (2026-12-26)
 
 Fixed:
 
 - `Graph` settles around a node with many edges. Before, from about 110 edges on one node (fewer when both ends have
   many), the positions grew without end and the window could freeze. A large graph also stays together, with no node thrown
-  far from the others. A graph that already
-  settled with no such jump looks the same.
+  far from the others. A graph that already settled with no such jump looks the same.
 
 ## 0.0.57 (2026-12-26)
 
