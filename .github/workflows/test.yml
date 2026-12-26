@@ -41,8 +41,19 @@ jobs:
       - run: uv sync --locked
       - run: xvfb-run -a uv run task native -q
 
-  # WebView2: reports, does not block.
+  # WebView2: reports, does not block. In parts, as one run of everything comes close to its 15 minutes.
   native-windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: window
+            tests: tests/test_native.py
+          - part: blocks
+            tests: tests/blocks
+          - part: rest  # by exclusion, so a new test file is never left out
+            tests: --ignore=tests/test_native.py --ignore=tests/blocks
+    name: native-windows (${{ matrix.part }})
     runs-on: windows-latest
     continue-on-error: true
     timeout-minutes: 30
@@ -54,13 +65,14 @@ jobs:
         run: uv run python examples/counter.py --smoke 5
         timeout-minutes: 3
       - name: Native suite
-        run: uv run task native -q
+        run: uv run task native -q ${{ matrix.tests }}
         timeout-minutes: 15
       - name: Screenshot without showing the window
+        if: matrix.part == 'rest'
         run: uv run python examples/dashboard.py --screenshot shot-windows.png --size 1100x720
         timeout-minutes: 3
       - uses: actions/upload-artifact@v7
-        if: always()
+        if: always() && matrix.part == 'rest'
         with:
           name: shot-windows
           path: shot-windows.png
