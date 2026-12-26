@@ -4,6 +4,9 @@ One entry per work session, newest first. What changed for users of the library 
 
 ## 2026-12-26
 
+- Bug: `Graph` ran away around a node with about 110 edges (issue 87): each edge added its full pull, so one step moved
+  the node further than the damping takes back, until the loop over the grid could not count up → a simulation needs a
+  maximum step → `graph-hubs` in `tests/native_controls.py`.
 - Bug: a `Select` or a `DatePicker` kept showing a choice that the app had refused (issue 78): nothing changed in the
   state, so the diff had nothing to send → a control that changes by itself needs an answer to each event → the answer
   that `Slider` had for a clamp now covers all of them, after an `async def` too → `tests/test_echo.py` and `refused` in

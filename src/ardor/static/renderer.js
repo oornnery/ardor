@@ -14788,6 +14788,7 @@ const GRAPH_CUTOFF = 110; // world px: beyond this two nodes do not repel (and t
 const GRAPH_REPULSION = 1400; // repulsion force at 1px distance (falls with the square)
 const GRAPH_LINK_LEN = 90; // resting px of an edge spring
 const GRAPH_LINK_K = 0.08; // spring stiffness
+const GRAPH_MAX_STEP = 100; // px a node moves in one step, at most: the pull of many edges adds up and overshoots
 const GRAPH_CENTER_K = 0.015; // pull toward the center
 const GRAPH_DAMPING = 0.78; // fraction of velocity left each step
 const GRAPH_ALPHA_DECAY = 0.985; // the "heat" falls like this each step
@@ -14874,8 +14875,9 @@ function graphStep(sim) {
       vy[i] = 0;
       continue;
     }
-    vx[i] *= GRAPH_DAMPING;
-    vy[i] *= GRAPH_DAMPING;
+    const slow = Math.min(GRAPH_DAMPING, GRAPH_MAX_STEP / (Math.hypot(vx[i], vy[i]) || 1));
+    vx[i] *= slow;
+    vy[i] *= slow;
     x[i] += vx[i];
     y[i] += vy[i];
   }
