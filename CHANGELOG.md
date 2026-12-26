@@ -2,6 +2,24 @@
 
 Versions are tagged in git. Up to 0.0.4 the package was called `leve` (a provisional name).
 
+## 0.0.61 (2026-12-26)
+
+Added:
+
+- `markdown_escape(text)`: a text the app did not write (a name someone typed, a Windows path) is drawn as it is in
+  `Markdown` and in the titles and descriptions that take inline marks.
+
+Changed:
+
+- `Item` draws `icon=` and `media=` before its children. The children came first.
+
+Fixed:
+
+- The focus ring of a tab in `Tabs(variant="line")` is whole. It was cut at the top and at the outer sides.
+- The active tab of `Tabs` shows the focus ring, in both variants. In the line variant and in the dark theme it showed
+  nothing.
+- The list of a `DataView` draws the values of a row as they are, and not as Markdown.
+
 ## 0.0.60 (2026-12-26)
 
 Added:

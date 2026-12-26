@@ -104,3 +104,16 @@ def test_resizable_default_sizes_and_validation():
 def test_button_group_rejects_bad_orientation(bad):
     with pytest.raises(ValueError, match="orientation"):
         ButtonGroup(orientation=bad)
+
+
+def kinds(item: Item) -> list[str]:
+    return [child.kind for child in item.children]
+
+
+def test_item_draws_the_icon_before_its_children():
+    assert kinds(Item(Text("C:\\docs"), icon="folder", actions=[Button("Open")])) == [
+        "item-media",
+        "text",
+        "item-actions",
+    ]
+    assert kinds(Item(Text("a"), media=Text("m"), title="t")) == ["item-media", "text", "item-content"]

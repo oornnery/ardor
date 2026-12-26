@@ -10959,6 +10959,8 @@ function renderTabButtons(el, node) {
   syncTabs(el, node);
 }
 
+const TABS_RING = 4; // px beside a tab: 3 for its focus ring and 1 because the scroll stops at whole pixels
+
 /** Scrolls the list alone (`scrollIntoView` would move the page too) until the tab is whole in it. */
 function tabsReveal(el) {
   requestAnimationFrame(() => {
@@ -10966,8 +10968,9 @@ function tabsReveal(el) {
     const btn = list.querySelector('[aria-selected="true"]'); // now: a patch may have drawn the buttons again
     if (!btn) return;
     const [box, tab] = [list.getBoundingClientRect(), btn.getBoundingClientRect()];
-    if (tab.left < box.left) list.scrollLeft -= box.left - tab.left;
-    else if (tab.right > box.right) list.scrollLeft += tab.right - box.right;
+    const [left, right] = [box.left + TABS_RING, box.right - TABS_RING];
+    if (tab.left < left) list.scrollLeft -= left - tab.left;
+    else if (tab.right > right) list.scrollLeft += tab.right - right;
   });
 }
 

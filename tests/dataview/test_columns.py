@@ -132,6 +132,13 @@ def test_hidden_fields_leave_the_cards_of_the_board_the_list_and_the_gallery():
     assert "2026-05-06" in card["description"]
 
 
+def test_the_list_draws_the_values_of_a_row_as_they_are():
+    rows = ({"id": 1, "title": "C:\\new\\*a*"}, {"id": 2, "title": "**b** [c](https://x.com)"})
+    t = Tester(App(Db(), lambda s: [DataView(rows, FIELDS[:1], views=(ViewSpec("list"),), key="dv")]))
+    drawn = [n.props["text_html"] for n in reversed(list(iter_nodes(t.tree))) if n.kind == "item-title"]
+    assert drawn == ["C:\\new\\*a*", "**b** [c](https://x.com)"]
+
+
 def test_the_gallery_uses_its_own_hidden_list():
     t = make()
     t.send("dv-views", "change", "gallery")

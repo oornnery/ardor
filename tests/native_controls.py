@@ -382,9 +382,10 @@ class Refusing(State):
 
     calls: int = 0
     docs: int = 12
+    tab: str = ""
 
     def open_doc(self) -> None:
-        self.docs += 12
+        self.docs, self.tab = self.docs + 12, ""
 
     def refuse(self, value: Any) -> None:
         self.calls += 1
@@ -454,13 +455,14 @@ def refused(page: Page) -> dict[str, Any]:
 def pieces_view(s: Refusing):
     many = [(f"t{i}", f"A longer tab {i}") for i in range(s.docs)]
     yield Tabs(
-        value=f"t{s.docs - 1}",
+        value=s.tab or f"t{s.docs - 1}",
         variant="line",
         tabs=many,
-        on_change=no_op,
+        on_change=lambda s, tab: setattr(s, "tab", tab),
         key="tabs",
     )
     yield Tabs(value="t0", variant="line", tabs=[("t0", "One"), ("t1", "Two")], on_change=no_op, key="few")
+    yield Tabs(value="t0", tabs=[("t0", "One"), ("t1", "Two")], on_change=no_op, key="pill")
     yield Button("New", on_click=Refusing.open_doc, key="new")
     yield Input("text", type="search", clearable=True, on_change=no_op, key="search")
     yield BlockEditor((Block("a", "paragraph", "one"),), readonly=True, key="read")
@@ -497,6 +499,49 @@ def pieces(page: Page) -> dict[str, Any]:
     assert got["tab"] <= got["right"] + 1, got
     assert got["line"], got
     assert got["up"] == 0, got
+    spots = [("few", 0, 0), ("few", 1, 0), *(("tabs", -1, step / 10) for step in range(10))]
+    for key, at, extra in spots:  # the focus ring, 3px around the tab, fits in the list whatever the width of the tabs
+        room = page.js(f"""(() => {{
+          const list = document.querySelector('[data-key={key}] .ui-tablist');
+          const tab = [...list.querySelectorAll('[role=tab]')].at({at});
+          document.activeElement.blur();
+          tab.style.paddingRight = `calc(0.5rem + {extra}px)`;
+          list.scrollLeft = 0;
+          tab.focus();
+          const [box, own] = [list.getBoundingClientRect(), tab.getBoundingClientRect()];
+          const root = list.parentElement.getBoundingClientRect();
+          return {{ring: [own.top - box.top, own.left - box.left, box.right - own.right, box.bottom - own.bottom],
+                  place: [own.top - root.top, root.right - box.right]}};
+        }})()""")
+        assert min(room["ring"]) >= 3, (key, at, extra, room)
+        assert room["place"][0] == 0, (key, at, room)  # the tabs stay at the top of their place
+        assert room["place"][1] >= 0, (key, at, room)  # and the list ends inside it
+    for at in range(8, 12):  # a tab in the middle, chosen while the list shows its start, comes in with its ring
+        tab = f"document.querySelectorAll('[data-key=tabs] [role=tab]')[{at}]"
+        page.js(f"{tab}.parentElement.scrollLeft = 0; {tab}.click(); true")
+        page.until(f"""(() => {{
+          const [box, own] = [{tab}.parentElement.getBoundingClientRect(), {tab}.getBoundingClientRect()];
+          const chosen = {tab}.getAttribute('aria-selected') === 'true';
+          return chosen && Math.min(own.left - box.left, box.right - own.right) >= 3;
+        }})()""")
+    was_dark = page.js("document.documentElement.classList.contains('dark')")
+    for dark in ("false", "true"):  # the active tab, where the focus enters the list, shows the same ring as the others
+        page.js(f"document.documentElement.classList.toggle('dark', {dark}); true")
+        for key in ("few", "pill"):
+            looks = [
+                f"""(() => {{
+              const tab = document.querySelectorAll('[data-key={key}] [role=tab]')[{at}];
+              if (document.activeElement !== tab) tab.focus();
+              tab.getAnimations().forEach((a) => a.finish());
+              const look = getComputedStyle(tab);
+              return [look.boxShadow, look.borderTopColor];
+            }})()"""
+                for at in (1, 0)
+            ]
+            other, active = page.js(looks[0]), page.js(looks[1])
+            assert "3px" in other[0], (key, dark, other)
+            assert active == other, (key, dark, active, other)
+    page.js(f"document.documentElement.classList.toggle('dark', {json.dumps(was_dark)}); true")
     assert got["native"], got
     assert got["read"] == 0, got
     assert got["write"] > 0, got

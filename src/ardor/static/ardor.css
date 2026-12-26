@@ -9183,6 +9183,11 @@
     border-color: var(--input);
     background: color-mix(in oklab, var(--input) 30%, transparent);
   }
+  /* the look of the active tab, above, would hide the focus ring */
+  :root .ui-tab[aria-selected="true"]:focus-visible {
+    border-color: var(--ring);
+    box-shadow: var(--ring-shadow);
+  }
   .ui-tab:disabled {
     opacity: 0.5;
     pointer-events: none;
@@ -9213,11 +9218,15 @@
     border-radius: 0;
     background: transparent;
   }
-  /* as wide as its place: more tabs than fit scroll, and the padding holds the underline, which overflow would cut */
+  /* as wide as its place: more tabs than fit scroll, and the padding holds the underline and the focus ring, which
+     overflow would cut; the margins take the padding back, so the tabs stay where they would be without it.
+     4px at the end for a ring of 3px: the scroll stops at whole pixels, and the tabs have widths with fractions */
   .ui-tabs.line:not(.vertical) > .ui-tablist {
     box-sizing: content-box;
-    margin-bottom: -5px;
-    padding-bottom: 5px;
+    max-width: calc(100% - 4px);
+    margin: -3px 0 -5px -3px;
+    padding: 3px 4px 5px 3px;
+    scroll-padding-inline: 4px;
     overflow: auto hidden;
     scrollbar-width: none;
   }
@@ -9231,6 +9240,11 @@
     background: transparent;
     color: var(--foreground);
     box-shadow: none;
+  }
+  /* the look of the active tab, above, would hide the focus ring */
+  :root .ui-tabs.line .ui-tab[aria-selected="true"]:focus-visible {
+    border-color: var(--ring);
+    box-shadow: var(--ring-shadow);
   }
   .ui-tabs.line .ui-tab::after {
     content: "";

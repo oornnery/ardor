@@ -164,7 +164,7 @@ from .components.layout import (
     Tabs,
     Toolbar,
 )
-from .components.markdown import markdown_outline
+from .components.markdown import markdown_escape, markdown_outline
 from .components.md_editor import MarkdownEditor
 from .components.note_header import NoteHeader
 from .components.notes.notes import Backlinks, Outline, backlinks, link_graph
@@ -588,6 +588,7 @@ __all__ = [
     "label_keys",
     "lazy",
     "link_graph",
+    "markdown_escape",
     "markdown_outline",
     "markdown_to_blocks",
     "media_url",

@@ -4,6 +4,14 @@ One entry per work session, newest first. What changed for users of the library 
 
 ## 2026-12-26
 
+- Bug: the list of a `DataView` read the values of a row as Markdown (issue 93) → data that goes into a title or a
+  description passes through `markdown_escape` → `tests/dataview/test_columns.py`.
+- Did: `markdown_escape`, instead of a `markdown=False` on each component (issue 93). Why: one function serves
+  every field that takes inline marks, and a text of the app can go around the part it did not write.
+- Bug: the focus ring of a line tab was cut (issue 92): a list that scrolls clips what is drawn outside its children →
+  a scrolling list needs padding for the ring → `pieces` in `tests/native_controls.py`.
+- Bug: the active tab had no focus ring in the line variant and in the dark theme (issue 92): the rule for its look has
+  a shadow and a border of its own and comes later → a state that sets those needs a rule for the focus too → `pieces`.
 - Bug: a code block ended at any three backticks (issue 90), in four places that each read or wrote fences → one rule,
   the one of CommonMark: same character, at least as long, alone → `tests/test_markdown_code.py`,
   `tests/blocks/test_blocks.py`, and `md-live` in `tests/native_driver.py`.
