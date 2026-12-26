@@ -87,9 +87,20 @@ TASK = f"""(() => {{
 }})()"""
 
 
+TYPE = """(() => {{
+  const box = {box};
+  const line = box.children[{line}];
+  box.focus();
+  getSelection().setBaseAndExtent(line, 0, line, 0);
+  document.execCommand('insertText', false, {text!r});
+  return [...box.children].map((el) => el.className.match(/md-(open|close|code)/)?.[1] ?? '').join(' ').trim();
+}})()"""
+
+
 def md_live(page: Any) -> dict[str, Any]:
     """ArrowDown meets every line, the hidden fence lines included; Select all takes the marker of the first line; the
-    toggle of a task is announced and the box tells about Ctrl+Enter."""
+    toggle of a task is announced and the box tells about Ctrl+Enter. A longer fence takes the lines after it, and an
+    escaped mark is text."""
     page.until(f"{BOX}?.children.length === {len(LINES)}")
     seen = page.js(WALK)
     walked = [n for i, n in enumerate(seen) if i == 0 or n != seen[i - 1]]
@@ -105,4 +116,15 @@ def md_live(page: Any) -> dict[str, Any]:
     status = "document.querySelector('[data-key=md] .ui-mdedit-status')"
     page.until(f"{status}.textContent === 'Task checked: task' && {status}.getAttribute('role') === 'status'")
     assert "Ctrl+Enter" in page.js(f"{BOX}.getAttribute('aria-description')")
+    grown = page.js(TYPE.format(box=BOX, line=LINES.index("```py"), text="`"))
+    assert grown == "open" + " code" * 6, f"three backticks should not end a block opened by four: {grown!r}"
+    ended = page.js(TYPE.format(box=BOX, line=LINES.index("```"), text="`"))
+    assert ended == "open code code close", f"four backticks should end it: {ended!r}"
+    page.js(
+        TYPE.format(
+            box=BOX, line=LINES.index("intro"), text=r"\*a\* \[b\](https://c.d) *e\*f* [g\]](https://h.i) *j\ * "
+        )
+    )
+    marks = page.js(f"[...{BOX}.children[2].querySelectorAll('.md-i, .md-a')].map((el) => el.textContent).join()")
+    assert marks == r"*e\*f*,[g\]](https://h.i)", f"an escaped mark should stay text: {marks!r}"
     return {}

@@ -296,6 +296,7 @@ class Code(Node):
 class Markdown(Node):
     """Markdown text: `#`–`####` headings, paragraphs, **bold**, *italic*, `code`, ```lang blocks,
     `-` and `1.` lists, links (http, https, mailto), `>` quote and `---`. Everything else is escaped text.
+    A backslash before ASCII punctuation makes it literal: escape text the app did not write with it.
     Each heading has a stable id (`markdown_outline(text)` lists them, for an `Outline`)."""
 
     kind = "markdown"

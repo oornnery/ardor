@@ -16,8 +16,9 @@ from collections.abc import Iterable, Mapping
 from dataclasses import replace
 from typing import Any, cast
 
+from ..markdown import FENCE, closes_fence
 from .inline import inline_from_markdown, inline_to_markdown
-from .model import COLUMN_COUNTS, LISTS, MAX_INDENT, Block, BlockType, children, clean_blocks
+from .model import COLUMN_COUNTS, LANGUAGE, LISTS, MAX_INDENT, Block, BlockType, children, clean_blocks
 
 COLUMNS_OPEN, COLUMN_NEXT, COLUMNS_CLOSE = "<!-- columns -->", "<!-- column -->", "<!-- /columns -->"
 _PREFIX = {"h1": "# ", "h2": "## ", "h3": "### ", "bullet": "- ", "todo": "- [ ] ", "quote": "> "}
@@ -35,6 +36,9 @@ _MD_LINE = [  # (regex, type): the first that matches wins
     (re.compile(r"^> \[!\w+\] ?(?P<t>.*)$"), "callout"),
     (re.compile(r"^> ?(?P<t>.*)$"), "quote"),
 ]
+
+
+_TICKS = re.compile(r"^[ \t]*(`{3,})", re.MULTILINE)
 
 
 def _table(rows: tuple[tuple[str, ...], ...], header: bool) -> str:
@@ -57,8 +61,9 @@ def _text(b: Block, runs: dict[int, int]) -> str:
             del runs[k]
         runs[b.indent] = runs.get(b.indent, 0) + 1
         return f"{pad}{runs[b.indent]}. {text}"
+    fence = "`" * max([3, *(len(run) + 1 for run in _TICKS.findall(b.text))])  # longer than any fence in the code
     simple = {
-        "code": f"```{b.language}\n{text}\n```",
+        "code": f"{fence}{b.language}\n{text}\n{fence}",
         "divider": "---",
         "callout": f"> [!NOTE] {text}",
         "table": _table(b.rows, b.header) if b.rows else "",
@@ -171,7 +176,7 @@ def _where(top: dict[str, Any] | None) -> dict[str, Any]:
 
 
 def markdown_to_blocks(text: str) -> tuple[Block, ...]:
-    """Read the markdown that `blocks_to_markdown` writes (and similar): one line, one block; a ``` fence becomes
+    """Read the markdown that `blocks_to_markdown` writes (and similar): one line, one block; a ``` or ~~~ fence becomes
     code, a `<details>` a toggle with the blocks up to its `</details>`, the column comments columns and a GFM table
     a table."""
     lines = text.replace("\r\n", "\n").split("\n")
@@ -193,18 +198,26 @@ def markdown_to_blocks(text: str) -> tuple[Block, ...]:
                 )
             )
             stack.append({"id": new, "kind": "toggle", "col": 0, "at": len(out) - 1})
-        elif line.startswith("```"):
-            body = []
-            while i < len(lines) and not lines[i].startswith("```"):
-                body, i = [*body, lines[i]], i + 1
-            out.append(Block(new, "code", "\n".join(body), language=line[3:].strip(), **where))
-            i += 1
+        elif (m := FENCE.match(line)) and not m["indent"]:
+            mark = m["mark"]
+            end = next(
+                (n for n in range(i, len(lines)) if lines[n].startswith(mark) and closes_fence(mark, lines[n])),
+                len(lines),
+            )
+            out.append(Block(new, "code", "\n".join(lines[i:end]), language=_language(line[len(mark) :]), **where))
+            i = end + 1
         elif line.lstrip().startswith("|") and i < len(lines) and _SEPARATOR.match(lines[i].strip()):
             block, i = _read_table(lines, i - 1, new, where["parent"])
             out.append(replace(block, col=where.get("col", 0)))
         else:
             out.append(replace(_line_block(new, line, where["parent"]), col=where.get("col", 0)))
     return clean_blocks(out)
+
+
+def _language(info: str) -> str:
+    """The first word after a fence, when it can be a language."""
+    word = next(iter(info.split()), "")
+    return word if LANGUAGE.fullmatch(word) else ""
 
 
 def _line_block(new: str, line: str, parent: str) -> Block:

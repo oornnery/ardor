@@ -2,6 +2,26 @@
 
 Versions are tagged in git. Up to 0.0.4 the package was called `leve` (a provisional name).
 
+## Unreleased
+
+Added:
+
+- Markdown: a backslash before ASCII punctuation makes it literal, so an app can show text it did not write free of
+  links and emphasis. `~~~` opens a code block too.
+
+Changed:
+
+- In Markdown, and in the titles and descriptions that take its inline marks, `\\` is now one backslash and `\*` a
+  star. Double the backslash where punctuation follows it, as in `\\\\server`.
+
+Fixed:
+
+- A Markdown code block ends only at a fence of the same character, at least as long as the one that opened it and with
+  nothing after it. Code that shows a fence spilled out as Markdown.
+- `BlockEditor` and the code block button of `MarkdownEditor` write a longer fence around code that holds one, so
+  `blocks_to_markdown`, a copy and `markdown_to_blocks` keep it whole.
+- A Markdown heading such as `# C#` keeps its last `#`.
+
 ## 0.0.59 (2026-12-26)
 
 Added:

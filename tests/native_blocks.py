@@ -145,6 +145,7 @@ RICH = (
     Block("q", "quote", "said"),
     Block("co", "callout", "heads up"),
     Block("cd", "code", "x = 1\ny = 2", language="python"),
+    Block("cf", "code", "```\nx\n  ````", language="markdown"),
     Block("dv", "divider"),
     Block("tb", "table", rows=(("a", "b|c"), ("1", "2")), header=True),
     Block("tn", "table", rows=(("a", "b"),)),

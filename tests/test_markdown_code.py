@@ -1,5 +1,10 @@
 """Markdown and Code: escaping, safe links, highlighting and the whole app through the Tester."""
 
+import html
+import re
+
+import pytest
+
 from ardor import App, Code, Markdown, State
 from ardor.components.markdown import highlight, render_markdown
 from ardor.testing import Tester
@@ -45,6 +50,58 @@ def test_markdown_fence_uses_highlight_and_copy():
     assert 'class="tk-n"' in out
     assert 'aria-label="Copy code"' in out
     assert "<p>after</p>" in out
+
+
+def code_of(text):
+    """The text of each code block drawn from `text`, and what is left around them."""
+    out = render_markdown(text)
+    return re.findall(r"<code>(.*?)</code></pre>", out, re.DOTALL), re.sub(r"<div.*?</div>", "|", out, flags=re.DOTALL)
+
+
+@pytest.mark.parametrize(
+    ("text", "code", "around"),
+    [
+        ("````\nx\n```\n# no title\n````\nafter", "x\n```\n# no title", "|<p>after</p>"),
+        ("```\nx\n```py\ny\n`````", "x\n```py\ny", "|"),  # text after it: not a closing fence; a longer one is
+        ("~~~\n# x\n```\n~~~~\nafter", "# x\n```", "|<p>after</p>"),
+        ("- a\n  ~~~~\n  ~~~\n  ~~~~\n- b", "~~~", "<ul><li>a|</li><li>b</li></ul>"),
+        ("```\nopen to the end", "open to the end", "|"),
+    ],
+)
+def test_code_block_ends_at_a_fence_like_the_one_that_opened_it(text, code, around):
+    assert code_of(text) == ([code], around)
+
+
+def test_three_backticks_around_words_in_a_line_are_not_a_block():
+    assert "<pre" not in render_markdown("```a``` b\n\n# c") + render_markdown("~~~ a ~~~\n\n# c")
+
+
+@pytest.mark.parametrize(
+    ("text", "out"),
+    [
+        (r"\[here\](https://example.com)", "[here](https://example.com)"),
+        (r"\*a\* \`b\` \<i\> \\", "*a* `b` &lt;i&gt; \\"),
+        (r"*a\*b* **c\*\*d**", "<em>a*b</em> <strong>c**d</strong>"),
+        (r"C:\Users \é", r"C:\Users \é"),  # only ASCII punctuation can be escaped
+        (r"`a\*b`", r"<code>a\*b</code>"),  # code is literal
+        (r"[a\]b](javascript:x)", "[a]b](javascript:x)"),
+    ],
+)
+def test_backslash_makes_punctuation_literal(text, out):
+    assert render_markdown(text) == f"<p>{out}</p>"
+
+
+def test_escaped_text_never_becomes_markup():
+    """What an app does with text it did not write: a backslash before all the punctuation."""
+    text = "# *a* **b** `c` [d](https://e.f) - > ~~~ \\ <b>"
+    escaped = re.sub(r"([!-/:-@\[-`{-~])", r"\\\1", text)
+    assert render_markdown(escaped) == f"<p>{html.escape(text)}</p>"
+
+
+def test_escaped_link_label_and_heading():
+    assert ">a]b</a>" in render_markdown(r"[a\]b](https://a.com)")
+    assert render_markdown("\\# a") == "<p># a</p>"
+    assert render_markdown("# C\\#") == render_markdown("# C#") == "<h1>C#</h1>"
 
 
 def test_highlight_tokens_and_escape():

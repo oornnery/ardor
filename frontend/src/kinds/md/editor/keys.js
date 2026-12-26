@@ -86,7 +86,9 @@ function mdPrefix(m, kind) {
 function mdFence(m) {
   const [from, to] = mdLines(m);
   const body = m.value.slice(from, to);
-  m.edit(from, to, `\`\`\`\n${body}\n\`\`\``, from + 4, from + 4 + body.length);
+  const { fence, text } = blocksMdCode(body, "");
+  const at = from + fence.length + 1;
+  m.edit(from, to, text, at, at + body.length);
 }
 
 function mdAct(m, name) {

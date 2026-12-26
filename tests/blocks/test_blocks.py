@@ -108,6 +108,30 @@ def test_markdown_round_trip():
     ]
 
 
+@pytest.mark.parametrize("code", ["```\nx\n```", "a\n  ````py\nb", "~~~\n# x", "x ``` y", ""])
+def test_code_with_a_fence_in_it_round_trips(code):
+    doc = (Block("b1", "code", code, language="markdown"), Block("b2", "paragraph", "after"))
+    assert markdown_to_blocks(blocks_to_markdown(doc)) == doc
+
+
+def test_tilde_fence_reads_as_code():
+    assert [(b.type, b.text, b.language) for b in markdown_to_blocks("~~~py\n```\n~~~\nx")] == [
+        ("code", "```", "py"),
+        ("paragraph", "x", ""),
+    ]
+
+
+@pytest.mark.parametrize("text", ["~~~old~~ new", "~~~ Section ~~~", "```a``` b"])
+def test_a_paragraph_that_starts_like_a_fence_round_trips(text):
+    doc = (Block("b1", "paragraph", text), Block("b2", "h1", "after"))
+    assert markdown_to_blocks(blocks_to_markdown(doc)) == doc
+
+
+@pytest.mark.parametrize(("info", "language"), [('py title="a"', "py"), (" c++", "c++"), ("{.py}", "")])
+def test_language_of_a_fence_is_its_first_word(info, language):
+    assert markdown_to_blocks(f"```{info}\nx\n```") == (Block("b1", "code", "x", language=language),)
+
+
 def test_markdown_lists_and_callout():
     md = "1. one\n2. two\n  - child\n> [!NOTE] attention\n> quote\n---"
     blocks = markdown_to_blocks(md)

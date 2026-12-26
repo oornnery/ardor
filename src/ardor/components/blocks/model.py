@@ -89,7 +89,7 @@ MAX_TABLE_COLS = 8  # columns of a table
 MAX_CELL = 500  # characters of a table cell
 COLUMN_COUNTS = (2, 3, 4)  # columns of a `columns` block
 WIDTHS = (25, 50, 75, 100)  # image width presets, in percent
-_LANGUAGE = re.compile(r"[\w+#.-]{0,32}")
+LANGUAGE = re.compile(r"[\w+#.-]{0,32}")
 
 
 @dataclass(frozen=True, slots=True)
@@ -192,7 +192,7 @@ def _check_kind(b: Block) -> None:
 def _check_values(b: Block) -> None:
     if not isinstance(b.checked, bool) or not isinstance(b.open, bool) or not isinstance(b.header, bool):
         raise ValueError("`checked`, `open` and `header` are booleans")
-    if not isinstance(b.language, str) or not _LANGUAGE.fullmatch(b.language):
+    if not isinstance(b.language, str) or not LANGUAGE.fullmatch(b.language):
         raise ValueError("invalid `language` (only on code, up to 32 letters, digits or + # . -)")
     if _bad_int(b.indent) or not 0 <= b.indent <= MAX_INDENT:
         raise ValueError(f"indent outside 0 to {MAX_INDENT}")
