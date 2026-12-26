@@ -207,7 +207,7 @@ def _bind_items(node: Node, items: Iterable[MenuEntry], prefix: str = "item") ->
                 _bind_items(node, item.items, name)
             case MenuCheck():
                 _, setter = bind(item.checked, kind="MenuCheck")
-                node.on(name, item.on_change or setter, clean=_clean_bool)
+                node.on(name, item.on_change or setter, clean=_clean_bool, carries=item.on_change is not None)
             case MenuRadio():
                 _, setter = bind(item.value, kind="MenuRadio")
                 for k, (value, _label) in enumerate(item.options):

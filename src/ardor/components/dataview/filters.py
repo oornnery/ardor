@@ -125,7 +125,7 @@ class _Cell:
     ) -> Node:
         text = "" if shown is None else str(shown)
         node = Input(text, placeholder=hint, debounce=250, key=f"{self.key}-{name}", **props)
-        return node.on("change", self.b.write, clean=self.sets(parse, end))
+        return node.on("change", self.b.write, clean=self.sets(parse, end), echo="leave")
 
 
 def _editors(cell: _Cell) -> list[Node]:
@@ -154,20 +154,24 @@ def _editors(cell: _Cell) -> list[Node]:
             cell.box(value[1], _number, "To", "high", 1, type="number", width="4.4rem"),
         ]
     if sh == "day":
-        return [DatePicker(_iso(value), key=f"{key}-value", width=_WIDTH).on("change", write, clean=cell.sets(_day))]
+        return [
+            DatePicker(_iso(value), key=f"{key}-value", width=_WIDTH).on(
+                "change", write, clean=cell.sets(_day), echo=True
+            )
+        ]
     if sh == "span":
         picker = DatePicker((_iso(value[0]), _iso(value[1])), mode="range", key=f"{key}-value", width=_WIDTH)
-        return [picker.on("change", write, clean=cell.sets(_span))]
+        return [picker.on("change", write, clean=cell.sets(_span), echo=True)]
     choices = cell.b.fields[flt.field].choices()
     if sh == "picks":
         picks = Combobox(
             list(value), choices, multi=True, placeholder=t("dataview.choose"), key=f"{key}-value", width=_WIDTH
         )
-        return [picks.on("change", write, clean=cell.sets(_pick))]
+        return [picks.on("change", write, clean=cell.sets(_pick), echo=True)]
     one = Select(
         "" if value is None else value, [("", t("dataview.choose")), *choices], key=f"{key}-value", width=_WIDTH
     )
-    return [one.on("change", write, clean=cell.sets(_key))]
+    return [one.on("change", write, clean=cell.sets(_key), echo=True)]
 
 
 def _row(b: _Builder, path: tuple[int, ...], at: int, flt: DataFilter) -> Node:
@@ -178,8 +182,10 @@ def _row(b: _Builder, path: tuple[int, ...], at: int, flt: DataFilter) -> Node:
     which = Select(flt.field, names, width=_WIDTH, key=f"{key}-field")
     cond = Select(flt.op, [(op, label(op, kind)) for op in ops], width=_WIDTH, key=f"{key}-op")
     drop = Button("", icon="x", variant="ghost", tooltip=t("dataview.remove_filter"), key=f"{key}-remove")
-    which.on("change", b.write, clean=lambda raw: b.put(path, at, _moved(b, flt, _known(raw, b.names))))
-    cond.on("change", b.write, clean=lambda raw: b.put(path, at, _recond(b, flt, _known(raw, ops, "condition"))))
+    which.on("change", b.write, clean=lambda raw: b.put(path, at, _moved(b, flt, _known(raw, b.names))), echo=True)
+    cond.on(
+        "change", b.write, clean=lambda raw: b.put(path, at, _recond(b, flt, _known(raw, ops, "condition"))), echo=True
+    )
     drop.on("click", b.write, value=b.put(path, at, None))
     cell = _Cell(b, path, at, flt, key)
     return Row(which, cond, *_editors(cell), drop, gap=2, wrap=True, align="center", key=key)
@@ -225,7 +231,9 @@ def _footer(b: _Builder, path: tuple[int, ...], key: str) -> Row:
 def _group(b: _Builder, path: tuple[int, ...], group: FilterGroup, drop: Any = None) -> Node:
     key = f"dv-g-{'-'.join(map(str, path)) or 'root'}"
     mode = ToggleGroup(group.mode, _MODE_OPTIONS, required=True, key=f"{key}-mode")
-    mode.on("change", b.write, clean=lambda raw: b.edit(path, lambda g: with_mode(g, _known(raw, MODES, "mode"))))
+    mode.on(
+        "change", b.write, clean=lambda raw: b.edit(path, lambda g: with_mode(g, _known(raw, MODES, "mode"))), echo=True
+    )
     head: list[Node] = [mode]
     if drop is not None:
         head.append(

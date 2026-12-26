@@ -142,6 +142,12 @@ UI.kind("number", {
   },
 });
 
+function checkboxMixed(input, mixed) {
+  input.indeterminate = !!mixed;
+  if (mixed) input.setAttribute("aria-checked", "mixed");
+  else input.removeAttribute("aria-checked");
+}
+
 UI.kind("checkbox", {
   leaf: true,
   create(node) {
@@ -152,8 +158,7 @@ UI.kind("checkbox", {
     input.type = "checkbox";
     input.id = `ui-control-${node.id}`;
     input.checked = !!p.checked;
-    input.indeterminate = !!p.indeterminate;
-    if (p.indeterminate) input.setAttribute("aria-checked", "mixed");
+    checkboxMixed(input, p.indeterminate);
     input.disabled = !!p.disabled;
     if (p.aria_label) input.setAttribute("aria-label", p.aria_label);
     const text = UI.h("span", "ui-checkbox-label", p.label || "");
@@ -167,8 +172,7 @@ UI.kind("checkbox", {
     wrap._label = text;
     if (p.description || p.error) UI.fieldHelp(wrap, p);
     input.addEventListener("change", () => {
-      input.indeterminate = false;
-      input.removeAttribute("aria-checked");
+      checkboxMixed(input, false);
       UI.emit(wrap._node.id, "change", input.checked);
     });
     return wrap;
@@ -177,10 +181,7 @@ UI.kind("checkbox", {
     const input = el._control;
     if (prop === "checked") {
       input.checked = !!value;
-      if (value) {
-        input.indeterminate = false;
-        input.removeAttribute("aria-checked");
-      }
+      checkboxMixed(input, node.p.indeterminate); // a refused click: mixed again
     } else if (prop === "indeterminate") {
       input.indeterminate = !!value;
       if (value) input.setAttribute("aria-checked", "mixed");

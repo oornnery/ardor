@@ -81,11 +81,13 @@
     border-radius: 0;
     background: transparent;
   }
-  @media (max-width: 47.99rem) {
-    .ui-tabs.line > .ui-tablist {
-      overflow: auto hidden;
-      scrollbar-width: none;
-    }
+  /* as wide as its place: more tabs than fit scroll, and the padding holds the underline, which overflow would cut */
+  .ui-tabs.line:not(.vertical) > .ui-tablist {
+    box-sizing: content-box;
+    margin-bottom: -5px;
+    padding-bottom: 5px;
+    overflow: auto hidden;
+    scrollbar-width: none;
   }
   .ui-tabs.line .ui-tab {
     position: relative;

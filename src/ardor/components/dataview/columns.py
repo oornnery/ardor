@@ -31,7 +31,7 @@ def properties_popover(spec: ViewSpec, by_name: dict[str, DataField], title: str
         if field.hidden:
             continue
         flip = Switch(name not in spec.hidden, field.title, disabled=name == title or None, key=f"dv-prop-{name}")
-        rows.append(flip.on("change", write, clean=lambda raw, n=name: _flip(spec, by_name, n, raw)))
+        rows.append(flip.on("change", write, clean=lambda raw, n=name: _flip(spec, by_name, n, raw), echo=True))
     shown = sum(1 for n, f in by_name.items() if not f.hidden and n not in spec.hidden)
     return Popover(
         Column(*rows, gap=3, width="16rem"),

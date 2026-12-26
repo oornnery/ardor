@@ -60,7 +60,7 @@ class Async:
             self._call_in_worker(self._report, exc)
         finally:
             if on_end:
-                on_end(ok)
+                self.submit(on_end, ok)
             self.items.pop(id(draft), None)
             self.bases.pop(id(draft), None)
             with self._keys_lock:

@@ -289,7 +289,7 @@ function formComboboxController(wrap, input, popup, chips, p) {
   const refresh = () => {
     const q = st.query.trim();
     st.visible = q ? st.options.filter((opt) => opt.label.toLowerCase().includes(q.toLowerCase())) : st.options.slice();
-    if (creatable(q)) st.visible.push({ value: q, label: `Create "${q}"`, create: true });
+    if (creatable(q)) st.visible.push({ value: q, label: UI.t("select.create", { query: q }), create: true });
     st.active = st.visible.length ? formStep(st.visible, Math.min(st.active, st.visible.length) - 1, 1) : -1;
     paint();
   };
