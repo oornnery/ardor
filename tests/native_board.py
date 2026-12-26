@@ -93,7 +93,7 @@ def board_app_changes_while_editing(page: Any) -> dict[str, Any]:
     page.js("press('drop'); key('a', 'd', {ctrlKey: true}); true")  # a new shape, and one the app removes
     time.sleep(0.5)
     page.js("key('c', 'ArrowRight'); true")  # the user moves the one the app is removing
-    page.until("!py().includes('c:') && !shown().includes('c:')")
+    page.until(r"!/\bc:/.test(py()) && !/\bc:/.test(shown())")  # not the end of a random id
     time.sleep(0.5)
     assert page.js("shown() === py()")
     ids = page.js("wb._shapes.map((s) => s.id)")
