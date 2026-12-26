@@ -14,6 +14,7 @@ import re
 import shutil
 import tempfile
 from collections.abc import Callable
+from functools import cache
 from pathlib import Path
 from typing import Any
 
@@ -186,8 +187,10 @@ class QtDesktop:
     def _notify_call(self, session: Session, note: desktop.Notice, clicks: Clicks) -> int:
         """The service's id for `note`, or 0 when there is no service to send it to."""
         bus = QDBusConnection.sessionBus()
-        program = shutil.which("gdbus")
-        if program is None or not bus.isConnected() or not bus.interface().isServiceRegistered(SERVICE).value():
+        if not bus.isConnected() or not bus.interface().isServiceRegistered(SERVICE).value():
+            return 0
+        if (program := shutil.which("gdbus")) is None:
+            _warn_no_gdbus()
             return 0
         iface = QDBusInterface(SERVICE, PATH, SERVICE, bus)
         iface.setTimeout(DBUS_TIMEOUT_MS)
@@ -271,6 +274,15 @@ def notify_args(
         URGENT if stay else "{}",
         str(NO_TIMEOUT if stay else SERVER_TIMEOUT),
     ]
+
+
+@cache
+def _warn_no_gdbus() -> None:
+    """Said once a process."""
+    log.warning(
+        "notify: the `gdbus` program is missing (package `libglib2.0-bin` on Debian and Ubuntu); notifications go to "
+        "the tray icon or to a toast, without buttons"
+    )
 
 
 def gdbus_notify(program: str, args: list[str]) -> int:

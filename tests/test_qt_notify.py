@@ -134,6 +134,23 @@ def test_the_service_gets_the_app_name_its_icon_and_the_buttons(monkeypatch):
     assert args[5] == "['0', 'Answer', '1', 'Decline']"
 
 
+def test_a_missing_gdbus_is_logged_once(monkeypatch, caplog):
+    qt_desktop._warn_no_gdbus.cache_clear()
+    monkeypatch.setattr(qt_desktop.shutil, "which", lambda name: None)
+    service = SimpleNamespace(isServiceRegistered=lambda name: SimpleNamespace(value=lambda: True))
+    bus = SimpleNamespace(isConnected=lambda: True, interface=lambda: service)
+    monkeypatch.setattr(qt_desktop, "QDBusConnection", SimpleNamespace(sessionBus=lambda: bus))
+    host = qt_desktop.QtDesktop(qt_desktop.QObject(), headless=True)
+    monkeypatch.setattr(host, "run", lambda fn: fn())
+    session = FakeSession()
+    host.notify(cast("Any", session), call_note(), None)
+    host.notify(cast("Any", session), call_note(), None)
+    assert session.toasts == ["Ana", "Ana"]
+    (line,) = [r.getMessage() for r in caplog.records if r.levelname == "WARNING"]
+    assert "gdbus" in line
+    assert "without buttons" in line
+
+
 def test_dismiss_closes_the_notification_of_the_key_once(monkeypatch):
     closed: list[Any] = []
     monkeypatch.setattr(qt_desktop.shutil, "which", lambda name: "/bin/gdbus")
