@@ -1,11 +1,26 @@
 """DataView chart view and `aggregate_records`: totals by category, date buckets, series, pick to filter, chips."""
 
-from datetime import date
+from datetime import date, timedelta
+from typing import Any
 
 import pytest
 
-from ardor import App, DataField, DataFilter, DataQuery, DataView, State, ViewSpec, aggregate_records, read_records
+from ardor import (
+    App,
+    DataField,
+    DataFilter,
+    DataQuery,
+    DataView,
+    EventCalendar,
+    Gantt,
+    State,
+    ViewSpec,
+    aggregate_records,
+    read_records,
+)
+from ardor.l10n import L10n, using
 from ardor.testing import Tester
+from ardor.tree import iter_nodes
 
 PROJECTS = ({"id": 1, "name": "Alpha"}, {"id": 2, "name": "Beta"})
 FIELDS = (
@@ -70,7 +85,7 @@ def test_a_relation_groups_by_the_row_title_and_empty_is_last():
 
 def test_bad_names_and_options_raise():
     for kw in ({"x": "nope"}, {"y": "title"}, {"agg": "median"}, {"bucket": "decade"}, {"series": "nope"}):
-        args = {"x": "status", "y": "hours", "agg": "sum", **kw}
+        args: dict[str, Any] = {"x": "status", "y": "hours", "agg": "sum", **kw}
         with pytest.raises(ValueError, match="aggregate"):
             aggregate_records(RECS, FIELDS, **args)
 
@@ -147,3 +162,35 @@ def test_the_chart_view_checks_its_spec():
             DataView(ROWS, FIELDS, views=[spec])
     with pytest.raises(ValueError, match="chart"):
         ViewSpec("chart", chart="radar", x="status")
+
+
+def test_the_chart_writes_money_as_money_and_a_count_as_a_number():
+    fields = tuple(DataField("hours", type="money") if f.name == "hours" else f for f in FIELDS)
+
+    def svg(y: str) -> str:
+        spec = ViewSpec("chart", chart="bar", x="status", y=y, agg="sum")
+        with using(L10n.build("en")):
+            node = DataView(ROWS, fields, views=[spec], key="dv")
+        return next(n for n in iter_nodes(node) if n.key == "dv-chart").props["svg"]
+
+    assert "$7.00" in svg("hours")
+    assert "$" not in svg("count")
+
+
+@pytest.mark.parametrize(
+    ("locale", "given", "first", "first_day"),
+    [("en-US", None, date(2026, 1, 4), 0), ("en-GB", None, date(2026, 1, 5), 1), ("en-GB", 5, date(2026, 1, 3), 6)],
+)
+def test_the_week_begins_where_the_locale_or_week_start_says(locale, given, first, first_day):
+    def shown(spec: ViewSpec) -> Tester:
+        def view(s: Board):
+            yield DataView(ROWS, FIELDS, views=[spec], query=Board.query, week_start=given, key="dv")
+
+        return Tester(App(Board(), view, locale=locale))
+
+    for spec in (ViewSpec("timeline", start="due"), ViewSpec("calendar", date="due")):
+        (node,) = [n for n in iter_nodes(shown(spec).tree) if isinstance(n, (Gantt, EventCalendar))]
+        assert node.props.get("first_day", 0) == first_day  # the calendar leaves its default out
+    t = shown(ViewSpec("chart", chart="bar", x="due", y="count", bucket="week"))
+    t.send("dv-chart", "pick", ["", 0])  # the week of 5 January
+    assert t.state.query.filters == (DataFilter("due", "range", (first, first + timedelta(days=6))),)

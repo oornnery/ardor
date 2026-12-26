@@ -37,10 +37,10 @@ class Aggregation(NamedTuple):
     values: tuple[tuple[float, ...], ...]
 
 
-def bucket_start(day: date, bucket: str) -> date:
-    """The first day of the day, week (Monday), month or year that holds `day`."""
+def bucket_start(day: date, bucket: str, week_start: int = 0) -> date:
+    """The first day of the day, week (from `week_start`, 0 Monday ... 6 Sunday), month or year that holds `day`."""
     if bucket == "week":
-        return day - timedelta(days=day.weekday())
+        return day - timedelta(days=(day.weekday() - week_start) % 7)
     if bucket == "month":
         return day.replace(day=1)
     return day.replace(month=1, day=1) if bucket == "year" else day
@@ -68,11 +68,11 @@ def _day(value: Any) -> date | None:
     return value if isinstance(value, date) else None
 
 
-def _keys(field: DataField, value: Any, bucket: str) -> list[Any]:
+def _keys(field: DataField, value: Any, bucket: str, week_start: int) -> list[Any]:
     """The categories one row falls in (a multiselect or a many relation: each of its values)."""
     if field.type == "date":
         day = _day(value)
-        return [bucket_start(day, bucket) if day else None]
+        return [bucket_start(day, bucket, week_start) if day else None]
     if field.type == "checkbox":
         return [bool(value)]
     if field.type == "multiselect" or (field.type == "relation" and field.many):
@@ -144,12 +144,13 @@ def _groups(
     y: str,
     series: str | None,
     bucket: str,
+    week_start: int,
 ) -> dict[tuple[Any, Any], list[Any]]:
     """The raw `y` values of each `(series, x)` category pair."""
     groups: dict[tuple[Any, Any], list[Any]] = defaultdict(list)
     for rec in records:
-        for sk in _keys(sf, rec.values.get(series), bucket) if sf and series else [None]:
-            for xk in _keys(xf, rec.values.get(x), bucket):
+        for sk in _keys(sf, rec.values.get(series), bucket, week_start) if sf and series else [None]:
+            for xk in _keys(xf, rec.values.get(x), bucket, week_start):
                 groups[sk, xk].append(None if y == COUNT else rec.values.get(y))
     return groups
 
@@ -163,19 +164,21 @@ def aggregate_records(
     series: str | None = None,
     *,
     bucket: str = "month",
+    week_start: int = 0,
 ) -> Aggregation:
     """Group `records` by the `x` field (and `series`, when given) and reduce the `y` field of each group with `agg`.
 
     `y` is a number field (`number`, `money`, or a rollup or formula that gives numbers) or `"count"`, which counts
     rows whatever `agg` is. `agg` is `sum`, `avg`, `min`, `max` or `count` (rows whose `y` is not empty). Text or
     empty `y` values are left out of a sum; a group with nothing to add up gives 0. A date `x` or `series` groups
-    by `bucket` (`day`, `week`, `month` or `year`), with the buckets between the first and the last all present.
+    by `bucket` (`day`, `week`, `month` or `year`), with the buckets between the first and the last all present;
+    `week_start` is the weekday a week begins on (0 Monday ... 6 Sunday).
     `ValueError` for a name that is not a field, a `y` that is not a number field, or an unknown `agg` or `bucket`.
     """
     by_name = dict(fields) if isinstance(fields, Mapping) else check_fields(fields)
     _check_request(by_name, x, y, agg, series, bucket)
     xf, sf = by_name[x], by_name[series] if series else None
-    groups = _groups(records, xf, sf, x, y, series, bucket)
+    groups = _groups(records, xf, sf, x, y, series, bucket, week_start)
     xs = _ordered(xf, (k for _, k in groups), bucket)[:MAX_CELLS]
     ss = _ordered(sf, (k for k, _ in groups), bucket) if sf else [None]
     values = tuple(tuple(_cell(groups.get((s, k), []), y, agg) for k in xs) for s in ss)

@@ -7,6 +7,7 @@ import pytest
 
 from ardor import App, Gantt, GanttTask, State
 from ardor.components import gantt as limits
+from ardor.l10n import L10n, using
 from ardor.testing import Tester
 
 D = date(2026, 3, 2)
@@ -152,3 +153,14 @@ def test_without_on_change_the_chart_is_read_only():
 
 def test_on_change_marks_the_chart_editable():
     assert make_tester().find("g").props["editable"] is True
+
+
+def test_the_weeks_begin_on_first_day_or_where_the_locale_says():
+    with using(L10n.build("en")):  # a locale that says nothing
+        assert Gantt(TASKS).props["first_day"] == 1
+    with using(L10n.build("en-US")):
+        assert Gantt(TASKS).props["first_day"] == 0
+        assert Gantt(TASKS, first_day=6).props["first_day"] == 6
+    for bad in (7, -1, True):
+        with pytest.raises(ValueError, match="first_day"):
+            Gantt(TASKS, first_day=bad)

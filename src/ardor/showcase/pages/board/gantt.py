@@ -54,6 +54,8 @@ def gantt(s):
             "start": "First day shown. Without it, the first task with some room. The range always covers every task.",
             "end": "Last day shown. Without it, the last task with some room.",
             "scale": "`day` (weekends shaded), `week` or `month`.",
+            "first_day": "First day of the weeks of the week scale: 0 Sunday, 1 Monday to 6 Saturday. By default, the "
+            "one of the app's locale.",
             "on_change": "Handler `(state, task_id, start, end)` for a moved or resized bar. Without it bars stay put.",
             "on_open": "Handler `(state, task_id)` for a click or Enter on a bar.",
             "today": "`True` draws a line on today; a `datetime.date` draws it on that day.",

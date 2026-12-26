@@ -8,6 +8,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
+from ...l10n import current
+
 _DAYS = {"today": 0, "yesterday": -1, "tomorrow": 1}
 PERIODS = tuple(_DAYS)
 SPANS = tuple(f"{when}_{unit}" for unit in ("week", "month", "year") for when in ("this", "last", "next"))
@@ -16,6 +18,13 @@ RELATIVE = (*PERIODS, *SPANS, *COUNTED)
 MAX_DAYS = 3650  # largest N of `last_days` and `next_days`
 MONDAY = 0
 _SHIFT = {"this": 0, "last": -1, "next": 1}
+
+
+def first_weekday(given: int | None) -> int:
+    """The weekday weeks begin on (0 Monday ... 6 Sunday): the one given, else the locale's, else Monday."""
+    if given is not None:
+        return Clock.of(week_start=given).week_start
+    return current().locale.week_start or MONDAY
 
 
 def day_of(value: object) -> date | None:

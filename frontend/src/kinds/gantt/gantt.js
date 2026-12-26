@@ -6,7 +6,7 @@ const GANTT_DAY_PX = { day: 28, week: 14, month: 4 }; // px per day, by scale
 const GANTT_MS = 86400000;
 const GANTT_ELBOW = 8; // px a dependency runs straight out of a bar before it turns
 const GANTT_SETTLE = 600; // ms until the chart is drawn again from Python's data, if it did not answer a change
-const GANTT_PROPS = ["tasks", "start", "end", "scale", "today", "editable", "openable"];
+const GANTT_PROPS = ["tasks", "start", "end", "scale", "first_day", "today", "editable", "openable"];
 
 const ganttDay = (iso) => Math.round(Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)) / GANTT_MS);
 const ganttDate = (day) => new Date(day * GANTT_MS);
@@ -20,7 +20,7 @@ function ganttFrame(p) {
   let first = ganttDay(p.start);
   let last = ganttDay(p.end);
   const from = ganttDate(first);
-  if (p.scale === "week") first -= (from.getUTCDay() + 6) % 7; // back to Monday
+  if (p.scale === "week") first -= (from.getUTCDay() - p.first_day + 7) % 7; // back to the start of the week
   if (p.scale === "month") first -= from.getUTCDate() - 1;
   if (p.scale === "week") last = first + Math.ceil((last - first + 1) / 7) * 7 - 1;
   if (p.scale === "month") {
