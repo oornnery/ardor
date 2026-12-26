@@ -335,7 +335,7 @@ COVERED: dict[str, str] = {
     "Block": "BlockEditor", "BlockChange": "BlockEditor", "BLOCK_FIELDS": "BlockEditor",
     "blocks_to_markdown": "BlockEditor", "markdown_to_blocks": "BlockEditor",
     "block_goto": "BlockEditor", "block_links": "BlockEditor", "block_outline": "BlockEditor",
-    "markdown_outline": "Outline", "backlinks": "Backlinks", "link_graph": "Backlinks",
+    "markdown_escape": "Markdown", "markdown_outline": "Outline", "backlinks": "Backlinks", "link_graph": "Backlinks",
     "Property": "Properties", "count_tags": "TagList",
     "search_documents": "SearchResults", "search_snippets": "SearchResults", "text_stats": "StatusBar",
     "KanbanCard": "Kanban", "KanbanColumn": "Kanban", "KanbanMove": "Kanban", "TourStep": "Tour",

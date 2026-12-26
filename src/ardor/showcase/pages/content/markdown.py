@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from ardor import Grid, Markdown, TextArea
+from ardor import Grid, Item, Markdown, TextArea, markdown_escape
 
 from ...components import demo, page
 from ...registry import docs
@@ -22,6 +22,11 @@ def markdown_code():
     )
 
 
+def markdown_as_is():
+    name = r"C:\new\*draft*.md"
+    yield Item(title=markdown_escape(name), description=f"**{markdown_escape(name)}** was saved", icon="file")
+
+
 def markdown_live(s):
     with Grid(cols=2, gap=4, align="start", width="100%"):
         yield TextArea(s.content.md, label="Markdown", rows=9)
@@ -36,5 +41,11 @@ def markdown_page(s):
         demo(markdown_live, "Default", "Edit on the left; the preview follows every keystroke.", width=48),
         demo(markdown_basic, "Plain text", width=34),
         demo(markdown_code, "With code and a quote", width=34),
+        demo(
+            markdown_as_is,
+            "Text as it is",
+            "`markdown_escape` keeps the marks of a text the app did not write, here and in titles and descriptions.",
+            width=34,
+        ),
         props={"text": "The Markdown. Links only accept `http`, `https` and `mailto`."},
     )

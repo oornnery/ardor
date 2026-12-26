@@ -266,6 +266,20 @@ def inline_html(text: str | None) -> str | None:
     return out if out != html.escape(text) else None
 
 
+# the inline marks anywhere, and what opens a block at the start of a word (`# `, `- `, `> `, `~~~`, `1. `)
+_MARKS = re.compile(r"[\\`*\[\]]|(?<!\S)[#>~_-]|(?<=\d)[.)](?=\s|$)")
+
+
+def markdown_escape(text: str) -> str:
+    """`text` with a backslash before what Markdown would read as a mark, so it is drawn as it is.
+
+    For text the app did not write (a name someone typed, a Windows path), in `Markdown` and in the titles and
+    descriptions that take inline marks: `Alert(f"**{markdown_escape(name)}** joined")`. It can stand inside bold,
+    italic and the text of a link, but not between backticks, where a backslash is a character like any other.
+    """
+    return _MARKS.sub(r"\\\g<0>", text)
+
+
 _HEADING = re.compile(r"^(#{1,4})[ \t]+(.*)$")  # the closing `#` goes out with rstrip: in one regex it costs cubic time
 _BULLET = re.compile(r"^\s*[-*]\s+(.*)")
 _ORDERED = re.compile(r"^\s*\d+[.)]\s+(.*)")

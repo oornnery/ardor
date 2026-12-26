@@ -167,7 +167,10 @@ class ItemActions(Node):
 class Item(Node):
     """List row with media, title, description and actions. `on_click` makes it clickable (Enter/Space too).
 
-    `Item("Ann", description="ann@x.com", icon="user", actions=[Button("Open", size="sm")])`
+    `Item(title="Ann", description="ann@x.com", icon="user", actions=[Button("Open", size="sm")])`
+
+    `title` and `description` take inline Markdown: `markdown_escape` keeps a text the app did not write as it is.
+    Children come after the `icon` or `media` and before the title.
 
     `inset=True` pads the row on the left by the width of an `icon` or `media` (as shadcn's `inset` on menu items), so
     the text of a row with none lines up with the text of rows that have one. `variant="flush"` drops the side padding
@@ -199,11 +202,12 @@ class Item(Node):
             raise ValueError(
                 f"Item: inset and actions_on_hover must be True or False, got {inset!r}, {actions_on_hover!r}"
             )
-        parts: list[Any] = list(children)
+        parts: list[Any] = []
         if icon:
             parts.append(ItemMedia(Icon(icon), variant="icon"))
         elif media is not None:
             parts.append(ItemMedia(media))
+        parts += children
         if title is not None or description is not None:
             text: list[Node] = [ItemTitle(title)] if title is not None else []
             text += [ItemDescription(description)] if description is not None else []

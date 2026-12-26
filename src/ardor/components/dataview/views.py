@@ -20,6 +20,7 @@ from ..form import Button
 from ..grid import DataGrid, GridEdit
 from ..groups import Item, ItemGroup
 from ..layout import Column
+from ..markdown import markdown_escape
 from .fields import DataField
 from .query import group_records
 from .records import Record, RowChange
@@ -214,8 +215,8 @@ def row_item(ctx: Ctx, rec: Record) -> Node:
     ]
     badges = [Badge(ctx.text(rec, n), tone="secondary") for n in picks if ctx.text(rec, n)]
     return Item(
-        title=ctx.text(rec, ctx.title) or t("whiteboard.untitled"),
-        description=" · ".join(rest) or None,
+        title=markdown_escape(ctx.text(rec, ctx.title)) or t("whiteboard.untitled"),
+        description=markdown_escape(" · ".join(rest)) or None,
         actions=badges,
         size="sm",
         variant="outline",
