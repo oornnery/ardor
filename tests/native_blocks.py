@@ -482,6 +482,19 @@ window.html = (id, n, data) => paste(at(id, n), {'text/html': data});
 true
 """
 
+# counts in `parser` the milliseconds the browser spends reading HTML
+PARSER_CLOCK = """
+window.parser = 0;
+for (const name of ['write', 'close']) {
+  const own = Document.prototype[name];
+  Document.prototype[name] = function (...args) {
+    const start = performance.now();
+    try { return own.apply(this, args); } finally { window.parser += performance.now() - start; }
+  };
+}
+true
+"""
+
 WEB_PAGE = """<html><head><title>no</title><style>p{}</style></head><body><!--StartFragment-->
 <h1>Plan</h1><h5>Small <b>title</b></h5>
 <p>One <strong>bold</strong>, <em>it</em>, <s>old</s>, <code>x*y</code> and <a
@@ -633,13 +646,15 @@ def paste_limits(page: Page) -> dict[str, Any]:
     assert page.js("ed()._blocks.at(-2).text") == "st"  # the table of before is the last one
     page.until(f"{said}.includes('too long')")
     # deep nesting and long runs of spaces and marks end soon
+    page.js(PARSER_CLOCK)
     page.js("window.t0 = performance.now(); true")
     page.js(
         "html('f', 0, '<div><b>'.repeat(20000) + 'x' + ' '.repeat(200000) + '*'.repeat(200000) + 'y');"
         "html('f', 0, '<pre>' + '\\n'.repeat(200000) + 'x</pre>'); true"
     )
-    took = page.js("performance.now() - t0")
-    assert took < 2000, took  # the browser's parser alone takes longer with that many open tags
+    took, parser = page.js("((all) => [all - window.parser, window.parser])(performance.now() - t0)")
+    assert parser > 0
+    assert took < 1000, (took, parser)  # without the browser's parser, whose time varies with the machine
     # tags left open come back in every block after them, whatever hides that from a reader of the text
     for shut in ("", "</b>", "<!--</b>-->", "<style></b></style>"):
         page.js("window.t0 = performance.now(); true")
