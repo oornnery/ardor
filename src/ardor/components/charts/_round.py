@@ -6,7 +6,7 @@ import math
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from ...l10n import format_percent, t
+from ...l10n import t
 from ._core import (
     _COLORS,
     _PIE,
@@ -18,13 +18,11 @@ from ._core import (
     _legend,
     _legend_h,
     _number,
+    _percent,
     _Picker,
     _svg,
-    _text,
     _tip,
 )
-
-SHARE_DIGITS = (0, 2)  # a share shows up to two decimals, none when whole
 
 # ---------------------------------------------------------------- pizza e radial
 
@@ -92,14 +90,11 @@ def _pie(
             continue
         end = angle + 2 * math.pi * value / total
         d = _slice(outer, inner, angle, min(end, angle + 2 * math.pi - 1e-4))
-        tip = _tip("", [(name, value, k)], focus=not pick.on)
+        tip = _tip("", [(name, value, k)], pick)
         parts.append(f'<path class="slice" d="{d}" fill="{_color(k)}" {tip} {pick.attrs("", k, name, value)}/>')
         angle = end
     body = "".join(parts) + (_center(center) if donut else "") + (_legend(names, _PIE, height) if names else "")
-    share = "; ".join(
-        f"{name} {_text(value)} ({format_percent(100 * value / total, digits=SHARE_DIGITS)})"
-        for name, value in pairs[:8]
-    )
+    share = "; ".join(f"{name} {pick.text(value)} ({_percent(100 * value / total)})" for name, value in pairs[:8])
     return _svg(_PIE, height, f"{label}. {share}", body, picked=pick.selected is not None)
 
 
@@ -131,7 +126,9 @@ def _radial(
     center: Center,
     legend: bool,
     pick: _Picker = NO_PICK,
+    share: bool = True,
 ) -> str:
+    """`share`: the centre of a single ring is the part of `maximum`; else the value itself."""
     single = not isinstance(data, Mapping)
     pairs = _ring_pairs(data)
     if not 0 < len(pairs) <= _COLORS:
@@ -144,12 +141,13 @@ def _radial(
         radius = _PIE / 2 - thick / 2 - 4 - k * (thick + 6)
         fraction = max(0.0, min(value / maximum, 1.0))
         track_and_arc = _ring(k, radius, thick, fraction)
-        tip = _tip("", [(name, value, k)], focus=not pick.on)
+        tip = _tip("", [(name, value, k)], pick)
         parts.append(f'<g class="ring" {tip} {pick.attrs("", k, name, value)}>{track_and_arc}</g>')
     if single and center is None:
-        center = format_percent(100 * pairs[0][1] / maximum, digits=SHARE_DIGITS)
+        center = _percent(100 * pairs[0][1] / maximum) if share else pick.text(pairs[0][1])
     body = "".join(parts) + _center(center) + (_legend(names, _PIE, height) if names else "")
     spoken = "; ".join(
-        t("chart.of", name=name or t("chart.value"), value=_text(value), max=_text(maximum)) for name, value in pairs
+        t("chart.of", name=name or t("chart.value"), value=pick.text(value), max=pick.text(maximum))
+        for name, value in pairs
     )
     return _svg(_PIE, height, f"{label}. {spoken}", body, picked=pick.selected is not None)

@@ -102,6 +102,7 @@ def bar_chart(s):
             "horizontal": "Lays the bars flat.",
             "stacked": "Stacks the series.",
             "legend": "Shows the legend.",
+            "format": "How the values are written: `number`, `money`, `percent` or a function (as in `LineChart`).",
             "aspect": "Width:height ratio (vertical bars).",
             "y_axis": "Value labels at the left of upright bars (as in `LineChart`). `False` hides them.",
             "dashed": "Names of the series drawn dashed and dimmed, like a previous period.",
